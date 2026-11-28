@@ -12,6 +12,53 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 
 ### arend-lib
 
+## 1.13.0 - 2026-11-28
+
+This release adds directed type theory to the language: covariant binders, the directed interval and directed paths, directed HITs and a hierarchy of `\Cat` universes; arend-lib develops ∞-category theory on top of it. The CLI gains a warm daemon and a lint option, metas gain attributes, and arend-lib grows substantially in analysis, integration theory, algebra and homotopy theory.
+
+### Language
+
+- Introduce directed type theory: the directed interval `DI`, directed paths `DPath` and `~>` with `idd` and `d@`, the fillers `fill2` and `fill3`, directed transport `coe+`, `iso+` and `iso+_coe+`, and the Rezk axiom `rezk` in the prelude.
+- Introduce `\Cat` universes of categories, containing `\Type` and `\Cat`; `\Cat u` is a type again. Prelude definitions such as `Path`, `=`, `coe` and `isoCat` accept categories.
+- Introduce variance of binders: binders are invariant by default, `:⁺`, `->⁺` and `\Sigma⁺` mark covariant parameters, fields and `\Sigma`-types, and variance is checked in `\Pi`- and `\Sigma`-types, fields, `\data` parameters, patterns, `\case` and `\let`. Goals show the variance of bindings.
+- Add the release rule for `\Sigma`-types, resizing for categories (`Resize+`, `ResizeCat`), `GroupoidType`, and non-directed univalence for `\Cat`.
+- Allow directed HITs, attaching directed cells strictly, recursive functions on directed HITs, matching with `idd`, and covariant pattern matching in `\case`.
+- `\Pi`-types with path types in the codomain, and `DPath`, can live in a finite universe; sort inference is improved.
+- Add attributes (`\attr`) for metas, which give definitions to metas such as `positivity` and `gcongr` with instance-like visibility.
+- Remove the implicit coercion from `Fin` to `Nat`.
+- Typechecking is faster (level substitution, comparison, type computation, superclasses, linarith).
+
+### Plugin
+
+- The import optimizer runs on the Arend server and traces references and instances exactly; fixed "unused import" analysis and optimizing imports with aliases.
+- The plugin saves binary caches and can show `.arc` views of modules; a flag disables saving them, and another enables logging.
+- The info panel renders every comment; `{-` always opens a comment, and unclosed comments are reported.
+- Pretty-printed code breaks lines (including coclauses) and keeps trailing doc comments in place when reformatting.
+- Fixed bugs in goal links in injected editors, structure view navigation, stale resolve after import, the impossible elimination quick fix, highlighting, the formatter, inlay positioning, folding, move refactoring, file templates, library upgrades, loading zip libraries, and read actions.
+
+### CLI
+
+- Added a daemon: `arend -d` starts it, and later commands are served from the warm daemon; `--no-daemon` bypasses it.
+- Added a `--lint` option that reports unused `\import` and `\open` commands and unused names in them.
+- Module names on the command line accept wildcards, and per-module typechecking behaves like the full library check.
+- The double-checker displays progress; fixed `--show-sizes` and `--show-times`.
+- `-ss`, `-fu`, `-ch` and `-sc` find definitions by their `\alias` and accept operator characters in names.
+- Binary caches are loaded definition by definition, written atomically, and invalidated per definition; an unreadable `.arc` file is treated as absent.
+- Warn when a library in the library directory shadows the one in the current directory; `--help` and `-v` exit with 0.
+- The CLI jar contains only `Prelude.ard`.
+
+### arend-lib
+
+- ∞-categories: groupoids, opposites, full and non-full subcategories, adjunctions, Yoneda, homotopy categories, nerves, truncations, orthogonal factorization systems, initial and final functors, Quillen's theorem A, localizations, categories with weak equivalences, pullbacks and pushouts, (locally) cartesian closed categories, and stable categories.
+- Fibrations: left, right, (locally) cocartesian and cartesian fibrations, straightening, left and right Kan extensions, fiberwise localizations and opposites, exponents of fibrations, and directed univalence.
+- Simplicial types: the simplex category, simplicial nerves, complete Segal types, geometric realization, and the equivalence between categories and complete Segal types.
+- Integration theory: truncated Riesz spaces, measure rings and integration spaces with their adjunction, tensor products and completions, Lebesgue integration, Haar integrals and their uniqueness, the Stone–Yosida theorem, full integration spaces and their functional calculus.
+- Lᵖ spaces: L⁰, Lᵖ and L∞ with functional calculus, Hölder, Minkowski, Clarkson, Young and Chebyshev inequalities, duality, and L∞ as a C*-algebra; Hilbert spaces.
+- Real analysis: derivatives of cover maps, the mean value theorem, the fundamental theorem of calculus, derivatives of exp and log, convex functions, real powers, topological groups, Urysohn functions, and local compactness.
+- Algebra: Sylow theorems, Fermat's little theorem, Jordan canonical form, separable and perfect extensions, primitive elements, basics of Galois theory, a preliminary fundamental theorem of algebra, and ideals of rngs.
+- Homotopy theory: n-connectedness, homotopy groups and long exact sequences, Freudenthal, the Hopf fibration, van Kampen, Whitehead, Eilenberg–MacLane spaces and covers.
+- Tactics: the `positivity` and `gcongr` metas, `linarith` for ordered monoids and groups, and `simplify` clears denominators (`dfield_simp`).
+
 ## 1.12.0 - 2026-07-29
 
 This release includes a major internal overhaul of the universe/level system, an opt-in binary caching mode for the CLI, and substantial additions to arend-lib, most notably in algebraic geometry and analysis.

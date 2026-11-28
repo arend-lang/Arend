@@ -22,6 +22,8 @@ Write each entry on one line: GitHub shows a line break in a release body as a l
    - set `arendVersion=1.13.0`, and leave `pluginRevision` empty;
    - set `langVersion: 1.13` and `version: 1.13` in `arend-lib/arend.yaml`, and add `1.13 -> 1.13.0` to
      `arend-lib/versions`;
+   - write the release notes in the `Unreleased` section of `CHANGELOG.md`: an entry for each change under its group
+     (`Language`, `Plugin`, `CLI` or `arend-lib`), and optionally a summary right under the `## Unreleased` heading;
    - run `./gradlew patchChangelog`, which renames the `Unreleased` section of `CHANGELOG.md` to `1.13.0 - <date>`.
 2. Tag the merge commit: `git tag v1.13.0 <commit> && git push origin v1.13.0`.
 3. Wait until the `build` and `smoke` jobs of the run are green, and approve the `release` environment. The `publish`
