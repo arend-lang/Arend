@@ -19,6 +19,7 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.ThreeState
+import java.util.concurrent.Future
 import org.arend.ext.reference.DataContainer
 import org.arend.naming.reference.DataLocalReferable
 import org.arend.psi.ArendFile
@@ -34,27 +35,40 @@ import org.arend.util.checkArcFile
 enum class Result { POPUP_SHOWN, CLASS_AUTO_IMPORTED, POPUP_NOT_SHOWN }
 
 class ArendImportHintAction(private val referenceElement: ArendReferenceElement) : HintAction, HighPriorityAction {
-    private var availability: ImportHintActionAvailability = ImportHintActionAvailability.UNAVAILABLE
-    private var itemsToImport: Sequence<ResolveReferenceAction> = emptySequence()
+    private class ImportData(val availability: ImportHintActionAvailability, val itemsToImport: List<ResolveReferenceAction>)
 
-    init {
-        val initializer = {
-            val psiFile = referenceElement.containingFile
-            val project = referenceElement.project
-            // Nothing can be imported into a read-only .arc view
-            if (!checkArcFile(psiFile)) {
-                availability = doComputeAvailability(project, referenceElement)
-                itemsToImport = if (importQuickFixAllowed(referenceElement))
-                    getStubElementSet(project, referenceElement, psiFile).asSequence().mapNotNull {
-                        ResolveReferenceAction.getProposedFix(it, referenceElement)
-                    }
-                else emptySequence()
+    // Computed in the background: the stub index lookups are slow operations, which are not allowed on the EDT
+    private val importData: Future<ImportData> =
+        ApplicationManager.getApplication().executeOnPooledThread<ImportData> { runReadAction { computeImportData() } }
+
+    private fun computeImportData(): ImportData {
+        // Nothing can be imported into a read-only .arc view
+        if (!referenceElement.isValid || checkArcFile(referenceElement.containingFile)) return NO_IMPORT_DATA
+        val project = referenceElement.project
+        val availability = doComputeAvailability(project, referenceElement)
+        val itemsToImport = if (importQuickFixAllowed(referenceElement))
+            getStubElementSet(project, referenceElement, referenceElement.containingFile).mapNotNull {
+                ResolveReferenceAction.getProposedFix(it, referenceElement)
             }
-        }
-
-        val application = ApplicationManager.getApplication()
-        application.executeOnPooledThread{ runReadAction { initializer.invoke() } }
+        else emptyList()
+        return ImportData(availability, itemsToImport)
     }
+
+    /**
+     * Until the background computation finishes, a thread other than the EDT computes the data itself,
+     * tests wait for it, and the EDT considers the fix unavailable.
+     * Must not be called inside a write action: the background computation needs a read action.
+     */
+    private fun getImportData(): ImportData {
+        if (importData.isDone) return importData.get()
+        val application = ApplicationManager.getApplication()
+        return when {
+            !application.isDispatchThread -> runReadAction { computeImportData() }
+            application.isUnitTestMode -> importData.get()
+            else -> NO_IMPORT_DATA
+        }
+    }
+
     private enum class ImportHintActionAvailability { UNAVAILABLE, ONLY_AT_USER_REQUEST, AVAILABLE, AVAILABLE_FOR_SILENT_FIX }
 
     override fun startInWriteAction(): Boolean = false
@@ -75,21 +89,21 @@ class ArendImportHintAction(private val referenceElement: ArendReferenceElement)
 
     private fun checkAvailability(): ImportHintActionAvailability {
         if (!importQuickFixAllowed(referenceElement)) return ImportHintActionAvailability.UNAVAILABLE
-        return availability
+        return getImportData().availability
     }
 
-    private fun getItemsToImport(onlyGenerallyAvailable: Boolean = false): Sequence<ResolveReferenceAction> =
-        itemsToImport.filter { !onlyGenerallyAvailable || !availableOnlyAtUserRequest(it.target) }
+    private fun getItemsToImport(onlyGenerallyAvailable: Boolean = false): List<ResolveReferenceAction> =
+        getImportData().itemsToImport.filter { !onlyGenerallyAvailable || !availableOnlyAtUserRequest(it.target) }
 
 
     override fun invoke(project: Project, editor: Editor, file: PsiFile?) {
         if (!FileModificationService.getInstance().prepareFileForWrite(file)) return
         if (!referenceUnresolved(referenceElement) && referenceElement.parent !is ArendPattern) return // already imported or invalid
 
+        val fixData = getItemsToImport()
+        if (fixData.isEmpty()) return
         ApplicationManager.getApplication().runWriteAction {
-            val fixData = getItemsToImport()
-            if (!fixData.iterator().hasNext()) return@runWriteAction
-            val action = ArendAddImportAction(project, editor, referenceElement, fixData.toList(), false)
+            val action = ArendAddImportAction(project, editor, referenceElement, fixData, false)
             action.execute()
         }
 
@@ -113,7 +127,7 @@ class ArendImportHintAction(private val referenceElement: ArendReferenceElement)
                 service<ArendSettings>().autoImportOnTheFly && !refElementUnderCaret /* prevent on-the-fly autoimport of element under caret */ &&
                 (ApplicationManager.getApplication().isUnitTestMode || DaemonListeners.canChangeFileSilently(psiFile, true, ThreeState.UNSURE)) &&
                 isInModlessContext) {
-            val action = ArendAddImportAction(project, editor, referenceElement, referenceResolveActions.toList(), true)
+            val action = ArendAddImportAction(project, editor, referenceElement, referenceResolveActions, true)
             CommandProcessor.getInstance().runUndoTransparentAction { action.execute() }
             return Result.CLASS_AUTO_IMPORTED
         }
@@ -128,7 +142,7 @@ class ArendImportHintAction(private val referenceElement: ArendReferenceElement)
             if (!ApplicationManager.getApplication().isUnitTestMode) {
                 var endOffset = referenceElement.textRange.endOffset
                 if (endOffset > editor.document.textLength) endOffset = editor.document.textLength //needed to prevent elusive IllegalArgumentException
-                val action = ArendAddImportAction(project, editor, referenceElement, referenceResolveActions.toList(), false)
+                val action = ArendAddImportAction(project, editor, referenceElement, referenceResolveActions, false)
                 HintManager.getInstance().showQuestionHint(editor, hintText, referenceElement.textRange.startOffset, endOffset, action)
             }
             return Result.POPUP_SHOWN
@@ -137,6 +151,8 @@ class ArendImportHintAction(private val referenceElement: ArendReferenceElement)
     }
 
     companion object {
+        private val NO_IMPORT_DATA = ImportData(ImportHintActionAvailability.UNAVAILABLE, emptyList())
+
         private fun availableOnlyAtUserRequest(referable: PsiLocatedReferable): Boolean =
                 referable is ArendFieldDefIdentifier
 

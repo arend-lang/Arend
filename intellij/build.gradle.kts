@@ -361,6 +361,15 @@ tasks.register<RunIdeTask>("generateArendLib") {
     val sandbox = tasks.runIde.get().sandboxDirectory.get()
     systemProperty("idea.plugins.path", sandbox.dir("plugins").asFile.absolutePath)
 
+    // Own config/system/log directories (see buildSearchableOptions above): the task has no defaults for them,
+    // and sharing runIde's would trip the single-instance lock while a sandbox IDE is open.
+    val ideDirectory = layout.buildDirectory.dir("tmp/generateArendLibIde").get().asFile
+    val ideDirectories = listOf("config", "system", "log").map { ideDirectory.resolve(it) }
+    sandboxConfigDirectory.set(ideDirectories[0])
+    sandboxSystemDirectory.set(ideDirectories[1])
+    sandboxLogDirectory.set(ideDirectories[2])
+    doFirst { ideDirectories.forEach { it.mkdirs() } }
+
     splitMode.set(false)
     splitModeTarget.set(SplitModeAware.SplitModeTarget.BOTH)
     args = listOf("generateArendLib") +

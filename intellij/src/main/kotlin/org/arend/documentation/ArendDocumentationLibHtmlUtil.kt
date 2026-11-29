@@ -1,9 +1,8 @@
 package org.arend.documentation
 
-import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
-import com.intellij.codeInsight.daemon.impl.DaemonCodeAnalyzerImpl
 import com.intellij.codeInsight.daemon.impl.DaemonProgressIndicator
 import com.intellij.codeInsight.daemon.impl.HighlightInfo
+import com.intellij.codeInsight.daemon.impl.HighlightingSessionImpl
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.runReadAction
 import com.intellij.openapi.components.service
@@ -14,6 +13,7 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.util.ProperTextRange
 import com.intellij.openapi.vfs.*
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -25,6 +25,7 @@ import org.arend.error.DummyErrorReporter
 import org.arend.ext.module.ModuleLocation
 import org.arend.ext.module.ModulePath
 import org.arend.highlight.ArendHighlightingColors
+import org.arend.highlight.ArendHighlightingPass
 import org.arend.highlight.ArendSyntaxHighlighter
 import org.arend.module.config.ArendModuleConfigService
 import org.arend.psi.ArendFile
@@ -185,10 +186,18 @@ private fun generateHtmlForArend(
     val editor = fileEditorManager.openTextEditor(descriptor, false) ?: return maxId
 
     val indicator = DaemonProgressIndicator()
+    val range = ProperTextRange(0, editor.document.textLength)
+    // Since 2026.2, highlighting passes require a HighlightingSession attached to the daemon indicator
     val highlightInfos = ApplicationManager.getApplication().executeOnPooledThread<List<HighlightInfo>> {
         ProgressManager.getInstance().runProcess<List<HighlightInfo>>({
             runReadAction {
-                (DaemonCodeAnalyzer.getInstance(project) as DaemonCodeAnalyzerImpl).runMainPasses(arendFile, editor.document, indicator)
+                var result: List<HighlightInfo> = emptyList()
+                HighlightingSessionImpl.runInsideHighlightingSession(arendFile, scheme, range, false) {
+                    val highlightingPass = ArendHighlightingPass(arendFile, editor, range)
+                    highlightingPass.collectInformationWithProgress(indicator)
+                    result = highlightingPass.getHighlights().toList()
+                }
+                result
             }
         }, indicator)
     }.get()

@@ -25,7 +25,7 @@ This release adds directed type theory to the language: covariant binders, the d
 - Allow directed HITs, attaching directed cells strictly, recursive functions on directed HITs, matching with `idd`, and covariant pattern matching in `\case`.
 - `\Pi`-types with path types in the codomain, and `DPath`, can live in a finite universe; sort inference is improved.
 - Add attributes (`\attr`) for metas, which give definitions to metas such as `positivity` and `gcongr` with instance-like visibility.
-- Remove the implicit coercion from `Fin` to `Nat`.
+- Remove the implicit coercion from `Nat` to `Fin`.
 - Typechecking is faster (level substitution, comparison, type computation, superclasses, linarith).
 
 ### Plugin
