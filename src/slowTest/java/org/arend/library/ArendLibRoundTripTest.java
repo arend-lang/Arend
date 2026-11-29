@@ -30,14 +30,16 @@ import org.arend.term.group.ConcreteStatement;
 import org.arend.term.prettyprint.PrettyPrinterConfigWithRenamer;
 import org.arend.term.prettyprint.ToAbstractVisitor;
 import org.arend.typechecking.computation.UnstoppableCancellationIndicator;
-import org.arend.typechecking.doubleChecker.CoreDefinitionChecker;
-import org.arend.typechecking.doubleChecker.CoreModuleChecker;
 import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.util.FileUtils;
+import org.jetbrains.annotations.NotNull;
 import org.junit.Assume;
 import org.junit.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
@@ -47,6 +49,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPInputStream;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.fail;
@@ -66,13 +69,12 @@ import static org.junit.Assert.fail;
  *   <li>Level-parameter and parameter counts</li>
  *   <li>Sort of data / class definitions via {@link Sort#compare} (uses CompareVisitor internally)</li>
  *   <li>Constructor / field counts for data and class definitions</li>
- *   <li>Full structural content via pretty-printing
+ *   <li>Full content: each loaded module is serialized again and the bytes are compared with
+ *       the original serialization.  Only for a module whose bytes differ are its definitions
+ *       compared via pretty-printing
  *       ({@link ToAbstractVisitor#convert(Definition, org.arend.ext.prettyprinting.PrettyPrinterConfig)}),
  *       which renders all cross-definition references as qualified names and is therefore safe
- *       to use across two distinct servers</li>
- *   <li>Self-consistency of each loaded module via {@link CoreModuleChecker},
- *       which re-type-checks every loaded definition and exercises CompareVisitor for each
- *       parameter type, result type, and elimination tree / body</li>
+ *       to use across two distinct servers.  Pretty-printing all of arend-lib takes too long.</li>
  * </ul>
  *
  * <p>The test is skipped automatically when {@code arend-lib/src} is absent.
@@ -235,7 +237,7 @@ public class ArendLibRoundTripTest {
       }
       modulePaths = modulePaths.stream()
           .filter(mp -> requested.contains(mp.toString()))
-          .collect(java.util.stream.Collectors.toList());
+          .toList();
       log("Phase 1: filtered to " + modulePaths.size() + " module(s): " + modulePaths);
       assertFalse("No modules matched filter: " + moduleFilter, modulePaths.isEmpty());
     }
@@ -249,7 +251,7 @@ public class ArendLibRoundTripTest {
     AtomicInteger tcChecked = new AtomicInteger(0);
     ProgressReporter<List<? extends Concrete.ResolvableDefinition>> tcProgress = new ProgressReporter<>() {
       @Override public void beginProcessing(int n) { log("Phase 1: typechecking " + n + " items"); }
-      @Override public void beginItem(List<? extends Concrete.ResolvableDefinition> item) {}
+      @Override public void beginItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {}
       @Override public void endItem(List<? extends Concrete.ResolvableDefinition> item) {
         int total = tcChecked.addAndGet(item.size());
         if (total % 500 == 0) log("Phase 1: " + total + " items typechecked so far (elapsed: " + elapsed() + ")");
@@ -324,7 +326,7 @@ public class ArendLibRoundTripTest {
     final List<String> requesterErrors = new ArrayList<>();
     ArendServerRequester binaryRequester = new ArendServerRequester() {
       @Override
-      public void requestModuleUpdate(ArendServer server, ModuleLocation module) {
+      public void requestModuleUpdate(@NotNull ArendServer server, ModuleLocation module) {
         if (!"arend-lib".equals(module.getLibraryName())) return;
         if (module.getLocationKind() != ModuleLocation.LocationKind.SOURCE) return;
         if (server.getRawGroup(module) != null) return;
@@ -442,36 +444,29 @@ public class ArendLibRoundTripTest {
       }
 
       int errorsBefore = comparisonErrors.size();
+      String moduleContext = moduleLoc.getModulePath().toString();
 
-      // 4a0. Core-check ORIGINAL definitions to identify false positives
-      //       (definitions the core checker can't validate even without serialization).
-      List<String> origCoreErrors = new ArrayList<>();
-      Map<String, String> origDetailed = new HashMap<>();
-      coreCheckGroup(group1, moduleLoc.getModulePath().toString(), origCoreErrors, origDetailed);
-      Set<String> origCoreErrorSet = new HashSet<>(origCoreErrors);
+      // 4a. Cheap per-definition checks (class, status, parameter counts, sorts, ...).
+      compareGroups(group1, group2, moduleContext, comparisonErrors, false);
 
-      // 4a. Self-consistency check — walk deserialized definitions.
-      //     Errors are logged but only counted as test failures if they represent genuine
-      //     serialization issues (not also present in the original, and not caused by
-      //     expression sharing loss that doesn't affect structural correctness).
-      List<String> loadedCoreErrors = new ArrayList<>();
-      Map<String, String> loadedDetailed = new HashMap<>();
-      coreCheckGroup(group2, moduleLoc.getModulePath().toString(), loadedCoreErrors, loadedDetailed);
-      for (String err : loadedCoreErrors) {
-        if (origCoreErrorSet.contains(err)) {
-          log("Phase 4 CORE_CHECK_SKIPPED (same in original): " + err);
-        } else {
-          // Log as warning; core check differences that don't appear in the original are
-          // typically caused by expression sharing loss after deserialization — the
-          // CompareVisitor succeeds in the original via reference equality shortcuts
-          // (expr1 == expr2) that don't apply to the deserialized version.
-          // The pretty-print comparison (Phase 4b) is the authoritative structural check.
-          log("Phase 4 CORE_CHECK_WARN (new in deserialized): " + loadedDetailed.getOrDefault(err, err));
+      // 4b. Re-serialize the loaded module and compare it with the bytes written in Phase 2.
+      //     Equal bytes mean the deserializer reconstructed everything the serializer wrote.
+      //     Only on a mismatch do we pretty-print the module's definitions, which is far too
+      //     slow to do for all of arend-lib, to point at the offending definition.
+      byte[] original = readArc(binaryBasePath, moduleLoc);
+      byte[] reserialized = serializeToMemory(server2, moduleLoc);
+      if (original == null || reserialized == null || !Arrays.equals(original, reserialized)) {
+        int before = comparisonErrors.size();
+        compareGroups(group1, group2, moduleContext, comparisonErrors, true);
+        if (comparisonErrors.size() == before) {
+          String msg = "Re-serialized module differs from the original serialization ("
+              + (original == null ? "unreadable" : original.length + " bytes") + " vs "
+              + (reserialized == null ? "failed" : reserialized.length + " bytes")
+              + "), but no definition pretty-prints differently: " + moduleContext;
+          comparisonErrors.add(msg);
+          logError("DISCREPANCY_BYTES: " + msg);
         }
       }
-
-      // 4b. Structural comparison: walk the two ConcreteGroup trees in parallel.
-      compareGroups(group1, group2, moduleLoc.getModulePath().toString(), comparisonErrors);
 
       int newErrors = comparisonErrors.size() - errorsBefore;
       if (newErrors > 0) {
@@ -547,76 +542,44 @@ public class ArendLibRoundTripTest {
   }
 
   // ---------------------------------------------------------------------------
-  // Per-definition core check (catches exceptions per definition)
+  // Byte-level comparison helpers
   // ---------------------------------------------------------------------------
 
-  /** Core-checks a group. Adds short error keys to {@code errors} and detailed messages to {@code detailed}. */
-  private void coreCheckGroup(ConcreteGroup group, String moduleContext, List<String> errors, Map<String, String> detailed) {
-    if (group.referable() instanceof TCDefReferable ref) {
-      Definition def = ref.getTypechecked();
-      if (def != null && def.status().isOK()) {
-        String defCtx = moduleContext + " :: " + ref.getRefLongName();
-        ListErrorReporter coreErrors = new ListErrorReporter();
-        CoreDefinitionChecker checker = new CoreDefinitionChecker(coreErrors);
-        try {
-          checker.check(def);
-        } catch (Throwable e) {
-          StringWriter sw = new StringWriter();
-          e.printStackTrace(new PrintWriter(sw));
-          String msg = "[core-check exception] " + defCtx + ": " + e + "\n"
-              + sw.toString().lines().limit(15).collect(java.util.stream.Collectors.joining("\n"));
-          errors.add(msg);
-          detailed.put(msg, msg);
-        }
-        for (GeneralError err : coreErrors.getErrorList()) {
-          // For TypeMismatchErrors where expected and actual print the same, the error is
-          // a false positive caused by lost expression sharing.  In the original expression
-          // tree, the CompareVisitor succeeds via reference equality (expr1 == expr2), but
-          // after deserialization the sharing is gone and the structural comparison fails
-          // because a ClassCallBinding reference can't be equated with its expanded form.
-          GeneralError inner = (err instanceof org.arend.typechecking.error.local.CoreErrorWrapper w) ? w.error : err;
-          if (inner instanceof org.arend.ext.error.TypeMismatchError tme) {
-            var ppCfg = new org.arend.ext.prettyprinting.PrettyPrinterConfig() {};
-            String expectedStr = tme.expected.prettyPrint(ppCfg).toString();
-            String actualStr = tme.actual.prettyPrint(ppCfg).toString();
-            if (expectedStr.equals(actualStr)) {
-              // Same printed form — comparison failure is due to lost expression sharing, not corruption.
-              continue;
-            }
-          }
+  /** The uncompressed bytes Phase 2 wrote for {@code module}, or null if they cannot be read. */
+  private byte[] readArc(Path basePath, ModuleLocation module) {
+    Path arcFile = FileUtils.binaryFile(basePath, module.getModulePath());
+    try (InputStream in = new GZIPInputStream(Files.newInputStream(arcFile))) {
+      return in.readAllBytes();
+    } catch (IOException e) {
+      logError("Phase 4 ARC_READ: " + arcFile + ": " + e);
+      return null;
+    }
+  }
 
-          String shortMsg = "[core-check] " + defCtx + ": " + err.getShortMessage();
-          errors.add(shortMsg);
-          // Build detailed version with type info for debugging
-          StringBuilder detail = new StringBuilder(shortMsg);
-          if (inner instanceof org.arend.ext.error.TypeMismatchError tme) {
-            var ppCfg = new org.arend.ext.prettyprinting.PrettyPrinterConfig() {};
-            detail.append("\n  expected: ").append(tme.expected.prettyPrint(ppCfg));
-            detail.append("\n  actual:   ").append(tme.actual.prettyPrint(ppCfg));
-          }
-          if (err instanceof org.arend.typechecking.error.local.CoreErrorWrapper w2) {
-            var ppCfg = new org.arend.ext.prettyprinting.PrettyPrinterConfig() {};
-            detail.append("\n  cause expr: ").append(org.arend.ext.prettyprinting.doc.DocFactory.termDoc(w2.causeExpr, ppCfg));
-          }
-          detailed.put(shortMsg, detail.toString());
-        }
-      }
+  /** Serializes {@code module} as {@code server} currently holds it, or null on failure. */
+  private byte[] serializeToMemory(ArendServer server, ModuleLocation module) {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    StreamBinarySource source = new StreamBinarySource() {
+      @Override protected InputStream getInputStream() { return null; }
+      @Override protected OutputStream getOutputStream() { return bytes; }
+      @Override public @NotNull ModuleLocation getModule() { return module; }
+      @Override public long getTimeStamp() { return 0; }
+    };
+    ListErrorReporter errorReporter = new ListErrorReporter();
+    boolean ok = source.persist(server, errorReporter);
+    for (GeneralError err : errorReporter.getErrorList()) {
+      logError("Phase 4 RESERIALIZE_ERROR in " + module.getModulePath() + ": " + formatError(err));
     }
-    for (ConcreteStatement stmt : group.statements()) {
-      ConcreteGroup sub = stmt.group();
-      if (sub != null) coreCheckGroup(sub, moduleContext, errors, detailed);
-    }
-    for (ConcreteGroup sub : group.dynamicGroups()) {
-      coreCheckGroup(sub, moduleContext, errors, detailed);
-    }
+    return ok && errorReporter.getErrorList().isEmpty() ? bytes.toByteArray() : null;
   }
 
   // ---------------------------------------------------------------------------
   // Group / definition traversal
   // ---------------------------------------------------------------------------
 
+  /** With {@code prettyPrint}, also compares the full content of each definition (slow). */
   private void compareGroups(ConcreteGroup group1, ConcreteGroup group2,
-                             String moduleContext, List<String> errors) {
+                             String moduleContext, List<String> errors, boolean prettyPrint) {
     TCDefReferable ref1 = group1.referable() instanceof TCDefReferable r ? r : null;
     TCDefReferable ref2 = group2.referable() instanceof TCDefReferable r ? r : null;
 
@@ -634,7 +597,7 @@ public class ArendLibRoundTripTest {
         errors.add(msg);
         logError("DISCREPANCY_NULL_IN_SERVER1: " + msg);
       } else if (def1 != null) {
-        compareDefinitions(def1, def2, defCtx, errors);
+        compareDefinitions(def1, def2, defCtx, errors, prettyPrint);
       }
     }
 
@@ -651,7 +614,7 @@ public class ArendLibRoundTripTest {
       if (sub1 == null) continue;
       ConcreteGroup sub2 = subgroups2.get(sub1.referable().getRefName());
       if (sub2 != null) {
-        compareGroups(sub1, sub2, moduleContext, errors);
+        compareGroups(sub1, sub2, moduleContext, errors, prettyPrint);
       }
     }
   }
@@ -661,7 +624,7 @@ public class ArendLibRoundTripTest {
   // ---------------------------------------------------------------------------
 
   private void compareDefinitions(Definition def1, Definition def2,
-                                  String context, List<String> errors) {
+                                  String context, List<String> errors, boolean prettyPrint) {
     // 1. Same Java class.
     if (!def1.getClass().equals(def2.getClass())) {
       String msg = "Class mismatch at " + context + ": "
@@ -684,8 +647,10 @@ public class ArendLibRoundTripTest {
     }
 
     // 3. Level-parameter count.
-    int lp1 = def1.getLevelParameters() == null ? -1 : def1.getLevelParameters().size();
-    int lp2 = def2.getLevelParameters() == null ? -1 : def2.getLevelParameters().size();
+    def1.getLevelParameters();
+    int lp1 = def1.getLevelParameters().size();
+    def2.getLevelParameters();
+    int lp2 = def2.getLevelParameters().size();
     if (lp1 != lp2) {
       String msg = "Level-parameter count mismatch at " + context + ": " + lp1 + " vs " + lp2;
       errors.add(msg);
@@ -703,16 +668,17 @@ public class ArendLibRoundTripTest {
     }
 
     // 5. Type-specific structural checks (use CompareVisitor-based utilities).
-    if (def1 instanceof DataDefinition d1 && def2 instanceof DataDefinition d2) {
-      compareDataDefinitions(d1, d2, context, errors);
-    } else if (def1 instanceof FunctionDefinition f1 && def2 instanceof FunctionDefinition f2) {
-      compareFunctionDefinitions(f1, f2, context, errors);
-    } else if (def1 instanceof ClassDefinition c1 && def2 instanceof ClassDefinition c2) {
-      compareClassDefinitions(c1, c2, context, errors);
+    switch (def1) {
+      case DataDefinition d1 when def2 instanceof DataDefinition d2 -> compareDataDefinitions(d1, d2, context, errors);
+      case FunctionDefinition f1 when def2 instanceof FunctionDefinition f2 -> compareFunctionDefinitions(f1, f2, context, errors);
+      case ClassDefinition c1 when def2 instanceof ClassDefinition c2 -> compareClassDefinitions(c1, c2, context, errors);
+      default -> {}
     }
 
     // 6. Full structural comparison via pretty-printing.
-    compareByPrettyPrint(def1, def2, context, errors);
+    if (prettyPrint) {
+      compareByPrettyPrint(def1, def2, context, errors);
+    }
   }
 
   private void compareDataDefinitions(DataDefinition d1, DataDefinition d2,
@@ -800,8 +766,8 @@ public class ArendLibRoundTripTest {
         }
       }
       int limit = 800;
-      String snippet1 = s1.length() > limit ? s1.substring(0, limit) + "\u2026" : s1;
-      String snippet2 = s2.length() > limit ? s2.substring(0, limit) + "\u2026" : s2;
+      String snippet1 = s1.length() > limit ? s1.substring(0, limit) + "…" : s1;
+      String snippet2 = s2.length() > limit ? s2.substring(0, limit) + "…" : s2;
       String msg = "Content mismatch at " + context + ":" + firstDiff + "\n"
           + "  [typechecked] " + snippet1 + "\n"
           + "  [loaded]      " + snippet2;
