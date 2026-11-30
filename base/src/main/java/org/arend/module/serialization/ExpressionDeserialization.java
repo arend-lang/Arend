@@ -608,7 +608,9 @@ class ExpressionDeserialization {
   private Expression readTypeDestructor(ExpressionProtos.Expression.TypeDestructor proto) throws DeserializationException {
     FunctionDefinition function = myCallTargetProvider.getCallTarget(proto.getFunRef(), FunctionDefinition.class);
     myDependencyListener.dependsOn(myDefinition.getRef(), function.getReferable());
-    return TypeDestructorExpression.make(function, readExpr(proto.getArgument()));
+    // Not TypeDestructorExpression.make: the typechecker also builds destructors with the constructor, so a destructor
+    // of a type constructor can occur in a term, and make would cancel it.
+    return new TypeDestructorExpression(function, readExpr(proto.getArgument()));
   }
 
   private Expression readArray(ExpressionProtos.Expression.Array proto) throws DeserializationException {
@@ -691,11 +693,9 @@ class ExpressionDeserialization {
   private Expression readFieldCall(ExpressionProtos.Expression.FieldCall proto) throws DeserializationException {
     ClassField classField = myCallTargetProvider.getCallTarget(proto.getFieldRef(), ClassField.class);
     myDependencyListener.dependsOn(myDefinition.getRef(), classField.getParentClass().getReferable());
-    // Use makeExact to preserve the original expression structure.
-    // FieldCallExpression.make unfolds NewExpression arguments (returns the field
-    // implementation directly), which loses information when deserializing expressions
-    // that were originally stored as FieldCallExpression(field, NewExpression).
-    return FieldCallExpression.make(classField, readExpr(proto.getExpression()));
+    // Do not unfold a field call on a DArray class call binding: the original can contain one (e.g. {\this}.len in
+    // an implementation of DArray.A), and unfolding it here would refer to the implementation instead.
+    return FieldCallExpression.make(classField, readExpr(proto.getExpression()), false);
   }
 
   private SmallIntegerExpression readSmallInteger(ExpressionProtos.Expression.SmallInteger proto) {

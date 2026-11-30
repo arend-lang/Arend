@@ -34,4 +34,9 @@ public class ParamLevelVariable implements LevelVariable {
   public boolean equals(Object o) {
     return this == o || o instanceof ParamLevelVariable && myIndex == ((ParamLevelVariable) o).myIndex;
   }
+
+  @Override
+  public int hashCode() {
+    return myIndex;
+  }
 }

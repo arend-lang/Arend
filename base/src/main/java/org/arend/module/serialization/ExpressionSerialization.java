@@ -28,6 +28,7 @@ import org.arend.prelude.Prelude;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -368,7 +369,12 @@ class ExpressionSerialization implements ExpressionVisitor<Void, ExpressionProto
         arrayBuilder.setWithLength(withLength);
         branchBuilder.setArrayClause(arrayBuilder.build());
       } else {
-        for (Map.Entry<BranchKey, ElimTree> entry : branchElimTree.getChildren()) {
+        // The children are hashed by identity; see DefinitionSerialization.sortKey
+        List<Map.Entry<BranchKey, ElimTree>> children = new ArrayList<>(branchElimTree.getChildren());
+        if (children.size() > 1) {
+          children.sort(Comparator.comparing(entry -> entry.getKey() instanceof Constructor constructor ? DefinitionSerialization.sortKey(constructor.getRef()) : ""));
+        }
+        for (Map.Entry<BranchKey, ElimTree> entry : children) {
           if (entry.getKey() == null) {
             branchBuilder.putClauses(0, writeElimTree(entry.getValue()));
           } else if (entry.getKey() instanceof SingleConstructor) {
@@ -384,7 +390,7 @@ class ExpressionSerialization implements ExpressionVisitor<Void, ExpressionProto
               ExpressionProtos.ElimTree.Branch.SingleConstructorClause.Class.Builder conBuilder = ExpressionProtos.ElimTree.Branch.SingleConstructorClause.Class.newBuilder();
               conBuilder.setClassRef(myCallTargetIndexProvider.getDefIndex(classCon.getClassDefinition()));
               conBuilder.setLevels(writeLevels(classCon.getLevels()));
-              for (ClassField field : classCon.getImplementedFields()) {
+              for (ClassField field : DefinitionSerialization.sorted(classCon.getImplementedFields())) {
                 conBuilder.addField(myCallTargetIndexProvider.getDefIndex(field));
               }
               singleClauseBuilder.setClass_(conBuilder.build());

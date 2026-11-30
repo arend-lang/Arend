@@ -32,6 +32,7 @@ import org.arend.term.prettyprint.ToAbstractVisitor;
 import org.arend.typechecking.computation.UnstoppableCancellationIndicator;
 import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.util.FileUtils;
+import org.arend.module.serialization.ModuleProtos;
 import org.jetbrains.annotations.NotNull;
 import org.junit.Assume;
 import org.junit.Test;
@@ -94,6 +95,7 @@ public class ArendLibRoundTripTest {
    * only those modules.  When unset, all modules in arend-lib are tested.
    */
   private static final String MODULES_PROPERTY = "arend.roundtrip.modules";
+  private static final String DUMP_PROPERTY = "arend.roundtrip.dump";
 
   // Log file written during the test for post-run analysis.
   private PrintWriter logWriter;
@@ -185,6 +187,25 @@ public class ArendLibRoundTripTest {
     return new GZIPStreamBinarySource(new FileBinarySource(basePath, loc));
   }
 
+  /** The modules among {@code modules} that {@code server} has loaded. */
+  private static List<ModuleLocation> loadedModules(ArendServer server, List<ModulePath> modules) {
+    List<ModuleLocation> result = new ArrayList<>();
+    for (ModulePath path : modules) {
+      ModuleLocation location = new ModuleLocation("arend-lib", ModuleLocation.LocationKind.SOURCE, path);
+      if (server.getRawGroup(location) != null) result.add(location);
+    }
+    return result;
+  }
+
+  /** Like BinaryCacheLoader: without the library's key registry, user data (e.g. arend-lib's transitivity keys) is dropped. */
+  private static StreamBinarySource makeLoadingSource(ArendServer server, Path basePath, ModuleLocation loc) {
+    StreamBinarySource source = makeBinarySource(basePath, loc);
+    if (server.getLibrary(loc.getLibraryName()) instanceof org.arend.server.impl.ArendLibraryImpl library) {
+      source.setKeyRegistry(library.getKeyRegistry());
+    }
+    return source;
+  }
+
   // ---------------------------------------------------------------------------
   // Main test  (timeout = 20 minutes)
   // ---------------------------------------------------------------------------
@@ -225,6 +246,8 @@ public class ArendLibRoundTripTest {
     libManager1.updateLibrary(arendLib, server1);
 
     List<ModulePath> modulePaths = arendLib.findModules(false);
+    Set<ModulePath> comparedModules = null; // null means all
+    List<ModulePath> libraryModules = null;
     assertFalse("arend-lib/src contains no .ard files", modulePaths.isEmpty());
     log("Phase 1: found " + modulePaths.size() + " source modules");
 
@@ -235,11 +258,14 @@ public class ArendLibRoundTripTest {
       for (String m : moduleFilter.split(",")) {
         requested.add(m.trim());
       }
-      modulePaths = modulePaths.stream()
+      List<ModulePath> filtered = modulePaths.stream()
           .filter(mp -> requested.contains(mp.toString()))
           .toList();
-      log("Phase 1: filtered to " + modulePaths.size() + " module(s): " + modulePaths);
-      assertFalse("No modules matched filter: " + moduleFilter, modulePaths.isEmpty());
+      log("Phase 1: filtered to " + filtered.size() + " module(s): " + filtered);
+      assertFalse("No modules matched filter: " + moduleFilter, filtered.isEmpty());
+      comparedModules = new HashSet<>(filtered);
+      libraryModules = modulePaths;
+      modulePaths = filtered;
     }
 
     List<ModuleLocation> moduleLocations = new ArrayList<>(modulePaths.size());
@@ -260,6 +286,21 @@ public class ArendLibRoundTripTest {
 
     server1.getCheckerFor(moduleLocations)
         .typecheck(UnstoppableCancellationIndicator.INSTANCE, tcProgress);
+
+    // The requested modules can be loaded back only if every module they refer to is serialized too:
+    // their imports, and also modules used only by metas (e.g. Algebra.Solver.*).  These are exactly the
+    // modules that typechecking had to load; typecheck them in full.
+    // Typechecking these can load further modules, so repeat until nothing new is loaded.
+    if (comparedModules != null) {
+      for (List<ModuleLocation> loaded = loadedModules(server1, libraryModules);
+           loaded.size() > moduleLocations.size();
+           loaded = loadedModules(server1, libraryModules)) {
+        moduleLocations = loaded;
+        log("Phase 1: typechecking " + moduleLocations.size() + " module(s) including dependencies");
+        server1.getCheckerFor(moduleLocations)
+            .typecheck(UnstoppableCancellationIndicator.INSTANCE, tcProgress);
+      }
+    }
 
     long phase1Elapsed = System.currentTimeMillis() - phase1Start;
     log("Phase 1 complete: " + tcChecked.get() + " items typechecked in "
@@ -332,7 +373,7 @@ public class ArendLibRoundTripTest {
         if (server.getRawGroup(module) != null) return;
         Path arcFile = FileUtils.binaryFile(binPath, module.getModulePath());
         if (!Files.isRegularFile(arcFile)) return;
-        StreamBinarySource binarySource = makeBinarySource(binPath, module);
+        StreamBinarySource binarySource = makeLoadingSource(server, binPath, module);
         ListErrorReporter reqErr = new ListErrorReporter();
         ConcreteGroup reqLoaded = binarySource.load(server, reqErr);
         if (reqLoaded == null || !reqErr.getErrorList().isEmpty()) {
@@ -380,7 +421,7 @@ public class ArendLibRoundTripTest {
       }
 
       log("Phase 3: loading module " + moduleLoc.getModulePath() + " (i=" + i + ", elapsed: " + elapsed() + ")");
-      StreamBinarySource source = makeBinarySource(binaryBasePath, moduleLoc);
+      StreamBinarySource source = makeLoadingSource(server2, binaryBasePath, moduleLoc);
       ListErrorReporter moduleErr = new ListErrorReporter();
       ConcreteGroup loaded = source.load(server2, moduleErr);
       log("Phase 3: loaded module " + moduleLoc.getModulePath() + " result=" + (loaded == null ? "null" : "ok") + " errors=" + moduleErr.getErrorList().size() + " (elapsed: " + elapsed() + ")");
@@ -435,6 +476,7 @@ public class ArendLibRoundTripTest {
       ConcreteGroup group2 = server2.getRawGroup(moduleLoc);
 
       if (group1 == null) continue;
+      if (comparedModules != null && !comparedModules.contains(moduleLoc.getModulePath())) continue;
       if (!cleanLoads.contains(moduleLoc)) continue;
       if (group2 == null) {
         String msg = "Module not present in server2: " + moduleLoc.getModulePath();
@@ -464,7 +506,8 @@ public class ArendLibRoundTripTest {
               + (reserialized == null ? "failed" : reserialized.length + " bytes")
               + "), but no definition pretty-prints differently: " + moduleContext;
           comparisonErrors.add(msg);
-          logError("DISCREPANCY_BYTES: " + msg);
+          logError("DISCREPANCY_BYTES: " + msg + "\n" + protoDiff(original, reserialized));
+          dumpProtos(moduleContext, original, reserialized);
         }
       }
 
@@ -533,10 +576,12 @@ public class ArendLibRoundTripTest {
   /** Returns the error's short message plus, for ExceptionError, the full stack trace. */
   private static String formatError(GeneralError err) {
     String msg = err.getShortMessage();
-    if (err instanceof org.arend.module.error.ExceptionError exErr) {
+    Throwable cause = err instanceof org.arend.module.error.ExceptionError exErr ? exErr.exception
+        : err instanceof org.arend.module.error.CorruptBinaryCacheError cacheErr ? cacheErr.exception : null;
+    if (cause != null) {
       StringWriter sw = new StringWriter();
-      exErr.exception.printStackTrace(new PrintWriter(sw));
-      msg += " [cause: " + exErr.exception + "]\n" + sw;
+      cause.printStackTrace(new PrintWriter(sw));
+      msg += " [cause: " + cause + "]\n" + sw;
     }
     return msg;
   }
@@ -553,6 +598,55 @@ public class ArendLibRoundTripTest {
     } catch (IOException e) {
       logError("Phase 4 ARC_READ: " + arcFile + ": " + e);
       return null;
+    }
+  }
+
+  /** With -Darend.roundtrip.dump=dir, writes both serializations of a mismatched module there as protobuf text. */
+  private void dumpProtos(String module, byte[] original, byte[] reserialized) {
+    String dir = System.getProperty(DUMP_PROPERTY);
+    if (dir == null || dir.isBlank() || original == null || reserialized == null) return;
+    try {
+      Path path = Files.createDirectories(Path.of(dir));
+      Files.writeString(path.resolve(module + ".original.txt"), com.google.protobuf.TextFormat.printer().printToString(ModuleProtos.Module.parseFrom(original)));
+      Files.writeString(path.resolve(module + ".reserialized.txt"), com.google.protobuf.TextFormat.printer().printToString(ModuleProtos.Module.parseFrom(reserialized)));
+    } catch (IOException e) {
+      logError("Phase 4 DUMP: " + e);
+    }
+  }
+
+  /** The first lines where the decoded modules differ, as protobuf text. */
+  private static String protoDiff(byte[] original, byte[] reserialized) {
+    if (original == null || reserialized == null) return "";
+    try {
+      List<String> lines1 = com.google.protobuf.TextFormat.printer().printToString(ModuleProtos.Module.parseFrom(original)).lines().toList();
+      List<String> lines2 = com.google.protobuf.TextFormat.printer().printToString(ModuleProtos.Module.parseFrom(reserialized)).lines().toList();
+      int start = 0;
+      while (start < lines1.size() && start < lines2.size() && lines1.get(start).equals(lines2.get(start))) start++;
+      int end1 = lines1.size(), end2 = lines2.size();
+      while (end1 > start && end2 > start && lines1.get(end1 - 1).equals(lines2.get(end2 - 1))) { end1--; end2--; }
+      int context = 15;
+      // The innermost definition containing the difference: the last referable that starts before it at a lower depth
+      String definition = null;
+      int depth = Integer.MAX_VALUE;
+      for (int i = Math.min(start, lines1.size() - 1); i >= 0; i--) {
+        String line = lines1.get(i);
+        int indent = line.length() - line.stripLeading().length();
+        if (indent < depth && line.stripLeading().startsWith("referable {") && i + 1 < lines1.size()) {
+          String name = lines1.get(i + 1).strip();
+          if (name.startsWith("name: ")) {
+            definition = definition == null ? name.substring(6) : name.substring(6) + "." + definition;
+            depth = indent;
+          }
+        }
+      }
+      StringBuilder sb = new StringBuilder("  first diff at line " + start + (definition == null ? "" : " in " + definition)
+          + " (" + (end1 - start) + " vs " + (end2 - start) + " differing lines)\n");
+      for (int i = Math.max(0, start - context); i < start; i++) sb.append("    = ").append(lines1.get(i)).append('\n');
+      for (int i = start; i < Math.min(end1, start + 40); i++) sb.append("    - ").append(lines1.get(i)).append('\n');
+      for (int i = start; i < Math.min(end2, start + 40); i++) sb.append("    + ").append(lines2.get(i)).append('\n');
+      return sb.toString();
+    } catch (Exception e) {
+      return "  <cannot decode: " + e + ">";
     }
   }
 

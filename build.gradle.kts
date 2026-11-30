@@ -121,6 +121,9 @@ dependencies {
     "slowTestImplementation"(project(":base"))
     "slowTestImplementation"(project(":parser"))
     "slowTestImplementation"(project(":cli"))
+    // The round-trip test decodes .arc bytes to report how a re-serialized module differs.
+    "slowTestImplementation"("com.google.protobuf:protobuf-java:$protobufVersion")
+    "slowTestImplementation"(project(":proto"))
     "slowTestImplementation"("junit:junit:4.13.1")
 }
 
@@ -147,7 +150,9 @@ tasks.check {
 // Separate task for the arend-lib round-trip serialization test.
 // Typechecks the entire standard library, so it needs more heap and is
 // excluded from the default suite.  Run with:
-//   ./gradlew roundTripTest [-Darend.roundtrip.modules=Algebra.Ring,Paths]
+//   ./gradlew roundTripTest [-Darend.roundtrip.modules=Algebra.Ring,Paths] [-Darend.roundtrip.dump=dir]
+// With a module list, the modules they depend on are typechecked and serialized too, but not compared.
+// With a dump directory, both serializations of each module that does not round-trip are written there.
 tasks.register<Test>("roundTripTest") {
     description = "Runs the arend-lib serialization round-trip test"
     group = "verification"
@@ -155,8 +160,8 @@ tasks.register<Test>("roundTripTest") {
     testClassesDirs = slowTest.output.classesDirs
     classpath = slowTest.runtimeClasspath
     include("**/ArendLibRoundTripTest.class")
-    System.getProperty("arend.roundtrip.modules")?.let {
-        systemProperty("arend.roundtrip.modules", it)
+    for (property in listOf("arend.roundtrip.modules", "arend.roundtrip.dump")) {
+        System.getProperty(property)?.let { systemProperty(property, it) }
     }
 }
 

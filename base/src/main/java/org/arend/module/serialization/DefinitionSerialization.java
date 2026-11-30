@@ -20,7 +20,9 @@ import org.arend.ext.reference.Precedence;
 import org.arend.ext.serialization.ArendSerializer;
 import org.arend.ext.userData.Key;
 import org.arend.ext.serialization.SerializableKey;
+import org.arend.ext.module.ModuleLocation;
 import org.arend.naming.reference.GlobalReferable;
+import org.arend.naming.reference.LocatedReferable;
 import org.arend.naming.reference.MetaReferable;
 import org.arend.naming.reference.TCDefReferable;
 import org.arend.typechecking.order.dependency.DependencyListener;
@@ -38,6 +40,34 @@ public class DefinitionSerialization implements ArendSerializer {
     myDependencyListener = dependencyListener;
   }
 
+  // Many sets and maps of definitions in the core are unordered, and are often hashed by identity or (Set.copyOf)
+  // iterated in a randomized order.  Writing them in a fixed order makes serialization deterministic: the same
+  // module gives the same bytes on every run and after a round trip through the binary format.  The order also
+  // matters beyond the collection itself since call target indices are assigned on first use.
+
+  static String sortKey(LocatedReferable referable) {
+    ModuleLocation location = referable.getLocation();
+    return (location == null ? "" : location.getLibraryName() + ":" + location.getModulePath()) + ":" + referable.getRefLongName();
+  }
+
+  private static <T extends LocatedReferable> List<T> sortedRefs(Collection<? extends T> referables) {
+    List<T> result = new ArrayList<>(referables);
+    if (result.size() > 1) result.sort(Comparator.comparing(DefinitionSerialization::sortKey));
+    return result;
+  }
+
+  static <T extends Definition> List<T> sorted(Collection<? extends T> definitions) {
+    List<T> result = new ArrayList<>(definitions);
+    if (result.size() > 1) result.sort(Comparator.comparing(definition -> sortKey(definition.getRef())));
+    return result;
+  }
+
+  private static <K extends Definition, V> List<Map.Entry<K, V>> sortedEntries(Collection<? extends Map.Entry<K, V>> entries) {
+    List<Map.Entry<K, V>> result = new ArrayList<>(entries);
+    if (result.size() > 1) result.sort(Comparator.comparing(entry -> sortKey(entry.getKey().getRef())));
+    return result;
+  }
+
   DefinitionProtos.Definition writeDefinition(Definition definition) {
     final ExpressionSerialization defSerializer = new ExpressionSerialization(myCallTargetIndexProvider);
 
@@ -53,7 +83,7 @@ public class DefinitionSerialization implements ArendSerializer {
     Set<TCDefReferable> usedInstances = definition.getUsedInstances();
     if (usedInstances != null) {
       out.setInstancesKnown(true);
-      for (TCDefReferable instance : usedInstances) {
+      for (TCDefReferable instance : sortedRefs(usedInstances)) {
         out.addUsedInstance(myCallTargetIndexProvider.getDefIndex(instance));
       }
     }
@@ -64,11 +94,11 @@ public class DefinitionSerialization implements ArendSerializer {
       }
     }
 
-    for (FunctionDefinition axiom : definition.getAxioms()) {
+    for (FunctionDefinition axiom : sorted(definition.getAxioms())) {
       out.addAxiom(myCallTargetIndexProvider.getDefIndex(axiom));
     }
 
-    for (TCDefReferable dependency : myDependencyListener.getDependencies(definition.getRef())) {
+    for (TCDefReferable dependency : sortedRefs(myDependencyListener.getDependencies(definition.getRef()))) {
       if (dependency instanceof MetaReferable) {
         out.addMetaRef(myCallTargetIndexProvider.getDefIndex(dependency));
       }
@@ -93,13 +123,17 @@ public class DefinitionSerialization implements ArendSerializer {
   }
 
   private Map<String, ByteString> writeUserData(Definition definition) {
-    Map<String, ByteString> result = new HashMap<>();
+    Map<String, ByteString> result = new TreeMap<>();
+    List<Map.Entry<Key<?>, Object>> entries = new ArrayList<>();
     for (Map.Entry<Key<?>, Object> entry : definition.getUserDataMap().entrySet()) {
-      if (entry.getKey() instanceof SerializableKey) {
-        //noinspection unchecked
-        SerializableKey<Object> key = (SerializableKey<Object>) entry.getKey();
-        result.put(key.getName(), ByteString.copyFrom(key.serialize(this, entry.getValue())));
-      }
+      if (entry.getKey() instanceof SerializableKey) entries.add(entry);
+    }
+    // Serializing a value can assign call target indices, so the order matters
+    entries.sort(Comparator.comparing(entry -> ((SerializableKey<?>) entry.getKey()).getName()));
+    for (Map.Entry<Key<?>, Object> entry : entries) {
+      //noinspection unchecked
+      SerializableKey<Object> key = (SerializableKey<Object>) entry.getKey();
+      result.put(key.getName(), ByteString.copyFrom(key.serialize(this, entry.getValue())));
     }
     return result;
   }
@@ -124,7 +158,7 @@ public class DefinitionSerialization implements ArendSerializer {
   private DefinitionProtos.Definition.ClassData writeClassDefinition(ExpressionSerialization defSerializer, ClassDefinition definition) {
     DefinitionProtos.Definition.ClassData.Builder builder = DefinitionProtos.Definition.ClassData.newBuilder();
 
-    for (Map.Entry<ClassDefinition, Levels> entry : definition.getSuperLevels().entrySet()) {
+    for (Map.Entry<ClassDefinition, Levels> entry : sortedEntries(definition.getSuperLevels().entrySet())) {
       builder.putSuperLevels(myCallTargetIndexProvider.getDefIndex(entry.getKey()), defSerializer.writeLevels(entry.getValue()));
     }
 
@@ -149,27 +183,27 @@ public class DefinitionSerialization implements ArendSerializer {
     for (ClassField classField : definition.getNotImplementedFields()) {
       builder.addFieldRef(myCallTargetIndexProvider.getDefIndex(classField));
     }
-    for (Map.Entry<ClassField, AbsExpression> impl : definition.getImplemented()) {
+    for (Map.Entry<ClassField, AbsExpression> impl : sortedEntries(definition.getImplemented())) {
       builder.putImplementations(myCallTargetIndexProvider.getDefIndex(impl.getKey()), defSerializer.writeAbsExpr(impl.getValue()));
     }
-    for (Map.Entry<ClassField, Pair<AbsExpression,Boolean>> defaultImpl : definition.getDefaults()) {
+    for (Map.Entry<ClassField, Pair<AbsExpression,Boolean>> defaultImpl : sortedEntries(definition.getDefaults())) {
       builder.putDefaults(myCallTargetIndexProvider.getDefIndex(defaultImpl.getKey()), DefinitionProtos.Definition.DefaultData.newBuilder()
           .setExpr(defSerializer.writeAbsExpr(defaultImpl.getValue().proj1))
           .setIsFunc(defaultImpl.getValue().proj2).build());
     }
-    for (Map.Entry<ClassField, Set<ClassField>> entry : definition.getDefaultDependencies().entrySet()) {
+    for (Map.Entry<ClassField, Set<ClassField>> entry : sortedEntries(definition.getDefaultDependencies().entrySet())) {
       builder.putDefaultDependencies(myCallTargetIndexProvider.getDefIndex(entry.getKey()), writeRefList(entry.getValue()));
     }
-    for (Map.Entry<ClassField, Set<ClassField>> entry : definition.getDefaultImplDependencies().entrySet()) {
+    for (Map.Entry<ClassField, Set<ClassField>> entry : sortedEntries(definition.getDefaultImplDependencies().entrySet())) {
       builder.putDefaultImplDependencies(myCallTargetIndexProvider.getDefIndex(entry.getKey()), writeRefList(entry.getValue()));
     }
-    for (var entry : definition.getOverriddenFields()) {
+    for (var entry : sortedEntries(definition.getOverriddenFields())) {
       builder.putOverriddenField(myCallTargetIndexProvider.getDefIndex(entry.getKey()), DefinitionProtos.Definition.OverriddenData.newBuilder()
         .setType(defSerializer.visitPi(entry.getValue().proj1))
         .setOriginalClass(myCallTargetIndexProvider.getDefIndex(entry.getValue().proj2))
         .build());
     }
-    for (ClassField field : definition.getCovariantFields()) {
+    for (ClassField field : sorted(definition.getCovariantFields())) {
       builder.addCovariantField(myCallTargetIndexProvider.getDefIndex(field));
     }
     builder.setSort(defSerializer.writeSortExpression(definition.getSortExpression()));
@@ -203,7 +237,7 @@ public class DefinitionSerialization implements ArendSerializer {
           DefinitionProtos.Definition.ClassParametersLevel.ClassExtSig.Builder sig = DefinitionProtos.Definition.ClassParametersLevel.ClassExtSig.newBuilder();
           if (pair != null) {
             sig.setClassDef(myCallTargetIndexProvider.getDefIndex(pair.proj1));
-            for (ClassField field : pair.proj2) {
+            for (ClassField field : sorted(pair.proj2)) {
               sig.addField(myCallTargetIndexProvider.getDefIndex(field));
             }
           }
@@ -213,11 +247,11 @@ public class DefinitionSerialization implements ArendSerializer {
       builder.addParametersLevel(parametersLevelBuilder.build());
     }
 
-    for (ClassField goodThisField : definition.getGoodThisFields()) {
+    for (ClassField goodThisField : sorted(definition.getGoodThisFields())) {
       builder.addGoodField(myCallTargetIndexProvider.getDefIndex(goodThisField));
     }
 
-    for (ClassField typeClassField : definition.getTypeClassFields()) {
+    for (ClassField typeClassField : sorted(definition.getTypeClassFields())) {
       builder.addTypeClassField(myCallTargetIndexProvider.getDefIndex(typeClassField));
     }
 
@@ -226,7 +260,7 @@ public class DefinitionSerialization implements ArendSerializer {
 
   private DefinitionProtos.Definition.RefList writeRefList(Collection<? extends Definition> definitions) {
     DefinitionProtos.Definition.RefList.Builder builder = DefinitionProtos.Definition.RefList.newBuilder();
-    for (Definition definition : definitions) {
+    for (Definition definition : sorted(definitions)) {
       builder.addRef(getDefIndex(definition));
     }
     return builder.build();
@@ -253,7 +287,7 @@ public class DefinitionSerialization implements ArendSerializer {
       builder.addTypeClassParameters(writeTypeClassParameterKind(kind));
     }
     builder.addAllParametersLevels(writeParametersLevels(defSerializer, definition.getParametersLevels()));
-    for (Definition recursiveDefinition : definition.getRecursiveDefinitions()) {
+    for (Definition recursiveDefinition : sorted(definition.getRecursiveDefinitions())) {
       builder.addRecursiveDefinition(myCallTargetIndexProvider.getDefIndex(recursiveDefinition));
     }
 
@@ -305,13 +339,24 @@ public class DefinitionSerialization implements ArendSerializer {
 
   private DefinitionProtos.Definition.CoerceData writeCoerceData(CoerceData coerceData) {
     DefinitionProtos.Definition.CoerceData.Builder builder = DefinitionProtos.Definition.CoerceData.newBuilder();
-    for (Map.Entry<CoerceData.Key, List<Definition>> entry : coerceData.getMapFrom()) {
+    for (Map.Entry<CoerceData.Key, List<Definition>> entry : sortedCoerceEntries(coerceData.getMapFrom())) {
       builder.addCoerceFrom(writeCoerceDataElement(entry));
     }
-    for (Map.Entry<CoerceData.Key, List<Definition>> entry : coerceData.getMapTo()) {
+    for (Map.Entry<CoerceData.Key, List<Definition>> entry : sortedCoerceEntries(coerceData.getMapTo())) {
       builder.addCoerceTo(writeCoerceDataElement(entry));
     }
     return builder.build();
+  }
+
+  private static List<Map.Entry<CoerceData.Key, List<Definition>>> sortedCoerceEntries(Collection<Map.Entry<CoerceData.Key, List<Definition>>> entries) {
+    List<Map.Entry<CoerceData.Key, List<Definition>>> result = new ArrayList<>(entries);
+    if (result.size() > 1) {
+      // Constant keys first, in a fixed order, then definition keys by name
+      result.sort(Comparator.comparing(entry -> entry.getKey() instanceof CoerceData.DefinitionKey key
+        ? "1" + sortKey(key.definition().getRef())
+        : "0" + entry.getKey().getClass().getSimpleName()));
+    }
+    return result;
   }
 
   private DefinitionProtos.Definition.CoerceData.Element writeCoerceDataElement(Map.Entry<CoerceData.Key, List<Definition>> entry) {
@@ -376,7 +421,7 @@ public class DefinitionSerialization implements ArendSerializer {
       builder.addTypeClassParameters(writeTypeClassParameterKind(kind));
     }
     builder.addAllParametersLevels(writeParametersLevels(defSerializer, definition.getParametersLevels()));
-    for (Definition recursiveDefinition : definition.getRecursiveDefinitions()) {
+    for (Definition recursiveDefinition : sorted(definition.getRecursiveDefinitions())) {
       builder.addRecursiveDefinition(myCallTargetIndexProvider.getDefIndex(recursiveDefinition));
     }
     if (definition.getResultType() != null) {

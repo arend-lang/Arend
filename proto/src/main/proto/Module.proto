@@ -35,5 +35,6 @@ message Group {
     Definition definition = 2;
     repeated Group subgroup = 3;
     repeated Group dynamic_subgroup = 4;
+    // No longer written: deserialized groups do not keep internal referables, so nothing read it back
     repeated int32 invisible_internal_referable = 5;
 }

@@ -113,14 +113,6 @@ public class ModuleSerialization {
     for (ConcreteGroup subgroup : group.dynamicGroups()) {
       builder.addDynamicSubgroup(writeGroup(subgroup));
     }
-    for (InternalReferable internalReferable : group.getInternalReferables()) {
-      if (!internalReferable.isVisible()) {
-        Definition def = internalReferable.getTypechecked();
-        if (def != null) {
-          builder.addInvisibleInternalReferable(myCallTargetIndexProvider.getDefIndex(def));
-        }
-      }
-    }
 
     return builder.build();
   }
