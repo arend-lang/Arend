@@ -1,0 +1,85 @@
+{- | Semiadditive and additive ∞-categories (SHHA, Definition 4.2.15).
+
+ -   A pointed ∞-category with binary products and coproducts is semiadditive if the canonical arrow `x ⊔ y → x × y`
+ -   with components `(idd, 0)` and `(0, idd)` is an isomorphism ({SemiadditiveHCat}); it is additive if moreover the
+ -   shear arrow `x ⊔ x → x × x` with components `(idd, 0)` and `(idd, idd)` is an isomorphism ({AdditiveHCat}).
+ -
+ -   In a pointed ∞-category, a product cone gives pullback squares under a zero object ({zero-square-pullback}, SHHA, Lemma 4.2.17):
+ -   the squares with sides `(idd, 0)`, `(0, idd)` ({biprod-square-pullback}) and `(idd, idd)`, `(idd, 0)` ({shear-square-pullback}).
+ -   If such a square is a pushout square, its sides form a coproduct ({zero-square-coproduct}). In a stable ∞-category this applies
+ -   to both squares, so stable ∞-categories are additive ({InfCat.Stable.StableHCat}).
+ -}
+
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Conservative
+\import InfCat.Limit.Coproduct
+\import InfCat.Limit.Product
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Rezk
+\import InfCat.Square
+\import InfCat.Stable.PointedHCat
+\import Logic.Unique
+\import Paths
+
+-- | A pointed ∞-category with binary products and coproducts in which the canonical arrow `x ⊔ y → x × y` is an isomorphism.
+\class SemiadditiveHCat \extends PointedHCat, CartesianHCat, CocartesianHCat
+  | biprod-iso {x y : C} : IsIso (copair {_} {x} {y} (pair idd zeroMap) (pair zeroMap idd))
+
+-- | A semiadditive ∞-category in which the shear arrow `x ⊔ x → x × x` is an isomorphism.
+\class AdditiveHCat \extends SemiadditiveHCat
+  | shear-iso {x : C} : IsIso (copair {_} {x} {x} (pair idd zeroMap) (pair idd idd))
+
+-- | The square with the zero object in the top left corner, right side {u} and bottom side {s}.
+\func zeroSquare {C : PointedHCat} {x y p : C} (u : x ~> p) (s : y ~> p) : DI ->⁺ DI ->⁺ C
+  => squareOf (C.initial-isInitial x).center s {u} {(C.initial-isInitial y).center} (isContr=>isProp (C.initial-isInitial p) _ _)
+
+-- | If {zeroSquare} on {u} and {s} is a pushout square, then {u} and {s} form a coproduct.
+\lemma zero-square-coproduct {C : PointedHCat} {x y p : C} {u : x ~> p} {s : y ~> p} (po : IsPushoutSquare (zeroSquare u s)) : IsCoproduct u s
+  => (IsPushoutSquare.initial-coproduct (zeroSquare u s) C.initial-isInitial).1 po
+
+{- | Let {p1} and {p2} exhibit {p} as a product of {a} and {b}.
+ -   If {s} is a section of {p2} with `comp s p1 = zeroMap` and `comp u p1` is an isomorphism, then {zeroSquare} on {u} and {s} is a pullback square.
+ -
+ -   This is SHHA's pasting argument: the square `L` with top {s} and right side {p1} is cancelled from its composite with the product square
+ -   of {p1} and {p2}, which is an isomorphism; then {zeroSquare} is cancelled from its vertical composite with `L`, which is also an isomorphism.
+ -}
+\lemma zero-square-pullback {C : PointedHCat} {a b p : C} {p1 : p ~> a} {p2 : p ~> b} (pp : IsProduct p1 p2)
+                            {x : C} {u : x ~> p} {s : b ~> p} (s2 : comp s p2 = idd) (s1 : comp s p1 = C.zeroMap) (ui : IsIso (comp u p1))
+  : IsPullbackSquare (zeroSquare u s)
+  => \let | L => lowerSquare s1
+          | R => productSquare {C} {_} {_} {_} {p1} {p2}
+          | Lpb : IsPullbackSquare L => IsPullbackSquare.cancel {_} {_} {_} {_} {dpath L} {dpath R}
+              ((IsPullbackSquare.terminal-product R C.terminal-isTerminal).2 pp) $
+                IsPullbackSquare.isPullback-iso {_} {_} {_} {comp (dpath L) (dpath R)} $ DI-iso-char.2
+                (transportInv IsIso (dmap_comp (\lam (h : DI ->⁺ C) => h dleft) {_} {_} {_} {dpath L} {dpath R} *> s2) idd-iso,
+                 IsZeroObj.arrow-iso C.terminal-isZero C.terminal-isZero)
+          | phi => zeroSquare u s
+     \in IsPullbackSquare.pullback-transpose $
+           IsPullbackSquare.cancel {_} {_} {_} {_} {dpath \lam i j => phi j i} {dpath \lam i j => L j i}
+             (IsPullbackSquare.pullback-transpose Lpb) $
+               IsPullbackSquare.isPullback-iso {_} {_} {_} {comp (dpath \lam i j => phi j i) (dpath \lam i j => L j i)} $ DI-iso-char.2
+               (IsZeroObj.arrow-iso C.terminal-isZero C.terminal-isZero,
+                transportInv IsIso (dmap_comp (\lam (h : DI ->⁺ C) => h dright) {_} {_} {_} {dpath \lam i j => phi j i} {dpath \lam i j => L j i}) ui)
+  \where {
+    -- | The square with top {s}, right side {p1} and the zero object in the bottom left corner.
+    \func lowerSquare {C : PointedHCat} {a b p : C} {p1 : p ~> a} {s : b ~> p} (s1 : comp s p1 = C.zeroMap) : DI ->⁺ DI ->⁺ C
+      => squareOf s (C.initial-isInitial a).center {p1} {(C.terminal-isTerminal b).center} (s1 *> \peval PointedHCat.zeroMap {C} {b} {a})
+
+    -- | The square with left side {p1}, top {p2} and the zero object in the bottom right corner.
+    \func productSquare {C : PointedHCat} {a b p : C} {p1 : p ~> a} {p2 : p ~> b} : DI ->⁺ DI ->⁺ C
+      => squareOf p2 (C.terminal-isTerminal a).center {(C.terminal-isTerminal b).center} {p1} (isContr=>isProp (C.terminal-isTerminal p) _ _)
+  }
+
+-- | The square under a zero object with sides `(idd, 0)` and `(0, idd)` into a product is a pullback square.
+\lemma biprod-square-pullback {C : PointedHCat} {x y p : C} {p1 : p ~> x} {p2 : p ~> y} (pp : IsProduct p1 p2)
+  : IsPullbackSquare (zeroSquare (IsProduct.pair pp idd C.zeroMap) (IsProduct.pair pp C.zeroMap idd))
+  => zero-square-pullback pp (IsProduct.pair-beta2 pp {_} {C.zeroMap} {idd}) (IsProduct.pair-beta1 pp {_} {C.zeroMap} {idd})
+       (transportInv IsIso (IsProduct.pair-beta1 pp {_} {idd} {C.zeroMap}) idd-iso)
+
+-- | The square under a zero object with sides `(idd, idd)` and `(idd, 0)` into a product is a pullback square.
+\lemma shear-square-pullback {C : PointedHCat} {x p : C} {p1 p2 : p ~> x} (pp : IsProduct p1 p2)
+  : IsPullbackSquare (zeroSquare (IsProduct.pair pp idd idd) (IsProduct.pair pp idd C.zeroMap))
+  => zero-square-pullback (IsProduct.swap pp) (IsProduct.pair-beta1 pp {_} {idd} {C.zeroMap}) (IsProduct.pair-beta2 pp {_} {idd} {C.zeroMap})
+       (transportInv IsIso (IsProduct.pair-beta2 pp {_} {idd} {idd}) idd-iso)

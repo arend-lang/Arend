@@ -2,6 +2,7 @@
  -
  -   {i1} and {i2} exhibit {p} as a coproduct if arrows out of {p} are pairs of arrows ({IsCoproduct}); this is dual to {IsProduct}.
  -   Coproduct cocones are unique ({IsCoproduct.unique}, {IsCoproduct.cones-unique}).
+ -   An ∞-category with an initial object and chosen binary coproducts is {CocartesianHCat}.
  -}
 
 \import Equiv
@@ -82,3 +83,17 @@
            | f_sec s => ext (idp, isContr=>isProp (ti r) _ _)
          }
   }
+
+-- | An ∞-category with an initial object and binary coproducts.
+\class CocartesianHCat \extends HCatWithInitial {
+  | Coprod (x y : C) : C
+  | inj1 {x y : C} : x ~> Coprod x y
+  | inj2 {x y : C} : y ~> Coprod x y
+  | Coprod-isCoproduct {x y : C} : IsCoproduct {C} {x} {y} {Coprod x y} inj1 inj2
+
+  \func initialMap {x : C} : initial ~> x
+    => (initial-isInitial x).center
+
+  \func copair {x y z : C} (f : x ~> z) (g : y ~> z) : Coprod x y ~> z
+    => IsCoproduct.copair Coprod-isCoproduct f g
+}

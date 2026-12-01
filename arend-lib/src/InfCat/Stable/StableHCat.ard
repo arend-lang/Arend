@@ -2,6 +2,8 @@
  -
  -   A stable ∞-category is a pointed ∞-category with pullbacks and pushouts in which a square is a pullback square
  -   if and only if it is a pushout square ({StableHCat}). The opposite of a stable ∞-category is stable ({opStable}, {unopStable}).
+ -   Stable ∞-categories are additive ({InfCat.Stable.AdditiveHCat}): binary products are pullbacks over the zero object and are
+ -   also coproducts (SHHA, Lemma 4.2.17).
  -
  -   Stable ∞-categories can be constructed from a pointed ∞-category {C} in the following ways (SHHA, Theorem 4.2.2):
  -   - {fromExact}: {C} has fibers and cofibers, and a null square is a fiber sequence if and only if it is a cofiber sequence;
@@ -22,6 +24,7 @@
 \import InfCat.Functor.Conservative
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.Coproduct
 \import InfCat.Limit.Pullback
 \import InfCat.Limit.Pushout
 \import InfCat.Limit.PushoutOp
@@ -30,6 +33,7 @@
 \import InfCat.Opposite.Square
 \import InfCat.Rezk
 \import InfCat.Square
+\import InfCat.Stable.AdditiveHCat
 \import InfCat.Stable.FiberRotation
 \import InfCat.Stable.FiberSequence
 \import InfCat.Stable.PointedHCat
@@ -39,9 +43,25 @@
 \import Paths
 \import Paths.Meta
 
--- | A pointed ∞-category with pullbacks and pushouts in which pullback squares are exactly pushout squares.
-\class StableHCat \extends PointedHCat, HCatWithPullbacks, HCatWithPushouts
+{- | A pointed ∞-category with pullbacks and pushouts in which pullback squares are exactly pushout squares.
+ -
+ -   Stable ∞-categories are additive (SHHA, Lemma 4.2.17): products are pullbacks over the zero object, and products are also
+ -   coproducts since the squares {biprod-square-pullback} and {shear-square-pullback} are pushout squares.
+ -}
+\class StableHCat \extends AdditiveHCat, HCatWithPullbacks, HCatWithPushouts {
   | pullback-pushout {phi : DI ->⁺ DI ->⁺ C} : IsPullbackSquare phi <-> IsPushoutSquare phi
+  | Prod x y => (HCatWithPullbacks.terminalProduct terminal-isTerminal x y).1
+  | proj1 {x} {y} => (HCatWithPullbacks.terminalProduct terminal-isTerminal x y).2
+  | proj2 {x} {y} => (HCatWithPullbacks.terminalProduct terminal-isTerminal x y).3
+  | Prod-isProduct {x} {y} => (HCatWithPullbacks.terminalProduct terminal-isTerminal x y).4
+  | Coprod x y => Prod x y
+  | inj1 => pair idd zeroMap
+  | inj2 => pair zeroMap idd
+  | Coprod-isCoproduct => zero-square-coproduct (pullback-pushout.1 (biprod-square-pullback Prod-isProduct))
+  | biprod-iso => IsCoproduct.comparison-iso Coprod-isCoproduct Coprod-isCoproduct
+  | shear-iso => IsCoproduct.comparison-iso Coprod-isCoproduct $
+      IsCoproduct.swap (zero-square-coproduct (pullback-pushout.1 (shear-square-pullback Prod-isProduct)))
+}
 
 -- | The opposite of a stable ∞-category is stable.
 \func opStable.{u} {C : \Cat u} (S : StableHCat C) : StableHCat (Op C) \cowith

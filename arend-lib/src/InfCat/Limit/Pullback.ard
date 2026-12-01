@@ -28,6 +28,7 @@
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Product
 \import InfCat.Limit.Terminal
+\import InfCat.Rezk
 \import InfCat.Slice
 \import InfCat.Square
 \import Logic
@@ -44,6 +45,15 @@
   | pbProj2 {x y z : C} (f : x ~> z) (g : y ~> z) : Pullback f g ~> (y,g)
   | Pullback-isProduct {x y z : C} {f : x ~> z} {g : y ~> z} : IsProduct (pbProj1 f g) (pbProj2 f g)
   \where {
+    -- | In an ∞-category with pullbacks, a terminal object {t} gives binary products: pullbacks over {t}.
+    \sfunc terminalProduct {C : HCatWithPullbacks} {t : C} (tt : IsTerminal t) (x y : C)
+      : \Sigma (p : C) (p1 : p ~> x) (p2 : p ~> y) (IsProduct p1 p2)
+      => \let | sig : DI ->⁺ C => \lam j => ((tt y).center : y ~> t) j
+              | e => IsPullbackSquare.bottom-equiv sig
+              | s => IsEquiv.ret e (x, (tt x).center)
+         \in transport (\lam (a : SliceCat t) => \Sigma (p : C) (p1 : p ~> a.1) (p2 : p ~> y) (IsProduct p1 p2)) (IsEquiv.f_ret e)
+              (s.1.1 dleft, dpath s.1.1, dpath \lam l => s.1.2 l dleft, (IsPullbackSquare.terminal-product s.1.2 tt).1 s.2)
+
     -- | {C} has pullbacks if every cospan is the restriction of a pullback square.
     \func fromSurj {C : \Cat} (h : \Pi (sig : DI ->⁺ C) -> IsSurj (IsPullbackSquare.bottom {C} {sig})) : HCatWithPullbacks C
       => \let d {x y z : C} (f : x ~> z) (g : y ~> z) : Data (x,f) (y,g)
@@ -97,6 +107,13 @@
     -- | A square whose arrows in the second direction are identities is a pullback square.
     \lemma isPullback-const {C : \Cat} (w : DI ->⁺ C) : IsPullbackSquare (\lam i _ => w i)
       => (product-char (\lam i _ => w i)).2 (IsProduct.idd-terminal SliceCat.terminal-contr _)
+
+    -- | An isomorphism of arrows is a pullback square.
+    \lemma isPullback-iso {C : \Cat} {u v : DI ->⁺ C} {p : u ~> v} (pi : IsIso p) : IsPullbackSquare p
+      => \have r => IsIso_= pi \in transport (\lam q => IsPullbackSquare q) r.2 (aux r.1)
+      \where
+        \private \lemma aux {C : \Cat} {u v : DI ->⁺ C} (P : u = v) : IsPullbackSquare (=_~> P) \elim P
+          | idp => isPullback-idd u
 
     -- | Pasting of pullback squares.
     \protected \lemma paste {C : \Cat} {u v w : DI ->⁺ C} {f : u ~> v} {g : v ~> w} (fp : IsPullbackSquare f) (gp : IsPullbackSquare g)

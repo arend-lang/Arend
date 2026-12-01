@@ -180,6 +180,11 @@
   : QEquiv {DPath (\lam i => ab i ~> cd i) ac bd} {comp ab bd = comp ac cd}
   => square-char.equiv ab cd `transQEquiv` comp-equiv.flipped {C}
 
+-- | The square with top side {ab}, bottom side {cd}, right side {bd} and left side {ac} given by a commutativity path {e}.
+\func squareOf {C : \Cat} {a b c d : C} (ab : a ~> b) (cd : c ~> d) {bd : b ~> d} {ac : a ~> c} (e : comp ab bd = comp ac cd)
+  : DI ->⁺ DI ->⁺ C
+  => \lam i j => (square-equiv ab cd).ret e i j
+
 \sfunc ~>-natural {C D :⁺ \Cat} {f g :⁺ C ->⁺ D} (h :⁺ \Pi (a :⁺ C) -> f a ~> g a) {a a' :⁺ C} {p :⁺ a ~> a'}
   : comp (dmap f p) (h a') = comp (h a) (dmap g p)
   => comp-char $ dpath \lam i => dpath \lam j => square-char.forward {D} {f a} {f a'} {g a} {g a'} {dmap f p} {h a'} {h a} {dmap g p} (dpath \lam i => dpath \lam j => h (p i) j) j i
