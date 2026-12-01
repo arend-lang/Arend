@@ -131,6 +131,19 @@
     -> ∃ (eta : Rat) (RatField.zro RatField.< eta) (integral (truncAt eta f) RealAbGroup.< Real.fromRat eps)
   | integral-trunc-large {f : E} : 0 <= f -> \Pi {eps : Rat} -> RatField.zro RatField.< eps
     -> ∃ (T : Rat) (RatField.zro RatField.< T) (integral f RealAbGroup.< integral (truncAt T f) RealAbGroup.+ Real.fromRat eps)
+
+  -- | If all multiples of `a` are under the unit, then `I(a⁺) = 0`.
+  \lemma infinitesimal-integral {a : E} (h : \Pi (n : Nat) -> IsUnderUnit (n *n a)) : integral (part+ a) = RealAbGroup.zro
+    => \have | hp (n : Nat) : IsUnderUnit (n *n part+ a) => pmap trunc (inv part+_*n) *> trunc_join *> pmap2 (∨) (h n) trunc_zro *> part+_*n
+             | below {eta : Rat} (eta>0 : RatField.zro RatField.< eta) : IsBelow (part+ a) eta
+                => \have N/=0 : (rat_natBound (RatField.finv eta)).1 /= 0
+                          => \lam N=0 => RatField.<-irreflexive (RatField.<-transitive RatField.zro<ide (transport (\lam (k : Nat) => 1 RatField.< k RatField.*n eta) N=0 (rat_*n-unbounded eta>0)))
+                   \in IsBelow_*n-div N/=0 $ IsBelow-level (<=-less (rat_*n-unbounded eta>0)) (IsUnderUnit-below (*n_>=0 join-right) (hp _))
+             | small {d : Rat} (d>0 : RatField.zro RatField.< d) : integral (part+ a) RealAbGroup.< Real.fromRat d
+                => \case integral-trunc-small {_} {part+ a} join-right d>0 \with {
+                  | inP (eta,eta>0,h') => transport (\lam z => integral z RealAbGroup.< _) (<=-antisymmetric (truncAt-bound eta>0) (truncAt-greatest eta>0 (below eta>0) <=-refl)) h'
+                }
+       \in RealAbGroup.<=-antisymmetric (real_<=-eps \lam d>0 => transportInv (_ RealAbGroup.<) RealAbGroup.zro-left (small d>0)) (integral>=0 join-right)
 }
 
 -- | A regular integration space whose elements are bounded; (R2) holds automatically.
@@ -294,17 +307,7 @@
 
   -- | An element whose multiples are all under the unit is non-positive.
   \lemma infinitesimal<=0 {a : E} (h : \Pi (n : Nat) -> IsUnderUnit (n *n a)) : a <= 0
-    => \have | hp (n : Nat) : IsUnderUnit (n *n part+ a) => pmap trunc (inv part+_*n) *> trunc_join *> pmap2 (∨) (h n) trunc_zro *> part+_*n
-             | below {eta : Rat} (eta>0 : RatField.zro RatField.< eta) : IsBelow (part+ a) eta
-                => \have N/=0 : (rat_natBound (RatField.finv eta)).1 /= 0
-                          => \lam N=0 => RatField.<-irreflexive (RatField.<-transitive RatField.zro<ide (transport (\lam (k : Nat) => 1 RatField.< k RatField.*n eta) N=0 (rat_*n-unbounded eta>0)))
-                   \in IsBelow_*n-div N/=0 $ IsBelow-level (<=-less (rat_*n-unbounded eta>0)) (IsUnderUnit-below (*n_>=0 join-right) (hp _))
-             | small {d : Rat} (d>0 : RatField.zro RatField.< d) : integral (part+ a) RealAbGroup.< Real.fromRat d
-                => \case integral-trunc-small {_} {part+ a} join-right d>0 \with {
-                  | inP (eta,eta>0,h') => transport (\lam z => integral z RealAbGroup.< _) (<=-antisymmetric (truncAt-bound eta>0) (truncAt-greatest eta>0 (below eta>0) <=-refl)) h'
-                }
-             | I=0 : integral (part+ a) = RealAbGroup.zro => RealAbGroup.<=-antisymmetric (real_<=-eps \lam d>0 => transportInv (_ RealAbGroup.<) RealAbGroup.zro-left (small d>0)) (integral>=0 join-right)
-       \in join-left <=∘ =_<= (norm-ext (pmap integral (abs-ofPos join-right) *> I=0))
+    => join-left <=∘ =_<= (norm-ext (pmap integral (abs-ofPos join-right) *> infinitesimal-integral h))
 
   -- | The bounded part `X_b` of a complete regular integration space is a bounded integration space.
   \func boundedSpace : BoundedIntegrationSpace \cowith

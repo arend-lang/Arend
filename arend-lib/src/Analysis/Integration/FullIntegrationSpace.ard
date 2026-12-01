@@ -31,6 +31,7 @@
 -- | A bounded integration space is full if it is separated (`norm-ext`: `I|a| = 0` implies `a = 0`) and its unit ball is complete.
 \class FullIntegrationSpace \extends BoundedIntegrationSpace, NormedAbGroup
   | unitBall-complete : IsCompleteCoverSpace (UnitBall \this)
+  | trunc-archimedean h => join-left <=∘ =_<= (norm-ext (pmap integral (abs-ofPos join-right) *> infinitesimal-integral h))
 
 -- | The unit ball of a full space is a complete metric space.
 \func UnitBallComplete (L : FullIntegrationSpace) : CompleteMetricSpace (Set.Total (\lam (a : L) => L.IsUnderUnit (L.abs a))) \cowith
