@@ -1,0 +1,161 @@
+{- | Loop structures and the swap of loop directions on hom-types.
+
+ -   A loop structure on a pointed ∞-category {P} ({LoopStr}) is a functor {LoopStr.Om} together with a loop square {LoopStr.Lq} for every object
+ -   identifying `Om y` with its top left corner and {y} with its bottom right corner. For {P} with fibers, the loop functor and the loop squares
+ -   `loopSq` form a loop structure; the point of the abstraction is that the pointwise loop structure on a functor category is again one,
+ -   so statements proved for all loop structures hold naturally in a parameter.
+ -
+ -   Arrows from a test object `r` into `Om y` are loops at the zero map in the hom-type from `r` into {y} ({loopStrHom}, {loopStrHom-equiv}).
+ -   A path {R} from a loop square to the loop square of its bottom right corner gives the comparison {loopStrIso} of its top left corner with
+ -   `Om` of its bottom right corner, which corresponds to {homLoop} ({loopStrIso-hom}). Transposition gives an automorphism {loopStrInv}
+ -   which corresponds to inversion of loops ({loopStrInv-hom}); applying `Om` to a loop square gives an automorphism {loopStrSwap}
+ -   (the swap of the two loop directions), which corresponds to inversion as well ({loopStrSwap-hom}). By the Yoneda lemma, the two
+ -   automorphisms coincide ({loopStr-swap}).
+ -}
+
+\import Equiv
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.LoopHom
+\import InfCat.Stable.PointedHCat
+\import Paths
+\open PointedHCat (zeroMap)
+
+-- | A loop structure: a functor {Om} with loop squares {Lq} identifying `Om y` with the top left corner and `y` with the bottom right corner.
+\record LoopStr (P : PointedHCat)
+  | Om : P ->⁺ P
+  | Lq : P ->⁺ DI ->⁺ DI ->⁺ P
+  | Lq-loop (y : P) : IsLoopSquare (Lq y)
+  | pe (y :⁺ P) : Om y = Lq y dleft dleft
+  | ch (y :⁺ P) : Lq y dright dright = y
+
+-- | Arrows into `Om y` as loops at the zero map into {y}.
+\func loopStrHom {P : PointedHCat} (L : LoopStr P) (y : P) {r : P} (k : r ~> L.Om y) : zeroMap = {r ~> y} zeroMap
+  => otr (L.ch y) (homLoop {P} {L.Lq y} (L.Lq-loop y).2 (L.Lq-loop y).1 (htr (L.pe y) k))
+
+-- | {loopStrHom} is an equivalence.
+\lemma loopStrHom-equiv {P : PointedHCat} (L : LoopStr P) (y : P) {r : P} : IsEquiv (loopStrHom L y {r})
+  => IsEquiv.trans (htr-equiv (L.pe y)) (IsEquiv.trans (homLoop-equiv {P} {L.Lq y} _ _ ((L.Lq-loop y).3 r)) (otr-equiv (L.ch y)))
+
+-- | `Om` on paths corresponds to transport of loops.
+\func loopStrFunc-hom {P : PointedHCat} (L : LoopStr P) {x y : P} (b : x = y) {r : P} (k : r ~> L.Om x)
+  : loopStrHom L y (htr (pmap+ L.Om b) k) = otr b (loopStrHom L x k) \elim b
+  | idp => idp
+
+-- | The comparison of the top left corner of {u} with `Om` of its bottom right corner given by a path {R} to the loop square of the latter.
+\func loopStrIso {P : PointedHCat} (L : LoopStr P) {u : DI ->⁺ DI ->⁺ P} (R : u = L.Lq (u dright dright)) : u dleft dleft = L.Om (u dright dright)
+  => pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) R *> inv (L.pe (u dright dright))
+
+-- | {loopStrIso} corresponds to {homLoop} if {R} is trivial on the bottom right corner.
+\sfunc loopStrIso-hom {P : PointedHCat} (L : LoopStr P) {u : DI ->⁺ DI ->⁺ P} (z1 : IsZeroObj (u dright dleft)) (z2 : IsZeroObj (u dleft dright))
+                      (R : u = L.Lq (u dright dright)) (bR : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) R *> L.ch (u dright dright) = idp)
+                      {r : P} (k : r ~> u dleft dleft)
+  : loopStrHom L (u dright dright) (htr (loopStrIso L R) k) = homLoop {P} {u} z1 z2 k
+  => \let | y => u dright dright
+          | A => pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) R
+     \in pmap (\lam w => otr (L.ch y) (homLoop {P} {L.Lq y} (L.Lq-loop y).2 (L.Lq-loop y).1 w))
+              (pmap (htr (L.pe y)) (htr_*> A (inv (L.pe y)) k) *> htr_id_inv (L.pe y) (htr A k))
+        *> pmap (otr (L.ch y)) (homLoop-natural R z1 z2 (L.Lq-loop y).2 (L.Lq-loop y).1 k)
+        *> inv (otr_*> _ _ _)
+        *> pmap (otr __ (homLoop {P} {u} z1 z2 k)) bR
+
+-- | The inversion of `Om` of the bottom right corner of {t} given by its transpose {Tt}.
+\func loopStrInv {P : PointedHCat} (L : LoopStr P) {t Tt : DI ->⁺ DI ->⁺ P} (pi : Tt = (\lam i j => t j i))
+                 (Rt : t = L.Lq (t dright dright)) (RT : Tt = L.Lq (Tt dright dright))
+  : L.Om (t dright dright) = L.Om (t dright dright)
+  => inv (loopStrIso L Rt) *> inv (pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) pi) *> loopStrIso L RT
+       *> pmap+ L.Om (pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) pi)
+
+-- | {loopStrInv} corresponds to the inversion of loops.
+\sfunc loopStrInv-hom {P : PointedHCat} (L : LoopStr P) {t Tt : DI ->⁺ DI ->⁺ P}
+                      (zt1 : IsZeroObj (t dright dleft)) (zt2 : IsZeroObj (t dleft dright))
+                      (zT1 : IsZeroObj (Tt dright dleft)) (zT2 : IsZeroObj (Tt dleft dright))
+                      (pi : Tt = (\lam i j => t j i))
+                      (Rt : t = L.Lq (t dright dright)) (bt : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) Rt *> L.ch (t dright dright) = idp)
+                      (RT : Tt = L.Lq (Tt dright dright)) (bT : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) RT *> L.ch (Tt dright dright) = idp)
+                      {r : P} (k : r ~> L.Om (t dright dright))
+  : loopStrHom L (t dright dright) (htr (loopStrInv L pi Rt RT) k) = inv (loopStrHom L (t dright dright) k)
+  => \let | pl => pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) pi
+          | pr => pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) pi
+          | k1 => htr (inv (loopStrIso L Rt)) k
+          | k2 => htr (inv pl) k1
+          | k3 => htr (loopStrIso L RT) k2
+     \in pmap (loopStrHom L (t dright dright)) (htr_*> _ _ k *> htr_*> _ _ _ *> htr_*> _ _ _)
+        *> loopStrFunc-hom L pr k3
+        *> pmap (otr pr)
+             (loopStrIso-hom L zT1 zT2 RT bT k2 *> inv (otr_inv_id pr _)
+              *> pmap (otr (inv pr))
+                   (inv (homLoop-natural pi zT1 zT2 zt2 zt1 k2)
+                    *> pmap (homLoop {P} {\lam i j => t j i} zt2 zt1) (htr_id_inv pl k1)
+                    *> homLoop-transpose {P} {t} zt1 zt2 k1))
+        *> otr_id_inv pr _
+        *> pmap inv (inv (loopStrIso-hom L zt1 zt2 Rt bt k1) *> pmap (loopStrHom L (t dright dright)) (htr_id_inv (loopStrIso L Rt) k))
+
+-- | The swap of the two loop directions of `Om (Om y)`, transported to `Om` of the top left corner of {s}: `Om` applied to {s} is {Ps}.
+\func loopStrSwap {P : PointedHCat} (L : LoopStr P) {s Ps : DI ->⁺ DI ->⁺ P} (pi : Ps = (\lam i j => L.Om (s i j)))
+                  (Rs : s = L.Lq (s dright dright)) (RP : Ps = L.Lq (Ps dright dright))
+  : L.Om (s dleft dleft) = L.Om (s dleft dleft)
+  => inv (pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) pi) *> loopStrIso L RP
+       *> pmap+ L.Om (pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) pi) *> pmap+ L.Om (inv (loopStrIso L Rs))
+
+{- | The core of {loopStr-swap}: `Om` applied to a loop square {s} gives a loop square whose loops correspond to the inverses of the loops
+ -   of `Om` of the top left corner of {s}.
+ -}
+\sfunc loopStr-post {P : PointedHCat} (L : LoopStr P) {s : DI ->⁺ DI ->⁺ P} (ls : IsLoopSquare s)
+                    (Rs : s = L.Lq (s dright dright)) (bs : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) Rs *> L.ch (s dright dright) = idp)
+                    (zp1 : IsZeroObj (L.Om (s dright dleft))) (zp2 : IsZeroObj (L.Om (s dleft dright)))
+                    {r : P} (k : r ~> L.Om (s dleft dleft))
+  : homLoop {P} {\lam i j => L.Om (s i j)} zp1 zp2 k = otr (loopStrIso L Rs) (inv (loopStrHom L (s dleft dleft) k))
+  => {?}
+
+-- | {loopStrSwap} corresponds to the inversion of loops.
+\sfunc loopStrSwap-hom {P : PointedHCat} (L : LoopStr P) {s Ps : DI ->⁺ DI ->⁺ P} (ls : IsLoopSquare s)
+                       (zP1 : IsZeroObj (Ps dright dleft)) (zP2 : IsZeroObj (Ps dleft dright))
+                       (zp1 : IsZeroObj (L.Om (s dright dleft))) (zp2 : IsZeroObj (L.Om (s dleft dright)))
+                       (pi : Ps = (\lam i j => L.Om (s i j)))
+                       (Rs : s = L.Lq (s dright dright)) (bs : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) Rs *> L.ch (s dright dright) = idp)
+                       (RP : Ps = L.Lq (Ps dright dright)) (bP : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) RP *> L.ch (Ps dright dright) = idp)
+                       {r : P} (k : r ~> L.Om (s dleft dleft))
+  : loopStrHom L (s dleft dleft) (htr (loopStrSwap L pi Rs RP) k) = inv (loopStrHom L (s dleft dleft) k)
+  => \let | pl => pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) pi
+          | pr => pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) pi
+          | k2 => htr (inv pl) k
+          | k3 => htr (loopStrIso L RP) k2
+          | k4 => htr (pmap+ L.Om pr) k3
+     \in pmap (loopStrHom L (s dleft dleft)) (htr_*> _ _ k *> htr_*> _ _ _ *> htr_*> _ _ _)
+        *> loopStrFunc-hom L (inv (loopStrIso L Rs)) k4
+        *> pmap (otr (inv (loopStrIso L Rs)))
+             (loopStrFunc-hom L pr k3
+              *> pmap (otr pr)
+                   (loopStrIso-hom L zP1 zP2 RP bP k2 *> inv (otr_inv_id pr _)
+                    *> pmap (otr (inv pr))
+                         (inv (homLoop-natural pi zP1 zP2 zp1 zp2 k2)
+                          *> pmap (homLoop {P} {\lam i j => L.Om (s i j)} zp1 zp2) (htr_id_inv pl k)))
+              *> otr_id_inv pr _
+              *> loopStr-post L ls Rs bs zp1 zp2 k)
+        *> otr_inv_id (loopStrIso L Rs) _
+
+{- | The swap of the loop directions of `Om (Om y)` is the inversion of a loop direction (SHHA, Proposition 4.3.13),
+ -   conjugated by an identification {e} of the bottom right corner of {t} with the top left corner of {s}.
+ -}
+\sfunc loopStr-swap {P : PointedHCat} (L : LoopStr P) {t Tt s Ps : DI ->⁺ DI ->⁺ P}
+                    (zt1 : IsZeroObj (t dright dleft)) (zt2 : IsZeroObj (t dleft dright))
+                    (zT1 : IsZeroObj (Tt dright dleft)) (zT2 : IsZeroObj (Tt dleft dright))
+                    (ls : IsLoopSquare s) (zP1 : IsZeroObj (Ps dright dleft)) (zP2 : IsZeroObj (Ps dleft dright))
+                    (zp1 : IsZeroObj (L.Om (s dright dleft))) (zp2 : IsZeroObj (L.Om (s dleft dright)))
+                    (piT : Tt = (\lam i j => t j i)) (piP : Ps = (\lam i j => L.Om (s i j)))
+                    (Rt : t = L.Lq (t dright dright)) (bt : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) Rt *> L.ch (t dright dright) = idp)
+                    (RT : Tt = L.Lq (Tt dright dright)) (bT : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) RT *> L.ch (Tt dright dright) = idp)
+                    (Rs : s = L.Lq (s dright dright)) (bs : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) Rs *> L.ch (s dright dright) = idp)
+                    (RP : Ps = L.Lq (Ps dright dright)) (bP : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) RP *> L.ch (Ps dright dright) = idp)
+                    (e : t dright dright = s dleft dleft)
+  : pmap+ L.Om e *> loopStrSwap L piP Rs RP *> inv (pmap+ L.Om e) = loopStrInv L piT Rt RT
+  => path-yoneda \lam {r} k => htr-transport _ k *> IsEquiv.isInj (loopStrHom-equiv L (t dright dright))
+       (pmap (\lam q => loopStrHom L (t dright dright) (htr (pmap+ L.Om e *> loopStrSwap L piP Rs RP *> q) k)) (inv (pmap+_inv L.Om {e}))
+        *> pmap (loopStrHom L (t dright dright)) (htr_*> _ _ k *> htr_*> _ _ _)
+        *> loopStrFunc-hom L (inv e) _
+        *> pmap (otr (inv e)) (loopStrSwap-hom L ls zP1 zP2 zp1 zp2 piP Rs bs RP bP _ *> pmap inv (loopStrFunc-hom L e k))
+        *> otr_inv (inv e) _ *> pmap inv (otr_inv_id e _)
+        *> inv (loopStrInv-hom L zt1 zt2 zT1 zT2 piT Rt bt RT bT k))
+     *> inv (htr-transport _ k)

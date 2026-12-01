@@ -87,6 +87,10 @@
 \lemma =_~>-embedding {C : \Cat} (x y : C) : Embedding {x = y} =_~>
   => transEmbedding (Embedding.fromIsEquiv =-char) (Embedding.projection {x ~> y} IsIso)
 
+-- | Paths between objects are determined by their transports of arrows (Yoneda).
+\sfunc path-yoneda {C : \Cat} {x y : C} {p q : x = y} (h : \Pi {r : C} (k : r ~> x) -> transport (r ~> __) p k = transport (r ~> __) q k) : p = q
+  => ((=_~>-embedding x y).isEmb p q).sec (inv transport_~>_idd-right *> h idd *> transport_~>_idd-right)
+
 -- | A morphism is an isomorphism iff it is identified with a constant arrow in the arrow category.
 \lemma IsIso-diag-char {A : \Cat} {a b : A} {q : a ~> b}
   : IsIso q <-> ∃ (c : A) ((\lam _ => c) = {DI ->⁺ A} (\lam i => q i))

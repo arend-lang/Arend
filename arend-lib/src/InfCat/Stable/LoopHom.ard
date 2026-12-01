@@ -1,0 +1,137 @@
+{- | Loop squares on hom-types.
+
+ -   Let {C} be pointed and `r` a test object. A map from `r` into the top left corner of a square whose off-diagonal corners are
+ -   zero objects gives a loop at the zero map in the hom-type from `r` into its bottom right corner ({homLoop}): the two sides into the
+ -   bottom right corner compose with maps into zero objects, which are zero maps ({zero-comp}).
+ -   If the square is a pullback square with respect to `r`, this is an equivalence ({homLoop-equiv}).
+ -   Transposing the square inverts the loop ({homLoop-transpose}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import InfCat.Basics
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Terminal
+\import InfCat.Stable.PointedHCat
+\import Logic
+\import Logic.Unique
+\import Paths
+\open IsPullbackSquare
+\open PointedHCat (zeroMap)
+
+-- | A map which factors through a zero object is the zero map.
+\sfunc zero-comp {C : PointedHCat} {r z y : C} (zz : IsZeroObj z) (b : r ~> z) (f : z ~> y) : comp b f = zeroMap
+  => aux (terminal-unique zz.2 C.terminal-isTerminal) b f
+  \where
+    \private \sfunc aux {C : PointedHCat} {r z y : C} (P : z = C.terminal) (b : r ~> z) (f : z ~> y) : comp b f = zeroMap \elim P
+      | idp => pmap2 (comp {C}) (isContr=>isProp (C.terminal-isTerminal r) b _) (isContr=>isProp (C.initial-isInitial y) f _) *> inv (\peval C.zeroMap {r} {y})
+
+-- | A filler of a triangle with vertex {r} as a path from the composite.
+\func dcomp {C : \Cat} {r x y : C} {f : x ~> y} {b : r ~> x} {c : r ~> y} (q : DPath (\lam j => r ~> f j) b c) : comp b f = c
+  => (comp-equiv.flipped {C} {r} {x} {y} {b} {f} {c}).f q
+
+-- | The loop at the zero map given by a cone over the bottom and right sides of a square with zero off-diagonal corners.
+\func bndLoop {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {r : C}
+              (B : Boundary (\lam i j => r ~> phi i j)) : zeroMap = {r ~> phi dright dright} zeroMap
+  => zeroPath z1 (dpath \lam j => phi dright j) B.3 (B.1, B.4) *> inv (zeroPath z2 (dpath \lam i => phi i dright) B.3 (B.2, B.5))
+  \where {
+    -- | The path from the zero map given by a triangle through a zero object.
+    \func zeroPath {C : PointedHCat} {r z y : C} (zz : IsZeroObj z) (f : z ~> y) (c : r ~> y)
+                   (s : \Sigma (b : r ~> z) (DPath (\lam j => r ~> f j) b c)) : zeroMap = c
+      => inv (zero-comp zz s.1 f) *> dcomp s.2
+
+    \lemma zeroPath-equiv {C : PointedHCat} {r z y : C} (zz : IsZeroObj z) (f : z ~> y) (c : r ~> y) : IsEquiv (zeroPath zz f c)
+      => sigma-contr-map-equiv (zz.2 r) (\lam b q => zeroPath zz f c (b,q))
+           (IsEquiv.trans (inP (comp-equiv.flipped {C} {r} {z} {y} {(zz.2 r).center} {f} {c})) (inP (pathEquiv-right (zero-comp zz (zz.2 r).center f))))
+
+    -- | A map out of a dependent sum over a contractible type is an equivalence if it is an equivalence at the center.
+    \lemma sigma-contr-map-equiv {A : \Cat} (ca : Contr A) {B : A -> \Cat} {D : \Cat} (f : \Pi (a : A) -> B a -> D) (e : IsEquiv (f ca.center))
+      : IsEquiv (\lam (s : \Sigma (a : A) (B a)) => f s.1 s.2)
+      => IsEquiv.rightFactor (contr-point-equiv ca ca.center) e
+  }
+
+-- | {bndLoop} is an equivalence.
+\lemma bndLoop-equiv {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {r : C}
+  : IsEquiv (bndLoop {C} {phi} z1 z2 {r})
+  => \let | f1 : phi dright dleft ~> phi dright dright => dpath \lam j => phi dright j
+          | f2 : phi dleft dright ~> phi dright dright => dpath \lam i => phi i dright
+          | Rq : QEquiv {Boundary (\lam i j => r ~> phi i j)}
+                       {\Sigma (u : \Sigma (c : r ~> phi dright dright) (\Sigma (g : r ~> phi dleft dright) (DPath (\lam i => r ~> f2 i) g c)))
+                               (\Sigma (b : r ~> phi dright dleft) (DPath (\lam j => r ~> f1 j) b u.1))}
+              => \new QEquiv {
+              | f B => ((B.3, (B.2, B.5)), (B.1, B.4))
+              | ret u => (u.2.1, u.1.2.1, u.1.1, u.2.2, u.1.2.2)
+              | ret_f B => idp
+              | f_sec u => idp
+            }
+          | Mq => sigma-equiv (IsEquiv.toQEquiv (esigma-right (\lam c => bndLoop.zeroPath z2 f2 c) (\lam c => bndLoop.zeroPath-equiv {C} {r} z2 f2 c)))
+                    (\lam u => IsEquiv.toQEquiv (bndLoop.zeroPath-equiv {C} {r} z1 f1 u.1))
+     \in IsEquiv.trans (inP Rq) (IsEquiv.trans (inP Mq)
+          (bndLoop.sigma-contr-map-equiv (lsigma zeroMap) {\lam u => zeroMap = {r ~> phi dright dright} u.1} (\lam u p => p *> inv u.2) (inP idEquiv)))
+
+-- | The loop at the zero map given by a map into the top left corner of a square with zero off-diagonal corners.
+\func homLoop {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {r : C}
+              (k : r ~> phi dleft dleft) : zeroMap = {r ~> phi dright dright} zeroMap
+  => bndLoop {C} {phi} z1 z2 (boundary {\lam i j => r ~> phi i j} (homSq phi k))
+
+-- | Transposing a square inverts {homLoop}.
+\sfunc homLoop-transpose {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright))
+                         {r : C} (k : r ~> phi dleft dleft)
+  : homLoop {C} {\lam i j => phi j i} z2 z1 k = inv (homLoop {C} {phi} z1 z2 k)
+  => inv (inv2 (bndLoop.zeroPath z1 (dpath \lam j => phi dright j) (homSq phi k dright dright) (homSq phi k dright dleft, dpath \lam j => homSq phi k dright j))
+                (bndLoop.zeroPath z2 (dpath \lam i => phi i dright) (homSq phi k dright dright) (homSq phi k dleft dright, dpath \lam i => homSq phi k i dright)))
+  \where
+    \private \sfunc inv2 {A : \Type} {a b c : A} (p : a = b) (q : c = b) : inv (p *> inv q) = q *> inv p \elim p, q
+      | idp, idp => idp
+
+-- | {homLoop} is an equivalence if the square is a pullback square with respect to the test object.
+\lemma homLoop-equiv {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {r : C}
+                     (pb : IsPullbackAt phi r) : IsEquiv (homLoop {C} {phi} z1 z2 {r})
+  => IsEquiv.trans ((pullbackAt-char phi r).1 pb) (bndLoop-equiv {C} {phi} z1 z2)
+
+-- | Transport of arrows from {r} along a path of targets.
+\func htr {C : \Cat} {r x y : C} (p : x = y) (k : r ~> x) : r ~> y \elim p
+  | idp => k
+
+-- | Transport of loops at the zero map along a path of targets.
+\func otr {C : PointedHCat} {r x y : C} (p : x = y) (a : zeroMap = {r ~> x} zeroMap) : zeroMap = {r ~> y} zeroMap \elim p
+  | idp => a
+
+\func htr_*> {C : \Cat} {r x y z : C} (p : x = y) (q : y = z) (k : r ~> x) : htr (p *> q) k = htr q (htr p k) \elim q
+  | idp => idp
+
+\func htr_id_inv {C : \Cat} {r x y : C} (p : x = y) (k : r ~> y) : htr p (htr (inv p) k) = k \elim p
+  | idp => idp
+
+\func htr_inv_id {C : \Cat} {r x y : C} (p : x = y) (k : r ~> x) : htr (inv p) (htr p k) = k \elim p
+  | idp => idp
+
+\func otr_*> {C : PointedHCat} {r x y z : C} (p : x = y) (q : y = z) (a : zeroMap = {r ~> x} zeroMap) : otr (p *> q) a = otr q (otr p a) \elim q
+  | idp => idp
+
+\func otr_id_inv {C : PointedHCat} {r x y : C} (p : x = y) (a : zeroMap = {r ~> y} zeroMap) : otr p (otr (inv p) a) = a \elim p
+  | idp => idp
+
+\func otr_inv_id {C : PointedHCat} {r x y : C} (p : x = y) (a : zeroMap = {r ~> x} zeroMap) : otr (inv p) (otr p a) = a \elim p
+  | idp => idp
+
+\func otr_inv {C : PointedHCat} {r x y : C} (p : x = y) (a : zeroMap = {r ~> x} zeroMap) : otr p (inv a) = inv (otr p a) \elim p
+  | idp => idp
+
+\lemma htr-equiv {C : \Cat} {r x y : C} (p : x = y) : IsEquiv (htr {C} {r} p) \elim p
+  | idp => inP idEquiv
+
+\lemma otr-equiv {C : PointedHCat} {r x y : C} (p : x = y) : IsEquiv (otr {C} {r} p) \elim p
+  | idp => inP idEquiv
+
+-- | {htr} is transport.
+\func htr-transport {C : \Cat} {r x y : C} (p : x = y) (k : r ~> x) : transport (r ~> __) p k = htr p k \elim p
+  | idp => idp
+
+-- | {homLoop} is natural with respect to paths of squares.
+\func homLoop-natural {C : PointedHCat} {phi phi' : DI ->⁺ DI ->⁺ C} (P : phi = phi')
+                      (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright))
+                      (z1' : IsZeroObj (phi' dright dleft)) (z2' : IsZeroObj (phi' dleft dright)) {r : C} (k : r ~> phi dleft dleft)
+  : homLoop {C} {phi'} z1' z2' (htr (pmap (\lam (f : DI ->⁺ DI ->⁺ C) => f dleft dleft) P) k)
+    = otr (pmap (\lam (f : DI ->⁺ DI ->⁺ C) => f dright dright) P) (homLoop {C} {phi} z1 z2 k) \elim P
+  | idp => pmap2 (\lam a b => homLoop {C} {phi} a b k) (prop-pi {_} {z1'} {z1}) (prop-pi {_} {z2'} {z2})

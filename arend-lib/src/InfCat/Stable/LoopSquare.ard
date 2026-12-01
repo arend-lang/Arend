@@ -9,17 +9,21 @@
  -
  -   Comparing {loopIso} for these two operations gives two automorphisms of double loop objects: {loopSwap}, the swap of the two loop
  -   directions, and {loopInv}, the inversion of one of them. They coincide ({loop-swap}; SHHA, Proposition 4.3.13).
+ -   Since {loop-swap} is natural in the configuration, it is deduced from the general statement {loopStr-swap} for the pointwise loop
+ -   structure {funLoopStr} on functors from the ∞-category of configurations ({loop-swap-generic}), evaluated at a configuration.
  -}
 
 \import Equiv
 \import InfCat.CatPushout
 \import InfCat.Functor.Conservative
 \import InfCat.Functor.Equiv
+\import InfCat.Functor.Reflect
 \import InfCat.Limit.Pullback
 \import InfCat.Limit.PullbackCube
 \import InfCat.Limit.PullbackFun
 \import InfCat.Paths
 \import InfCat.Stable.FiberSequence
+\import InfCat.Stable.LoopStructure
 \import InfCat.Stable.PointedHCat
 \import InfCat.SubCat.Full
 \import Logic.Unique
@@ -147,9 +151,144 @@
 \sfunc loopInv {C : PointedHCat} (fib : HasFibers C) (t :⁺ LoopSq C) : loopFunc fib (sqBottom t) = loopFunc fib (sqBottom t)
   => inv (loopIso fib t) *> inv (loopTransp-top t) *> loopIso fib (loopTransp.1 t) *> pmap+ (loopFunc fib) (loopTransp-bottom t)
 
+-- | The pointwise loop structure on functors into a pointed ∞-category with fibers.
+\func funLoopStr {T : \Cat} {C : PointedHCat} (fib : HasFibers C) : LoopStr (funPointed {T} C) \cowith
+  | Om => \lam Y =>⁺ \lam x =>⁺ loopFunc fib (Y x)
+  | Lq => \lam Y =>⁺ \lam i j =>⁺ \lam x =>⁺ FullSubCat.inc (loopSq fib (Y x)) i j
+  | Lq-loop Y => (pointwise-zero (\lam x =>⁺ FullSubCat.inc (loopSq fib (Y x)) dleft dright) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq fib (Y x)}).1,
+                  pointwise-zero (\lam x =>⁺ FullSubCat.inc (loopSq fib (Y x)) dright dleft) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq fib (Y x)}).2,
+                  pointwise-pullback (\lam i j x => FullSubCat.inc (loopSq fib (Y x)) i j) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq fib (Y x)}).3)
+  | pe Y => funExt+ \lam x => \peval loopFunc fib (Y x)
+  | ch Y => funExt+ \lam x => HQEquiv.coh_inv {lsqEquiv fib} (Y x)
+
+-- | The configurations of {loop-swap}.
+\func LoopSwapData (C : \Cat) : \Cat
+  => \Sigma⁺ (t : LoopSq C) (\Sigma⁺ (s : LoopSq C) (sqBottom t = sqTop s))
+
+-- | The swap of the loop directions of `Ω (Ω y)` is the inversion of one of them for the generic configuration: in the ∞-category of functors.
+\sfunc loop-swap-generic {C : PointedHCat} (fib : HasFibers C) : loop-swap.swapE fib = loop-swap.invE fib
+  => \let | tF => loop-swap.tF {C}
+          | TF => loop-swap.TF {C}
+          | sF => loop-swap.sF {C}
+          | PF => loop-swap.PF fib
+     \in loopStr-swap (funLoopStr {LoopSwapData C} fib)
+          (loop-swap.fz1 tF) (loop-swap.fz2 tF) (loop-swap.fz1 TF) (loop-swap.fz2 TF)
+          (loop-swap.floop sF) (loop-swap.fz1 PF) (loop-swap.fz2 PF)
+          (pointwise-zero (\lam (x : LoopSwapData C) =>⁺ loopFunc fib (FullSubCat.inc x.2.1 dright dleft))
+                          \lam x => (loopFunc-loopSquare fib (FullSubCat.inc-con {_} {IsLoopSquare} {x.2.1})).2)
+          (pointwise-zero (\lam (x : LoopSwapData C) =>⁺ loopFunc fib (FullSubCat.inc x.2.1 dleft dright))
+                          \lam x => (loopFunc-loopSquare fib (FullSubCat.inc-con {_} {IsLoopSquare} {x.2.1})).1)
+          loop-swap.piT (loop-swap.piP fib)
+          (loop-swap.fR fib tF) (loop-swap.fR-bottom fib tF) (loop-swap.fR fib TF) (loop-swap.fR-bottom fib TF)
+          (loop-swap.fR fib sF) (loop-swap.fR-bottom fib sF) (loop-swap.fR fib PF) (loop-swap.fR-bottom fib PF)
+          loop-swap.eE
+
 {- | The swap of the loop directions of a double loop object is the inversion of a loop direction (SHHA, Proposition 4.3.13),
  -   naturally with respect to identifications {e} of the bottom right corner of {t} with the top left corner of {s}.
+ -
+ -   This is {loopStr-swap} for the pointwise loop structure on functors from the configurations ({loop-swap-generic}), evaluated at `(cfg e)`.
  -}
 \sfunc loop-swap {C : PointedHCat} (fib : HasFibers C) {t s :⁺ LoopSq C} (e :⁺ sqBottom t = sqTop s)
   : pmap+ (loopFunc fib) e *> loopSwap fib s *> inv (pmap+ (loopFunc fib) e) = loopInv fib t
-  => {?}
+  => pmap+ (pmap+ (loopFunc fib) e *> __ *> inv (pmap+ (loopFunc fib) e)) (\peval loopSwap fib s)
+     *> inv (swapE-at fib e) *> path (\lam m => pmap+ (evAt (cfg e)) (loop-swap-generic fib m)) *> invE-at fib e
+     *> inv (\peval loopInv fib t)
+  \where {
+    \func tF {C : \Cat} : LoopSwapData C ->⁺ LoopSq C => \lam x =>⁺ x.1
+    \func TF {C : \Cat} : LoopSwapData C ->⁺ LoopSq C => \lam x =>⁺ loopTransp.1 x.1
+    \func sF {C : \Cat} : LoopSwapData C ->⁺ LoopSq C => \lam x =>⁺ x.2.1
+    \func PF {C : PointedHCat} (fib : HasFibers C) : LoopSwapData C ->⁺ LoopSq C => \lam x =>⁺ (loopPost fib).1 x.2.1
+
+    -- | The identification of the corners of the generic configuration.
+    \func eE {C : \Cat} : fsq (tF {C}) dright dright = fsq (sF {C}) dleft dleft
+      => path \lam l x => x.2.2 l
+
+    -- | The configuration given by {e}.
+    \func cfg {C : \Cat} {t s :⁺ LoopSq C} (e :⁺ sqBottom t = sqTop s) : LoopSwapData C
+      => (t, (s, e))
+
+    -- | Evaluation at a point.
+    \func evAt {T C : \Cat} (x :⁺ T) : (T ->⁺ C) ->⁺ C
+      => \lam F =>⁺ F x
+
+    -- | The left hand side of {loop-swap} for the generic configuration.
+    \func swapE {C : PointedHCat} (fib : HasFibers C)
+      => pmap+ (funLoopStr {LoopSwapData C} fib).Om eE
+         *> loopStrSwap (funLoopStr {LoopSwapData C} fib) (piP fib) (fR fib sF) (fR fib (PF fib))
+         *> inv (pmap+ (funLoopStr {LoopSwapData C} fib).Om eE)
+
+    -- | The right hand side of {loop-swap} for the generic configuration.
+    \func invE {C : PointedHCat} (fib : HasFibers C)
+      => loopStrInv (funLoopStr {LoopSwapData C} fib) piT (fR fib tF) (fR fib TF)
+
+    -- | {swapE} evaluated at a configuration.
+    \sfunc swapE-at {C : PointedHCat} (fib : HasFibers C) {t s :⁺ LoopSq C} (e :⁺ sqBottom t = sqTop s)
+      : pmap+ (evAt (cfg e)) (swapE fib)
+        = pmap+ (loopFunc fib) e *> (inv (loopPost-top fib s) *> loopIso fib ((loopPost fib).1 s) *> pmap+ (loopFunc fib) (loopPost-bottom fib s)
+                                       *> pmap+ (loopFunc fib) (inv (loopIso fib s))) *> inv (pmap+ (loopFunc fib) e)
+      => pm3 (evAt (cfg e))
+         *> pmap+ (pmap+ (loopFunc fib) e *> __ *> pmap+ (evAt (cfg e)) (inv (pmap+ (funLoopStr {LoopSwapData C} fib).Om eE)))
+              (pm4 (evAt (cfg e))
+               *> pmap+ (__ *> _ *> _ *> _) (pmap+_inv (evAt (cfg e)))
+               *> pmap+ (inv (loopPost-top fib s) *> __ *> _ *> _) (isoConv fib (PF fib) (cfg e))
+               *> pmap+ (inv (loopPost-top fib s) *> loopIso fib ((loopPost fib).1 s) *> _ *> __)
+                        (pmap+ (pmap+ (loopFunc fib) __) (pmap+_inv (evAt (cfg e)) *> pmap+ (inv __) (isoConv fib sF (cfg e)))))
+         *> pmap+ (pmap+ (loopFunc fib) e *> _ *> __) (pmap+_inv (evAt (cfg e)))
+
+    -- | {invE} evaluated at a configuration.
+    \sfunc invE-at {C : PointedHCat} (fib : HasFibers C) {t s :⁺ LoopSq C} (e :⁺ sqBottom t = sqTop s)
+      : pmap+ (evAt (cfg e)) (invE fib)
+        = inv (loopIso fib t) *> inv (loopTransp-top t) *> loopIso fib (loopTransp.1 t) *> pmap+ (loopFunc fib) (loopTransp-bottom t)
+      => pm4 (evAt (cfg e))
+         *> pmap+ (__ *> _ *> _ *> _) (pmap+_inv (evAt (cfg e)) *> pmap+ (inv __) (isoConv fib tF (cfg e)))
+         *> pmap+ (inv (loopIso fib t) *> __ *> _ *> _) (pmap+_inv (evAt (cfg e)))
+         *> pmap+ (inv (loopIso fib t) *> inv (loopTransp-top t) *> __ *> _) (isoConv fib TF (cfg e))
+
+    \sfunc pm3 {A B :⁺ \Cat} (f :⁺ A ->⁺ B) {a b c d :⁺ A} {p :⁺ a = b} {q :⁺ b = c} {r :⁺ c = d}
+      : pmap+ f (p *> q *> r) = pmap+ f p *> pmap+ f q *> pmap+ f r
+      => pmap+_*> f *> pmap+ (pmap+ f p *> __) (pmap+_*> f)
+
+    \sfunc pm4 {A B :⁺ \Cat} (f :⁺ A ->⁺ B) {a b c d e :⁺ A} {p :⁺ a = b} {q :⁺ b = c} {r :⁺ c = d} {w :⁺ d = e}
+      : pmap+ f (p *> q *> r *> w) = pmap+ f p *> pmap+ f q *> pmap+ f r *> pmap+ f w
+      => pmap+_*> f *> pmap+ (pmap+ f p *> __) (pm3 f)
+
+    -- | {loopStrIso} of {fR} evaluated at a point is {loopIso}.
+    \sfunc isoConv {T : \Cat} {C : PointedHCat} (fib : HasFibers C) (u : T ->⁺ LoopSq C) (x :⁺ T)
+      : pmap+ (\lam (F : T ->⁺ C) =>⁺ F x) (loopStrIso (funLoopStr {T} fib) (fR fib u)) = loopIso fib (u x)
+      => pmap+_*> (\lam (F : T ->⁺ C) =>⁺ F x)
+         *> pmap+ (pmap+ (\lam (F : T ->⁺ C) =>⁺ F x) (pmap (\lam (f : DI ->⁺ DI ->⁺ (T ->⁺ C)) => f dleft dleft) (fR fib u)) *> __)
+                  (pmap+_inv (\lam (F : T ->⁺ C) =>⁺ F x))
+
+    -- | The square of a functor into loop squares.
+    \func fsq {T : \Cat} {C : \Cat} (u : T ->⁺ LoopSq C) : DI ->⁺ DI ->⁺ (T ->⁺ C)
+      => \lam i j =>⁺ \lam x =>⁺ FullSubCat.inc (u x) i j
+
+    -- | The path from the square of {u} to the pointwise loop square of its bottom right corner.
+    \func fR {T : \Cat} {C : PointedHCat} (fib : HasFibers C) (u : T ->⁺ LoopSq C)
+      : fsq u = (funLoopStr {T} fib).Lq (fsq u dright dright)
+      => path \lam l => \lam i j =>⁺ \lam x =>⁺ FullSubCat.inc (inv (IsHEquiv.ret_f (loopBottom-equiv {C} fib) {u x}) l) i j
+
+    -- | {fR} is trivial on the bottom right corner.
+    \sfunc fR-bottom {T : \Cat} {C : PointedHCat} (fib : HasFibers C) (u : T ->⁺ LoopSq C)
+      : pmap (\lam (f : DI ->⁺ DI ->⁺ (T ->⁺ C)) => f dright dright) (fR fib u) *> (funLoopStr {T} fib).ch (fsq u dright dright) = idp
+      => *>_ext+ *> path \lam m => path \lam i x => (pmap+ (__ *> HQEquiv.coh_inv {lsqEquiv fib} (sqBottom (u x)))
+                                                        (pmap+_inv (\lam v => sqBottom v) *> pmap+ (inv __) (HQEquiv.coh_inv_f {lsqEquiv fib} {u x})) *> inv_*>) m i
+
+    \lemma fz1 {T : \Cat} {C : \Cat} (u : T ->⁺ LoopSq C) : IsZeroObj (fsq u dright dleft)
+      => pointwise-zero (\lam x =>⁺ FullSubCat.inc (u x) dright dleft) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {u x}).2
+
+    \lemma fz2 {T : \Cat} {C : \Cat} (u : T ->⁺ LoopSq C) : IsZeroObj (fsq u dleft dright)
+      => pointwise-zero (\lam x =>⁺ FullSubCat.inc (u x) dleft dright) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {u x}).1
+
+    \lemma floop {T : \Cat} {C : \Cat} (u : T ->⁺ LoopSq C) : IsLoopSquare (fsq u)
+      => (fz2 u, fz1 u, pointwise-pullback (\lam i j x => FullSubCat.inc (u x) i j) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {u x}).3)
+
+    -- | The transpose of the first square of a configuration.
+    \func piT {C : \Cat} : fsq (\lam (x : LoopSwapData C) =>⁺ loopTransp.1 x.1) = (\lam i j => fsq (\lam (x : LoopSwapData C) =>⁺ x.1) j i)
+      => path \lam l => \lam i j =>⁺ \lam x =>⁺ loopTransp.2 x.1 l i j
+
+    -- | The loop functor applied to the second square of a configuration.
+    \func piP {C : PointedHCat} (fib : HasFibers C)
+      : fsq (\lam (x : LoopSwapData C) =>⁺ (loopPost fib).1 x.2.1) = (\lam i j => (funLoopStr {LoopSwapData C} fib).Om (fsq (\lam (x : LoopSwapData C) =>⁺ x.2.1) i j))
+      => path \lam l => \lam i j =>⁺ \lam x =>⁺ (loopPost fib).2 x.2.1 l i j
+  }

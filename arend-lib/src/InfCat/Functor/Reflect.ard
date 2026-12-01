@@ -2,7 +2,7 @@
  -
  -   A functor whose values are terminal (initial, zero) objects is a terminal (initial, zero) object of the functor category
  -   ({pointwise-terminal}, {pointwise-initial}, {pointwise-zero}): arrows of functors are families of arrows natural in the source,
- -   and these form a contractible ∞-category of sections.
+ -   and these form a contractible ∞-category of sections. In particular, functors into a pointed ∞-category form a pointed ∞-category ({funPointed}).
  -   Fully faithful functors reflect terminal, initial and zero objects and pullback squares ({ff-reflects-terminal}, {ff-reflects-initial},
  -   {ff-reflects-zero}, {ff-reflects-pullback}).
  -}
@@ -67,3 +67,9 @@
   => (cospan-char phi).2 \lam r =>
       (IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam a => dmap cospan {constSq r} {phi} a} {\lam b => dmap cospan {constSq (f r)} {\lam i j => f (phi i j)} b}
         (postcomp-ff (postcomp-ff ff) (constSq r) phi) (postcomp-ff ff (\lam _ => r) (cospan phi)) (\lam _ => idp)).2 ((cospan-char _).1 pb (f r))
+
+-- | The ∞-category of functors into a pointed ∞-category is pointed: the constant functor at the zero object is a zero object.
+\func funPointed {T : \Cat} (C : PointedHCat) : PointedHCat (T ->⁺ C) \cowith
+  | terminal => \lam _ => C.terminal
+  | terminal-isTerminal => pointwise-terminal (\lam (_ : T) =>⁺ C.terminal) \lam _ => C.terminal-isTerminal
+  | initial-isInitial => pointwise-initial (\lam (_ : T) =>⁺ C.terminal) \lam _ => C.terminal-isZero.1
