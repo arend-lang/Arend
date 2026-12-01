@@ -1,0 +1,62 @@
+{- | Pullbacks commute with pullbacks.
+ -
+ -   A square of squares {F} whose squares in the first direction at the points of {Cospan} in the second direction are pullback squares,
+ -   and whose squares in the second direction are pullback squares, has a pullback square in the first direction at the top left corner
+ -   of the second direction ({pullback-interchange}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Arrows
+\import InfCat.Basics
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PullbackFun
+\import Logic
+
+{- | If the squares `\lam i j => F i j k l` are pullback squares for `(k,l)` in {Cospan} and the squares `F i j` are pullback squares,
+ -   then `\lam i j => F i j dleft dleft` is a pullback square.
+ -}
+\lemma pullback-interchange {C : \Cat} (F : DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C)
+                            (h1 : \Pi (x : Cospan) -> IsPullbackSquare (\lam i j => cospan (F i j) x))
+                            (h2 : \Pi (i j : DI) -> IsPullbackSquare (F i j))
+  : IsPullbackSquare (\lam i j => F i j dleft dleft)
+  => (cospan-char _).2 \lam r =>
+      \let | R : Cospan ->⁺ C => \lam _ => r
+           | H' : DI ->⁺ DI ->⁺ Cospan ->⁺ C => \lam i j x => cospan (F i j) x
+           | top (a : constSq (constSq r) ~> F) => dmap cospan a
+           | H'-equiv : IsEquiv (dmap cospan {constSq R} {H'})
+             => (cospan-char H').1 (pointwise-pullback H' h1) R
+           | top-equiv : IsEquiv top
+             => (IsEquiv.parallelEquiv {_} {_} {_} {_} {top} {\lam b => dmap cospan {constSq R} {H'} b} (post-equiv F h2 r) (post-cospan-equiv (cospan F) (\lam y => h2 (cospanInc y).1 (cospanInc y).2) r) (\lam _ => idp)).2 H'-equiv
+      \in (IsEquiv.parallelEquiv {_} {_} {_} {_} {top} {\lam b => dmap cospan {constSq r} {\lam i j => F i j dleft dleft} b} (ev-equiv F r) (cospan-ev-equiv (cospan F) r) (\lam _ => idp)).1 top-equiv
+  \where {
+    -- | Postcomposition with the restriction to {Cospan} in the second direction.
+    \lemma post-equiv {C : \Cat} (F : DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (h2 : \Pi (i j : DI) -> IsPullbackSquare (F i j)) (r : C)
+      : IsEquiv (dmap {DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C} {DI ->⁺ DI ->⁺ Cospan ->⁺ C} (\lam G i j => cospan (G i j)) {constSq (constSq r)} {F})
+      => postcomp-ff-at (\lam (g : DI ->⁺ DI ->⁺ DI ->⁺ C) =>⁺ \lam j =>⁺ cospan (g j)) (\lam _ =>⁺ \lam _ =>⁺ constSq r) F \lam _ i =>
+           postcomp-ff-at (\lam s => cospan s) (\lam _ =>⁺ constSq r) (F i) \lam _ j => (cospan-char _).1 (h2 i j) r
+
+    -- | Postcomposition with the restriction to {Cospan} over {Cospan}.
+    \lemma post-cospan-equiv {C : \Cat} (G : Cospan ->⁺ DI ->⁺ DI ->⁺ C) (h2 : \Pi (y : Cospan) -> IsPullbackSquare (G y)) (r : C)
+      : IsEquiv (dmap {Cospan ->⁺ DI ->⁺ DI ->⁺ C} {Cospan ->⁺ Cospan ->⁺ C} (\lam G x => cospan (G x)) {\lam _ =>⁺ constSq r} {G})
+      => postcomp-ff-at (\lam s => cospan s) (\lam _ =>⁺ constSq r) G \lam _ y => (cospan-char _).1 (h2 y) r
+
+    -- | Arrows from a constant square of constant squares are determined by their value at the top left corner of the second direction.
+    \lemma ev-equiv {C : \Cat} (F : DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (r : C)
+      : IsEquiv (dmap {DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C} {DI ->⁺ DI ->⁺ C} (\lam G i j => G i j dleft dleft) {constSq (constSq r)} {F})
+      => IsEquiv.leftFactor (IsEquiv.trans (const-ev0-equiv (\lam (_ : DI) =>⁺ r) (\lam i j => F i j dleft dleft)) (const-ev0-equiv r (\lam j => F dleft j dleft dleft)))
+           (IsEquiv.trans (const-ev0-equiv (\lam (_ _ _ : DI) =>⁺ r) F) $ IsEquiv.trans (const-ev0-equiv (\lam (_ _ : DI) =>⁺ r) (F dleft)) $
+             IsEquiv.trans (const-ev0-equiv (\lam (_ : DI) =>⁺ r) (F dleft dleft)) (const-ev0-equiv r (F dleft dleft dleft)))
+
+    -- | Arrows from a constant family of constant squares over {Cospan} are determined by their values at the top left corners.
+    \lemma cospan-ev-equiv {C : \Cat} (G : Cospan ->⁺ DI ->⁺ DI ->⁺ C) (r : C)
+      : IsEquiv (dmap {Cospan ->⁺ DI ->⁺ DI ->⁺ C} {Cospan ->⁺ C} (\lam G x => G x dleft dleft) {\lam _ =>⁺ constSq r} {G})
+      => IsEquiv.trans (inP \new QEquiv {(\lam _ =>⁺ constSq r) ~> {Cospan ->⁺ DI ->⁺ DI ->⁺ C} G}
+                                        {(\lam (_ _ : DI) (_ : Cospan) =>⁺ r) ~> {DI ->⁺ DI ->⁺ Cospan ->⁺ C} (\lam i j x => G x i j)} {
+           | f a => dpath \lam m i j x => a m x i j
+           | ret a => dpath \lam m x i j => a m i j x
+           | ret_f _ => idp
+           | f_sec _ => idp
+         }) (IsEquiv.trans (const-ev0-equiv (\lam (_ : DI) (_ : Cospan) =>⁺ r) (\lam i j x => G x i j)) (const-ev0-equiv (\lam (_ : Cospan) =>⁺ r) (\lam j x => G x dleft j)))
+  }

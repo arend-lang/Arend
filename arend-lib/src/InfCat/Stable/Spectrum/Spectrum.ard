@@ -1,0 +1,135 @@
+{- | Prespectra and spectrum objects (SHHA, Section 4.3.1).
+ -
+ -   A prespectrum in {C} is a functor out of the staircase ({InfCat.Stable.Spectrum.Staircase}) all of whose squares have zero objects
+ -   at their off-diagonal corners ({IsPrespectrum}): a sequence of objects `X_n` (the top left corners {psLevel}) together with null squares
+ -   from `X_n` to `X_{n+1}`. If {C} has fibers, such a null square is the same as a structure map `X_n -> Ω X_{n+1}` (SHHA, Definition 4.3.3).
+ -   The ∞-category of prespectra {PSp} is the full subcategory of functors out of the staircase on prespectra.
+ -
+ -   A spectrum object is a prespectrum whose squares are pullback squares, that is, loop squares ({IsSpectrum}, {spectrum-char}):
+ -   its structure maps `X_n -> Ω X_{n+1}` are isomorphisms (SHHA, Definition 4.3.4). Equivalently, it is an object of the limit of the tower
+ -   `... -> C -> C` of loop functors (SHHA, Remark 4.3.5). The ∞-category of spectrum objects {Sp} is the full subcategory of functors
+ -   out of the staircase on spectrum objects; it is a full subcategory of {PSp} via {spInc}. Evaluation at level zero is {OmegaInf}.
+ -
+ -   If {C} is pointed, so is `Sp C` ({SpPointed}): the constant functor on the zero object is a zero object.
+ -   If {C} moreover has fibers, so does `Sp C` ({spFibers}): fibers are computed pointwise, and loop squares are closed under pullbacks.
+ -}
+
+\import Function.Meta
+\import InfCat.CatPushout
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PullbackFun
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.Stable.FiberRotation
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.LoopSquare
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.Spectrum.Staircase
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+
+-- | A functor out of the staircase all of whose squares have zero objects at their off-diagonal corners.
+\type IsPrespectrum {C : \Cat} (X : Stair ->⁺ C) : \Prop
+  => \Pi (n : Nat) -> \Sigma (IsZeroObj (X (stsq n dleft dright))) (IsZeroObj (X (stsq n dright dleft)))
+
+-- | The ∞-category of prespectra in {C}.
+\func PSp (C : \Cat) : \Cat
+  => FullSubCat {Stair ->⁺ C} IsPrespectrum
+
+-- | The `n`-th level of a prespectrum.
+\func psLevel {C : \Cat} (n : Nat) (X :⁺ PSp C) : C
+  => FullSubCat.inc X (stsq n dleft dleft)
+
+-- | A functor out of the staircase all of whose squares are loop squares.
+\type IsSpectrum {C : \Cat} (X : Stair ->⁺ C) : \Prop
+  => \Pi (n : Nat) -> IsLoopSquare (Stair.square X n)
+
+-- | Spectrum objects are prespectra whose squares are pullback squares.
+\lemma spectrum-char {C : \Cat} {X : Stair ->⁺ C} : IsSpectrum X <-> (\Sigma (IsPrespectrum X) (\Pi (n : Nat) -> IsPullbackSquare (Stair.square X n)))
+  => (\lam s => (\lam n => ((s n).1, (s n).2), \lam n => (s n).3), \lam p n => ((p.1 n).1, (p.1 n).2, p.2 n))
+
+-- | The ∞-category of spectrum objects of {C}.
+\func Sp (C : \Cat) : \Cat
+  => FullSubCat {Stair ->⁺ C} IsSpectrum
+
+-- | The inclusion of spectrum objects into prespectra.
+\func spInc {C : \Cat} (X :⁺ Sp C) : PSp C
+  => lift.1 X
+  \where {
+    \sfunc lift {C : \Cat} : \Sigma (F : Sp C ->⁺ PSp C) (\Pi (X :⁺ Sp C) -> FullSubCat.inc (F X) = FullSubCat.inc X)
+      => FullSubCat.isMax {Stair ->⁺ C} {IsPrespectrum} {Sp C} {\lam X =>⁺ FullSubCat.inc X} \lam X => (spectrum-char.1 (FullSubCat.inc-con {_} {_} {X})).1
+
+    -- | {spInc} commutes with the inclusions into functors out of the staircase.
+    \sfunc inc-path {C : \Cat} {X :⁺ Sp C} : FullSubCat.inc (spInc X) = FullSubCat.inc X
+      => lift.2 X
+  }
+
+-- | The inclusion of spectrum objects into prespectra is fully faithful.
+\lemma spInc-ff {C : \Cat} : IsFFMap (spInc {C})
+  => ffMap-leftFactor {_} {_} {_} {spInc} (FullSubCat.inc-ff {Stair ->⁺ C} {IsPrespectrum}) $
+       transportInv IsFFMap (funExt+ \lam X => spInc.inc-path) (FullSubCat.inc-ff {Stair ->⁺ C} {IsSpectrum})
+
+-- | The `n`-th level of a spectrum object.
+\func spLevel {C : \Cat} (n : Nat) (X :⁺ Sp C) : C
+  => FullSubCat.inc X (stsq n dleft dleft)
+
+-- | The level zero of a spectrum object.
+\func OmegaInf {C : \Cat} (X :⁺ Sp C) : C
+  => spLevel 0 X
+
+-- | A functor whose values are zero objects is a spectrum object.
+\lemma zero-spectrum {C : \Cat} {X : Stair ->⁺ C} (z : \Pi (x : Stair) -> IsZeroObj (X x)) : IsSpectrum X
+  => \lam n => zero-loopSquare _ \lam i j => z (stsq n i j)
+
+-- | If {C} is pointed, then so is `Sp C`.
+\func SpPointed (C : PointedHCat) : PointedHCat (Sp C) \cowith
+  | terminal => FullSubCat.make (\lam (_ : Stair) =>⁺ C.terminal) (zero-spectrum \lam _ => C.terminal-isZero)
+  | terminal-isTerminal => ff-reflects-terminal FullSubCat.inc-ff (pointwise-terminal (\lam (_ : Stair) =>⁺ C.terminal) \lam _ => C.terminal-isTerminal)
+  | initial-isInitial => ff-reflects-initial FullSubCat.inc-ff (pointwise-initial (\lam (_ : Stair) =>⁺ C.terminal) \lam _ => C.terminal-isZero.1)
+
+-- | If {C} is pointed and has fibers, then `Sp C` has fibers, computed pointwise.
+\lemma spFibers {C : PointedHCat} (fib : HasFibers C) : HasFibers (Sp C)
+  => \lam sig t tz =>
+    \let | sg (l :⁺ DI) (x :⁺ Stair) : C => FullSubCat.inc (sig l) x
+         | Phi (i j :⁺ DI) (x :⁺ Stair) : C => fibArr fib (\lam l => sg l x) i j
+         | L => FullSubCat.isMax {Stair ->⁺ C} {IsSpectrum} {\Sigma⁺ (i : DI) DI} {\lam p =>⁺ Phi p.1 p.2} \lam p => fiber-spectrum fib sig p.1 p.2
+         | Psi (i j :⁺ DI) : Sp C => L.1 (i,j)
+         | P : (\lam j =>⁺ Psi dright j) = {DI ->⁺ Sp C} (\lam j => sig j)
+           => ((IsFFMap.isObEmbedding (postcomp-ff {DI} FullSubCat.inc-ff)).isEmb _ _).sec (funExt+ \lam j => L.2 (dright, j))
+         | pb : IsPullbackSquare Psi
+           => ff-reflects-pullback FullSubCat.inc-ff $ transportInv IsPullbackSquare (funExt+ \lam i => funExt+ \lam j => L.2 (i,j))
+                (pointwise-pullback Phi \lam x => (fibArr-fiber fib (\lam l => sg l x)).2)
+         | z : IsZeroObj (Psi dleft dright)
+           => ff-reflects-zero FullSubCat.inc-ff $ transportInv IsZeroObj (L.2 (dleft, dright)) $
+                pointwise-zero (Phi dleft dright) \lam x => (fibArr-fiber fib (\lam l => sg l x)).1
+    \in inP (((\lam j => Psi dleft j, fibArr.retarget (dpath Psi) P), retarget-pullback {_} {_} {_} {_} {dpath Psi} P pb), slice-initial-path z.1 tz.1)
+  \where {
+    -- | The squares of the pointwise fiber squares of {sig} are loop squares.
+    \lemma fiber-spectrum {C : PointedHCat} (fib : HasFibers C) (sig : DI ->⁺ Sp C) (i j : DI)
+      : IsSpectrum (\lam x =>⁺ fibArr fib (\lam l => FullSubCat.inc (sig l) x) i j) \elim i
+      | dright => FullSubCat.inc-con {_} {_} {sig j}
+      | dleft => \case \elim j \with {
+        | dright => zero-spectrum \lam x => (fibArr-fiber fib (\lam l => FullSubCat.inc (sig l) x)).1
+        | dleft => \lam n => loopSquare-interchange (\lam k l i j => fibArr fib (\lam m => FullSubCat.inc (sig m) (stsq n k l)) i j)
+            (\lam x => \case \elim x \with {
+              | cinl dleft => FullSubCat.inc-con {_} {_} {sig dleft} n
+              | cinl dright => FullSubCat.inc-con {_} {_} {sig dright} n
+              | cinr dleft => zero-loopSquare _ \lam k l => (fibArr-fiber fib (\lam m => FullSubCat.inc (sig m) (stsq n k l))).1
+              | cinr dright => FullSubCat.inc-con {_} {_} {sig dright} n
+            }) \lam k l => (fibArr-fiber fib (\lam m => FullSubCat.inc (sig m) (stsq n k l))).2
+      }
+
+    -- | Changing the target of a pullback square gives a pullback square.
+    \lemma retarget-pullback {X : \Cat} {u v w : DI ->⁺ X} {q : u ~> v} (p : v = w) (pb : IsPullbackSquare q) : IsPullbackSquare (fibArr.retarget q p) \elim p
+      | idp => pb
+
+    -- | Objects of a slice with initial sources are equal.
+    \sfunc slice-initial-path {X : \Cat} {c : X} {a b : SliceCat c} (ai : IsInitial a.1) (bi : IsInitial b.1) : a = b
+      => ext (initial-unique ai bi, isContr=>isProp (bi c) _ _)
+  }

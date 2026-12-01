@@ -1,0 +1,69 @@
+{- | Pointwise terminal and initial objects of functor categories, and limits reflected by fully faithful functors.
+ -
+ -   A functor whose values are terminal (initial, zero) objects is a terminal (initial, zero) object of the functor category
+ -   ({pointwise-terminal}, {pointwise-initial}, {pointwise-zero}): arrows of functors are families of arrows natural in the source,
+ -   and these form a contractible ∞-category of sections.
+ -   Fully faithful functors reflect terminal, initial and zero objects and pullback squares ({ff-reflects-terminal}, {ff-reflects-initial},
+ -   {ff-reflects-zero}, {ff-reflects-pullback}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Terminal
+\import InfCat.Square
+\import InfCat.Stable.PointedHCat
+\import Logic
+\import Logic.Unique
+
+-- | A functor whose values are terminal objects is a terminal object of the functor category.
+\lemma pointwise-terminal {T C : \Cat} (G : T ->⁺ C) (gt : \Pi (x : T) -> IsTerminal (G x)) : IsTerminal G
+  => \lam F => Contr.Contr_QEquiv (fun-arrow-equiv F G) $ IsHEquiv.sections-contr {T} {\lam x =>⁺ F x ~> G x} $ (ff-surj-equiv {_} {_} {__.1}).1
+       (\lam s t => IsEquiv.trans (inP (dpath-sigma-equiv (\lam _ x => F x ~> G x) {s} {t}))
+                      (inP $ contr-right \lam r => Contr.Contr_QEquiv (symQEquiv (square-equiv (dmap F r) (dmap G r)))
+                                                     (isProp=>PathContr _ (isContr=>isProp (gt t.1 (F s.1))) _ _)),
+        \lam x => inP ((x, (gt x (F x)).center), idp))
+
+-- | A functor whose values are initial objects is an initial object of the functor category.
+\lemma pointwise-initial {T C : \Cat} (G : T ->⁺ C) (gi : \Pi (x : T) -> IsInitial (G x)) : IsInitial G
+  => \lam F => Contr.Contr_QEquiv (fun-arrow-equiv G F) $ IsHEquiv.sections-contr {T} {\lam x =>⁺ G x ~> F x} $ (ff-surj-equiv {_} {_} {__.1}).1
+       (\lam s t => IsEquiv.trans (inP (dpath-sigma-equiv (\lam _ x => G x ~> F x) {s} {t}))
+                      (inP $ contr-right \lam r => Contr.Contr_QEquiv (symQEquiv (square-equiv (dmap G r) (dmap F r)))
+                                                     (isProp=>PathContr _ (isContr=>isProp (gi s.1 (F t.1))) _ _)),
+        \lam x => inP ((x, (gi x (F x)).center), idp))
+
+-- | A functor whose values are zero objects is a zero object of the functor category.
+\lemma pointwise-zero {T C : \Cat} (G : T ->⁺ C) (gz : \Pi (x : T) -> IsZeroObj (G x)) : IsZeroObj G
+  => (pointwise-initial G \lam x => (gz x).1, pointwise-terminal G \lam x => (gz x).2)
+
+-- | Arrows of functors are natural families of arrows.
+\func fun-arrow-equiv {T C : \Cat} (F G : T ->⁺ C) : QEquiv {\Pi (x :⁺ T) -> F x ~> G x} {F ~> G} \cowith
+  | f t => dpath \lam i x => t x i
+  | ret p x => dpath \lam i => p i x
+  | ret_f _ => idp
+  | f_sec _ => idp
+
+-- | Fully faithful functors reflect terminal objects.
+\lemma ff-reflects-terminal {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {t : C} (ft : IsTerminal (f t)) : IsTerminal t
+  => \lam y => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (ff y t))) (ft (f y))
+
+-- | Fully faithful functors reflect initial objects.
+\lemma ff-reflects-initial {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {t : C} (fi : IsInitial (f t)) : IsInitial t
+  => \lam y => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (ff t y))) (fi (f y))
+
+-- | Fully faithful functors reflect zero objects.
+\lemma ff-reflects-zero {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {t : C} (fz : IsZeroObj (f t)) : IsZeroObj t
+  => (ff-reflects-initial ff fz.1, ff-reflects-terminal ff fz.2)
+
+-- | Fully faithful functors reflect pullback squares.
+\lemma ff-reflects-pullback {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {phi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare (\lam i j => f (phi i j)))
+  : IsPullbackSquare phi
+  => (cospan-char phi).2 \lam r =>
+      (IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam a => dmap cospan {constSq r} {phi} a} {\lam b => dmap cospan {constSq (f r)} {\lam i j => f (phi i j)} b}
+        (postcomp-ff (postcomp-ff ff) (constSq r) phi) (postcomp-ff ff (\lam _ => r) (cospan phi)) (\lam _ => idp)).2 ((cospan-char _).1 pb (f r))

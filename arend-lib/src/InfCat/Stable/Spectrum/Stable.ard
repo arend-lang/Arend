@@ -1,0 +1,264 @@
+{- | The ∞-category of spectrum objects is stable (SHHA, Theorem 4.3.14).
+ -
+ -   Let {C} be pointed with fibers. Then `Sp C` is pointed and has fibers ({InfCat.Stable.Spectrum.Spectrum}), so it suffices to show
+ -   that its loop functor is an equivalence ({stableFromLoop}).
+ -   The loop squares `x ↦ loopSq (X x)` of the values of a spectrum object {X} form a loop square of spectrum objects ({spLoopSq})
+ -   with bottom right corner {X} and top left corner the pointwise loop functor {spLoop}. Hence the loop functor of `Sp C` is an equivalence
+ -   if {spLoop} is ({spLoop-loopEquiv}).
+ -
+ -   The pointwise loop functor is an equivalence ({spLoop-equiv}) since applying it to the shift {spShift} gives the transposition {spTransp}
+ -   of all the loop squares ({loop-shift}), and the transposition is an involution which commutes with the shift.
+ -   The squares of both sides of {loop-shift} are loop squares which are identified via their bottom right corners ({rec-loop-ext});
+ -   these identifications are compatible with the gluing of the squares because the swap of the loop directions of `Ω (Ω y)` is the inversion
+ -   of one of them, that is, the transposition of a loop square ({loop-swap}; SHHA, Proposition 4.3.13).
+ -   Without the transposition, the identifications would differ by this swap.
+ -}
+
+\import Function.Meta
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PullbackFun
+\import InfCat.Paths
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.LoopSquare
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.Spectrum.Spectrum
+\import InfCat.Stable.Spectrum.Staircase
+\import InfCat.Stable.StableHCat
+\import InfCat.SubCat.Full
+\import Paths
+
+-- | Functors into `Sp C` are equal if their composites with the inclusion are.
+\sfunc sp-path {D C : \Cat} {F G : D ->⁺ Sp C} (p : \Pi (d :⁺ D) -> FullSubCat.inc (F d) = FullSubCat.inc (G d)) (d :⁺ D) : F d = G d
+  => path \lam i => (((IsFFMap.isObEmbedding (postcomp-ff {D} (FullSubCat.inc-ff {Stair ->⁺ C} {IsSpectrum}))).isEmb F G).sec (funExt+ p) i) d
+
+-- | The shift of a spectrum object: its `n`-th square is the `(n+1)`-st square of {X}.
+\func spShift {C : \Cat} (X :⁺ Sp C) : Sp C
+  => lift.1 X
+  \where {
+    \sfunc lift {C : \Cat} : \Sigma (F : Sp C ->⁺ Sp C) (\Pi (X :⁺ Sp C) -> FullSubCat.inc (F X) = (\lam x => FullSubCat.inc X (Stair.shift x)))
+      => FullSubCat.isMax {Stair ->⁺ C} {IsSpectrum} {Sp C} {\lam X =>⁺ \lam x =>⁺ FullSubCat.inc X (Stair.shift x)} \lam X n => FullSubCat.inc-con {_} {_} {X} (suc n)
+
+    \func inc-path {C : \Cat} {X :⁺ Sp C} : FullSubCat.inc (spShift X) = (\lam x => FullSubCat.inc X (Stair.shift x))
+      => lift.2 X
+  }
+
+-- | The transposition of all the squares of a spectrum object.
+\func spTransp {C : \Cat} (X :⁺ Sp C) : Sp C
+  => lift.1 X
+  \where {
+    \sfunc lift {C : \Cat} : \Sigma (F : Sp C ->⁺ Sp C) (\Pi (X :⁺ Sp C) -> FullSubCat.inc (F X) = (\lam x => FullSubCat.inc X (Stair.transp x)))
+      => FullSubCat.isMax {Stair ->⁺ C} {IsSpectrum} {Sp C} {\lam X =>⁺ \lam x =>⁺ FullSubCat.inc X (Stair.transp x)} \lam X n => transpose-loopSquare (FullSubCat.inc-con {_} {_} {X} n)
+
+    \func inc-path {C : \Cat} {X :⁺ Sp C} : FullSubCat.inc (spTransp X) = (\lam x => FullSubCat.inc X (Stair.transp x))
+      => lift.2 X
+  }
+
+-- | The pointwise loop functor on spectrum objects.
+\func spLoop {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) : Sp C
+  => (lift fib).1 X
+  \where {
+    \sfunc lift {C : PointedHCat} (fib : HasFibers C)
+      : \Sigma (F : Sp C ->⁺ Sp C) (\Pi (X :⁺ Sp C) -> FullSubCat.inc (F X) = (\lam x => loopFunc fib (FullSubCat.inc X x)))
+      => FullSubCat.isMax {Stair ->⁺ C} {IsSpectrum} {Sp C} {\lam X =>⁺ \lam x =>⁺ loopFunc fib (FullSubCat.inc X x)}
+           \lam X n => loopFunc-loopSquare fib (FullSubCat.inc-con {_} {_} {X} n)
+
+    \func inc-path {C : PointedHCat} {fib : HasFibers C} {X :⁺ Sp C} : FullSubCat.inc (spLoop fib X) = (\lam x => loopFunc fib (FullSubCat.inc X x))
+      => (lift fib).2 X
+  }
+
+{- | The pointwise loop functor applied to the shift of {X} is the transposition of {X}.
+ -
+ -   At level `n`, the loop squares of {X} identify `X_n` with `Ω X_{n+1}`; transposing all squares makes these identifications
+ -   compatible with the loop squares of `Ω X_{n+1}` (SHHA, Proposition 4.3.13).
+ -}
+\sfunc loop-shift {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) : spLoop fib (spShift X) = spTransp X
+  => sp-path {Sp C} {C} {\lam X => spLoop fib (spShift X)} {\lam X => spTransp X} (\lam X =>
+       spLoop.inc-path *> funExt+ (\lam x => pmap+ (loopFunc fib) (path (\lam i => (spShift.inc-path {C} {X} i) x))
+         *> Stair.eta x *> Stair.rec-ext (PF fib X) x *> rec-loop-ext fib (beta fib X) (K fib X) x *> inv (Stair.rec-ext (PG X) x) *> inv (Stair.eta x))
+       *> inv spTransp.inc-path) X
+  \where \private {
+    -- | The `n`-th square of a spectrum object as a loop square.
+    \sfunc spSquare {C : \Cat} (n : Nat) : \Sigma (S : Sp C ->⁺ LoopSq C) (\Pi (X :⁺ Sp C) -> FullSubCat.inc (S X) = Stair.square (FullSubCat.inc X) n)
+      => FullSubCat.isMax {DI ->⁺ DI ->⁺ C} {IsLoopSquare} {Sp C} {\lam X =>⁺ Stair.square (FullSubCat.inc X) n} \lam X => FullSubCat.inc-con {_} {_} {X} n
+
+    \func S {C : \Cat} (n : Nat) (X :⁺ Sp C) : LoopSq C
+      => (spSquare n).1 X
+
+    \func sigma {C : \Cat} (n : Nat) (X :⁺ Sp C) : FullSubCat.inc (S n X) = Stair.square (FullSubCat.inc X) n
+      => (spSquare n).2 X
+
+    -- | The structure identification of the `n`-th level of {X} with the loop object of the next level.
+    \func lv {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (n : Nat)
+      : FullSubCat.inc X (stsq n dleft dleft) = loopFunc fib (FullSubCat.inc X (stsq n dright dright))
+      => inv (path (\lam t => sigma n X t dleft dleft)) *> loopIso fib (S n X) *> pmap+ (loopFunc fib) (path (\lam t => sigma n X t dright dright))
+
+    \func SF {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (n : Nat) : LoopSq C
+      => (loopPost fib).1 (S (suc n) X)
+
+    \func SG {C : \Cat} (X :⁺ Sp C) (n : Nat) : LoopSq C
+      => loopTransp.1 (S n X)
+
+    \func PF {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (n : Nat)
+      : Stair.square (\lam x =>⁺ loopFunc fib (FullSubCat.inc X (Stair.shift x))) n = FullSubCat.inc (SF fib X n)
+      => pmap+ (\lam (A : DI ->⁺ DI ->⁺ C) =>⁺ \lam (i j : DI) =>⁺ loopFunc fib (A i j)) (inv (sigma (suc n) X)) *> inv ((loopPost fib).2 (S (suc n) X))
+
+    \func PG {C : \Cat} (X :⁺ Sp C) (n : Nat)
+      : Stair.square (\lam x =>⁺ FullSubCat.inc X (Stair.transp x)) n = FullSubCat.inc (SG X n)
+      => pmap+ (\lam (A : DI ->⁺ DI ->⁺ C) =>⁺ \lam (i j : DI) =>⁺ A j i) (inv (sigma n X)) *> inv (loopTransp.2 (S n X))
+
+    \func beta {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (n : Nat) : sqBottom (SF fib X n) = sqBottom (SG X n)
+      => inv (path (\lam t => PF fib X n t dright dright)) *> inv (Stair.glue (FullSubCat.inc X) n *> lv fib X (suc n))
+           *> path (\lam t => PG X n t dright dright)
+
+    -- | The gluing of the squares of `spLoop (spShift X)` and `spTransp X` is compatible with {beta}.
+    \sfunc K {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (n : Nat)
+      : (inv (path (\lam t => PF fib X n t dright dright)) *> Stair.glue (\lam x =>⁺ loopFunc fib (FullSubCat.inc X (Stair.shift x))) n
+           *> path (\lam t => PF fib X (suc n) t dleft dleft))
+          *> loopIso fib (SF fib X (suc n)) *> pmap+ (loopFunc fib) (beta fib X (suc n))
+        = beta fib X n *> (inv (path (\lam t => PG X n t dright dright)) *> Stair.glue (\lam x =>⁺ FullSubCat.inc X (Stair.transp x)) n
+                             *> path (\lam t => PG X (suc n) t dleft dleft)) *> loopIso fib (SG X (suc n))
+      => K-alg (loopFunc fib) (sigma n X) (sigma (suc n) X) (sigma (suc (suc n)) X) ((loopPost fib).2 (S (suc n) X)) ((loopPost fib).2 (S (suc (suc n)) X))
+               (loopTransp.2 (S n X)) (loopTransp.2 (S (suc n) X)) (Stair.glue (FullSubCat.inc X) n) (Stair.glue (FullSubCat.inc X) (suc n))
+               (loopIso fib (S (suc n) X)) (loopIso fib (S (suc (suc n)) X)) (loopIso fib (SF fib X (suc n))) (loopIso fib (SG X (suc n)))
+               (loop-swap' fib (path (\lam t => sigma (suc n) X t dright dright) *> Stair.glue (FullSubCat.inc X) (suc n)
+                                  *> inv (path (\lam t => sigma (suc (suc n)) X t dleft dleft))))
+
+    -- | {loop-swap} with {loopSwap} and {loopInv} unfolded.
+    \sfunc loop-swap' {C : PointedHCat} (fib : HasFibers C) {t s :⁺ LoopSq C} (e :⁺ sqBottom t = sqTop s)
+      : pmap+ (loopFunc fib) e *> (inv (loopPost-top fib s) *> loopIso fib ((loopPost fib).1 s) *> pmap+ (loopFunc fib) (loopPost-bottom fib s)
+                                    *> pmap+ (loopFunc fib) (inv (loopIso fib s))) *> inv (pmap+ (loopFunc fib) e)
+        = inv (loopIso fib t) *> inv (loopTransp-top t) *> loopIso fib (loopTransp.1 t) *> pmap+ (loopFunc fib) (loopTransp-bottom t)
+      => inv (pmap+ (\lam z => pmap+ (loopFunc fib) e *> z *> inv (pmap+ (loopFunc fib) e)) (\peval loopSwap fib s))
+           *> loop-swap fib e *> \peval loopInv fib t
+
+    -- | {K} for arbitrary squares and paths.
+    \sfunc K-alg {C : \Cat} (f :⁺ C ->⁺ C) {W0 W1 W2 Q0 Q1 Q2 U1 U2 V0 V1 :⁺ DI ->⁺ DI ->⁺ C}
+                (s0 :⁺ W0 = Q0) (s1 :⁺ W1 = Q1) (s2 :⁺ W2 = Q2)
+                (l1 :⁺ U1 = (\lam i j => f (W1 i j))) (l2 :⁺ U2 = (\lam i j => f (W2 i j)))
+                (r0 :⁺ V0 = (\lam i j => W0 j i)) (r1 :⁺ V1 = (\lam i j => W1 j i))
+                (e0 :⁺ Q0 dright dright = Q1 dleft dleft) (e1 :⁺ Q1 dright dright = Q2 dleft dleft)
+                (m1 :⁺ W1 dleft dleft = f (W1 dright dright)) (m2 :⁺ W2 dleft dleft = f (W2 dright dright))
+                (mU :⁺ U2 dleft dleft = f (U2 dright dright)) (mV :⁺ V1 dleft dleft = f (V1 dright dright))
+                (h :⁺ pmap+ f (path (\lam t => s1 t dright dright) *> e1 *> inv (path (\lam t => s2 t dleft dleft)))
+                        *> (inv (path \lam t => l2 t dleft dleft) *> mU *> pmap+ f (path \lam t => l2 t dright dright) *> pmap+ f (inv m2))
+                        *> inv (pmap+ f (path (\lam t => s1 t dright dright) *> e1 *> inv (path (\lam t => s2 t dleft dleft))))
+                      = inv m1 *> inv (path \lam t => r1 t dleft dleft) *> mV *> pmap+ f (path \lam t => r1 t dright dright))
+      : (inv (path (\lam t => postP f s1 l1 t dright dright)) *> pmap+ f e1 *> path (\lam t => postP f s2 l2 t dleft dleft)) *> mU
+          *> pmap+ f (inv (path (\lam t => postP f s2 l2 t dright dright)) *> inv (e1 *> lvP f s2 m2) *> path (\lam t => trP s1 r1 t dright dright))
+        = (inv (path (\lam t => postP f s1 l1 t dright dright)) *> inv (e0 *> lvP f s1 m1) *> path (\lam t => trP s0 r0 t dright dright))
+          *> (inv (path (\lam t => trP s0 r0 t dright dright)) *> e0 *> path (\lam t => trP s1 r1 t dleft dleft)) *> mV
+      \elim s0, s1, s2, l1, l2, r0, r1
+      | idp, idp, idp, idp, idp, idp, idp => K-alg2 f m2 e1 m1 e0 mU mV h
+
+    -- | {K-alg} for objects.
+    \sfunc K-alg2 {C : \Cat} (f :⁺ C ->⁺ C) {z a b c d :⁺ C} (m2 :⁺ c = f d) (e1 :⁺ b = c) (m1 :⁺ a = f b) (e0 :⁺ z = a) (mU :⁺ f c = f (f d)) (mV :⁺ a = f b)
+                 (h :⁺ pmap+ f (idp *> e1) *> (idp *> mU *> pmap+ f idp *> pmap+ f (inv m2)) *> inv (pmap+ f (idp *> e1)) = inv m1 *> idp *> mV)
+      : (idp *> pmap+ f e1) *> mU *> pmap+ f (idp *> inv (e1 *> (idp *> m2)))
+        = (idp *> inv (e0 *> (idp *> m1))) *> (idp *> e0) *> mV
+      \elim m2, e1, m1, e0
+      | idp, idp, idp, idp => inv idp_*> *> h
+
+    \func postP {C : \Cat} (f :⁺ C ->⁺ C) {W Q U :⁺ DI ->⁺ DI ->⁺ C} (s :⁺ W = Q) (l :⁺ U = (\lam i j => f (W i j))) : (\lam i j =>⁺ f (Q i j)) = U
+      => pmap+ (\lam (A : DI ->⁺ DI ->⁺ C) =>⁺ \lam (i j : DI) =>⁺ f (A i j)) (inv s) *> inv l
+
+    \func trP {C : \Cat} {W Q V :⁺ DI ->⁺ DI ->⁺ C} (s :⁺ W = Q) (r :⁺ V = (\lam i j => W j i)) : (\lam i j =>⁺ Q j i) = V
+      => pmap+ (\lam (A : DI ->⁺ DI ->⁺ C) =>⁺ \lam (i j : DI) =>⁺ A j i) (inv s) *> inv r
+
+    \func lvP {C : \Cat} (f :⁺ C ->⁺ C) {W Q :⁺ DI ->⁺ DI ->⁺ C} (s :⁺ W = Q) (m :⁺ W dleft dleft = f (W dright dright)) : Q dleft dleft = f (Q dright dright)
+      => inv (path (\lam t => s t dleft dleft)) *> m *> pmap+ f (path (\lam t => s t dright dright))
+  }
+
+-- | Functors out of the staircase built from loop squares are equal if the bottom right corners of the loop squares are compatibly equal.
+\sfunc rec-loop-ext {C : PointedHCat} (fib : HasFibers C) {A B :⁺ \Pi (n : Nat) -> LoopSq C}
+                   {gA :⁺ \Pi (n : Nat) -> sqBottom (A n) = sqTop (A (suc n))} {gB :⁺ \Pi (n : Nat) -> sqBottom (B n) = sqTop (B (suc n))}
+                   (beta :⁺ \Pi (n : Nat) -> sqBottom (A n) = sqBottom (B n))
+                   (K :⁺ \Pi (n : Nat) -> gA n *> loopIso fib (A (suc n)) *> pmap+ (loopFunc fib) (beta (suc n)) = beta n *> gB n *> loopIso fib (B (suc n)))
+                   (x :⁺ Stair)
+  : Stair.rec (\lam n => FullSubCat.inc (A n)) gA x = Stair.rec (\lam n => FullSubCat.inc (B n)) gB x
+  => Stair.ext (\lam n => pmap+ (\lam u => FullSubCat.inc u) (lsqPath fib (beta n))) (\lam n =>
+       pmap+ (gA n *> __) (lsqPath-top fib (beta (suc n))) *> pmap+ (gA n *> __) (inv *>-assoc) *> inv *>-assoc
+         *> pmap+ (__ *> inv (loopIso fib (B (suc n)))) (K n) *> *>-assoc *> pmap+ (beta n *> __) (*>-assoc *> pmap+ (gB n *> __) *>_inv)
+         *> inv (pmap+ (__ *> gB n) (lsqPath-bottom fib (beta n)))) x
+
+-- | The transposition is an involution.
+\sfunc transp-transp {C : \Cat} (X :⁺ Sp C) : spTransp (spTransp X) = X
+  => sp-path {Sp C} {C} {\lam X => spTransp (spTransp X)} {\lam X => X} (\lam X =>
+       spTransp.inc-path *> funExt+ (\lam x => path (\lam i => spTransp.inc-path {C} {X} i (Stair.transp x)) *> pmap+ (FullSubCat.inc X) (Stair.transp-transp x))) X
+
+-- | The pointwise loop functor commutes with the shift.
+\sfunc loop-shift-comm {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) : spShift (spLoop fib X) = spLoop fib (spShift X)
+  => sp-path {Sp C} {C} {\lam X => spShift (spLoop fib X)} {\lam X => spLoop fib (spShift X)} (\lam X =>
+       spShift.inc-path *> funExt+ (\lam x => path (\lam i => spLoop.inc-path {C} {fib} {X} i (Stair.shift x))
+                                              *> inv (pmap+ (loopFunc fib) (path (\lam i => spShift.inc-path {C} {X} i x))))
+       *> inv spLoop.inc-path) X
+
+-- | The pointwise loop functor on spectrum objects is an equivalence.
+\lemma spLoop-equiv {C : PointedHCat} (fib : HasFibers C) : IsHEquiv (spLoop fib)
+  => IsHEquiv.biEquiv {_} {_} {spLoop fib} {\lam Y => spTransp (spShift Y)}
+       (\lam X => pmap+ spTransp (loop-shift-comm fib X *> loop-shift fib X) *> transp-transp X)
+       {\lam Y => spShift (spTransp Y)} (\lam Y => loop-shift fib (spTransp Y) *> transp-transp Y)
+
+-- | The loop squares of the values of a spectrum object form a loop square of spectrum objects.
+\func spLoopSq {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) : LoopSq (Sp C)
+  => (lift fib).1 X
+  \where {
+    -- | The functor out of the staircase given by the corner `(i,j)` of the loop squares of the values of {X}.
+    \func sq {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (i j :⁺ DI) (x :⁺ Stair) : C
+      => FullSubCat.inc (loopSq {C} fib (FullSubCat.inc X x)) i j
+
+    \lemma sq-spectrum {C : PointedHCat} (fib : HasFibers C) (X : Sp C) (i j : DI) : IsSpectrum (sq fib X i j) \elim i
+      | dright => \case \elim j \with {
+        | dright => transportInv IsSpectrum (funExt+ \lam x => IsHEquiv.f_ret (loopBottom-equiv {C} fib)) (FullSubCat.inc-con {_} {_} {X})
+        | dleft => zero-spectrum \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq {C} fib (FullSubCat.inc X x)}).2
+      }
+      | dleft => \case \elim j \with {
+        | dright => zero-spectrum \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq {C} fib (FullSubCat.inc X x)}).1
+        | dleft => transport IsSpectrum (funExt+ \lam x => \peval loopFunc fib (FullSubCat.inc X x))
+                     \lam n => loopFunc-loopSquare fib (FullSubCat.inc-con {_} {_} {X} n)
+      }
+
+    \sfunc sqs {C : PointedHCat} (fib : HasFibers C)
+      : \Sigma (F : \Sigma⁺ (X : Sp C) (\Sigma⁺ (i : DI) DI) ->⁺ Sp C) (\Pi (p :⁺ \Sigma⁺ (X : Sp C) (\Sigma⁺ (i : DI) DI)) -> FullSubCat.inc (F p) = sq fib p.1 p.2.1 p.2.2)
+      => FullSubCat.isMax {Stair ->⁺ C} {IsSpectrum} {\Sigma⁺ (X : Sp C) (\Sigma⁺ (i : DI) DI)} {\lam p =>⁺ sq fib p.1 p.2.1 p.2.2} \lam p => sq-spectrum fib p.1 p.2.1 p.2.2
+
+    -- | The square of spectrum objects.
+    \func Sq {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) (i j :⁺ DI) : Sp C
+      => (sqs fib).1 (X, (i, j))
+
+    \lemma Sq-loop {C : PointedHCat} (fib : HasFibers C) (X : Sp C) : IsLoopSquare (Sq fib X)
+      => (ff-reflects-zero FullSubCat.inc-ff $ transportInv IsZeroObj ((sqs fib).2 (X, (dleft, dright))) $
+            pointwise-zero (sq fib X dleft dright) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq {C} fib (FullSubCat.inc X x)}).1,
+          ff-reflects-zero FullSubCat.inc-ff $ transportInv IsZeroObj ((sqs fib).2 (X, (dright, dleft))) $
+            pointwise-zero (sq fib X dright dleft) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq {C} fib (FullSubCat.inc X x)}).2,
+          ff-reflects-pullback FullSubCat.inc-ff $ transportInv IsPullbackSquare (funExt+ \lam i => funExt+ \lam j => (sqs fib).2 (X, (i, j))) $
+            pointwise-pullback (sq fib X) \lam x => (FullSubCat.inc-con {_} {IsLoopSquare} {loopSq {C} fib (FullSubCat.inc X x)}).3)
+
+    \sfunc lift {C : PointedHCat} (fib : HasFibers C) : \Sigma (L : Sp C ->⁺ LoopSq (Sp C)) (\Pi (X :⁺ Sp C) -> FullSubCat.inc (L X) = Sq fib X)
+      => FullSubCat.isMax {DI ->⁺ DI ->⁺ Sp C} {IsLoopSquare} {Sp C} {\lam X =>⁺ Sq fib X} \lam X => Sq-loop fib X
+  }
+
+-- | The bottom right corner of {spLoopSq} is {X}.
+\sfunc spLoopSq-bottom {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) : sqBottom (spLoopSq fib X) = X
+  => sp-path {Sp C} {C} {\lam X => sqBottom (spLoopSq fib X)} {\lam X => X} (\lam X =>
+       path (\lam t => FullSubCat.inc ((spLoopSq.lift fib).2 X t dright dright)) *> (spLoopSq.sqs fib).2 (X, (dright, dright))
+         *> funExt+ (\lam x => IsHEquiv.f_ret (loopBottom-equiv {C} fib))) X
+
+-- | The top left corner of {spLoopSq} is {spLoop}.
+\sfunc spLoopSq-top {C : PointedHCat} (fib : HasFibers C) (X :⁺ Sp C) : sqTop (spLoopSq fib X) = spLoop fib X
+  => sp-path {Sp C} {C} {\lam X => sqTop (spLoopSq fib X)} {\lam X => spLoop fib X} (\lam X =>
+       path (\lam t => FullSubCat.inc ((spLoopSq.lift fib).2 X t dleft dleft)) *> (spLoopSq.sqs fib).2 (X, (dleft, dleft))
+         *> funExt+ (\lam x => inv (\peval loopFunc fib (FullSubCat.inc X x))) *> inv spLoop.inc-path) X
+
+-- | The loop functor of `Sp C` is an equivalence.
+\lemma spLoop-loopEquiv {C : PointedHCat} (fib : HasFibers C) : IsLoopEquiv (Sp C)
+  => \have eL : IsHEquiv (spLoopSq fib)
+             => IsHEquiv.leftFactor {_} {_} {_} {spLoopSq fib} (loopBottom-equiv {SpPointed C} (spFibers fib))
+                  (transportInv IsHEquiv (funExt+ (spLoopSq-bottom fib)) idHEquiv)
+     \in IsHEquiv.rightFactor eL (transportInv IsHEquiv (funExt+ (spLoopSq-top fib)) (spLoop-equiv fib))
+
+-- | If {C} is pointed and has fibers, then the ∞-category of spectrum objects of {C} is stable (SHHA, Theorem 4.3.14).
+\sfunc SpStable.{u} {C : \Cat u} (P : PointedHCat C) (fib : HasFibers C) : StableHCat (Sp C)
+  => stableFromLoop (SpPointed P) (spFibers {P} fib) (spLoop-loopEquiv {P} fib)

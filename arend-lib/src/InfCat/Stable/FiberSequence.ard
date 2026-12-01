@@ -42,6 +42,7 @@
 \import InfCat.Limit.Terminal
 \import InfCat.Opposite
 \import InfCat.Opposite.Square
+\import InfCat.Paths
 \import InfCat.Slice
 \import InfCat.Stable.PointedHCat
 \import InfCat.SubCat.Full
@@ -143,11 +144,11 @@
         })
 
 -- | The loop functor.
-\func loopFunc {C : PointedHCat} (fib : HasFibers C) (x :⁺ C) : C
+\sfunc loopFunc {C : PointedHCat} (fib : HasFibers C) (x :⁺ C) : C
   => sqTop (IsHEquiv.ret (loopBottom-equiv fib) x)
 
 -- | The suspension functor.
-\func suspFunc {C : PointedHCat} (cof : HasCofibers C) (x :⁺ C) : C
+\sfunc suspFunc {C : PointedHCat} (cof : HasCofibers C) (x :⁺ C) : C
   => sqBottom (IsHEquiv.ret (suspTop-equiv cof) x)
 
 -- | The loop functor is an equivalence: the top left corner of loop squares is an equivalence.
@@ -156,7 +157,8 @@
   \where {
     -- | If {C} has fibers, then {IsLoopEquiv} means that {loopFunc} is an equivalence.
     \lemma loopFunc-char {C : PointedHCat} (fib : HasFibers C) : IsLoopEquiv C <-> IsHEquiv (loopFunc fib)
-      => (\lam e => IsHEquiv.trans (IsHEquiv.ret-equiv (loopBottom-equiv fib)) {sqTop {C} {IsLoopSquare}} e, \lam e => IsHEquiv.rightFactor (IsHEquiv.ret-equiv (loopBottom-equiv fib)) {sqTop {C} {IsLoopSquare}} e)
+      => (\lam e => transport IsHEquiv (funExt+ \lam x => inv (\peval loopFunc fib x)) (IsHEquiv.trans (IsHEquiv.ret-equiv (loopBottom-equiv fib)) {sqTop {C} {IsLoopSquare}} e),
+          \lam e => IsHEquiv.rightFactor (IsHEquiv.ret-equiv (loopBottom-equiv fib)) {sqTop {C} {IsLoopSquare}} (transport IsHEquiv (funExt+ \lam x => \peval loopFunc fib x) e))
   }
 
 -- | The suspension functor is an equivalence: the bottom right corner of suspension squares is an equivalence.
@@ -165,7 +167,8 @@
   \where {
     -- | If {C} has cofibers, then {IsSuspEquiv} means that {suspFunc} is an equivalence.
     \lemma suspFunc-char {C : PointedHCat} (cof : HasCofibers C) : IsSuspEquiv C <-> IsHEquiv (suspFunc cof)
-      => (\lam e => IsHEquiv.trans (IsHEquiv.ret-equiv (suspTop-equiv cof)) {sqBottom {C} {IsSuspSquare}} e, \lam e => IsHEquiv.rightFactor (IsHEquiv.ret-equiv (suspTop-equiv cof)) {sqBottom {C} {IsSuspSquare}} e)
+      => (\lam e => transport IsHEquiv (funExt+ \lam x => inv (\peval suspFunc cof x)) (IsHEquiv.trans (IsHEquiv.ret-equiv (suspTop-equiv cof)) {sqBottom {C} {IsSuspSquare}} e),
+          \lam e => IsHEquiv.rightFactor (IsHEquiv.ret-equiv (suspTop-equiv cof)) {sqBottom {C} {IsSuspSquare}} (transport IsHEquiv (funExt+ \lam x => \peval suspFunc cof x) e))
   }
 
 -- | If {t} is a loop square and {s} is a pushout square with respect to its bottom right corner, then arrows from {s} to {t} are determined by their top left components.

@@ -1,0 +1,155 @@
+{- | Operations on loop squares.
+ -
+ -   Squares of zero objects are loop squares ({zero-loopSquare}), and loop squares are closed under pullbacks of squares
+ -   ({loopSquare-interchange}); in particular, the loop functor applied to a loop square gives a loop square ({loopFunc-loopSquare}).
+ -
+ -   If {C} is pointed and has fibers, {loopSq} is the loop square with a given bottom right corner and {loopFunc} is its top left corner.
+ -   {loopIso} identifies the top left corner of a loop square with the loop object of its bottom right corner, and paths of loop squares are determined by their bottom right corners ({lsqPath}, {lsqPath-bottom}, {lsqPath-top}).
+ -   {loopPost} applies the loop functor to a loop square, and {loopTransp} transposes it.
+ -
+ -   Comparing {loopIso} for these two operations gives two automorphisms of double loop objects: {loopSwap}, the swap of the two loop
+ -   directions, and {loopInv}, the inversion of one of them. They coincide ({loop-swap}; SHHA, Proposition 4.3.13).
+ -}
+
+\import Equiv
+\import InfCat.CatPushout
+\import InfCat.Functor.Conservative
+\import InfCat.Functor.Equiv
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PullbackCube
+\import InfCat.Limit.PullbackFun
+\import InfCat.Paths
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.PointedHCat
+\import InfCat.SubCat.Full
+\import Logic.Unique
+\import Paths
+\open IsPullbackSquare
+
+-- | A square of zero objects is a pullback square.
+\lemma zero-square-pullback {C : \Cat} (psi : DI ->⁺ DI ->⁺ C) (z : \Pi (i j : DI) -> IsZeroObj (psi i j)) : IsPullbackSquare psi
+  => isPullback-iso {_} {_} {_} {dpath psi} (DI-iso-char.2 (IsZeroObj.arrow-iso (z dleft dleft) (z dright dleft), IsZeroObj.arrow-iso (z dleft dright) (z dright dright)))
+
+-- | A square of zero objects is a loop square.
+\lemma zero-loopSquare {C : \Cat} (psi : DI ->⁺ DI ->⁺ C) (z : \Pi (i j : DI) -> IsZeroObj (psi i j)) : IsLoopSquare psi
+  => (z dleft dright, z dright dleft, zero-square-pullback psi z)
+
+-- | The top left corner of a pullback square whose other corners are zero objects is a zero object.
+\lemma pullback-zero {C : PointedHCat} {psi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare psi)
+                     (z01 : IsZeroObj (psi dleft dright)) (z10 : IsZeroObj (psi dright dleft)) (z11 : IsZeroObj (psi dright dright))
+  : IsZeroObj (psi dleft dleft)
+  => C.isZero-terminal.2 \lam r => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((terminal-product psi z11.2).1 pb r))) (sigma-Contr (z01.2 r) \lam _ => z10.2 r)
+
+{- | Loop squares are closed under pullbacks of squares: if the squares `\lam i j => F i j k l` are loop squares for `(k,l)` in {Cospan}
+ -   and the squares `F i j` are pullback squares, then `\lam i j => F i j dleft dleft` is a loop square.
+ -}
+\lemma loopSquare-interchange {C : PointedHCat} (F : DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C)
+                              (h1 : \Pi (x : Cospan) -> IsLoopSquare (\lam i j => cospan (F i j) x))
+                              (h2 : \Pi (i j : DI) -> IsPullbackSquare (F i j))
+  : IsLoopSquare (\lam i j => F i j dleft dleft)
+  => (pullback-zero (h2 dleft dright) (h1 (cinr dleft)).1 (h1 (cinl dleft)).1 (h1 (cinl dright)).1,
+      pullback-zero (h2 dright dleft) (h1 (cinr dleft)).2 (h1 (cinl dleft)).2 (h1 (cinl dright)).2,
+      pullback-interchange F (\lam x => (h1 x).3) h2)
+
+-- | The loop square with bottom right corner {y}.
+\func loopSq {C : PointedHCat} (fib : HasFibers C) (y :⁺ C) : LoopSq C
+  => IsHEquiv.ret (loopBottom-equiv {C} fib) y
+
+-- | The top left corner of a loop square is the loop object of its bottom right corner.
+\func loopIso {C : PointedHCat} (fib : HasFibers C) (s :⁺ LoopSq C) : sqTop s = loopFunc fib (sqBottom s)
+  => pmap+ (\lam t => sqTop t) (inv (IsHEquiv.ret_f (loopBottom-equiv {C} fib))) *> inv (\peval loopFunc fib (sqBottom s))
+
+-- | The loop functor applied to a loop square gives a loop square.
+\lemma loopFunc-loopSquare {C : PointedHCat} (fib : HasFibers C) {s : DI ->⁺ DI ->⁺ C} (ls : IsLoopSquare s)
+  : IsLoopSquare (\lam i j => loopFunc {C} fib (s i j))
+  => transportInv IsLoopSquare (funExt+ \lam i => funExt+ \lam j => \peval loopFunc {C} fib (s i j))
+       (\let | F : DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C => \lam i j => FullSubCat.inc (loopSq {C} fib (s i j))
+            | lF (i j : DI) => FullSubCat.inc-con {_} {IsLoopSquare} {loopSq {C} fib (s i j)}
+            | q : (\lam i j =>⁺ F i j dright dright) = {DI ->⁺ DI ->⁺ C} s
+              => funExt+ \lam i => funExt+ \lam j => IsHEquiv.f_ret (loopBottom-equiv {C} fib)
+       \in loopSquare-interchange F (\lam x => \case \elim x \with {
+             | cinl dleft => zero-loopSquare _ \lam i j => (lF i j).2
+             | cinl dright => transportInv IsLoopSquare q ls
+             | cinr dleft => zero-loopSquare _ \lam i j => (lF i j).1
+             | cinr dright => transportInv IsLoopSquare q ls
+           }) \lam i j => (lF i j).3)
+
+-- | The transpose of a loop square is a loop square.
+\lemma transpose-loopSquare {C : \Cat} {s : DI ->⁺ DI ->⁺ C} (ls : IsLoopSquare s) : IsLoopSquare (\lam i j => s j i)
+  => (ls.2, ls.1, pullback-transpose ls.3)
+
+-- | The loop functor applied to a loop square.
+\sfunc loopPost {C : PointedHCat} (fib : HasFibers C) : \Sigma (L : LoopSq C ->⁺ LoopSq C) (\Pi (s :⁺ LoopSq C) -> FullSubCat.inc (L s) = (\lam i j => loopFunc fib (FullSubCat.inc s i j)))
+  => FullSubCat.isMax {_} {_} {_} {\lam (s : LoopSq C) =>⁺ \lam i j =>⁺ loopFunc fib (FullSubCat.inc s i j)} \lam s => loopFunc-loopSquare fib (FullSubCat.inc-con {_} {IsLoopSquare} {s})
+
+-- | The transpose of a loop square.
+\sfunc loopTransp {C : \Cat} : \Sigma (T : LoopSq C ->⁺ LoopSq C) (\Pi (s :⁺ LoopSq C) -> FullSubCat.inc (T s) = (\lam i j => FullSubCat.inc s j i))
+  => FullSubCat.isMax {_} {_} {_} {\lam (s : LoopSq C) =>⁺ \lam i j =>⁺ FullSubCat.inc s j i} \lam s => transpose-loopSquare (FullSubCat.inc-con {_} {IsLoopSquare} {s})
+
+-- | The bottom right corner of loop squares as a coherent equivalence.
+\func lsqEquiv {C : PointedHCat} (fib : HasFibers C) : HQEquiv (sqBottom {C} {IsLoopSquare}) \cowith
+  | finv => loopSq fib
+  | finv_f x => IsHEquiv.ret_f (loopBottom-equiv {C} fib)
+  | f_finv y => IsHEquiv.f_ret (loopBottom-equiv {C} fib)
+
+-- | The path of loop squares determined by a path of their bottom right corners.
+\func lsqPath {C : PointedHCat} (fib : HasFibers C) {s t :⁺ LoopSq C} (b :⁺ sqBottom s = sqBottom t) : s = t
+  => inv (IsHEquiv.ret_f (loopBottom-equiv {C} fib)) *> pmap+ (loopSq fib) b *> IsHEquiv.ret_f (loopBottom-equiv {C} fib)
+
+-- | The bottom right corner of {lsqPath} is the given path.
+\sfunc lsqPath-bottom {C : PointedHCat} (fib : HasFibers C) {s t :⁺ LoopSq C} (b :⁺ sqBottom s = sqBottom t)
+  : pmap+ (\lam u => sqBottom u) (lsqPath fib b) = b
+  => \let | H => lsqEquiv fib
+          | f (u :⁺ LoopSq C) : C => sqBottom u
+     \in pmap+_*> f *> pmap+ (pmap+ f (inv (H.finv_f s)) *> __) (pmap+_*> f)
+         *> pmap2+ (\lam u w => u *> (pmap+ (\lam y => f (H.finv y)) b *> w)) (pmap+_inv f *> pmap+ (inv __) H.coh_inv_f) H.coh_inv_f
+         *> pmap+ (inv (H.coh_inv (f s)) *> __) (homotopy-isNatural+ (\lam y => f (H.finv y)) (\lam y => y) H.coh_inv b)
+         *> inv *>-assoc *> pmap+ (__ *> b) inv_*> *> idp_*>
+
+-- | The top left corner of {lsqPath} is determined by its bottom right corner.
+\sfunc lsqPath-top {C : PointedHCat} (fib : HasFibers C) {s t :⁺ LoopSq C} (b :⁺ sqBottom s = sqBottom t)
+  : pmap+ (\lam u => sqTop u) (lsqPath fib b) = loopIso fib s *> pmap+ (loopFunc fib) b *> inv (loopIso fib t)
+  => aux fib b (funExt+ \lam y => \peval loopFunc fib y)
+  \where
+    \private \sfunc aux {C : PointedHCat} (fib : HasFibers C) {s t :⁺ LoopSq C} (b :⁺ sqBottom s = sqBottom t)
+                        {L :⁺ C ->⁺ C} (e :⁺ L = {C ->⁺ C} (\lam y =>⁺ sqTop (loopSq fib y)))
+      : pmap+ (\lam u => sqTop u) (lsqPath fib b)
+          = (pmap+ (\lam u => sqTop u) (inv (IsHEquiv.ret_f (loopBottom-equiv {C} fib))) *> inv (path \lam i => e i (sqBottom s)))
+              *> pmap+ L b *> inv (pmap+ (\lam u => sqTop u) (inv (IsHEquiv.ret_f (loopBottom-equiv {C} fib))) *> inv (path \lam i => e i (sqBottom t))) \elim e
+      | idp => \let f (u :⁺ LoopSq C) : C => sqTop u
+               \in pmap+_*> f *> pmap+ (pmap+ f (inv (IsHEquiv.ret_f (loopBottom-equiv {C} fib))) *> __)
+                                      (pmap+_*> f *> pmap+ (pmap+ (\lam y => sqTop (loopSq fib y)) b *> __) (inv inv_inv *> pmap+ (inv __) (inv (pmap+_inv f))))
+
+-- | The top left corner of {loopPost}.
+\func loopPost-top {C : PointedHCat} (fib : HasFibers C) (s :⁺ LoopSq C) : sqTop ((loopPost fib).1 s) = loopFunc fib (sqTop s)
+  => path \lam t => (loopPost fib).2 s t dleft dleft
+
+-- | The bottom right corner of {loopPost}.
+\func loopPost-bottom {C : PointedHCat} (fib : HasFibers C) (s :⁺ LoopSq C) : sqBottom ((loopPost fib).1 s) = loopFunc fib (sqBottom s)
+  => path \lam t => (loopPost fib).2 s t dright dright
+
+-- | The top left corner of {loopTransp}.
+\func loopTransp-top {C : \Cat} (s :⁺ LoopSq C) : sqTop (loopTransp.1 s) = sqTop s
+  => path \lam t => loopTransp.2 s t dleft dleft
+
+-- | The bottom right corner of {loopTransp}.
+\func loopTransp-bottom {C : \Cat} (s :⁺ LoopSq C) : sqBottom (loopTransp.1 s) = sqBottom s
+  => path \lam t => loopTransp.2 s t dright dright
+
+{- | The swap of the two loop directions of `Ω (Ω y)` for `y` the bottom right corner of {s}, transported to `Ω` of the top left corner of {s}:
+ -   the loop functor applied to {s} is a loop square with bottom right corner `Ω y`, which identifies its top left corner with `Ω (Ω y)`
+ -   in the other order.
+ -}
+\sfunc loopSwap {C : PointedHCat} (fib : HasFibers C) (s :⁺ LoopSq C) : loopFunc fib (sqTop s) = loopFunc fib (sqTop s)
+  => inv (loopPost-top fib s) *> loopIso fib ((loopPost fib).1 s) *> pmap+ (loopFunc fib) (loopPost-bottom fib s) *> pmap+ (loopFunc fib) (inv (loopIso fib s))
+
+-- | The inversion of `Ω y` for `y` the bottom right corner of {t}: the transpose of {t} is a loop square with the same corners.
+\sfunc loopInv {C : PointedHCat} (fib : HasFibers C) (t :⁺ LoopSq C) : loopFunc fib (sqBottom t) = loopFunc fib (sqBottom t)
+  => inv (loopIso fib t) *> inv (loopTransp-top t) *> loopIso fib (loopTransp.1 t) *> pmap+ (loopFunc fib) (loopTransp-bottom t)
+
+{- | The swap of the loop directions of a double loop object is the inversion of a loop direction (SHHA, Proposition 4.3.13),
+ -   naturally with respect to identifications {e} of the bottom right corner of {t} with the top left corner of {s}.
+ -}
+\sfunc loop-swap {C : PointedHCat} (fib : HasFibers C) {t s :⁺ LoopSq C} (e :⁺ sqBottom t = sqTop s)
+  : pmap+ (loopFunc fib) e *> loopSwap fib s *> inv (pmap+ (loopFunc fib) e) = loopInv fib t
+  => {?}

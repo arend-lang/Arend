@@ -1,0 +1,66 @@
+{- | The staircase: squares indexed by natural numbers, glued so that the bottom right corner of the `n`-th square is the
+ -   top left corner of the next one.
+ -
+ -   Functors out of {Stair} are sequences of squares with paths between consecutive corners ({Stair.rec}); two functors are equal
+ -   if their squares are equal compatibly with the gluing ({Stair.ext}).
+ -   The shift {Stair.shift} drops the first square, and {Stair.transp} transposes every square.
+ -}
+
+\import InfCat.Paths
+\import Paths
+
+\data Stair
+  | stsq (n : Nat) (i j :⁺ DI)
+  | stglue (n : Nat) : stsq n dright dright = stsq (suc n) dleft dleft
+  \where \protected {
+    -- | A functor out of the staircase given by its squares and the paths between their corners.
+    \func rec {Z :⁺ \Cat} (q :⁺ \Pi (n : Nat) -> DI ->⁺ DI ->⁺ Z) (e :⁺ \Pi (n : Nat) -> q n dright dright = q (suc n) dleft dleft) (x :⁺ Stair) : Z \elim x
+      | stsq n i j => q n i j
+      | stglue n => e n
+
+    -- | The `n`-th square of a functor out of the staircase.
+    \func square {Z :⁺ \Cat} (F :⁺ Stair ->⁺ Z) (n : Nat) : DI ->⁺ DI ->⁺ Z
+      => \lam i j => F (stsq n i j)
+
+    -- | The path between consecutive squares of a functor out of the staircase.
+    \func glue {Z :⁺ \Cat} (F :⁺ Stair ->⁺ Z) (n : Nat) : F (stsq n dright dright) = F (stsq (suc n) dleft dleft)
+      => path \lam k => F (stglue n k)
+
+    -- | The shift: the `n`-th square goes to the `(n+1)`-st one.
+    \func shift (x :⁺ Stair) : Stair \elim x
+      | stsq n i j => stsq (suc n) i j
+      | stglue n => stglue (suc n)
+
+    -- | The transposition of every square.
+    \func transp (x :⁺ Stair) : Stair \elim x
+      | stsq n i j => stsq n j i
+      | stglue n => stglue n
+
+    -- | Functors out of the staircase are equal if their squares are equal compatibly with the gluing paths.
+    \func ext {Z :⁺ \Cat} {F G :⁺ Stair ->⁺ Z} (P :⁺ \Pi (n : Nat) -> square F n = square G n)
+              (coh :⁺ \Pi (n : Nat) -> glue F n *> path (\lam t => (P (suc n) @ t) dleft dleft) = path (\lam t => (P n @ t) dright dright) *> glue G n)
+              (x :⁺ Stair) : F x = G x \elim x
+      | stsq n i j => path \lam t => (P n @ t) i j
+      | stglue n => pathOver (transport+_path_pmap F G {_} {_} {stglue n} (inv (coh n))) @ __
+
+    -- | {shift} commutes with {transp}.
+    \func shift-transp (x :⁺ Stair) : shift (transp x) = transp (shift x) \elim x
+      | stsq n i j => idp
+      | stglue n i => idp
+  
+    -- | {transp} is an involution.
+    \func transp-transp (x :⁺ Stair) : transp (transp x) = x \elim x
+      | stsq n i j => idp
+      | stglue n i => idp
+  
+    -- | Every functor out of the staircase is given by its squares and gluing paths.
+    \func eta {Z :⁺ \Cat} {F :⁺ Stair ->⁺ Z} (x :⁺ Stair) : F x = rec (square F) (glue F) x \elim x
+      | stsq n i j => idp
+      | stglue n i => idp
+
+    -- | Changing the squares of {rec} along paths and the gluing paths accordingly.
+    \func rec-ext {Z :⁺ \Cat} {q q' :⁺ \Pi (n : Nat) -> DI ->⁺ DI ->⁺ Z} {e :⁺ \Pi (n : Nat) -> q n dright dright = q (suc n) dleft dleft}
+                  (P :⁺ \Pi (n : Nat) -> q n = q' n) (x :⁺ Stair)
+      : rec q e x = rec q' (\lam n => inv (path (\lam t => (P n @ t) dright dright)) *> e n *> path (\lam t => (P (suc n) @ t) dleft dleft)) x
+      => ext P (\lam n => inv idp_*> *> pmap+ (__ *> e n *> _) (inv *>_inv) *> *>-assoc) x
+  }
