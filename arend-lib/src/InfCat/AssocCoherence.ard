@@ -1,0 +1,206 @@
+{- | Coherence of associativity.
+ -
+ -   The faces of a tetrahedron with apex `r` satisfy a relation involving {comp-assoc} ({tet-coherence}).
+ -   It is proved by contracting the tetrahedron to the cube which defines {comp-assoc}.
+ -   Consequences: {dcomp+} commutes with precomposition ({dcomp+-pre}), the pentagon identity ({comp-assoc-pentagon}),
+ -   and the unit coherences ({comp-assoc-idd}, {comp-assoc-idd-right}, {comp-assoc-idd-left}).
+ -}
+
+\import InfCat.Basics
+\import InfCat.FillerPath
+\import InfCat.Interval
+\import InfCat.Paths
+\import InfCat.Square
+\import Logic.Unique
+\import Paths
+
+-- | The flipped canonical filler of a triangle with vertex `r`.
+\func canonF {C :⁺ \Cat} {r a b :⁺ C} (u :⁺ r ~> a) (v :⁺ a ~> b) : DPath (\lam j => r ~> v j) u (comp u v)
+  => dpath \lam j => dpath \lam i => fill2 u v i j
+
+-- | {dcomp+} of the canonical filler is trivial.
+\sfunc dcomp+-canon {C : \Cat} {r a b : C} (u : r ~> a) (v : a ~> b) : dcomp+ (canonF u v) = idp
+  => (\peval dcomp+ _) *> comp-char-canon
+
+-- | The relation between the faces of a tetrahedron with apex `r`.
+\sfunc tet-coherence {C : \Cat} {r a a' a'' : C} {f : a ~> a'} {g : a' ~> a''} {h : a ~> a''} (tri : DPath (\lam i => f i ~> h i) idd g)
+                     {b : r ~> a} {b' : r ~> a'} {b'' : r ~> a''} (x : DPath (\lam i => r ~> f i) b b') (k : DPath (\lam j => r ~> g j) b' b'')
+                     (q : DPath (\lam i => r ~> h i) b b'') (s : DPath (\lam i => DPath (\lam j => r ~> tri i j) (x i) (q i)) idd k)
+  : dcomp+ q = pmap (comp b) (inv (comp-char tri)) *> comp-assoc *> pmap (comp __ g) (dcomp+ x) *> dcomp+ k
+  => \let T1 (w : \Sigma (h' : a ~> a'') (DPath (\lam i => f i ~> h' i) idd g))
+            => \Pi {b' : r ~> a'} (x : DPath (\lam i => r ~> f i) b b') {b'' : r ~> a''} (k : DPath (\lam j => r ~> g j) b' b'')
+                   (q : DPath (\lam i => r ~> w.1 i) b b'') (s : DPath (\lam i => DPath (\lam j => r ~> w.2 i j) (x i) (q i)) idd k)
+                -> dcomp+ q = pmap (comp b) (inv (comp-char w.2)) *> comp-assoc *> pmap (comp __ g) (dcomp+ x) *> dcomp+ k
+     \in transport T1 (isContr=>isProp (segal-contr f g) (comp f g, dpath \lam i => dpath \lam j => fill2 f g i j) (h, tri)) (tet2 b f g) x k q s
+  \where \private {
+    \sfunc tet2 {C : \Cat} {r a a' a'' : C} (b : r ~> a) (f : a ~> a') (g : a' ~> a'')
+                {b' : r ~> a'} (x : DPath (\lam i => r ~> f i) b b') {b'' : r ~> a''} (k : DPath (\lam j => r ~> g j) b' b'')
+                (q : DPath (\lam i => r ~> comp f g i) b b'') (s : DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (x i) (q i)) idd k)
+      : dcomp+ q = pmap (comp b) (inv (comp-char (dpath \lam i => dpath \lam j => fill2 f g i j))) *> comp-assoc *> pmap (comp __ g) (dcomp+ x) *> dcomp+ k
+      => \let T2 (w : \Sigma (b' : r ~> a') (DPath (\lam i => r ~> f i) b b'))
+                => \Pi {b'' : r ~> a''} (k : DPath (\lam j => r ~> g j) w.1 b'')
+                       (q : DPath (\lam i => r ~> comp f g i) b b'') (s : DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (w.2 i) (q i)) idd k)
+                    -> dcomp+ q = pmap (comp b) (inv (comp-char (dpath \lam i => dpath \lam j => fill2 f g i j))) *> comp-assoc *> pmap (comp __ g) (dcomp+ w.2) *> dcomp+ k
+         \in transport T2 (isContr=>isProp (segal-contr.flipped b f) (comp b f, canonF b f) (b', x)) (tet3 b f g) k q s
+
+    \sfunc tet3 {C : \Cat} {r a a' a'' : C} (b : r ~> a) (f : a ~> a') (g : a' ~> a'')
+                {b'' : r ~> a''} (k : DPath (\lam j => r ~> g j) (comp b f) b'')
+                (q : DPath (\lam i => r ~> comp f g i) b b'') (s : DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (canonF b f i) (q i)) idd k)
+      : dcomp+ q = pmap (comp b) (inv (comp-char (dpath \lam i => dpath \lam j => fill2 f g i j))) *> comp-assoc *> pmap (comp __ g) (dcomp+ (canonF b f)) *> dcomp+ k
+      => \let T3 (w : \Sigma (b'' : r ~> a'') (DPath (\lam j => r ~> g j) (comp b f) b''))
+                => \Pi (q : DPath (\lam i => r ~> comp f g i) b w.1) (s : DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (canonF b f i) (q i)) idd w.2)
+                    -> dcomp+ q = pmap (comp b) (inv (comp-char (dpath \lam i => dpath \lam j => fill2 f g i j))) *> comp-assoc *> pmap (comp __ g) (dcomp+ (canonF b f)) *> dcomp+ w.2
+         \in transport T3 (isContr=>isProp (segal-contr.flipped (comp b f) g) (comp (comp b f) g, canonF (comp b f) g) (b'', k))
+               (\lam q s => tet-base b f g q s *> inv (rhs-canon b f g)) q s
+
+    \sfunc rhs-canon {C : \Cat} {r a a' a'' : C} (b : r ~> a) (f : a ~> a') (g : a' ~> a'')
+      : pmap (comp b) (inv (comp-char (dpath \lam i => dpath \lam j => fill2 f g i j))) *> comp-assoc *> pmap (comp __ g) (dcomp+ (canonF b f)) *> dcomp+ (canonF (comp b f) g) = comp-assoc
+      => pmap (\lam (e : comp f g = comp f g) => pmap (comp b) (inv e) *> comp-assoc *> pmap (comp __ g) (dcomp+ (canonF b f)) *> dcomp+ (canonF (comp b f) g)) comp-char-canon
+         *> idp_*> *> pmap (\lam (e : comp b f = comp b f) => comp-assoc *> pmap (comp __ g) e *> dcomp+ (canonF (comp b f) g)) (dcomp+-canon b f)
+         *> pmap (\lam (e : comp (comp b f) g = comp (comp b f) g) => comp-assoc *> idp *> e) (dcomp+-canon (comp b f) g)
+
+    -- | The cube which defines {comp-assoc}.
+    \func assocCube {C :⁺ \Cat} {a b c d :⁺ C} (f :⁺ a ~> b) (g :⁺ b ~> c) (h :⁺ c ~> d) (i j k :⁺ DI) : C
+      => fill3 () {idd} {idd} {idd} {g} {h} {idd} {comp g h}
+          idd
+          (dpath \lam i => dpath \lam j => fill2 (comp f g) h j i)
+          idd
+          (dpath \lam i => dpath \lam j => fill2 g h i j)
+          (dpath \lam i => dpath \lam j => fill2 f g j i)
+          i j k
+
+    \sfunc dcomp+-assocCube {C : \Cat} {r a b c : C} (u : r ~> a) (f : a ~> b) (g : b ~> c)
+      : dcomp+ {C} {r} {a} {c} {comp f g} {u} {comp (comp u f) g} (dpath \lam i => dpath \lam j => assocCube u f g i j dright) = comp-assoc
+      => (\peval dcomp+ _) *> inv (\peval comp-assoc {C} {r} {a} {b} {c} {u} {f} {g})
+
+    \sfunc tet-base {C : \Cat} {r a b c : C} (u : r ~> a) (f : a ~> b) (g : b ~> c)
+                    (q : DPath (\lam i => r ~> comp f g i) u (comp (comp u f) g))
+                    (s : DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (canonF u f i) (q i)) idd (canonF (comp u f) g))
+      : dcomp+ q = comp-assoc
+      => \let | T (w : \Sigma (q : DPath (\lam i => r ~> comp f g i) u (comp (comp u f) g))
+                             (DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (canonF u f i) (q i)) idd (canonF (comp u f) g)))
+                => dcomp+ w.1 = comp-assoc
+              | w0 : \Sigma (q : DPath (\lam i => r ~> comp f g i) u (comp (comp u f) g))
+                             (DPath (\lam i => DPath (\lam j => r ~> fill2 f g i j) (canonF u f i) (q i)) idd (canonF (comp u f) g))
+                => (dpath \lam i => dpath \lam j => assocCube u f g i j dright,
+                    dpath \lam i => dpath \lam j => dpath \lam l => assocCube u f g i l j)
+         \in transport T (isContr=>isProp (horn-Contr {C} (\lam w =>⁺ r ~> w) {a} {b} {c} {f} {g} {comp f g} (dpath \lam i => dpath \lam j => fill2 f g i j) (canonF u f) (canonF (comp u f) g)) w0 (q, s))
+              (dcomp+-assocCube u f g)
+  }
+
+-- | The filler of a triangle with vertex `r` obtained by precomposing the canonical filler of {h} and {k} with {F}.
+\sfunc dcomp+-pre-canon {C : \Cat} {r c d e : C} (F : r ~> c) (h : c ~> d) (k : d ~> e)
+  : dcomp+ {C} {r} {d} {e} {k} {comp F h} {comp F (comp h k)} (dpath \lam j => comp F (dpath \lam i => fill2 h k i j)) = inv comp-assoc
+  => \let | D => dcomp+ {C} {r} {d} {e} {k} {comp F h} {comp F (comp h k)} (dpath \lam j => comp F (dpath \lam i => fill2 h k i j))
+          | T => tet-coherence (dpath \lam i => dpath \lam j => fill2 h k i j) (canonF F h)
+                   (dpath \lam j => comp F (dpath \lam i => fill2 h k i j)) (canonF F (comp h k))
+                   (dpath \lam i => dpath \lam j => dpath \lam l => fill2 F (dpath \lam i' => fill2 h k i' j) l i)
+     \in alg comp-assoc D (inv (dcomp+-canon F (comp h k)) *> T
+          *> pmap (\lam (e1 : comp h k = comp h k) => pmap (comp F) (inv e1) *> comp-assoc *> pmap (comp __ k) (dcomp+ (canonF F h)) *> D) comp-char-canon
+          *> pmap (\lam (e2 : comp F h = comp F h) => idp *> comp-assoc *> pmap (comp __ k) e2 *> D) (dcomp+-canon F h))
+  \where
+    \private \sfunc alg {A : \Type} {x y : A} (p : x = y) (D : y = x) (e : idp = idp *> p *> idp *> D) : D = inv p \elim p
+      | idp => inv (idp_*> *> idp_*> *> idp_*>) *> inv e
+
+-- | {dcomp+} commutes with precomposition.
+\sfunc dcomp+-pre {C : \Cat} {r a d e : C} (F : r ~> a) {k : d ~> e} {u : a ~> d} {v : a ~> e} (W : DPath (\lam j => a ~> k j) u v)
+  : dcomp+ {C} {r} {d} {e} {k} {comp F u} {comp F v} (dpath \lam j => comp F (W j)) = inv comp-assoc *> pmap (comp F) (dcomp+ W)
+  => \let T (w : \Sigma (v' : a ~> e) (DPath (\lam j => a ~> k j) u v'))
+            => dcomp+ {C} {r} {d} {e} {k} {comp F u} {comp F w.1} (dpath \lam j => comp F (w.2 j)) = inv comp-assoc *> pmap (comp F) (dcomp+ w.2)
+     \in transport T (isContr=>isProp (segal-contr.flipped u k) (comp u k, canonF u k) (v, W))
+          (dcomp+-pre-canon F u k *> inv (pmap (\lam (e' : comp u k = comp u k) => inv comp-assoc *> pmap (comp F) e') (dcomp+-canon u k)))
+
+-- | The pentagon identity for {comp-assoc}.
+\sfunc comp-assoc-pentagon {C : \Cat} {a b c d e : C} (f : a ~> b) (g : b ~> c) (h : c ~> d) (k : d ~> e)
+  : comp-assoc {C} {a} {b} {c} {e} {f} {g} {comp h k} *> comp-assoc {C} {a} {c} {d} {e} {comp f g} {h} {k}
+    = pmap (comp f) (comp-assoc {C} {b} {c} {d} {e} {g} {h} {k}) *> comp-assoc {C} {a} {b} {d} {e} {f} {comp g h} {k}
+      *> pmap (comp __ k) (comp-assoc {C} {a} {b} {c} {d} {f} {g} {h})
+  => \let | Wf : DPath (\lam j => a ~> k j) (comp f (comp g h)) (comp f (comp g (comp h k)))
+              => dpath \lam j => comp f (comp g (dpath \lam i => fill2 h k i j))
+          | Wg : DPath (\lam j => b ~> k j) (comp g h) (comp g (comp h k)) => dpath \lam j => comp g (dpath \lam i => fill2 h k i j)
+          | Wfg : DPath (\lam j => a ~> k j) (comp (comp f g) h) (comp (comp f g) (comp h k))
+              => dpath \lam j => comp (comp f g) (dpath \lam i => fill2 h k i j)
+          | e0 => ~>_=-htpy (\lam j =>⁺ comp (comp f (comp g (dpath \lam i => fill2 h k i j))) (dpath \lam s => k (dmax j s)))
+                            (\lam j =>⁺ comp (comp (comp f g) (dpath \lam i => fill2 h k i j)) (dpath \lam s => k (dmax j s)))
+                            (\lam j =>⁺ pmap+ (comp __ (dpath \lam s => k (dmax j s))) (comp-assoc {C} {a} {b} {c} {k j} {f} {g} {dpath \lam i => fill2 h k i j}))
+          | tf : ~>_= (pushPath k Wf) = (inv comp-assoc *> pmap (comp f) (inv comp-assoc)) *> inv comp_idd-right
+              => rot (dcomp+-tr k Wf) *> pmap (__ *> inv comp_idd-right) (dcomp+-pre f Wg *> pmap (\lam (t : comp (comp g h) k = comp g (comp h k)) => inv comp-assoc *> pmap (comp f) t) (dcomp+-pre-canon g h k))
+          | tfg : ~>_= (pushPath k Wfg) = inv comp-assoc *> inv comp_idd-right
+              => rot (dcomp+-tr k Wfg) *> pmap (__ *> inv comp_idd-right) (dcomp+-pre-canon (comp f g) h k)
+     \in alg (comp __ idd) (\lam x => comp_idd-right {C} {a} {e} {x})
+             (comp-assoc {C} {a} {b} {d} {e} {f} {comp g h} {k}) (pmap (comp f) (inv (comp-assoc {C} {b} {c} {d} {e} {g} {h} {k})))
+             (pmap (comp __ k) (comp-assoc {C} {a} {b} {c} {d} {f} {g} {h}))
+             (comp-assoc {C} {a} {b} {c} {e} {f} {g} {comp h k}) (comp-assoc {C} {a} {c} {d} {e} {comp f g} {h} {k})
+             (inv (pmap (__ *> _) tf) *> e0 *> pmap (_ *> __) tfg)
+         *> pmap (__ *> _) (pmap inv (pmap_inv-comm (comp f) (comp-assoc {C} {b} {c} {d} {e} {g} {h} {k})) *> inv_inv)
+  \where \private {
+    \sfunc rot {A : \Type} {x y z : A} {d : x = z} {t : x = y} {c : y = z} (p : d = t *> c) : t = d *> inv c \elim c
+      | idp => inv p
+
+    \sfunc cancelR {A : \Type} {x y z : A} (u v : x = y) (c : z = y) (e : u *> inv c = v *> inv c) : u = v \elim c
+      | idp => e
+
+    \sfunc alg {A : \Type} (F : A -> A) (cf : \Pi (x : A) -> F x = x) {x0 xa xb xc xd : A}
+               (B : xa = xb) (D : xa = x0) (Dk : xb = xc) (A' : x0 = xd) (E : xd = xc)
+               (e : ((inv B *> D) *> inv (cf x0)) *> pmap F A' = Dk *> (inv E *> inv (cf xd)))
+      : A' *> E = inv D *> B *> Dk \elim B, D, A', E
+      | idp, idp, idp, idp => cancelR idp Dk (cf _) (e *> pmap (Dk *> __) idp_*>) *> inv (idp_*> *> idp_*>)
+  }
+
+-- | {comp-assoc} with the identity in the middle is given by the unit laws.
+\sfunc comp-assoc-idd {C : \Cat} {a b c : C} (f : a ~> b) (h : b ~> c)
+  : comp-assoc {C} {a} {b} {b} {c} {f} {idd} {h} = pmap (comp f) comp_idd-left *> inv (pmap (comp __ h) comp_idd-right)
+  => \let | T => tet-coherence {C} {a} {b} {b} {c} {idd} {h} {h} (minconn h) {f} {f} {comp f h} idd (canonF f h) (canonF f h)
+                   (dpath \lam i => dpath \lam j => dpath \lam l => fill2 f h l (dmin i j))
+          | e : idp = pmap (comp f) (inv (comp-char (minconn h))) *> comp-assoc *> pmap (comp __ h) comp_idd-right
+            => inv (dcomp+-canon f h) *> T
+               *> pmap (\lam (t : comp f h = comp f h) => pmap (comp f) (inv (comp-char (minconn h))) *> comp-assoc *> pmap (comp __ h) (dcomp+ {C} {a} {b} {b} {idd} {f} {f} idd) *> t) (dcomp+-canon f h)
+               *> pmap (\lam (t : comp f idd = f) => pmap (comp f) (inv (comp-char (minconn h))) *> comp-assoc *> pmap (comp __ h) t)
+                       ((\peval dcomp+ {C} {a} {b} {b} {idd} {f} {f} idd) *> inv (\peval comp_idd-right {C} {a} {b} {f}))
+     \in alg comp-assoc (pmap (comp f) (inv (comp-char (minconn h)))) (pmap (comp __ h) comp_idd-right) e
+         *> pmap (\lam (t : comp idd h = h) => inv (pmap (comp f) (inv t)) *> inv (pmap (comp __ h) comp_idd-right))
+                 (inv ((\peval comp_idd-left {C} {b} {c} {h}) *> pmap comp-char (conn-right=min h)))
+         *> pmap (__ *> _) (pmap inv (pmap_inv-comm (comp f) comp_idd-left) *> inv_inv)
+  \where {
+    \private \sfunc alg {A : \Type} {x y z : A} (A' : y = z) (X : x = y) (Y : z = x) (e : idp = X *> A' *> Y) : A' = inv X *> inv Y \elim X, Y
+      | idp, idp => inv idp_*> *> inv e
+  }
+
+-- | {comp-assoc} with the identity on the right is given by the unit laws.
+\sfunc comp-assoc-idd-right {C : \Cat} {a b c : C} (f : a ~> b) (g : b ~> c)
+  : comp-assoc {C} {a} {b} {c} {c} {f} {g} {idd} = pmap (comp f) comp_idd-right *> inv comp_idd-right
+  => \let | T => tet-coherence {C} {a} {b} {c} {c} {g} {idd} {g} (dpath \lam i => idd) {f} {comp f g} {comp f g} (canonF f g) idd (canonF f g)
+                   (dpath \lam i => idd)
+          | e : idp = pmap (comp f) (inv comp_idd-right) *> comp-assoc *> comp_idd-right
+            => inv (dcomp+-canon f g) *> T
+               *> pmap2 (\lam (t1 : comp g idd = g) (t3 : comp (comp f g) idd = comp f g) => pmap (comp f) (inv t1) *> comp-assoc *> pmap (comp __ idd) (dcomp+ (canonF f g)) *> t3)
+                        (inv (\peval comp_idd-right {C} {b} {c} {g}))
+                        ((\peval dcomp+ {C} {a} {c} {c} {idd} {comp f g} {comp f g} idd) *> inv (\peval comp_idd-right {C} {a} {c} {comp f g}))
+               *> pmap (\lam (t : comp f g = comp f g) => pmap (comp f) (inv comp_idd-right) *> comp-assoc *> pmap (comp __ idd) t *> comp_idd-right) (dcomp+-canon f g)
+               *> pmap (pmap (comp f) (inv comp_idd-right) *> comp-assoc *> __) idp_*>
+     \in alg e *> pmap (__ *> _) (pmap inv (pmap_inv-comm (comp f) comp_idd-right) *> inv_inv)
+  \where {
+    \private \sfunc alg {X : \Type} {x y z : X} {P : x = y} {A : y = z} {Q : z = x} (e : idp = P *> A *> Q) : A = inv P *> inv Q \elim P, Q
+      | idp, idp => inv idp_*> *> inv e
+  }
+
+-- | {comp-assoc} with the identity on the left is given by the unit laws.
+\sfunc comp-assoc-idd-left {C : \Cat} {a b c : C} (g : a ~> b) (h : b ~> c)
+  : comp-assoc {C} {a} {a} {b} {c} {idd} {g} {h} = comp_idd-left *> inv (pmap (comp __ h) comp_idd-left)
+  => \let | x : DPath (\lam i => a ~> g i) idd g => dpath \lam i => dpath \lam l => g (dmin l i)
+          | q : DPath (\lam i => a ~> comp g h i) idd (comp g h) => dpath \lam i => dpath \lam l => comp g h (dmin l i)
+          | T => tet-coherence {C} {a} {a} {b} {c} {g} {h} {comp g h} (dpath \lam i => dpath \lam j => fill2 g h i j) {idd} {g} {comp g h} x (canonF g h) q
+                   (dpath \lam i => dpath \lam j => dpath \lam l => fill2 g h (dmin l i) j)
+          | e : comp_idd-left = idp *> comp-assoc *> pmap (comp __ h) comp_idd-left
+            => inv (unitL (comp g h)) *> T
+               *> pmap (\lam (t : comp g h = comp g h) => pmap (comp idd) (inv t) *> comp-assoc *> pmap (comp __ h) (dcomp+ x) *> dcomp+ (canonF g h)) comp-char-canon
+               *> pmap2 (\lam (t1 : comp idd g = g) (t2 : comp g h = comp g h) => idp *> comp-assoc *> pmap (comp __ h) t1 *> t2) (unitL g) (dcomp+-canon g h)
+     \in alg e
+  \where \private {
+    \sfunc unitL {C : \Cat} {a b : C} (g : a ~> b)
+      : dcomp+ {C} {a} {a} {b} {g} {idd} {g} (dpath \lam i => dpath \lam l => g (dmin l i)) = comp_idd-left
+      => (\peval dcomp+ _) *> inv (pmap comp-char (conn-right=min g)) *> inv (\peval comp_idd-left {C} {a} {b} {g})
+
+    \sfunc alg {X : \Type} {x y w : X} {X' : x = w} {A : x = y} {Y : y = w} (e : X' = idp *> A *> Y) : A = X' *> inv Y \elim Y
+      | idp => inv (e *> idp_*>)
+  }

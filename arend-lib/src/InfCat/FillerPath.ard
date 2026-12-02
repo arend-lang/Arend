@@ -1,0 +1,71 @@
+{- | Fillers of triangles with a fixed vertex as paths in hom-types.
+ -
+ -   A filler {q} of a triangle with vertex `r` over an arrow {f} gives a path {dcomp+} from the composite with {f} to its last edge.
+ -   Pushing the filler to the target of {f} ({pushPath}) gives an arrow in the hom-type into the target of {f},
+ -   and {dcomp+} is {~>_=} of this arrow up to the unit law ({dcomp+-tr}). The core of the proof is that {dcomp+} commutes
+ -   with pushing ({dcomp+-push}), which reduces to the canonical filler, where two explicit cubes with the same faces compare
+ -   the pushed filler with the canonical one ({cube2-equals}).
+ -   Homotopic arrows in a type give conjugate paths ({~>_=-htpy}).
+ -}
+
+\import InfCat.Basics
+\import InfCat.Interval
+\import InfCat.Square
+\import Logic.Unique
+\import Paths
+
+-- | The path corresponding to a filler of a triangle with vertex {r}.
+\sfunc dcomp+ {C :⁺ \Cat} {r a b :⁺ C} {f :⁺ a ~> b} {x :⁺ r ~> a} {y :⁺ r ~> b} (q :⁺ DPath (\lam j => r ~> f j) x y) : comp x f = y
+  => comp-char (dpath \lam i => dpath \lam j => q j i)
+
+-- | Pushing a filler over {f} to the target of {f}.
+\func pushPath {C :⁺ \Cat} {r a b :⁺ C} (f :⁺ a ~> b) {x :⁺ r ~> a} {y :⁺ r ~> b} (q :⁺ DPath (\lam j => r ~> f j) x y)
+  : DPath (\lam _ => r ~> b) (comp x f) (comp y idd)
+  => dpath \lam j => comp (q j) (dpath \lam s => f (dmax j s))
+
+-- | {dcomp+} commutes with pushing to the target.
+\sfunc dcomp+-push {C : \Cat} {r a b : C} (f : a ~> b) {x : r ~> a} {y : r ~> b} (q : DPath (\lam j => r ~> f j) x y)
+  : dcomp+ (pushPath f q) = pmap (comp __ idd) (dcomp+ q)
+  => \let | S (w : \Sigma (y' : r ~> b) (DPath (\lam j => r ~> f j) x y')) => dcomp+ (pushPath f w.2) = pmap (comp __ idd) (dcomp+ w.2)
+          | q0 : DPath (\lam j => r ~> f j) x (comp x f) => dpath \lam j => dpath \lam i => fill2 x f i j
+     \in transport S (isContr=>isProp (segal-contr.flipped x f) (comp x f, q0) (y, q)) (base f x)
+  \where \private {
+    \sfunc base {C : \Cat} {r a b : C} (f : a ~> b) (x : r ~> a)
+      : dcomp+ (pushPath f (dpath \lam j => dpath \lam i => fill2 x f i j)) = pmap (comp __ idd) (dcomp+ (dpath \lam j => dpath \lam i => fill2 x f i j))
+      => (\peval dcomp+ _) *> pmap comp-char (W-canon f x) *> comp-char-canon
+         *> inv (pmap (pmap (comp __ idd)) ((\peval dcomp+ {C} {r} {a} {b} {f} {x} {comp x f} (dpath \lam j => dpath \lam i => fill2 x f i j))
+                                           *> comp-char-canon {C} {r} {a} {b} {x} {f}))
+
+    \sfunc W-canon {C : \Cat} {r a b : C} (f : a ~> b) (x : r ~> a)
+      : dpath {\lam i => comp x f i ~> comp (comp x f) idd i} (\lam i => dpath \lam j => comp (dpath \lam i' => fill2 x f i' j) (dpath \lam s => f (dmax j s)) i)
+        = dpath (\lam i => dpath \lam j => fill2 (comp x f) idd i j)
+      => cube2-equals {C} {r} {a} {b} {r} {b} {r} {b} () {x} {f} {comp x f} {comp x f} {idd} {idd} {comp (comp x f) idd} {idd} {f} {idd} {idd}
+          (dpath \lam _ => idd) (dpath \lam j => dpath \lam k => f (dmax j k))
+          (dpath \lam i => dpath \lam k => fill2 x f i k) (dpath \lam i => dpath \lam k => fill2 (comp x f) idd i k)
+          (dpath \lam i => dpath \lam j => fill2 x f i j)
+          (dpath \lam i => dpath \lam j => dpath \lam k => fill2 (dpath \lam i' => fill2 x f i' j) (dpath \lam s => f (dmax j s)) i k)
+          (dpath \lam i => dpath \lam j => dpath \lam k => fill2 (dpath \lam i' => fill2 x f i' (dmax j k)) idd i (dmin j k))
+  }
+
+-- | {dcomp+} over a constant family is {~>_=}.
+\sfunc dcomp+-const {C : \Cat} {r b : C} {u v : r ~> b} (a : u ~> {r ~> b} v) : dcomp+ a = comp_idd-right *> ~>_= a \elim a
+  | idd => (\peval dcomp+ _) *> inv (\peval comp_idd-right {C} {r} {b} {u})
+
+-- | {dcomp+} of a filler over {f} is {~>_=} of its push to the target.
+\sfunc dcomp+-tr {C : \Cat} {r a b : C} (f : a ~> b) {x : r ~> a} {y : r ~> b} (q : DPath (\lam j => r ~> f j) x y)
+  : dcomp+ q = ~>_= (pushPath f q) *> comp_idd-right
+  => aux (dcomp+ q) (inv (dcomp+-push f q) *> dcomp+-const (pushPath f q))
+  \where \private {
+    \sfunc aux {C : \Cat} {r b : C} {u v : r ~> b} (p : u = v) {t : u = comp v idd}
+               (h : pmap (comp __ idd) p = comp_idd-right *> t) : p = t *> comp_idd-right \elim p
+      | idp => alg comp_idd-right t h
+
+    \sfunc alg {A : \Type} {a b : A} (c : b = a) (t : a = b) (h : idp = c *> t) : idp = t *> c \elim c
+      | idp => h *> idp_*>
+  }
+
+-- | {~>_=} of homotopic arrows in a type are conjugate.
+\sfunc ~>_=-htpy {X : \Type} (P Q : DI ->⁺ X) (H : \Pi (j :⁺ DI) -> P j = Q j) : ~>_= (dpath P) *> H dright = H dleft *> ~>_= (dpath Q)
+  => \let | sq => (path-square-equiv {X} {P dleft} {P dright} {Q dleft} {Q dright} (dpath P) (dpath Q) {H dleft} {H dright}).f (dpath \lam j => H j)
+          | e : comp (dpath P) (=_~> (H dright)) = comp (=_~> (H dleft)) (dpath Q) => (square-equiv (dpath P) (dpath Q)).f sq
+     \in inv =_~>_= *> pmap ~>_= (inv =_~>_comp *> pmap (comp __ _) ~>_=_~> *> e *> pmap (comp _) (inv ~>_=_~>) *> =_~>_comp) *> =_~>_=

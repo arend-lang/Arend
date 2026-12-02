@@ -1,0 +1,69 @@
+{- | The interchange of two loops under a function of two variables, and elementary algebra of conjugations.
+ -
+ -   Let {g} be a function of two variables and {b}, {L} paths in its arguments. Given null-homotopies of {g} on the two
+ -   circles through the base point which agree at the base point, the path {L} gives a family of loops over the first argument,
+ -   and {b} a family of loops over the second one. The derivatives of the two families along {b} and {L} are mutually inverse
+ -   ({loop-interchange}). By the Eckmann-Hilton argument, conjugation of a 2-loop by a 2-loop is trivial ({loop2-conj}).
+ -}
+
+\import Homotopy.EckmannHilton
+\import Homotopy.Pointed \using (Pointed \as HPointed)
+\import Paths
+
+-- | A null-homotopy trivializes the image of a path.
+\func null-nat {A X : \Type} {f : A -> X} {x0 : X} (c : \Pi (a : A) -> f a = x0) {a a' : A} (p : a = a') : inv (c a) *> pmap f p *> c a' = idp \elim p
+  | idp => pmap (inv (c a) *> __) idp_*> *> inv_*>
+
+-- | The derivatives of the two families of loops given by a function of two variables are mutually inverse.
+\sfunc loop-interchange {Y H X : \Type} (g : Y -> H -> X) {y0 y1 : Y} (b : y0 = y1) {h0 h1 : H} (L : h0 = h1) {x0 : X}
+                   (t0 : \Pi (y : Y) -> g y h0 = x0) (t1 : \Pi (y : Y) -> g y h1 = x0) (c0 : \Pi (h : H) -> g y0 h = x0) (c1 : \Pi (h : H) -> g y1 h = x0)
+                   (f00 : t0 y0 = c0 h0) (f01 : t1 y0 = c0 h1) (f10 : t0 y1 = c1 h0) (f11 : t1 y1 = c1 h1)
+  : inv (pmap2 (\lam u v => inv u *> pmap (g y0) L *> v) f00 f01 *> null-nat c0 L)
+      *> pmap (\lam y => inv (t0 y) *> pmap (g y) L *> t1 y) b
+      *> (pmap2 (\lam u v => inv u *> pmap (g y1) L *> v) f10 f11 *> null-nat c1 L)
+    = inv (inv (pmap2 (\lam u v => inv u *> pmap (g __ h0) b *> v) (inv f00) (inv f10) *> null-nat t0 b)
+            *> pmap (\lam h => inv (c0 h) *> pmap (g __ h) b *> c1 h) L
+            *> (pmap2 (\lam u v => inv u *> pmap (g __ h1) b *> v) (inv f01) (inv f11) *> null-nat t1 b))
+  \elim b, L
+  | idp, idp => helper (t0 y0) (t1 y0) (c0 h0) (c1 h0) f00 f01 f10 f11
+  \where \private {
+    \func N {X : \Type} {a x0 : X} (C : a = x0) : inv C *> idp *> C = idp
+      => pmap (inv C *> __) idp_*> *> inv_*>
+
+    \sfunc helper {X : \Type} {a x0 : X} (T0 T1 C0 C1 : a = x0) (f00 : T0 = C0) (f01 : T1 = C0) (f10 : T0 = C1) (f11 : T1 = C1)
+      : inv (pmap2 (\lam u v => inv u *> idp *> v) f00 f01 *> N C0) *> idp *> (pmap2 (\lam u v => inv u *> idp *> v) f10 f11 *> N C1)
+        = inv (inv (pmap2 (\lam u v => inv u *> idp *> v) (inv f00) (inv f10) *> N T0) *> idp
+               *> (pmap2 (\lam u v => inv u *> idp *> v) (inv f01) (inv f11) *> N T1))
+      \elim f00, f01, f10
+      | idp, idp, idp => helper2 T0 f11
+
+    \sfunc helper2 {X : \Type} {a x0 : X} (T0 : a = x0) (f11 : T0 = T0)
+      : inv (pmap2 (\lam u v => inv u *> idp *> v) idp idp *> N T0) *> idp *> pmap2 (\lam u v => inv u *> idp *> v) idp f11 *> N T0
+        = inv (inv (pmap2 (\lam u v => inv u *> idp *> v) (idp {_} {T0}) idp *> N T0) *> idp *> pmap2 (\lam u v => inv u *> idp *> v) (idp {_} {T0}) (inv f11) *> N T0)
+      \elim T0
+      | idp => idp_*> *> idp_*> *> inv inv_inv *> pmap inv (inv (pmap_inv-comm (\lam v => inv idp *> idp *> v) f11)) *> pmap inv (inv (idp_*> *> idp_*>))
+  }
+
+-- | Loops in a path space at any base point commute.
+\sfunc loop2-comm {X : \Type} {x y : X} {p : x = y} (al be : p = p) : al *> be = be *> al \elim p
+  | idp => Loop^2-Commutative.Commutative {\new Loop^2-Commutative (\new HPointed X x)} al be
+
+-- | Conjugation of a loop in a path space by a loop is trivial.
+\sfunc loop2-conj {X : \Type} {x y : X} {p : x = y} (u al : p = p) : u *> al *> inv u = al
+  => inv *>-assoc *> pmap (__ *> inv u) (loop2-comm u al) *> *>-assoc *> pmap (al *> __) *>_inv
+
+-- | A homotopy is natural.
+\sfunc htpy-conj {X Y : \Type} (f g : X -> Y) (H : \Pi (x : X) -> f x = g x) {x y : X} (p : x = y) : pmap f p = H x *> pmap g p *> inv (H y) \elim p
+  | idp => inv (pmap (H x *> __) idp_*> *> *>_inv)
+
+-- | Moving a conjugation to the other side.
+\sfunc conj-move {T : \Type} {a b : T} (M : a = b) {Y : a = a} {R : b = b} (e : inv M *> Y *> M = R) : Y = M *> R *> inv M \elim M
+  | idp => inv idp_*> *> e *> inv idp_*>
+
+-- | {pmap} of a conjugate.
+\sfunc pmap-conj {A B : \Type} (f : A -> B) {a b : A} (c : b = a) (X : b = b) : pmap f (inv c *> X *> c) = pmap f (inv c) *> pmap f X *> inv (pmap f (inv c)) \elim c
+  | idp => pmap (pmap f) idp_*> *> inv idp_*>
+
+-- | The inverse of a conjugate.
+\sfunc inv-conj {T : \Type} {a b : T} (c : a = b) (X : a = a) : inv (inv c *> X *> c) = inv c *> inv X *> c \elim c
+  | idp => pmap inv idp_*> *> inv idp_*>

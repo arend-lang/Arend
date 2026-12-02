@@ -1,0 +1,142 @@
+{- | Coherence of zero maps with composition.
+ -
+ -   Precomposing or postcomposing a zero map gives a zero map ({zeroPre}, {zeroPost}), compatibly with {zero-comp}
+ -   ({zero-comp-pre}, {zero-comp-post}). The two descriptions of a composite of two zero maps agree ({zeroPre=zeroPost});
+ -   this follows from the pentagon and unit coherences of {comp-assoc}. A family of composites through zero objects
+ -   gives the expected path between zero maps ({zero-comp-family}).
+ -}
+
+\import InfCat.AssocCoherence
+\import InfCat.Basics
+\import InfCat.Limit.Terminal
+\import InfCat.Stable.LoopHom
+\import InfCat.Stable.PointedHCat
+\import Logic.Unique
+\import Paths
+\open PointedHCat (zeroMap)
+
+-- | Precomposition of a zero map.
+\sfunc zeroPre {C : PointedHCat} {r a b : C} (x : r ~> a) : comp x (zeroMap {C} {a} {b}) = zeroMap
+  => inv (pmap (comp x) (zero-comp.withPath idp (C.terminal-isTerminal a).center (C.initial-isInitial b).center)) *> comp-assoc
+       *> zero-comp.withPath idp (comp x (C.terminal-isTerminal a).center) (C.initial-isInitial b).center
+
+-- | Postcomposition of a zero map.
+\sfunc zeroPost {C : PointedHCat} {r a b : C} (h : a ~> b) : comp (zeroMap {C} {r} {a}) h = zeroMap
+  => inv (pmap (comp __ h) (zero-comp.withPath idp (C.terminal-isTerminal r).center (C.initial-isInitial a).center)) *> inv comp-assoc
+       *> zero-comp.withPath idp (C.terminal-isTerminal r).center (comp (C.initial-isInitial a).center h)
+
+-- | {zero-comp} commutes with precomposition.
+\sfunc zero-comp-pre {C : PointedHCat} {r a b z : C} (x : r ~> a) (zz : IsZeroObj z) (u : a ~> z) (v : z ~> b)
+  : comp-assoc *> zero-comp zz (comp x u) v = pmap (comp x) (zero-comp zz u v) *> zeroPre x
+  => pmap (comp-assoc *> __) (\peval zero-comp zz _ _) *> aux x (terminal-unique zz.2 C.terminal-isTerminal) u v
+     *> inv (pmap (\lam t => pmap (comp x) t *> zeroPre x) (\peval zero-comp zz u v))
+  \where {
+    \private \sfunc aux {C : PointedHCat} {r a b z : C} (x : r ~> a) (P : z = C.terminal) (u : a ~> z) (v : z ~> b)
+      : comp-assoc *> zero-comp.withPath P (comp x u) v = pmap (comp x) (zero-comp.withPath P u v) *> zeroPre x \elim P
+      | idp => \let | ca => (C.terminal-isTerminal a).center
+                    | cb => (C.initial-isInitial b).center
+                    | S (u : a ~> C.terminal) (v : C.terminal ~> b)
+                      => comp-assoc *> zero-comp.withPath idp (comp x u) v = pmap (comp x) (zero-comp.withPath idp u v) *> zeroPre x
+                    | s00 : S ca cb => inv (pmap (pmap (comp x) (zero-comp.withPath idp ca cb) *> __) (\peval zeroPre {C} {r} {a} {b} x)
+                                            *> inv *>-assoc *> pmap (__ *> _) *>_inv *> idp_*>)
+               \in transport (\lam u => S u v) (isContr=>isProp (C.terminal-isTerminal a) ca u)
+                     (transport (S ca) (isContr=>isProp (C.initial-isInitial b) cb v) s00)
+  }
+
+-- | {zero-comp} commutes with postcomposition.
+\sfunc zero-comp-post {C : PointedHCat} {r a b z : C} (h : a ~> b) (zz : IsZeroObj z) (u : r ~> z) (v : z ~> a)
+  : inv comp-assoc *> zero-comp zz u (comp v h) = pmap (comp __ h) (zero-comp zz u v) *> zeroPost h
+  => pmap (inv comp-assoc *> __) (\peval zero-comp zz _ _) *> aux h (terminal-unique zz.2 C.terminal-isTerminal) u v
+     *> inv (pmap (\lam t => pmap (comp __ h) t *> zeroPost h) (\peval zero-comp zz u v))
+  \where {
+    \private \sfunc aux {C : PointedHCat} {r a b z : C} (h : a ~> b) (P : z = C.terminal) (u : r ~> z) (v : z ~> a)
+      : inv comp-assoc *> zero-comp.withPath P u (comp v h) = pmap (comp __ h) (zero-comp.withPath P u v) *> zeroPost h \elim P
+      | idp => \let | cr => (C.terminal-isTerminal r).center
+                    | ca => (C.initial-isInitial a).center
+                    | S (u : r ~> C.terminal) (v : C.terminal ~> a)
+                      => inv comp-assoc *> zero-comp.withPath idp u (comp v h) = pmap (comp __ h) (zero-comp.withPath idp u v) *> zeroPost h
+                    | s00 : S cr ca => inv (pmap (pmap (comp __ h) (zero-comp.withPath idp cr ca) *> __) (\peval zeroPost {C} {r} {a} {b} h)
+                                            *> inv *>-assoc *> pmap (__ *> _) *>_inv *> idp_*>)
+               \in transport (\lam u => S u v) (isContr=>isProp (C.terminal-isTerminal r) cr u)
+                     (transport (S cr) (isContr=>isProp (C.initial-isInitial a) ca v) s00)
+  }
+
+-- | The two descriptions of a composite of zero maps as a zero map agree.
+\sfunc zeroPre=zeroPost {C : PointedHCat} {r a b : C} : zeroPre {C} {r} {a} {b} zeroMap = zeroPost {C} {r} {a} {b} zeroMap
+  => \let | tz => C.terminal-isZero
+          | p => (C.terminal-isTerminal r).center
+          | q => (C.initial-isInitial a).center
+          | u => (C.terminal-isTerminal a).center
+          | v => (C.initial-isInitial b).center
+          | zpq => zero-comp tz p q
+          | zuv => zero-comp tz u v
+     \in alg (pmap (comp __ (comp u v)) zpq) (pmap (comp (comp p q)) zuv) (pmap (comp __ zeroMap) zpq) (pmap (comp zeroMap) zuv)
+             (apap zpq zuv) (natPre zpq) (natPost zuv) (zero-comp-pre (comp p q) tz u v) (zero-comp-post (comp u v) tz p q)
+             (core (comp-assoc-pentagon p q u v) (phi tz p (comp-assoc {C} {C.terminal} {a} {C.terminal} {b} {q} {u} {v}) (comp-assoc {C} {r} {C.terminal} {a} {C.terminal} {p} {q} {u})))
+  \where \private {
+    \sfunc natPre {C : PointedHCat} {r a b : C} {x x' : r ~> a} (w : x = x')
+      : zeroPre {C} {r} {a} {b} x = pmap (comp __ zeroMap) w *> zeroPre x' \elim w
+      | idp => inv idp_*>
+
+    \sfunc natPost {C : PointedHCat} {r a b : C} {h h' : a ~> b} (w : h = h')
+      : zeroPost {C} {r} {a} {b} h = pmap (comp zeroMap) w *> zeroPost h' \elim w
+      | idp => inv idp_*>
+
+    \sfunc apap {C : \Cat} {r a b : C} {x x' : r ~> a} {h h' : a ~> b} (w : x = x') (e : h = h')
+      : pmap (comp __ h) w *> pmap (comp x') e = pmap (comp x) e *> pmap (comp __ h') w \elim w, e
+      | idp, idp => idp
+
+    \sfunc alg {X : \Type} {c00 c10 c01 c11 z : X} (s : c00 = c10) (t : c00 = c01) (s' : c01 = c11) (t' : c10 = c11)
+                        (sq : s *> t' = t *> s') {Pre Post : c11 = z} {preQ : c01 = z} {postQ : c10 = z}
+                        (n1 : preQ = s' *> Pre) (n2 : postQ = t' *> Post) {L R : c00 = z} (z1 : L = t *> preQ) (z2 : R = s *> postQ) (core : L = R)
+      : Pre = Post \elim s, t, t', n1, n2, z1, z2
+      | idp, idp, idp, idp, idp, idp, idp => \let es : s' = idp => inv (sq *> idp_*>)
+                                             \in inv (pmap (__ *> Pre) es *> idp_*>) *> inv idp_*> *> core *> idp_*> *> idp_*>
+
+    \sfunc core {X : \Type} {x y w z : X} {A : x = y} {B : y = w} {M : x = w} {Zl : w = z} {Zr : x = z} (P : A *> B = M) (F : M *> Zl = Zr)
+      : B *> Zl = inv A *> Zr \elim A, P, F
+      | idp, idp, idp => inv (idp_*> *> pmap (__ *> Zl) idp_*>)
+
+    \sfunc phi {C : PointedHCat} {r b : C} (tz : IsZeroObj C.terminal) (p : r ~> C.terminal) {m : C.terminal ~> C.terminal} {v : C.terminal ~> b}
+                        {w : C.terminal ~> b} {w' : r ~> C.terminal} (A1 : w = comp m v) (A2 : comp p m = w')
+      : (pmap (comp p) A1 *> comp-assoc *> pmap (comp __ v) A2) *> zero-comp tz w' v = zero-comp tz p w \elim A1, A2
+      | idp, idp => pmap (__ *> _) idp_*> *> base tz p m v
+
+    \sfunc base {C : PointedHCat} {r b : C} (tz : IsZeroObj C.terminal) (p : r ~> C.terminal) (m : C.terminal ~> C.terminal) (v : C.terminal ~> b)
+      : comp-assoc *> zero-comp tz (comp p m) v = zero-comp tz p (comp m v)
+      => \let S (m : C.terminal ~> C.terminal) => comp-assoc *> zero-comp tz (comp p m) v = zero-comp tz p (comp m v)
+         \in transport S (isContr=>isProp (C.terminal-isTerminal C.terminal) idd m)
+               (pmap2 (__ *> __) (comp-assoc-idd p v) (nat1 comp_idd-right) *> alg3 _ _ _ *> inv (nat2 comp_idd-left))
+      \where {
+        \sfunc nat1 {w1 w2 : r ~> C.terminal} (e : w1 = w2) : zero-comp tz w1 v = pmap (comp __ v) e *> zero-comp tz w2 v \elim e
+          | idp => inv idp_*>
+
+        \sfunc nat2 {w1 w2 : C.terminal ~> b} (e : w1 = w2) : zero-comp tz p w1 = pmap (comp p) e *> zero-comp tz p w2 \elim e
+          | idp => inv idp_*>
+
+        \sfunc alg3 {X : \Type} {x y w z : X} (P' : x = y) (Y : w = y) (Z : y = z) : (P' *> inv Y) *> (Y *> Z) = P' *> Z \elim Y
+          | idp => pmap (P' *> __) idp_*>
+      }
+  }
+
+-- | A family of maps through an arrow between zero objects as a path between zero maps.
+\sfunc zero-comp-family {C : PointedHCat} {A B Z0 Z1 : C} {u : Z0 ~> Z1} (zz0 : IsZeroObj Z0) (zz1 : IsZeroObj Z1)
+                        {a0 : A ~> Z0} {a1 : A ~> Z1} (al : DPath (\lam e => A ~> u e) a0 a1)
+                        {d0 : Z0 ~> B} {d1 : Z1 ~> B} (de : DPath (\lam e => u e ~> B) d0 d1)
+  : ~>_= (dpath \lam e => comp (al e) (de e)) = zero-comp zz0 a0 d0 *> inv (zero-comp zz1 a1 d1)
+  => aux (terminal-unique zz0.2 C.terminal-isTerminal) (terminal-unique zz1.2 C.terminal-isTerminal) al de
+     *> inv (pmap2 (__ *> inv __) (\peval zero-comp zz0 a0 d0) (\peval zero-comp zz1 a1 d1))
+  \where \private {
+    \sfunc aux {C : PointedHCat} {A B Z0 Z1 : C} {u : Z0 ~> Z1} (P0 : Z0 = C.terminal) (P1 : Z1 = C.terminal)
+               {a0 : A ~> Z0} {a1 : A ~> Z1} (al : DPath (\lam e => A ~> u e) a0 a1)
+               {d0 : Z0 ~> B} {d1 : Z1 ~> B} (de : DPath (\lam e => u e ~> B) d0 d1)
+      : ~>_= (dpath \lam e => comp (al e) (de e)) = zero-comp.withPath P0 a0 d0 *> inv (zero-comp.withPath P1 a1 d1) \elim P0, P1
+      | idp, idp => \let S (u : C.terminal ~> C.terminal)
+                           => \Pi {a0 a1 : A ~> C.terminal} (al : DPath (\lam e => A ~> u e) a0 a1) {d0 d1 : C.terminal ~> B} (de : DPath (\lam e => u e ~> B) d0 d1)
+                               -> ~>_= (dpath \lam e => comp (al e) (de e)) = zero-comp.withPath idp a0 d0 *> inv (zero-comp.withPath idp a1 d1)
+                    \in transport S (isContr=>isProp (C.terminal-isTerminal C.terminal) idd u) (\lam al de => base al de) al de
+
+    \sfunc base {C : PointedHCat} {A B : C} {a0 a1 : A ~> C.terminal} (al : a0 ~> a1) {d0 d1 : C.terminal ~> B} (de : d0 ~> d1)
+      : ~>_= (dpath \lam e => comp (al e) (de e)) = zero-comp.withPath idp a0 d0 *> inv (zero-comp.withPath idp a1 d1) \elim al, de
+      | idd, idd => inv *>_inv
+  }

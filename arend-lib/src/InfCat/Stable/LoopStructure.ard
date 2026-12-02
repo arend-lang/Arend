@@ -11,16 +11,33 @@
  -   which corresponds to inversion of loops ({loopStrInv-hom}); applying `Om` to a loop square gives an automorphism {loopStrSwap}
  -   (the swap of the two loop directions), which corresponds to inversion as well ({loopStrSwap-hom}). By the Yoneda lemma, the two
  -   automorphisms coincide ({loopStr-swap}).
+ -
+ -   The core {loopStr-post} is proved via universal loops: {loopStrHom} is the precomposition of the loop {loopV} ({loopStrHom-univ}),
+ -   which is natural ({loopV-nat}). The two readings of the resulting family of 2-loops are mutually inverse by {loop-interchange},
+ -   and the remaining conjugations are trivial by the Eckmann-Hilton argument.
  -}
 
 \import Equiv
+\import Equiv.Path
+\import Homotopy.LoopInterchange
+\import InfCat.Basics
+\import InfCat.Limit.Pullback
 \import InfCat.Paths
 \import InfCat.Rezk
 \import InfCat.Stable.FiberSequence
 \import InfCat.Stable.LoopHom
 \import InfCat.Stable.PointedHCat
+\import InfCat.Stable.UnivLoop
+\import InfCat.Stable.ZeroCoherence
+\import Logic.Unique
 \import Paths
 \open PointedHCat (zeroMap)
+
+-- | The top left corner of a pullback square whose other corners are zero objects is a zero object.
+\lemma pullback-zero {C : PointedHCat} {psi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare psi)
+                     (z01 : IsZeroObj (psi dleft dright)) (z10 : IsZeroObj (psi dright dleft)) (z11 : IsZeroObj (psi dright dright))
+  : IsZeroObj (psi dleft dleft)
+  => C.isZero-terminal.2 \lam r => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((IsPullbackSquare.terminal-product psi z11.2).1 pb r))) (sigma-Contr (z01.2 r) \lam _ => z10.2 r)
 
 -- | A loop structure: a functor {Om} with loop squares {Lq} identifying `Om y` with the top left corner and `y` with the bottom right corner.
 \record LoopStr (P : PointedHCat)
@@ -99,6 +116,37 @@
   => inv (pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dleft dleft) pi) *> loopStrIso L RP
        *> pmap+ L.Om (pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) pi) *> pmap+ L.Om (inv (loopStrIso L Rs))
 
+-- | The universal loop of the loop square of {y}.
+\func loopU {P : PointedHCat} (L : LoopStr P) (y : P) : zeroMap = {L.Lq y dleft dleft ~> L.Lq y dright dright} zeroMap
+  => univLoop {P} {L.Lq y} (L.Lq-loop y).2 (L.Lq-loop y).1
+
+-- | The universal loop of {loopStrHom}.
+\func loopV {P : PointedHCat} (L : LoopStr P) (y : P) : zeroMap = {L.Om y ~> y} zeroMap
+  => trLoop (L.pe y) (L.ch y) (loopU L y)
+
+-- | {loopStrHom} of {k} is the precomposition of {loopV} with {k}.
+\sfunc loopStrHom-univ {P : PointedHCat} (L : LoopStr P) (y : P) {r : P} (k : r ~> L.Om y)
+  : loopStrHom L y k = inv (zeroPre k) *> pmap (comp k) (loopV L y) *> zeroPre k
+  => homLoop-univ-tr {P} {L.Lq y} (L.Lq-loop y).2 (L.Lq-loop y).1 (L.pe y) (L.ch y) k
+
+-- | {loopV} is natural.
+\sfunc loopV-nat {P : PointedHCat} (L : LoopStr P) {a b : P} (f : a ~> b)
+  : inv (zeroPre (dmap L.Om f)) *> pmap (comp (dmap L.Om f)) (loopV L b) *> zeroPre (dmap L.Om f)
+    = inv (zeroPost f) *> pmap (comp __ f) (loopV L a) *> zeroPost f
+  => aux L L.Om (\lam y =>⁺ y) (funExt+ L.pe) (funExt+ L.ch) f
+  \where
+    \private \sfunc aux {P : PointedHCat} (L : LoopStr P) (F0 F1 : P ->⁺ P) (P0 : F0 = (\lam y =>⁺ L.Lq y dleft dleft)) (P1 : (\lam y =>⁺ L.Lq y dright dright) = F1)
+                        {a b : P} (f : a ~> b)
+      : inv (zeroPre (dmap F0 f)) *> pmap (comp (dmap F0 f)) (trLoop (path \lam i => P0 i b) (path \lam i => P1 i b) (loopU L b)) *> zeroPre (dmap F0 f)
+        = inv (zeroPost (dmap F1 f)) *> pmap (comp __ (dmap F1 f)) (trLoop (path \lam i => P0 i a) (path \lam i => P1 i a) (loopU L a)) *> zeroPost (dmap F1 f)
+      \elim P0, P1
+      | idp, idp => univLoop-nat (\lam e i j => L.Lq (f e) i j) (L.Lq-loop a).2 (L.Lq-loop a).1 (L.Lq-loop b).2 (L.Lq-loop b).1
+
+-- | `Om` preserves the zero object.
+\lemma Om-zero {P : PointedHCat} (L : LoopStr P) : IsZeroObj (L.Om P.terminal)
+  => \let t => P.terminal
+     \in transportInv IsZeroObj (L.pe t) (pullback-zero (L.Lq-loop t).3 (L.Lq-loop t).1 (L.Lq-loop t).2 (transportInv IsZeroObj (L.ch t) P.terminal-isZero))
+
 {- | The core of {loopStr-swap}: `Om` applied to a loop square {s} gives a loop square whose loops correspond to the inverses of the loops
  -   of `Om` of the top left corner of {s}.
  -}
@@ -107,7 +155,46 @@
                     (zp1 : IsZeroObj (L.Om (s dright dleft))) (zp2 : IsZeroObj (L.Om (s dleft dright)))
                     {r : P} (k : r ~> L.Om (s dleft dleft))
   : homLoop {P} {\lam i j => L.Om (s i j)} zp1 zp2 k = otr (loopStrIso L Rs) (inv (loopStrHom L (s dleft dleft) k))
-  => {?}
+  => homLoop-univ {P} {\lam i j => L.Om (s i j)} zp1 zp2 k
+     *> pmap (\lam X => inv (zeroPre k) *> pmap (comp k) X *> zeroPre k) (univ L ls Rs bs zp1 zp2)
+     *> inv (otr-conj (loopStrIso L Rs) k _)
+     *> pmap (otr (loopStrIso L Rs))
+          (pmap (\lam X => inv (zeroPre k) *> X *> zeroPre k) (pmap_inv-comm (comp k) _) *> inv (inv-conj (zeroPre k) _)
+           *> pmap inv (inv (loopStrHom-univ L (s dleft dleft) k)))
+  \where
+    -- | The statement for the universal loops.
+    \private \sfunc univ {P : PointedHCat} (L : LoopStr P) {s : DI ->⁺ DI ->⁺ P} (ls : IsLoopSquare s)
+                         (Rs : s = L.Lq (s dright dright)) (bs : pmap (\lam (f : DI ->⁺ DI ->⁺ P) => f dright dright) Rs *> L.ch (s dright dright) = idp)
+                         (zp1 : IsZeroObj (L.Om (s dright dleft))) (zp2 : IsZeroObj (L.Om (s dleft dright)))
+      : univLoop {P} {\lam i j => L.Om (s i j)} zp1 zp2 = trLoop idp (loopStrIso L Rs) (inv (loopV L (s dleft dleft)))
+      => \let | x => s dleft dleft
+              | y => s dright dright
+              | U => univLoop {P} {s} ls.2 ls.1
+              | V => loopV L x
+              | l => loopStrHom L y {L.Om x}
+              | zz => zeroPre=zeroPost {P} {L.Om x} {x} {y}
+              | T => loop-interchange (\lam (w : L.Om x ~> x) (f : x ~> y) => comp w f) V U (\lam w => zeroPre w) (\lam w => zeroPre w) (\lam f => zeroPost f) (\lam f => zeroPost f) zz zz zz zz
+              | e1 => pmap (pmap l) (univLoop-func L.Om (Om-zero L) {s} ls.2 ls.1 zp1 zp2) *> pmap-conj l (zeroMap-func L.Om (Om-zero L)) (pmap (dmap L.Om) U)
+              | e2 => htpy-conj (\lam f => l (dmap L.Om f)) (\lam f => inv (zeroPost f) *> pmap (comp __ f) V *> zeroPost f)
+                                (\lam f => loopStrHom-univ L y (dmap L.Om f) *> loopV-nat L f) U
+              | e3 => conj-move _ (inv inv_inv *> pmap inv (inv T))
+              | e5 => trLoop-htr l (loopStrIso L Rs) V
+              | e6 => htpy-conj (\lam w => l (htr (loopStrIso L Rs) w)) (homLoop {P} {s} ls.2 ls.1) (\lam w => loopStrIso-hom L ls.2 ls.1 Rs bs w) V
+              | e7 => htpy-conj (homLoop {P} {s} ls.2 ls.1) (\lam w => inv (zeroPre w) *> pmap (comp w) U *> zeroPre w) (\lam w => homLoop-univ {P} {s} ls.2 ls.1 w) V
+         \in IsEquiv.isInj (pmapIsEquiv (loopStrHom-equiv L y {L.Om x}))
+              (conj-chain _ e1 _ e2 _ _ e3 _ e5 _ e6 _ e7 *> loop2-conj _ _
+               *> inv (pmap_inv-comm l _) *> pmap (pmap l) (inv (trLoop-inv idp (loopStrIso L Rs) V)))
+
+    -- | A loop conjugate to the inverse of a conjugate of a loop {W} is conjugate to the inverse of {W}.
+    \private \sfunc conj-chain {T : \Type} {p0 q1 q2 q3 u3 p5 q5 q6 : T} {Z : p0 = p0} {Y1 : q1 = q1} {Y2 : q2 = q2} {Y3 : u3 = u3}
+                               {W : p5 = p5} {Y5 : q5 = q5} {Y6 : q6 = q6}
+                               (A1 : p0 = q1) (e1 : Z = A1 *> Y1 *> inv A1) (A2 : q1 = q2) (e2 : Y1 = A2 *> Y2 *> inv A2)
+                               (A3 : q2 = q3) (B3 : u3 = q3) (e3 : Y2 = A3 *> inv (inv B3 *> Y3 *> B3) *> inv A3)
+                               (A5 : p5 = q5) (e5 : W = A5 *> Y5 *> inv A5) (A6 : q5 = q6) (e6 : Y5 = A6 *> Y6 *> inv A6) (A7 : q6 = u3) (e7 : Y6 = A7 *> Y3 *> inv A7)
+      : Z = (A1 *> A2 *> A3 *> inv B3 *> inv A7 *> inv A6 *> inv A5) *> inv W *> inv (A1 *> A2 *> A3 *> inv B3 *> inv A7 *> inv A6 *> inv A5)
+      \elim A1, e1, A2, e2, A3, B3, e3, A5, e5, A6, e6, A7, e7
+      | idp, idp, idp, idp, idp, idp, idp, idp, idp, idp, idp, idp, idp =>
+        idp_*> *> idp_*> *> idp_*> *> pmap inv idp_*> *> inv (idp_*> *> pmap inv (idp_*> *> idp_*> *> idp_*>))
 
 -- | {loopStrSwap} corresponds to the inversion of loops.
 \sfunc loopStrSwap-hom {P : PointedHCat} (L : LoopStr P) {s Ps : DI ->⁺ DI ->⁺ P} (ls : IsLoopSquare s)

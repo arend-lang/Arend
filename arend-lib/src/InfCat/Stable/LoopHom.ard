@@ -21,9 +21,9 @@
 
 -- | A map which factors through a zero object is the zero map.
 \sfunc zero-comp {C : PointedHCat} {r z y : C} (zz : IsZeroObj z) (b : r ~> z) (f : z ~> y) : comp b f = zeroMap
-  => aux (terminal-unique zz.2 C.terminal-isTerminal) b f
+  => withPath (terminal-unique zz.2 C.terminal-isTerminal) b f
   \where
-    \private \sfunc aux {C : PointedHCat} {r z y : C} (P : z = C.terminal) (b : r ~> z) (f : z ~> y) : comp b f = zeroMap \elim P
+    \protected \sfunc withPath {C : PointedHCat} {r z y : C} (P : z = C.terminal) (b : r ~> z) (f : z ~> y) : comp b f = zeroMap \elim P
       | idp => pmap2 (comp {C}) (isContr=>isProp (C.terminal-isTerminal r) b _) (isContr=>isProp (C.initial-isInitial y) f _) *> inv (\peval C.zeroMap {r} {y})
 
 -- | A filler of a triangle with vertex {r} as a path from the composite.

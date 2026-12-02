@@ -1,0 +1,287 @@
+{- | The universal loop of a square with zero off-diagonal corners.
+ -
+ -   {homLoop} of an arrow {x} is the precomposition with {x} of the loop {univLoop} in the hom-type between the diagonal corners,
+ -   conjugated by {zeroPre} ({homLoop-univ}). The universal loop is natural with respect to arrows of squares ({univLoop-nat})
+ -   and commutes with functors which preserve the zero object ({univLoop-func}).
+ -}
+
+\import Equiv
+\import Homotopy.LoopInterchange
+\import InfCat.AssocCoherence
+\import InfCat.Basics
+\import InfCat.FillerPath
+\import InfCat.Interval
+\import InfCat.Limit.Terminal
+\import InfCat.Paths
+\import InfCat.Square
+\import InfCat.Stable.LoopHom
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.ZeroCoherence
+\import Logic
+\import Logic.Unique
+\import Paths
+\open PointedHCat (zeroMap)
+
+-- | {dcomp} is {dcomp+}.
+\sfunc dcomp=dcomp+ {C : \Cat} {r x y : C} {f : x ~> y} {b : r ~> x} {c : r ~> y} (q : DPath (\lam j => r ~> f j) b c) : dcomp q = dcomp+ q
+  => pmap (\lam (e : QEquiv {DPath (\lam i => r ~> f i) b c} {comp b f = c}) => e.f q) (\peval comp-equiv.flipped {C} {r} {x} {y} {b} {f} {c}) *> inv (\peval dcomp+ q)
+
+-- | The commutativity of a square as a path between the composites of its sides.
+\func sqT {C :⁺ \Cat} (phi :⁺ DI ->⁺ DI ->⁺ C)
+  : comp (dpath \lam m => phi m dleft) (dpath (phi dright)) = comp (dpath (phi dleft)) (dpath \lam i => phi i dright)
+  => dcomp+ (dpath \lam j => dpath \lam m => phi m (dmin m j)) *> inv (dcomp+ (dpath \lam i => dpath \lam m => phi (dmin m i) m))
+
+-- | The universal loop of a square with zero off-diagonal corners.
+\func univLoop {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright))
+  : zeroMap = {phi dleft dleft ~> phi dright dright} zeroMap
+  => inv (zero-comp z1 (dpath \lam m => phi m dleft) (dpath (phi dright))) *> sqT phi *> zero-comp z2 (dpath (phi dleft)) (dpath \lam i => phi i dright)
+
+-- | {homLoop} in terms of {sqT}.
+\sfunc homLoop-sqT {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {r : C}
+                   (x : r ~> phi dleft dleft)
+  : homLoop {C} {phi} z1 z2 x = inv (comp-assoc *> zero-comp z1 (comp x (dpath \lam m => phi m dleft)) (dpath (phi dright))) *> pmap (comp x) (sqT phi)
+                      *> (comp-assoc *> zero-comp z2 (comp x (dpath (phi dleft))) (dpath \lam i => phi i dright))
+  => \let | d1 => dcomp+ (dpath \lam j => dpath \lam m => phi m (dmin m j))
+          | d2 => dcomp+ (dpath \lam i => dpath \lam m => phi (dmin m i) m)
+     \in pmap2 (\lam e1 e2 => (inv (zero-comp z1 _ _) *> e1) *> inv (inv (zero-comp z2 _ _) *> e2))
+       (dcomp=dcomp+ _ *> dcomp+-pre x (dpath \lam j => dpath \lam m => phi m (dmin m j)))
+       (dcomp=dcomp+ _ *> dcomp+-pre x (dpath \lam i => dpath \lam m => phi (dmin m i) m))
+     *> alg _ _ _ _ _ _ *> pmap (_ *> __ *> _) (inv (pmap_*>-comm (comp x) d1 (inv d2) *> pmap (_ *> __) (pmap_inv-comm (comp x) d2)))
+  \where
+    \private \sfunc alg {X : \Type} {x0 x1 x2 x3 x4 x5 : X} (z1 : x1 = x0) (a1 : x2 = x1) (d1 : x2 = x5) (z2 : x3 = x0) (a2 : x4 = x3) (d2 : x4 = x5)
+      : (inv z1 *> inv a1 *> d1) *> inv (inv z2 *> inv a2 *> d2) = inv (a1 *> z1) *> (d1 *> inv d2) *> (a2 *> z2) \elim z1, a1, d1, a2, d2
+      | idp, idp, idp, idp, idp => idp_*> *> inv_inv *> inv (idp_*> *> idp_*> *> idp_*>)
+
+-- | {homLoop} of {x} is the precomposition of {univLoop} with {x}.
+\sfunc homLoop-univ {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {r : C}
+                    (x : r ~> phi dleft dleft)
+  : homLoop {C} {phi} z1 z2 x = inv (zeroPre x) *> pmap (comp x) (univLoop {C} {phi} z1 z2) *> zeroPre x
+  => \let | zc1 => zero-comp z1 (dpath \lam m => phi m dleft) (dpath (phi dright))
+          | zc2 => zero-comp z2 (dpath (phi dleft)) (dpath \lam i => phi i dright)
+     \in homLoop-sqT {C} {phi} z1 z2 x
+         *> pmap2 (\lam e1 e2 => inv e1 *> pmap (comp x) (sqT phi) *> e2)
+              (zero-comp-pre x z1 (dpath \lam m => phi m dleft) (dpath (phi dright)))
+              (zero-comp-pre x z2 (dpath (phi dleft)) (dpath \lam i => phi i dright))
+         *> alg (pmap (comp x) zc1) (pmap (comp x) (sqT phi)) (pmap (comp x) zc2) (zeroPre x)
+         *> pmap (_ *> __ *> _) (inv (pmap_*>-comm (comp x) (inv zc1) (sqT phi *> zc2) *> pmap2 (__ *> __) (pmap_inv-comm (comp x) zc1) (pmap_*>-comm (comp x) (sqT phi) zc2)))
+  \where
+    \protected \sfunc alg {X : \Type} {u1 u2 w z : X} (a : u1 = w) (t : u1 = u2) (b : u2 = w) (c : w = z)
+      : inv (a *> c) *> t *> (b *> c) = inv c *> (inv a *> t *> b) *> c \elim a, b, c
+      | idp, idp, idp => pmap (idp *> __) (inv idp_*>)
+
+-- | The postcomposition of {univLoop} with {h} in terms of {sqT}.
+\sfunc univLoop-post {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright)) {w : C}
+                     (h : phi dright dright ~> w)
+  : inv (zeroPost h) *> pmap (comp __ h) (univLoop {C} {phi} z1 z2) *> zeroPost h
+    = inv (inv comp-assoc *> zero-comp z1 (dpath \lam m => phi m dleft) (comp (dpath (phi dright)) h)) *> pmap (comp __ h) (sqT phi)
+      *> (inv comp-assoc *> zero-comp z2 (dpath (phi dleft)) (comp (dpath \lam i => phi i dright) h))
+  => \let | zc1 => zero-comp z1 (dpath \lam m => phi m dleft) (dpath (phi dright))
+          | zc2 => zero-comp z2 (dpath (phi dleft)) (dpath \lam i => phi i dright)
+     \in pmap (_ *> __ *> _) (pmap_*>-comm (comp __ h) (inv zc1) (sqT phi *> zc2) *> pmap2 (__ *> __) (pmap_inv-comm (comp __ h) zc1) (pmap_*>-comm (comp __ h) (sqT phi) zc2))
+         *> inv (homLoop-univ.alg (pmap (comp __ h) zc1) (pmap (comp __ h) (sqT phi)) (pmap (comp __ h) zc2) (zeroPost h))
+         *> inv (pmap2 (\lam e1 e2 => inv e1 *> pmap (comp __ h) (sqT phi) *> e2)
+                   (zero-comp-post h z1 (dpath \lam m => phi m dleft) (dpath (phi dright)))
+                   (zero-comp-post h z2 (dpath (phi dleft)) (dpath \lam i => phi i dright)))
+
+{- | {univLoop} is natural with respect to arrows of squares: for a cube {G}, the precomposition of the loop of its right face with the
+ -   bottom edge equals the postcomposition of the loop of its left face with the top edge.
+ -}
+\sfunc univLoop-nat {C : PointedHCat} (G : DI ->⁺ DI ->⁺ DI ->⁺ C)
+                    (z1_0 : IsZeroObj (G dleft dright dleft)) (z2_0 : IsZeroObj (G dleft dleft dright))
+                    (z1_1 : IsZeroObj (G dright dright dleft)) (z2_1 : IsZeroObj (G dright dleft dright))
+  : inv (zeroPre (dpath \lam e => G e dleft dleft)) *> pmap (comp (dpath \lam e => G e dleft dleft)) (univLoop {C} {G dright} z1_1 z2_1)
+      *> zeroPre (dpath \lam e => G e dleft dleft)
+    = inv (zeroPost (dpath \lam e => G e dright dright)) *> pmap (comp __ (dpath \lam e => G e dright dright)) (univLoop {C} {G dleft} z1_0 z2_0)
+      *> zeroPost (dpath \lam e => G e dright dright)
+  => \let | h0 => dpath \lam e => G e dleft dleft
+          | h1 => dpath \lam e => G e dright dright
+          | E => ~>_=-htpy (\lam e =>⁺ comp (pre G e) (comp (comp (a1 G e) (b1 G e)) (post G e)))
+                           (\lam e =>⁺ comp (pre G e) (comp (comp (a2 G e) (b2 G e)) (post G e)))
+                           (\lam e => pmap+ (\lam w =>⁺ comp (pre G e) (comp w (post G e))) (sqT (G e)))
+          | eP => ~>_=-htpy (\lam e =>⁺ comp (pre G e) (comp (comp (a1 G e) (b1 G e)) (post G e)))
+                            (\lam e =>⁺ comp (comp (pre G e) (a1 G e)) (comp (b1 G e) (post G e)))
+                            (\lam e => pmap+ (\lam w =>⁺ comp (pre G e) w) (inv comp-assoc) *> comp-assoc)
+          | eQ => ~>_=-htpy (\lam e =>⁺ comp (pre G e) (comp (comp (a2 G e) (b2 G e)) (post G e)))
+                            (\lam e =>⁺ comp (comp (pre G e) (a2 G e)) (comp (b2 G e) (post G e)))
+                            (\lam e => pmap+ (\lam w =>⁺ comp (pre G e) w) (inv comp-assoc) *> comp-assoc)
+          | zP => zero-comp-family {C} {_} {_} {_} {_} {dpath \lam e => G e dright dleft} z1_0 z1_1 (dpath \lam e => comp (pre G e) (a1 G e)) (dpath \lam e => comp (b1 G e) (post G e))
+          | zQ => zero-comp-family {C} {_} {_} {_} {_} {dpath \lam e => G e dleft dright} z2_0 z2_1 (dpath \lam e => comp (pre G e) (a2 G e)) (dpath \lam e => comp (b2 G e) (post G e))
+     \in inv (homLoop-univ {C} {G dright} z1_1 z2_1 h0) *> homLoop-sqT {C} {G dright} z1_1 z2_1 h0
+         *> algA (pmap (comp h0) comp_idd-right) (pmap (comp h0) comp_idd-right) _ _ _ _ (pmap (comp h0) (sqT (G dright)))
+              (htpy-conj (\lam w => comp h0 (comp w idd)) (comp h0) (\lam w => pmap (comp h0) comp_idd-right) (sqT (G dright)))
+              (inv (corner-right z1_1 h0 (a1 G dright) (b1 G dright))) (inv (corner-right z2_1 h0 (a2 G dright) (b2 G dright)))
+         *> algB _ _ _ _ _ _ _ _ zP zQ eP eQ E
+         *> inv (algA comp_idd-left comp_idd-left _ _ _ _ (pmap (comp __ h1) (sqT (G dleft)))
+                   (htpy-conj (\lam w => comp idd (comp w h1)) (comp __ h1) (\lam w => comp_idd-left) (sqT (G dleft)))
+                   (inv (corner-left z1_0 (a1 G dleft) (b1 G dleft) h1)) (inv (corner-left z2_0 (a2 G dleft) (b2 G dleft) h1)))
+         *> inv (univLoop-post {C} {G dleft} z1_0 z2_0 h1)
+  \where \private {
+    \func pre {C :⁺ \Cat} (G :⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (e :⁺ DI) : G dleft dleft dleft ~> G e dleft dleft
+      => dpath \lam s => G (dmin s e) dleft dleft
+
+    \func post {C :⁺ \Cat} (G :⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (e :⁺ DI) : G e dright dright ~> G dright dright dright
+      => dpath \lam s => G (dmax e s) dright dright
+
+    \func a1 {C :⁺ \Cat} (G :⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (e :⁺ DI) : G e dleft dleft ~> G e dright dleft => dpath \lam m => G e m dleft
+    \func b1 {C :⁺ \Cat} (G :⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (e :⁺ DI) : G e dright dleft ~> G e dright dright => dpath (G e dright)
+    \func a2 {C :⁺ \Cat} (G :⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (e :⁺ DI) : G e dleft dleft ~> G e dleft dright => dpath (G e dleft)
+    \func b2 {C :⁺ \Cat} (G :⁺ DI ->⁺ DI ->⁺ DI ->⁺ C) (e :⁺ DI) : G e dleft dright ~> G e dright dright => dpath \lam i => G e i dright
+
+    \sfunc algB {X : \Type} {P0 P1 Q0 Q1 A0 A1 B0 B1 z : X} (H1_0 : P0 = A0) (H1_1 : P1 = A1) (H2_0 : Q0 = B0) (H2_1 : Q1 = B1)
+                (zA0 : A0 = z) (zA1 : A1 = z) (zB0 : B0 = z) (zB1 : B1 = z)
+                {cA : A0 = A1} {cB : B0 = B1} (zP : cA = zA0 *> inv zA1) (zQ : cB = zB0 *> inv zB1)
+                {pP : P0 = P1} {pQ : Q0 = Q1} (eP : pP *> H1_1 = H1_0 *> cA) (eQ : pQ *> H2_1 = H2_0 *> cB)
+                {F0 : P0 = Q0} {F1 : P1 = Q1} (E : pP *> F1 = F0 *> pQ)
+      : inv zA1 *> inv H1_1 *> F1 *> H2_1 *> zB1 = inv zA0 *> inv H1_0 *> F0 *> H2_0 *> zB0
+      \elim H1_0, H1_1, H2_0, H2_1, zA0, zA1, zB0, zB1, zP, zQ, eP, eQ
+      | idp, idp, idp, idp, idp, idp, idp, idp, idp, idp, idp, idp => pmap (idp *> idp *> __) (inv idp_*> *> E)
+
+    \sfunc algA {X : \Type} {P1 Q1 d1 d2 A1 B1 z : X} (E1 : P1 = d1) (E2 : Q1 = d2) (H1 : P1 = A1) (H2 : Q1 = B1) (z1 : A1 = z) (z2 : B1 = z)
+                (S : d1 = d2) {F : P1 = Q1} (f : F = E1 *> S *> inv E2) {Lz1 : d1 = z} {Lz2 : d2 = z}
+                (l1 : Lz1 = inv E1 *> H1 *> z1) (l2 : Lz2 = inv E2 *> H2 *> z2)
+      : inv Lz1 *> S *> Lz2 = inv z1 *> inv H1 *> F *> H2 *> z2 \elim E1, E2, H1, H2, z1, f, l1, l2
+      | idp, idp, idp, idp, idp, idp, idp, idp => idp_*> *> pmap (S *> __) (idp_*> *> idp_*>) *> inv (idp_*> *> idp_*> *> pmap2 (__ *> __) idp_*> idp_*>)
+
+    -- | Corner compatibility of {zero-comp} with the right unit.
+    \sfunc corner-right {C : PointedHCat} {x y m w : C} (zz : IsZeroObj m) (h0 : x ~> y) (a : y ~> m) (b : m ~> w)
+      : inv (pmap (comp h0) comp_idd-right) *> (pmap (comp h0) (inv comp-assoc) *> comp-assoc) *> zero-comp zz (comp h0 a) (comp b idd)
+        = comp-assoc *> zero-comp zz (comp h0 a) b
+      => \let | cr => comp_idd-right {C} {m} {w} {b}
+              | e1 => pmap (comp a) cr
+         \in pmap2 (\lam t1 t2 => inv (pmap (comp h0) comp_idd-right) *> (pmap (comp h0) (inv t1) *> t2) *> zero-comp zz (comp h0 a) (comp b idd))
+               (comp-assoc-idd-right a b) (natA h0 a cr)
+             *> pmap (\lam t => inv (pmap (comp h0) comp_idd-right) *> (pmap (comp h0) (inv (e1 *> inv comp_idd-right)) *> (pmap (comp h0) e1 *> comp-assoc *> inv (pmap (comp (comp h0 a)) cr))) *> t)
+                     (natZ zz (comp h0 a) cr)
+             *> pmap (\lam t => inv (pmap (comp h0) comp_idd-right) *> (t *> (pmap (comp h0) e1 *> comp-assoc *> inv (pmap (comp (comp h0 a)) cr))) *> (pmap (comp (comp h0 a)) cr *> zero-comp zz (comp h0 a) b))
+                     (pmap (pmap (comp h0)) (*>_inv-comm *> pmap (__ *> inv e1) inv_inv) *> pmap_*>-comm (comp h0) _ _ *> pmap (_ *> __) (pmap_inv-comm (comp h0) e1))
+             *> alg _ _ _ _ _
+      \where {
+        \sfunc natA {C : \Cat} {x y m w : C} (h0 : x ~> y) (a : y ~> m) {b b' : m ~> w} (e : b = b')
+          : comp-assoc {C} {x} {y} {m} {w} {h0} {a} {b} = pmap (comp h0) (pmap (comp a) e) *> comp-assoc *> inv (pmap (comp (comp h0 a)) e) \elim e
+          | idp => inv idp_*>
+
+        \sfunc natZ {C : PointedHCat} {r m w : C} (zz : IsZeroObj m) (a : r ~> m) {b b' : m ~> w} (e : b = b')
+          : zero-comp zz a b = pmap (comp a) e *> zero-comp zz a b' \elim e
+          | idp => inv idp_*>
+
+        \sfunc alg {X : \Type} {u v w s t z : X} (x : u = v) (y : w = v) (A : v = t) (q : s = t) (Z : t = z)
+          : inv x *> ((x *> inv y) *> (y *> A *> inv q)) *> (q *> Z) = A *> Z \elim x, y, q
+          | idp, idp, idp => idp_*> *> pmap2 (__ *> __) (idp_*> *> idp_*>) idp_*>
+      }
+
+    -- | Corner compatibility of {zero-comp} with the left unit.
+    \sfunc corner-left {C : PointedHCat} {y m w v : C} (zz : IsZeroObj m) (a : y ~> m) (b : m ~> w) (h1 : w ~> v)
+      : inv comp_idd-left *> (pmap (comp idd) (inv comp-assoc) *> comp-assoc) *> zero-comp zz (comp idd a) (comp b h1)
+        = inv comp-assoc *> zero-comp zz a (comp b h1)
+      => pmap2 (\lam t1 t2 => inv comp_idd-left *> (t1 *> t2) *> zero-comp zz (comp idd a) (comp b h1))
+           (natL (inv (comp-assoc {C} {y} {m} {w} {v} {a} {b} {h1}))) (comp-assoc-idd-left a (comp b h1))
+         *> pmap (\lam t => inv comp_idd-left *> ((comp_idd-left *> inv comp-assoc *> inv comp_idd-left) *> (comp_idd-left *> inv (pmap (comp __ (comp b h1)) comp_idd-left))) *> t)
+                 (natZ1 zz comp_idd-left)
+         *> alg _ _ _ _ _
+      \where {
+        \sfunc natL {C : \Cat} {x y : C} {u u' : x ~> y} (p : u = u') : pmap (comp idd) p = comp_idd-left *> p *> inv comp_idd-left \elim p
+          | idp => inv (pmap (comp_idd-left *> __) idp_*> *> *>_inv)
+
+        \sfunc natZ1 {C : PointedHCat} {r m w : C} (zz : IsZeroObj m) {a a' : r ~> m} (e : a = a') {b : m ~> w}
+          : zero-comp zz a b = pmap (comp __ b) e *> zero-comp zz a' b \elim e
+          | idp => inv idp_*>
+
+        \sfunc alg {X : \Type} {u v v2 u2 s z : X} (x : u = v) (B : v = v2) (y : u2 = v2) (q : s = v2) (Z : v2 = z)
+          : inv x *> ((x *> B *> inv y) *> (y *> inv q)) *> (q *> Z) = B *> Z \elim x, y, q
+          | idp, idp, idp => idp_*> *> pmap2 (__ *> __) idp_*> idp_*>
+      }
+  }
+
+-- | Transport of a loop at the zero map along paths of the source and the target.
+\func trLoop {C : PointedHCat} {a a' b b' : C} (p : a' = a) (q : b = b') (L : zeroMap = {a ~> b} zeroMap) : zeroMap = {a' ~> b'} zeroMap \elim p, q
+  | idp, idp => L
+
+-- | {homLoop-univ} transported along paths of the corners.
+\sfunc homLoop-univ-tr {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright))
+                       {r a' b' : C} (p : a' = phi dleft dleft) (q : phi dright dright = b') (x : r ~> a')
+  : otr q (homLoop {C} {phi} z1 z2 (htr p x)) = inv (zeroPre x) *> pmap (comp x) (trLoop p q (univLoop {C} {phi} z1 z2)) *> zeroPre x \elim p, q
+  | idp, idp => homLoop-univ {C} {phi} z1 z2 x
+
+-- | The image of the zero map under a functor which preserves the zero object.
+\sfunc zeroMap-func {C D : PointedHCat} (F : C ->⁺ D) (Ft : IsZeroObj (F C.terminal)) {r y : C}
+  : dmap F (zeroMap {C} {r} {y}) = zeroMap {D} {F r} {F y}
+  => pmap (dmap F) (\peval C.zeroMap {r} {y}) *> dmap_comp F *> zero-comp Ft _ _
+
+-- | {zero-comp} commutes with functors which preserve the zero object.
+\sfunc zero-comp-func {C D : PointedHCat} (F : C ->⁺ D) (Ft : IsZeroObj (F C.terminal)) {r z y : C} (zz : IsZeroObj z) (Fzz : IsZeroObj (F z))
+                      (b : r ~> z) (f : z ~> y)
+  : pmap (dmap F) (zero-comp zz b f) *> zeroMap-func F Ft = dmap_comp F *> zero-comp Fzz (dmap F b) (dmap F f)
+  => pmap (pmap (dmap F) __ *> zeroMap-func F Ft) (\peval zero-comp zz b f) *> aux F Ft (terminal-unique zz.2 C.terminal-isTerminal) Fzz b f
+  \where \private {
+    \sfunc aux {C D : PointedHCat} (F : C ->⁺ D) (Ft : IsZeroObj (F C.terminal)) {r z y : C} (P : z = C.terminal) (Fzz : IsZeroObj (F z))
+               (b : r ~> z) (f : z ~> y)
+      : pmap (dmap F) (zero-comp.withPath P b f) *> zeroMap-func F Ft = dmap_comp F *> zero-comp Fzz (dmap F b) (dmap F f) \elim P
+      | idp => \let | U => isContr=>isProp (C.terminal-isTerminal r) b (C.terminal-isTerminal r).center
+                    | V => isContr=>isProp (C.initial-isInitial y) f (C.initial-isInitial y).center
+               \in pmap (pmap (dmap F) __ *> zeroMap-func F Ft) (\peval zero-comp.withPath idp b f)
+               *> pmap (pmap (dmap F) _ *> __) (\peval zeroMap-func F Ft {r} {y})
+               *> alg (dmap F) (pmap2 (comp {C}) U V) (\peval C.zeroMap {r} {y}) (dmap_comp F {r} {C.terminal} {y} {(C.terminal-isTerminal r).center} {(C.initial-isInitial y).center} *> zero-comp Ft _ _) *> aux2 F Ft U V Fzz
+
+    \sfunc alg {A B : \Type} (F : A -> B) {a b c : A} {e : B} (X : a = b) (Z : c = b) (W : F b = e)
+      : pmap F (X *> inv Z) *> (pmap F Z *> W) = pmap F X *> W \elim Z
+      | idp => pmap (_ *> __) idp_*>
+
+    \sfunc aux2 {C D : PointedHCat} (F : C ->⁺ D) (Ft : IsZeroObj (F C.terminal)) {r y : C} {b b' : r ~> C.terminal} (u : b = b')
+                {f f' : C.terminal ~> y} (v : f = f') (Fzz : IsZeroObj (F C.terminal))
+      : pmap (dmap F) (pmap2 (comp {C}) u v) *> dmap_comp F *> zero-comp Ft (dmap F b') (dmap F f') = dmap_comp F *> zero-comp Fzz (dmap F b) (dmap F f) \elim u, v
+      | idp, idp => idp_*> *> pmap (\lam w => dmap_comp F *> zero-comp w (dmap F b) (dmap F f)) (prop-pi {_} {Ft} {Fzz})
+  }
+
+-- | {trLoop} commutes with inverses.
+\func trLoop-inv {C : PointedHCat} {a a' b b' : C} (p : a' = a) (q : b = b') (L : zeroMap = {a ~> b} zeroMap) : trLoop p q (inv L) = inv (trLoop p q L) \elim p, q
+  | idp, idp => idp
+
+-- | Transport of the zero map along a path of targets.
+\func htr-zero {C : PointedHCat} {a b b' : C} (q : b = b') : htr q (zeroMap {C} {a} {b}) = zeroMap \elim q
+  | idp => idp
+
+-- | {trLoop} along a path of targets is the image of {htr}.
+\sfunc trLoop-htr {C : PointedHCat} {Z : \Type} {a b b' : C} (l : a ~> b' -> Z) (q : b = b') (L : zeroMap = {a ~> b} zeroMap)
+  : pmap l (trLoop idp q L) = pmap l (inv (htr-zero q)) *> pmap (\lam w => l (htr q w)) L *> inv (pmap l (inv (htr-zero q))) \elim q
+  | idp => inv idp_*>
+
+-- | {otr} of a loop given by precomposition.
+\func otr-conj {C : PointedHCat} {r a b b' : C} (q : b = b') (k : r ~> a) (V : zeroMap = {a ~> b} zeroMap)
+  : otr q (inv (zeroPre k) *> pmap (comp k) V *> zeroPre k) = inv (zeroPre k) *> pmap (comp k) (trLoop idp q V) *> zeroPre k \elim q
+  | idp => idp
+
+-- | {dcomp+} commutes with functors.
+\sfunc dcomp+-func {C D : \Cat} (F : C ->⁺ D) {r a b : C} {f : a ~> b} {x : r ~> a} {y : r ~> b} (q : DPath (\lam j => r ~> f j) x y)
+  : pmap (dmap F) (dcomp+ q) = dmap_comp F *> dcomp+ {D} {F r} {F a} {F b} {dmap F f} {dmap F x} {dmap F y} (dpath \lam j => dmap F (q j))
+  => pmap (pmap (dmap F)) (\peval dcomp+ q) *> rot (dmap-comp-char F (dpath \lam i => dpath \lam j => q j i))
+     *> pmap (dmap_comp F *> __) (inv (\peval dcomp+ {D} {F r} {F a} {F b} {dmap F f} {dmap F x} {dmap F y} (dpath \lam j => dmap F (q j))))
+  \where
+    \private \sfunc rot {X : \Type} {a b c : X} {d : a = b} {A : b = c} {B : a = c} (e : A = inv d *> B) : B = d *> A \elim d
+      | idp => inv (e *> idp_*>) *> inv idp_*>
+
+-- | {sqT} commutes with functors.
+\sfunc sqT-func {C D : \Cat} (F : C ->⁺ D) (phi : DI ->⁺ DI ->⁺ C)
+  : pmap (dmap F) (sqT phi) = dmap_comp F *> sqT (\lam i j => F (phi i j)) *> inv (dmap_comp F)
+  => pmap_*>-comm (dmap F) _ _ *> pmap (_ *> __) (pmap_inv-comm (dmap F) _)
+     *> pmap2 (\lam e1 e2 => e1 *> inv e2) (dcomp+-func F _) (dcomp+-func F _) *> alg _ _ _ _
+  \where
+    \private \sfunc alg {X : \Type} {u v w w' z : X} (a : u = w) (x : w = z) (b : v = w') (y : w' = z) : (a *> x) *> inv (b *> y) = a *> (x *> inv y) *> inv b
+      \elim a, x, b, y
+      | idp, idp, idp, idp => idp
+
+-- | {univLoop} commutes with functors which preserve zero objects.
+\sfunc univLoop-func {C D : PointedHCat} (F : C ->⁺ D) (Ft : IsZeroObj (F C.terminal)) {phi : DI ->⁺ DI ->⁺ C}
+                     (z1 : IsZeroObj (phi dright dleft)) (z2 : IsZeroObj (phi dleft dright))
+                     (Fz1 : IsZeroObj (F (phi dright dleft))) (Fz2 : IsZeroObj (F (phi dleft dright)))
+  : univLoop {D} {\lam i j => F (phi i j)} Fz1 Fz2 = inv (zeroMap-func F Ft) *> pmap (dmap F) (univLoop {C} {phi} z1 z2) *> zeroMap-func F Ft
+  => \let | zc1 => zero-comp z1 (dpath \lam m => phi m dleft) (dpath (phi dright))
+          | zc2 => zero-comp z2 (dpath (phi dleft)) (dpath \lam i => phi i dright)
+     \in inv (alg (zero-comp-func F Ft z1 Fz1 _ _) (sqT-func F phi) (zero-comp-func F Ft z2 Fz2 _ _))
+         *> pmap (inv (zeroMap-func F Ft) *> __ *> _)
+                 (inv (pmap_*>-comm (dmap F) (inv zc1) (sqT phi *> zc2) *> pmap2 (__ *> __) (pmap_inv-comm (dmap F) zc1) (pmap_*>-comm (dmap F) (sqT phi) zc2)))
+  \where
+    \private \sfunc alg {X : \Type} {u1 u2 w1 w2 o z : X} {P1 : u1 = o} {cF : o = z} {dc1 : u1 = w1} {zF1 : w1 = z}
+                        {P2 : u2 = o} {dc2 : u2 = w2} {zF2 : w2 = z} {S : u1 = u2} {SF : w1 = w2}
+                        (e1 : P1 *> cF = dc1 *> zF1) (eS : S = dc1 *> SF *> inv dc2) (e2 : P2 *> cF = dc2 *> zF2)
+      : inv cF *> (inv P1 *> S *> P2) *> cF = inv zF1 *> SF *> zF2 \elim cF, dc1, dc2, e1, eS, e2
+      | idp, idp, idp, idp, idp, idp => idp_*> *> pmap2 (\lam a b => inv a *> b) idp_*> (pmap2 (__ *> __) idp_*> idp_*>)

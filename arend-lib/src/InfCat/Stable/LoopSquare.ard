@@ -13,7 +13,6 @@
  -   structure {funLoopStr} on functors from the ∞-category of configurations ({loop-swap-generic}), evaluated at a configuration.
  -}
 
-\import Equiv
 \import InfCat.CatPushout
 \import InfCat.Functor.Conservative
 \import InfCat.Functor.Equiv
@@ -26,7 +25,6 @@
 \import InfCat.Stable.LoopStructure
 \import InfCat.Stable.PointedHCat
 \import InfCat.SubCat.Full
-\import Logic.Unique
 \import Paths
 \open IsPullbackSquare
 
@@ -37,12 +35,6 @@
 -- | A square of zero objects is a loop square.
 \lemma zero-loopSquare {C : \Cat} (psi : DI ->⁺ DI ->⁺ C) (z : \Pi (i j : DI) -> IsZeroObj (psi i j)) : IsLoopSquare psi
   => (z dleft dright, z dright dleft, zero-square-pullback psi z)
-
--- | The top left corner of a pullback square whose other corners are zero objects is a zero object.
-\lemma pullback-zero {C : PointedHCat} {psi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare psi)
-                     (z01 : IsZeroObj (psi dleft dright)) (z10 : IsZeroObj (psi dright dleft)) (z11 : IsZeroObj (psi dright dright))
-  : IsZeroObj (psi dleft dleft)
-  => C.isZero-terminal.2 \lam r => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((terminal-product psi z11.2).1 pb r))) (sigma-Contr (z01.2 r) \lam _ => z10.2 r)
 
 {- | Loop squares are closed under pullbacks of squares: if the squares `\lam i j => F i j k l` are loop squares for `(k,l)` in {Cospan}
  -   and the squares `F i j` are pullback squares, then `\lam i j => F i j dleft dleft` is a loop square.
