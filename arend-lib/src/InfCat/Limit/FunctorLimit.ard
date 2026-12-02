@@ -1,0 +1,57 @@
+{- | Limits in functor categories.
+ -
+ -   If {C} has limits, then so does `A ->⁺ C`, and they are computed pointwise: the limit of `F : J ->⁺ (A ->⁺ C)`
+ -   is `a ↦ lim_j F j a` ({funLimit}, {funLimitCone-isLimit}). The universal property comes from postcomposing
+ -   the adjunction between the constant functor and the limit functor with `A` ({postcompAdjunction}).
+ -   A cone in `A ->⁺ C` is a limit cone if and only if all its evaluations are ({isLimit-pointwise}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Conservative
+\import InfCat.Functor.PostcompAdjunction
+\import InfCat.Limit.Limit
+\import InfCat.Rezk
+\import Logic
+\import Paths
+\import Paths.Meta
+
+-- | The pointwise limit of a diagram of functors.
+\func funLimit.{u} {A : \Cat} {C : CompleteHCat.{u}} {J : \Cat u} (F :⁺ J ->⁺ A ->⁺ C) (a :⁺ A) : C
+  => C.limFunctor (\lam j => F j a)
+
+-- | The limit cone of {funLimit}.
+\func funLimitCone.{u} {A : \Cat} {C : CompleteHCat.{u}} {J : \Cat u} (F : J ->⁺ A ->⁺ C) : Cone (funLimit F) F
+  => dmap (\lam (G : A ->⁺ J ->⁺ C) j a =>⁺ G a j) (QAdjunction.heps {postcompAdjunction C.limAdjunction A} (\lam a j => F j a))
+
+-- | Pointwise limits are limits.
+\lemma funLimitCone-isLimit.{u} {A : \Cat} {C : CompleteHCat.{u}} {J : \Cat u} (F : J ->⁺ A ->⁺ C) : IsLimit (funLimitCone F)
+  => \lam r => IsEquiv.leftFactor (inP swap-equiv) $
+       transport IsEquiv (ext \lam h => inv (dmap_comp (\lam (G : J ->⁺ A ->⁺ C) a j =>⁺ G j a)))
+                 (inP (symQEquiv (QAdjunction.heta_heps-equiv {postcompAdjunction C.limAdjunction A})))
+  \where
+    \func swap-equiv {A J C : \Cat} {F G : J ->⁺ A ->⁺ C}
+      : QEquiv {F ~> G} {(\lam a j => F j a) ~> {A ->⁺ J ->⁺ C} (\lam a j => G j a)} (dmap (\lam (H : J ->⁺ A ->⁺ C) a j =>⁺ H j a)) \cowith
+      | ret => dmap (\lam (H : A ->⁺ J ->⁺ C) j a =>⁺ H a j)
+      | ret_f _ => idp
+      | f_sec _ => idp
+
+-- | Functor categories into a category with limits have limits, computed pointwise.
+\instance FunctorComplete.{u} {A : \Cat} {C : CompleteHCat.{u}} : CompleteHCat.{u} (A ->⁺ C)
+  | limit F => funLimit F
+  | limitCone F => funLimitCone F
+  | limitCone-isLimit F => funLimitCone-isLimit F
+
+-- | A cone in a functor category is a limit cone if and only if all its evaluations are limit cones.
+\lemma isLimit-pointwise.{u} {A : \Cat} {C : CompleteHCat.{u}} {J : \Cat u} {F : J ->⁺ A ->⁺ C} {c : A ->⁺ C} {l : Cone c F}
+  : IsLimit l <-> (\Pi (a : A) -> IsLimit (Cone.map (\lam (G : A ->⁺ C) => G a) l))
+  => \let | L => funLimitCone-isLimit F
+          | La (a : A) : IsLimit (Cone.map (\lam (G : A ->⁺ C) => G a) (funLimitCone F)) => C.limFunctorCone-isLimit (\lam j => F j a)
+          | ev-lift (a : A) : dmap (\lam (G : A ->⁺ C) => G a) (IsLimit.lift L l) = IsLimit.lift (La a) (Cone.map (\lam (G : A ->⁺ C) => G a) l)
+              => IsLimit.lift-unique (La a) $ inv (Cone.map-pull (\lam (G : A ->⁺ C) => G a) {funLimit F} {c} {F} {IsLimit.lift L l} {funLimitCone F})
+                                              *> pmap (Cone.map {J} {A ->⁺ C} {C} (\lam G => G a) {c} {F}) (IsLimit.lift-beta L)
+                                              *> inv (IsLimit.lift-beta (La a))
+     \in (\lam Ll a => (IsLimit.iso-char (La a)).2 $ transport IsIso (ev-lift a) (dmap_IsIso (\lam (G : A ->⁺ C) => G a) ((IsLimit.iso-char L).1 Ll)),
+          \lam pl => (IsLimit.iso-char L).2 $ objectwise-iso {A} {C} {c} {funLimit F} \lam a => transportInv IsIso (ev-lift a) ((IsLimit.iso-char (La a)).1 (pl a)))

@@ -1,0 +1,23 @@
+{- | Postcomposition with an adjunction.
+ -
+ -   Composition in functor categories is computed pointwise ({fun-comp}), so an adjunction between {C} and {D}
+ -   induces an adjunction between `A ->⁺ C` and `A ->⁺ D` by postcomposition ({postcompAdjunction}).
+ -}
+
+\import InfCat.Basics
+\import InfCat.Functor.Adjunction
+\import Paths
+
+-- | Composition in a functor category is computed pointwise.
+\sfunc fun-comp {A : \Cat} {C :⁺ \Cat} {F G H :⁺ A ->⁺ C} (u :⁺ F ~> G) (v :⁺ G ~> H)
+  : comp u v = dpath \lam i a => comp (dpath \lam k => u k a) (dpath \lam k => v k a) i
+  => path \lam m => dpath \lam i a => (dmap_comp {A ->⁺ C} (\lam K => K a) {F} {G} {H} {u} {v} m) i
+
+-- | Postcomposition with an adjunction is an adjunction.
+\func postcompAdjunction {C D : \Cat} (Ad : QAdjunction C D) (A : \Cat) : QAdjunction (A ->⁺ C) (A ->⁺ D) \cowith
+  | ladj G a => Ad.ladj (G a)
+  | radj G a => Ad.radj (G a)
+  | heta G => dpath \lam i a => Ad.heta (G a) i
+  | heps G => dpath \lam i a => Ad.heps (G a) i
+  | heta_heps-left {G} => fun-comp _ _ *> path \lam m => dpath \lam i a => (Ad.heta_heps-left {G a} m) i
+  | heta_heps-right {G} => fun-comp _ _ *> path \lam m => dpath \lam i a => (Ad.heta_heps-right {G a} m) i

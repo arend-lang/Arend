@@ -1,0 +1,228 @@
+{- | Limits in ∞-categories.
+ -
+ -   A cone over a diagram `F : J ->⁺ C` with vertex `c` is an arrow from the constant functor at `c` to `F` ({Cone}).
+ -   A cone is a limit cone if precomposition identifies arrows into its vertex with cones ({IsLimit}).
+ -
+ -   Cones can be precomposed with arrows ({Cone.pull}), mapped along functors ({Cone.map}) and restricted along functors
+ -   between diagram categories ({Cone.restrict}). The identity diagram of a category with an initial object has a cone
+ -   with the initial object as its vertex ({initialCone}); the image of this cone under any functor is a limit cone
+ -   ({initialCone-isLimit}).
+ -
+ -   Limit cones are unique ({IsLimit.unique}); a cone is a limit cone if and only if the comparison arrow to a given limit
+ -   cone is an isomorphism ({IsLimit.iso-char}). Restriction along an initial functor identifies cones
+ -   ({Cone.restrict-equiv}) and preserves and reflects limit cones ({IsLimit.restrict-initial}).
+ -   Fully faithful functors reflect limit cones ({IsLimit.ff-reflect}) and equivalences preserve them ({IsLimit.equiv-preserve}).
+ -   Terminal objects are limits of the empty diagram ({terminal-isLimit}).
+ -
+ -   {CompleteHCat} is an ∞-category with limits indexed by categories in `\Cat u`; taking limits is then a functor
+ -   right adjoint to the constant functor ({CompleteHCat.limAdjunction}).
+ -   Limits of types are sections ({InfCat.Limit.TypeLimit}), and limits in functor categories are computed pointwise
+ -   ({InfCat.Limit.FunctorLimit}).
+ -}
+
+\import Equiv
+\import InfCat.Basics
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Initial
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Limit.BaseHCat
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Terminal
+\import InfCat.Paths
+\import InfCat.Rezk
+\import Function.Meta
+\import Logic
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+
+-- | A cone over {F} with vertex {c}: an arrow from the constant functor at {c} to {F}.
+\func Cone {J C : \Cat} (c : C) (F : J ->⁺ C) : \Type
+  => const c ~> F
+  \where {
+    -- | The legs of a cone.
+    \func leg {J C : \Cat} {c : C} {F : J ->⁺ C} (l : Cone c F) (j :⁺ J) : c ~> F j
+      => dpath \lam i => l i j
+
+    -- | Precomposition of a cone with an arrow into its vertex.
+    \func pull {J C : \Cat} {c r : C} {F : J ->⁺ C} (h : r ~> c) (l : Cone c F) : Cone r F
+      => comp (dmap const h) l
+
+    -- | The image of a cone under a functor.
+    \protected \func map {J C D : \Cat} (G : C ->⁺ D) {c : C} {F : J ->⁺ C} (l : Cone c F) : Cone (G c) (\lam j => G (F j))
+      => dmap (\lam (H : J ->⁺ C) j =>⁺ G (H j)) l
+
+    -- | The restriction of a cone along a functor between diagram categories.
+    \func restrict {J J' C : \Cat} (u : J' ->⁺ J) {c : C} {F : J ->⁺ C} (l : Cone c F) : Cone c (\lam j => F (u j))
+      => dmap (\lam (H : J ->⁺ C) j =>⁺ H (u j)) l
+
+    -- | Basic properties of {pull}, {map} and {restrict}.
+    \sfunc pull-idd {J C : \Cat} {c : C} {F : J ->⁺ C} {l : Cone c F} : pull idd l = l
+      => comp_idd-left
+
+    \sfunc pull-comp {J C : \Cat} {c r s : C} {F : J ->⁺ C} {h : s ~> r} {k : r ~> c} {l : Cone c F}
+      : pull (comp h k) l = pull h (pull k l)
+      => pmap (comp __ l) (dmap_comp const) *> inv comp-assoc
+
+    \sfunc map-pull {J C D : \Cat} (G : C ->⁺ D) {c r : C} {F : J ->⁺ C} {h : r ~> c} {l : Cone c F}
+      : map G (pull h l) = pull (dmap G h) (map G l)
+      => dmap_comp (\lam (H : J ->⁺ C) j =>⁺ G (H j))
+
+    \sfunc restrict-pull {J J' C : \Cat} (u : J' ->⁺ J) {c r : C} {F : J ->⁺ C} {h : r ~> c} {l : Cone c F}
+      : restrict u (pull h l) = pull h (restrict u l)
+      => dmap_comp (\lam (H : J ->⁺ C) j =>⁺ H (u j))
+
+    -- | The legs of {pull}.
+    \sfunc leg-pull {J C : \Cat} {c r : C} {F : J ->⁺ C} {h : r ~> c} {l : Cone c F} {j : J}
+      : leg {J} {C} {r} {F} (pull h l) j = comp h (leg {J} {C} {c} {F} l j)
+      => dmap_comp {J ->⁺ C} (\lam H => H j) {_} {_} {_} {dmap const h} {l}
+
+    -- | Cones are covariant families of arrows.
+    \func leg-equiv {J C : \Cat} {c : C} {F : J ->⁺ C} : QEquiv {Cone c F} {\Pi (j :⁺ J) -> c ~> F j} leg
+      => fun-hom-equiv
+
+    -- | Cones over a diagram on the point are arrows into its value.
+    \func point-equiv {C : \Cat} {r x : C} : QEquiv {Cone {\Sigma} r (\lam _ => x)} {r ~> x} \cowith
+      | f l => leg l ()
+      | ret h => dmap const h
+      | ret_f l => idp
+      | f_sec h => idp
+
+    -- | Restriction of cones along an initial functor is an equivalence.
+    \lemma restrict-equiv {J J' C : \Cat} {u : J' ->⁺ J} (ui : IsInitialFunctor u) {r : C} {F : J ->⁺ C}
+      : IsEquiv {Cone r F} {Cone r (\lam j => F (u j))} (restrict u)
+      => (IsEquiv.parallelEquiv {_} {_} {_} {_} {restrict u} (inP leg-equiv) (inP leg-equiv) (\lam l => idp)).2
+           (initialFunctor-sections ui (leftFib-pullback F (hom-leftFib r)))
+  }
+
+-- | The cone over the identity functor with an initial object as its vertex.
+\func initialCone {D : \Cat} {d0 : D} (init : IsInitial d0) : Cone d0 (\lam d => d)
+  => dpath \lam i d => QAdjunction.heps {IsInitial.adjunction init} d i
+
+-- | {l} is a limit cone: arrows into its vertex are cones.
+\type IsLimit {J C : \Cat} {F : J ->⁺ C} {c : C} (l : Cone c F) : \Prop
+  => \Pi (r : C) -> IsEquiv {r ~> c} {Cone r F} (Cone.pull __ l)
+  \where {
+    -- | The arrow into the vertex of a limit cone induced by a cone.
+    \func lift {J C : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l) {r : C} (k : Cone r F) : r ~> c
+      => IsEquiv.ret (L r) k
+
+    -- | The cone induced by {lift} is the given one.
+    \sfunc lift-beta {J C : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l) {r : C} {k : Cone r F}
+      : Cone.pull (lift L k) l = k
+      => IsEquiv.f_ret (L r)
+
+    -- | Arrows into the vertex of a limit cone are determined by the induced cones.
+    \sfunc lift-unique {J C : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l) {r : C} {h h' : r ~> c}
+                        (e : Cone.pull h l = Cone.pull h' l) : h = h'
+      => IsEquiv.isInj (L r) e
+
+    -- | The comparison arrow between the vertices of two limit cones is an isomorphism.
+    \lemma comparison-iso {J C : \Cat} {F : J ->⁺ C} {c c' : C} {l : Cone c F} {l' : Cone c' F} (L : IsLimit l) (L' : IsLimit l')
+      : IsIso (lift L' l)
+      => inP (lift L l',
+              lift-unique L' (Cone.pull-comp *> pmap (Cone.pull _ __) (lift-beta L') *> lift-beta L *> inv Cone.pull-idd),
+              lift-unique L (Cone.pull-comp *> pmap (Cone.pull _ __) (lift-beta L) *> lift-beta L' *> inv Cone.pull-idd))
+
+    -- | A cone is a limit cone if and only if the comparison arrow into the vertex of a given limit cone is an isomorphism.
+    \lemma iso-char {J C : \Cat} {F : J ->⁺ C} {c c' : C} {l : Cone c F} (L : IsLimit l) {l' : Cone c' F}
+      : IsLimit l' <-> IsIso (lift L l')
+      => (\lam L' => comparison-iso L' L,
+          \lam e r => transport IsEquiv (ext \lam h => (Cone.pull-comp {J} {C} {c} {c'} {r} {F} {h} {lift L l'} {l}) *> pmap (Cone.pull h) (lift-beta L))
+                        (IsEquiv.trans (comp-iso-right-equiv e) (L r)))
+
+    -- | Limits are unique: the type of limit cones over {F} is a proposition.
+    \protected \lemma unique {J C : \Cat} {F : J ->⁺ C} : isProp (\Sigma (c : C) (l : Cone c F) (IsLimit l))
+      => \lam (c,l,L) (c',l',L') =>
+           \have r => IsIso_= (comparison-iso L L')
+           \in aux r.1 (pmap (Cone.pull __ l') r.2 *> lift-beta L')
+      \where
+        \private \func aux {J C : \Cat} {F : J ->⁺ C} {c c' : C} {l : Cone c F} {L : IsLimit l} {l' : Cone c' F} {L' : IsLimit l'}
+                           (r : c = c') (e : Cone.pull (=_~> r) l' = l)
+          : (c, l, L) = {\Sigma (c : C) (l : Cone c F) (IsLimit l)} (c', l', L') \elim r
+          | idp => ext (idp, inv e *> Cone.pull-idd)
+
+    -- | The universal property of a limit cone as a couniversal arrow from the constant functor.
+    \func toCounivArrow {J C : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l)
+      : CounivArrow {C} {J ->⁺ C} (\lam x j => x) F \cowith
+      | R0y => c
+      | eps0y => l
+      | eps0y-univ {r} => L r
+
+    -- | A fully faithful functor reflects limit cones.
+    \lemma ff-reflect {J C D : \Cat} {G : C ->⁺ D} (ff : IsFFMap G) {F : J ->⁺ C} {c : C} {l : Cone c F}
+                      (L : IsLimit (Cone.map G l)) : IsLimit l
+      => \lam r => (IsEquiv.parallelEquiv (ff r c) (postcomp-ff ff (const r) F) (\lam h => Cone.map-pull G)).2 (L (G r))
+
+    -- | A fully faithful functor whose image contains every object preserves limit cones.
+    \lemma ff-surj-preserve {J C D : \Cat} {G : C ->⁺ D} (ff : IsFFMap G) (fs : IsSurjMap G) {F : J ->⁺ C} {c : C} {l : Cone c F}
+                            (L : IsLimit l) : IsLimit (Cone.map G l)
+      => \lam r' => \case fs r' \with {
+           | inP (r, q) => transport (\lam r' => IsEquiv {r' ~> G c} (Cone.pull __ (Cone.map G l))) q $
+               (IsEquiv.parallelEquiv (ff r c) (postcomp-ff ff (const r) F) (\lam h => Cone.map-pull G)).1 (L r)
+         }
+
+    -- | Equivalences of ∞-categories preserve limit cones.
+    \lemma equiv-preserve {J C D : \Cat} {G : C ->⁺ D} (e : IsHEquiv G) {F : J ->⁺ C} {c : C} {l : Cone c F}
+                          (L : IsLimit l) : IsLimit (Cone.map G l)
+      => \have ge => ff-surj-equiv.2 e \in ff-surj-preserve ge.1 ge.2 L
+
+    -- | A cone is a limit cone if and only if its restriction along an initial functor is.
+    \lemma restrict-initial {J J' C : \Cat} {u : J' ->⁺ J} (ui : IsInitialFunctor u) {F : J ->⁺ C} {c : C} {l : Cone c F}
+      : IsLimit l <-> IsLimit (Cone.restrict u l)
+      => (\lam L r => transport IsEquiv (ext \lam h => Cone.restrict-pull u) (IsEquiv.trans (L r) (Cone.restrict-equiv ui)),
+          \lam L r => IsEquiv.leftFactor (Cone.restrict-equiv ui) (transportInv IsEquiv (ext \lam h => Cone.restrict-pull u) (L r)))
+  }
+
+-- | The value of a functor at an initial object is its limit.
+\lemma initialCone-isLimit {D C : \Cat} (G : D ->⁺ C) {d0 : D} (init : IsInitial d0) : IsLimit (Cone.map G (initialCone init))
+  => \lam r => IsEquiv.leftFactor (IsEquiv.trans (Cone.restrict-equiv (ladj-initialFunctor (IsInitial.adjunction init))) (inP Cone.point-equiv)) $
+       transportInv IsEquiv (ext \lam h => Cone.leg-pull *> pmap (\lam k => comp h (dmap G k)) (isContr=>isProp (init d0) (QAdjunction.heps {IsInitial.adjunction init} d0) idd) *> comp_idd-right) (inP idEquiv)
+
+
+-- | The empty diagram.
+\func emptyDiagram {C : \Cat} (e :⁺ Empty) : C
+  => absurd+ e
+
+-- | The unique cone over the empty diagram.
+\func emptyCone {C : \Cat} (c : C) : Cone c (emptyDiagram {C})
+  => dpath \lam i e => (absurd+ {c ~> emptyDiagram e} e) i
+
+-- | Cones over the empty diagram are unique.
+\lemma emptyCone-contr {C : \Cat} (c : C) : Contr (Cone c (emptyDiagram {C}))
+  => Contr.make (emptyCone c) \lam l => IsEquiv.isInj (inP Cone.leg-equiv) (funExt+ \lam e => absurd+ e)
+
+-- | Terminal objects are limits of the empty diagram.
+\lemma terminal-isLimit {C : \Cat} {t : C} : IsTerminal t <-> IsLimit (emptyCone t)
+  => (\lam tt r => contr-equiv (tt r) (emptyCone-contr r),
+      \lam L r => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (L r))) (emptyCone-contr r))
+
+-- | An ∞-category with limits of diagrams indexed by categories in `\Cat u`.
+\class CompleteHCat.{u} \extends BaseHCat {
+  | limit {J : \Cat u} (F : J ->⁺ C) : C
+  | limitCone {J : \Cat u} (F : J ->⁺ C) : Cone (limit F) F
+  | limitCone-isLimit {J : \Cat u} (F : J ->⁺ C) : IsLimit (limitCone F)
+
+  -- | Taking limits is right adjoint to the constant functor.
+  \func limAdjoint {J : \Cat u} : LeftAdjoint {C} {J ->⁺ C} const \cowith
+    | rob => limit
+    | eps0 => limitCone
+    | eps0-adjoint {x} {F} => limitCone-isLimit F x
+
+  -- | The limit functor.
+  \func limFunctor {J : \Cat u} (F :⁺ J ->⁺ C) : C
+    => LeftAdjoint.radj {limAdjoint {\this} {J}} F
+
+  -- | The limit cone with vertex {limFunctor}.
+  \func limFunctorCone {J : \Cat u} (F : J ->⁺ C) : Cone (limFunctor F) F
+    => LeftAdjoint.heps {limAdjoint {\this} {J}} F
+
+  \lemma limFunctorCone-isLimit {J : \Cat u} (F : J ->⁺ C) : IsLimit (limFunctorCone F)
+    => LeftAdjoint.heps-univ {limAdjoint {\this} {J}} F
+
+  -- | The adjunction between the constant functor and {limFunctor}.
+  \func limAdjunction {J : \Cat u} : QAdjunction C (J ->⁺ C) const (\lam F => limFunctor F)
+    => LeftAdjoint.toAdjunction {limAdjoint {\this} {J}}
+}

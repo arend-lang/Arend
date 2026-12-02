@@ -1,0 +1,65 @@
+{- | Limits of types.
+ -
+ -   The limit of a diagram `F : J ->⁺ \Type u` is the type of its sections `\Pi (j :⁺ J) -> F j` ({TypeLimit}),
+ -   with the evaluations as the legs of its limit cone ({typeLimitCone}, {typeLimitCone-isLimit}).
+ -   A cone of types is a limit cone if and only if the induced map into sections is an equivalence ({type-isLimit-char}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Groupoid
+\import InfCat.Limit.Limit
+\import InfCat.Paths
+\import Logic
+\import Paths
+
+-- | The limit of a diagram of types: the type of its sections.
+\func TypeLimit.{u} {J : \Cat u} (F :⁺ J ->⁺ \Type u) : \Type u
+  => \Pi (j :⁺ J) -> F j
+
+-- | The limit cone of {TypeLimit}: its legs are the evaluations.
+\func typeLimitCone.{u} {J : \Cat u} (F : J ->⁺ \Type u) : Cone (TypeLimit F) F
+  => depUnivalence.ret \lam (s : \Sigma⁺ (j : J) (TypeLimit F)) => s.2 s.1
+
+-- | The map from the vertex of a cone of types to the sections of the diagram.
+\func coneSections.{u} {J : \Cat u} {F : J ->⁺ \Type u} {c : \Type u} (l : Cone c F) (x :⁺ c) : TypeLimit F
+  => \lam j => ~>_-> (Cone.leg l j) x
+
+\lemma typeLimitCone-isLimit.{u} {J : \Cat u} (F : J ->⁺ \Type u) : IsLimit (typeLimitCone F)
+  => \lam r => IsEquiv.leftFactor (inP depUnivalence) $
+       transportInv IsEquiv (path \lam i h => pull-sections h @ i) $
+       IsEquiv.trans (IsEquiv.leftFactor {r ~> TypeLimit F} {r ->⁺ TypeLimit F} {r -> TypeLimit F} {\lam h x => ~>_-> h x} cov-fun-type-equiv (inP dirUnivalence))
+                     (inP \new QEquiv {r ->⁺ TypeLimit F} {\Pi (s :⁺ \Sigma⁺ (j : J) r) -> F s.1} {
+         | f g s => g s.2 s.1
+         | ret k x j => k (j, x)
+         | ret_f g => idp
+         | f_sec k => idp
+       })
+  \where {
+    \sfunc pull-sections.{u} {J : \Cat u} {F : J ->⁺ \Type u} {r : \Type u} (h : r ~> TypeLimit F)
+      : depUnivalence (Cone.pull h (typeLimitCone F)) = (\lam (s :⁺ \Sigma⁺ (j : J) r) => ~>_-> h s.2 s.1)
+      => funExt+ \lam s => ~>_->_comp-fam (dmap const h) (typeLimitCone F) s.1 s.2
+
+    -- | The map into sections induced by the pullback of {typeLimitCone} along {h} is transport along {h}.
+    \sfunc pull-coneSections.{u} {J : \Cat u} {F : J ->⁺ \Type u} {r : \Type u} (h : r ~> TypeLimit F)
+      : (\lam (x : r) => coneSections (Cone.pull h (typeLimitCone F)) x) = (\lam (x : r) => ~>_-> h x)
+      => path \lam i x => funExt+ (\lam j => ~>_->_comp-fam (dmap const h) (typeLimitCone F) j x) @ i
+  }
+
+-- | A cone of types is a limit cone if and only if the induced map into sections is an equivalence.
+\lemma type-isLimit-char.{u} {J : \Cat u} {F : J ->⁺ \Type u} {c : \Type u} {l : Cone c F}
+  : IsLimit l <-> IsEquiv {c} {TypeLimit F} (\lam x => coneSections l x)
+  => \let | L => typeLimitCone-isLimit F
+          | e : (\lam (x : c) => ~>_-> (IsLimit.lift L l) x) = (\lam (x : c) => coneSections l x)
+              => inv (typeLimitCone-isLimit.pull-coneSections (IsLimit.lift L l))
+                 *> pmap (\lam k (x : c) => coneSections k x) (IsLimit.lift-beta L)
+     \in (\lam L' => transport IsEquiv e (~>_->-iso-equiv ((IsLimit.iso-char L).1 L')),
+          \lam se => (IsLimit.iso-char L).2 (~>_->-equiv-iso (transportInv IsEquiv e se)))
+
+-- | Types have limits indexed by categories in `\Cat u`.
+\instance TypeComplete.{u} : CompleteHCat.{u} (\Type u)
+  | limit F => TypeLimit F
+  | limitCone F => typeLimitCone F
+  | limitCone-isLimit F => typeLimitCone-isLimit F
