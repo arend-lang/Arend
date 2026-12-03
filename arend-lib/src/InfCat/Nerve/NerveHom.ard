@@ -8,6 +8,7 @@
 \import InfCat.Fibration.Univalence.DirectedUnivalence
 \import InfCat.Fibration.Univalence.Straightening
 \import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.Initial
 \import InfCat.Limit.Terminal
 \import InfCat.Nerve.Nerve
 \import InfCat.Paths
@@ -190,6 +191,12 @@
 \lemma nerve-isTerminal.{u} {Q : Precat.{u,u}} {t : Q} (tt : \Pi (x : Q) -> Contr (Hom x t)) : IsTerminal (nerveOb t)
   => \lam y => \case nerveOb-surj y \with {
     | inP (x, p) => transport (\lam y => Contr (y ~> nerveOb t)) p (Contr.Contr_QEquiv (IsEquiv.toQEquiv nerveHom-equiv) (tt x))
+  }
+
+-- | An initial object of a precategory is initial in its nerve.
+\lemma nerve-isInitial.{u} {Q : Precat.{u,u}} {t : Q} (ti : \Pi (x : Q) -> Contr (Hom t x)) : IsInitial (nerveOb t)
+  => \lam y => \case nerveOb-surj y \with {
+    | inP (x, p) => transport (\lam y => Contr (nerveOb t ~> y)) p (Contr.Contr_QEquiv (IsEquiv.toQEquiv nerveHom-equiv) (ti x))
   }
 
 -- | Paths between functors into the nerve of a preorder are unique.
