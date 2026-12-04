@@ -1,0 +1,70 @@
+{- | Presentable ∞-categories.
+
+   A presentation ({Presentation}) is a small ∞-category `K` in `\Cat u` together with a family of arrows of functors
+   `K ->⁺ \Type u` indexed by a type in `\Type u`. The ∞-category it presents ({PresentedCat}) is the full subcategory of
+   functors that are local with respect to these arrows ({InfCat.Local.LocalObject}, {presented-char}), and an
+   ∞-category is presentable if it is equivalent to one of these ({IsPresentable}). Accessibility and regular cardinals
+   are not used: the presentation is taken as data. Functor categories `K ->⁺ \Type u` are presentable
+   ({presheaf-presentable}). A presented ∞-category is closed under limits in `K ->⁺ \Type u`, so it is complete
+   ({presentedComplete}) and its limits are computed pointwise ({presented-isLimit-pointwise}). Its hom-types are those
+   of `K ->⁺ \Type u`, so they lie in `\Type u`.
+ -}
+
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.FullSubLimit
+\import InfCat.Limit.FunctorLimit
+\import InfCat.Limit.Limit
+\import InfCat.Limit.TypeLimit
+\import InfCat.Local.LocalObject
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+
+-- | A presentation: a small ∞-category {K} and a small family of arrows {gen} of functors `K ->⁺ \Type u`.
+\class Presentation.{u} \noclassifying
+  (K : \Cat u)
+  (J : \Type u)
+  (src : J -> K ->⁺ \Type u)
+  (tgt : J -> K ->⁺ \Type u)
+  (gen : \Pi (j : J) -> src j ~> tgt j)
+{
+  -- | The arrows of the presentation as a predicate on arrows of `K ->⁺ \Type u`.
+  \protected \func S : (DI ->⁺ K ->⁺ \Type u) -> \Prop
+    => FamilyPred gen
+}
+
+-- | The ∞-category presented by {P}: the full subcategory of functors `K ->⁺ \Type u` local with respect to its arrows.
+\func PresentedCat.{u} (P : Presentation.{u}) : \Cat
+  => LocalCat P.S
+
+-- | An ∞-category is presentable if it is equivalent to the ∞-category presented by some presentation.
+\type IsPresentable.{u} (D : \Cat) : \Prop
+  => ∃ (P : Presentation.{u}) (F : PresentedCat P ->⁺ D) (IsHEquiv F)
+
+-- | A functor is local for the presentation if and only if it is local with respect to each generating arrow.
+\lemma presented-char.{u} {P : Presentation.{u}} {X : P.K ->⁺ \Type u}
+  : IsLocal P.S X <-> (\Pi (j : P.J) -> IsLocalFor (P.gen j) X)
+  => isLocal-family
+
+-- | Functor categories `K ->⁺ \Type u` are presentable.
+\lemma presheaf-presentable.{u} (K : \Cat u) : IsPresentable.{u} (K ->⁺ \Type u)
+  => \let P : Presentation.{u} => \new Presentation {
+                | K => K
+                | J => Empty
+                | src => absurd
+                | tgt => absurd
+                | gen j => absurd j
+              }
+     \in inP (P, FullSubCat.inc, ff-surj-equiv.1 (FullSubCat.inc-ff, \lam X => FullSubCat.inc-sat (presented-char.2 \lam j => absurd j)))
+
+-- | The ∞-category presented by {P} is complete.
+\func presentedComplete.{u} (P : Presentation.{u}) : CompleteHCat.{u} (PresentedCat P)
+  => fullSubComplete {FunctorComplete {P.K} {TypeComplete.{u}}} (\lam L Fl => isLocal-limit {_} {P.K ->⁺ \Type u} {P.S} L Fl)
+
+-- | Limits in the ∞-category presented by {P} are computed pointwise.
+\lemma presented-isLimit-pointwise.{u} {P : Presentation.{u}} {I : \Cat u} {F : I ->⁺ PresentedCat P} {c : PresentedCat P} {l : Cone c F}
+  : IsLimit l <-> (\Pi (k : P.K) -> IsLimit (Cone.map (\lam (G : P.K ->⁺ \Type u) => G k) (Cone.map FullSubCat.inc l)))
+  => (\lam L => (isLimit-pointwise {P.K} {TypeComplete.{u}}).1
+                   (fullSubComplete-inc {FunctorComplete {P.K} {TypeComplete.{u}}} (\lam L Fl => isLocal-limit {_} {P.K ->⁺ \Type u} {P.S} L Fl) L),
+      \lam h => IsLimit.ff-reflect FullSubCat.inc-ff ((isLimit-pointwise {P.K} {TypeComplete.{u}} {I} {\lam j => FullSubCat.inc (F j)} {FullSubCat.inc c} {Cone.map FullSubCat.inc l}).2 h))

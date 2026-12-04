@@ -1,0 +1,227 @@
+{- | Local objects in an ∞-category (see e.g. [1, Section 22.2] and [2, Section 5.5.4]).
+
+   Let `S : (DI ->⁺ C) -> \Prop` be a class of arrows. An object `x` is local with respect to an arrow `f`
+   ({IsLocalFor}) if precomposition with `f` is an equivalence on arrows into `x`, and {S}-local ({IsLocal}) if it is
+   local with respect to every arrow in `S`. Local objects form the full subcategory {LocalCat}. An indexed family of
+   arrows is turned into a class of arrows by {FamilyPred} ({isLocal-family}).
+
+   Local objects are closed under retracts ({isLocal-retract}) and limits ({isLocal-limit}), and terminal objects are local
+   ({terminal-isLocal}). An arrow is an {S}-local equivalence ({IsLocalEquiv}) if every {S}-local object is local with
+   respect to it. The {S}-local equivalences contain `S` and the isomorphisms ({localEquiv-gen}, {iso-localEquiv}), are
+   closed under composition and satisfy 2-out-of-3 ({localEquiv-comp}, {localEquiv-cancel-left}, {localEquiv-cancel-right}),
+   and have the same local objects as `S` ({isLocal-saturation}). An {S}-local equivalence between {S}-local objects is an
+   isomorphism ({localEquiv-iso}).
+
+   An {S}-localization of `x` ({IsReflection}) is an {S}-local equivalence from `x` to an {S}-local object. It is the same
+   as a universal arrow into {LocalCat} ({reflection-univArrow}, {univArrow-reflection}), so it is unique
+   ({reflection-unique}), and if every object has one, {LocalCat} is reflective ({reflections-rightAdjoint}). In this case
+   the {S}-local equivalences are the arrows inverted by the reflection ({localEquiv-iso-char}), and the reflection is the
+   localization at the {S}-local equivalences ({local-isLocalization}, an instance of {reflection-isLocalization}).
+
+   [1] Bastiaan Cnossen, Stable Homotopy Theory and Higher Algebra: An ∞-categorical introduction, lecture notes, 2026
+   [2] Jacob Lurie, Higher topos theory, 2009
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Reflective
+\import InfCat.Limit.Limit
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+
+-- | {x} is local with respect to {f}: precomposition with {f} is an equivalence on arrows into {x}.
+\func IsLocalFor {C : \Cat} {a b : C} (f : a ~> b) (x : C) : \Prop
+  => IsEquiv {b ~> x} {a ~> x} (comp f)
+
+-- | {x} is {S}-local: it is local with respect to every arrow in {S}.
+\type IsLocal {C : \Cat} (S : (DI ->⁺ C) -> \Prop) (x : C) : \Prop
+  => \Pi (w : DI ->⁺ C) -> S w -> IsLocalFor w x
+
+-- | {f} is an {S}-local equivalence: every {S}-local object is local with respect to {f}.
+\type IsLocalEquiv {C : \Cat} (S : (DI ->⁺ C) -> \Prop) {a b : C} (f : a ~> b) : \Prop
+  => \Pi (x : C) -> IsLocal S x -> IsLocalFor f x
+
+-- | The full subcategory of {S}-local objects.
+\func LocalCat {C : \Cat} (S : (DI ->⁺ C) -> \Prop) : \Cat
+  => FullSubCat (IsLocal S)
+
+-- | The arrows of an indexed family as a predicate on arrows.
+\type FamilyPred {C : \Cat} {J : \Type} {a b : J -> C} (f : \Pi (j : J) -> a j ~> b j) (w : DI ->⁺ C) : \Prop
+  => ∃ (j : J) ((\lam i => f j i) = {DI ->⁺ C} w)
+
+-- | Local objects for an indexed family are the objects local with respect to each of its arrows.
+\lemma isLocal-family {C : \Cat} {J : \Type} {a b : J -> C} {f : \Pi (j : J) -> a j ~> b j} {x : C}
+  : IsLocal (FamilyPred f) x <-> (\Pi (j : J) -> IsLocalFor (f j) x)
+  => (\lam xl j => xl (\lam i => f j i) (inP (j, idp)),
+      \lam h w => \case __ \with { | inP (j,p) => transport (\lam (w : DI ->⁺ C) => IsLocalFor w x) p (h j) })
+
+-- # Local objects
+
+-- | Every object is local with respect to isomorphisms.
+\lemma iso-isLocalFor {C : \Cat} {a b : C} {f : a ~> b} (fi : IsIso f) (x : C) : IsLocalFor f x
+  => comp-iso-left-equiv fi
+
+-- | Retracts of local objects are local.
+\lemma isLocalFor-retract {C : \Cat} {a b : C} {f : a ~> b} {x y : C} (s : x ~> y) (r : y ~> x) (sr : comp s r = idd)
+                          (yl : IsLocalFor f y) : IsLocalFor f x
+  => \have rs {c : C} (h : c ~> x) : comp (comp h s) r = h => inv comp-assoc *> pmap (comp h) sr *> comp_idd-right
+     \in IsEquiv.retract yl (comp __ s) (comp __ r) rs (comp __ s) (comp __ r) rs (\lam h => comp-assoc) (\lam h => inv comp-assoc)
+
+-- | Limits of local objects are local.
+\lemma isLocalFor-limit {J C : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l) {a b : C} {f : a ~> b}
+                        (Fl : \Pi (j : J) -> IsLocalFor f (F j)) : IsLocalFor f c
+  => (IsEquiv.parallelEquiv {_} {_} {_} {_} {comp f} {Cone.pull f} (L b) (L a) (\lam h => Cone.pull-comp)).2 $
+     (IsEquiv.parallelEquiv {_} {_} {_} {_} {Cone.pull f} {\lam s j => comp f (s j)} (inP Cone.leg-equiv) (inP Cone.leg-equiv) (\lam k => funExt+ \lam j => dmap_comp {J ->⁺ C} (\lam H => H j) {_} {_} {_} {dmap const f} {k})).2 $
+     sections-postcomp-equiv {J} {J} {\lam j => b ~> F j} {\lam j => a ~> F j} (\lam z => comp f z.2)
+       (leftFib-fiberwise-equiv (leftFib-pullback F (hom-leftFib b)) (leftFib-pullback F (hom-leftFib a)) _ Fl) (\lam j => j)
+
+-- | Terminal objects are local.
+\lemma terminal-isLocalFor {C : \Cat} {a b : C} (f : a ~> b) {t : C} (tt : IsTerminal t) : IsLocalFor f t
+  => contr-equiv (tt b) (tt a)
+
+-- | An arrow between objects local with respect to it is an isomorphism.
+\lemma isLocalFor-iso {C : \Cat} {a b : C} {f : a ~> b} (al : IsLocalFor f a) (bl : IsLocalFor f b) : IsIso f
+  => \let | g => IsEquiv.ret al idd
+     \in \have fg : comp f g = idd => IsEquiv.f_ret al \in inP (g, IsEquiv.isInj bl $ comp-assoc *> pmap (comp __ f) fg *> comp_idd-left *> inv comp_idd-right, fg)
+
+-- | Retracts of {S}-local objects are {S}-local.
+\lemma isLocal-retract {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {x y : C} (s : x ~> y) (r : y ~> x) (sr : comp s r = idd)
+                       (yl : IsLocal S y) : IsLocal S x
+  => \lam w Sw => isLocalFor-retract s r sr (yl w Sw)
+
+-- | Limits of {S}-local objects are {S}-local.
+\lemma isLocal-limit {J C : \Cat} {S : (DI ->⁺ C) -> \Prop} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l)
+                     (Fl : \Pi (j : J) -> IsLocal S (F j)) : IsLocal S c
+  => \lam w Sw => isLocalFor-limit L \lam j => Fl j w Sw
+
+-- | Terminal objects are {S}-local.
+\lemma terminal-isLocal {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {t : C} (tt : IsTerminal t) : IsLocal S t
+  => \lam w _ => terminal-isLocalFor w tt
+
+-- # Local equivalences
+
+-- | Local objects for a composite.
+\lemma isLocalFor-comp {C : \Cat} {a b c : C} {f : a ~> b} {g : b ~> c} {x : C} (fl : IsLocalFor f x) (gl : IsLocalFor g x)
+  : IsLocalFor (comp f g) x
+  => transport IsEquiv (ext \lam h => comp-assoc) (IsEquiv.trans gl fl)
+
+-- | Right cancellation: if {f} and `comp f g` are local, so is {g}.
+\lemma isLocalFor-cancel-left {C : \Cat} {a b c : C} {f : a ~> b} {g : b ~> c} {x : C} (fl : IsLocalFor f x)
+                              (fgl : IsLocalFor (comp f g) x) : IsLocalFor g x
+  => IsEquiv.leftFactor fl $ transport IsEquiv (ext \lam h => inv comp-assoc) fgl
+
+-- | Left cancellation: if {g} and `comp f g` are local, so is {f}.
+\lemma isLocalFor-cancel-right {C : \Cat} {a b c : C} {f : a ~> b} {g : b ~> c} {x : C} (gl : IsLocalFor g x)
+                               (fgl : IsLocalFor (comp f g) x) : IsLocalFor f x
+  => IsEquiv.rightFactor gl $ transport IsEquiv (ext \lam h => inv comp-assoc) fgl
+
+-- | Arrows in {S} are {S}-local equivalences.
+\lemma localEquiv-gen {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {w : DI ->⁺ C} (Sw : S w) : IsLocalEquiv S w
+  => \lam x xl => xl w Sw
+
+-- | Isomorphisms are {S}-local equivalences.
+\lemma iso-localEquiv {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {a b : C} {f : a ~> b} (fi : IsIso f) : IsLocalEquiv S f
+  => \lam x _ => iso-isLocalFor fi x
+
+-- | {S}-local equivalences are closed under composition.
+\lemma localEquiv-comp {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {a b c : C} {f : a ~> b} {g : b ~> c}
+                       (fe : IsLocalEquiv S f) (ge : IsLocalEquiv S g) : IsLocalEquiv S (comp f g)
+  => \lam x xl => isLocalFor-comp (fe x xl) (ge x xl)
+
+-- | If {f} and `comp f g` are {S}-local equivalences, then so is {g}.
+\lemma localEquiv-cancel-left {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {a b c : C} {f : a ~> b} {g : b ~> c}
+                              (fe : IsLocalEquiv S f) (fge : IsLocalEquiv S (comp f g)) : IsLocalEquiv S g
+  => \lam x xl => isLocalFor-cancel-left (fe x xl) (fge x xl)
+
+-- | If {g} and `comp f g` are {S}-local equivalences, then so is {f}.
+\lemma localEquiv-cancel-right {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {a b c : C} {f : a ~> b} {g : b ~> c}
+                               (ge : IsLocalEquiv S g) (fge : IsLocalEquiv S (comp f g)) : IsLocalEquiv S f
+  => \lam x xl => isLocalFor-cancel-right (ge x xl) (fge x xl)
+
+-- | An {S}-local equivalence between {S}-local objects is an isomorphism.
+\lemma localEquiv-iso {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {a b : C} {f : a ~> b} (fe : IsLocalEquiv S f)
+                      (al : IsLocal S a) (bl : IsLocal S b) : IsIso f
+  => isLocalFor-iso (fe a al) (fe b bl)
+
+-- | {S}-local objects are local with respect to all {S}-local equivalences.
+\lemma isLocal-saturation {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {x : C}
+  : IsLocal S x <-> (\Pi (w : DI ->⁺ C) -> IsLocalEquiv S w -> IsLocalFor w x)
+  => (\lam xl w we => we x xl, \lam h w Sw => h w (localEquiv-gen Sw))
+
+-- # Reflections
+
+-- | {l} is an {S}-localization of {x}: an {S}-local equivalence into an {S}-local object.
+\func IsReflection {C : \Cat} (S : (DI ->⁺ C) -> \Prop) {x y : C} (l : x ~> y) : \Prop
+  => \Sigma (IsLocal S y) (IsLocalEquiv S l)
+
+-- | An {S}-localization is a universal arrow into the full subcategory of {S}-local objects.
+\func reflection-univArrow {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {x y : C} {l : x ~> y} (r : IsReflection S l)
+  : UnivArrow (FullSubCat.inc {C} {IsLocal S}) x \cowith
+  | L0x => FullSubCat.make y r.1
+  | eta0x => l
+  | eta0x-univ {z} => IsEquiv.trans (FullSubCat.inc-ff _ z) (r.2 (FullSubCat.inc z) (FullSubCat.inc-con {C} {IsLocal S} {z}))
+
+-- | A universal arrow into the full subcategory of {S}-local objects is an {S}-localization.
+\lemma univArrow-reflection {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {x : C} (u : UnivArrow (FullSubCat.inc {C} {IsLocal S}) x)
+  : IsReflection S u.eta0x
+  => (FullSubCat.inc-con {C} {IsLocal S} {u.L0x}, \lam z zl => IsEquiv.rightFactor (FullSubCat.inc-ff u.L0x (FullSubCat.make z zl)) u.eta0x-univ)
+
+-- | {S}-localizations are unique.
+\lemma reflection-unique {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {x : C} : isProp (\Sigma (y : C) (l : x ~> y) (IsReflection S l))
+  => \lam (y,l,R) (y',l',R') =>
+      \let | g => IsEquiv.ret (R.2 y' R'.1) l'
+      \in \have | gl : comp l g = l' => IsEquiv.f_ret (R.2 y' R'.1)
+                | r => IsIso_= $ localEquiv-iso (localEquiv-cancel-left R.2 (transportInv (IsLocalEquiv S) gl R'.2)) R.1 R'.1
+         \in aux r.1 (pmap (comp l) r.2 *> gl)
+  \where
+    \private \func aux {C : \Cat} {S : (DI ->⁺ C) -> \Prop} {x y y' : C} {l : x ~> y} {R : IsReflection S l} {l' : x ~> y'}
+                       {R' : IsReflection S l'} (r : y = y') (e : comp l (=_~> r) = l')
+      : (y, l, R) = {\Sigma (y : C) (l : x ~> y) (IsReflection S l)} (y', l', R') \elim r
+      | idp => ext (idp, inv comp_idd-right *> e)
+
+-- | If every object has an {S}-localization, then {S}-local objects form a reflective subcategory.
+\func reflections-rightAdjoint {C : \Cat} {S : (DI ->⁺ C) -> \Prop}
+                               (h : \Pi (x : C) -> ∃ (y : C) (l : x ~> y) (IsReflection S l))
+  : RightAdjoint (FullSubCat.inc {C} {IsLocal S})
+  => RightAdjoint.fromUnivArrow \lam x => \case h x \with {
+       | inP (y,l,r) => reflection-univArrow r
+     }
+
+-- | For a reflective subcategory of {S}-local objects, the {S}-local equivalences are the arrows inverted by the reflection.
+\lemma localEquiv-iso-char {C : \Cat} {S : (DI ->⁺ C) -> \Prop} (A : RightAdjoint (FullSubCat.inc {C} {IsLocal S}))
+                           {a b : C} {f : a ~> b} : IsLocalEquiv S f <-> IsIso (dmap A.ladj f)
+  => (\lam fe => precomp-equiv=>iso \lam z => (square z).2 (fe (FullSubCat.inc z) (FullSubCat.inc-con {C} {IsLocal S} {z})),
+      \lam fi z zl => (square (FullSubCat.make z zl)).1 (comp-iso-left-equiv fi))
+  \where
+    \lemma square (z : FullSubCat (IsLocal S)) : IsEquiv {A.ladj b ~> z} {A.ladj a ~> z} (comp (dmap A.ladj f)) <-> IsLocalFor f (FullSubCat.inc z)
+      => IsEquiv.parallelEquiv (A.heta-univ b z) (A.heta-univ a z) (\lam g => unit-comp-natural A.ladj FullSubCat.inc A.heta f g)
+
+-- | The {S}-local equivalences as weak equivalences.
+\func LocalEquivWeakEq {C : \Cat} (S : (DI ->⁺ C) -> \Prop) : CatWeakEq C \cowith
+  | isWeakEq w => IsLocalEquiv S w
+
+-- | A reflection onto {S}-local objects is the localization at the {S}-local equivalences.
+\lemma local-isLocalization {C : \Cat} {S : (DI ->⁺ C) -> \Prop} (A : RightAdjoint (FullSubCat.inc {C} {IsLocal S}))
+  : IsLocalization {LocalEquivWeakEq S} A.ladj
+  => reflection-isLocalization {LocalEquivWeakEq S} A inverts
+       (\lam x => (univArrow-reflection (\new UnivArrow (FullSubCat.inc {C} {IsLocal S}) x {
+                    | L0x => A.ladj x
+                    | eta0x => A.heta x
+                    | eta0x-univ {z} => A.heta-univ x z
+                  })).2)
+  \where
+    \func inverts : InvertsWeakEq {LocalEquivWeakEq S} A.ladj \cowith
+      | hfunc-we we => (localEquiv-iso-char A).1 we

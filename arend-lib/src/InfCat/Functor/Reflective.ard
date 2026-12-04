@@ -1,0 +1,75 @@
+{- | Reflective full subcategories [1, Section 21.8].
+
+   A reflection onto a full subcategory is the localization at any class of weak equivalences that are inverted by the
+   reflection and contain its unit ({reflection-isLocalization}, [1, Lemma 21.8.8]); the proof applies
+   {ladj-isLocalization} to the inverse of the counit.
+
+   Recognition criterion ({reflective-recognition}, [1, Proposition 21.8.9]): an endofunctor `L` with a natural
+   transformation `eta : x ~> L x` such that `eta (L x)` and `dmap L (eta x)` are isomorphisms is a reflection onto the
+   full subcategory of objects at which `eta` is an isomorphism, which is the essential image of `L`
+   ({reflective-recognition-image}). Precomposition with `eta x` has the section `k ↦ comp (dmap L k) (eta z)⁻¹`, and
+   it is injective because the other composite is precomposition with `comp (dmap L (eta x)) (eta (L x))⁻¹`
+   ({reflective-recognition.unit-equiv}).
+
+   [1] Bastiaan Cnossen, Stable Homotopy Theory and Higher Algebra: An ∞-categorical introduction, lecture notes, 2026
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Conservative
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Rezk
+\import InfCat.Square
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Paths
+
+{- | A reflective full subcategory is the localization at any class of weak equivalences inverted by the reflection
+ -   that contains its unit.
+ -}
+\lemma reflection-isLocalization {C : CatWeakEq} {P : C -> \Prop} (A : RightAdjoint (FullSubCat.inc {C} {P}))
+                                 (lw : InvertsWeakEq A.ladj) (eta-W : \Pi (x : C) -> isWeakEq (A.heta x))
+  : IsLocalization A.ladj
+  => \have q : (\lam y => y) = {FullSubCat P ->⁺ FullSubCat P} (\lam y => A.ladj (FullSubCat.inc y))
+                => inv $ natIso-path (QAdjunction.heps {A.toAdjunction})
+                                     (QAdjunction.radj-ff-char.1 FullSubCat.inc-ff)
+     \in ladj-isLocalization lw FullSubCat.inc A.heta (\lam y => =_~> (path \lam i => q i y)) (\lam y => =_~>-iso _) eta-W
+
+{- | Recognition of reflective subcategories: if `eta (L x)` and `dmap L (eta x)` are isomorphisms, then the objects at
+ -   which {eta} is an isomorphism form a reflective subcategory with unit {eta}.
+ -}
+\func reflective-recognition {C : \Cat} (L : C ->⁺ C) (eta : \Pi (x :⁺ C) -> x ~> L x)
+                             (eL : \Pi (x : C) -> IsIso (eta (L x))) (Le : \Pi (x : C) -> IsIso (dmap L (eta x)))
+  : RightAdjoint (FullSubCat.inc {C} {\lam x => IsIso (eta x)}) \cowith
+  | lob x => FullSubCat.make (L x) (eL x)
+  | eta0 x => eta x
+  | eta0-adjoint {x} {y} => IsEquiv.trans (FullSubCat.inc-ff _ y) (unit-equiv (FullSubCat.inc-con {C} {\lam x => IsIso (eta x)} {y}))
+  \where {
+    -- | Precomposition with the unit is an equivalence on arrows into objects at which the unit is an isomorphism.
+    \lemma unit-equiv {x z : C} (zi : IsIso (eta z)) : IsEquiv {L x ~> z} {x ~> z} (comp (eta x))
+      => \let | zr => IsIso.ret zi
+              | h (g : L x ~> z) : L (L x) ~> z => comp (dmap L g) zr
+         \in \have | nat {a : C} (k : a ~> z) : comp k (eta z) = comp (eta a) (dmap L k) => ~>-natural {C} {C} {\lam x => x} {L} eta
+                   | hA (g : L x ~> z) : comp (eta (L x)) (h g) = g
+                      => comp-assoc *> pmap (comp __ zr) (inv (nat g)) *> inv comp-assoc *> pmap (comp g) (IsIso.f_ret zi) *> comp_idd-right
+                   | hB (g : L x ~> z) : comp (dmap L (comp (eta x) g)) zr = comp (dmap L (eta x)) (h g)
+                      => pmap (comp __ zr) (dmap_comp L) *> inv comp-assoc
+         \in IsEquiv.fromMonoRetraction
+              (\lam {g} {g'} p => inv (hA g) *> pmap (comp (eta (L x)))
+                 (IsEquiv.isInj (comp-iso-left-equiv (Le x)) (inv (hB g) *> pmap (\lam k => comp (dmap L k) zr) p *> hB g')) *> hA g')
+              (\new Retraction {
+                | sec k => comp (dmap L k) zr
+                | f_sec k => comp-assoc *> pmap (comp __ zr) (inv (nat k)) *> inv comp-assoc *> pmap (comp k) (IsIso.f_ret zi) *> comp_idd-right
+              })
+  }
+
+-- | The objects at which the unit is an isomorphism are the essential image of {L}.
+\lemma reflective-recognition-image {C : \Cat} {L : C ->⁺ C} {eta : \Pi (x :⁺ C) -> x ~> L x}
+                                    (eL : \Pi (x : C) -> IsIso (eta (L x))) {x : C}
+  : IsIso (eta x) <-> ∃ (y : C) (L y = x)
+  => (\lam xi => inP (x, inv (IsIso_= xi).1),
+      \lam e => \case e \with { | inP (y,p) => transport (\lam x => IsIso (eta x)) p (eL y) })

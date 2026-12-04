@@ -1,0 +1,36 @@
+{- | Limits in full subcategories.
+
+   A full subcategory of a complete ∞-category that is closed under limit cones is complete ({fullSubComplete}): the
+   limit cone is the lift of the limit cone of the ambient category along the fully faithful inclusion. The inclusion
+   preserves all limit cones ({fullSubComplete-inc}), since limit cones are unique.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.Limit
+\import InfCat.SubCat.Full
+\import Paths
+
+-- | A full subcategory of a complete ∞-category that is closed under limits is complete.
+\func fullSubComplete.{u} {C : CompleteHCat.{u}} {P : C -> \Prop}
+                          (closed : \Pi {J : \Cat u} {F : J ->⁺ C} {c : C} {l : Cone c F} -> IsLimit l -> (\Pi (j : J) -> P (F j)) -> P c)
+  : CompleteHCat.{u} (FullSubCat P) \cowith
+  | limit F => FullSubCat.make (C.limit (\lam j => FullSubCat.inc (F j)))
+                               (closed (C.limitCone-isLimit _) \lam j => FullSubCat.inc-con {C} {P} {F j})
+  | limitCone F => IsEquiv.ret (incFF _ F) (C.limitCone (\lam j => FullSubCat.inc (F j)))
+  | limitCone-isLimit F => IsLimit.ff-reflect FullSubCat.inc-ff $ transportInv IsLimit (IsEquiv.f_ret (incFF _ F)) (C.limitCone-isLimit _)
+  \where
+    \lemma incFF {C : \Cat} {P : C -> \Prop} {J : \Cat} (G F : J ->⁺ FullSubCat P)
+      : IsEquiv (dmap {J ->⁺ FullSubCat P} {J ->⁺ C} (\lam g x => FullSubCat.inc (g x)) {G} {F})
+      => postcomp-ff FullSubCat.inc-ff G F
+
+-- | The inclusion of a full subcategory closed under limits preserves limit cones.
+\lemma fullSubComplete-inc.{u} {C : CompleteHCat.{u}} {P : C -> \Prop}
+                               (closed : \Pi {J : \Cat u} {F : J ->⁺ C} {c : C} {l : Cone c F} -> IsLimit l -> (\Pi (j : J) -> P (F j)) -> P c)
+                               {J : \Cat u} {F : J ->⁺ FullSubCat P} {c : FullSubCat P} {l : Cone c F} (L : IsLimit l)
+  : IsLimit (Cone.map FullSubCat.inc l)
+  => transport (\lam (t : \Sigma (c : FullSubCat P) (l : Cone c F) (IsLimit l)) => IsLimit (Cone.map FullSubCat.inc t.2))
+               (IsLimit.unique (_, _, CompleteHCat.limitCone-isLimit {fullSubComplete closed} F) (c, l, L))
+               (transportInv IsLimit (IsEquiv.f_ret (fullSubComplete.incFF _ F)) (C.limitCone-isLimit _))
