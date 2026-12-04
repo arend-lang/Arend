@@ -1,0 +1,212 @@
+{- | Reflective subcategories of `A ->⁺ \Type u` defined by families of cells.
+
+   A family of cells over a small ∞-category `A` ({CellFamily}) consists of small ∞-categories and functors
+   `F j : X j ->⁺ Y j` and `q j : Y j ->⁺ A` indexed by a small type. A family `Q : A ->⁺ \Cat` is local for it
+   ({IsCellLocal}) if, for every cell, restriction along `F j` of sections of `Q` along `q j` is an equivalence; this is
+   locality of `totalProj Q` ({cellLocal-total}). The functors `A ->⁺ \Type u` that are local for a family of cells form
+   a reflective subcategory ({cellReflection}).
+
+   The reflection {CellLoc} of `P` is the straightening of the right part of the relative factorization
+   ({InfCat.OFS.CatAccessibleOFS}) of `totalProj P` for the family enlarged by the cells `dleft : 1 ->⁺ DI` over all
+   arrows of `A` ({withArrows}); these make the right part a left fibration ({withArrows-char}). The unit is induced by
+   the left part of the factorization ({cellLoc-unit}), the reflection is local ({cellLoc-local}), and arrows out of it
+   into local functors are arrows out of `P` ({cellLoc-univ}). Neither choice, nor cardinals, nor a universe bump are
+   needed. This generalizes {InfCat.Kan.LeftKanExtType.leftKanRightAdjoint}.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Covariant.FreeLeft
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Equiv
+\import InfCat.OFS.CatAccessibleOFS
+\import InfCat.OFS.CatOFS
+\import InfCat.SubCat.Full
+\import Logic
+\import Paths
+\import Paths.Meta
+\open RelFactor \using (RelFamily)
+
+-- | A small family of cells over {A}: functors `F j : X j ->⁺ Y j` lying over `q j : Y j ->⁺ A`.
+\class CellFamily.{u} \noclassifying (A : \Cat u) {
+  | J : \Type u
+  | X : J -> \Cat u
+  | Y : J -> \Cat u
+  | F : \Pi (j : J) -> X j ->⁺ Y j
+  | q : \Pi (j : J) -> Y j ->⁺ A
+
+  -- | {p} is local: restriction along `F j` of sections of the pullback of {p} along `q j` is an equivalence.
+  \type IsCellRight {E : \Cat} (p : E ->⁺ A) : \Prop
+    => \Pi (j : J) -> IsEquiv (restrict-sections (F j) p (q j))
+}
+
+-- | {Q} is local for {fam}: sections of {Q} over `Y j` are determined by their restrictions along `F j`.
+\type IsCellLocal.{u} {A : \Cat u} (fam : CellFamily.{u} A) (Q : A ->⁺ \Cat) : \Prop
+  => \Pi (j : fam.J) -> IsEquiv {\Pi (y :⁺ fam.Y j) -> Q (fam.q j y)} {\Pi (x :⁺ fam.X j) -> Q (fam.q j (fam.F j x))}
+                                (\lam s x => s (fam.F j x))
+
+-- | A family is local if and only if its total projection is local.
+\lemma cellLocal-total.{u} {A : \Cat u} {fam : CellFamily.{u} A} {Q : A ->⁺ \Cat} : IsCellLocal fam Q <-> fam.IsCellRight (totalProj Q)
+  => (\lam l j => (pe j).1 (l j), \lam r j => (pe j).2 (r j))
+  \where
+    \private \lemma pe.{u} {A : \Cat u} {fam : CellFamily.{u} A} {Q : A ->⁺ \Cat} (j : fam.J)
+      : IsEquiv {\Pi (y :⁺ fam.Y j) -> Q (fam.q j y)} {\Pi (x :⁺ fam.X j) -> Q (fam.q j (fam.F j x))} (\lam s x => s (fam.F j x))
+        <-> IsEquiv (restrict-sections (fam.F j) (totalProj Q) (fam.q j))
+      => IsEquiv.parallelEquiv (inP (fibers-total-equiv.sections (fam.q j)))
+                               (inP (fibers-total-equiv.sections (\lam x => fam.q j (fam.F j x)))) (\lam s => idp)
+
+-- | {fam} together with the cells `dleft : 1 ->⁺ DI` over all arrows of {A}, as a family of cells for the relative factorization.
+\func withArrows.{u} {A : \Cat u} (fam : CellFamily.{u} A) : RelFamily A \cowith
+  | J => Cells A fam.J
+  | X => cellX
+  | Y => cellY
+  | F => cellF
+  | q => cellQ
+  \where {
+    \data Cells (A : \Cat) (J : \Type)
+      | arrowCell (v : DI ->⁺ A)
+      | famCell (j : J)
+
+    \func cellX.{u} {A : \Cat u} {fam : CellFamily.{u} A} (s : Cells A fam.J) : \Cat u \elim s
+      | arrowCell _ => \Sigma
+      | famCell j => fam.X j
+
+    \func cellY.{u} {A : \Cat u} {fam : CellFamily.{u} A} (s : Cells A fam.J) : \Cat u \elim s
+      | arrowCell _ => DI
+      | famCell j => fam.Y j
+
+    \func cellF.{u} {A : \Cat u} {fam : CellFamily.{u} A} (s : Cells A fam.J) : cellX {A} {fam} s ->⁺ cellY {A} {fam} s \elim s
+      | arrowCell _ => \lam _ => dleft
+      | famCell j => fam.F j
+
+    \func cellQ.{u} {A : \Cat u} {fam : CellFamily.{u} A} (s : Cells A fam.J) : cellY {A} {fam} s ->⁺ A \elim s
+      | arrowCell v => v
+      | famCell j => fam.q j
+  }
+
+-- | A functor is local for {withArrows} if and only if it is a left fibration and local for {fam}.
+\lemma withArrows-char.{u} {A : \Cat u} {E : \Cat} {fam : CellFamily.{u} A} {p : E ->⁺ A}
+  : (withArrows fam).IsRelRight p <-> (\Sigma (IsLeftFib (Fibers p)) (fam.IsCellRight p))
+  => (\lam r => (leftFam-right-char.1 \lam _ => IsOrthogonal-sections.2 \lam v => r (withArrows.arrowCell v), \lam j => r (withArrows.famCell j)),
+      \lam r => \case \elim __ \with {
+        | withArrows.arrowCell v => IsOrthogonal-sections.1 (leftFam-right-char.2 r.1 ()) v
+        | withArrows.famCell j => r.2 j
+      })
+
+-- | The reflection of {P}: the straightening of the right part of the factorization of `totalProj P`.
+\func CellLoc.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) (a :⁺ A) : \Type u
+  => Straight (leftFib fam P) (small fam P) a
+  \where {
+    -- | The factorization of `totalProj P`.
+    \func Fac.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) : \Cat u
+      => RelFactor.RData {A} {RelFactor.famHat {A} {withArrows fam}} (totalProj P)
+
+    -- | The right part of the factorization.
+    \func rho.{u} {A : \Cat u} {fam : CellFamily.{u} A} {P : A ->⁺ \Type u} (d :⁺ Fac fam P) : A
+      => relFactorRight {A} {withArrows fam} {_} {totalProj P} d
+
+    -- | The left part of the factorization.
+    \func lam.{u} {A : \Cat u} {fam : CellFamily.{u} A} {P : A ->⁺ \Type u} (t :⁺ \Sigma⁺ (a : A) (P a)) : Fac fam P
+      => relFactorLeft {A} {withArrows fam} {_} {totalProj P} t
+
+    -- | The point of the fiber of {rho} given by {lam}.
+    \func unitPt.{u} {A : \Cat u} {fam : CellFamily.{u} A} {P : A ->⁺ \Type u} (t :⁺ \Sigma⁺ (a : A) (P a)) : Fibers (rho {A} {fam} {P}) t.1
+      => (lam t, idp)
+
+    \lemma isRight.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) : (withArrows fam).IsRelRight (rho {A} {fam} {P})
+      => relFactorRight.isRight {A} {withArrows fam} {_} {totalProj P}
+
+    \lemma leftFib.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) : IsLeftFib (Fibers (rho {A} {fam} {P}))
+      => ((withArrows-char.{u} {A} {Fac fam P} {fam} {rho}).1 (isRight fam P)).1
+
+    \lemma small.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) (a : A)
+      : IsSmall.{u} (Fibers (rho {A} {fam} {P}) a)
+      => IsSmall.fromGroupoid (leftFib-grpd (leftFib fam P) a) \new QEquiv {
+            | A => \Sigma (d : Fac fam P) (rho d = a)
+            | B => Fibers (rho {A} {fam} {P}) a
+            | f x => (x.1, x.2)
+            | ret y => (y.1, y.2)
+            | ret_f _ => idp
+            | f_sec _ => idp
+          }
+
+    -- | Sections of {CellLoc} are sections of the fibers of the right part of the factorization.
+    \func sections.{u} {A : \Cat u} {fam : CellFamily.{u} A} {P : A ->⁺ \Type u} {Y : \Cat} (v : Y ->⁺ A)
+      : QEquiv {\Pi (y :⁺ Y) -> CellLoc fam P (v y)} {\Pi (y :⁺ Y) -> Fibers (rho {A} {fam} {P}) (v y)} \cowith
+      | f t y => Straight.fromStraight (t y)
+      | ret t y => Straight.toStraight (t y)
+      | ret_f t => path \lam i y => Straight.toStraight_fromStraight (t y) i
+      | f_sec => idpe
+
+    -- | The total category of {CellLoc} is the factorization.
+    \func total.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u)
+      : HQEquiv {Fac fam P} {\Sigma⁺ (a : A) (CellLoc fam P a)} \cowith
+      | f d => (rho d, Straight.toStraight (d, idp))
+      | finv s => (Straight.fromStraight s.2).1
+      | finv_f => idpe
+      | f_finv s => \let x =>⁺ Straight.fromStraight s.2
+                    \in path (\lam i => (x.2 i, Straight.toStraight (x.1, path \lam j => x.2 @ I.squeeze i j)))
+                        *> path (\lam i => (s.1, Straight.toStraight_fromStraight s.2 i))
+  }
+
+-- | The unit of {CellLoc}, induced by the left part of the factorization.
+\func cellLoc-unit.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) : P ~> CellLoc fam P
+  => depUnivalence.ret \lam t => Straight.toStraight (CellLoc.unitPt.{u} {A} {fam} {P} t)
+
+-- | {CellLoc} is local.
+\lemma cellLoc-local.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) : IsCellLocal fam (CellLoc fam P)
+  => \lam j => (IsEquiv.parallelEquiv (inP (CellLoc.sections.{u} {A} {fam} {P} (fam.q j)))
+                                      (inP (CellLoc.sections.{u} {A} {fam} {P} (\lam x => fam.q j (fam.F j x)))) (\lam s => idp)).2
+                 (CellLoc.isRight.{u} fam P (withArrows.famCell j))
+
+-- | Arrows from {CellLoc} to a local functor are arrows from {P}.
+\lemma cellLoc-univ.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) {G : A ->⁺ \Type u} (Gl : IsCellLocal fam G)
+  : IsEquiv {CellLoc fam P ~> G} {P ~> G} (comp (cellLoc-unit.{u} fam P))
+  => IsEquiv.leftFactor (inP depUnivalence) $ transport IsEquiv
+      (path \lam i g => comp-unit.{u} fam P g i)
+      (IsEquiv.trans (inP depUnivalence) (sections.{u} fam P {G} Gl))
+  \where {
+    -- | Sections over the total category of {CellLoc} of {G} are sections over the total category of {P}.
+    \lemma sections.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) {G : A ->⁺ \Type u} (Gl : IsCellLocal fam G)
+      : IsEquiv {\Pi (s :⁺ \Sigma⁺ (a : A) (CellLoc fam P a)) -> G s.1} {\Pi (t :⁺ \Sigma⁺ (a : A) (P a)) -> G t.1}
+                (\lam g t => g (t.1, Straight.toStraight (CellLoc.unitPt.{u} {A} {fam} {P} t)))
+      => \have | Gr : (withArrows fam).IsRelRight (totalProj G)
+                   => (withArrows-char.{u} {A} {\Sigma⁺ (a : A) (G a)} {fam} {totalProj G}).2
+                        (leftFib-total (leftFib-pullback G universe-leftFib), (cellLocal-total.{u} {A} {fam} {\lam a => G a}).1 Gl)
+               | e1 : IsEquiv {\Pi (d :⁺ CellLoc.Fac.{u} fam P) -> G (CellLoc.rho.{u} d)}
+                              {\Pi (d :⁺ CellLoc.Fac.{u} fam P) -> Fibers (totalProj G) (CellLoc.rho.{u} d)}
+                              (\lam g d => ((CellLoc.rho.{u} d, g d), idp))
+                   => inP (fibers-total-equiv.sections {A} {_} {\lam a => G a} (CellLoc.rho.{u} {A} {fam} {P}))
+               | e2 : IsEquiv {\Pi (d :⁺ CellLoc.Fac.{u} fam P) -> Fibers (totalProj G) (CellLoc.rho.{u} d)}
+                              {\Pi (t :⁺ \Sigma⁺ (a : A) (P a)) -> Fibers (totalProj G) (CellLoc.rho.{u} (CellLoc.lam.{u} t))}
+                              (\lam g t => g (CellLoc.lam.{u} t))
+                   => inP (relFactor-sections {A} {withArrows fam} {_} {totalProj P} Gr)
+               | e12 => IsEquiv.trans e1 e2
+               | e3 => fibers-total-equiv.sections {A} {_} {\lam a => G a} (\lam (t :⁺ \Sigma⁺ (a : A) (P a)) => CellLoc.rho.{u} (CellLoc.lam.{u} {A} {fam} {P} t))
+               | res : IsEquiv {\Pi (d :⁺ CellLoc.Fac.{u} fam P) -> G (CellLoc.rho.{u} d)} {\Pi (t :⁺ \Sigma⁺ (a : A) (P a)) -> G t.1}
+                               (\lam g (t :⁺ \Sigma⁺ (a : A) (P a)) => g (CellLoc.lam.{u} t))
+                   => IsEquiv.leftFactor {_} {_} {_} {\lam (g : \Pi (d :⁺ CellLoc.Fac.{u} fam P) -> G (CellLoc.rho.{u} d)) (t :⁺ \Sigma⁺ (a : A) (P a)) => g (CellLoc.lam.{u} t)}
+                        {e3.f} (inP e3) e12
+         \in IsEquiv.trans (sections-precomp-equiv {_} {_} {(CellLoc.total.{u} fam P).f} (inP (CellLoc.total.{u} fam P)) {\lam s => G s.1}) res
+
+    -- | Under {depUnivalence}, postcomposing the unit with an arrow is restriction of sections.
+    \sfunc comp-unit.{u} {A : \Cat u} (fam : CellFamily.{u} A) (P : A ->⁺ \Type u) {G : A ->⁺ \Type u} (g : CellLoc fam P ~> G)
+      : (\lam (t :⁺ \Sigma⁺ (a : A) (P a)) => depUnivalence g (t.1, Straight.toStraight (CellLoc.unitPt.{u} {A} {fam} {P} t)))
+        = depUnivalence (comp (cellLoc-unit.{u} fam P) g)
+      => ext \lam t => inv (~>_->_comp-fam (cellLoc-unit.{u} fam P) g t.1 t.2)
+  }
+
+-- | Functors `A ->⁺ \Type u` local for {fam} form a reflective subcategory.
+\func cellReflection.{u} {A : \Cat u} (fam : CellFamily.{u} A)
+  : RightAdjoint (FullSubCat.inc {A ->⁺ \Type u} {\lam G => IsCellLocal fam G})
+  => RightAdjoint.fromUnivArrow {_} {_} {FullSubCat.inc {A ->⁺ \Type u} {\lam G => IsCellLocal fam G}} \lam P => \new UnivArrow {
+       | L0x => FullSubCat.make (CellLoc fam P) (cellLoc-local.{u} fam P)
+       | eta0x => cellLoc-unit.{u} fam P
+       | eta0x-univ {z} => IsEquiv.trans (FullSubCat.inc-ff _ z)
+                             (cellLoc-univ.{u} fam P (FullSubCat.inc-con {A ->⁺ \Type u} {\lam G => IsCellLocal fam G} {z}))
+     }

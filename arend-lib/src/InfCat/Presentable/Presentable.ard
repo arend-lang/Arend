@@ -10,6 +10,9 @@
    of `K ->⁺ \Type u`, so they lie in `\Type u`.
  -}
 
+\import Equiv
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Adjunction
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.FullyFaithful
 \import InfCat.Limit.FullSubLimit
@@ -17,9 +20,11 @@
 \import InfCat.Limit.Limit
 \import InfCat.Limit.TypeLimit
 \import InfCat.Local.LocalObject
+\import InfCat.Presentable.CellLocalization
 \import InfCat.SubCat.Full
 \import Logic
 \import Logic.Meta
+\import Paths.Meta
 
 -- | A presentation: a small ∞-category {K} and a small family of arrows {gen} of functors `K ->⁺ \Type u`.
 \class Presentation.{u} \noclassifying
@@ -62,9 +67,43 @@
 \func presentedComplete.{u} (P : Presentation.{u}) : CompleteHCat.{u} (PresentedCat P)
   => fullSubComplete {FunctorComplete {P.K} {TypeComplete.{u}}} (\lam L Fl => isLocal-limit {_} {P.K ->⁺ \Type u} {P.S} L Fl)
 
+-- | Limits in the ∞-category presented by {P} are limits in `K ->⁺ \Type u`.
+\lemma presented-isLimit-inc.{u} {P : Presentation.{u}} {I : \Cat u} {F : I ->⁺ PresentedCat P} {c : PresentedCat P} {l : Cone c F}
+  : IsLimit l <-> IsLimit (Cone.map FullSubCat.inc l)
+  => (\lam L => fullSubComplete-inc {FunctorComplete {P.K} {TypeComplete.{u}}} (\lam L Fl => isLocal-limit {_} {P.K ->⁺ \Type u} {P.S} L Fl) L,
+      \lam h => IsLimit.ff-reflect FullSubCat.inc-ff h)
+
 -- | Limits in the ∞-category presented by {P} are computed pointwise.
 \lemma presented-isLimit-pointwise.{u} {P : Presentation.{u}} {I : \Cat u} {F : I ->⁺ PresentedCat P} {c : PresentedCat P} {l : Cone c F}
   : IsLimit l <-> (\Pi (k : P.K) -> IsLimit (Cone.map (\lam (G : P.K ->⁺ \Type u) => G k) (Cone.map FullSubCat.inc l)))
   => (\lam L => (isLimit-pointwise {P.K} {TypeComplete.{u}}).1
                    (fullSubComplete-inc {FunctorComplete {P.K} {TypeComplete.{u}}} (\lam L Fl => isLocal-limit {_} {P.K ->⁺ \Type u} {P.S} L Fl) L),
       \lam h => IsLimit.ff-reflect FullSubCat.inc-ff ((isLimit-pointwise {P.K} {TypeComplete.{u}} {I} {\lam j => FullSubCat.inc (F j)} {FullSubCat.inc c} {Cone.map FullSubCat.inc l}).2 h))
+
+-- | A functor is local for an arrow of functors `K ->⁺ \Type u` if and only if restriction of its sections along the induced functor of total categories is an equivalence.
+\lemma presentation-cells.{u} {K : \Cat} {a b Q : K ->⁺ \Type u} (f : a ~> b)
+  : IsLocalFor f Q <-> IsEquiv {\Pi (y :⁺ \Sigma⁺ (k : K) (b k)) -> Q y.1} {\Pi (x :⁺ \Sigma⁺ (k : K) (a k)) -> Q x.1}
+                               (\lam s x => s (x.1, depUnivalence f x))
+  => IsEquiv.parallelEquiv (inP (depUnivalence.{u} {K} {b} {Q})) (inP (depUnivalence.{u} {K} {a} {Q})) (\lam g => ext \lam s => ~>_->_comp-fam f g s.1 s.2)
+
+-- | The cells of a presentation: the functors of total categories induced by its arrows.
+\func presentationFam.{u} (P : Presentation.{u}) : CellFamily.{u} P.K \cowith
+  | J => P.J
+  | X j => \Sigma⁺ (k : P.K) (P.src j k)
+  | Y j => \Sigma⁺ (k : P.K) (P.tgt j k)
+  | F j x => (x.1, depUnivalence (P.gen j) x)
+  | q j y => y.1
+
+-- | A functor is local for a presentation if and only if it is local for its cells.
+\lemma presentationFam-local.{u} {P : Presentation.{u}} {G : P.K ->⁺ \Type u} : IsLocal P.S G <-> IsCellLocal (presentationFam P) G
+  => (\lam l j => (presentation-cells (P.gen j)).1 (presented-char.1 l j),
+      \lam l => presented-char.2 \lam j => (presentation-cells (P.gen j)).2 (l j))
+
+-- | The ∞-category presented by {P} is a reflective subcategory of `K ->⁺ \Type u`.
+\func presentedReflection.{u} (P : Presentation.{u}) : RightAdjoint (FullSubCat.inc {P.K ->⁺ \Type u} {IsLocal P.S})
+  => RightAdjoint.fromUnivArrow {_} {_} {FullSubCat.inc {P.K ->⁺ \Type u} {IsLocal P.S}} \lam G => \new UnivArrow {
+       | L0x => FullSubCat.make (CellLoc (presentationFam P) G) (presentationFam-local.2 (cellLoc-local (presentationFam P) G))
+       | eta0x => cellLoc-unit (presentationFam P) G
+       | eta0x-univ {z} => IsEquiv.trans (FullSubCat.inc-ff _ z)
+                             (cellLoc-univ (presentationFam P) G (presentationFam-local.1 (FullSubCat.inc-con {P.K ->⁺ \Type u} {IsLocal P.S} {z})))
+     }

@@ -92,9 +92,8 @@
   \where {
     -- | The extension of {f} to {CatTrunc}; it computes on {catTrunc}.
     \func lift (Zt : IsTruncCat n Z) (f : C ->⁺ Z) (x :⁺ CatTrunc n C) : Z
-      => (CatFactor.dataExt {CatFactor.famHat {CatTrunc.family n}} {C} {\Sigma} {\lam _ => ()} {Z} {f} {\lam _ => ()}
-            (CatFactor.famHat_IsRight {CatTrunc.family n} {Z} {\Sigma} {\lam _ => ()} \lam _ => (CatTrunc.right1-char {n}).2 Zt)
-            (\lam _ => idp) x).1
+      => (CatFactor.dataExt {CatTrunc.family n} {C} {\Sigma} {\lam _ => ()} {Z} {f} {\lam _ => ()}
+            (\lam _ => (CatTrunc.right1-char {n}).2 Zt) (\lam _ => idp) x).1
 
     -- | {catTrunc} is left orthogonal to the map to the terminal category from any category with hom-types of level {n}.
     \lemma catTrunc-isLeft {n : Nat} {C E : \Cat} (Et : IsTruncCat n E) : IsOrthogonal (catTrunc {n} {C}) (\lam (e :⁺ E) => ())

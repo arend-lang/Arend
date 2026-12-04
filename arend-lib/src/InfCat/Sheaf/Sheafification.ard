@@ -1,0 +1,150 @@
+{- | Sheafification of presheaves with values in presentable ∞-categories.
+
+   Let {C} be a site and {P} a presentation of an ∞-category. Presheaves with values in `K ->⁺ \Type u` are uncurried to
+   functors on `Nerve C.op × K`, and over this ∞-category there are two kinds of cells ({siteCells}): for every object `k`
+   of `K` and every covering presieve `U` on `x`, the inclusion of the generated sieve into the slice over `x`, lying over
+   `(-, k)`; and for every object `x` of `C`, the cells of the presentation ({presentationFam}), lying over `(x, -)`. A
+   presheaf is local for these cells if and only if it is a sheaf whose values at representables are local for {P}
+   ({site-cells-local}). The reflection onto local functors ({cellReflection}) therefore gives the sheafification:
+   the inclusion of sheaves with values in `PresentedCat P` into presheaves with values in `K ->⁺ \Type u` is a right
+   adjoint ({functorSheafification}), and so is its restriction to presheaves with values in `PresentedCat P`
+   ({presentedSheafification}). Transferring the latter along an equivalence `PresentedCat P ≃ D` gives sheafification
+   for every presentable ∞-category {D} ({sheafification}).
+ -}
+
+\import Category.Slice
+\import Category.Topos.Sheaf.Site
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflective
+\import InfCat.Limit.TypeLimit
+\import InfCat.Local.LocalObject
+\import InfCat.Nerve.Nerve
+\import InfCat.Paths
+\import InfCat.Presentable.CellLocalization
+\import InfCat.Presentable.Presentable
+\import InfCat.Sheaf.Sheaf
+\import InfCat.SubCat.Full
+\import Logic
+\import Paths
+\import Paths.Meta
+
+-- | The cells over `Nerve C.op × K` whose local functors are sheaves with values in the ∞-category presented by {P}.
+\func siteCells.{u} (C : Site.{u,u}) (P : Presentation.{u}) : CellFamily.{u} (\Sigma⁺ (Nerve C.op) P.K) \cowith
+  | J => SiteCell C P
+  | X => siteX
+  | Y => siteY
+  | F => siteF
+  | q => siteQ
+  \where {
+    \data SiteCell.{u} (C : Site.{u,u}) (P : Presentation.{u})
+      | sheafCell (k : P.K) (x : C) (U : Presieve x) (isCover x U)
+      | presCell (x : C) (j : P.J)
+
+    \func siteX.{u} {C : Site.{u,u}} {P : Presentation.{u}} (s : SiteCell C P) : \Cat u \elim s
+      | sheafCell k x U _ => Nerve (SievePrecat U).op
+      | presCell x j => \Sigma⁺ (k : P.K) (P.src j k)
+
+    \func siteY.{u} {C : Site.{u,u}} {P : Presentation.{u}} (s : SiteCell C P) : \Cat u \elim s
+      | sheafCell k x U _ => Nerve (SlicePrecat x).op
+      | presCell x j => \Sigma⁺ (k : P.K) (P.tgt j k)
+
+    \func siteF.{u} {C : Site.{u,u}} {P : Presentation.{u}} (s : SiteCell C P) : siteX {C} {P} s ->⁺ siteY {C} {P} s \elim s
+      | sheafCell k x U _ => sieveIncl U
+      | presCell x j => (presentationFam P).F j
+
+    \func siteQ.{u} {C : Site.{u,u}} {P : Presentation.{u}} (s : SiteCell C P) : siteY {C} {P} s ->⁺ \Sigma⁺ (Nerve C.op) P.K \elim s
+      | sheafCell k x U _ => \lam d => (sliceProj x d, k)
+      | presCell x j => \lam t => (nerveOb x, t.1)
+  }
+
+-- | A presheaf is local for {siteCells} if and only if it is a sheaf whose values at representables are local for {P}.
+\lemma site-cells-local.{u} {C : Site.{u,u}} {P : Presentation.{u}} {H : Nerve C.op ->⁺ P.K ->⁺ \Type u}
+  : IsCellLocal (siteCells C P) (\lam w => H w.1 w.2) <-> (\Sigma (\Pi (x : C) -> IsLocal P.S (H (nerveOb x))) (IsSheaf H))
+  => (\lam l => (\lam x => presentationFam-local.2 \lam j => l (siteCells.presCell x j),
+                 (isSheaf-pointwise {C} {P.K} {TypeComplete.{u}} H).2 \lam k U c => (isSheafFor-sections (\lam c => H c k) U).2 (l (siteCells.sheafCell k _ U c))),
+      \lam l => \case \elim __ \with {
+        | siteCells.sheafCell k x U c => (isSheafFor-sections (\lam c => H c k) U).1 ((isSheaf-pointwise {C} {P.K} {TypeComplete.{u}} H).1 l.2 k U c)
+        | siteCells.presCell x j => presentationFam-local.1 (l.1 x) j
+      })
+
+-- | A presheaf with values in the ∞-category presented by {P} is a sheaf if and only if it is a sheaf with values in `K ->⁺ \Type u`.
+\lemma presented-isSheaf.{u} {C : Site.{u,u}} {P : Presentation.{u}} {F : Nerve C.op ->⁺ PresentedCat P}
+  : IsSheaf F <-> IsSheaf (\lam c => FullSubCat.inc (F c))
+  => \let lim {x : C} (U : Presieve x)
+           => presented-isLimit-inc.{u} {P} {_} {\lam j => F (sliceProj x (sieveIncl U j))} {F (nerveOb x)} {sheafCone.{u} F U}
+     \in (\lam S U c => (lim U).1 (S U c), \lam S U c => (lim U).2 (S U c))
+
+-- | Functors on `Nerve C.op × K` local for {siteCells}, as presheaves with values in `K ->⁺ \Type u`, form a reflective subcategory.
+\lemma siteReflection.{u} (C : Site.{u,u}) (P : Presentation.{u})
+  : RightAdjoint (FullSubCat.inc {Nerve C.op ->⁺ P.K ->⁺ \Type u} {IsSiteLocal C P})
+  => RightAdjoint.fromUnivArrow {_} {_} {FullSubCat.inc {Nerve C.op ->⁺ P.K ->⁺ \Type u} {IsSiteLocal C P}} \lam H =>
+      \let | fam => siteCells C P
+           | L => CellLoc fam (uncurry H)
+           | u => cellLoc-unit fam (uncurry H)
+      \in \new UnivArrow {
+        | L0x => FullSubCat.make (curry L) (cellLoc-local fam (uncurry H))
+        | eta0x => dmap curry u
+        | eta0x-univ {z} =>
+          \have | chain : IsEquiv {curry L ~> FullSubCat.inc z} {H ~> FullSubCat.inc z} (\lam h => dmap curry (comp u (dmap uncurry h)))
+                  => IsEquiv.trans (inP (curry-equiv {Nerve C.op} {P.K} {curry L} {FullSubCat.inc z}))
+                       (IsEquiv.trans (cellLoc-univ fam (uncurry H) {uncurry (FullSubCat.inc z)} (FullSubCat.inc-con {_} {IsSiteLocal C P} {z}))
+                                      (inP (symQEquiv (curry-equiv {Nerve C.op} {P.K} {H} {FullSubCat.inc z}))))
+               | pth : (\lam (h : curry L ~> FullSubCat.inc z) => dmap curry (comp u (dmap uncurry h))) = (\lam h => comp (dmap curry u) h)
+                  => ext \lam h => dmap_comp curry
+          \in IsEquiv.trans (FullSubCat.inc-ff _ z) (transport (IsEquiv {curry L ~> FullSubCat.inc z} {H ~> FullSubCat.inc z}) pth chain)
+      }
+  \where {
+    -- | Presheaves whose uncurrying is local for {siteCells}.
+    \func IsSiteLocal.{u} (C : Site.{u,u}) (P : Presentation.{u}) (H : Nerve C.op ->⁺ P.K ->⁺ \Type u) : \Prop
+      => IsCellLocal (siteCells C P) (uncurry H)
+
+    \func uncurry.{u} {X Y : \Cat} (H :⁺ X ->⁺ Y ->⁺ \Type u) (w :⁺ \Sigma⁺ X Y) : \Type u
+      => H w.1 w.2
+
+    \func curry.{u} {X Y : \Cat} (G :⁺ \Sigma⁺ X Y ->⁺ \Type u) (x :⁺ X) (y :⁺ Y) : \Type u
+      => G (x,y)
+
+    -- | Uncurrying is an equivalence on arrows of functors.
+    \func curry-equiv.{u} {X Y : \Cat} {H G : X ->⁺ Y ->⁺ \Type u} : QEquiv {H ~> G} {uncurry H ~> uncurry G} \cowith
+      | f h => dmap uncurry h
+      | ret h => dmap curry h
+      | ret_f _ => idp
+      | f_sec _ => idp
+  }
+
+-- | Sheafification: the inclusion of sheaves with values in the ∞-category presented by {P} into presheaves with values in `K ->⁺ \Type u` is a right adjoint.
+\lemma functorSheafification.{u} (C : Site.{u,u}) (P : Presentation.{u})
+  : RightAdjoint {Nerve C.op ->⁺ P.K ->⁺ \Type u} {Sheaves.{u} C (PresentedCat.{u} P)} (\lam F c => FullSubCat.inc (FullSubCat.inc {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}} F c))
+  => reflective-image (siteReflection C P) (ffMap-comp (FullSubCat.inc-ff {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}}) (postcomp-ff FullSubCat.inc-ff))
+      (\lam F => (site-cells-local.{u} {C} {P} {\lam c => FullSubCat.inc (FullSubCat.inc {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}} F c)}).2
+         (\lam x => FullSubCat.inc-con {P.K ->⁺ \Type u} {IsLocal (Presentation.S.{u} {P})} {FullSubCat.inc {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}} F (nerveOb x)},
+          (presented-isSheaf.{u} {C} {P} {FullSubCat.inc {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}} F}).1 (FullSubCat.inc-con {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}} {F})))
+      (\lam {H} Hl => \have | l => site-cells-local.1 Hl
+                            | loc (c : Nerve C.op) : IsLocal (Presentation.S.{u} {P}) (H c) => \case nerveOb-surj c \with {
+                                | inP (x,p) => transport (\lam c => IsLocal P.S (H c)) p (l.1 x)
+                              }
+                            | g => FullSubCat.isMax {P.K ->⁺ \Type u} {IsLocal (Presentation.S.{u} {P})} {Nerve C.op} {H} loc
+                            | gp : (\lam (c :⁺ Nerve C.op) => FullSubCat.inc (g.1 c)) = {Nerve C.op ->⁺ P.K ->⁺ \Type u} H => funExt+ g.2
+                       \in inP (FullSubCat.make g.1 (presented-isSheaf.2 (transportInv IsSheaf gp l.2)), gp))
+
+-- | Sheafification of presheaves with values in the ∞-category presented by {P}.
+\lemma presentedSheafification.{u} (C : Site.{u,u}) (P : Presentation.{u})
+  : RightAdjoint {Nerve C.op ->⁺ PresentedCat P} {Sheaves.{u} C (PresentedCat.{u} P)} (\lam F => FullSubCat.inc {Nerve C.op ->⁺ PresentedCat.{u} P} {IsSheaf.{u}} F)
+  => rightAdjoint-factor (postcomp-ff FullSubCat.inc-ff) (functorSheafification C P)
+
+-- | Sheafification of presheaves with values in a presentable ∞-category.
+\lemma sheafification.{u} (C : Site.{u,u}) (D : \Cat) (DP : IsPresentable.{u} D)
+  : RightAdjoint {Nerve C.op ->⁺ D} {Sheaves.{u} C D} (\lam F => FullSubCat.inc {Nerve C.op ->⁺ D} {IsSheaf.{u}} F)
+  \elim DP
+  | inP (P,F,e) =>
+    \have | ge => IsHEquiv.ret-equiv e
+          | gff => (ff-surj-equiv.2 ge).1
+    \in rightAdjoint-factor (postcomp-ff gff) $ reflective-image (presentedSheafification C P)
+          (ffMap-comp FullSubCat.inc-ff (postcomp-ff gff))
+          (\lam S => isSheaf-equiv ge (FullSubCat.inc-con {Nerve C.op ->⁺ D} {IsSheaf.{u}} {S}))
+          (\lam {G} Gs => inP (FullSubCat.make (\lam c => F (G c)) (isSheaf-equiv e Gs), funExt+ \lam c => IsHEquiv.ret_f e))

@@ -19,6 +19,7 @@
 \import InfCat.Basics
 \import InfCat.Functor.Adjunction
 \import InfCat.Functor.Conservative
+\import InfCat.Functor.FullyFaithful
 \import InfCat.Localization.CatWeakEq
 \import InfCat.Localization.Concrete
 \import InfCat.Rezk
@@ -27,6 +28,7 @@
 \import Logic
 \import Logic.Meta
 \import Paths
+\import Paths.Meta
 
 {- | A reflective full subcategory is the localization at any class of weak equivalences inverted by the reflection
  -   that contains its unit.
@@ -73,3 +75,32 @@
   : IsIso (eta x) <-> ∃ (y : C) (L y = x)
   => (\lam xi => inP (x, inv (IsIso_= xi).1),
       \lam e => \case e \with { | inP (y,p) => transport (\lam x => IsIso (eta x)) p (eL y) })
+
+-- | A fully faithful functor whose essential image is a reflective full subcategory is a right adjoint.
+\lemma reflective-image {C D : \Cat} {Q : C -> \Prop} (A : RightAdjoint (FullSubCat.inc {C} {Q})) {R : D ->⁺ C} (Rff : IsFFMap R)
+                        (RQ : \Pi (d : D) -> Q (R d)) (Rs : \Pi {c : C} -> Q c -> ∃ (d : D) (R d = c)) : RightAdjoint R
+  => RightAdjoint.fromUnivArrow \lam x =>
+      \have pt : \Sigma (d : D) (R d = FullSubCat.inc (A.lob x))
+                => \scase Rs (FullSubCat.inc-con {C} {Q} {A.lob x}) \return \level (\Sigma (d : D) (R d = FullSubCat.inc (A.lob x))) (IsFFMap.fibProp Rff _) \with {
+                     | inP r => r
+                   }
+      \in univArrow-ff Rff pt.1 (A.eta0 x)
+                       (\lam d' => IsEquiv.rightFactor (FullSubCat.inc-ff (A.lob x) (FullSubCat.make (R d') (RQ d'))) (A.eta0-adjoint {x} {FullSubCat.make (R d') (RQ d')}))
+                       pt.2
+  \where
+    -- | A universal arrow out of {x} into an object in the image of a fully faithful functor lifts along it.
+    \func univArrow-ff {C D : \Cat} {R : D ->⁺ C} (Rff : IsFFMap R) (d : D) {x c : C} (eta : x ~> c)
+                       (post : \Pi (d' : D) -> IsEquiv {c ~> R d'} (comp eta)) (e : R d = c) : UnivArrow R x \elim e
+      | idp => \new UnivArrow {
+        | L0x => d
+        | eta0x => eta
+        | eta0x-univ {d'} => IsEquiv.trans (Rff d d') (post d')
+      }
+
+-- | A right adjoint that factors through a fully faithful functor {i} gives a right adjoint into its source.
+\func rightAdjoint-factor {C D E : \Cat} {i : E ->⁺ C} (iff : IsFFMap i) {R : D ->⁺ E} (A : RightAdjoint (\lam d => i (R d))) : RightAdjoint R \cowith
+  | lob x => A.lob (i x)
+  | eta0 x => IsEquiv.ret (iff x (R (A.lob (i x)))) (A.eta0 (i x))
+  | eta0-adjoint {x} {y} => IsEquiv.leftFactor (iff x (R y)) $ transportInv IsEquiv
+      (ext \lam g => dmap_comp i *> pmap (comp __ _) (IsEquiv.f_ret (iff x (R (A.lob (i x))))))
+      (A.eta0-adjoint {i x} {y})

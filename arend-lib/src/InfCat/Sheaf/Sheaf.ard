@@ -19,6 +19,7 @@
 \import Category.Subcat
 \import Category.Topos.Sheaf.Site
 \import Equiv
+\import InfCat.Functor.Equiv
 \import InfCat.Limit.FunctorLimit
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Limit
@@ -66,7 +67,7 @@
   => \Pi {x : C} (U : Presieve x) -> isCover x U -> IsSheafFor F U
 
 -- | The ∞-category of sheaves on {C} with values in {V}.
-\type Sheaves.{u} (C : Site.{u,u}) (V : \Cat) : \Cat
+\func Sheaves.{u} (C : Site.{u,u}) (V : \Cat) : \Cat
   => FullSubCat {Nerve C.op ->⁺ V} IsSheaf
 
 -- | A presheaf of types is a sheaf for {U} if and only if restriction of sections from the slice to the generated sieve is an equivalence.
@@ -80,6 +81,11 @@
             | ch => type-isLimit-char {_} {\lam j => F (sliceProj x (sieveIncl U j))} {F (nerveOb x)} {sheafCone F U}
      \in (\lam S => IsEquiv.rightFactor e0 (ch.1 S),
           \lam r => ch.2 (IsEquiv.trans e0 r))
+
+-- | Postcomposition with an equivalence of ∞-categories preserves sheaves.
+\lemma isSheaf-equiv.{u} {C : Site.{u,u}} {V W : \Cat} {G : V ->⁺ W} (e : IsHEquiv G) {F : Nerve C.op ->⁺ V} (s : IsSheaf F)
+  : IsSheaf (\lam c => G (F c))
+  => \lam U c => IsLimit.equiv-preserve e (s U c)
 
 -- | A presheaf with values in a functor category is a sheaf if and only if it is a pointwise sheaf.
 \lemma isSheaf-pointwise.{u} {C : Site.{u,u}} {K : \Cat} {W : CompleteHCat.{u}} (F : Nerve C.op ->⁺ K ->⁺ W)
