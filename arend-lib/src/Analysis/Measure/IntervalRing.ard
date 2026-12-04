@@ -503,7 +503,6 @@
 \instance IntervalRing : MeasureRing RatIntervalSet
   | BooleanRing => IntervalBRing
   | meas u => Real.fromRat (measQ u)
-  | meas_zro => idp
   | meas>=0 {u} => rat_real_<=.1 (measQ>=0 u)
   | meas-disjoint {x} {y} p => \case \elim x, \elim y, p \with {
     | in~ l, in~ l', p =>

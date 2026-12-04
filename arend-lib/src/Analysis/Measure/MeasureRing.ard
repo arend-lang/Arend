@@ -30,7 +30,6 @@
 
 \class PseudoMeasureRing \extends BooleanRing, PseudoNormedAbGroup {
   | meas : E -> Real
-  | meas_zro : meas 0 = 0
   | meas>=0 {x : E} : 0 RealAbGroup.<= meas x
   | meas-disjoint {x y : E} : x * y = 0 -> meas (x ∨ y) = meas x RealAbGroup.+ meas y
 
@@ -39,7 +38,8 @@
   | meas_+ {x y : E} : meas (x + y) RealAbGroup.<= meas x RealAbGroup.+ meas y
   | meas_+ => transportInv (RealAbGroup.<= _) (pmap meas +_diff *> meas-disjoint diff_*_diff) $ <=_+ (meas-mono diff_<=) (meas-mono diff_<=)
   | norm => meas
-  | norm_zro => meas_zro
+  | norm_zro => (Real.=-upper {meas 0} {0}).1 $ RealAbGroup.cancel-left (meas 0) $
+      inv (meas-disjoint zro_*-left) *> pmap meas join-idemp *> inv RealAbGroup.zro-right
   | norm_negative => pmap meas negative=id
   | norm_+ => transport (_ ExUpperReal.<=) RealAbGroup.+-upper (Real.<=-upper.1 meas_+)
 
@@ -52,7 +52,7 @@
   -- | The measure of a sum of pairwise disjoint elements is the sum of their measures.
   \lemma meas_BigSum-disjoint {l : Array E} (d : \Pi {i j : Fin l.len} -> i /= j -> l i * l j = 0)
     : meas (BigSum l) = RealAbGroup.BigSum (map meas l) \elim l
-    | nil => meas_zro
+    | nil => lnorm_zro
     | x :: l => \have q : x * BigSum l = 0 => BigSum-ldistr *> BigSum_zro (\lam j => d (/=-sym fsuc/=0))
                 \in pmap meas (inv $ pmap (_ +) q *> zro-right) *> meas-disjoint q *> pmap (_ RealAbGroup.+) (meas_BigSum-disjoint \lam {i} {j} i/=j => d {suc i} \lam p => i/=j (unfsuc p))
 
@@ -102,7 +102,7 @@
         }
 
   \lemma approx-zro : IsApprox 0
-    => \lam eps>0 => inP (0, transportInv (< _) (pmap meas (pmap (0 +) func-zro *> zro-left) *> meas_zro) eps>0)
+    => \lam eps>0 => inP (0, transportInv (< _) (pmap meas (pmap (0 +) func-zro *> zro-left) *> lnorm_zro) eps>0)
 
   \lemma approx-+ {y y' : Cod} (p : IsApprox y) (p' : IsApprox y') : IsApprox (y + y')
     => \lam {eps} eps>0 => \case split-eps eps>0 {2} linarith \with {

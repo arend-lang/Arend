@@ -103,7 +103,6 @@
   \func MeasRing : PseudoMeasureRing \cowith
     | BooleanRing => BoolRing
     | meas a => integral a.1
-    | meas_zro => integral-hom.func-zro
     | meas>=0 {x} => integral>=0 (IsBoolean>=0 x.2)
     | meas-disjoint {x} {y} p => pmap integral TruncRieszSpace.BoolRing.join-char
       *> pmap integral (inv (disjoint_pos_+_join (IsBoolean>=0 x.2) (IsBoolean>=0 y.2) (pmap __.1 p))) *> integral_+

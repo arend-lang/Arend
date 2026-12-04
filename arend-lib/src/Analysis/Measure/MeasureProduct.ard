@@ -22,6 +22,7 @@
 \import Paths
 \import Paths.Meta
 \import Relation.Equivalence \hiding (~)
+\import Topology.NormedAbGroup
 \open SFunc
 \open SFuncAbMonoid (lift, inSF-BigSum, single_zro-left, single_zro-right, single_+, single-modular)
 \open SFuncRepr
@@ -122,7 +123,6 @@
     | in~ l => measL (reduce l)
     | ~-equiv l l' r => measL-~ reduce_IsReduced reduce_IsReduced (~-trans reduce_~ (~-trans r (~-sym reduce_~)))
   }
-  | meas_zro => idp
   | meas>=0 {x} => \case \elim x \with {
     | in~ l => RealAbGroup.BigSum_>=0 \lam j => RealField.<=_*-positive meas>=0 meas>=0
   }
@@ -132,11 +132,11 @@
       => RealAbGroup.BigSum (map (\lam s => A.meas s.1 RealField.* B.meas s.2) l)
 
     \lemma measH : AddMonoidHom (SFuncAbMonoid RealAbGroup B) RealAbGroup SFuncAbMonoid.lift.func
-      => SFuncAbMonoid.lift (\lam r b => r RealField.* B.meas b) (\lam {b} => RealField.zro_*-left) (\lam {r} => pmap (r RealField.*) B.meas_zro *> RealField.zro_*-right) (\lam {u} {v} {b} => inv RealField.rdistr)
+      => SFuncAbMonoid.lift (\lam r b => r RealField.* B.meas b) (\lam {b} => RealField.zro_*-left) (\lam {r} => pmap (r RealField.*) lnorm_zro *> RealField.zro_*-right) (\lam {u} {v} {b} => inv RealField.rdistr)
            (\lam {r} {a} {b} => inv RealField.ldistr *> pmap (r RealField.*) (inv meas-modular) *> RealField.ldistr)
 
     \lemma measL-~ {l l' : Array (\Sigma A B)} (lr : IsReduced l) (l'r : IsReduced l') (r : l ~ l') : measL l = measL l'
-      => pmap measH (~-sfequiv (apply-left {A} {B} {RealAbGroup} lr l'r r A.meas meas_zro))
+      => pmap measH (~-sfequiv (apply-left {A} {B} {RealAbGroup} lr l'r r A.meas lnorm_zro))
 
     \lemma meas-reduced {l : Array (\Sigma A B)} (lr : IsReduced l) : meas (inSF l) = measL l
       => measL-~ reduce_IsReduced lr reduce_~

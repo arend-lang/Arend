@@ -75,7 +75,7 @@
       | ~-sym r => inv (sum_~ r)
       | ~-trans r r' => sum_~ r *> sum_~ r'
       | ~-zro-left idp => pmap (+ _) RealField.zro_*-left *> RealAbGroup.zro-left
-      | ~-zro-right idp => pmap (\lam x => _ * x + _) meas_zro *> pmap (+ _) RealField.zro_*-right *> RealAbGroup.zro-left
+      | ~-zro-right idp => pmap (\lam x => _ * x + _) lnorm_zro *> pmap (+ _) RealField.zro_*-right *> RealAbGroup.zro-left
       | ~-+-left idp idp => inv RealAbGroup.+-assoc *> pmap (+ _) (inv RealField.rdistr *> pmap (RealField.* _) RealAbGroup.+-rat)
       | ~-+-right {_} {v} idp idp => inv RealAbGroup.+-assoc *> pmap (+ _) (inv RealField.ldistr *> pmap (v RealField.*) (inv meas-modular) *> RealField.ldistr) *> RealAbGroup.+-assoc
 

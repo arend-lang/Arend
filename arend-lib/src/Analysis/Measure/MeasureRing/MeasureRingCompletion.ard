@@ -45,9 +45,8 @@
           \lam x y z => pmap (*-func _) +-char *> *-char *> pmap pointCF X.ldistr *> inv (pmap2 +-func *-char *-char *> +-char)
       | isBooleanRing => unique1 (*-cover ∘ tuple id id) id \lam x => *-char *> pmap pointCF X.isBooleanRing
       | meas => meas-cover
-      | meas_zro => meas-char *> X.meas_zro
       | meas>=0 => transport (RealAbGroup.zro RealAbGroup.<=) meas-abs RealAbGroup.abs>=0
-      | meas-disjoint p => inv RealAbGroup.zro-right *> pmap (_ RealAbGroup.+) (inv $ pmap meas-cover p *> meas-char *> X.meas_zro) *> meas-modular'
+      | meas-disjoint p => inv RealAbGroup.zro-right *> pmap (_ RealAbGroup.+) (inv $ pmap meas-cover p *> meas-char *> lnorm_zro) *> meas-modular'
       | dist-uniform {C} => transport (\lam (d : RegularCauchyFilter X -> RegularCauchyFilter X -> ExUpperReal) => isUniform {UniformCompletion X} C <-> ∃ (eps : Rat) (0 RatField.< eps) ∀ x ∃ (U : C) ∀ {y} ((d x y).U eps -> U y)) {(ExMetricCompletion X).dist}
           (ext \lam F G => norm-dist {ExNormedAbGroupCompletion X} *> norm-eq) ((ExMetricCompletion X).dist-uniform {C})
 

@@ -25,6 +25,7 @@
 \import Order.LinearOrder
 \import Order.PartialOrder
 \import Paths
+\import Topology.NormedAbGroup
 
 -- | The two-element measure ring `2 = {0,1}` with `μ(1) = 1`.
 \func UnitMeasureRing : MeasureRing Bool \cowith
@@ -41,7 +42,6 @@
   | *-comm => and-comm
   | isBooleanRing => and-idemp
   | meas b => Real.fromRat (if b 1 0)
-  | meas_zro => idp
   | meas>=0 {b} => rat_real_<=.1 (cases b \with {
     | true => LinearOrder.<_<= RatField.zro<ide
     | false => <=-refl
@@ -115,7 +115,7 @@
 
     \lemma smul-meas (e : Bool) (a : A) : meas (smul e a) = UnitMeasureRing.meas e RealField.* meas a \elim e
       | true => inv RealField.ide-left
-      | false => meas_zro *> inv RealField.zro_*-left
+      | false => lnorm_zro *> inv RealField.zro_*-left
 
     -- | The bimorphism `(e,a) => e a`.
     \func counit : MeasureBimorphism UnitMeasureRing A A \cowith
