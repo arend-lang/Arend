@@ -1,0 +1,49 @@
+{- | Monomorphisms, epimorphisms and abelian categories (SHHA, Definition 6.1.2).
+ -
+ -   An arrow is a monomorphism if its diagonal square, with identities as top and left sides, is a pullback square
+ -   ({IsMono}), and an epimorphism if its codiagonal square is a pushout square ({IsEpi}).
+ -   For ∞-categories with hom-sets, these are the usual notions: postcomposition, respectively precomposition, is injective.
+ -
+ -   An abelian ∞-category is an additive ∞-category with hom-sets, kernels and cokernels in which a null square
+ -   `A ↪ B ↠ C` whose first arrow is a monomorphism and whose second arrow is an epimorphism is a fiber sequence
+ -   if and only if it is a cofiber sequence ({AbelianHCat}).
+ -}
+
+\import InfCat.Basics
+\import InfCat.Interval
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Stable.AdditiveHCat
+\import InfCat.Stable.FiberSequence
+\import Logic
+\import Logic.Unique
+
+-- | {f} is a monomorphism: its square with identities as top and left sides is a pullback square.
+\type IsMono {C : \Cat} {x y : C} (f : x ~> y) : \Prop
+  => IsPullbackSquare (\lam i j => f (dmin i j))
+
+-- | {g} is an epimorphism: its square with identities as bottom and right sides is a pushout square.
+\type IsEpi {C : \Cat} {x y : C} (g : x ~> y) : \Prop
+  => IsPushoutSquare (\lam i j => g (dmax i j))
+
+{- | An abelian ∞-category: an additive ∞-category with hom-sets, kernels and cokernels in which a null square whose
+ -   left side is a monomorphism and whose bottom side is an epimorphism is a pullback square if and only if it is a pushout square.
+ -}
+\class AbelianHCat \extends AdditiveHCat
+  | hom-set {x y : C} : isSet (x ~> y)
+  | hasKernels : HasFibers C
+  | hasCokernels : HasCofibers C
+  | ses-char {phi : DI ->⁺ DI ->⁺ C} : IsNullSquare phi -> IsMono (dpath \lam i => phi i dleft) -> IsEpi (dpath \lam j => phi dright j)
+                                       -> IsPullbackSquare phi <-> IsPushoutSquare phi
+
+-- | A short exact sequence `A ↪ B ↠ C`: a fiber sequence whose first arrow is a monomorphism and whose second arrow is an epimorphism.
+\type IsShortExact {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) : \Prop
+  => \Sigma (IsFiberSquare phi) (IsMono (dpath \lam i => phi i dleft)) (IsEpi (dpath \lam j => phi dright j))
+
+{- | The sequence {f}, {g} is exact at its middle object: `comp f g` is zero and the factorization of {f} through the kernel of {g}
+ -   is an epimorphism.
+ -}
+\type IsExactAt {C : AbelianHCat} {a b c : C} (f : a ~> b) (g : b ~> c)
+  => \Sigma (comp f g = C.zeroMap)
+            (\Pi {u : DI ->⁺ C} (s : u ~> {DI ->⁺ C} (\lam j => g j)) -> IsFiberSquare (\lam i j => s i j)
+              -> \Pi (k : a ~> u dleft) -> comp k (dpath \lam i => s i dleft) = f -> IsEpi k)

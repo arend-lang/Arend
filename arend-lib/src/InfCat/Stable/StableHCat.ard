@@ -14,6 +14,9 @@
  -   every pullback square is a pushout square; then {C} also has cofibers and the suspension functor is an equivalence ({loop-susp}).
  -   The rest follows by duality. Instead of the inverse of the restriction of pullback squares to spans used in SHHA,
  -   the proof shows that the fiber rotation is an equivalence ({InfCat.Stable.FiberRotation}).
+ -
+ -   Conversely, a stable ∞-category has fibers and cofibers ({stable-fibers}, {stable-cofibers}), loop squares are suspension squares
+ -   ({loop-susp-square}), and the loop functor is an equivalence ({stable-loopEquiv}).
  -}
 
 \import Equiv
@@ -190,3 +193,19 @@
                                             (\lam (l : IsLoopSquare phi) => (l.1, l.2, (ex l.1).1 l.3)))
                    (suspTop-equiv {P} cof)
   }
+
+-- | A stable ∞-category has fibers.
+\lemma stable-fibers {C : StableHCat} : HasFibers C
+  => \lam sig t _ => inP (IsEquiv.ret (IsPullbackSquare.bottom-equiv sig) t, IsEquiv.f_ret (IsPullbackSquare.bottom-equiv sig))
+
+-- | A stable ∞-category has cofibers.
+\lemma stable-cofibers {C : StableHCat} : HasCofibers C
+  => \lam sig t _ => inP (IsEquiv.ret (IsPushoutSquare.top-equiv sig) t, IsEquiv.f_ret (IsPushoutSquare.top-equiv sig))
+
+-- | In a stable ∞-category, loop squares are suspension squares and vice versa.
+\lemma loop-susp-square {C : StableHCat} {phi : DI ->⁺ DI ->⁺ C} : IsLoopSquare phi <-> IsSuspSquare phi
+  => (\lam l => (l.1, l.2, C.pullback-pushout.1 l.3), \lam s => (s.1, s.2, C.pullback-pushout.2 s.3))
+
+-- | The loop functor of a stable ∞-category is an equivalence.
+\lemma stable-loopEquiv {C : StableHCat} : IsLoopEquiv C
+  => fromExact.exact-loopEquiv C stable-fibers stable-cofibers (\lam _ => C.pullback-pushout)

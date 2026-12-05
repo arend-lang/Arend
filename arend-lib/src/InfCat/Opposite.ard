@@ -73,6 +73,10 @@
       => Straight.toStraight idd
   }
 
+-- | The object of {C} opposite to an object of `Op C`.
+\func unop.{u} {C : \Cat u} (x : Op C) : C
+  => IsEquiv.ret Op.toOp-equiv x
+
 \func yoneda.{u} {C : \Cat u} (x :⁺ C) (y :⁺ Op C)
   => Op.Hom y x
 

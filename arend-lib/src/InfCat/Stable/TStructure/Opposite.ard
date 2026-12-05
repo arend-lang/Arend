@@ -1,0 +1,99 @@
+{- | The opposite t-structure (SHHA, Example 6.3.5).
+ -
+ -   A t-structure on a stable ∞-category {C} induces one on `Op C` whose connective objects are the opposites of the
+ -   coconnective objects of {C} and vice versa ({opTStructure}). The suspension of `Op C` is the opposite of the loop functor
+ -   of {C} ({op-susp}) and vice versa ({op-loop}), so shifts are reversed ({op-shift}): `x` is `n`-connective in {C}
+ -   if and only if its opposite is `(-n)`-coconnective in `Op C` ({op-conn}, {op-coconn}).
+ -
+ -   Consequently, `C≥n` is closed under colimits, i.e. limits in `Op C` (SHHA, Corollary 6.3.8; {conn-colimit}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Pointed
+\import Arith.Int
+\import Equiv
+\import Function.Meta
+\import InfCat.Limit.Limit
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PushoutOp
+\import InfCat.Opposite
+\import InfCat.Opposite.Square
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.Shift
+\import InfCat.Stable.StableHCat
+\import InfCat.Stable.TStructure.TStructure
+\import InfCat.Stable.TStructure.Truncation
+\import Logic
+\import Logic.Unique
+\import Paths
+
+-- | The suspension of `Op C` is the opposite of the loop functor of {C}.
+\sfunc op-susp.{u} {C : \Cat u} (S : StableHCat C) (y : C) : susp {opStable S} (Op.toOp y) = Op.toOp (loop {S} y)
+  => \have l => loopFunc-sq {S} stable-fibers y
+     \in pmap (susp {opStable S}) (pmap Op.toOp (inv l.4) *> inv opSquare-ll)
+       *> suspFunc-square {opStable S} stable-cofibers (loopSquare-op.1 l.2) *> opSquare-rr *> pmap Op.toOp l.3
+
+-- | The loop functor of `Op C` is the opposite of the suspension of {C}.
+\sfunc op-loop.{u} {C : \Cat u} (S : StableHCat C) (y : C) : loop {opStable S} (Op.toOp y) = Op.toOp (susp {S} y)
+  => inv (pmap (loop {opStable S}) (op-susp S (susp y) *> pmap Op.toOp loop_susp)) *> loop_susp
+
+-- | The opposite t-structure: connective objects of `Op C` are the opposites of coconnective objects of {C} and vice versa.
+\func opTStructure.{u} {C : \Cat u} (T : TStructure C) : TStructure (Op C) \cowith
+  | StableHCat => opStable T
+  | isConn0 x => T.isCoconn0 (unop x)
+  | isCoconn0 x => T.isConn0 (unop x)
+  | isConn0-susp c => transportInv T.isCoconn0 (unop-susp T) (T.isCoconn0-loop c)
+  | isCoconn0-loop d => transportInv T.isConn0 (unop-loop T) (T.isConn0-susp d)
+  | isConn0-orth {x} {y} c d =>
+    \have | py : loop {opStable T} y = Op.toOp (susp {T} (unop y))
+             => pmap (loop {opStable T}) (inv (IsEquiv.f_ret Op.toOp-equiv)) *> op-loop T (unop y)
+           | cc : Contr (susp {T} (unop y) ~> unop x) => conn-coconn-orth {T} {1} (transportInv T.isConn0 loop_susp d) c
+    \in transport (\lam z => Contr (z ~> loop {opStable T} y)) (IsEquiv.f_ret Op.toOp-equiv) $
+         transportInv (\lam w => Contr (Op.toOp (unop x) ~> w)) py $
+           Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (unop-equiv {C} {susp {T} (unop y)} {unop x}))) cc
+  | decomp x => \case truncSquare-exists {T} 1 (unop x) \with {
+    | inP (phi, t, p) => inP (\lam i j => opSquare phi j i,
+        (transportInv IsZeroObj opSquare-rl (IsZeroObj.op.1 t.1.1),
+          IsPullbackSquare.pullback-transpose ((opSquare-pushout phi).1 (T.pullback-pushout.1 t.1.2))),
+        transportInv (\lam z => T.isCoconn0 (unop z)) opSquare-ll (transportInv T.isCoconn0 (IsEquiv.ret_f Op.toOp-equiv) t.3),
+        opSquare-lr *> pmap Op.toOp p *> IsEquiv.f_ret Op.toOp-equiv,
+        transportInv (\lam z => T.isConn0 (unop (susp {opStable T} z))) opSquare-rr
+          (transportInv T.isConn0 (unop-susp T *> pmap (loop {T}) (IsEquiv.ret_f Op.toOp-equiv)) t.2))
+  }
+  \where {
+    \sfunc unop-susp.{v} {C : \Cat v} (S : StableHCat C) {x : Op C} : unop (susp {opStable S} x) = loop {S} (unop x)
+      => pmap (\lam z => unop (susp {opStable S} z)) (inv (IsEquiv.f_ret Op.toOp-equiv)) *> pmap unop (op-susp S (unop x))
+           *> IsEquiv.ret_f Op.toOp-equiv
+
+    \sfunc unop-loop.{v} {C : \Cat v} (S : StableHCat C) {x : Op C} : unop (loop {opStable S} x) = susp {S} (unop x)
+      => pmap (\lam z => unop (loop {opStable S} z)) (inv (IsEquiv.f_ret Op.toOp-equiv)) *> pmap unop (op-loop S (unop x))
+           *> IsEquiv.ret_f Op.toOp-equiv
+  }
+
+-- | Shifts of `Op C` are the opposites of the reversed shifts of {C}.
+\sfunc op-shift.{u} {C : \Cat u} (S : StableHCat C) (n : Int) {x : C} : shift {opStable S} n (Op.toOp x) = Op.toOp (shift {S} (negative n) x) \elim n
+  | pos 0 => idp
+  | pos (suc n) => pmap (susp {opStable S}) (op-shift S (pos n)) *> op-susp S _
+  | neg (suc n) => pmap (loop {opStable S}) (op-shift S (neg n)) *> op-loop S _
+
+-- | The opposite of `x` is `n`-connective in `Op C` if and only if `x` is `(-n)`-coconnective in {C}.
+\lemma op-conn.{u} {C : \Cat u} (T : TStructure C) (n : Int) {x : C} : IsConn {opTStructure T} n (Op.toOp x) <-> IsCoconn {T} (negative n) x
+  => \have q : unop (shift {opStable T} (negative n) (Op.toOp x)) = shift {T} (negative (negative n)) x
+       => pmap unop (op-shift T (negative n)) *> IsEquiv.ret_f Op.toOp-equiv
+     \in (transport T.isCoconn0 q, transportInv T.isCoconn0 q)
+
+-- | The opposite of `x` is `n`-coconnective in `Op C` if and only if `x` is `(-n)`-connective in {C}.
+\lemma op-coconn.{u} {C : \Cat u} (T : TStructure C) (n : Int) {x : C} : IsCoconn {opTStructure T} n (Op.toOp x) <-> IsConn {T} (negative n) x
+  => \have q : unop (shift {opStable T} (negative n) (Op.toOp x)) = shift {T} (negative (negative n)) x
+       => pmap unop (op-shift T (negative n)) *> IsEquiv.ret_f Op.toOp-equiv
+     \in (transport T.isConn0 q, transportInv T.isConn0 q)
+
+-- | `C≥n` is closed under colimits, that is, limits in `Op C` (SHHA, Corollary 6.3.8).
+\lemma conn-colimit.{u} {C : \Cat u} (T : TStructure C) (n : Int) {J : \Cat u} {F : J ->⁺ C} {c : C} {l : Cone (Op.toOp c) (OpFunc F)}
+                        (L : IsLimit l) (h : \Pi (j : J) -> IsConn {T} n (F j)) : IsConn {T} n c
+  => transport (IsConn {T} __ c) AddGroup.negative-isInv $ (op-coconn T (negative n)).1 $
+       coconn-limit {opTStructure T} (negative n) L \lam j' =>
+         transport (\lam z => IsCoconn {opTStructure T} (negative n) (OpFunc F z)) (IsEquiv.f_ret Op.toOp-equiv) $
+           transportInv (IsCoconn {opTStructure T} (negative n)) (OpFunc_toOp F (unop j')) $
+             (op-coconn T (negative n)).2 (transportInv (IsConn {T} __ (F (unop j'))) AddGroup.negative-isInv (h (unop j')))

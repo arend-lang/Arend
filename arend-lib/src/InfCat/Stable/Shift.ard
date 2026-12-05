@@ -1,0 +1,184 @@
+{- | Shifts in stable ∞-categories.
+ -
+ -   In a stable ∞-category the suspension {susp} and the loop functor {loop} are inverse to each other ({loop_susp}, {susp_loop}):
+ -   suspension squares and loop squares coincide.
+ -   The shift `x[n]` for an integer `n` iterates {susp} for positive `n` and {loop} for negative `n` ({shift});
+ -   shifts are additive ({shift-add}).
+ -
+ -   An exact functor preserves zero objects and fiber squares ({IsExactFunctor}); it commutes with shifts ({exact-shift}).
+ -
+ -   Arrows into {y} form a set if arrows into `loop y` are contractible ({loop-contr-hom-set}): `x ~> y` is the loop space
+ -   at the zero map of `x ~> susp y` ({hom-susp-loops}), and loop spaces are homogeneous.
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Arith.Int
+\import Function.Meta
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflect
+\import InfCat.Paths
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.LoopHom
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.StableHCat
+\import Paths
+\import Logic
+\import Logic.Unique
+\import Equiv
+\import Equiv.Path
+\open IntRing
+\open PointedHCat (zeroMap)
+
+-- | The suspension functor of a stable ∞-category.
+\func susp {C : StableHCat} (x :⁺ C) : C
+  => suspFunc stable-cofibers x
+
+-- | The loop functor of a stable ∞-category.
+\func loop {C : StableHCat} (x :⁺ C) : C
+  => loopFunc stable-fibers x
+
+-- | The loop object of the suspension.
+\sfunc loop_susp {C : StableHCat} {x : C} : loop (susp x) = x
+  => \have s => suspFunc-sq stable-cofibers x
+     \in inv (pmap loop s.4) *> loopFunc-square stable-fibers (loop-susp-square.2 s.2) *> s.3
+
+-- | The suspension of the loop object.
+\sfunc susp_loop {C : StableHCat} {x : C} : susp (loop x) = x
+  => \have l => loopFunc-sq stable-fibers x
+     \in inv (pmap susp l.3) *> suspFunc-square stable-cofibers (loop-susp-square.1 l.2) *> l.4
+
+-- | The shift `x[n]`: the `n`-fold suspension for `n ≥ 0` and the `(-n)`-fold loop object for `n < 0`.
+\func shift {C : StableHCat} (n : Int) (x :⁺ C) : C \elim n
+  | pos 0 => x
+  | pos (suc n) => susp (shift (pos n) x)
+  | neg (suc n) => loop (shift (neg n) x)
+
+\sfunc shift-isuc {C : StableHCat} (n : Int) {x : C} : shift (isuc n) x = susp (shift n x) \elim n
+  | pos n => idp
+  | neg (suc n) => inv susp_loop
+
+\sfunc shift-ipred {C : StableHCat} (n : Int) {x : C} : shift (ipred n) x = loop (shift n x) \elim n
+  | pos 0 => idp
+  | pos (suc n) => inv loop_susp
+  | neg n => idp
+
+-- | Shifts are additive.
+\sfunc shift-add {C : StableHCat} (m n : Int) {x : C} : shift m (shift n x) = shift (m + n) x \elim m
+  | pos 0 => inv (pmap (shift __ x) zro-left)
+  | pos (suc m) => pmap susp (shift-add (pos m) n) *> inv (shift-isuc (pos m + n)) *> inv (pmap (shift __ x) suc-left)
+  | neg (suc m) => pmap loop (shift-add (neg m) n) *> inv (shift-ipred (neg m + n)) *> inv (pmap (shift __ x) pred-left)
+
+-- | Shifting by `-n` cancels shifting by `n`.
+\sfunc shift-negative {C : StableHCat} (n : Int) {x : C} : shift (negative n) (shift n x) = x
+  => shift-add (negative n) n *> pmap (shift __ x) negative-left
+
+-- | Shifting by `n` cancels shifting by `-n`.
+\sfunc shift-negative' {C : StableHCat} (n : Int) {x : C} : shift n (shift (negative n) x) = x
+  => shift-add n (negative n) *> pmap (shift __ x) negative-right
+
+-- | An exact functor between stable ∞-categories: it preserves zero objects and fiber squares.
+\type IsExactFunctor {C D : StableHCat} (F : C ->⁺ D) : \Prop
+  => \Sigma (\Pi {x : C} -> IsZeroObj x -> IsZeroObj (F x))
+            (\Pi {phi : DI ->⁺ DI ->⁺ C} -> IsFiberSquare phi -> IsFiberSquare (\lam i j => F (phi i j)))
+
+-- | Equivalences between stable ∞-categories are exact.
+\lemma hequiv-exact {C D : StableHCat} {F : C ->⁺ D} (e : IsHEquiv F) : IsExactFunctor F
+  => (hequiv-preserves-zero e, \lam f => (hequiv-preserves-zero e f.1, hequiv-preserves-pullback e f.2))
+
+-- | The suspension is an equivalence.
+\lemma susp-equiv {C : StableHCat} : IsHEquiv (susp {C})
+  => (IsSuspEquiv.suspFunc-char stable-cofibers).1 (loop-susp stable-fibers stable-loopEquiv).2
+
+-- | The loop functor is an equivalence.
+\lemma loop-equiv {C : StableHCat} : IsHEquiv (loop {C})
+  => (IsLoopEquiv.loopFunc-char stable-fibers).1 stable-loopEquiv
+
+-- | Shifts are equivalences.
+\lemma shift-equiv {C : StableHCat} (n : Int) : IsHEquiv (shift {C} n) \elim n
+  | pos 0 => idHEquiv
+  | pos (suc n) => IsHEquiv.trans (shift-equiv (pos n)) susp-equiv
+  | neg (suc n) => IsHEquiv.trans (shift-equiv (neg n)) loop-equiv
+
+-- | Shifts are exact.
+\lemma shift-exact {C : StableHCat} (n : Int) : IsExactFunctor (shift {C} n)
+  => hequiv-exact (shift-equiv n)
+
+-- | Exact functors commute with shifts.
+\sfunc exact-shift {C D : StableHCat} {F : C ->⁺ D} (Fe : IsExactFunctor F) (n : Int) {x : C} : F (shift n x) = shift n (F x) \elim n
+  | pos 0 => idp
+  | pos (suc n) => exact-susp Fe *> pmap susp (exact-shift Fe (pos n))
+  | neg (suc n) => exact-loop Fe *> pmap loop (exact-shift Fe (neg n))
+  \where {
+    -- | Exact functors preserve loop squares.
+    \lemma exact-loopSquare {C D : StableHCat} {F : C ->⁺ D} (Fe : IsExactFunctor F) {phi : DI ->⁺ DI ->⁺ C} (l : IsLoopSquare phi)
+      : IsLoopSquare (\lam i j => F (phi i j))
+      => \have f => Fe.2 (l.1, l.3) \in (f.1, Fe.1 l.2, f.2)
+
+    -- | Exact functors commute with loop objects.
+    \sfunc exact-loop {C D : StableHCat} {F : C ->⁺ D} (Fe : IsExactFunctor F) {x : C} : F (loop x) = loop (F x)
+      => \have l => loopFunc-sq stable-fibers x
+         \in inv (pmap+ F l.3) *> inv (loopFunc-square stable-fibers (exact-loopSquare Fe l.2)) *> pmap loop (pmap+ F l.4)
+
+    -- | Exact functors commute with suspensions.
+    \sfunc exact-susp {C D : StableHCat} {F : C ->⁺ D} (Fe : IsExactFunctor F) {x : C} : F (susp x) = susp (F x)
+      => inv susp_loop *> pmap susp (inv (exact-loop Fe) *> pmap+ F (loop_susp {C} {x}))
+  }
+
+-- | Shifts are fully faithful.
+\lemma shift-ff {C : StableHCat} (n : Int) : IsFFMap (shift {C} n)
+  => (ff-surj-equiv.2 (shift-equiv n)).1
+
+-- | Arrows between shifts are trivial if and only if arrows between the original objects are.
+\lemma shift-contr {C : StableHCat} (n : Int) {x y : C} : Contr (x ~> y) <-> Contr (shift n x ~> shift n y)
+  => (\lam c => Contr.Contr_QEquiv (IsEquiv.toQEquiv (shift-ff n x y)) c,
+      \lam c => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (shift-ff n x y))) c)
+
+-- | Arrows into the bottom right corner of a loop square are loops at the zero map if arrows into its top left corner are.
+\lemma loopSq-zero-loops {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (l : IsLoopSquare phi) {x : C}
+  : Contr (x ~> phi dleft dleft) <-> Contr (zeroMap = {x ~> phi dright dright} zeroMap)
+  => \let e => IsEquiv.toQEquiv (homLoop-equiv {C} {phi} l.2 l.1 {x} (l.3 x))
+     \in (Contr.Contr_QEquiv e, Contr.Contr_QEquiv (symQEquiv e))
+
+-- | Arrows into {y} are equivalent to loops at the zero map of arrows into its suspension.
+\func hom-susp-loops {C : StableHCat} (x y : C) : QEquiv {x ~> y} {zeroMap = {x ~> susp y} zeroMap}
+  => \let l => loopFunc-sq stable-fibers (susp y)
+     \in transport (\lam z => QEquiv {x ~> z} {zeroMap = {x ~> susp y} zeroMap}) (l.3 *> loop_susp) $
+           transport (\lam w => QEquiv {x ~> l.1 dleft dleft} {zeroMap = {x ~> w} zeroMap}) l.4 $
+             IsEquiv.toQEquiv (homLoop-equiv {C} {l.1} l.2.2 l.2.1 {x} (l.2.3 x))
+
+{- | Arrows into {y} form a set if arrows into its loop object are contractible.
+ -
+ -   Loops at the zero map of `x ~> y` are arrows into `loop y`, and `x ~> y` is itself a loop space ({hom-susp-loops});
+ -   since loop spaces are homogeneous, all of its double loops are contractible.
+ -}
+\lemma loop-contr-hom-set {C : StableHCat} {x y : C} (c : Contr (x ~> loop y)) : isSet (x ~> y)
+  => set-from-loops \lam g =>
+       \have | e => hom-susp-loops x y
+             | c0 : Contr (zeroMap = {x ~> y} zeroMap)
+               => \let l => loopFunc-sq stable-fibers y
+                  \in transport (\lam w => Contr (zeroMap = {x ~> w} zeroMap)) l.4
+                       ((loopSq-zero-loops l.2).1 (transportInv (\lam z => Contr (x ~> z)) l.3 c))
+       \in pmap-contr e $ loop-homog (e zeroMap) (e g) (pmap-contr' (inP e) c0)
+  \where {
+    \lemma set-from-loops {A : \Type} (h : \Pi (a : A) -> Contr (a = a)) : isSet A
+      => \lam a a' p q => Jl (\lam a' q => \Pi (p : a = a') -> p = q) (\lam p => isContr=>isProp (h a) p idp) q p
+
+    -- | Double loops at any two loops are equivalent.
+    \lemma loop-homog {A : \Type} {a : A} (p q : a = a) (c : Contr (p = p)) : Contr (q = q)
+      => \let r => inv p *> q
+         \in \have | fe : IsEquiv (__ *> r) => inP \new QEquiv {
+                   | ret s => s *> inv r
+                   | ret_f s => *>-assoc *> pmap (s *>) *>_inv
+                   | f_sec s => *>-assoc *> pmap (s *>) inv_*>
+                 }
+               | fp : p *> r = q => inv *>-assoc *> pmap (__ *> q) *>_inv *> idp_*>
+         \in transport (\lam t => Contr (t = t)) fp (pmap-contr' fe c)
+
+    \lemma pmap-contr' {A B : \Type} {f : A -> B} (fe : IsEquiv f) {a : A} (c : Contr (a = a)) : Contr (f a = f a)
+      => Contr.Contr_QEquiv (IsEquiv.toQEquiv (pmapIsEquiv fe)) c
+
+    \lemma pmap-contr {A B : \Type} (e : QEquiv {A} {B}) {a : A} (c : Contr (e a = e a)) : Contr (a = a)
+      => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (pmapIsEquiv (inP e)))) c
+  }

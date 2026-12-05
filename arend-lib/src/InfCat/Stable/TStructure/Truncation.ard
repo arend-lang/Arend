@@ -1,0 +1,312 @@
+{- | Truncations with respect to a t-structure (SHHA, Section 6.3.1).
+ -
+ -   Connective and coconnective objects are each other's orthogonal complements: `x` is `n`-connective if and only if
+ -   there are no non-trivial arrows from `x` to `(n-1)`-coconnective objects ({conn-orth}), and dually ({coconn-orth}).
+ -   Zero objects are both ({zero-conn}, {zero-coconn}).
+ -
+ -   Every object `x` sits in a truncation square ({IsTruncSquare}), a fiber sequence `τ≥n x → x → τ≤(n-1) x` with
+ -   `n`-connective fiber and `(n-1)`-coconnective cofiber ({truncSquare-exists}). Its left side is a connective cover
+ -   ({IsConnCover}, {truncSquare-cover}) and its bottom side a coconnective truncation ({IsCoconnTrunc}, {truncSquare-trunc}),
+ -   so the inclusion of `C≥n` has a right adjoint `τ≥n` and the inclusion of `C≤n` has a left adjoint `τ≤n`
+ -   (SHHA, Lemma 6.3.7; {connCover}, {coconnTrunc}, {tauGe}, {tauLe}).
+ -
+ -   `C≤n` is closed under limits and fibers, `C≥n` under cofibers (SHHA, Corollary 6.3.8; {coconn-limit}, {coconn-fiber},
+ -   {conn-cofiber}); limits in `C≥n` are computed by applying `τ≥n` to limits in `C` (SHHA, Corollary 6.3.9; {connCover-limit}).
+ -   Truncations preserve the other kind of bound (SHHA, Lemma 6.3.10; {tauGe-coconn}, {tauLe-conn}).
+ -
+ -   For an adjunction between exact functors, the left adjoint is right t-exact if and only if the right adjoint is left t-exact
+ -   (SHHA, Exercise 6.3.12; {adjoint-texact}). A t-exact functor preserves truncations (SHHA, Lemma 6.3.13; {texact-coconnTrunc},
+ -   {texact-connCover}, {texact-tauLe}, {texact-tauGe}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Int
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Reflective
+\import InfCat.Limit.FullSubLimit
+\import InfCat.Limit.Limit
+\import InfCat.Local.LocalObject
+\import InfCat.Rezk
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.Shift
+\import InfCat.Stable.TStructure.TStructure
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+\import Data.Or
+\import Order.LinearOrder
+
+-- # Orthogonality
+
+-- | There are no non-trivial arrows from `n`-connective to `(n-1)`-coconnective objects.
+\lemma conn-coconn-orth {C : TStructure} {n : Int} {x y : C} (c : IsConn n x) (d : IsCoconn (n - 1) y) : Contr (x ~> y)
+  => \have p : loop (shift (negative (n - 1)) y) = shift (negative n) y
+       => shift-add (negative 1) (negative (n - 1)) *> pmap (shift __ y) equation.abGroup
+     \in (shift-contr (negative n)).2 (transport (\lam w => Contr (shift (negative n) x ~> w)) p (C.isConn0-orth c d))
+
+-- | `y` is `(n-1)`-coconnective if and only if there are no non-trivial arrows into `y` from `n`-connective objects.
+\lemma coconn-orth {C : TStructure} (n : Int) {y : C} : IsCoconn (n - 1) y <-> (\Pi {x : C} -> IsConn n x -> Contr (x ~> y))
+  => (\lam d c => conn-coconn-orth c d,
+      \lam h => \case truncSquare-exists n y \with {
+        | inP (phi, t, p) =>
+          \have | cX : Contr (phi dleft dleft ~> phi dright dleft) => transportInv (\lam w => Contr (phi dleft dleft ~> w)) p (h t.2)
+                 | zA : IsZeroObj (phi dleft dleft) => contr-end-zero (Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((truncSquare-cover t).2 t.2))) cX)
+                 | iso : IsIso (dpath \lam j => phi dright j)
+                   => precomp-equiv=>iso \lam w => cofiberSq-precomp-equiv (t.1.1, C.pullback-pushout.1 t.1.2) (zA.1 w)
+          \in transport (IsCoconn (n - 1)) p (transportInv (IsCoconn (n - 1)) (IsIso_= iso).1 t.3)
+      })
+
+-- | `x` is `n`-connective if and only if there are no non-trivial arrows from `x` to `(n-1)`-coconnective objects.
+\lemma conn-orth {C : TStructure} (n : Int) {x : C} : IsConn n x <-> (\Pi {y : C} -> IsCoconn (n - 1) y -> Contr (x ~> y))
+  => (\lam c d => conn-coconn-orth c d,
+      \lam h => \case truncSquare-exists n x \with {
+        | inP (phi, t, p) =>
+          \have | cB : Contr (phi dright dleft ~> phi dright dright) => transportInv (\lam w => Contr (w ~> phi dright dright)) p (h t.3)
+                 | zB : IsZeroObj (phi dright dright) => contr-end-zero (Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((truncSquare-trunc t).2 t.3))) cB)
+                 | iso : IsIso (dpath \lam i => phi i dleft) => postcomp-equiv=>iso \lam r => fiberSq-postcomp-equiv t.1 (zB.2 r)
+          \in transport (IsConn n) p (transport (IsConn n) (IsIso_= iso).1 t.2)
+      })
+
+-- | Zero objects are `n`-connective.
+\lemma zero-conn {C : TStructure} (n : Int) {z : C} (zz : IsZeroObj z) : IsConn n z
+  => (conn-orth n).2 \lam {y} _ => zz.1 y
+
+-- | Zero objects are `n`-coconnective.
+\lemma zero-coconn {C : TStructure} (n : Int) {z : C} (zz : IsZeroObj z) : IsCoconn n z
+  => transport (IsCoconn __ z) pred-suc ((coconn-orth (n + 1)).2 \lam {x} _ => zz.2 x)
+
+-- # Truncation squares
+
+-- | A truncation square: a fiber sequence `τ≥n x → x → τ≤(n-1) x` along the left and bottom sides of a fiber square.
+\type IsTruncSquare {C : TStructure} (n : Int) (phi : DI ->⁺ DI ->⁺ C) : \Prop
+  => \Sigma (IsFiberSquare phi) (IsConn n (phi dleft dleft)) (IsCoconn (n - 1) (phi dright dright))
+
+-- | Every object sits in a truncation square.
+\lemma truncSquare-exists {C : TStructure} (n : Int) (x : C) : ∃ (phi : DI ->⁺ DI ->⁺ C) (IsTruncSquare n phi) (phi dright dleft = x)
+  => \case C.decomp (shift (negative n) x) \with {
+       | inP (phi, fs, c, p, d) => inP (\lam i j => shift n (phi i j),
+           ((shift-exact n).2 fs,
+            transportInv C.isConn0 (shift-negative n) c,
+            transportInv C.isCoconn0 (shift-add (negative (n - 1)) n *> pmap (shift __ (phi dright dright)) (equation.abGroup : negative (n - 1) + n = 1)) d),
+           pmap (shift n) p *> shift-negative' n)
+     }
+
+-- | An `n`-connective cover of `x`: an arrow from an `n`-connective object through which arrows from `n`-connective objects factor uniquely.
+\type IsConnCover {C : TStructure} (n : Int) {y x : C} (c : y ~> x) : \Prop
+  => \Sigma (IsConn n y) (\Pi {z : C} -> IsConn n z -> IsEquiv (\lam (k : z ~> y) => comp k c))
+
+-- | An `n`-coconnective truncation of `x`: an arrow into an `n`-coconnective object through which arrows into `n`-coconnective objects factor uniquely.
+\type IsCoconnTrunc {C : TStructure} (n : Int) {x y : C} (u : x ~> y) : \Prop
+  => \Sigma (IsCoconn n y) (\Pi {w : C} -> IsCoconn n w -> IsEquiv (\lam (k : y ~> w) => comp u k))
+
+-- | The left side of a truncation square is a connective cover.
+\lemma truncSquare-cover {C : TStructure} {n : Int} {phi : DI ->⁺ DI ->⁺ C} (t : IsTruncSquare n phi)
+  : IsConnCover n (dpath \lam i => phi i dleft)
+  => (t.2, \lam cz => fiberSq-postcomp-equiv t.1 (conn-coconn-orth cz t.3))
+
+-- | The bottom side of a truncation square is a coconnective truncation.
+\lemma truncSquare-trunc {C : TStructure} {n : Int} {phi : DI ->⁺ DI ->⁺ C} (t : IsTruncSquare n phi)
+  : IsCoconnTrunc (n - 1) (dpath \lam j => phi dright j)
+  => (t.3, \lam dw => cofiberSq-precomp-equiv (t.1.1, C.pullback-pushout.1 t.1.2) (conn-coconn-orth t.2 dw))
+
+-- | Connective covers are unique.
+\lemma connCover-unique {C : TStructure} {n : Int} {x : C} : isProp (\Sigma (y : C) (c : y ~> x) (IsConnCover n c))
+  => \let | f (a : \Sigma (y : C) (c : y ~> x) (IsConnCover n c)) => fullSub-counivArrow {C} {IsConn n} a.2 a.3.1 a.3.2
+          | ret (u : CounivArrow (FullSubCat.inc {C} {IsConn n}) x) : \Sigma (y : C) (c : y ~> x) (IsConnCover n c)
+            => (FullSubCat.inc u.R0y, u.eps0y, (FullSubCat.inc-con {C} {IsConn n} {u.R0y},
+                \lam {z} cz => IsEquiv.rightFactor (FullSubCat.inc-ff (FullSubCat.make z cz) u.R0y) u.eps0y-univ))
+     \in \lam a a' => inv (ext (idp, idp)) *> pmap ret (CounivArrow.levelProp (f a) (f a')) *> ext (idp, idp)
+
+-- | Coconnective truncations are unique.
+\lemma coconnTrunc-unique {C : TStructure} {n : Int} {x : C} : isProp (\Sigma (y : C) (u : x ~> y) (IsCoconnTrunc n u))
+  => \let | f (a : \Sigma (y : C) (u : x ~> y) (IsCoconnTrunc n u)) => fullSub-univArrow {C} {IsCoconn n} a.2 a.3.1 a.3.2
+          | ret (u : UnivArrow (FullSubCat.inc {C} {IsCoconn n}) x) : \Sigma (y : C) (u : x ~> y) (IsCoconnTrunc n u)
+            => (FullSubCat.inc u.L0x, u.eta0x, (FullSubCat.inc-con {C} {IsCoconn n} {u.L0x},
+                \lam {w} dw => IsEquiv.rightFactor (FullSubCat.inc-ff u.L0x (FullSubCat.make w dw)) u.eta0x-univ))
+     \in \lam a a' => inv (ext (idp, idp)) *> pmap ret (UnivArrow.levelProp (f a) (f a')) *> ext (idp, idp)
+
+-- # Truncation functors
+
+-- | The inclusion of `n`-connective objects has a right adjoint `τ≥n` (SHHA, Lemma 6.3.7 (1)).
+\func connCover {C : TStructure} (n : Int) : LeftAdjoint (FullSubCat.inc {C} {IsConn n})
+  => LeftAdjoint.fromCounivArrow \lam x => \case truncSquare-exists n x \return CounivArrow (FullSubCat.inc {C} {IsConn n}) x \with {
+       | inP (phi, t, p) => transport (CounivArrow (FullSubCat.inc {C} {IsConn n})) p
+                              (fullSub-counivArrow (dpath \lam i => phi i dleft) t.2 (truncSquare-cover t).2)
+     }
+
+-- | The inclusion of `n`-coconnective objects has a left adjoint `τ≤n` (SHHA, Lemma 6.3.7 (2)).
+\func coconnTrunc {C : TStructure} (n : Int) : RightAdjoint (FullSubCat.inc {C} {IsCoconn n})
+  => RightAdjoint.fromUnivArrow \lam x => \case truncSquare-exists (n + 1) x \return UnivArrow (FullSubCat.inc {C} {IsCoconn n}) x \with {
+       | inP (phi, t, p) => transport (UnivArrow (FullSubCat.inc {C} {IsCoconn n})) p
+                              (fullSub-univArrow (dpath \lam j => phi dright j) (transport (IsCoconn __ _) pred-suc t.3)
+                                                 \lam dw => (truncSquare-trunc t).2 (transportInv (IsCoconn __ _) pred-suc dw))
+     }
+
+-- | The `n`-connective cover `τ≥n`.
+\func tauGe {C : TStructure} (n : Int) (x :⁺ C) : C
+  => FullSubCat.inc {C} {IsConn n} (LeftAdjoint.radj {connCover {C} n} x)
+
+-- | The `n`-coconnective truncation `τ≤n`.
+\func tauLe {C : TStructure} (n : Int) (x :⁺ C) : C
+  => FullSubCat.inc {C} {IsCoconn n} (RightAdjoint.ladj {coconnTrunc {C} n} x)
+
+-- | The counit `τ≥n x → x`.
+\func tauGe-counit {C : TStructure} (n : Int) (x :⁺ C) : tauGe n x ~> x
+  => LeftAdjoint.heps {connCover {C} n} x
+
+-- | The unit `x → τ≤n x`.
+\func tauLe-unit {C : TStructure} (n : Int) (x :⁺ C) : x ~> tauLe n x
+  => RightAdjoint.heta {coconnTrunc {C} n} x
+
+\lemma tauGe-cover {C : TStructure} (n : Int) (x : C) : IsConnCover n (tauGe-counit {C} n x)
+  => (FullSubCat.inc-con {C} {IsConn n} {LeftAdjoint.radj {connCover {C} n} x},
+      \lam {z} cz => IsEquiv.rightFactor (FullSubCat.inc-ff (FullSubCat.make z cz) (LeftAdjoint.radj {connCover {C} n} x))
+                                         (LeftAdjoint.heps-univ {connCover {C} n} x (FullSubCat.make z cz)))
+
+\lemma tauLe-trunc {C : TStructure} (n : Int) (x : C) : IsCoconnTrunc n (tauLe-unit {C} n x)
+  => (FullSubCat.inc-con {C} {IsCoconn n} {RightAdjoint.ladj {coconnTrunc {C} n} x},
+      \lam {w} dw => IsEquiv.rightFactor (FullSubCat.inc-ff (RightAdjoint.ladj {coconnTrunc {C} n} x) (FullSubCat.make w dw))
+                                         (RightAdjoint.heta-univ {coconnTrunc {C} n} x (FullSubCat.make w dw)))
+
+-- | The truncation sequence `τ≥n x → x → τ≤(n-1) x` is a fiber sequence.
+\lemma tau-fiberSquare {C : TStructure} (n : Int) (x : C)
+  : ∃ (phi : DI ->⁺ DI ->⁺ C) (IsFiberSquare phi) ((\lam i => phi i dleft) = {DI ->⁺ C} (\lam i => tauGe-counit {C} n x i))
+                                                  ((\lam j => phi dright j) = {DI ->⁺ C} (\lam j => tauLe-unit {C} (n - 1) x j))
+  => \case truncSquare-exists n x \with {
+       | inP (phi, t, p) => aux phi t p
+     }
+  \where
+    \lemma aux {C : TStructure} {n : Int} {x : C} (phi : DI ->⁺ DI ->⁺ C) (t : IsTruncSquare n phi) (p : phi dright dleft = x)
+      : ∃ (phi : DI ->⁺ DI ->⁺ C) (IsFiberSquare phi) ((\lam i => phi i dleft) = {DI ->⁺ C} (\lam i => tauGe-counit {C} n x i))
+                                                      ((\lam j => phi dright j) = {DI ->⁺ C} (\lam j => tauLe-unit {C} (n - 1) x j)) \elim p
+      | idp => inP (phi, t.1,
+          pmap {\Sigma (y : C) (c : y ~> phi dright dleft) (IsConnCover n c)} {DI ->⁺ C} (\lam s i => s.2 i)
+               (connCover-unique (phi dleft dleft, dpath \lam i => phi i dleft, truncSquare-cover t) (tauGe n _, tauGe-counit n _, tauGe-cover n _)),
+          pmap {\Sigma (y : C) (u : phi dright dleft ~> y) (IsCoconnTrunc (n - 1) u)} {DI ->⁺ C} (\lam s j => s.2 j)
+               (coconnTrunc-unique (phi dright dright, dpath \lam j => phi dright j, truncSquare-trunc t) (tauLe (n - 1) _, tauLe-unit (n - 1) _, tauLe-trunc (n - 1) _)))
+
+-- # Closure properties
+
+-- | `C≤n` is closed under limits (SHHA, Corollary 6.3.8).
+\lemma coconn-limit {C : TStructure} (n : Int) {J : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l)
+                    (h : \Pi (j : J) -> IsCoconn n (F j)) : IsCoconn n c
+  => transport (IsCoconn __ c) pred-suc $ (coconn-orth (n + 1)).2 \lam {x} cx => (contr-localFor {C} {x} {c}).2 $
+       isLocalFor-limit L \lam j => (contr-localFor {C} {x} {F j}).1 $ (coconn-orth (n + 1)).1 (transportInv (IsCoconn __ (F j)) pred-suc (h j)) cx
+  \where
+    -- | Arrows from {x} to {y} are trivial if and only if {y} is local with respect to the arrow from the zero object to {x}.
+    \lemma contr-localFor {C : PointedHCat} {x y : C} : Contr (x ~> y) <-> IsLocalFor (C.initial-isInitial x).center y
+      => (\lam c => contr-equiv c (C.initial-isInitial y) {comp (C.initial-isInitial x).center},
+          \lam e => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv {_} {_} {comp (C.initial-isInitial x).center} e)) (C.initial-isInitial y))
+
+-- | `C≤n` is closed under fibers.
+\lemma coconn-fiber {C : TStructure} (n : Int) {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi)
+                    (h1 : IsCoconn n (phi dright dleft)) (h2 : IsCoconn n (phi dright dright)) : IsCoconn n (phi dleft dleft)
+  => \have o {w : C} (d : IsCoconn n w) {x : C} (cx : IsConn (n + 1) x) : Contr (x ~> w)
+            => (coconn-orth (n + 1)).1 (transportInv (IsCoconn __ w) pred-suc d) cx
+     \in transport (IsCoconn __ _) pred-suc $ (coconn-orth (n + 1)).2 \lam cx =>
+          Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (fiberSq-postcomp-equiv fs (o h2 cx)))) (o h1 cx)
+
+-- | `C≥n` is closed under cofibers.
+\lemma IsConn-cofiber {C : TStructure} (n : Int) {phi : DI ->⁺ DI ->⁺ C} (cs : IsCofiberSquare phi)
+                    (h1 : IsConn n (phi dleft dleft)) (h2 : IsConn n (phi dright dleft)) : IsConn n (phi dright dright)
+  => (conn-orth n).2 \lam dw => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (cofiberSq-precomp-equiv cs (conn-coconn-orth h1 dw))))
+                                                   (conn-coconn-orth h2 dw)
+
+-- | Limits in `C≥n` are computed by applying `τ≥n` to limits in `C` (SHHA, Corollary 6.3.9).
+\lemma connCover-limit {C : TStructure} (n : Int) {J : \Cat} {F : J ->⁺ FullSubCat (IsConn {C} n)} {c : C}
+                       {l : Cone c (\lam j => FullSubCat.inc (F j))} (L : IsLimit l)
+  : ∃ (l' : Cone (LeftAdjoint.radj {connCover {C} n} c) F) (IsLimit l')
+  => inP (_, coreflective-limit (connCover n) L)
+
+-- | `τ≥n` preserves `C≤m` (SHHA, Lemma 6.3.10 (1)).
+\lemma tauGe-coconn {C : TStructure} (n m : Int) {x : C} (d : IsCoconn m x) : IsCoconn m (tauGe n x)
+  => \case LinearOrder.dec<_<= m n \with {
+       | inl m<n =>
+         \have | c : IsConn (m + 1) (tauGe n x) => IsConn-mono (lt-suc-le m<n) (tauGe-cover n x).1
+                | cX : Contr (tauGe n x ~> x) => conn-coconn-orth c (transportInv (IsCoconn __ x) pred-suc d)
+         \in zero-coconn m (contr-end-zero (Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((tauGe-cover n x).2 (tauGe-cover n x).1))) cX))
+       | inr n<=m => \case tau-fiberSquare n x \with {
+         | inP (phi, fs, q1, q2) =>
+           transport (IsCoconn m) (pmap (\lam (f : DI ->⁺ C) => f dleft) q1) $ coconn-fiber m fs
+             (transportInv (IsCoconn m) (pmap (\lam (f : DI ->⁺ C) => f dright) q1) d)
+             (transportInv (IsCoconn m) (pmap (\lam (f : DI ->⁺ C) => f dright) q2) $
+               IsCoconn-mono (\have t => n<=m \in linarith) (tauLe-trunc (n - 1) x).1)
+       }
+     }
+
+-- | `τ≤m` preserves `C≥n` (SHHA, Lemma 6.3.10 (2)).
+\lemma tauLe-conn {C : TStructure} (n m : Int) {x : C} (c : IsConn n x) : IsConn n (tauLe m x)
+  => \case LinearOrder.dec<_<= m n \with {
+       | inl m<n =>
+         \have | d : IsCoconn (n - 1) (tauLe m x) => IsCoconn-mono (\have t => lt-suc-le m<n \in linarith) (tauLe-trunc m x).1
+                | cX : Contr (x ~> tauLe m x) => conn-coconn-orth c d
+         \in zero-conn n (contr-end-zero (Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv ((tauLe-trunc m x).2 (tauLe-trunc m x).1))) cX))
+       | inr n<=m => \case tau-fiberSquare (m + 1) x \with {
+         | inP (phi, fs, q1, q2) =>
+           transport (\lam k => IsConn n (tauLe k x)) pred-suc $
+             transport (IsConn n) (pmap (\lam (f : DI ->⁺ C) => f dright) q2) $ IsConn-cofiber n (fs.1, C.pullback-pushout.1 fs.2)
+               (transportInv (IsConn n) (pmap (\lam (f : DI ->⁺ C) => f dleft) q1) $
+                 IsConn-mono (\have t => n<=m \in linarith) (tauGe-cover (m + 1) x).1)
+               (transportInv (IsConn n) (pmap (\lam (f : DI ->⁺ C) => f dright) q1) c)
+       }
+     }
+
+-- # t-exact functors
+
+-- | For an adjunction between exact functors, the left adjoint is right t-exact if and only if the right adjoint is left t-exact (SHHA, Exercise 6.3.12).
+\lemma adjoint-texact {C D : TStructure} {F : C ->⁺ D} {G : D ->⁺ C} {eta : \Pi (x :⁺ C) -> x ~> G (F x)} (A : QAdjunction C D F G eta)
+                      (Fe : IsExactFunctor F) (Ge : IsExactFunctor G) : IsRightTExact F <-> IsLeftTExact G
+  => (\lam Fr => (Ge, \lam {y} d => (coconn-orth 1).2 \lam {x} cx =>
+        Contr.Contr_QEquiv A.heta_heps-equiv (conn-coconn-orth {D} {1} (IsRightTExact.conn-pres Fr 1 cx) d)),
+      \lam Gl => (Fe, \lam {x} c => (conn-orth 0).2 \lam {y} dy =>
+        Contr.Contr_QEquiv (symQEquiv A.heta_heps-equiv) (conn-coconn-orth {C} {0} c (IsLeftTExact.coconn-pres Gl (0 - 1) dy))))
+
+-- | A t-exact functor preserves coconnective truncations (SHHA, Lemma 6.3.13).
+\lemma texact-coconnTrunc {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) {n : Int} {x y : C} {u : x ~> y} (t : IsCoconnTrunc n u)
+  : IsCoconnTrunc n (dmap F u)
+  => \case truncSquare-exists (n + 1) x \with {
+       | inP (phi, ts, p) => aux Fe phi ts p t
+     }
+  \where
+    \private \lemma aux {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) {n : Int} {x : C} (phi : DI ->⁺ DI ->⁺ C) (ts : IsTruncSquare (n + 1) phi)
+                        (p : phi dright dleft = x) {y : C} {u : x ~> y} (t : IsCoconnTrunc n u) : IsCoconnTrunc n (dmap F u) \elim p
+      | idp => \have | b : IsCoconnTrunc n (dpath \lam j => phi dright j) => transport (\lam k => IsCoconnTrunc k _) pred-suc (truncSquare-trunc ts)
+                      | Fts : IsTruncSquare (n + 1) (\lam i j => F (phi i j))
+                        => (Fe.1.1.2 ts.1, IsRightTExact.conn-pres Fe.2 (n + 1) ts.2, IsLeftTExact.coconn-pres Fe.1 _ ts.3)
+                      | Fb : IsCoconnTrunc n (dpath \lam j => F (phi dright j)) => transport (\lam k => IsCoconnTrunc k _) pred-suc (truncSquare-trunc Fts)
+               \in transport (\lam (s : \Sigma (y : C) (u : phi dright dleft ~> y) (IsCoconnTrunc n u)) => IsCoconnTrunc n (dmap F s.2))
+                            (coconnTrunc-unique (phi dright dright, dpath \lam j => phi dright j, b) (y, u, t)) Fb
+
+-- | A t-exact functor preserves connective covers (SHHA, Lemma 6.3.13).
+\lemma texact-connCover {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) {n : Int} {y x : C} {c : y ~> x} (t : IsConnCover n c)
+  : IsConnCover n (dmap F c)
+  => \case truncSquare-exists n x \with {
+       | inP (phi, ts, p) => aux Fe phi ts p t
+     }
+  \where
+    \private \lemma aux {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) {n : Int} {x : C} (phi : DI ->⁺ DI ->⁺ C) (ts : IsTruncSquare n phi)
+                        (p : phi dright dleft = x) {y : C} {c : y ~> x} (t : IsConnCover n c) : IsConnCover n (dmap F c) \elim p
+      | idp => \have Fts : IsTruncSquare n (\lam i j => F (phi i j))
+                 => (Fe.1.1.2 ts.1, IsRightTExact.conn-pres Fe.2 n ts.2, IsLeftTExact.coconn-pres Fe.1 _ ts.3)
+               \in transport (\lam (s : \Sigma (y : C) (c : y ~> phi dright dleft) (IsConnCover n c)) => IsConnCover n (dmap F s.2))
+                            (connCover-unique (phi dleft dleft, dpath \lam i => phi i dleft, truncSquare-cover ts) (y, c, t)) (truncSquare-cover Fts)
+
+-- | A t-exact functor commutes with `τ≤n`.
+\sfunc texact-tauLe {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) (n : Int) {x : C} : F (tauLe n x) = tauLe n (F x)
+  => pmap __.1 (coconnTrunc-unique (F (tauLe n x), dmap F (tauLe-unit n x), texact-coconnTrunc Fe (tauLe-trunc n x))
+                                  (tauLe n (F x), tauLe-unit n (F x), tauLe-trunc n (F x)))
+
+-- | A t-exact functor commutes with `τ≥n`.
+\sfunc texact-tauGe {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) (n : Int) {x : C} : F (tauGe n x) = tauGe n (F x)
+  => pmap __.1 (connCover-unique (F (tauGe n x), dmap F (tauGe-counit n x), texact-connCover Fe (tauGe-cover n x))
+                                (tauGe n (F x), tauGe-counit n (F x), tauGe-cover n (F x)))

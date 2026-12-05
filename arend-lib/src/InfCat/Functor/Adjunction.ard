@@ -333,6 +333,11 @@
   \use \func counivArrow {C D : \Cat} {L : C ->⁺ D} (A : LeftAdjoint L) (y : D) : CounivArrow L y
     => \new CounivArrow L y (A.rob y) (A.eps0 y) A.eps0-adjoint
 
+  \func fromCounivArrow {C D : \Cat} {L : C ->⁺ D} (ua : \Pi (y : D) -> CounivArrow L y) : LeftAdjoint L \cowith
+    | rob y => (ua y).R0y
+    | eps0 y => (ua y).eps0y
+    | eps0-adjoint {x} {y} => (ua y).eps0y-univ
+
   -- | Left adjoints are unique since universal arrows are.
   \use \level levelProp {C D : \Cat} {L : C ->⁺ D} (A B : LeftAdjoint L) : A = B
     => pmap {\Pi (y : D) -> CounivArrow L y}

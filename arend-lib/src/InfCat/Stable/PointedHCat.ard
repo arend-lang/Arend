@@ -60,3 +60,9 @@
   | terminal => (C.terminal, idd)
   | terminal-isTerminal => sigma-terminal-hom (\lam y => y) C.terminal-isTerminal (C.terminal-isTerminal C.terminal) idd
   | initial-isInitial => coslice-initial C.terminal
+
+-- | An object whose endomorphisms are trivial is a zero object.
+\lemma contr-end-zero {C : PointedHCat} {a : C} (c : Contr (a ~> a)) : IsZeroObj a
+  => \have i : IsIso (C.terminal-isTerminal a).center
+       => inP ((C.initial-isInitial a).center, isContr=>isProp (C.terminal-isTerminal C.terminal) _ _, isContr=>isProp c _ _)
+     \in transportInv IsZeroObj (IsIso_= i).1 C.terminal-isZero

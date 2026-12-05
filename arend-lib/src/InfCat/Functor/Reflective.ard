@@ -11,6 +11,9 @@
    it is injective because the other composite is precomposition with `comp (dmap L (eta x)) (eta (L x))⁻¹`
    ({reflective-recognition.unit-equiv}).
 
+   An arrow from {x} into an object of a full subcategory through which arrows into the subcategory factor uniquely is a
+   universal arrow into the full subcategory ({fullSub-univArrow}), and dually ({fullSub-counivArrow}).
+
    [1] Bastiaan Cnossen, Stable Homotopy Theory and Higher Algebra: An ∞-categorical introduction, lecture notes, 2026
  -}
 
@@ -98,9 +101,25 @@
       }
 
 -- | A right adjoint that factors through a fully faithful functor {i} gives a right adjoint into its source.
-\func rightAdjoint-factor {C D E : \Cat} {i : E ->⁺ C} (iff : IsFFMap i) {R : D ->⁺ E} (A : RightAdjoint (\lam d => i (R d))) : RightAdjoint R \cowith
+\lemma rightAdjoint-factor {C D E : \Cat} {i : E ->⁺ C} (iff : IsFFMap i) {R : D ->⁺ E} (A : RightAdjoint (\lam d => i (R d))) : RightAdjoint R \cowith
   | lob x => A.lob (i x)
   | eta0 x => IsEquiv.ret (iff x (R (A.lob (i x)))) (A.eta0 (i x))
   | eta0-adjoint {x} {y} => IsEquiv.leftFactor (iff x (R y)) $ transportInv IsEquiv
       (ext \lam g => dmap_comp i *> pmap (comp __ _) (IsEquiv.f_ret (iff x (R (A.lob (i x))))))
       (A.eta0-adjoint {i x} {y})
+
+-- | An arrow {u} from {x} into an object satisfying {P} through which arrows into objects satisfying {P} factor uniquely is a universal arrow into the full subcategory.
+\func fullSub-univArrow {C : \Cat} {P : C -> \Prop} {x y : C} (u : x ~> y) (Py : P y)
+                        (univ : \Pi {w : C} -> P w -> IsEquiv (\lam (k : y ~> w) => comp u k))
+  : UnivArrow (FullSubCat.inc {C} {P}) x \cowith
+  | L0x => FullSubCat.make y Py
+  | eta0x => u
+  | eta0x-univ {w} => IsEquiv.trans (FullSubCat.inc-ff (FullSubCat.make y Py) w) (univ (FullSubCat.inc-con {C} {P} {w}))
+
+-- | An arrow {c} into {x} from an object satisfying {P} through which arrows from objects satisfying {P} factor uniquely is a couniversal arrow from the full subcategory.
+\func fullSub-counivArrow {C : \Cat} {P : C -> \Prop} {x y : C} (c : y ~> x) (Py : P y)
+                          (univ : \Pi {z : C} -> P z -> IsEquiv (\lam (k : z ~> y) => comp k c))
+  : CounivArrow (FullSubCat.inc {C} {P}) x \cowith
+  | R0y => FullSubCat.make y Py
+  | eps0y => c
+  | eps0y-univ {z} => IsEquiv.trans (FullSubCat.inc-ff z (FullSubCat.make y Py)) (univ (FullSubCat.inc-con {C} {P} {z}))

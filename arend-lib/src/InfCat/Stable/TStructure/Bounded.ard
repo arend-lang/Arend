@@ -1,0 +1,60 @@
+{- | Separated and bounded t-structures (SHHA, Section 6.3.4).
+ -
+ -   A t-structure is left separated if infinitely connective objects are zero, and right separated if infinitely
+ -   coconnective objects are zero ({IsLeftSeparated}, {IsRightSeparated}). It is right bounded if every object is
+ -   `n`-connective for some `n`, left bounded if every object is `n`-coconnective for some `n`, and bounded if both
+ -   (SHHA, Definition 6.3.32). The full subcategories of bounded, bounded below and bounded above objects are
+ -   {BoundedSub}, {BoundedBelowSub} and {BoundedAboveSub} (SHHA, Definition 6.3.33); a t-structure is bounded if and only if
+ -   all objects are bounded ({bounded-char}).
+ -
+ -   Left and right completeness (SHHA, Definition 6.3.28) are not formalized, since they involve sequential limits and colimits.
+ -}
+
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.TStructure.TStructure
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+
+-- | Infinitely connective objects are zero.
+\type IsLeftSeparated (C : TStructure) : \Prop
+  => \Pi (x : C) -> (\Pi (n : Int) -> IsConn n x) -> IsZeroObj x
+
+-- | Infinitely coconnective objects are zero.
+\type IsRightSeparated (C : TStructure) : \Prop
+  => \Pi (x : C) -> (\Pi (n : Int) -> IsCoconn n x) -> IsZeroObj x
+
+-- | Every object is `n`-connective for some `n` (SHHA, Definition 6.3.32).
+\type IsRightBounded (C : TStructure) : \Prop
+  => \Pi (x : C) -> ∃ (n : Int) (IsConn n x)
+
+-- | Every object is `n`-coconnective for some `n` (SHHA, Definition 6.3.32).
+\type IsLeftBounded (C : TStructure) : \Prop
+  => \Pi (x : C) -> ∃ (n : Int) (IsCoconn n x)
+
+-- | Left and right bounded (SHHA, Definition 6.3.32).
+\type IsBounded (C : TStructure) : \Prop
+  => \Sigma (IsLeftBounded C) (IsRightBounded C)
+
+-- | Bounded objects: `n`-connective and `m`-coconnective for some `n` and `m`.
+\type IsBoundedOb {C : TStructure} (x : C) : \Prop
+  => ∃ (n m : Int) (IsConn n x) (IsCoconn m x)
+
+-- | The full subcategory `C♭` of bounded objects (SHHA, Definition 6.3.33).
+\type BoundedSub (C : TStructure) : \Cat
+  => FullSubCat (IsBoundedOb {C})
+
+-- | The full subcategory `C⁻` of bounded below objects (SHHA, Definition 6.3.33).
+\type BoundedBelowSub (C : TStructure) : \Cat
+  => FullSubCat (\lam (x : C) => ∃ (n : Int) (IsConn n x))
+
+-- | The full subcategory `C⁺` of bounded above objects (SHHA, Definition 6.3.33).
+\type BoundedAboveSub (C : TStructure) : \Cat
+  => FullSubCat (\lam (x : C) => ∃ (n : Int) (IsCoconn n x))
+
+-- | A t-structure is bounded if and only if every object is bounded, that is, `C = C♭`.
+\lemma bounded-char {C : TStructure} : IsBounded C <-> (\Pi (x : C) -> IsBoundedOb x)
+  => (\lam b x => \case b.1 x, b.2 x \with {
+        | inP (m, d), inP (n, c) => inP (n, m, c, d)
+      },
+      \lam h => (\lam x => TruncP.map (h x) \lam s => (s.2, s.4), \lam x => TruncP.map (h x) \lam s => (s.1, s.3)))

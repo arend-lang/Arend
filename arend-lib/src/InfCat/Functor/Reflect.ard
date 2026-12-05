@@ -4,7 +4,7 @@
  -   ({pointwise-terminal}, {pointwise-initial}, {pointwise-zero}): arrows of functors are families of arrows natural in the source,
  -   and these form a contractible ∞-category of sections. In particular, functors into a pointed ∞-category form a pointed ∞-category ({funPointed}).
  -   Fully faithful functors reflect terminal, initial and zero objects and pullback squares ({ff-reflects-terminal}, {ff-reflects-initial},
- -   {ff-reflects-zero}, {ff-reflects-pullback}).
+ -   {ff-reflects-zero}, {ff-reflects-pullback}); equivalences preserve them ({hequiv-preserves-zero}, {hequiv-preserves-pullback}).
  -}
 
 \import Equiv
@@ -17,10 +17,12 @@
 \import InfCat.Limit.Pullback
 \import InfCat.Limit.PullbackFun
 \import InfCat.Limit.Terminal
+\import InfCat.Paths
 \import InfCat.Square
 \import InfCat.Stable.PointedHCat
 \import Logic
 \import Logic.Unique
+\import Paths
 
 -- | A functor whose values are terminal objects is a terminal object of the functor category.
 \lemma pointwise-terminal {T C : \Cat} (G : T ->⁺ C) (gt : \Pi (x : T) -> IsTerminal (G x)) : IsTerminal G
@@ -67,6 +69,16 @@
   => (cospan-char phi).2 \lam r =>
       (IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam a => dmap cospan {constSq r} {phi} a} {\lam b => dmap cospan {constSq (f r)} {\lam i j => f (phi i j)} b}
         (postcomp-ff (postcomp-ff ff) (constSq r) phi) (postcomp-ff ff (\lam _ => r) (cospan phi)) (\lam _ => idp)).2 ((cospan-char _).1 pb (f r))
+
+-- | Equivalences preserve zero objects.
+\lemma hequiv-preserves-zero {C D : \Cat} {f : C ->⁺ D} (e : IsHEquiv f) {t : C} (z : IsZeroObj t) : IsZeroObj (f t)
+  => ff-reflects-zero (ff-surj-equiv.2 (IsHEquiv.ret-equiv e)).1 (transportInv IsZeroObj (IsHEquiv.ret_f e) z)
+
+-- | Equivalences preserve pullback squares.
+\lemma hequiv-preserves-pullback {C D : \Cat} {f : C ->⁺ D} (e : IsHEquiv f) {phi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare phi)
+  : IsPullbackSquare (\lam i j => f (phi i j))
+  => ff-reflects-pullback (ff-surj-equiv.2 (IsHEquiv.ret-equiv e)).1
+       (transportInv IsPullbackSquare (funExt+ \lam i => funExt+ \lam j => IsHEquiv.ret_f e {phi i j}) pb)
 
 -- | The ∞-category of functors into a pointed ∞-category is pointed: the constant functor at the zero object is a zero object.
 \func funPointed {T : \Cat} (C : PointedHCat) : PointedHCat (T ->⁺ C) \cowith

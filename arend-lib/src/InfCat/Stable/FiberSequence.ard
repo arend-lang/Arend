@@ -23,6 +23,11 @@
  -   Dually for {IsSuspEquiv} ({suspSq-bottom-ff}, {suspEquiv-char}, {suspEquiv-pullbackAt}, {pullbackAt-corner-char}).
  -   Opposites exchange these characterizations ({loopSquare-op}, {opSquare-pushoutAt}), so the loop functor of {C} is an equivalence
  -   if and only if the suspension functor of `Op C` is ({loopEquiv-op}, {suspEquiv-op}).
+ -
+ -   The loop object of {x} is the top left corner of a loop square with bottom right corner {x} ({loopFunc-sq}, {loopFunc-square}),
+ -   and dually ({suspFunc-sq}, {suspFunc-square}). Arrows from {r} into the top left corner of a fiber sequence are arrows
+ -   into its middle object if arrows from {r} into its last object are trivial ({fiberSq-postcomp-equiv}), and dually
+ -   ({cofiberSq-precomp-equiv}).
  -}
 
 \import Equiv
@@ -48,6 +53,7 @@
 \import InfCat.SubCat.Full
 \import Logic
 \import Logic.Meta
+\import Logic.Unique
 \import Paths
 
 -- | A square whose corner `(dleft, dright)` is a zero object.
@@ -328,3 +334,35 @@
                           h (FullSubCat.make (opSquare (FullSubCat.inc t)) (suspSquare-op.1 (FullSubCat.inc-con {_} {IsSuspSquare} {t})))
                             (FullSubCat.make (opSquare (FullSubCat.inc s)) (suspSquare-op.1 (FullSubCat.inc-con {_} {IsSuspSquare} {s}))))
   }
+
+-- | The top left corner of a loop square is the loop object of its bottom right corner.
+\sfunc loopFunc-square {C : PointedHCat} (fib : HasFibers C) {phi : DI ->⁺ DI ->⁺ C} (l : IsLoopSquare phi)
+  : loopFunc fib (phi dright dright) = phi dleft dleft
+  => (\peval loopFunc fib (phi dright dright)) *> pmap+ (sqTop {C} {IsLoopSquare}) (IsHEquiv.ret_f (loopBottom-equiv fib) {FullSubCat.make phi l})
+
+-- | The bottom right corner of a suspension square is the suspension of its top left corner.
+\sfunc suspFunc-square {C : PointedHCat} (cof : HasCofibers C) {phi : DI ->⁺ DI ->⁺ C} (s : IsSuspSquare phi)
+  : suspFunc cof (phi dleft dleft) = phi dright dright
+  => (\peval suspFunc cof (phi dleft dleft)) *> pmap+ (sqBottom {C} {IsSuspSquare}) (IsHEquiv.ret_f (suspTop-equiv cof) {FullSubCat.make phi s})
+
+-- | The loop object of {x} is the top left corner of a loop square with bottom right corner {x}.
+\sfunc loopFunc-sq {C : PointedHCat} (fib : HasFibers C) (x : C)
+  : \Sigma (phi : DI ->⁺ DI ->⁺ C) (IsLoopSquare phi) (phi dleft dleft = loopFunc fib x) (phi dright dright = x)
+  => \let s => IsHEquiv.ret (loopBottom-equiv fib) x
+     \in (FullSubCat.inc s, FullSubCat.inc-con {_} {IsLoopSquare} {s}, inv (\peval loopFunc fib x), IsHEquiv.f_ret (loopBottom-equiv fib))
+
+-- | The suspension of {x} is the bottom right corner of a suspension square with top left corner {x}.
+\sfunc suspFunc-sq {C : PointedHCat} (cof : HasCofibers C) (x : C)
+  : \Sigma (phi : DI ->⁺ DI ->⁺ C) (IsSuspSquare phi) (phi dleft dleft = x) (phi dright dright = suspFunc cof x)
+  => \let s => IsHEquiv.ret (suspTop-equiv cof) x
+     \in (FullSubCat.inc s, FullSubCat.inc-con {_} {IsSuspSquare} {s}, IsHEquiv.f_ret (suspTop-equiv cof), inv (\peval suspFunc cof x))
+
+-- | If {phi} is a fiber square and arrows from {r} into its bottom right corner are trivial, then postcomposition with its left side is an equivalence on arrows from {r}.
+\lemma fiberSq-postcomp-equiv {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi) {r : C} (c : Contr (r ~> phi dright dright))
+  : IsEquiv (\lam (k : r ~> phi dleft dleft) => comp k (dpath \lam i => phi i dleft))
+  => pullbackAt-postcomp-equiv (fs.2 r) (contr-equiv (fs.1.2 r) c)
+
+-- | If {phi} is a cofiber square and arrows from its top left corner into {r} are trivial, then precomposition with its bottom side is an equivalence on arrows into {r}.
+\lemma cofiberSq-precomp-equiv {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} (cs : IsCofiberSquare phi) {r : C} (c : Contr (phi dleft dleft ~> r))
+  : IsEquiv (\lam (k : phi dright dright ~> r) => comp (dpath \lam j => phi dright j) k)
+  => pushoutAt-precomp-equiv {C} {\lam i j => phi j i} (IsPushoutSquare.pushout-transpose cs.2 r) (contr-equiv (cs.1.1 r) c)

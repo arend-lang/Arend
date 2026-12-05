@@ -1,0 +1,111 @@
+{- | t-structures on stable ∞-categories (SHHA, Definition 6.3.1).
+ -
+ -   A t-structure on a stable ∞-category consists of two predicates {conn0} (connective objects, `C≥0`) and
+ -   {coconn0} (coconnective objects, `C≤0`) such that
+ -   (1) connective objects are closed under suspension and coconnective objects under loops;
+ -   (2) there are no non-trivial arrows from a connective object to the loop object of a coconnective one;
+ -   (3) every object `x` sits in a fiber sequence `τ≥0 x → x → τ≤-1 x` with `τ≥0 x` connective and `(τ≤-1 x)[1]` coconnective.
+ -
+ -   For an integer `n`, `C≥n = C≥0[n]` and `C≤n = C≤0[n]` ({conn}, {coconn}): `x` is `n`-connective if `x[-n]` is connective.
+ -   We have `C≥(n+1) ⊆ C≥n` and `C≤n ⊆ C≤(n+1)` ({conn-mono}, {coconn-mono}).
+ -
+ -   An exact functor between stable ∞-categories with t-structures is left t-exact if it preserves coconnective objects,
+ -   right t-exact if it preserves connective objects ({IsLeftTExact}, {IsRightTExact}, {IsTExact}); it then preserves `C≤n`
+ -   (resp. `C≥n`) for all `n` ({IsLeftTExact.coconn-pres}, {IsRightTExact.conn-pres}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Arith.Int
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.Shift
+\import InfCat.Stable.StableHCat
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Order.PartialOrder
+\import Paths
+
+-- | A t-structure on a stable ∞-category.
+\class TStructure \extends StableHCat
+  -- | Connective objects, `C≥0`.
+  | isConn0 : C -> \Prop
+  -- | Coconnective objects, `C≤0`.
+  | isCoconn0 : C -> \Prop
+  | isConn0-susp {x : C} : isConn0 x -> isConn0 (susp x)
+  | isCoconn0-loop {x : C} : isCoconn0 x -> isCoconn0 (loop x)
+  -- | Orthogonality: `Hom(x, y[-1])` is trivial for connective `x` and coconnective `y`.
+  | isConn0-orth {x y : C} : isConn0 x -> isCoconn0 y -> Contr (x ~> loop y)
+  -- | Decomposition: a fiber sequence `τ≥0 x → x → τ≤-1 x` along the left and bottom sides of a fiber square.
+  | decomp (x : C) : ∃ (phi : DI ->⁺ DI ->⁺ C) (IsFiberSquare phi) (isConn0 (phi dleft dleft)) (phi dright dleft = x)
+                       (isCoconn0 (susp (phi dright dright)))
+
+-- | `n`-connective objects, `C≥n = C≥0[n]`.
+\func IsConn {C : TStructure} (n : Int) (x : C) : \Prop
+  => C.isConn0 (shift (negative n) x)
+
+-- | `n`-coconnective objects, `C≤n = C≤0[n]`.
+\func IsCoconn {C : TStructure} (n : Int) (x : C) : \Prop
+  => C.isCoconn0 (shift (negative n) x)
+
+-- | `x` is `n`-connective if and only if `x[m]` is `(m+n)`-connective.
+\lemma IsConn-shift {C : TStructure} (m n : Int) {x : C} : IsConn n x <-> IsConn (m + n) (shift m x)
+  => \have q => shift-cancel m n {x} \in (transportInv C.isConn0 q, transport C.isConn0 q)
+  \where {
+    \sfunc shift-cancel {C : StableHCat} (m n : Int) {x : C} : shift (negative (m + n)) (shift m x) = shift (negative n) x
+      => shift-add (negative (m + n)) m *> pmap (shift __ x) equation.abGroup
+  }
+
+-- | `x` is `n`-coconnective if and only if `x[m]` is `(m+n)`-coconnective.
+\lemma IsCoconn-shift {C : TStructure} (m n : Int) {x : C} : IsCoconn n x <-> IsCoconn (m + n) (shift m x)
+  => \have q => IsConn-shift.shift-cancel m n {x} \in (transportInv C.isCoconn0 q, transport C.isCoconn0 q)
+
+-- | `C≥m ⊆ C≥n` for `n ≤ m`.
+\lemma IsConn-mono {C : TStructure} {n m : Int} (p : n <= m) {x : C} (c : IsConn m x) : IsConn n x
+  => \have d => le-diff p \in aux d.1 (transport (IsConn __ x) d.2 c)
+  \where {
+    \private \lemma aux {C : TStructure} {n : Int} (k : Nat) {x : C} (c : IsConn (n + pos k) x) : IsConn n x \elim k
+      | 0 => transport (IsConn __ x) zro-right c
+      | suc k => aux k (conn-isuc (transport (IsConn __ x) IntRing.suc-right c))
+
+    -- | `C≥(n+1) ⊆ C≥n`.
+    \lemma conn-isuc {C : TStructure} {n : Int} {x : C} (c : IsConn (isuc n) x) : IsConn n x
+      => \have c' : C.isConn0 (loop (shift (negative n) x)) => transport C.isConn0 (pmap (shift __ x) (negative-isuc n) *> shift-ipred (negative n)) c
+         \in transport C.isConn0 susp_loop (C.isConn0-susp c')
+  }
+
+-- | `C≤n ⊆ C≤m` for `n ≤ m`.
+\lemma IsCoconn-mono {C : TStructure} {n m : Int} (p : n <= m) {x : C} (c : IsCoconn n x) : IsCoconn m x
+  => \have d => le-diff p \in transportInv (IsCoconn __ x) d.2 (aux d.1 c)
+  \where {
+    \private \lemma aux {C : TStructure} {n : Int} (k : Nat) {x : C} (c : IsCoconn n x) : IsCoconn (n + pos k) x \elim k
+      | 0 => transportInv (IsCoconn __ x) zro-right c
+      | suc k => transportInv (IsCoconn __ x) IntRing.suc-right (coconn-isuc (aux k c))
+
+    -- | `C≤n ⊆ C≤(n+1)`.
+    \lemma coconn-isuc {C : TStructure} {n : Int} {x : C} (c : IsCoconn n x) : IsCoconn (isuc n) x
+      => transportInv C.isCoconn0 (pmap (shift __ x) (negative-isuc n) *> shift-ipred (negative n)) (C.isCoconn0-loop c)
+  }
+
+-- | A left t-exact functor: an exact functor preserving coconnective objects.
+\type IsLeftTExact {C D : TStructure} (F : C ->⁺ D) : \Prop
+  => \Sigma (IsExactFunctor F) (\Pi {x : C} -> C.isCoconn0 x -> D.isCoconn0 (F x))
+  \where {
+    -- | A left t-exact functor preserves `C≤n`.
+    \lemma coconn-pres {C D : TStructure} {F : C ->⁺ D} (Fe : IsLeftTExact F) (n : Int) {x : C} (c : IsCoconn n x) : IsCoconn n (F x)
+      => transport D.isCoconn0 (exact-shift Fe.1 (negative n)) (Fe.2 c)
+  }
+
+-- | A right t-exact functor: an exact functor preserving connective objects.
+\type IsRightTExact {C D : TStructure} (F : C ->⁺ D) : \Prop
+  => \Sigma (IsExactFunctor F) (\Pi {x : C} -> C.isConn0 x -> D.isConn0 (F x))
+  \where {
+    -- | A right t-exact functor preserves `C≥n`.
+    \lemma conn-pres {C D : TStructure} {F : C ->⁺ D} (Fe : IsRightTExact F) (n : Int) {x : C} (c : IsConn n x) : IsConn n (F x)
+      => transport D.isConn0 (exact-shift Fe.1 (negative n)) (Fe.2 c)
+  }
+
+-- | A t-exact functor: a functor which is both left and right t-exact.
+\type IsTExact {C D : TStructure} (F : C ->⁺ D) : \Prop
+  => \Sigma (IsLeftTExact F) (IsRightTExact F)

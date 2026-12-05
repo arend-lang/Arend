@@ -3,15 +3,20 @@
    A full subcategory of a complete ∞-category that is closed under limit cones is complete ({fullSubComplete}): the
    limit cone is the lift of the limit cone of the ambient category along the fully faithful inclusion. The inclusion
    preserves all limit cones ({fullSubComplete-inc}), since limit cones are unique.
+
+   For a coreflective full subcategory, the limit of a diagram is the coreflection of its limit in the ambient category
+   ({coreflective-limit}).
  -}
 
 \import Equiv
 \import Function.Meta
 \import InfCat.Basics
+\import InfCat.Functor.Adjunction
 \import InfCat.Functor.FullyFaithful
 \import InfCat.Limit.Limit
 \import InfCat.SubCat.Full
 \import Paths
+\import Paths.Meta
 
 -- | A full subcategory of a complete ∞-category that is closed under limits is complete.
 \func fullSubComplete.{u} {C : CompleteHCat.{u}} {P : C -> \Prop}
@@ -34,3 +39,23 @@
   => transport (\lam (t : \Sigma (c : FullSubCat P) (l : Cone c F) (IsLimit l)) => IsLimit (Cone.map FullSubCat.inc t.2))
                (IsLimit.unique (_, _, CompleteHCat.limitCone-isLimit {fullSubComplete closed} F) (c, l, L))
                (transportInv IsLimit (IsEquiv.f_ret (fullSubComplete.incFF _ F)) (C.limitCone-isLimit _))
+
+{- | Limits in a coreflective full subcategory are computed by applying the coreflection to limits in the ambient category:
+ -   the cone over {F} with vertex `A.radj c` lifting the pullback of {l} along the counit is a limit cone.
+ -}
+\lemma coreflective-limit {C : \Cat} {P : C -> \Prop} (A : LeftAdjoint (FullSubCat.inc {C} {P})) {J : \Cat} {F : J ->⁺ FullSubCat P} {c : C}
+                          {l : Cone c (\lam j => FullSubCat.inc (F j))} (L : IsLimit l)
+  : IsLimit (IsEquiv.ret (fullSubComplete.incFF (const (A.radj c)) F) (Cone.pull (A.heps c) l))
+  => \let e => fullSubComplete.incFF (const (A.radj c)) F
+     \in \have q : Cone.map FullSubCat.inc (IsEquiv.ret e (Cone.pull (A.heps c) l)) = Cone.pull (A.heps c) l => IsEquiv.f_ret e
+     \in \lam z =>
+         \have | ce : IsEquiv (\lam (h : FullSubCat.inc z ~> FullSubCat.inc (A.radj c)) => comp h (A.heps c))
+                  => IsEquiv.rightFactor {_} {_} {_} {dmap FullSubCat.inc} (FullSubCat.inc-ff z (A.radj c)) (A.heps-univ c z)
+                | le : IsEquiv (\lam (h : FullSubCat.inc z ~> FullSubCat.inc (A.radj c)) => Cone.pull h (Cone.pull (A.heps c) l))
+                  => transport IsEquiv (ext \lam h => Cone.pull-comp {_} {_} {_} {_} {_} {_} {h} {A.heps c} {l})
+                       (IsEquiv.trans {_} {_} {_} {\lam h => comp h (A.heps c)} ce {\lam k => Cone.pull k l} (L (FullSubCat.inc z)))
+         \in (IsEquiv.parallelEquiv {_} {_} {_} {_}
+                {\lam h => Cone.pull h (IsEquiv.ret e (Cone.pull (A.heps c) l))}
+                {\lam h' => Cone.pull h' (Cone.map FullSubCat.inc (IsEquiv.ret e (Cone.pull (A.heps c) l)))}
+                (FullSubCat.inc-ff z (A.radj c)) (fullSubComplete.incFF (const z) F) (\lam h => Cone.map-pull FullSubCat.inc)).2 $
+              transportInv (\lam k => IsEquiv (\lam (h : FullSubCat.inc z ~> FullSubCat.inc (A.radj c)) => Cone.pull h k)) q le
