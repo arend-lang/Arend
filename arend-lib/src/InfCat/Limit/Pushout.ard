@@ -10,6 +10,7 @@
  -   and under an initial corner pushouts are coproducts ({IsPushoutSquare.initial-coproduct}).
  -   Consequently, pushout squares with a fixed left side embed into the coslice under its source via their top sides
  -   ({IsPushoutSquare.top-emb}), and this is an equivalence if pushouts exist ({IsPushoutSquare.top-equiv}).
+ -   In particular, pushout squares are determined by their spans ({IsPushoutSquare.spanOf-emb}).
  -
  -   A square is a pushout square with respect to a test object `r` ({IsPushoutAt}) if and only if arrows from its bottom right corner
  -   to `r` are cocones ({IsPushoutSquare.pushoutAt-char}); it is a pushout square if this holds for every `r` ({IsPushoutSquare.pushout-char}).
@@ -365,6 +366,13 @@
           | ret_f _ => idp
           | f_sec _ => idp
       }
+
+    -- | Pushout squares are determined by their spans.
+    \lemma spanOf-emb {C : \Cat} : Embedding (spanOf {C})
+      => transEmbedding (Embedding.fromIsEquiv (inP spanOf-equiv.total-qequiv)) $
+           Embedding.fibers (totalEquiv.total (\lam (sig : DI ->⁺ C) => top {C} {sig})) \lam p x x' =>
+             \let q => totalEquiv.totalFiber (\lam (sig : DI ->⁺ C) => top {C} {sig}) p.1 p.2
+             \in q.isInj (Embedding.embeddingFiber-isProp (top-emb p.1) p.2 _ _)
 
     -- | Spans `(sig,t)` which are restrictions of pushout squares are the spans in the image of {spanOf}.
     \lemma spanOf-image {C : \Cat} {sig : DI ->⁺ C} {t : CosliceCat (sig dleft)}

@@ -1,0 +1,336 @@
+{- | The heart of a t-structure (SHHA, Section 6.3.2).
+ -
+ -   The heart `C♥ = C≥0 ∩ C≤0` is the full subcategory of objects that are both connective and coconnective ({Heart}).
+ -   Its hom-types are sets ({heart-hom-set}): loops at the zero map of `x ~> y` are arrows `x ~> loop y`, which are trivial
+ -   by orthogonality. A connective object lies in the heart if and only if arrows from connective objects into it form sets
+ -   (SHHA, Lemma 6.3.18 and Corollary 6.3.19; {heart-truncated}, {truncated-heart}).
+ -
+ -   Proposition 6.3.15 is stated: the heart is abelian ({heartAbelian}); epimorphisms are the arrows whose fiber lies in the heart
+ -   ({heart-epi-char}), monomorphisms those whose cofiber lies in the heart ({heart-mono-char}); squares with epimorphic vertical sides
+ -   are pullback squares in the heart if and only if they are in {C} ({heart-pullback-char}), and dually ({heart-pushout-char}).
+ -   The cofiber of a monomorphism lies in the heart: its fiber `K` is `(-1)`-coconnective, since arrows from the heart into `K`
+ -   are unique by injectivity of postcomposition ({heart-mono-char.mono-fiber-coconn}), and the cofiber is the suspension of `K`.
+ -   Conversely, if the cofiber `Q` lies in the heart, then postcomposition is injective on arrows from the heart, since arrows into `Q` form sets
+ -   ({heart-mono-char.cofiber-postcomp-inj}). Dually, the fiber of an epimorphism is the loop object of its cofiber, which is `1`-connective
+ -   ({heart-epi-char.epi-cofiber-conn}), and an arrow whose fiber lies in the heart is an epimorphism ({heart-epi-char.fiber-precomp-inj}).
+ -   No splitting of fiber sequences is needed: hom-types between objects of the heart are sets.
+ -   The pushout in {C} of a span of the heart with a monomorphic side lies in the heart ({heart-pushout-char.pushout-corner-heart}),
+ -   which gives (4b). Dually, the pullback in {C} of a cospan of the heart with an epimorphic right side lies in the heart
+ -   ({heart-pullback-char.pullback-corner-heart}): its fiber along the left side is the fiber of the epimorphism.
+ -   This gives (4a). Arrows into zero objects are epimorphisms ({heart-zero-epi}).
+ -   Short exact sequences of the heart are fiber sequences of {C} (SHHA, Corollary 6.3.16; {heart-ses-fiber}),
+ -   and exact functors preserving the heart preserve short exact sequences (SHHA, Corollary 6.3.17; {heart-exact}).
+ -}
+
+\import Equiv
+\import Equiv.Path
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Abelian.AbelianHCat
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.Span
+\import InfCat.Limit.SquareHom
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.Square
+\import InfCat.Stable.FiberRotation
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.Shift
+\import InfCat.Stable.StableHCat
+\import InfCat.Stable.TStructure.TStructure
+\import InfCat.Stable.TStructure.Truncation
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Unique
+\import Paths
+\open PointedHCat (zeroMap)
+
+-- | Objects of the heart: connective and coconnective objects.
+\type IsHeart {C : TStructure} (x : C) : \Prop
+  => \Sigma (C.isConn0 x) (C.isCoconn0 x)
+
+-- | The heart of a t-structure (SHHA, Definition 6.3.14).
+\func Heart (C : TStructure) : \Cat
+  => FullSubCat (IsHeart {C})
+
+-- | Arrows from a connective object into a coconnective object form a set.
+\lemma conn-coconn-hom-set {C : TStructure} {x y : C} (c : C.isConn0 x) (d : C.isCoconn0 y) : isSet (x ~> y)
+  => loop-contr-hom-set (C.isConn0-orth c d)
+
+-- | The hom-types of the heart are sets.
+\lemma heart-hom-set {C : TStructure} {x y : Heart C} : isSet (x ~> y)
+  => \let | hx => FullSubCat.inc-con {C} {IsHeart} {x}
+          | hy => FullSubCat.inc-con {C} {IsHeart} {y}
+          | e => FullSubCat.inc-ff {C} {IsHeart} x y
+     \in \lam a a' p q => IsEquiv.isInj (pmapIsEquiv e) (conn-coconn-hom-set hx.1 hy.2 _ _ _ _)
+
+-- | Zero objects of the heart are zero objects of {C}.
+\lemma heart-zero {C : TStructure} {a : Heart C} (z : IsZeroObj a) : IsZeroObj (FullSubCat.inc a)
+  => contr-end-zero (Contr.Contr_QEquiv (IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} a a)) (z.1 a))
+
+-- | Arrows from connective objects into an object of the heart form sets (SHHA, Lemma 6.3.18).
+\lemma heart-truncated {C : TStructure} {x : C} (h : IsHeart x) {y : C} (cy : C.isConn0 y) : isSet (y ~> x)
+  => conn-coconn-hom-set cy h.2
+
+{- | A connective object into which arrows from connective objects form sets lies in the heart
+ -   (SHHA, Lemma 6.3.18; with {heart-truncated}, this is Corollary 6.3.19).
+ -}
+\lemma truncated-heart {C : TStructure} {x : C} (c : C.isConn0 x) (s : \Pi {y : C} -> C.isConn0 y -> isSet (y ~> x)) : IsHeart x
+  => (c, transport C.isCoconn0 susp_loop $ (coconn-orth {C} 0).2 \lam {y} cy =>
+        \let l => loopFunc-sq stable-fibers x
+        \in transport (\lam z => Contr (y ~> z)) l.3 $ (loopSq-zero-loops l.2).2 $
+              transportInv (\lam w => Contr (zeroMap = {y ~> w} zeroMap)) l.4 (isProp=>isContr (s cy zeroMap zeroMap) idp))
+
+-- | The heart is an abelian ∞-category (SHHA, Proposition 6.3.15 (1)).
+\func heartAbelian (C : TStructure) : AbelianHCat (Heart C)
+  => {?}
+
+-- | An arrow of the heart is an epimorphism if and only if its fiber in {C} lies in the heart (SHHA, Proposition 6.3.15 (2)).
+\lemma heart-epi-char {C : TStructure} {y z : Heart C} (g : y ~> z) {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi)
+                      (p : (\lam j => phi dright j) = {DI ->⁺ C} (\lam j => FullSubCat.inc (g j)))
+  : IsEpi g <-> IsHeart (phi dleft dleft)
+  => \have | hy => FullSubCat.inc-con {C} {IsHeart} {y}
+           | hz => FullSubCat.inc-con {C} {IsHeart} {z}
+     \in (\lam ge => (epi-fiber-conn ge fs p,
+                      coconn-fiber 0 fs (transportInv C.isCoconn0 (pmap (__ dleft) p) hy.2) (transportInv C.isCoconn0 (pmap (__ dright) p) hz.2)),
+         \lam hK => precomp-inj-epi (\lam r => heart-hom-set) \lam {w} q => fiber-precomp-inj fs p hK w q)
+  \where {
+    -- | Arrows out of the target of an arrow of the heart whose fiber lies in the heart are determined by their precomposition with it.
+    \sfunc fiber-precomp-inj {C : TStructure} {y z : Heart C} {g : y ~> z} {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi)
+                             (p : (\lam j => phi dright j) = {DI ->⁺ C} (\lam j => FullSubCat.inc (g j))) (hK : IsHeart (phi dleft dleft))
+                             (w : Heart C) {a b : z ~> w} (q : comp g a = comp g b) : a = b
+      => \let e => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} z w)
+         \in e.isInj $ bottom-inj p (C.pullback-pushout.1 fs.2 (FullSubCat.inc w)) (fs.1.1 (FullSubCat.inc w))
+                                   (conn-coconn-hom-set hK.1 (FullSubCat.inc-con {C} {IsHeart} {w}).2)
+                                   (inv (dmap_comp FullSubCat.inc) *> pmap (dmap FullSubCat.inc) q *> dmap_comp FullSubCat.inc)
+
+    -- | {pushoutAt-precomp-inj} with the bottom side of the square given up to a path.
+    \sfunc bottom-inj {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {sig : DI ->⁺ C} (p : (\lam j => phi dright j) = {DI ->⁺ C} sig) {r : C}
+                      (po : IsPushoutAt phi r) (c : Contr (phi dleft dright ~> r)) (s : isSet (phi dleft dleft ~> r))
+                      {u v : sig dright ~> r} (q : comp (dpath sig) u = comp (dpath sig) v) : u = v \elim p
+      | idp => pushoutAt-precomp-inj po c s q
+
+    -- | The cofiber of an epimorphism of the heart is `1`-connective.
+    \lemma epi-cofiber-conn {C : TStructure} {y z : Heart C} {g : y ~> z} (ge : IsEpi g)
+                            {u : DI ->⁺ C} (H : (\lam j => FullSubCat.inc (g j)) ~> {DI ->⁺ C} u) (cs : IsCofiberSquare (\lam i j => H j i))
+      : IsConn 1 (u dright)
+      => \let Qc : IsConn 0 (u dright) => IsConn-cofiber 0 cs (FullSubCat.inc-con {C} {IsHeart} {y}).1 (FullSubCat.inc-con {C} {IsHeart} {z}).1
+         \in (conn-orth 1).2 \lam {w} cw => \let cv => tauGe-cover 0 w \in
+              Contr.Contr_QEquiv (IsEquiv.toQEquiv (cv.2 Qc)) $ \case FullSubCat.inc-sat {C} {IsHeart} ((cv.1, tauGe-coconn 0 0 cw) : IsHeart (tauGe 0 w)) \with {
+                | inP (d, q) => transport (\lam V => Contr (u dright ~> V)) q (isProp=>isContr (cofiber-inj ge H cs d) zeroMap)
+              }
+
+    -- | Arrows from the cofiber of an epimorphism of the heart into objects of the heart are unique.
+    \sfunc cofiber-inj {C : TStructure} {y z : Heart C} {g : y ~> z} (ge : IsEpi g)
+                       {u : DI ->⁺ C} (H : (\lam j => FullSubCat.inc (g j)) ~> {DI ->⁺ C} u) (cs : IsCofiberSquare (\lam i j => H j i))
+                       (d : Heart C) (a b : u dright ~> FullSubCat.inc d) : a = b
+      => \let | qz => dpath \lam i => H i dright
+              | G => dpath \lam j => FullSubCat.inc (g j)
+              | top0 => dpath \lam i => H i dleft
+              | R0 => dpath u
+              | sq (c : u dright ~> FullSubCat.inc d) : comp G (comp qz c) = comp top0 (comp R0 c)
+                => comp-assoc *> pmap (comp __ c) (square-equiv G R0 {qz} {top0} (dpath \lam i => dpath \lam m => H m i)) *> inv comp-assoc
+              | e => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} y d)
+              | eZ => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} z d)
+              | hd => FullSubCat.inc-con {C} {IsHeart} {d}
+              | ei : comp g (eZ.ret (comp qz a)) = comp g (eZ.ret (comp qz b))
+                => e.isInj $ dmap_comp FullSubCat.inc *> pmap (comp G) (eZ.f_ret _) *> sq a
+                     *> pmap (comp top0) (isContr=>isProp (cs.1.1 (FullSubCat.inc d)) _ _)
+                     *> inv (sq b) *> inv (pmap (comp G) (eZ.f_ret _)) *> inv (dmap_comp FullSubCat.inc)
+              | epi : comp qz a = comp qz b => inv (eZ.f_ret _) *> pmap eZ.f (epi-precomp-inj ge ei) *> eZ.f_ret _
+         \in pushoutAt-precomp-inj (cs.2 (FullSubCat.inc d)) (cs.1.1 (FullSubCat.inc d))
+                                   (conn-coconn-hom-set (FullSubCat.inc-con {C} {IsHeart} {y}).1 hd.2) epi
+
+    -- | The fiber of an epimorphism of the heart is connective.
+    \lemma epi-fiber-conn {C : TStructure} {y z : Heart C} {g : y ~> z} (ge : IsEpi g) {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi)
+                          (p : (\lam j => phi dright j) = {DI ->⁺ C} (\lam j => FullSubCat.inc (g j)))
+      : C.isConn0 (phi dleft dleft)
+      => \let sig : DI ->⁺ C => \lam j => FullSubCat.inc (g j)
+         \in \case stable-cofibers {C} sig (C.terminal, (C.terminal-isTerminal (sig dleft)).center) C.terminal-isZero \with {
+           | inP (s, hp) =>
+             \let | theta => s.1.2
+                  | zz : IsZeroObj (s.1.1 dleft) => transportInv IsZeroObj (pmap (\lam t => t.1) hp) C.terminal-isZero
+                  | theta' => transport (\lam a => a ~> {DI ->⁺ C} s.1.1) (inv p) theta
+                  | ss : IsSuspSquare (comp (dpath phi) theta')
+                    => (fs.1, zz, IsPushoutSquare.paste (C.pullback-pushout.1 fs.2) (transport-pushout (inv p) theta s.2))
+                  | hQ : IsConn 1 (s.1.1 dright) => epi-cofiber-conn ge theta (zz, IsPushoutSquare.pushout-transpose s.2)
+             \in transport C.isConn0 loop_susp $ transportInv (IsConn 1) (suspFunc-square stable-cofibers ss) hQ
+         }
+
+    \lemma transport-pushout {X : \Cat} {a a' b : DI ->⁺ X} (p : a = a') (T : a ~> b) (po : IsPushoutSquare T)
+      : IsPushoutSquare (transport (__ ~> b) p T) \elim p
+      | idp => po
+  }
+
+-- | An arrow of the heart is a monomorphism if and only if its cofiber in {C} lies in the heart (SHHA, Proposition 6.3.15 (3)).
+\lemma heart-mono-char {C : TStructure} {x y : Heart C} (f : x ~> y) {phi : DI ->⁺ DI ->⁺ C} (cs : IsCofiberSquare phi)
+                       (p : (\lam i => phi i dleft) = {DI ->⁺ C} (\lam i => FullSubCat.inc (f i)))
+  : IsMono f <-> IsHeart (phi dright dright)
+  => \have | hx => FullSubCat.inc-con {C} {IsHeart} {x}
+           | hy => FullSubCat.inc-con {C} {IsHeart} {y}
+     \in (\lam fm => (IsConn-cofiber 0 cs (transportInv C.isConn0 (pmap (__ dleft) p) hx.1) (transportInv C.isConn0 (pmap (__ dright) p) hy.1),
+                      mono-cofiber-coconn fm cs p),
+         \lam hQ => postcomp-inj-mono (\lam r => heart-hom-set) \lam {d} q => cofiber-postcomp-inj cs p hQ d q)
+  \where {
+    -- | Arrows into the source of an arrow of the heart whose cofiber lies in the heart are determined by their postcomposition with it.
+    \sfunc cofiber-postcomp-inj {C : TStructure} {x y : Heart C} {f : x ~> y} {phi : DI ->⁺ DI ->⁺ C} (cs : IsCofiberSquare phi)
+                                (p : (\lam i => phi i dleft) = {DI ->⁺ C} (\lam i => FullSubCat.inc (f i))) (hQ : IsHeart (phi dright dright))
+                                (d : Heart C) {a b : d ~> x} (q : comp a f = comp b f) : a = b
+      => \let e => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} d x)
+         \in e.isInj $ left-inj p (C.pullback-pushout.2 cs.2 (FullSubCat.inc d)) (cs.1.2 (FullSubCat.inc d))
+                                 (heart-truncated hQ (FullSubCat.inc-con {C} {IsHeart} {d}).1)
+                                 (inv (dmap_comp FullSubCat.inc) *> pmap (dmap FullSubCat.inc) q *> dmap_comp FullSubCat.inc)
+
+    -- | {pullbackAt-postcomp-inj} with the left side of the square given up to a path.
+    \sfunc left-inj {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {sig : DI ->⁺ C} (p : (\lam i => phi i dleft) = {DI ->⁺ C} sig) {r : C}
+                    (pb : IsPullbackAt phi r) (c : Contr (r ~> phi dleft dright)) (s : isSet (r ~> phi dright dright))
+                    {u v : r ~> sig dleft} (q : comp u (dpath sig) = comp v (dpath sig)) : u = v \elim p
+      | idp => pullbackAt-postcomp-inj pb c s q
+
+    -- | The fiber of a monomorphism of the heart is `(-1)`-coconnective.
+    \lemma mono-fiber-coconn {C : TStructure} {x y : Heart C} {f : x ~> y} (fm : IsMono f)
+                             {u : DI ->⁺ C} (N : u ~> {DI ->⁺ C} (\lam j => FullSubCat.inc (f j))) (fs : IsFiberSquare N)
+      : IsCoconn (neg 1) (N dleft dleft)
+      => \let Kc : IsCoconn 0 (N dleft dleft) => coconn-fiber 0 fs (FullSubCat.inc-con {C} {IsHeart} {x}).2 (FullSubCat.inc-con {C} {IsHeart} {y}).2
+         \in (coconn-orth 0).2 \lam {w} cw => \let tr => tauLe-trunc 0 w \in
+              Contr.Contr_QEquiv (IsEquiv.toQEquiv (tr.2 Kc)) $ \case FullSubCat.inc-sat {C} {IsHeart} ((tauLe-conn 0 0 cw, tr.1) : IsHeart (tauLe 0 w)) \with {
+                | inP (d, q) => transport (\lam V => Contr (V ~> N dleft dleft)) q (isProp=>isContr (fiber-inj fm N fs d) zeroMap)
+              }
+
+    -- | Arrows from objects of the heart into the fiber of a monomorphism of the heart are unique.
+    \sfunc fiber-inj {C : TStructure} {x y : Heart C} {f : x ~> y} (fm : IsMono f)
+                     {u : DI ->⁺ C} (N : u ~> {DI ->⁺ C} (\lam j => FullSubCat.inc (f j))) (fs : IsFiberSquare N)
+                     (d : Heart C) (a b : FullSubCat.inc d ~> N dleft dleft) : a = b
+      => \let | k => dpath \lam i => N i dleft
+              | F => dpath \lam j => FullSubCat.inc (f j)
+              | R => dpath \lam i => N i dright
+              | sq (c : FullSubCat.inc d ~> N dleft dleft) : comp (comp c k) F = comp (comp c (dpath (N dleft))) R
+                => inv comp-assoc *> pmap (comp c) (square-equiv k R {F} {dpath (N dleft)} (dpath \lam i => dpath \lam j => N i j)) *> comp-assoc
+              | e => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} d x)
+              | eY => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} d y)
+              | hd => FullSubCat.inc-con {C} {IsHeart} {d}
+              | fi : comp (e.ret (comp a k)) f = comp (e.ret (comp b k)) f
+                => eY.isInj $ dmap_comp FullSubCat.inc *> pmap (comp __ F) (e.f_ret _) *> sq a
+                     *> pmap (comp __ R) (isContr=>isProp (fs.1.2 (FullSubCat.inc d)) _ _)
+                     *> inv (sq b) *> inv (pmap (comp __ F) (e.f_ret _)) *> inv (dmap_comp FullSubCat.inc)
+              | mono : comp a k = comp b k => inv (e.f_ret _) *> pmap e.f (mono-postcomp-inj fm fi) *> e.f_ret _
+         \in pullbackAt-postcomp-inj (fs.2 (FullSubCat.inc d)) (fs.1.2 (FullSubCat.inc d))
+                                     (heart-truncated (FullSubCat.inc-con {C} {IsHeart} {y}) hd.1) mono
+
+    -- | The cofiber of a monomorphism of the heart is coconnective.
+    \lemma mono-cofiber-coconn {C : TStructure} {x y : Heart C} {f : x ~> y} (fm : IsMono f) {phi : DI ->⁺ DI ->⁺ C} (cs : IsCofiberSquare phi)
+                               (p : (\lam i => phi i dleft) = {DI ->⁺ C} (\lam i => FullSubCat.inc (f i)))
+      : C.isCoconn0 (phi dright dright)
+      => \let | sig : DI ->⁺ C => \lam j => FullSubCat.inc (f j)
+              | N => fibArr stable-fibers sig
+              | fs => fibArr-fiber stable-fibers sig
+              | T : (\lam j =>⁺ phi j dleft) ~> {DI ->⁺ C} (\lam j =>⁺ phi j dright) => dpath \lam i => \lam j => phi j i
+              | T' => transport (\lam a => a ~> {DI ->⁺ C} (\lam j =>⁺ phi j dright)) p T
+              | ls : IsLoopSquare (comp N T')
+                => (fs.1, cs.1, IsPullbackSquare.paste fs.2 (transport-pullback p T (IsPullbackSquare.pullback-transpose (C.pullback-pushout.2 cs.2))))
+         \in transport C.isCoconn0 susp_loop $ transportInv (IsCoconn (neg 1)) (loopFunc-square stable-fibers ls) (mono-fiber-coconn fm N fs)
+
+    \lemma transport-pullback {X : \Cat} {a a' b : DI ->⁺ X} (p : a = a') (T : a ~> b) (pb : IsPullbackSquare T)
+      : IsPullbackSquare (transport (__ ~> b) p T) \elim p
+      | idp => pb
+  }
+
+{- | A square of the heart whose vertical sides are epimorphisms is a pullback square in the heart if and only if
+ -   it is a pullback square in {C} (SHHA, Proposition 6.3.15 (4a)).
+ -}
+\lemma heart-pullback-char {C : TStructure} {psi : DI ->⁺ DI ->⁺ Heart C} (ge : IsEpi (dpath \lam i => psi i dright))
+  : IsPullbackSquare psi <-> IsPullbackSquare (\lam i j => FullSubCat.inc (psi i j))
+  => (\lam pb => \let | sig : DI ->⁺ C => \lam j => FullSubCat.inc (psi j dright)
+                      | t : SliceCat (sig dright) => (FullSubCat.inc (psi dright dleft), dpath \lam l => FullSubCat.inc (psi dright l))
+                      | qe => IsEquiv.toQEquiv (IsPullbackSquare.bottom-equiv {C} sig)
+                      | r : IsPullbackSquare.bottom (qe.ret t) = t => qe.f_ret t
+                 \in IsPullbackSquare.pullback-transpose $
+                       fullSub-pullback {C} {IsHeart} {\lam i j => psi j i} (IsPullbackSquare.pullback-transpose pb) (qe.ret t).2
+                                        (pmap (\lam (t' : SliceCat (sig dright)) => ((sig, t') : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright)))) r)
+                                        (pullback-corner-heart {C} {psi} ge (qe.ret t).1.2 (qe.ret t).2 (pmap (\lam t' => t'.1) r)),
+      ff-reflects-pullback FullSubCat.inc-ff)
+  \where
+    -- | The pullback in {C} of a cospan of the heart whose right side is an epimorphism lies in the heart.
+    \lemma pullback-corner-heart {C : TStructure} {psi : DI ->⁺ DI ->⁺ Heart C} (ge : IsEpi (dpath \lam i => psi i dright))
+                                 {b : DI ->⁺ C} (A : b ~> {DI ->⁺ C} (\lam j => FullSubCat.inc (psi j dright))) (pb : IsPullbackSquare A)
+                                 (q : b dright = FullSubCat.inc (psi dright dleft)) : IsHeart (b dleft)
+      => \case stable-fibers {C} b (C.terminal, (C.terminal-isZero.1 (b dright)).center) C.terminal-isZero \with {
+           | inP (s, p) =>
+             \let | theta => s.1.2
+                  | z : IsZeroObj (s.1.1 dright) => transportInv IsZeroObj (pmap (\lam t => t.1) p) C.terminal-isZero
+                  | outer => comp theta A
+                  | hK : IsHeart (s.1.1 dleft)
+                    => (heart-epi-char (dpath \lam i => psi i dright) {\lam i j => outer i j} (z, IsPullbackSquare.paste s.2 pb) idp).1 ge
+                  | hx : IsHeart (b dright) => transportInv IsHeart q (FullSubCat.inc-con {C} {IsHeart} {psi dright dleft})
+             \in ((conn-orth 0).2 \lam {D} dD => Contr.Contr_QEquiv (IsEquiv.toQEquiv (cofiberSq-precomp-equiv (z, C.pullback-pushout.1 s.2) (conn-coconn-orth {C} {0} hK.1 dD)))
+                                                                   (conn-coconn-orth {C} {0} hx.1 dD),
+                 (coconn-orth 1).2 \lam {w} cw => Contr.Contr_QEquiv (IsEquiv.toQEquiv (fiberSq-postcomp-equiv (z, s.2) (conn-coconn-orth {C} {1} cw hx.2)))
+                                                                    (conn-coconn-orth {C} {1} cw hK.2))
+         }
+
+{- | A square of the heart whose horizontal sides are monomorphisms is a pushout square in the heart if and only if
+ -   it is a pushout square in {C} (SHHA, Proposition 6.3.15 (4b)).
+ -}
+\lemma heart-pushout-char {C : TStructure} {psi : DI ->⁺ DI ->⁺ Heart C} (fm : IsMono (dpath \lam j => psi dleft j))
+  : IsPushoutSquare psi <-> IsPushoutSquare (\lam i j => FullSubCat.inc (psi i j))
+  => (\lam po => \let | sig : DI ->⁺ C => \lam j => FullSubCat.inc (psi dleft j)
+                      | t : CosliceCat (sig dleft) => (FullSubCat.inc (psi dright dleft), dpath \lam i => FullSubCat.inc (psi i dleft))
+                      | qe => IsEquiv.toQEquiv (IsPushoutSquare.top-equiv {C} sig)
+                      | r : IsPushoutSquare.top (qe.ret t) = t => qe.f_ret t
+                 \in fullSub-pushout po (qe.ret t).2 (pmap (\lam (t' : CosliceCat (sig dleft)) => ((sig, (t'.1, t'.2)) : SpanData C)) r)
+                                     (pushout-corner-heart {C} {psi} fm (qe.ret t).1.2 (qe.ret t).2 (pmap (\lam t' => t'.1) r)),
+      ff-reflects-pushout FullSubCat.inc-ff)
+  \where
+    -- | The pushout in {C} of a span of the heart whose top side is a monomorphism lies in the heart.
+    \lemma pushout-corner-heart {C : TStructure} {psi : DI ->⁺ DI ->⁺ Heart C} (fm : IsMono (dpath \lam j => psi dleft j))
+                                {b : DI ->⁺ C} (A : (\lam j => FullSubCat.inc (psi dleft j)) ~> {DI ->⁺ C} b) (po : IsPushoutSquare A)
+                                (q : b dleft = FullSubCat.inc (psi dright dleft)) : IsHeart (b dright)
+      => \case stable-cofibers {C} b (C.terminal, (C.terminal-isTerminal (b dleft)).center) C.terminal-isZero \with {
+           | inP (s, p) =>
+             \let | theta => s.1.2
+                  | z : IsZeroObj (s.1.1 dleft) => transportInv IsZeroObj (pmap (\lam t => t.1) p) C.terminal-isZero
+                  | outer => comp A theta
+                  | hR : IsHeart (s.1.1 dright)
+                    => (heart-mono-char (dpath \lam j => psi dleft j) {\lam i j => outer j i}
+                          (z, IsPushoutSquare.pushout-transpose (IsPushoutSquare.paste po s.2)) idp).1 fm
+                  | thetaT : IsPushoutSquare (\lam i j => theta j i) => IsPushoutSquare.pushout-transpose s.2
+                  | hx : IsHeart (b dleft) => transportInv IsHeart q (FullSubCat.inc-con {C} {IsHeart} {psi dright dleft})
+             \in ((conn-orth 0).2 \lam {D} dD => Contr.Contr_QEquiv (IsEquiv.toQEquiv (cofiberSq-precomp-equiv (z, thetaT) (conn-coconn-orth {C} {0} hx.1 dD)))
+                                                                   (conn-coconn-orth {C} {0} hR.1 dD),
+                 (coconn-orth 1).2 \lam {w} cw => Contr.Contr_QEquiv (IsEquiv.toQEquiv (fiberSq-postcomp-equiv (z, C.pullback-pushout.2 thetaT) (conn-coconn-orth {C} {1} cw hR.2)))
+                                                                    (conn-coconn-orth {C} {1} cw hx.2))
+         }
+
+-- | Short exact sequences of the heart are fiber sequences of {C} (SHHA, Corollary 6.3.16).
+\lemma heart-ses-fiber {C : TStructure} {psi : DI ->⁺ DI ->⁺ Heart C} (s : IsShortExact psi)
+  : IsFiberSquare (\lam i j => FullSubCat.inc (psi i j))
+  => (heart-zero s.1.1, IsPullbackSquare.pullback-transpose $
+        (heart-pullback-char {C} {\lam i j => psi j i} s.3).1 (IsPullbackSquare.pullback-transpose s.1.2))
+
+-- | The functor of hearts induced by a functor preserving the heart.
+\func heartMap {C D : TStructure} (F : C ->⁺ D) (FH : \Pi {x : C} -> IsHeart x -> IsHeart (F x)) : Heart C ->⁺ Heart D
+  => (FullSubCat.isMax {D} {IsHeart} {Heart C} {\lam x => F (FullSubCat.inc x)} (\lam d => FH (FullSubCat.inc-con {C} {IsHeart} {d}))).1
+
+-- | An exact functor preserving the heart preserves short exact sequences of the heart (SHHA, Corollary 6.3.17).
+\lemma heart-exact {C D : TStructure} {F : C ->⁺ D} (Fe : IsExactFunctor F) (FH : \Pi {x : C} -> IsHeart x -> IsHeart (F x))
+                   {psi : DI ->⁺ DI ->⁺ Heart C} (s : IsShortExact psi)
+  : IsShortExact (\lam i j => heartMap F FH (psi i j))
+  => \have fs => heartMap-fiber Fe FH (heart-ses-fiber s)
+     \in ((ff-reflects-zero FullSubCat.inc-ff fs.1, ff-reflects-pullback FullSubCat.inc-ff fs.2),
+         (heart-mono-char (dpath \lam i => heartMap F FH (psi i dleft)) {\lam i j => FullSubCat.inc (heartMap F FH (psi i j))}
+                          (fs.1, D.pullback-pushout.1 fs.2) idp).2 (FullSubCat.inc-con {D} {IsHeart} {heartMap F FH (psi dright dright)}),
+         (heart-epi-char (dpath \lam j => heartMap F FH (psi dright j)) {\lam i j => FullSubCat.inc (heartMap F FH (psi i j))}
+                         fs idp).2 (FullSubCat.inc-con {D} {IsHeart} {heartMap F FH (psi dleft dleft)}))
+  \where
+    -- | The image under {heartMap} of a square of the heart that is a fiber square of {C} is a fiber square of {D}.
+    \lemma heartMap-fiber {C D : TStructure} {F : C ->⁺ D} (Fe : IsExactFunctor F) (FH : \Pi {x : C} -> IsHeart x -> IsHeart (F x))
+                          {psi : DI ->⁺ DI ->⁺ Heart C} (fs : IsFiberSquare (\lam i j => FullSubCat.inc (psi i j)))
+      : IsFiberSquare (\lam i j => FullSubCat.inc (heartMap F FH (psi i j)))
+      => \let Q : (\lam i j =>⁺ F (FullSubCat.inc (psi i j))) = {DI ->⁺ DI ->⁺ D} (\lam i j =>⁺ FullSubCat.inc (heartMap F FH (psi i j)))
+                => funExt+ \lam i => funExt+ \lam j => inv ((FullSubCat.isMax {D} {IsHeart} {Heart C} {\lam x => F (FullSubCat.inc x)}
+                                                              (\lam d => FH (FullSubCat.inc-con {C} {IsHeart} {d}))).2 (psi i j))
+         \in transport IsFiberSquare Q (Fe.2 fs)

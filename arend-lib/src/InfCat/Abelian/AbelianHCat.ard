@@ -3,20 +3,29 @@
  -   An arrow is a monomorphism if its diagonal square, with identities as top and left sides, is a pullback square
  -   ({IsMono}), and an epimorphism if its codiagonal square is a pushout square ({IsEpi}).
  -   For ∞-categories with hom-sets, these are the usual notions: postcomposition, respectively precomposition, is injective.
+ -   Postcomposition with a monomorphism is injective in general ({mono-postcomp-inj}), and precomposition with an epimorphism
+ -   is injective ({epi-precomp-inj}). Conversely, if the relevant hom-types are sets, injectivity characterizes monomorphisms
+ -   and epimorphisms ({postcomp-inj-mono}, {precomp-inj-epi}).
  -
  -   An abelian ∞-category is an additive ∞-category with hom-sets, kernels and cokernels in which a null square
  -   `A ↪ B ↠ C` whose first arrow is a monomorphism and whose second arrow is an epimorphism is a fiber sequence
  -   if and only if it is a cofiber sequence ({AbelianHCat}).
  -}
 
+\import Equiv
 \import InfCat.Basics
 \import InfCat.Interval
+\import InfCat.Slice
+\import InfCat.Square
 \import InfCat.Limit.Pullback
 \import InfCat.Limit.Pushout
+\import InfCat.Limit.SquareHom
 \import InfCat.Stable.AdditiveHCat
 \import InfCat.Stable.FiberSequence
 \import Logic
 \import Logic.Unique
+\import Paths
+\import Paths.Meta
 
 -- | {f} is a monomorphism: its square with identities as top and left sides is a pullback square.
 \type IsMono {C : \Cat} {x y : C} (f : x ~> y) : \Prop
@@ -25,6 +34,53 @@
 -- | {g} is an epimorphism: its square with identities as bottom and right sides is a pushout square.
 \type IsEpi {C : \Cat} {x y : C} (g : x ~> y) : \Prop
   => IsPushoutSquare (\lam i j => g (dmax i j))
+
+-- | Postcomposition with a monomorphism is injective.
+\sfunc mono-postcomp-inj {C : \Cat} {x y : C} {f : x ~> y} (m : IsMono f) {r : C} {a b : r ~> x} (p : comp a f = comp b f) : a = b
+  => \let | e => (IsPullbackSquare.pullbackAt-char (\lam i j => f (dmin i j)) r).1 (m r)
+          | q => QEquiv.f_ret {IsEquiv.toQEquiv e} (a, b, comp a f, comp-equiv.flipped.ret idp, comp-equiv.flipped.ret (inv p))
+     \in inv (pmap (\lam s => s.1) q) *> pmap (\lam s => s.2) q
+
+-- | Precomposition with an epimorphism is injective.
+\sfunc epi-precomp-inj {C : \Cat} {x y : C} {g : x ~> y} (e : IsEpi g) {r : C} {a b : y ~> r} (p : comp g a = comp g b) : a = b
+  => \let | phi : DI ->⁺ DI ->⁺ C => \lam i j => g (dmax i j)
+          | q => IsEquiv.toQEquiv ((IsPushoutSquare.pushoutAt-char phi r).1 (e r))
+          | Ca => IsPushoutSquare.cocone phi a
+          | W : x ~> r => dpath \lam i => Ca.1 i dleft
+          | t => (square-equiv g W {b} {idd}).ret (inv p *> pmap (comp g) (inv comp_idd-left) *> (square-equiv g W {Ca.2.1} {idd}).f Ca.2.2)
+          | Q => q.f_ret (Ca.1, (b, t))
+     \in inv comp_idd-left *> pmap (\lam (c : IsPushoutSquare.Cocone phi r) => dmap (\lam (F : DI ->⁺ C) => F dright) c.1) (inv Q)
+          *> pmap (\lam (c : IsPushoutSquare.Cocone phi r) => c.2.1) Q
+
+-- | An arrow is a monomorphism if postcomposition with it is injective and arrows into its target form sets.
+\lemma postcomp-inj-mono {C : \Cat} {x y : C} {u : x ~> y} (hs : \Pi (r : C) -> isSet (r ~> y))
+                         (inj : \Pi {r : C} {a b : r ~> x} -> comp a u = comp b u -> a = b) : IsMono u
+  => (IsPullbackSquare.pullback-char (\lam i j => u (dmin i j))).2 \lam r => inP \new QEquiv {
+       | ret s => s.1
+       | ret_f k => comp_idd-right
+       | f_sec s => \let | cb : comp s.1 u = s.3 => comp-equiv.flipped.f s.4
+                         | cg : comp s.2 u = s.3 => comp-equiv.flipped.f s.5
+                         | B => IsPullbackSquare.boundary {\lam i j => r ~> u (dmin i j)} (IsPullbackSquare.homSq (\lam i j => u (dmin i j)) s.1)
+                    \in ext (comp_idd-right, comp_idd-right *> inj (cb *> inv cg),
+                            inv (comp-equiv.flipped.f B.4) *> pmap (comp __ u) comp_idd-right *> cb,
+                            pullbackAt-postcomp-inj.dpath-prop {C} {r} {x} {y} {u} (hs r) _ _,
+                            pullbackAt-postcomp-inj.dpath-prop {C} {r} {x} {y} {u} (hs r) _ _)
+     }
+
+-- | An arrow is an epimorphism if precomposition with it is injective and arrows out of its source form sets.
+\lemma precomp-inj-epi {C : \Cat} {x y : C} {g : x ~> y} (hs : \Pi (r : C) -> isSet (x ~> r))
+                       (inj : \Pi {r : C} {a b : y ~> r} -> comp g a = comp g b -> a = b) : IsEpi g
+  => (IsPushoutSquare.pushout-char (\lam i j => g (dmax i j))).2 \lam r => inP \new QEquiv {
+       | ret c => c.2.1
+       | ret_f k => comp_idd-left
+       | f_sec c =>
+         \let | ev0 : x ~> r => dpath \lam l => c.1 l dleft
+              | ev1 : y ~> r => dpath \lam l => c.1 l dright
+              | e1 : comp g ev1 = comp ev0 idd => (square-equiv g idd {ev1} {ev0}).f (dpath \lam k => dpath \lam l => c.1 l k)
+              | e2 : comp g c.2.1 = comp idd ev0 => (square-equiv g ev0 {c.2.1} {idd}).f c.2.2
+              | h1 : ev1 = c.2.1 => inj (e1 *> comp_idd-right *> inv comp_idd-left *> inv e2)
+         \in pushoutAt-precomp-inj.cocone-ext {C} {\lam i j => g (dmax i j)} {r} (IsEquiv.isInj (const-ev1-equiv r (\lam j => g j)) (comp_idd-left *> inv h1)) comp_idd-left (hs r)
+     }
 
 {- | An abelian ∞-category: an additive ∞-category with hom-sets, kernels and cokernels in which a null square whose
  -   left side is a monomorphism and whose bottom side is an epimorphism is a pullback square if and only if it is a pushout square.

@@ -9,6 +9,7 @@
  -   and over a terminal corner pullbacks are products ({IsPullbackSquare.terminal-product}).
  -   Consequently, pullback squares with a fixed right side embed into the slice over its target via their bottom sides
  -   ({IsPullbackSquare.bottom-emb}), and this is an equivalence if pullbacks exist ({IsPullbackSquare.bottom-equiv}).
+ -   In particular, pullback squares are determined by their cospans ({IsPullbackSquare.cospanOf-emb}).
  -
  -   Equivalently, a square is a pullback square if arrows from every test object into its top left corner are cones over its
  -   bottom and right sides ({IsPullbackSquare.pullback-char}), where the cones are read off sections of hom-types ({IsPullbackSquare.homSq}).
@@ -384,6 +385,10 @@
     \func cospanOf {C : \Cat} (s : \Sigma (phi : DI ->⁺ DI ->⁺ C) (IsPullbackSquare phi)) : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright))
       => (s.1 dright, (s.1 dleft dright, dpath \lam l => s.1 l dright))
 
+    -- | The right and bottom sides of a square.
+    \func cospanData {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright))
+      => (phi dright, (phi dleft dright, dpath \lam l => phi l dright))
+
     -- | Every cospan is the restriction of a pullback square if and only if pullback squares are equivalent to cospans.
     \lemma cospanOf-equiv {C : \Cat} : (\Pi (sig : DI ->⁺ C) -> IsSurj (bottom {C} {sig})) <-> IsEquiv (cospanOf {C})
       => \have | t => totalEquiv (\lam (sig : DI ->⁺ C) => bottom {C} {sig})
@@ -399,6 +404,13 @@
           | ret_f _ => idp
           | f_sec _ => idp
       }
+
+    -- | Pullback squares are determined by their cospans.
+    \lemma cospanOf-emb {C : \Cat} : Embedding (cospanOf {C})
+      => transEmbedding (Embedding.fromIsEquiv (inP cospanOf-equiv.total-qequiv)) $
+           Embedding.fibers (totalEquiv.total (\lam (sig : DI ->⁺ C) => bottom {C} {sig})) \lam p x x' =>
+             \let q => totalEquiv.totalFiber (\lam (sig : DI ->⁺ C) => bottom {C} {sig}) p.1 p.2
+             \in q.isInj (Embedding.embeddingFiber-isProp (bottom-emb p.1) p.2 _ _)
 
     -- | Cospans `(sig,t)` which are restrictions of pullback squares are the cospans in the image of {cospanOf}.
     \lemma cospanOf-image {C : \Cat} {sig : DI ->⁺ C} {t : SliceCat (sig dright)}

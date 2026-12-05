@@ -28,14 +28,17 @@
 \import Function.Meta
 \import InfCat.Basics
 \import InfCat.Functor.Adjunction
+\import InfCat.Functor.Equiv
 \import InfCat.Functor.Reflective
 \import InfCat.Limit.FullSubLimit
 \import InfCat.Limit.Limit
 \import InfCat.Local.LocalObject
 \import InfCat.Rezk
+\import InfCat.Stable.FiberRotation
 \import InfCat.Stable.FiberSequence
 \import InfCat.Stable.PointedHCat
 \import InfCat.Stable.Shift
+\import InfCat.Stable.StableHCat
 \import InfCat.Stable.TStructure.TStructure
 \import InfCat.SubCat.Full
 \import Logic
@@ -45,6 +48,7 @@
 \import Paths.Meta
 \import Data.Or
 \import Order.LinearOrder
+\import Order.PartialOrder
 
 -- # Orthogonality
 
@@ -85,6 +89,10 @@
 \lemma zero-coconn {C : TStructure} (n : Int) {z : C} (zz : IsZeroObj z) : IsCoconn n z
   => transport (IsCoconn __ z) pred-suc ((coconn-orth (n + 1)).2 \lam {x} _ => zz.2 x)
 
+-- | Objects which are `n`-connective and `(n-1)`-coconnective are zero objects.
+\lemma conn-coconn-zero {C : TStructure} {n : Int} {x : C} (c : IsConn n x) (d : IsCoconn (n - 1) x) : IsZeroObj x
+  => contr-end-zero (conn-coconn-orth c d)
+
 -- # Truncation squares
 
 -- | A truncation square: a fiber sequence `τ≥n x → x → τ≤(n-1) x` along the left and bottom sides of a fiber square.
@@ -118,6 +126,26 @@
 \lemma truncSquare-trunc {C : TStructure} {n : Int} {phi : DI ->⁺ DI ->⁺ C} (t : IsTruncSquare n phi)
   : IsCoconnTrunc (n - 1) (dpath \lam j => phi dright j)
   => (t.3, \lam dw => cofiberSq-precomp-equiv (t.1.1, C.pullback-pushout.1 t.1.2) (conn-coconn-orth t.2 dw))
+
+-- | A composite of an `n`-connective cover with a `k`-connective cover for `k <= n` is an `n`-connective cover.
+\lemma connCover-comp {C : TStructure} {n k : Int} (p : k <= n) {z y x : C} {f : z ~> y} {c : y ~> x}
+                      (fc : IsConnCover n f) (cc : IsConnCover k c) : IsConnCover n (comp f c)
+  => (fc.1, \lam {w} cw => transport IsEquiv (ext \lam (g : w ~> z) => inv comp-assoc) (IsEquiv.trans (fc.2 cw) (cc.2 (IsConn-mono p cw))))
+
+-- | A fiber square whose left side is an `n`-connective cover is a truncation square.
+\lemma cover-truncSquare {C : TStructure} {n : Int} {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi)
+                         (cc : IsConnCover n (dpath \lam i => phi i dleft)) : IsTruncSquare n phi
+  => \case truncSquare-exists n (phi dright dleft) \with {
+       | inP (psi, t, p) =>
+         \let | T (w : C) => \Sigma (y : C) (c : y ~> w) (IsConnCover n c)
+              | a1 : \Sigma (w : C) (T w) => (psi dright dleft, (psi dleft dleft, dpath \lam i => psi i dleft, truncSquare-cover t))
+              | a2 : \Sigma (w : C) (T w) => (phi dright dleft, (phi dleft dleft, dpath \lam i => phi i dleft, cc))
+              | q : (\lam i => psi i dleft) = {DI ->⁺ C} (\lam i => phi i dleft)
+                => pmap {\Sigma (w : C) (T w)} {DI ->⁺ C} (\lam s i => s.2.2 i) {a1} {a2} (ext (p, connCover-unique _ _))
+              | e => IsEquiv.toQEquiv (IsHEquiv.toIsEquiv (fibLeft-equiv {C} stable-fibers stable-loopEquiv))
+         \in transport (\lam (s : FibSq C) => IsTruncSquare n (FullSubCat.inc s))
+                      (e.isInj {FullSubCat.make psi t.1} {FullSubCat.make phi fs} q) t
+     }
 
 -- | Connective covers are unique.
 \lemma connCover-unique {C : TStructure} {n : Int} {x : C} : isProp (\Sigma (y : C) (c : y ~> x) (IsConnCover n c))

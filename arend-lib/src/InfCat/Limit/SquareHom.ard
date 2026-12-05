@@ -20,6 +20,8 @@
  -
  -   In a pullback square with respect to {r}, postcomposition with the left side is an equivalence on arrows from {r}
  -   if postcomposition with the right side is ({pullbackAt-postcomp-equiv}), and dually ({pushoutAt-precomp-equiv}).
+ -   It is injective if arrows from {r} to the top right corner are trivial and those to the bottom right corner form a set
+ -   ({pullbackAt-postcomp-inj}), and dually ({pushoutAt-precomp-inj}).
  -}
 
 \import Equiv
@@ -134,6 +136,51 @@
   => (IsEquiv.parallelEquiv (const-ev0-equiv r (phi dleft)) (const-ev0-equiv r (phi dright))
         \lam h => dmap_comp (\lam (F : DI ->⁺ C) => F dleft) {_} {_} {_} {h} {dpath phi}).1
        ((cartesianArrowAt-equiv-char {DI ->⁺ C} {C} {\lam w => w dright} {const r} {phi dleft} {phi dright} {dpath phi} be).1 pb)
+
+{- | If {phi} is a pullback square with respect to {r}, arrows from {r} to its top right corner are trivial and arrows from {r}
+ -   to its bottom right corner form a set, then postcomposition with its left side is injective on arrows from {r}.
+ -}
+\sfunc pullbackAt-postcomp-inj {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {r : C} (pb : IsPullbackAt phi r)
+                              (c : Contr (r ~> phi dleft dright)) (s : isSet (r ~> phi dright dright))
+                              {u v : r ~> phi dleft dleft} (p : comp u (dpath \lam i => phi i dleft) = comp v (dpath \lam i => phi i dleft))
+  : u = v
+  => \let | e => IsEquiv.toQEquiv ((IsPullbackSquare.pullbackAt-char phi r).1 pb)
+          | bu => IsPullbackSquare.boundary {\lam i j => r ~> phi i j} (IsPullbackSquare.homSq phi u)
+          | bv => IsPullbackSquare.boundary {\lam i j => r ~> phi i j} (IsPullbackSquare.homSq phi v)
+          | cu : bu.3 = comp bu.1 (dpath \lam j => phi dright j) => inv (comp-equiv.flipped.f bu.4)
+          | cv : bv.3 = comp bv.1 (dpath \lam j => phi dright j) => inv (comp-equiv.flipped.f bv.4)
+     \in e.isInj $ ext (p, isContr=>isProp c _ _, cu *> pmap (comp __ (dpath \lam j => phi dright j)) p *> inv cv,
+                       dpath-prop {_} {_} {_} {_} {dpath \lam j => phi dright j} s _ _, dpath-prop {_} {_} {_} {_} {dpath \lam i => phi i dright} s _ _)
+  \where
+    \lemma dpath-prop {C : \Cat} {r x y : C} {B : x ~> y} (s : isSet (r ~> y)) {b : r ~> x} {c : r ~> y} : isProp (DPath (\lam j => r ~> B j) b c)
+      => \let q => comp-equiv.flipped {C} {r} {x} {y} {b} {B} {c}
+         \in \lam d d' => inv (q.ret_f d) *> pmap q.ret (s _ _ (q d) (q d')) *> q.ret_f d'
+
+{- | If {phi} is a pushout square with respect to {r}, arrows from its top right corner to {r} are trivial and arrows from
+ -   its top left corner to {r} form a set, then precomposition with its bottom side is injective on arrows into {r}.
+ -}
+\sfunc pushoutAt-precomp-inj {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {r : C} (po : IsPushoutAt phi r)
+                             (c : Contr (phi dleft dright ~> r)) (s : isSet (phi dleft dleft ~> r))
+                             {u v : phi dright dright ~> r} (p : comp (dpath \lam j => phi dright j) u = comp (dpath \lam j => phi dright j) v)
+  : u = v
+  => \let | e => IsEquiv.toQEquiv ((IsPushoutSquare.pushoutAt-char phi r).1 po)
+     \in e.isInj $ cocone-ext {C} {phi} {r} (IsEquiv.isInj (const-ev1-equiv r (phi dleft)) (isContr=>isProp c _ _)) p s
+  \where {
+    -- | Equality of cocones is determined by their arrow components if arrows from the top left corner form a set.
+    \sfunc cocone-ext {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {r : C} {w w' : phi dleft ~> const r} (p : w = w')
+                      {h h' : phi dright dleft ~> r} (q : h = h')
+                      {d : DPath (\lam i => phi i dleft ~> w i dleft) idd h} {d' : DPath (\lam i => phi i dleft ~> w' i dleft) idd h'}
+                      (s : isSet (phi dleft dleft ~> r))
+      : ((w, (h, d)) : IsPushoutSquare.Cocone phi r) = (w', (h', d')) \elim p, q
+      | idp, idp => pmap (\lam d => ((w, (h, d)) : IsPushoutSquare.Cocone phi r))
+                         (sq-prop {C} {_} {_} {r} {dpath \lam i => phi i dleft} {dpath \lam i => w i dleft} s d d')
+
+    -- | Triangles over a fixed arrow into a set-valued hom-type are unique.
+    \lemma sq-prop {C : \Cat} {x y r : C} {g : x ~> y} {W : x ~> r} (s : isSet (x ~> r)) {h : y ~> r}
+      : isProp (DPath (\lam i => g i ~> W i) idd h)
+      => \let q => square-equiv g W {h} {idd}
+         \in \lam d d' => inv (q.ret_f d) *> pmap q.ret (s _ _ (q d) (q d')) *> q.ret_f d'
+  }
 
 -- | If {phi} is a pushout square with respect to {r} and precomposition with its left side is an equivalence on arrows into {r}, then so is precomposition with its right side.
 \lemma pushoutAt-precomp-equiv {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {r : C} (po : IsPushoutAt phi r)

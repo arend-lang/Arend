@@ -3,8 +3,10 @@
  -   A functor whose values are terminal (initial, zero) objects is a terminal (initial, zero) object of the functor category
  -   ({pointwise-terminal}, {pointwise-initial}, {pointwise-zero}): arrows of functors are families of arrows natural in the source,
  -   and these form a contractible ∞-category of sections. In particular, functors into a pointed ∞-category form a pointed ∞-category ({funPointed}).
- -   Fully faithful functors reflect terminal, initial and zero objects and pullback squares ({ff-reflects-terminal}, {ff-reflects-initial},
- -   {ff-reflects-zero}, {ff-reflects-pullback}); equivalences preserve them ({hequiv-preserves-zero}, {hequiv-preserves-pullback}).
+ -   Fully faithful functors reflect terminal, initial and zero objects, pullback squares and pushout squares ({ff-reflects-terminal},
+ -   {ff-reflects-initial}, {ff-reflects-zero}, {ff-reflects-pullback}, {ff-reflects-pushout}); equivalences preserve them
+ -   ({hequiv-preserves-zero}, {hequiv-preserves-pullback}). A pushout square of a full subcategory is a pushout square of the ambient
+ -   ∞-category if the ambient pushout of its span lies in the subcategory ({fullSub-pushout}), and dually ({fullSub-pullback}).
  -}
 
 \import Equiv
@@ -15,11 +17,17 @@
 \import InfCat.Functor.FullyFaithful
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Pullback
+\import InfCat.CatPushout
+\import InfCat.Coslice
 \import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.Span
 \import InfCat.Limit.Terminal
 \import InfCat.Paths
+\import InfCat.Slice
 \import InfCat.Square
 \import InfCat.Stable.PointedHCat
+\import InfCat.SubCat.Full
 \import Logic
 \import Logic.Unique
 \import Paths
@@ -69,6 +77,118 @@
   => (cospan-char phi).2 \lam r =>
       (IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam a => dmap cospan {constSq r} {phi} a} {\lam b => dmap cospan {constSq (f r)} {\lam i j => f (phi i j)} b}
         (postcomp-ff (postcomp-ff ff) (constSq r) phi) (postcomp-ff ff (\lam _ => r) (cospan phi)) (\lam _ => idp)).2 ((cospan-char _).1 pb (f r))
+
+-- | Fully faithful functors reflect pushout squares.
+\lemma ff-reflects-pushout {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {phi : DI ->⁺ DI ->⁺ C} (po : IsPushoutSquare (\lam i j => f (phi i j)))
+  : IsPushoutSquare phi
+  => \lam r => (span-pushoutAt phi r).2 $ IsEquiv.leftFactor (postcomp-ff ff (span phi) (span (constSq r))) $
+       transport (\lam (F : (DI ->⁺ DI ->⁺ C) ->⁺ Span ->⁺ D) => IsEquiv (dmap F {phi} {constSq r})) (span-postcomp f) $
+         IsEquiv.trans (postcomp-ff (postcomp-ff ff) phi (constSq r)) ((span-pushoutAt _ (f r)).1 (po (f r)))
+  \where
+    -- | Restricting to {Span} commutes with postcomposition.
+    \sfunc span-postcomp {C D : \Cat} (f : C ->⁺ D)
+      : (\lam (G :⁺ DI ->⁺ DI ->⁺ C) =>⁺ span (\lam i j => f (G i j))) = {(DI ->⁺ DI ->⁺ C) ->⁺ Span ->⁺ D} (\lam G =>⁺ \lam x =>⁺ f (span G x))
+      => funExt+ \lam G => funExt+ \lam x => \case \elim x \with {
+           | cinl y => idp
+           | cinr z => idp
+           | cglue a i => idp
+         }
+
+{- | A pushout square of a full subcategory is a pushout square of {C} if there is a pushout square of {C} with the same span
+ -   whose bottom right corner lies in the subcategory.
+ -}
+\lemma fullSub-pushout {C : \Cat} {P : C -> \Prop} {psi : DI ->⁺ DI ->⁺ FullSubCat P} (po : IsPushoutSquare psi)
+                       {phi : DI ->⁺ DI ->⁺ C} (po' : IsPushoutSquare phi)
+                       (e : spanData phi = spanData (\lam i j => FullSubCat.inc (psi i j))) (h : P (phi dright dright))
+  : IsPushoutSquare (\lam i j => FullSubCat.inc (psi i j))
+  => \let | L => FullSubCat.isMax {C} {P} {\Sigma⁺ (i : DI) DI} {\lam p =>⁺ phi p.1 p.2} \lam p => corners {C} {P} {psi} {phi} e h p.1 p.2
+          | psi' (i j :⁺ DI) : FullSubCat P => L.1 (i,j)
+          | Q : (\lam i j =>⁺ FullSubCat.inc (psi' i j)) = {DI ->⁺ DI ->⁺ C} phi => funExt+ \lam i => funExt+ \lam j => L.2 (i,j)
+          | po'' : IsPushoutSquare (\lam i j => FullSubCat.inc (psi' i j)) => transportInv IsPushoutSquare Q po'
+          | S : spanData psi' = spanData psi => spanMap-inj FullSubCat.inc-ff (pmap spanData Q *> e)
+          | R : ((psi', ff-reflects-pushout FullSubCat.inc-ff po'') : \Sigma (phi : DI ->⁺ DI ->⁺ FullSubCat P) (IsPushoutSquare phi)) = (psi, po)
+            => Retraction.sec {IsPushoutSquare.spanOf-emb.isEmb _ _} $
+                 pmap (\lam (s : SpanData (FullSubCat P)) => ((s.1, (s.2.1, s.2.2)) : \Sigma (sig : DI ->⁺ FullSubCat P) (CosliceCat (sig dleft)))) S
+     \in transport (\lam (s : \Sigma (phi : DI ->⁺ DI ->⁺ FullSubCat P) (IsPushoutSquare phi)) => IsPushoutSquare (\lam i j => FullSubCat.inc (s.1 i j))) R po''
+  \where {
+    \lemma corners {C : \Cat} {P : C -> \Prop} {psi : DI ->⁺ DI ->⁺ FullSubCat P} {phi : DI ->⁺ DI ->⁺ C}
+                    (e : spanData phi = spanData (\lam i j => FullSubCat.inc (psi i j))) (h : P (phi dright dright)) (i j : DI) : P (phi i j) \elim i
+      | dleft => transportInv P (pmap (\lam (s : SpanData C) => s.1 j) e) (FullSubCat.inc-con {C} {P} {psi dleft j})
+      | dright => \case \elim j \with {
+        | dleft => transportInv P (pmap (\lam (s : SpanData C) => s.2.1) e) (FullSubCat.inc-con {C} {P} {psi dright dleft})
+        | dright => h
+      }
+
+    -- | A fully faithful functor is injective on spans.
+    \sfunc spanMap-inj {C D : \Cat} {f : D ->⁺ C} (ff : IsFFMap f) {s s' : SpanData D}
+                       (p : ((\lam j => f (s.1 j), (f s.2.1, dmap f s.2.2)) : SpanData C) = (\lam j => f (s'.1 j), (f s'.2.1, dmap f s'.2.2)))
+      : s = s'
+      => \let | comm (t : SpanData D) : spanFun ((\lam j => f (t.1 j), (f t.2.1, dmap f t.2.2)) : SpanData C) = {Span ->⁺ C} (\lam x =>⁺ f (spanFun t x))
+                 => funExt+ \lam x => \case \elim x \with {
+                      | cinl y => idp
+                      | cinr z => idp
+                      | cglue a i => idp
+                    }
+         \in (IsEquiv.toQEquiv spanFun-equiv.spanFun-ob-equiv).isInj $ Retraction.sec {(IsFFMap.isObEmbedding (postcomp-ff {Span} ff)).isEmb _ _} $
+              inv (comm s) *> pmap (\lam (t : SpanData C) => spanFun t) p *> comm s'
+  }
+
+{- | A pullback square of a full subcategory is a pullback square of {C} if there is a pullback square of {C} with the same cospan
+ -   whose top left corner lies in the subcategory.
+ -}
+\lemma fullSub-pullback {C : \Cat} {P : C -> \Prop} {psi : DI ->⁺ DI ->⁺ FullSubCat P} (pb : IsPullbackSquare psi)
+                        {phi : DI ->⁺ DI ->⁺ C} (pb' : IsPullbackSquare phi)
+                        (e : IsPullbackSquare.cospanData phi = IsPullbackSquare.cospanData (\lam i j => FullSubCat.inc (psi i j)))
+                        (h : P (phi dleft dleft))
+  : IsPullbackSquare (\lam i j => FullSubCat.inc (psi i j))
+  => \let | L => FullSubCat.isMax {C} {P} {\Sigma⁺ (i : DI) DI} {\lam p =>⁺ phi p.1 p.2} \lam p => corners {C} {P} {psi} {phi} e h p.1 p.2
+          | psi' (i j :⁺ DI) : FullSubCat P => L.1 (i,j)
+          | Q : (\lam i j =>⁺ FullSubCat.inc (psi' i j)) = {DI ->⁺ DI ->⁺ C} phi => funExt+ \lam i => funExt+ \lam j => L.2 (i,j)
+          | pb'' : IsPullbackSquare (\lam i j => FullSubCat.inc (psi' i j)) => transportInv IsPullbackSquare Q pb'
+          | S : IsPullbackSquare.cospanData psi' = IsPullbackSquare.cospanData psi
+            => cospanMap-inj FullSubCat.inc-ff (pmap IsPullbackSquare.cospanData Q *> e)
+          | R : ((psi', ff-reflects-pullback FullSubCat.inc-ff pb'') : \Sigma (phi : DI ->⁺ DI ->⁺ FullSubCat P) (IsPullbackSquare phi)) = (psi, pb)
+            => Retraction.sec {IsPullbackSquare.cospanOf-emb.isEmb _ _} S
+     \in transport (\lam (s : \Sigma (phi : DI ->⁺ DI ->⁺ FullSubCat P) (IsPullbackSquare phi)) => IsPullbackSquare (\lam i j => FullSubCat.inc (s.1 i j))) R pb''
+  \where {
+    \lemma corners {C : \Cat} {P : C -> \Prop} {psi : DI ->⁺ DI ->⁺ FullSubCat P} {phi : DI ->⁺ DI ->⁺ C}
+                    (e : IsPullbackSquare.cospanData phi = IsPullbackSquare.cospanData (\lam i j => FullSubCat.inc (psi i j)))
+                    (h : P (phi dleft dleft)) (i j : DI) : P (phi i j) \elim i
+      | dright => transportInv P (pmap (\lam (s : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright))) => s.1 j) e) (FullSubCat.inc-con {C} {P} {psi dright j})
+      | dleft => \case \elim j \with {
+        | dright => transportInv P (pmap (\lam (s : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright))) => s.2.1) e) (FullSubCat.inc-con {C} {P} {psi dleft dright})
+        | dleft => h
+      }
+
+    -- | A fully faithful functor is injective on cospans.
+    \sfunc cospanMap-inj {C D : \Cat} {f : D ->⁺ C} (ff : IsFFMap f) {s s' : \Sigma (sig : DI ->⁺ D) (SliceCat (sig dright))}
+                         (p : ((\lam j => f (s.1 j), (f s.2.1, dmap f s.2.2)) : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright)))
+                              = (\lam j => f (s'.1 j), (f s'.2.1, dmap f s'.2.2)))
+      : s = s'
+      => \let | E => (IsFFMap.isObEmbedding (postcomp-ff {DI} ff)).isEmb s.1 s'.1
+              | q => Retraction.sec {E} (pmap (\lam t => t.1) p)
+         \in aux ff q (Retraction.f_sec {E} (pmap (\lam t => t.1) p)) (path \lam k => (p @ k).2)
+      \where {
+        \private \sfunc aux {C D : \Cat} {f : D ->⁺ C} (ff : IsFFMap f) {sig sig' : DI ->⁺ D} (q : sig = sig')
+                            {p1 : (\lam j =>⁺ f (sig j)) = {DI ->⁺ C} (\lam j =>⁺ f (sig' j))} (r : pmap (\lam (t : DI ->⁺ D) => \lam j =>⁺ f (t j)) q = p1)
+                            {u : SliceCat (sig dright)} {u' : SliceCat (sig' dright)}
+                            (d : Path (\lam k => SliceCat ((p1 @ k) dright)) (f u.1, dmap f u.2) (f u'.1, dmap f u'.2))
+          : (sig,u) = {\Sigma (sig : DI ->⁺ D) (SliceCat (sig dright))} (sig',u') \elim q, r
+          | idp, idp => pmap (\lam v => ((sig,v) : \Sigma (sig : DI ->⁺ D) (SliceCat (sig dright)))) (slice-inj ff (sig dright) d)
+
+        -- | A fully faithful functor is injective on slices.
+        \sfunc slice-inj {C D : \Cat} {f : D ->⁺ C} (ff : IsFFMap f) (x : D) {u u' : SliceCat x}
+                         (d : ((f u.1, dmap f u.2) : SliceCat (f x)) = (f u'.1, dmap f u'.2)) : u = u'
+          => \let E => (IsFFMap.isObEmbedding ff).isEmb u.1 u'.1
+             \in slice-aux ff x (Retraction.sec {E} (pmap (\lam t => t.1) d)) (Retraction.f_sec {E} (pmap (\lam t => t.1) d)) (path \lam k => (d @ k).2)
+
+        \sfunc slice-aux {C D : \Cat} {f : D ->⁺ C} (ff : IsFFMap f) (x : D) {t t' : D} (q : t = t')
+                         {p1 : f t = f t'} (r : pmap (\lam y => f y) q = p1) {a : t ~> x} {a' : t' ~> x}
+                         (d : Path (\lam k => (p1 @ k) ~> f x) (dmap f a) (dmap f a'))
+          : (t,a) = {SliceCat x} (t',a') \elim q, r
+          | idp, idp => pmap (\lam b => ((t,b) : SliceCat x)) ((IsEquiv.toQEquiv (ff t x)).isInj d)
+      }
+  }
 
 -- | Equivalences preserve zero objects.
 \lemma hequiv-preserves-zero {C D : \Cat} {f : C ->⁺ D} (e : IsHEquiv f) {t : C} (z : IsZeroObj t) : IsZeroObj (f t)
