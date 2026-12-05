@@ -1,0 +1,103 @@
+{- | Pullbacks and pushouts in full subcategories via local (co)reflections.
+
+ -   Let {P} be a full subcategory of {C} and let `A` be a pullback square of {C} whose right side and bottom side lie in {P}.
+ -   If the top left corner of `A` has a {P}-coreflection, that is, an arrow `c : y → A₀₀` from an object of {P} such that
+ -   postcomposition with `c` is an equivalence on arrows from objects of {P}, then the cospan has a pullback in {P}:
+ -   the square obtained by replacing the corner with `y` ({fullSub-pullback-cover}).
+ -   Dually, a pushout square of {C} whose span lies in {P} gives a pushout square of {P} if its bottom right corner
+ -   has a {P}-reflection ({fullSub-pushout-cover}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.Span
+\import InfCat.Limit.SquareHom
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.Square
+\import InfCat.SubCat.Full
+\import InfCat.Fibration.Contravariant.CartesianMap
+\import InfCat.Fibration.Covariant.CocartesianMap
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+{- | A cospan of {P} whose image in {C} has a pullback square `A` has a pullback in {P} if the top left corner of `A`
+ -   has a {P}-coreflection {c}.
+ -}
+\lemma fullSub-pullback-cover {C : \Cat} {P : C -> \Prop} {sig : DI ->⁺ FullSubCat P} {t : SliceCat (sig dright)}
+                              {b : DI ->⁺ C} (A : b ~> {DI ->⁺ C} (\lam j => FullSubCat.inc (sig j))) (pb : IsPullbackSquare A)
+                              (q : ((b dright, dpath \lam l => A l dright) : SliceCat (FullSubCat.inc (sig dright))) = (FullSubCat.inc t.1, dmap FullSubCat.inc t.2))
+                              {y : C} (Py : P y) (c : y ~> b dleft) (ce : \Pi {r : C} -> P r -> IsEquiv (\lam (h : r ~> y) => comp h c))
+  : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ FullSubCat P) (u ~> sig)) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = t)
+  => \let | sq => squareOf c idd {dpath b} {comp c (dpath b)} (inv comp_idd-right)
+          | E : (\lam j =>⁺ sq dleft j) ~> {DI ->⁺ C} b => dpath \lam i => \lam j => sq i j
+          | Phi : DI ->⁺ DI ->⁺ C => \lam i j => comp E A i j
+          | Phi-pb {r : C} (Pr : P r) : IsPullbackAt Phi r
+            => (cartesianArrow-comp (pb r)).1 $ postcomp-equiv-pullbackAt {C} {\lam i j => sq i j} {r}
+                 (transport IsEquiv (ext \lam (g : r ~> b dright) => inv comp_idd-right) (inP idEquiv)) (ce Pr)
+          | L => FullSubCat.isMax {C} {P} {\Sigma⁺ (i : DI) DI} {\lam p =>⁺ Phi p.1 p.2} \lam p => fullSub-pullback-cover.corners {C} {P} Phi Py (transportInv P (pmap (\lam s => s.1) q) (FullSubCat.inc-con {C} {P} {t.1}))
+                                                (FullSubCat.inc-con {C} {P} {sig dleft}) (FullSubCat.inc-con {C} {P} {sig dright}) p.1 p.2
+          | psi (i j :⁺ DI) : FullSubCat P => L.1 (i,j)
+          | Q : (\lam i j =>⁺ FullSubCat.inc (psi i j)) = {DI ->⁺ DI ->⁺ C} Phi => funExt+ \lam i => funExt+ \lam j => L.2 (i,j)
+          | pbH : IsPullbackSquare psi
+            => \lam r => ff-reflects-pullbackAt FullSubCat.inc-ff (transportInv (IsPullbackAt __ (FullSubCat.inc r)) Q (Phi-pb (FullSubCat.inc-con {C} {P} {r})))
+          | bot : ((Phi dleft dright, dpath \lam l => Phi l dright) : SliceCat (FullSubCat.inc (sig dright))) = (FullSubCat.inc t.1, dmap FullSubCat.inc t.2)
+            => pmap (\lam a => ((b dright, a) : SliceCat (FullSubCat.inc (sig dright))))
+                    (dmap_comp (\lam (w : DI ->⁺ C) => w dright) {_} {_} {_} {E} {A} *> comp_idd-left) *> q
+          | p : IsPullbackSquare.cospanData (\lam i j => FullSubCat.inc (psi i j))
+                = ((\lam j => FullSubCat.inc (sig j), (FullSubCat.inc t.1, dmap FullSubCat.inc t.2)) : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright)))
+            => pmap IsPullbackSquare.cospanData Q
+               *> pmap (\lam (t' : SliceCat (FullSubCat.inc (sig dright))) => ((\lam j => FullSubCat.inc (sig j), t') : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright)))) bot
+     \in (IsPullbackSquare.cospanOf-image {FullSubCat P} {sig} {t}).2 $ inP ((psi, pbH), fullSub-pullback.cospanMap-inj FullSubCat.inc-ff p)
+  \where
+    -- | A square whose corners satisfy {P}.
+    \lemma corners {C : \Cat} {P : C -> \Prop} (Phi : DI ->⁺ DI ->⁺ C) (h0 : P (Phi dleft dleft)) (h1 : P (Phi dleft dright))
+                   (h2 : P (Phi dright dleft)) (h3 : P (Phi dright dright)) (i j : DI) : P (Phi i j) \elim i
+      | dleft => \case \elim j \with {
+        | dleft => h0
+        | dright => h1
+      }
+      | dright => \case \elim j \with {
+        | dleft => h2
+        | dright => h3
+      }
+
+{- | A span of {P} whose image in {C} has a pushout square `A` has a pushout in {P} if the bottom right corner of `A`
+ -   has a {P}-reflection {d}.
+ -}
+\lemma fullSub-pushout-cover {C : \Cat} {P : C -> \Prop} {sig : DI ->⁺ FullSubCat P} {t : CosliceCat (sig dleft)}
+                             {b : DI ->⁺ C} (A : (\lam j => FullSubCat.inc (sig j)) ~> {DI ->⁺ C} b) (po : IsPushoutSquare A)
+                             (q : ((b dleft, dpath \lam l => A l dleft) : CosliceCat (FullSubCat.inc (sig dleft))) = (FullSubCat.inc t.1, dmap FullSubCat.inc t.2))
+                             {y : C} (Py : P y) (d : b dright ~> y) (de : \Pi {r : C} -> P r -> IsEquiv (\lam (h : y ~> r) => comp d h))
+  : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ FullSubCat P) (sig ~> u)) (IsPushoutSquare s.2)) (IsPushoutSquare.top s = t)
+  => \let | sq => squareOf idd d {comp (dpath b) d} {dpath b} comp_idd-left
+          | E : b ~> {DI ->⁺ C} (\lam j =>⁺ sq dright j) => dpath \lam i => \lam j => sq i j
+          | Phi : DI ->⁺ DI ->⁺ C => \lam i j => comp A E i j
+          | Phi-po {r : C} (Pr : P r) : IsPushoutAt Phi r
+            => \let Ep : IsCocartesianArrowAt (\lam (w : DI ->⁺ C) => w dleft) E (const r)
+                       => precomp-equiv-pushoutAt {C} {\lam i j => sq i j} {r} (transport IsEquiv (ext \lam (g : b dleft ~> r) => inv comp_idd-left) (inP idEquiv)) (de Pr)
+               \in (cocartesianArrowAt-comp {_} {_} {_} {_} {_} {_} {A} {E} (po r)).1 Ep
+          | L => FullSubCat.isMax {C} {P} {\Sigma⁺ (i : DI) DI} {\lam p =>⁺ Phi p.1 p.2} \lam p =>
+                   fullSub-pullback-cover.corners {C} {P} Phi (FullSubCat.inc-con {C} {P} {sig dleft}) (FullSubCat.inc-con {C} {P} {sig dright})
+                     (transportInv P (pmap (\lam s => s.1) q) (FullSubCat.inc-con {C} {P} {t.1})) Py p.1 p.2
+          | psi (i j :⁺ DI) : FullSubCat P => L.1 (i,j)
+          | Q : (\lam i j =>⁺ FullSubCat.inc (psi i j)) = {DI ->⁺ DI ->⁺ C} Phi => funExt+ \lam i => funExt+ \lam j => L.2 (i,j)
+          | poH : IsPushoutSquare psi
+            => \lam r => ff-reflects-pushoutAt FullSubCat.inc-ff (transportInv (IsPushoutAt __ (FullSubCat.inc r)) Q (Phi-po (FullSubCat.inc-con {C} {P} {r})))
+          | top : ((Phi dright dleft, dpath \lam l => Phi l dleft) : CosliceCat (FullSubCat.inc (sig dleft))) = (FullSubCat.inc t.1, dmap FullSubCat.inc t.2)
+            => pmap (\lam a => ((b dleft, a) : CosliceCat (FullSubCat.inc (sig dleft))))
+                    (dmap_comp (\lam (w : DI ->⁺ C) => w dleft) {_} {_} {_} {A} {E} *> comp_idd-right) *> q
+          | p : spanData (\lam i j => FullSubCat.inc (psi i j))
+                = ((\lam j => FullSubCat.inc (sig j), (FullSubCat.inc t.1, dmap FullSubCat.inc t.2)) : SpanData C)
+            => pmap spanData Q
+               *> pmap (\lam (t' : CosliceCat (FullSubCat.inc (sig dleft))) => ((\lam j => FullSubCat.inc (sig j), (t'.1, t'.2)) : SpanData C)) top
+          | S : spanData psi = ((sig, (t.1, t.2)) : SpanData (FullSubCat P)) => fullSub-pushout.spanMap-inj FullSubCat.inc-ff p
+     \in (IsPushoutSquare.spanOf-image {FullSubCat P} {sig} {t}).2 $
+          inP ((psi, poH), pmap (\lam (s : SpanData (FullSubCat P)) => ((s.1, (s.2.1, s.2.2)) : \Sigma (sig : DI ->⁺ FullSubCat P) (CosliceCat (sig dleft)))) S)

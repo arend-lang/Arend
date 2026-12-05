@@ -5,7 +5,12 @@
  -   by orthogonality. A connective object lies in the heart if and only if arrows from connective objects into it form sets
  -   (SHHA, Lemma 6.3.18 and Corollary 6.3.19; {heart-truncated}, {truncated-heart}).
  -
- -   Proposition 6.3.15 is stated: the heart is abelian ({heartAbelian}); epimorphisms are the arrows whose fiber lies in the heart
+ -   The heart is abelian (SHHA, Proposition 6.3.15; {heartAbelian}). It contains the zero object and is closed under biproducts
+ -   ({heart-terminal}, {heart-prod}), so it is additive ({InfCat.Stable.AdditiveHCat.fullSubAdditive}). The kernel of an arrow is the
+ -   connective cover `τ≥0` of its fiber in {C}, which is coconnective ({heart-fibers}), and the cokernel is the truncation `τ≤0` of its
+ -   cofiber, which is connective ({heart-cofibers}); both are local (co)reflections ({InfCat.SubCat.LocalCoreflection}).
+ -   Short exact sequences can be detected in {C} by (4a) and (4b) below ({heart-ses-char}).
+ -   Epimorphisms are the arrows whose fiber lies in the heart
  -   ({heart-epi-char}), monomorphisms those whose cofiber lies in the heart ({heart-mono-char}); squares with epimorphic vertical sides
  -   are pullback squares in the heart if and only if they are in {C} ({heart-pullback-char}), and dually ({heart-pushout-char}).
  -   The cofiber of a monomorphism lies in the heart: its fiber `K` is `(-1)`-coconnective, since arrows from the heart into `K`
@@ -36,6 +41,7 @@
 \import InfCat.Paths
 \import InfCat.Slice
 \import InfCat.Square
+\import InfCat.Stable.AdditiveHCat
 \import InfCat.Stable.FiberRotation
 \import InfCat.Stable.FiberSequence
 \import InfCat.Stable.PointedHCat
@@ -44,6 +50,7 @@
 \import InfCat.Stable.TStructure.TStructure
 \import InfCat.Stable.TStructure.Truncation
 \import InfCat.SubCat.Full
+\import InfCat.SubCat.LocalCoreflection
 \import Logic
 \import Logic.Unique
 \import Paths
@@ -85,9 +92,54 @@
         \in transport (\lam z => Contr (y ~> z)) l.3 $ (loopSq-zero-loops l.2).2 $
               transportInv (\lam w => Contr (zeroMap = {y ~> w} zeroMap)) l.4 (isProp=>isContr (s cy zeroMap zeroMap) idp))
 
+-- | The zero object lies in the heart.
+\lemma heart-terminal {C : TStructure} : IsHeart C.terminal
+  => (zero-conn 0 C.terminal-isZero, zero-coconn 0 C.terminal-isZero)
+
+-- | The heart is closed under binary products.
+\lemma heart-prod {C : TStructure} {x y : C} (hx : IsHeart x) (hy : IsHeart y) : IsHeart (C.Prod x y)
+  => (conn-coproduct 0 C.Coprod-isCoproduct hx.1 hy.1, coconn-product 0 C.Prod-isProduct hx.2 hy.2)
+
+-- | The heart has kernels: the kernel of an arrow of the heart is the connective cover `τ≥0` of its fiber in {C}.
+\lemma heart-fibers {C : TStructure} : HasFibers (Heart C)
+  => \lam sig t z => \case stable-fibers {C} (\lam j => FullSubCat.inc (sig j)) (FullSubCat.inc t.1, dmap FullSubCat.inc t.2) (heart-zero z) \with {
+       | inP (s, q) =>
+         \let | K => s.1.1 dleft
+              | fs : IsFiberSquare (\lam i j => s.1.2 i j) => (transportInv IsZeroObj (pmap (\lam u => u.1) q) (heart-zero z), s.2)
+              | dK : IsCoconn 0 K => coconn-fiber 0 fs (FullSubCat.inc-con {C} {IsHeart} {sig dleft}).2 (FullSubCat.inc-con {C} {IsHeart} {sig dright}).2
+              | cv => tauGe-cover 0 K
+         \in fullSub-pullback-cover s.1.2 s.2 q ((cv.1, tauGe-coconn 0 0 dK) : IsHeart (tauGe 0 K)) (tauGe-counit 0 K) \lam hr => cv.2 hr.1
+     }
+
+-- | The heart has cokernels: the cokernel of an arrow of the heart is the coconnective truncation `τ≤0` of its cofiber in {C}.
+\lemma heart-cofibers {C : TStructure} : HasCofibers (Heart C)
+  => \lam sig t z => \case stable-cofibers {C} (\lam j => FullSubCat.inc (sig j)) (FullSubCat.inc t.1, dmap FullSubCat.inc t.2) (heart-zero z) \with {
+       | inP (s, q) =>
+         \let | Q => s.1.1 dright
+              | cs : IsCofiberSquare (\lam i j => s.1.2 j i)
+                => (transportInv IsZeroObj (pmap (\lam u => u.1) q) (heart-zero z), IsPushoutSquare.pushout-transpose s.2)
+              | cQ : IsConn 0 Q => IsConn-cofiber 0 cs (FullSubCat.inc-con {C} {IsHeart} {sig dleft}).1 (FullSubCat.inc-con {C} {IsHeart} {sig dright}).1
+              | tr => tauLe-trunc 0 Q
+         \in fullSub-pushout-cover s.1.2 s.2 q ((tauLe-conn 0 0 cQ, tr.1) : IsHeart (tauLe 0 Q)) (tauLe-unit 0 Q) \lam hr => tr.2 hr.2
+     }
+
+{- | A null square of the heart whose left side is a monomorphism and whose bottom side is an epimorphism is a pullback square
+ -   if and only if it is a pushout square: by (4a) and (4b), both conditions can be checked in {C}, where they agree.
+ -}
+\lemma heart-ses-char {C : TStructure} {phi : DI ->⁺ DI ->⁺ Heart C} (fm : IsMono (dpath \lam i => phi i dleft)) (ge : IsEpi (dpath \lam j => phi dright j))
+  : IsPullbackSquare phi <-> IsPushoutSquare phi
+  => (\lam pb => ff-reflects-pushout FullSubCat.inc-ff $ C.pullback-pushout.1 $ IsPullbackSquare.pullback-transpose $
+                   (heart-pullback-char {C} {\lam i j => phi j i} ge).1 (IsPullbackSquare.pullback-transpose pb),
+      \lam po => ff-reflects-pullback FullSubCat.inc-ff $ C.pullback-pushout.2 $ IsPushoutSquare.pushout-transpose $
+                   (heart-pushout-char {C} {\lam i j => phi j i} fm).1 (IsPushoutSquare.pushout-transpose po))
+
 -- | The heart is an abelian ∞-category (SHHA, Proposition 6.3.15 (1)).
-\func heartAbelian (C : TStructure) : AbelianHCat (Heart C)
-  => {?}
+\func heartAbelian (C : TStructure) : AbelianHCat (Heart C) \cowith
+  | AdditiveHCat => fullSubAdditive {C} {IsHeart} heart-terminal heart-prod
+  | hom-set => heart-hom-set
+  | hasKernels => heart-fibers
+  | hasCokernels => heart-cofibers
+  | ses-char _ fm ge => heart-ses-char fm ge
 
 -- | An arrow of the heart is an epimorphism if and only if its fiber in {C} lies in the heart (SHHA, Proposition 6.3.15 (2)).
 \lemma heart-epi-char {C : TStructure} {y z : Heart C} (g : y ~> z) {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi)

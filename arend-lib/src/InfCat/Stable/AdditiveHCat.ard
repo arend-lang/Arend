@@ -8,10 +8,19 @@
  -   the squares with sides `(idd, 0)`, `(0, idd)` ({biprod-square-pullback}) and `(idd, idd)`, `(idd, 0)` ({shear-square-pullback}).
  -   If such a square is a pushout square, its sides form a coproduct ({zero-square-coproduct}). In a stable ∞-category this applies
  -   to both squares, so stable ∞-categories are additive ({InfCat.Stable.StableHCat}).
+ -
+ -   In a semiadditive ∞-category, the arrows `(idd, 0)` and `(0, idd)` into any product form a coproduct ({biprod-coproduct}), and in an
+ -   additive one, so do `(idd, 0)` and `(idd, idd)` ({shear-coproduct}). Fully faithful functors from pointed ∞-categories reflect these
+ -   coproducts along products preserved by them ({ff-reflects-biprod}, {ff-reflects-shear}). Hence a full subcategory containing the
+ -   zero object and closed under binary products is semiadditive, respectively additive ({FullSubSemiadditive}, {FullSubAdditive},
+ -   {fullSubSemiadditive}, {fullSubAdditive}).
  -}
 
 \import Function.Meta
+\import Equiv
 \import InfCat.Basics
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflect
 \import InfCat.Functor.Conservative
 \import InfCat.Limit.Coproduct
 \import InfCat.Limit.Product
@@ -20,8 +29,11 @@
 \import InfCat.Rezk
 \import InfCat.Square
 \import InfCat.Stable.PointedHCat
+\import InfCat.Stable.UnivLoop
+\import InfCat.SubCat.Full
 \import Logic.Unique
 \import Paths
+\import Paths.Meta
 
 -- | A pointed ∞-category with binary products and coproducts in which the canonical arrow `x ⊔ y → x × y` is an isomorphism.
 \class SemiadditiveHCat \extends PointedHCat, CartesianHCat, CocartesianHCat
@@ -83,3 +95,88 @@
   : IsPullbackSquare (zeroSquare (IsProduct.pair pp idd idd) (IsProduct.pair pp idd C.zeroMap))
   => zero-square-pullback (IsProduct.swap pp) (IsProduct.pair-beta1 pp {_} {idd} {C.zeroMap}) (IsProduct.pair-beta2 pp {_} {idd} {C.zeroMap})
        (transportInv IsIso (IsProduct.pair-beta2 pp {_} {idd} {idd}) idd-iso)
+
+-- | In a semiadditive ∞-category, the arrows `(idd, 0)` and `(0, idd)` into a product exhibit it as a coproduct.
+\lemma biprod-coproduct {A : SemiadditiveHCat} {x y p : A} {q1 : p ~> x} {q2 : p ~> y} (pq : IsProduct q1 q2)
+  : IsCoproduct (IsProduct.pair pq idd A.zeroMap) (IsProduct.pair pq A.zeroMap idd)
+  => transport (\lam (t : \Sigma (p' : A) (q1' : p' ~> x) (q2' : p' ~> y) (IsProduct q1' q2')) => IsCoproduct (IsProduct.pair t.4 idd A.zeroMap) (IsProduct.pair t.4 A.zeroMap idd))
+               (IsProduct.unique (A.Prod x y, A.proj1, A.proj2, A.Prod-isProduct) (p, q1, q2, pq)) (copair-iso-coproduct A.biprod-iso)
+
+-- | In an additive ∞-category, the arrows `(idd, 0)` and `(idd, idd)` into a product exhibit it as a coproduct.
+\lemma shear-coproduct {A : AdditiveHCat} {x p : A} {q1 q2 : p ~> x} (pq : IsProduct q1 q2)
+  : IsCoproduct (IsProduct.pair pq idd A.zeroMap) (IsProduct.pair pq idd idd)
+  => transport (\lam (t : \Sigma (p' : A) (q1' : p' ~> x) (q2' : p' ~> x) (IsProduct q1' q2')) => IsCoproduct (IsProduct.pair t.4 idd A.zeroMap) (IsProduct.pair t.4 idd idd))
+               (IsProduct.unique (A.Prod x x, A.proj1, A.proj2, A.Prod-isProduct) (p, q1, q2, pq)) (copair-iso-coproduct A.shear-iso)
+
+{- | A fully faithful functor {F} from a pointed ∞-category {Q} into a semiadditive one reflects the biproduct structure:
+ -   if the image of a product of {Q} is a product, then the arrows `(idd, 0)` and `(0, idd)` into it form a coproduct of {Q}.
+ -}
+\lemma ff-reflects-biprod {A : SemiadditiveHCat} {Q : PointedHCat} {F : Q ->⁺ A} (ff : IsFFMap F) {x y p : Q} {p1 : p ~> x} {p2 : p ~> y}
+                          (pp : IsProduct p1 p2) (pq : IsProduct (dmap F p1) (dmap F p2))
+  : IsCoproduct (IsProduct.pair pp idd Q.zeroMap) (IsProduct.pair pp Q.zeroMap idd)
+  => ff-reflects-coproduct' ff (IsProduct.pair-func F pp pq idp idp {_} {idd} {Q.zeroMap} *> pmap (IsProduct.pair pq idd) (zeroMap-func F (ff-zero {Q} {A} ff)))
+                               (IsProduct.pair-func F pp pq idp idp {_} {Q.zeroMap} {idd} *> pmap (IsProduct.pair pq __ idd) (zeroMap-func F (ff-zero {Q} {A} ff)))
+                               (biprod-coproduct pq)
+
+-- | A fully faithful functor from a pointed ∞-category into an additive one reflects the shear coproduct (cf. {ff-reflects-biprod}).
+\lemma ff-reflects-shear {A : AdditiveHCat} {Q : PointedHCat} {F : Q ->⁺ A} (ff : IsFFMap F) {x p : Q} {p1 p2 : p ~> x}
+                         (pp : IsProduct p1 p2) (pq : IsProduct (dmap F p1) (dmap F p2))
+  : IsCoproduct (IsProduct.pair pp idd Q.zeroMap) (IsProduct.pair pp idd idd)
+  => ff-reflects-coproduct' ff (IsProduct.pair-func F pp pq idp idp {_} {idd} {Q.zeroMap} *> pmap (IsProduct.pair pq idd) (zeroMap-func F (ff-zero {Q} {A} ff)))
+                               (IsProduct.pair-func F pp pq idp idp {_} {idd} {idd}) (shear-coproduct pq)
+
+{- | A full subcategory of a semiadditive ∞-category {A} containing the zero object and closed under binary products is semiadditive.
+ -   Products are computed in {A}; the arrows `(idd, 0)` and `(0, idd)` exhibit them as coproducts, since this holds in {A} ({ff-reflects-biprod}).
+ -}
+\class FullSubSemiadditive {A : SemiadditiveHCat} {P : A -> \Prop} (P0 : P A.terminal) (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y))
+  \extends SemiadditiveHCat
+  | C => FullSubCat P
+  | terminal => FullSubCat.make A.terminal P0
+  | terminal-isTerminal => ff-reflects-terminal FullSubCat.inc-ff A.terminal-isTerminal
+  | initial-isInitial => ff-reflects-initial FullSubCat.inc-ff A.initial-isInitial
+  | Prod => subProd Pprod
+  | proj1 => subProj1 Pprod
+  | proj2 => subProj2 Pprod
+  | Prod-isProduct => subProd-isProduct Pprod
+  | Coprod => subProd Pprod
+  | inj1 => pair idd zeroMap
+  | inj2 => pair zeroMap idd
+  | Coprod-isCoproduct => ff-reflects-biprod FullSubCat.inc-ff Prod-isProduct (inc-isProduct Pprod)
+  | biprod-iso => IsCoproduct.comparison-iso Coprod-isCoproduct Coprod-isCoproduct
+  \where {
+  \func subProd {A : CartesianHCat} {P : A -> \Prop} (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y)) (x y : FullSubCat P) : FullSubCat P
+    => FullSubCat.make (A.Prod (FullSubCat.inc x) (FullSubCat.inc y)) (Pprod (FullSubCat.inc-con {A} {P} {x}) (FullSubCat.inc-con {A} {P} {y}))
+
+  \func subProj1 {A : CartesianHCat} {P : A -> \Prop} (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y)) {x y : FullSubCat P} : subProd Pprod x y ~> x
+    => IsEquiv.ret (FullSubCat.inc-ff {A} {P} (subProd Pprod x y) x) A.proj1
+
+  \func subProj2 {A : CartesianHCat} {P : A -> \Prop} (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y)) {x y : FullSubCat P} : subProd Pprod x y ~> y
+    => IsEquiv.ret (FullSubCat.inc-ff {A} {P} (subProd Pprod x y) y) A.proj2
+
+  -- | The image of the product of the subcategory is the product of {A}.
+  \lemma inc-isProduct {A : CartesianHCat} {P : A -> \Prop} (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y)) {x y : FullSubCat P}
+    : IsProduct (dmap FullSubCat.inc (subProj1 Pprod {x} {y})) (dmap FullSubCat.inc (subProj2 Pprod {x} {y}))
+    => \let q : ((A.proj1, A.proj2) : \Sigma (A.Prod (FullSubCat.inc x) (FullSubCat.inc y) ~> FullSubCat.inc x) (A.Prod (FullSubCat.inc x) (FullSubCat.inc y) ~> FullSubCat.inc y))
+                = (dmap FullSubCat.inc (subProj1 Pprod {x} {y}), dmap FullSubCat.inc (subProj2 Pprod {x} {y}))
+              => ext (inv (IsEquiv.f_ret (FullSubCat.inc-ff {A} {P} (subProd Pprod x y) x)), inv (IsEquiv.f_ret (FullSubCat.inc-ff {A} {P} (subProd Pprod x y) y)))
+       \in transport (\lam a => IsProduct a.1 a.2) q A.Prod-isProduct
+
+  \lemma subProd-isProduct {A : CartesianHCat} {P : A -> \Prop} (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y)) {x y : FullSubCat P}
+    : IsProduct (subProj1 Pprod {x} {y}) (subProj2 Pprod)
+    => ff-reflects-product FullSubCat.inc-ff (inc-isProduct Pprod)
+}
+
+-- | A full subcategory of an additive ∞-category containing the zero object and closed under binary products is additive.
+\class FullSubAdditive {A' : AdditiveHCat} \extends FullSubSemiadditive, AdditiveHCat
+  | A => A'
+  | shear-iso => IsCoproduct.comparison-iso Coprod-isCoproduct (ff-reflects-shear FullSubCat.inc-ff Prod-isProduct (FullSubSemiadditive.inc-isProduct Pprod))
+
+-- | The semiadditive structure on a full subcategory of {A} containing the zero object and closed under binary products.
+\func fullSubSemiadditive {A : SemiadditiveHCat} {P : A -> \Prop} (P0 : P A.terminal) (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y))
+  : SemiadditiveHCat (FullSubCat P)
+  => \new FullSubSemiadditive {A} {P} P0 Pprod
+
+-- | The additive structure on a full subcategory of {A} containing the zero object and closed under binary products.
+\func fullSubAdditive {A : AdditiveHCat} {P : A -> \Prop} (P0 : P A.terminal) (Pprod : \Pi {x y : A} -> P x -> P y -> P (A.Prod x y))
+  : AdditiveHCat (FullSubCat P)
+  => \new FullSubAdditive { | A' => A | P => P | P0 => P0 | Pprod => Pprod }

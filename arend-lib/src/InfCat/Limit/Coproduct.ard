@@ -1,7 +1,9 @@
 {- | Coproducts in ∞-categories.
  -
  -   {i1} and {i2} exhibit {p} as a coproduct if arrows out of {p} are pairs of arrows ({IsCoproduct}); this is dual to {IsProduct}.
- -   Coproduct cocones are unique ({IsCoproduct.unique}, {IsCoproduct.cones-unique}).
+ -   Coproduct cocones are unique ({IsCoproduct.unique}, {IsCoproduct.cones-unique}), and composing the injections with an isomorphism
+ -   gives a coproduct ({IsCoproduct.iso-comp}); in particular, arrows inducing an isomorphism out of the chosen coproduct form a coproduct
+ -   ({copair-iso-coproduct}).
  -   An ∞-category with an initial object and chosen binary coproducts is {CocartesianHCat}.
  -}
 
@@ -65,6 +67,11 @@
       => \lam b b' => \have r => unique (b.1.1.1, b.1.1.2, b.1.2, b.2) (b'.1.1.1, b'.1.1.2, b'.1.2, b'.2)
                       \in path \lam i => ((((r i).1, (r i).2), (r i).3), (r i).4)
 
+    -- | Postcomposing the injections of a coproduct with an isomorphism gives a coproduct.
+    \lemma iso-comp {C : \Cat} {x y p p' : C} {i1 : x ~> p} {i2 : y ~> p} (pp : IsCoproduct i1 i2) {e : p ~> p'} (ei : IsIso e)
+      : IsCoproduct (comp i1 e) (comp i2 e)
+      => \lam r => transport IsEquiv (ext \lam h => ext (comp-assoc, comp-assoc)) (IsEquiv.trans (comp-iso-left-equiv ei) (pp r))
+
     -- | Coproducts are symmetric.
     \lemma swap {C : \Cat} {x y p : C} {i1 : x ~> p} {i2 : y ~> p} (pp : IsCoproduct i1 i2) : IsCoproduct i2 i1
       => \lam r => IsEquiv.trans (pp r) (inP \new QEquiv {\Sigma (x ~> r) (y ~> r)} {\Sigma (y ~> r) (x ~> r)} {
@@ -97,3 +104,9 @@
   \func copair {x y z : C} (f : x ~> z) (g : y ~> z) : Coprod x y ~> z
     => IsCoproduct.copair Coprod-isCoproduct f g
 }
+
+-- | If the arrow out of the chosen coproduct induced by {f} and {g} is an isomorphism, then {f} and {g} form a coproduct.
+\lemma copair-iso-coproduct {C : CocartesianHCat} {x y p : C} {f : x ~> p} {g : y ~> p} (i : IsIso (C.copair f g)) : IsCoproduct f g
+  => \let q : ((comp C.inj1 (C.copair f g), comp C.inj2 (C.copair f g)) : \Sigma (x ~> p) (y ~> p)) = (f, g)
+             => ext (IsCoproduct.copair-beta1 C.Coprod-isCoproduct, IsCoproduct.copair-beta2 C.Coprod-isCoproduct)
+     \in transport (\lam (a : \Sigma (x ~> p) (y ~> p)) => IsCoproduct a.1 a.2) q (IsCoproduct.iso-comp C.Coprod-isCoproduct i)

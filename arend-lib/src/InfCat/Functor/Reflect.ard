@@ -3,8 +3,10 @@
  -   A functor whose values are terminal (initial, zero) objects is a terminal (initial, zero) object of the functor category
  -   ({pointwise-terminal}, {pointwise-initial}, {pointwise-zero}): arrows of functors are families of arrows natural in the source,
  -   and these form a contractible ∞-category of sections. In particular, functors into a pointed ∞-category form a pointed ∞-category ({funPointed}).
- -   Fully faithful functors reflect terminal, initial and zero objects, pullback squares and pushout squares ({ff-reflects-terminal},
- -   {ff-reflects-initial}, {ff-reflects-zero}, {ff-reflects-pullback}, {ff-reflects-pushout}); equivalences preserve them
+ -   Fully faithful functors reflect terminal, initial and zero objects, products, coproducts, pullback squares and pushout squares,
+ -   also with respect to a single test object ({ff-reflects-terminal}, {ff-reflects-initial}, {ff-reflects-zero}, {ff-reflects-product},
+ -   {ff-reflects-coproduct}, {ff-reflects-pullback}, {ff-reflects-pullbackAt}, {ff-reflects-pushout}, {ff-reflects-pushoutAt}),
+ -   and preserve zero objects between pointed ∞-categories ({ff-zero}); equivalences preserve them
  -   ({hequiv-preserves-zero}, {hequiv-preserves-pullback}). A pushout square of a full subcategory is a pushout square of the ambient
  -   ∞-category if the ambient pushout of its span lies in the subcategory ({fullSub-pushout}), and dually ({fullSub-pullback}).
  -}
@@ -15,7 +17,9 @@
 \import InfCat.Basics
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.Coproduct
 \import InfCat.Limit.Initial
+\import InfCat.Limit.Product
 \import InfCat.Limit.Pullback
 \import InfCat.CatPushout
 \import InfCat.Coslice
@@ -31,6 +35,7 @@
 \import Logic
 \import Logic.Unique
 \import Paths
+\import Paths.Meta
 
 -- | A functor whose values are terminal objects is a terminal object of the functor category.
 \lemma pointwise-terminal {T C : \Cat} (G : T ->⁺ C) (gt : \Pi (x : T) -> IsTerminal (G x)) : IsTerminal G
@@ -71,19 +76,53 @@
 \lemma ff-reflects-zero {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {t : C} (fz : IsZeroObj (f t)) : IsZeroObj t
   => (ff-reflects-initial ff fz.1, ff-reflects-terminal ff fz.2)
 
+-- | Fully faithful functors reflect products.
+\lemma ff-reflects-product {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {x y p : C} {p1 : p ~> x} {p2 : p ~> y}
+                           (pp : IsProduct (dmap f p1) (dmap f p2)) : IsProduct p1 p2
+  => \lam r => (IsEquiv.parallelEquiv (ff r p) (IsProduct.equiv-preserve.pairEquiv (ff r x) (ff r y))
+                                     (\lam h => ext (dmap_comp f, dmap_comp f))).2 (pp (f r))
+
+-- | Fully faithful functors reflect coproducts.
+\lemma ff-reflects-coproduct {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {x y p : C} {i1 : x ~> p} {i2 : y ~> p}
+                             (pp : IsCoproduct (dmap f i1) (dmap f i2)) : IsCoproduct i1 i2
+  => \lam r => (IsEquiv.parallelEquiv (ff p r) (IsProduct.equiv-preserve.pairEquiv (ff x r) (ff y r))
+                                     (\lam h => ext (dmap_comp f, dmap_comp f))).2 (pp (f r))
+
+-- | Fully faithful functors reflect coproducts, with the images of the injections given up to paths.
+\lemma ff-reflects-coproduct' {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {x y p : C} {i1 : x ~> p} {i2 : y ~> p} {j1 : f x ~> f p} {j2 : f y ~> f p}
+                              (e1 : dmap f i1 = j1) (e2 : dmap f i2 = j2) (c : IsCoproduct j1 j2) : IsCoproduct i1 i2
+  => \let q : ((j1, j2) : \Sigma (f x ~> f p) (f y ~> f p)) = (dmap f i1, dmap f i2) => ext (inv e1, inv e2)
+     \in ff-reflects-coproduct ff (transport (\lam a => IsCoproduct a.1 a.2) q c)
+
+-- | Fully faithful functors between pointed ∞-categories preserve the zero object.
+\lemma ff-zero {C D : PointedHCat} {f : C ->⁺ D} (ff : IsFFMap f) : IsZeroObj (f C.terminal)
+  => contr-end-zero (Contr.Contr_QEquiv (IsEquiv.toQEquiv (ff C.terminal C.terminal)) (C.terminal-isZero.1 C.terminal))
+
+-- | Fully faithful functors reflect pullback squares with respect to a test object.
+\lemma ff-reflects-pullbackAt {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {phi : DI ->⁺ DI ->⁺ C} {r : C}
+                              (pb : IsPullbackAt (\lam i j => f (phi i j)) (f r))
+  : IsPullbackAt phi r
+  => (cospanAt-char phi r).2 $
+      (IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam a => dmap cospan {constSq r} {phi} a} {\lam b => dmap cospan {constSq (f r)} {\lam i j => f (phi i j)} b}
+        (postcomp-ff (postcomp-ff ff) (constSq r) phi) (postcomp-ff ff (\lam _ => r) (cospan phi)) (\lam _ => idp)).2 ((cospanAt-char _ (f r)).1 pb)
+
 -- | Fully faithful functors reflect pullback squares.
 \lemma ff-reflects-pullback {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {phi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare (\lam i j => f (phi i j)))
   : IsPullbackSquare phi
-  => (cospan-char phi).2 \lam r =>
-      (IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam a => dmap cospan {constSq r} {phi} a} {\lam b => dmap cospan {constSq (f r)} {\lam i j => f (phi i j)} b}
-        (postcomp-ff (postcomp-ff ff) (constSq r) phi) (postcomp-ff ff (\lam _ => r) (cospan phi)) (\lam _ => idp)).2 ((cospan-char _).1 pb (f r))
+  => \lam r => ff-reflects-pullbackAt ff (pb (f r))
 
 -- | Fully faithful functors reflect pushout squares.
 \lemma ff-reflects-pushout {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {phi : DI ->⁺ DI ->⁺ C} (po : IsPushoutSquare (\lam i j => f (phi i j)))
   : IsPushoutSquare phi
-  => \lam r => (span-pushoutAt phi r).2 $ IsEquiv.leftFactor (postcomp-ff ff (span phi) (span (constSq r))) $
+  => \lam r => ff-reflects-pushoutAt ff (po (f r))
+
+-- | Fully faithful functors reflect pushout squares with respect to a test object.
+\lemma ff-reflects-pushoutAt {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {phi : DI ->⁺ DI ->⁺ C} {r : C}
+                             (po : IsPushoutAt (\lam i j => f (phi i j)) (f r))
+  : IsPushoutAt phi r
+  => (span-pushoutAt phi r).2 $ IsEquiv.leftFactor (postcomp-ff ff (span phi) (span (constSq r))) $
        transport (\lam (F : (DI ->⁺ DI ->⁺ C) ->⁺ Span ->⁺ D) => IsEquiv (dmap F {phi} {constSq r})) (span-postcomp f) $
-         IsEquiv.trans (postcomp-ff (postcomp-ff ff) phi (constSq r)) ((span-pushoutAt _ (f r)).1 (po (f r)))
+         IsEquiv.trans (postcomp-ff (postcomp-ff ff) phi (constSq r)) ((span-pushoutAt _ (f r)).1 po)
   \where
     -- | Restricting to {Span} commutes with postcomposition.
     \sfunc span-postcomp {C D : \Cat} (f : C ->⁺ D)

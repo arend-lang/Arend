@@ -10,7 +10,8 @@
  -   so the inclusion of `C≥n` has a right adjoint `τ≥n` and the inclusion of `C≤n` has a left adjoint `τ≤n`
  -   (SHHA, Lemma 6.3.7; {connCover}, {coconnTrunc}, {tauGe}, {tauLe}).
  -
- -   `C≤n` is closed under limits and fibers, `C≥n` under cofibers (SHHA, Corollary 6.3.8; {coconn-limit}, {coconn-fiber},
+ -   `C≤n` is closed under limits, fibers and binary products, `C≥n` under cofibers and binary coproducts (SHHA, Corollary 6.3.8;
+ -   {coconn-limit}, {coconn-fiber}, {coconn-product}, {conn-coproduct},
  -   {conn-cofiber}); limits in `C≥n` are computed by applying `τ≥n` to limits in `C` (SHHA, Corollary 6.3.9; {connCover-limit}).
  -   Truncations preserve the other kind of bound (SHHA, Lemma 6.3.10; {tauGe-coconn}, {tauLe-conn}).
  -
@@ -30,8 +31,10 @@
 \import InfCat.Functor.Adjunction
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.Reflective
+\import InfCat.Limit.Coproduct
 \import InfCat.Limit.FullSubLimit
 \import InfCat.Limit.Limit
+\import InfCat.Limit.Product
 \import InfCat.Local.LocalObject
 \import InfCat.Rezk
 \import InfCat.Stable.FiberRotation
@@ -249,6 +252,19 @@
                     (h1 : IsConn n (phi dleft dleft)) (h2 : IsConn n (phi dright dleft)) : IsConn n (phi dright dright)
   => (conn-orth n).2 \lam dw => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (cofiberSq-precomp-equiv cs (conn-coconn-orth h1 dw))))
                                                    (conn-coconn-orth h2 dw)
+
+-- | `C≤n` is closed under binary products.
+\lemma coconn-product {C : TStructure} (n : Int) {x y p : C} {p1 : p ~> x} {p2 : p ~> y} (pp : IsProduct p1 p2)
+                      (dx : IsCoconn n x) (dy : IsCoconn n y) : IsCoconn n p
+  => \have o {w : C} (d : IsCoconn n w) {v : C} (cv : IsConn (n + 1) v) : Contr (v ~> w)
+            => (coconn-orth (n + 1)).1 (transportInv (IsCoconn __ w) pred-suc d) cv
+     \in transport (IsCoconn __ p) pred-suc $ (coconn-orth (n + 1)).2 \lam {v} cv =>
+          Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (pp v))) (sigma-Contr (o dx cv) \lam _ => o dy cv)
+
+-- | `C≥n` is closed under binary coproducts.
+\lemma conn-coproduct {C : TStructure} (n : Int) {x y p : C} {i1 : x ~> p} {i2 : y ~> p} (pp : IsCoproduct i1 i2)
+                      (cx : IsConn n x) (cy : IsConn n y) : IsConn n p
+  => (conn-orth n).2 \lam {w} dw => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (pp w))) (sigma-Contr (conn-coconn-orth cx dw) \lam _ => conn-coconn-orth cy dw)
 
 -- | Limits in `C≥n` are computed by applying `τ≥n` to limits in `C` (SHHA, Corollary 6.3.9).
 \lemma connCover-limit {C : TStructure} (n : Int) {J : \Cat} {F : J ->⁺ FullSubCat (IsConn {C} n)} {c : C}

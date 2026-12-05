@@ -61,6 +61,19 @@
       => \lam b b' => \have r => unique (b.1.1.1, b.1.1.2, b.1.2, b.2) (b'.1.1.1, b'.1.1.2, b'.1.2, b'.2)
                       \in path \lam i => ((((r i).1, (r i).2), (r i).3), (r i).4)
 
+    -- | Precomposing the projections of a product with an isomorphism gives a product.
+    \lemma iso-comp {C : \Cat} {x y p p' : C} {p1 : p ~> x} {p2 : p ~> y} (pp : IsProduct p1 p2) {e : p' ~> p} (ei : IsIso e)
+      : IsProduct (comp e p1) (comp e p2)
+      => \lam r => transport IsEquiv (ext \lam h => ext (inv comp-assoc, inv comp-assoc)) (IsEquiv.trans (comp-iso-right-equiv ei) (pp r))
+
+    -- | Functors preserve {pair} up to the given identification of the images of the projections.
+    \sfunc pair-func {C D : \Cat} (f : C ->⁺ D) {x y p : C} {p1 : p ~> x} {p2 : p ~> y} (pp : IsProduct p1 p2)
+                     {q1 : f p ~> f x} {q2 : f p ~> f y} (pq : IsProduct q1 q2) (e1 : dmap f p1 = q1) (e2 : dmap f p2 = q2)
+                     {r : C} {a : r ~> x} {b : r ~> y}
+      : dmap f (pair pp a b) = pair pq (dmap f a) (dmap f b)
+      => pair-unique pq (pmap (comp _ __) (inv e1) *> inv (dmap_comp f) *> pmap (dmap f) (pair-beta1 pp) *> inv (pair-beta1 pq))
+                        (pmap (comp _ __) (inv e2) *> inv (dmap_comp f) *> pmap (dmap f) (pair-beta2 pp) *> inv (pair-beta2 pq))
+
     -- | Products are symmetric.
     \lemma swap {C : \Cat} {x y p : C} {p1 : p ~> x} {p2 : p ~> y} (pp : IsProduct p1 p2) : IsProduct p2 p1
       => \lam r => IsEquiv.trans (pp r) (inP \new QEquiv {\Sigma (r ~> x) (r ~> y)} {\Sigma (r ~> y) (r ~> x)} {
@@ -88,7 +101,8 @@
                (IsEquiv.parallelEquiv (fe.1 r0 p) (pairEquiv (fe.1 r0 x) (fe.1 r0 y)) (\lam h => ext (dmap_comp f, dmap_comp f))).1 (pp r0)
          }
       \where
-        \private \lemma pairEquiv {A B A' B' : \Cat} {f : A -> A'} {g : B -> B'} (fe : IsEquiv f) (ge : IsEquiv g)
+        -- | A pair of equivalences gives an equivalence of pairs.
+        \lemma pairEquiv {A B A' B' : \Cat} {f : A -> A'} {g : B -> B'} (fe : IsEquiv f) (ge : IsEquiv g)
           : IsEquiv {\Sigma A B} {\Sigma A' B'} (\lam s => (f s.1, g s.2)) \elim fe, ge
           | inP fq, inP gq => inP \new QEquiv {
              | ret s => (fq.ret s.1, gq.ret s.2)

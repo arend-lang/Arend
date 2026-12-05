@@ -20,6 +20,8 @@
  -
  -   In a pullback square with respect to {r}, postcomposition with the left side is an equivalence on arrows from {r}
  -   if postcomposition with the right side is ({pullbackAt-postcomp-equiv}), and dually ({pushoutAt-precomp-equiv}).
+ -   Conversely, a square is a pullback square with respect to {r} if postcomposition with both its sides is an equivalence on arrows
+ -   from {r} ({postcomp-equiv-pullbackAt}), and dually ({precomp-equiv-pushoutAt}).
  -   It is injective if arrows from {r} to the top right corner are trivial and those to the bottom right corner form a set
  -   ({pullbackAt-postcomp-inj}), and dually ({pushoutAt-precomp-inj}).
  -}
@@ -137,6 +139,15 @@
         \lam h => dmap_comp (\lam (F : DI ->⁺ C) => F dleft) {_} {_} {_} {h} {dpath phi}).1
        ((cartesianArrowAt-equiv-char {DI ->⁺ C} {C} {\lam w => w dright} {const r} {phi dleft} {phi dright} {dpath phi} be).1 pb)
 
+-- | If postcomposition with the right and the left side of {phi} are equivalences on arrows from {r}, then {phi} is a pullback square with respect to {r}.
+\lemma postcomp-equiv-pullbackAt {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {r : C}
+                                 (be : IsEquiv (\lam (g : r ~> phi dleft dright) => comp g (dpath \lam i => phi i dright)))
+                                 (le : IsEquiv (\lam (k : r ~> phi dleft dleft) => comp k (dpath \lam i => phi i dleft)))
+  : IsPullbackAt phi r
+  => (cartesianArrowAt-equiv-char {DI ->⁺ C} {C} {\lam w => w dright} {const r} {phi dleft} {phi dright} {dpath phi} be).2 $
+       (IsEquiv.parallelEquiv (const-ev0-equiv r (phi dleft)) (const-ev0-equiv r (phi dright))
+          \lam h => dmap_comp (\lam (F : DI ->⁺ C) => F dleft) {_} {_} {_} {h} {dpath phi}).2 le
+
 {- | If {phi} is a pullback square with respect to {r}, arrows from {r} to its top right corner are trivial and arrows from {r}
  -   to its bottom right corner form a set, then postcomposition with its left side is injective on arrows from {r}.
  -}
@@ -189,3 +200,12 @@
   => (IsEquiv.parallelEquiv (const-ev1-equiv r (phi dright)) (const-ev1-equiv r (phi dleft))
         \lam h => dmap_comp (\lam (F : DI ->⁺ C) => F dright) {_} {_} {_} {dpath phi} {h}).1
        ((cocartesianArrowAt-equiv-char {DI ->⁺ C} {C} {\lam w => w dleft} {phi dleft} {phi dright} {const r} {dpath phi} be).1 po)
+
+-- | If precomposition with the left and the right side of {phi} are equivalences on arrows into {r}, then {phi} is a pushout square with respect to {r}.
+\lemma precomp-equiv-pushoutAt {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} {r : C}
+                               (be : IsEquiv (\lam (g : phi dright dleft ~> r) => comp (dpath \lam i => phi i dleft) g))
+                               (re : IsEquiv (\lam (k : phi dright dright ~> r) => comp (dpath \lam i => phi i dright) k))
+  : IsPushoutAt phi r
+  => (cocartesianArrowAt-equiv-char {DI ->⁺ C} {C} {\lam w => w dleft} {phi dleft} {phi dright} {const r} {dpath phi} be).2 $
+       (IsEquiv.parallelEquiv (const-ev1-equiv r (phi dright)) (const-ev1-equiv r (phi dleft))
+          \lam h => dmap_comp (\lam (F : DI ->⁺ C) => F dright) {_} {_} {_} {dpath phi} {h}).2 re
