@@ -6,11 +6,9 @@
 \import Algebra.Semiring
 \import Algebra.Ring
 \import Arith.Int
-\import Arith.Rat
 \import Arith.Real
 \import Arith.Real.Field
 \import Meta
-\import Paths
 
 \lemma commRingTest {R : CRing} (a b c : R) : a * b - b * (a + c) + c * b * a = b * c * (a - 1)
   => equation.cRing
@@ -62,6 +60,21 @@
 
 \lemma intTest3 {n : Nat} (p : pos n = 0) : 0 = neg n
   => equation.cRing p
+
+\lemma intTest4 : negative 1 + 1 = {Int} 0
+  => equation.cRing
+
+\lemma intTest5 {x : Int} : x + negative 2 = x - 2
+  => equation.cRing
+
+\lemma intTest6 {x : Int} : neg 3 * x + 3 * x = 0
+  => equation.cRing
+
+\lemma intTest7 {x : Int} : neg 3 * x + 3 * x = 0
+  => equation.ring
+
+\lemma intTest8 {x : Int} : x * negative 1 + x = 0
+  => equation
 
 \lemma inference-cRing (x y : Real) : x * y = y * x => equation.cRing
 

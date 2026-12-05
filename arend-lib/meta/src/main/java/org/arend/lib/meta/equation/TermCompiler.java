@@ -151,8 +151,9 @@ public class TermCompiler extends BaseTermCompiler {
       CoreExpression arg = coefArgs.getFirst().normalize(NormalizationMode.WHNF);
       if (arg instanceof CoreIntegerExpression) {
         BigInteger coef = ((CoreIntegerExpression) arg).getBigInteger();
-        nf.add(new Monomial(coef, Collections.emptyList()));
-        return factory.app(factory.ref(meta.coefTerm), true, Collections.singletonList(factory.number(coef)));
+        nf.add(new Monomial(isNeg ? coef.negate() : coef, Collections.emptyList()));
+        ConcreteExpression term = factory.app(factory.ref(meta.coefTerm), true, Collections.singletonList(factory.number(coef)));
+        return isNeg ? factory.app(factory.ref(meta.negativeTerm), true, term) : term;
       } else if (subTermCompiler != null) {
         List<Monomial> newNF = new ArrayList<>();
         ConcreteExpression term = getSubTermCompiler().computeTerm(arg, newNF);
