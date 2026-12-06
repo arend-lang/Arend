@@ -112,6 +112,19 @@
   => inP (IsEquiv.ret (e b) idd, IsEquiv.f_ret (e b),
           IsEquiv.isInj (e a) $ inv comp-assoc *> pmap (comp q __) (IsEquiv.f_ret (e b)) *> comp_idd-right *> inv comp_idd-left)
 
+-- | A morphism is an isomorphism if precomposition with it is an equivalence on arrows into its source and into its target.
+\lemma precomp-equiv-iso {C : \Cat} {a b : C} {q : a ~> b} (ea : IsEquiv {b ~> a} {a ~> a} (comp q __)) (eb : IsEquiv {b ~> b} {a ~> b} (comp q __))
+  : IsIso q
+  => inP (IsEquiv.ret ea idd,
+          IsEquiv.isInj eb $ comp-assoc *> pmap (comp __ q) (IsEquiv.f_ret ea) *> comp_idd-left *> inv comp_idd-right,
+          IsEquiv.f_ret ea)
+
+-- | A morphism is an isomorphism if postcomposition with it is an equivalence on arrows from its source and from its target.
+\lemma postcomp-equiv-iso {C : \Cat} {a b : C} {q : a ~> b} (ea : IsEquiv {a ~> a} {a ~> b} (comp __ q)) (eb : IsEquiv {b ~> a} {b ~> b} (comp __ q))
+  : IsIso q
+  => inP (IsEquiv.ret eb idd, IsEquiv.f_ret eb,
+          IsEquiv.isInj ea $ inv comp-assoc *> pmap (comp q __) (IsEquiv.f_ret eb) *> comp_idd-right *> inv comp_idd-left)
+
 -- | Precomposition with an isomorphism is an equivalence.
 \lemma comp-iso-left-equiv {C : \Cat} {a b c : C} {q : a ~> b} (qi : IsIso q) : IsEquiv {b ~> c} {a ~> c} (comp q)
   \elim qi

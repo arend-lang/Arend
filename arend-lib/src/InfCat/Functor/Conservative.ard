@@ -1,3 +1,4 @@
+\import Equiv
 \import Function.Meta
 \import InfCat.Arrows
 \import InfCat.Basics
@@ -5,6 +6,7 @@
 \import InfCat.Rezk
 \import Logic
 \import Paths
+\import Paths.Meta
 
 \type IsConservative {C D : \Cat} (f : C ->⁺ D) : \Prop
   => \Pi {x y : C} {p : x ~> y} -> IsIso (dmap f p) -> IsIso p
@@ -34,3 +36,9 @@
         | dleft => s.1
         | dright => s.2
       })
+
+-- | A morphism of squares is an isomorphism if its four corner components are.
+\lemma square-iso {D : \Cat} {s t : DI ->⁺ DI ->⁺ D} {N : s ~> t}
+                  (i00 : IsIso (dpath \lam m => N m dleft dleft)) (i01 : IsIso (dpath \lam m => N m dleft dright))
+                  (i10 : IsIso (dpath \lam m => N m dright dleft)) (i11 : IsIso (dpath \lam m => N m dright dright)) : IsIso N
+  => DI-iso-char.2 (DI-iso-char.2 (i00, i01), DI-iso-char.2 (i10, i11))

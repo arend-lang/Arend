@@ -5,11 +5,14 @@
  -   For ∞-categories with hom-sets, these are the usual notions: postcomposition, respectively precomposition, is injective.
  -   Postcomposition with a monomorphism is injective in general ({mono-postcomp-inj}), and precomposition with an epimorphism
  -   is injective ({epi-precomp-inj}). Conversely, if the relevant hom-types are sets, injectivity characterizes monomorphisms
- -   and epimorphisms ({postcomp-inj-mono}, {precomp-inj-epi}).
+ -   and epimorphisms ({postcomp-inj-mono}, {precomp-inj-epi}); in particular, isomorphisms are monomorphisms ({iso-mono}).
  -
  -   An abelian ∞-category is an additive ∞-category with hom-sets, kernels and cokernels in which a null square
  -   `A ↪ B ↠ C` whose first arrow is a monomorphism and whose second arrow is an epimorphism is a fiber sequence
  -   if and only if it is a cofiber sequence ({AbelianHCat}).
+ -
+ -   A sequence `f`, `g` is exact at its middle object ({IsExactAt}) if `g` followed by a monomorphism is the bottom side of a kernel
+ -   square through whose left side `f` factors via an epimorphism ({exactAt-kernel}).
  -}
 
 \import Equiv
@@ -20,12 +23,17 @@
 \import InfCat.Limit.Pullback
 \import InfCat.Limit.Pushout
 \import InfCat.Limit.SquareHom
+\import InfCat.Rezk
 \import InfCat.Stable.AdditiveHCat
+\import InfCat.Stable.FiberMap
 \import InfCat.Stable.FiberSequence
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.ZeroCoherence
 \import Logic
 \import Logic.Unique
 \import Paths
 \import Paths.Meta
+\open PointedHCat (zeroMap)
 
 -- | {f} is a monomorphism: its square with identities as top and left sides is a pullback square.
 \type IsMono {C : \Cat} {x y : C} (f : x ~> y) : \Prop
@@ -67,6 +75,10 @@
                             pullbackAt-postcomp-inj.dpath-prop {C} {r} {x} {y} {u} (hs r) _ _)
      }
 
+-- | An isomorphism into an object into which arrows form sets is a monomorphism.
+\lemma iso-mono {C : \Cat} {x y : C} {u : x ~> y} (hs : \Pi (r : C) -> isSet (r ~> y)) (ui : IsIso u) : IsMono u
+  => postcomp-inj-mono hs \lam q => IsEquiv.isInj (comp-iso-right-equiv ui) q
+
 -- | An arrow is an epimorphism if precomposition with it is injective and arrows out of its source form sets.
 \lemma precomp-inj-epi {C : \Cat} {x y : C} {g : x ~> y} (hs : \Pi (r : C) -> isSet (x ~> r))
                        (inj : \Pi {r : C} {a b : y ~> r} -> comp g a = comp g b -> a = b) : IsEpi g
@@ -103,3 +115,30 @@
   => \Sigma (comp f g = C.zeroMap)
             (\Pi {u : DI ->⁺ C} (s : u ~> {DI ->⁺ C} (\lam j => g j)) -> IsFiberSquare (\lam i j => s i j)
               -> \Pi (k : a ~> u dleft) -> comp k (dpath \lam i => s i dleft) = f -> IsEpi k)
+
+{- | A criterion for exactness at the middle object: if {g} followed by a monomorphism {th} is the bottom side of a kernel square {kappa}
+ -   and {f} factors through its left side via an epimorphism {e}, then {f}, {g} is exact at the middle object.
+ -}
+\sfunc exactAt-kernel {C : AbelianHCat} {kappa : DI ->⁺ DI ->⁺ C} (kf : IsFiberSquare kappa)
+                      {a d : C} {f : a ~> kappa dright dleft} {g : kappa dright dleft ~> d}
+                      {e : a ~> kappa dleft dleft} (ee : IsEpi e) (fe : comp e (dpath \lam i => kappa i dleft) = f)
+                      {th : d ~> kappa dright dright} (tm : IsMono th) (gt : comp g th = dpath (kappa dright))
+  : IsExactAt f g
+  => \let | i' => dpath \lam i => kappa i dleft
+          | h => dpath (kappa dright)
+          | i'h : comp i' h = zeroMap => nullSq-zero kf.1
+          | i'g : comp i' g = zeroMap => mono-postcomp-inj tm (inv comp-assoc *> pmap (comp i') gt *> i'h *> inv (zeroPost th))
+     \in (mono-postcomp-inj tm (inv comp-assoc *> pmap (comp f) gt *> pmap (comp __ h) (inv fe) *> inv comp-assoc
+                                   *> pmap (comp e) i'h *> zeroPre e *> inv (zeroPost th)),
+         \lam {u} s fs k kp =>
+           \let | is => dpath \lam i => s i dleft
+                | isg : comp is g = zeroMap => nullSq-zero {C} {\lam i j => s i j} fs.1
+                | th' => fiberSq-lift fs C.hom-set i' i'g
+                | la => fiberSq-lift kf C.hom-set is (pmap (comp is) (inv gt) *> comp-assoc *> pmap (comp __ th) isg *> zeroPost th)
+                | inj {r : C} {x y : r ~> u dleft} (q : comp x is = comp y is) : x = y
+                  => pullbackAt-postcomp-inj {C} {\lam i j => s i j} (fs.2 r) (fs.1.2 r) C.hom-set q
+                | ke : k = comp e th'.1 => inj (kp *> inv fe *> pmap (comp e) (inv th'.2) *> comp-assoc)
+                | lt : comp la.1 th'.1 = idd => inj (inv comp-assoc *> pmap (comp la.1) th'.2 *> la.2 *> inv comp_idd-left)
+           \in precomp-inj-epi (\lam r => C.hom-set) \lam {r} {x} {y} q =>
+                \have q' : comp th'.1 x = comp th'.1 y => epi-precomp-inj ee (comp-assoc *> pmap (comp __ x) (inv ke) *> q *> pmap (comp __ y) ke *> inv comp-assoc)
+                \in inv comp_idd-left *> pmap (comp __ x) (inv lt) *> inv comp-assoc *> pmap (comp la.1) q' *> comp-assoc *> pmap (comp __ y) lt *> comp_idd-left)

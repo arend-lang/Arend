@@ -1,0 +1,298 @@
+{- | Homotopy group objects of a t-structure (SHHA, Section 6.3.3).
+ -
+ -   Truncations from above and below commute (SHHA, Lemma 6.3.23; {tau-commute}). The `n`-th homotopy group object
+ -   `π_n x = τ≥0 τ≤0 (x[-n])` lies in the heart ({homotopyObj}, SHHA, Definition 6.3.24), and t-exact functors commute with
+ -   homotopy group objects (SHHA, Lemma 6.3.26; {texact-homotopyObj}). Fiber sequences induce exact sequences of homotopy group objects
+ -   (SHHA, Proposition 6.3.27; {homotopyObj-exact}).
+ -
+ -   The proof reduces to `n = 0` ({homotopyObj-shift}). For a fiber sequence `X → Y → Z`, `π_0` takes the fiber square of
+ -   `Y → Z → τ≤0 Z` to a kernel square of the heart ({homotopyObj-fiberSquare}, via {tauLe-fiberSquare} and {tauGe-pullbackAt}),
+ -   and the comparison arrow from `X` into its fiber has connective fiber, so `π_0` takes it to an epimorphism ({homotopyObj-epi},
+ -   via {tauGe-precomp-inj}). Exactness then follows from {exactAt-kernel}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Arith.Int
+\import Equiv
+\import Data.Or
+\import Equiv.Fiber
+\import Homotopy.Fibration
+\import InfCat.Abelian.AbelianHCat
+\import InfCat.Basics
+\import InfCat.Functor.Embedding
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Stable.FiberRotation
+\import InfCat.Functor.Equiv
+\import Function.Meta
+\import InfCat.Stable.ZeroCoherence
+\import InfCat.Stable.FiberMap
+\import InfCat.Paths
+\import InfCat.Limit.SquareHom
+\import InfCat.Limit.Pullback
+\import InfCat.Functor.Reflect
+\import InfCat.Coslice
+\import InfCat.Limit.Pushout
+\import InfCat.Rezk
+\import InfCat.Square
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.PointedHCat
+\import InfCat.Stable.Shift
+\import InfCat.Stable.StableHCat
+\import InfCat.Stable.TStructure.Heart
+\import InfCat.Stable.TStructure.TStructure
+\import InfCat.Stable.TStructure.Truncation
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Unique
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+
+-- | Truncations from above and below commute (SHHA, Lemma 6.3.23).
+\sfunc tau-commute {C : TStructure} (n m : Int) (x : C) : tauLe m (tauGe n x) = tauGe n (tauLe m x)
+  => \case LinearOrder.dec<_<= m n \with {
+       | inl m<n =>
+         \have | z1 : IsZeroObj (tauLe m (tauGe n x))
+                  => conn-coconn-zero (tauLe-conn n m (tauGe-cover n x).1) (IsCoconn-mono (\have t => lt-suc-le m<n \in linarith) (tauLe-trunc m _).1)
+                | z2 : IsZeroObj (tauGe n (tauLe m x))
+                  => conn-coconn-zero (tauGe-cover n _).1 (IsCoconn-mono (\have t => lt-suc-le m<n \in linarith) (tauGe-coconn n m (tauLe-trunc m x).1))
+         \in (IsIso_= (IsZeroObj.arrow-iso z1 z2 {(z1.1 _).center})).1
+       | inr n<=m =>
+         \let | c => tauGe-counit n x
+              | e => IsEquiv.toQEquiv ((tauLe-trunc m (tauGe n x)).2 (tauLe-trunc m x).1)
+              | v => e.ret (comp c (tauLe-unit m x))
+              | d : Data m (x, c) => ((tauLe m (tauGe n x), tauLe-unit m _, tauLe-trunc m _), (tauLe m x, tauLe-unit m x, tauLe-trunc m x), (v, e.f_ret _))
+         \in pmap __.1 (connCover-unique (tauLe m (tauGe n x), v, commute-cover n<=m (x, c) (tauGe-cover n x) d)
+                                        (tauGe n (tauLe m x), tauGe-counit n _, tauGe-cover n _))
+     }
+  \where {
+    -- | Factorizations of `t.2` followed by an `m`-coconnective truncation of its target through an `m`-coconnective truncation of its source.
+    \type Data {C : TStructure} (m : Int) {y : C} (t : CosliceCat y) : \Type
+      => \Sigma (A : \Sigma (a : C) (e : y ~> a) (IsCoconnTrunc m e)) (B : \Sigma (P : C) (u : t.1 ~> P) (IsCoconnTrunc m u))
+                (Fib (\lam (v : A.1 ~> B.1) => comp A.2 v) (comp t.2 B.2))
+
+    \sfunc data-prop {C : TStructure} {m : Int} {y : C} {t : CosliceCat y} (d d' : Data m t) : d = d'
+      => aux (coconnTrunc-unique d.1 d'.1) (coconnTrunc-unique d.2 d'.2) d.3 d'.3
+      \where
+        \private \sfunc aux {C : TStructure} {m : Int} {y : C} {t : CosliceCat y}
+                            {A A' : \Sigma (a : C) (e : y ~> a) (IsCoconnTrunc m e)} {B B' : \Sigma (P : C) (u : t.1 ~> P) (IsCoconnTrunc m u)}
+                            (p : A = A') (q : B = B') (f : Fib (\lam (v : A.1 ~> B.1) => comp A.2 v) (comp t.2 B.2))
+                            (f' : Fib (\lam (v : A'.1 ~> B'.1) => comp A'.2 v) (comp t.2 B'.2))
+          : ((A, B, f) : Data m t) = (A', B', f') \elim p, q
+          | idp, idp => pmap (\lam f => ((A, B, f) : Data m t)) (isContr=>isProp (IsEquiv=>contrFibers (A.3.2 B.3.1) _) f f')
+
+    -- | The factorization in {Data} is an `n`-connective cover if `t.2` is one (`n <= m`).
+    \lemma commute-cover {C : TStructure} {n m : Int} (nm : n <= m) {y : C} (t : CosliceCat y) (tc : IsConnCover n t.2) (d : Data m t)
+      : IsConnCover n d.3.1
+      => \case truncSquare-exists (m + 1) y \with {
+           | inP (phi, ts, p) => aux nm phi ts p t tc d
+         }
+      \where {
+        \lemma transfer {C : TStructure} {n m : Int} {y : C} {t t' : CosliceCat y} (r : t' = t) (d0 : Data m t') (h : IsConnCover n d0.3.1)
+                        (d : Data m t) : IsConnCover n d.3.1 \elim r
+          | idp => transport (\lam (d : Data m t) => IsConnCover n d.3.1) (data-prop d0 d) h
+
+        \private \lemma aux {C : TStructure} {n m : Int} (nm : n <= m) {y : C} (phi : DI ->⁺ DI ->⁺ C) (ts : IsTruncSquare (m + 1) phi)
+                            (p : phi dright dleft = y) (t : CosliceCat y) (tc : IsConnCover n t.2) (d : Data m t) : IsConnCover n d.3.1 \elim p
+          | idp =>
+            \let | nm' : n <= m + 1 => linarith
+                 | sig : DI ->⁺ C => phi dright
+                 | qe => IsEquiv.toQEquiv (IsPushoutSquare.top-equiv {C} sig)
+                 | s => qe.ret t
+                 | r : IsPushoutSquare.top s = t => qe.f_ret t
+                 | S => s.1.2
+                 | tc' : IsConnCover n (dpath \lam l => S l dleft) => transportInv (\lam (t : CosliceCat (sig dleft)) => IsConnCover n t.2) r tc
+                 | R => comp (dpath phi) S
+                 | Rfs : IsFiberSquare R => (ts.1.1 : IsZeroObj (phi dleft dright), C.pullback-pushout.2 (IsPushoutSquare.paste {C} {_} {_} {_} {dpath phi} {S} (C.pullback-pushout.1 ts.1.2) s.2))
+                 | Rcov : IsConnCover (m + 1) (dpath \lam i => R i dleft)
+                   => transportInv (IsConnCover (m + 1)) (dmap_comp (\lam (F : DI ->⁺ C) => F dleft) {_} {_} {_} {dpath phi} {S})
+                                   (connCover-comp nm' (truncSquare-cover ts) tc')
+                 | truncR : IsCoconnTrunc m (dpath s.1.1)
+                   => transport (\lam k => IsCoconnTrunc k _) pred-suc (truncSquare-trunc (cover-truncSquare Rfs Rcov))
+                 | truncA : IsCoconnTrunc m (dpath sig) => transport (\lam k => IsCoconnTrunc k _) pred-suc (truncSquare-trunc ts)
+                 | d0 : Data m (IsPushoutSquare.top s)
+                   => ((sig dright, dpath sig, truncA), (s.1.1 dright, dpath s.1.1, truncR), (dpath \lam l => S l dright, inv (square-equiv (dpath \lam i => S i dleft) (dpath \lam i => S i dright) {dpath s.1.1} {dpath sig} (dpath \lam i => dpath \lam j => S i j))))
+            \in transfer r d0 (cover-v nm' phi ts tc.1 s tc') d
+          \where
+            \lemma cover-v {C : TStructure} {n m : Int} (nm' : n <= m + 1) (phi : DI ->⁺ DI ->⁺ C) (ts : IsTruncSquare (m + 1) phi)
+                           (cy : IsConn n (phi dright dleft))
+                           (s : \Sigma (s : \Sigma (u : DI ->⁺ C) ((\lam j =>⁺ phi dright j) ~> {DI ->⁺ C} u)) (IsPushoutSquare s.2))
+                           (tc' : IsConnCover n (dpath \lam l => s.1.2 l dleft))
+              : IsConnCover n (dpath \lam l => s.1.2 l dright)
+              => \let | S => s.1.2
+                      | vsig : DI ->⁺ C => \lam j => S j dright
+                 \in \case stable-cofibers {C} vsig (C.terminal, (C.terminal-isTerminal (vsig dleft)).center) C.terminal-isZero \with {
+                   | inP (h, hp) =>
+                     \let | H => h.1.2
+                          | z : IsZeroObj (h.1.1 dleft) => transportInv IsZeroObj (pmap __.1 hp) C.terminal-isZero
+                          | ST : (\lam j =>⁺ S j dleft) ~> {DI ->⁺ C} vsig => dpath \lam i => \lam j => S j i
+                          | K => comp ST H
+                          | Kpo : IsPushoutSquare K => IsPushoutSquare.paste {C} {_} {_} {_} {ST} {H} (IsPushoutSquare.pushout-transpose s.2) h.2
+                          | Kfs : IsFiberSquare (\lam i j => K j i) => (z, C.pullback-pushout.2 (IsPushoutSquare.pushout-transpose Kpo))
+                          | Q : IsCoconn (n - 1) (h.1.1 dright) => (cover-truncSquare Kfs tc').3
+                          | ca : IsConn n (phi dright dright)
+                            => IsConn-cofiber n (ts.1.1, C.pullback-pushout.1 ts.1.2) (IsConn-mono nm' ts.2) cy
+                          | Hfs : IsFiberSquare (\lam i j => H j i) => (z, C.pullback-pushout.2 (IsPushoutSquare.pushout-transpose h.2))
+                     \in truncSquare-cover {C} {n} {\lam i j => H j i} (Hfs, ca, Q)
+                 }
+      }
+  }
+
+-- | The object `τ≥0 τ≤0 (x[-n])` underlying the `n`-th homotopy group object of {x}.
+\func homotopyOb {C : TStructure} (n : Int) (x :⁺ C) : C
+  => tauGe 0 (tauLe 0 (shift (negative n) x))
+
+-- | `τ≥0 τ≤0 (x[-n])` lies in the heart.
+\lemma homotopyOb-heart {C : TStructure} (n : Int) (x : C) : IsHeart (homotopyOb n x)
+  => ((tauGe-cover 0 _).1, tauGe-coconn 0 0 (tauLe-trunc 0 _).1)
+
+-- | The `n`-th homotopy group object `π_n x = τ≥0 τ≤0 (x[-n])` as a functor into the heart (SHHA, Definition 6.3.24).
+\func homotopyObj {C : TStructure} (n : Int) : C ->⁺ Heart C
+  => (FullSubCat.isMax {C} {IsHeart} {C} {homotopyOb n} (homotopyOb-heart n)).1
+
+-- | The object of {C} underlying `homotopyObj n x` is `τ≥0 τ≤0 (x[-n])`.
+\sfunc homotopyObj-inc {C : TStructure} (n : Int) (x : C) : FullSubCat.inc (homotopyObj n x) = homotopyOb n x
+  => (FullSubCat.isMax {C} {IsHeart} {C} {homotopyOb n} (homotopyOb-heart n)).2 x
+
+-- | The functor underlying `homotopyObj n` is `homotopyOb n`.
+\sfunc homotopyObj-inc-fun {C : TStructure} (n : Int) : (\lam x => FullSubCat.inc (homotopyObj n x)) = {C ->⁺ C} homotopyOb n
+  => funExt+ (FullSubCat.isMax {C} {IsHeart} {C} {homotopyOb n} (homotopyOb-heart n)).2
+
+{- | `τ≥0` takes a fiber square whose bottom right corner is coconnective to a square which is a pullback square with respect to
+ -   connective objects.
+ -}
+\lemma tauGe-pullbackAt {C : TStructure} {psi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare psi) (d : IsCoconn 0 (psi dright dright))
+                        {T : C} (cT : IsConn 0 T)
+  : IsPullbackAt (\lam i j => tauGe 0 (psi i j)) T
+  => \let | E (x : C) => IsEquiv.toQEquiv ((tauGe-cover 0 x).2 cT)
+          | L => dpath \lam i => psi i dleft
+          | G => dpath (psi dright)
+          | cX => tauGe-counit 0 (psi dleft dleft)
+          | cY => tauGe-counit 0 (psi dright dleft)
+          | cZ => tauGe-counit 0 (psi dright dright)
+          | nL : comp (dmap (tauGe 0) L) cY = comp cX L => ~>-natural (tauGe-counit 0) {_} {_} {L}
+          | nG : comp (dmap (tauGe 0) G) cZ = comp cY G => ~>-natural (tauGe-counit 0) {_} {_} {G}
+          | sY : isSet (T ~> psi dright dright) => conn-coconn-hom-set cT d
+     \in fiberSq-pullbackAt (tauGe-zero 0 fs.1) (conn-coconn-hom-set cT (tauGe-coconn 0 0 d))
+          (\lam {u} {v} q => (E _).isInj $ pullbackAt-postcomp-inj (fs.2 T) (fs.1.2 T) sY $
+              inv comp-assoc *> pmap (comp u) (inv nL) *> comp-assoc *> pmap (comp __ cY) q *> inv comp-assoc *> pmap (comp v) nL *> comp-assoc)
+          (\lam u p =>
+              \let | k => fiberSq-lift fs sY (comp u cY) (inv comp-assoc *> pmap (comp u) (inv nG) *> comp-assoc *> pmap (comp __ cZ) p *> zeroPost cZ)
+                   | k' => (E _).ret k.1
+              \in (k', (E _).isInj $ inv comp-assoc *> pmap (comp k') nL *> comp-assoc *> pmap (comp __ L) ((E _).f_ret k.1) *> k.2))
+
+-- | The `0`-th homotopy group objects of a fiber square whose bottom right corner is coconnective form a fiber square of the heart.
+\lemma homotopyObj-fiberSquare {C : TStructure} {sigma : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare sigma) (d : IsCoconn 0 (sigma dright dright))
+  : IsFiberSquare {Heart C} (\lam i j => homotopyObj 0 (sigma i j))
+  => \let | psi : DI ->⁺ DI ->⁺ C => \lam i j => tauLe 0 (sigma i j)
+          | pf : IsFiberSquare psi => tauLe-fiberSquare 0 fs d
+          | q : (\lam i j => FullSubCat.inc (homotopyObj 0 (sigma i j))) = {DI ->⁺ DI ->⁺ C} (\lam i j => tauGe 0 (psi i j))
+            => pmap {C ->⁺ C} {DI ->⁺ DI ->⁺ C} (\lam F => \lam i j => F (sigma i j)) (homotopyObj-inc-fun 0)
+     \in (ff-reflects-zero FullSubCat.inc-ff (transportInv (\lam (s : DI ->⁺ DI ->⁺ C) => IsZeroObj (s dleft dright)) q (tauGe-zero 0 pf.1)),
+         \lam r => ff-reflects-pullbackAt FullSubCat.inc-ff $ transportInv (\lam (s : DI ->⁺ DI ->⁺ C) => IsPullbackAt s (FullSubCat.inc r)) q $
+                     tauGe-pullbackAt pf (tauLe-trunc 0 _).1 (FullSubCat.inc-con {C} {IsHeart} {r}).1)
+
+-- | Precomposition with an arrow whose fiber is connective is injective on arrows into coconnective objects.
+\sfunc connFiber-precomp-inj {C : TStructure} {u : DI ->⁺ C} (c : IsConn 0 (fibOb stable-fibers u)) {V : C} (d : IsCoconn 0 V)
+                         {a b : u dright ~> V} (q : comp (dpath u) a = comp (dpath u) b) : a = b
+  => \have A => fibSquare-fiber stable-fibers u
+     \in pushoutAt-precomp-inj {C} {fibSquare stable-fibers u} (C.pullback-pushout.1 A.2 V) (A.1.1 V) (conn-coconn-hom-set c d) q
+
+{- | If the fiber of {u} is connective, then precomposition with `τ≥0 u` is injective on arrows into coconnective objects.
+ -   The fiber `X'` of `τ≥0 Q → Q → V'`, where `V'` is the cofiber of {u}, is connective, the fiber of `X' → τ≥0 Q` is connective,
+ -   and `X' → τ≥0 Q` factors through `τ≥0 u`.
+ -}
+\sfunc tauGe-precomp-inj {C : TStructure} {u : DI ->⁺ C} (c : IsConn 0 (fibOb stable-fibers u)) {V : C} (d : IsCoconn 0 V)
+                         {a b : tauGe 0 (u dright) ~> V} (q : comp (dmap (tauGe 0) (dpath u)) a = comp (dmap (tauGe 0) (dpath u)) b) : a = b
+  => \let | fib => stable-fibers {C}
+          | s => IsHEquiv.ret (fibLeft-equiv fib stable-loopEquiv) u
+          | fs => FullSubCat.inc-con {_} {IsFiberSquare} {s}
+          | sig => FullSubCat.inc s dright
+          | P : (\lam i => fibSquare fib sig i dleft) = {DI ->⁺ C} u
+            => pmap {DI ->⁺ DI ->⁺ C} {DI ->⁺ C} (\lam s => \lam i => s i dleft) (inv (fibSquare-eq fib fs)) *> IsHEquiv.f_ret (fibLeft-equiv fib stable-loopEquiv)
+          | h : IsConn 1 (sig dright) => (IsConn-loop 0).2 $ transportInv (IsConn 0) (fibLeft-loop fib (fibSquare-fiber fib sig)) $
+                                           transportInv (\lam (u : DI ->⁺ C) => IsConn 0 (fibOb fib u)) P c
+     \in transport (\lam (u : DI ->⁺ C) => \Pi {a b : tauGe 0 (u dright) ~> V} -> comp (dmap (tauGe 0) (dpath u)) a = comp (dmap (tauGe 0) (dpath u)) b -> a = b)
+                   P (aux sig h d) q
+  \where
+    \sfunc aux {C : TStructure} (sig : DI ->⁺ C) (h : IsConn 1 (sig dright)) {V : C} (d : IsCoconn 0 V)
+                {a b : tauGe 0 (sig dleft) ~> V}
+                (q : comp (dmap (tauGe 0) (dpath \lam i => fibSquare stable-fibers sig i dleft)) a = comp (dmap (tauGe 0) (dpath \lam i => fibSquare stable-fibers sig i dleft)) b)
+      : a = b
+      => \let | fib => stable-fibers {C}
+              | e0 => dpath \lam i => fibSquare fib sig i dleft
+              | cQ => tauGe-counit 0 (sig dleft)
+              | cX => tauGe-counit 0 (fibOb fib sig)
+              | R'' => fibSquare fib (\lam j => comp cQ (dpath sig) j)
+              | fR'' => fibSquare-fiber fib (\lam j => comp cQ (dpath sig) j)
+              | e'' => dpath \lam i => R'' i dleft
+              | cX'' : IsConn 0 (R'' dleft dleft) => fiber-conn 0 fR'' (tauGe-cover 0 _).1 h
+              | ce'' : IsConn 0 (fibOb fib (\lam i => R'' i dleft)) => transport (IsConn 0) (fibLeft-loop fib fR'') ((IsConn-loop 0).1 h)
+              | m2 => squareOf cQ idd {dpath sig} {comp cQ (dpath sig)} (inv comp_idd-right)
+              | N2 : R'' ~> fibSquare fib sig => dpath \lam m => fibSquare fib (\lam j => m2 m j)
+              | n0 => dpath \lam m => N2 m dleft dleft
+              | face : comp e'' cQ = comp n0 e0 => square-equiv e'' e0 {cQ} {n0} (dpath \lam i => dpath \lam m => N2 m i dleft)
+              | EX => IsEquiv.toQEquiv ((tauGe-cover 0 (fibOb fib sig)).2 cX'')
+              | EQ => IsEquiv.toQEquiv ((tauGe-cover 0 (sig dleft)).2 cX'')
+              | t => EX.ret n0
+              | nat : comp (dmap (tauGe 0) e0) cQ = comp cX e0 => ~>-natural (tauGe-counit 0) {_} {_} {e0}
+              | fact : comp t (dmap (tauGe 0) e0) = e''
+                => EQ.isInj $ inv comp-assoc *> pmap (comp t) nat *> comp-assoc *> pmap (comp __ e0) (EX.f_ret n0) *> inv face
+         \in connFiber-precomp-inj ce'' d $ pmap (comp __ a) (inv fact) *> inv comp-assoc *> pmap (comp t) q *> comp-assoc *> pmap (comp __ b) fact
+
+-- | `π_0` takes arrows with connective fibers to epimorphisms of the heart.
+\lemma homotopyObj-epi {C : TStructure} {u : DI ->⁺ C} (c : IsConn 0 (fibOb stable-fibers u)) : IsEpi {Heart C} (dmap (homotopyObj 0) (dpath u))
+  => precomp-inj-epi (\lam r => heart-hom-set) \lam {w} {a} {b} q =>
+       \have e => IsEquiv.toQEquiv (FullSubCat.inc-ff {C} {IsHeart} (homotopyObj 0 (u dright)) w)
+       \in e.isInj $ transportInv (\lam (G : C ->⁺ C) => \Pi {V : C} -> IsHeart V -> \Pi {a b : G (u dright) ~> V}
+                                     -> comp (dmap G (dpath u)) a = comp (dmap G (dpath u)) b -> a = b)
+                                (homotopyObj-inc-fun 0) (\lam d q => tauGe-precomp-inj (tauLe-fiber-conn 0 c) d.2 q) (FullSubCat.inc-con {C} {IsHeart} {w})
+                                (inv (dmap_comp FullSubCat.inc) *> pmap (dmap FullSubCat.inc) q *> dmap_comp FullSubCat.inc)
+
+{- | The case `n = 0` of {homotopyObj-exact} for the fiber square of {sig}.
+ -   Let `η : Z → τ≤0 Z` be the unit. The fiber square of `g ; η` is taken by `π_0` to a kernel square of `π_0 g ; π_0 η`
+ -   ({homotopyObj-fiberSquare}), `π_0 η` is an isomorphism, and the fiber of the induced arrow from `X` to the fiber of `g ; η`
+ -   is the loop object of `τ≥1 Z`, so `π_0` takes it to an epimorphism ({homotopyObj-epi}).
+ -}
+\sfunc homotopyObj-exact0 {C : TStructure} (sig : DI ->⁺ C)
+  : IsExactAt {heartAbelian C} (dmap (homotopyObj 0) (dpath \lam i => fibSquare stable-fibers sig i dleft)) (dmap (homotopyObj 0) (dpath sig))
+  => \let | fib => stable-fibers {C}
+          | H => homotopyObj {C} 0
+          | g => dpath sig
+          | eta => tauLe-unit 0 (sig dright)
+          | m0 => squareOf idd eta {comp g eta} {g} comp_idd-left
+          | sigma => fibSquare fib (\lam j => m0 dright j)
+          | N : fibSquare fib sig ~> sigma => dpath \lam m => fibSquare fib (\lam j => m0 m j)
+          | e0 : DI ->⁺ C => \lam m => N m dleft dleft
+          | Lphi => dpath \lam i => fibSquare fib sig i dleft
+          | Lsig => dpath \lam i => sigma i dleft
+          | face : comp Lphi idd = comp (dpath e0) Lsig => square-equiv Lphi Lsig {idd} {dpath e0} (dpath \lam i => dpath \lam m => N m i dleft)
+          | W => fibOb-square fib (fibSquare-fiber fib sig) (fibSquare-fiber fib _) N
+          | ce0 : IsConn 0 (fibOb fib e0) => fiber-conn 0 W (zero-conn 0 (fibOb-iso fib {\lam m => N m dright dleft} idd-iso)) (unit-fiber-conn 0 (sig dright))
+          | etaI : IsIso (dmap H eta)
+            => IsFFMap.isConservative FullSubCat.inc-ff $ transportInv (\lam (G : C ->⁺ C) => IsIso (dmap G eta)) (homotopyObj-inc-fun 0) $
+                 dmap_IsIso (tauGe 0) (trunc-tauLe-iso (tauLe-trunc 0 (sig dright)))
+     \in exactAt-kernel {heartAbelian C} {\lam i j => H (sigma i j)} (homotopyObj-fiberSquare (fibSquare-fiber fib _) (tauLe-trunc 0 (sig dright)).1)
+          (homotopyObj-epi ce0) (inv (dmap_comp H) *> pmap (dmap H) (inv face *> comp_idd-right))
+          (iso-mono (\lam r => heart-hom-set) etaI) (inv (dmap_comp H))
+
+-- | t-exact functors commute with homotopy group objects (SHHA, Lemma 6.3.26).
+\sfunc texact-homotopyObj {C D : TStructure} {F : C ->⁺ D} (Fe : IsTExact F) (n : Int) (x : C) : F (homotopyOb n x) = homotopyOb n (F x)
+  => texact-tauGe Fe 0 *> pmap (tauGe 0) (texact-tauLe Fe 0) *> pmap (\lam y => tauGe 0 (tauLe 0 y)) (exact-shift Fe.1.1 (negative n))
+
+-- | A fiber sequence `X → Y → Z` induces an exact sequence `π_n X → π_n Y → π_n Z` in the heart (SHHA, Proposition 6.3.27).
+\sfunc homotopyObj-exact {C : TStructure} {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi) (n : Int)
+  : IsExactAt {heartAbelian C} (dmap (homotopyObj n) (dpath \lam i => phi i dleft)) (dmap (homotopyObj n) (dpath \lam j => phi dright j))
+  => \let | phi' : DI ->⁺ DI ->⁺ C => \lam i j => shift (negative n) (phi i j)
+          | fs' : IsFiberSquare phi' => (shift-exact (negative n)).2 fs
+          | p => homotopyObj-shift n
+     \in transportInv (\lam (F : C ->⁺ Heart C) => IsExactAt {heartAbelian C} (dmap F (dpath \lam i => phi i dleft)) (dmap F (dpath \lam j => phi dright j))) p $
+          transportInv (\lam (s : DI ->⁺ DI ->⁺ C) => IsExactAt {heartAbelian C} (dmap (homotopyObj 0) (dpath \lam i => s i dleft)) (dmap (homotopyObj 0) (dpath (s dright))))
+                       (fibSquare-eq stable-fibers fs') (homotopyObj-exact0 (phi' dright))
+
+-- | `π_n x` is `π_0 (x[-n])`.
+\sfunc homotopyObj-shift {C : TStructure} (n : Int) : homotopyObj n = {C ->⁺ Heart C} (\lam x => homotopyObj 0 (shift (negative n) x))
+  => (IsEquiv.toQEquiv (IsEmbedding.external (ffMap-embedding FullSubCat.inc-ff) (homotopyObj n) (\lam x => homotopyObj 0 (shift (negative n) x)))).ret $
+       homotopyObj-inc-fun n *> inv (pmap {C ->⁺ C} {C ->⁺ C} (\lam G => \lam x => G (shift (negative n) x)) (homotopyObj-inc-fun 0))

@@ -15,6 +15,12 @@
  -   {conn-cofiber}); limits in `C≥n` are computed by applying `τ≥n` to limits in `C` (SHHA, Corollary 6.3.9; {connCover-limit}).
  -   Truncations preserve the other kind of bound (SHHA, Lemma 6.3.10; {tauGe-coconn}, {tauLe-conn}).
  -
+ -   The unit `x → τ≤n x` is an isomorphism for `n`-coconnective `x` ({coconn-unit-iso}) and its fiber is `(n+1)`-connective
+ -   ({unit-fiber-conn}); dually for the counit ({conn-counit-iso}). `τ≤n` takes `n`-coconnective truncations to isomorphisms
+ -   ({trunc-tauLe-iso}), preserves fiber squares with `n`-coconnective bottom right corner ({tauLe-fiberSquare}) and arrows with
+ -   `n`-connective fibers ({tauLe-fiber-conn}). `n`-connective objects are closed under extensions ({IsConn-extension}), and the
+ -   fiber of an arrow from an `n`-connective to an `(n+1)`-connective object is `n`-connective ({fiber-conn}).
+ -
  -   For an adjunction between exact functors, the left adjoint is right t-exact if and only if the right adjoint is left t-exact
  -   (SHHA, Exercise 6.3.12; {adjoint-texact}). A t-exact functor preserves truncations (SHHA, Lemma 6.3.13; {texact-coconnTrunc},
  -   {texact-connCover}, {texact-tauLe}, {texact-tauGe}).
@@ -29,6 +35,7 @@
 \import Function.Meta
 \import InfCat.Basics
 \import InfCat.Functor.Adjunction
+\import InfCat.Functor.Conservative
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.Reflective
 \import InfCat.Limit.Coproduct
@@ -37,12 +44,14 @@
 \import InfCat.Limit.Product
 \import InfCat.Local.LocalObject
 \import InfCat.Rezk
+\import InfCat.Stable.FiberMap
 \import InfCat.Stable.FiberRotation
 \import InfCat.Stable.FiberSequence
 \import InfCat.Stable.PointedHCat
 \import InfCat.Stable.Shift
 \import InfCat.Stable.StableHCat
 \import InfCat.Stable.TStructure.TStructure
+\import InfCat.Square
 \import InfCat.SubCat.Full
 \import Logic
 \import Logic.Meta
@@ -226,6 +235,71 @@
           pmap {\Sigma (y : C) (u : phi dright dleft ~> y) (IsCoconnTrunc (n - 1) u)} {DI ->⁺ C} (\lam s j => s.2 j)
                (coconnTrunc-unique (phi dright dright, dpath \lam j => phi dright j, truncSquare-trunc t) (tauLe (n - 1) _, tauLe-unit (n - 1) _, tauLe-trunc (n - 1) _)))
 
+-- | The unit `x → τ≤n x` is an isomorphism if {x} is `n`-coconnective.
+\lemma coconn-unit-iso {C : TStructure} {n : Int} {x : C} (d : IsCoconn n x) : IsIso (tauLe-unit n x)
+  => \have t => tauLe-trunc n x \in precomp-equiv-iso (t.2 d) (t.2 t.1)
+
+-- | The counit `τ≥n x → x` is an isomorphism if {x} is `n`-connective.
+\lemma conn-counit-iso {C : TStructure} {n : Int} {x : C} (c : IsConn n x) : IsIso (tauGe-counit n x)
+  => \have t => tauGe-cover n x \in postcomp-equiv-iso (t.2 t.1) (t.2 c)
+
+-- | `τ≤n` takes `n`-coconnective truncations to isomorphisms.
+\lemma trunc-tauLe-iso {C : TStructure} {n : Int} {x y : C} {u : x ~> y} (t : IsCoconnTrunc n u) : IsIso (dmap (tauLe n) u)
+  => \let | tx => tauLe-trunc n x
+          | ty => tauLe-trunc n y
+          | nat : comp u (tauLe-unit n y) = comp (tauLe-unit n x) (dmap (tauLe n) u) => ~>-natural (tauLe-unit n)
+          | E {w : C} (dw : IsCoconn n w) : IsEquiv (\lam (k : tauLe n y ~> w) => comp (dmap (tauLe n) u) k)
+            => IsEquiv.leftFactor (tx.2 dw) $ transport IsEquiv (ext \lam k => comp-assoc *> pmap (comp __ k) nat *> inv comp-assoc)
+                                                      (IsEquiv.trans (ty.2 dw) (t.2 dw))
+     \in precomp-equiv-iso (E tx.1) (E ty.1)
+
+-- | The fiber of the unit `x → τ≤n x` is `(n+1)`-connective.
+\lemma unit-fiber-conn {C : TStructure} (n : Int) (x : C) : IsConn (n + 1) (fibOb stable-fibers (\lam m => tauLe-unit n x m))
+  => \case tau-fiberSquare (n + 1) x \with {
+       | inP (phi, fs, pl, pb) =>
+         \have q : phi = fibSquare stable-fibers (\lam m => tauLe-unit n x m)
+              => fibSquare-unique stable-fibers fs (fibSquare-fiber stable-fibers _) (pb *> pmap {Int} {DI ->⁺ C} (\lam k => \lam m => tauLe-unit k x m) (pred-suc {n}))
+         \in transport (\lam (s : DI ->⁺ DI ->⁺ C) => IsConn (n + 1) (s dleft dleft)) q $
+              transportInv (IsConn (n + 1)) (pmap (\lam (u : DI ->⁺ C) => u dleft) pl) (tauGe-cover (n + 1) x).1
+     }
+
+-- | `τ≥n` takes zero objects to zero objects.
+\lemma tauGe-zero {C : TStructure} (n : Int) {z : C} (zz : IsZeroObj z) : IsZeroObj (tauGe n z)
+  => conn-coconn-zero (tauGe-cover n z).1 (tauGe-coconn n (n - 1) (zero-coconn (n - 1) zz))
+
+-- | `τ≤n` preserves fiber squares whose bottom right corner is `n`-coconnective.
+\lemma tauLe-fiberSquare {C : TStructure} (n : Int) {s : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare s) (d : IsCoconn n (s dright dright))
+  : IsFiberSquare (\lam i j => tauLe n (s i j))
+  => transportInv (\lam (s : DI ->⁺ DI ->⁺ C) => IsFiberSquare (\lam i j => tauLe n (s i j))) (fibSquare-eq stable-fibers fs) (aux n (s dright) d)
+  \where {
+    \private \lemma aux {C : TStructure} (n : Int) (sig : DI ->⁺ C) (d : IsCoconn n (sig dright))
+      : IsFiberSquare (\lam i j => tauLe n (fibSquare stable-fibers sig i j))
+      => \let | fib => stable-fibers {C}
+              | sig' : DI ->⁺ C => \lam j => tauLe n (sig j)
+              | t => fibSquare fib sig'
+              | ft : IsFiberSquare t => fibSquare-fiber fib sig'
+              | M : fibSquare fib sig ~> t => dpath \lam m => fibSquare fib (\lam j => tauLe-unit n (sig j) m)
+              | zs => (fibSquare-fiber fib sig).1
+              | dF : IsCoconn n (t dleft dleft) => coconn-fiber n ft (tauLe-trunc n _).1 (tauLe-trunc n _).1
+              | W => fibOb-square fib (fibSquare-fiber fib sig) ft M
+              | cQ : IsConn (n + 1) (fibOb fib (\lam m => M m dleft dleft))
+                => transportInv (IsConn (n + 1)) (IsIso_= (fiberSq-left-iso W (fibOb-iso fib (coconn-unit-iso d)))).1 (unit-fiber-conn n (sig dleft))
+              | tQ : IsCoconnTrunc n (dpath \lam m => M m dleft dleft)
+                => transport (\lam k => IsCoconnTrunc k _) pred-suc $ truncSquare-trunc {C} {n + 1} {fibSquare fib (\lam m => M m dleft dleft)}
+                     (fibSquare-fiber fib _, cQ, transportInv (IsCoconn __ _) pred-suc dF)
+              | tS : DI ->⁺ DI ->⁺ C => \lam i j => tauLe n (fibSquare fib sig i j)
+              | tT : DI ->⁺ DI ->⁺ C => \lam i j => tauLe n (t i j)
+              | A' : tS ~> tT => dpath \lam m => \lam i j => tauLe n (M m i j)
+              | B' : t ~> tT => dpath \lam m => \lam i j => tauLe-unit n (t i j) m
+              | A : IsIso A'
+                => square-iso (trunc-tauLe-iso tQ) (dmap_IsIso (tauLe n) (IsZeroObj.arrow-iso zs ft.1 {dpath \lam m => M m dleft dright}))
+                              (trunc-tauLe-iso (tauLe-trunc n _)) (trunc-tauLe-iso (tauLe-trunc n _))
+              | B : IsIso B'
+                => square-iso (coconn-unit-iso dF) (coconn-unit-iso (zero-coconn n ft.1))
+                              (coconn-unit-iso (tauLe-trunc n _).1) (coconn-unit-iso (tauLe-trunc n _).1)
+         \in transportInv (\lam (s : DI ->⁺ DI ->⁺ C) => IsFiberSquare s) ((IsIso_= A).1 *> inv (IsIso_= B).1) ft
+  }
+
 -- # Closure properties
 
 -- | `C≤n` is closed under limits (SHHA, Corollary 6.3.8).
@@ -253,7 +327,36 @@
   => (conn-orth n).2 \lam dw => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (cofiberSq-precomp-equiv cs (conn-coconn-orth h1 dw))))
                                                    (conn-coconn-orth h2 dw)
 
--- | `C≤n` is closed under binary products.
+{- | `C≤n` is closed under binary products.
+ -   `n`-connective objects are closed under extensions: the middle object of a cofiber sequence of `n`-connective objects is `n`-connective.
+ -}
+\lemma IsConn-extension {C : TStructure} (n : Int) {phi : DI ->⁺ DI ->⁺ C} (cs : IsCofiberSquare phi)
+                        (h1 : IsConn n (phi dleft dleft)) (h3 : IsConn n (phi dright dright)) : IsConn n (phi dright dleft)
+  => (conn-orth n).2 \lam dw => Contr.Contr_QEquiv (IsEquiv.toQEquiv (cofiberSq-precomp-equiv cs (conn-coconn-orth h1 dw))) (conn-coconn-orth h3 dw)
+
+-- | `x` is `(n+1)`-connective if and only if its loop object is `n`-connective.
+\lemma IsConn-loop {C : TStructure} (n : Int) {x : C} : IsConn (n + 1) x <-> IsConn n (loop x)
+  => \have q : neg 1 + (n + 1) = n => linarith
+     \in (\lam c => transport (IsConn __ _) q ((IsConn-shift (neg 1) (n + 1)).1 c),
+         \lam c => (IsConn-shift (neg 1) (n + 1)).2 (transportInv (IsConn __ _) q c))
+
+-- | The fiber of an arrow from an `n`-connective object to an `(n+1)`-connective object is `n`-connective.
+\lemma fiber-conn {C : TStructure} (n : Int) {R : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare R)
+                  (h2 : IsConn n (R dright dleft)) (h3 : IsConn (n + 1) (R dright dright)) : IsConn n (R dleft dleft)
+  => \let | L : DI ->⁺ C => \lam i => R i dleft
+          | A => fibSquare-fiber stable-fibers L
+     \in IsConn-extension n (A.1, C.pullback-pushout.1 A.2) (transport (IsConn n) (fibLeft-loop stable-fibers fs) ((IsConn-loop n).1 h3)) h2
+
+-- | `τ≤n` preserves arrows with `n`-connective fibers.
+\lemma tauLe-fiber-conn {C : TStructure} (n : Int) {u : DI ->⁺ C} (c : IsConn n (fibOb stable-fibers u))
+  : IsConn n (fibOb stable-fibers (\lam i => tauLe n (u i)))
+  => \let | fib => stable-fibers {C}
+          | M : fibSquare fib u ~> fibSquare fib (\lam i => tauLe n (u i)) => dpath \lam m => fibSquare fib (\lam j => tauLe-unit n (u j) m)
+          | W => fibOb-square fib (fibSquare-fiber fib u) (fibSquare-fiber fib _) M
+          | cF => fiber-conn n W (IsConn-mono (\have t => idp {Int} {n} \in linarith) (unit-fiber-conn n (u dleft))) (unit-fiber-conn n (u dright))
+          | A => fibSquare-fiber fib (\lam m => M m dleft dleft)
+     \in IsConn-cofiber n (A.1, C.pullback-pushout.1 A.2) cF c
+
 \lemma coconn-product {C : TStructure} (n : Int) {x y p : C} {p1 : p ~> x} {p2 : p ~> y} (pp : IsProduct p1 p2)
                       (dx : IsCoconn n x) (dy : IsCoconn n y) : IsCoconn n p
   => \have o {w : C} (d : IsCoconn n w) {v : C} (cv : IsConn (n + 1) v) : Contr (v ~> w)

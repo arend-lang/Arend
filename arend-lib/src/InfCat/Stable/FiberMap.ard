@@ -1,0 +1,144 @@
+{- | Fiber squares as functions of their bottom sides, and fibers of maps of fiber squares.
+
+   In a pointed ∞-category with fibers, {fibSquare} is the fiber square of an arrow, as a function of the arrow; its bottom side is the
+   arrow itself. Since fiber squares are determined by their bottom sides ({fibSquare-unique}), every fiber square is the {fibSquare} of
+   its bottom side ({fibSquare-eq}), and a map of arrows induces a map of fiber squares by functoriality of {fibSquare}.
+   The fiber {fibOb} of an isomorphism is a zero object ({fibOb-iso}).
+   The fibers of the components of a map of fiber squares form a fiber square ({fibOb-square}): this is the 3x3 lemma,
+   a special case of {pullback-interchange}.
+
+   The composite of the left and bottom sides of a null square is a zero map ({nullSq-zero}), and an arrow into the bottom left corner
+   of a fiber square whose composite with the bottom side is a zero map lifts along the left side ({fiberSq-lift}), provided arrows
+   into the bottom right corner form a set. Conversely, injectivity and lifting characterize fiber squares with respect to a test
+   object ({fiberSq-pullbackAt}). The left side of a fiber square with a zero bottom right corner is an isomorphism ({fiberSq-left-iso}),
+   and the fiber of the left side of a fiber square is the loop object of its bottom right corner ({fibLeft-loop}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.CatPushout
+\import InfCat.Functor.Equiv
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PullbackCube
+\import InfCat.Limit.SquareHom
+\import InfCat.Rezk
+\import InfCat.Stable.FiberRotation
+\import InfCat.Square
+\import InfCat.Stable.FiberSequence
+\import InfCat.Stable.LoopHom
+\import InfCat.Stable.LoopSquare
+\import InfCat.Stable.PointedHCat
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+\open PointedHCat (zeroMap)
+
+-- | The fiber square of {sig}: a fiber square whose bottom side is {sig}.
+\func fibSquare {C : PointedHCat} (fib : HasFibers C) (sig :⁺ DI ->⁺ C) : DI ->⁺ DI ->⁺ C
+  => \lam i j => fibArr fib sig i j
+
+-- | The fiber of {sig}.
+\func fibOb {C : PointedHCat} (fib : HasFibers C) (sig :⁺ DI ->⁺ C) : C
+  => fibSquare fib sig dleft dleft
+
+-- | The fiber square of {sig} is a fiber square.
+\lemma fibSquare-fiber {C : PointedHCat} (fib : HasFibers C) (sig : DI ->⁺ C) : IsFiberSquare (fibSquare fib sig)
+  => fibArr-fiber fib sig
+
+-- | Fiber squares are determined by their bottom sides.
+\sfunc fibSquare-unique {C : PointedHCat} (fib : HasFibers C) {s t : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare s) (ft : IsFiberSquare t)
+                        (p : s dright = {DI ->⁺ C} t dright) : s = t
+  => pmap FullSubCat.inc (IsEquiv.isInj (IsHEquiv.toIsEquiv (fibSq-equiv fib)) {FullSubCat.make s fs} {FullSubCat.make t ft} p)
+
+-- | Every fiber square is the fiber square of its bottom side.
+\sfunc fibSquare-eq {C : PointedHCat} (fib : HasFibers C) {s : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare s) : s = fibSquare fib (s dright)
+  => fibSquare-unique fib fs (fibSquare-fiber fib (s dright)) idp
+
+-- | The fiber of an isomorphism is a zero object.
+\lemma fibOb-iso {C : PointedHCat} (fib : HasFibers C) {sig : DI ->⁺ C} (si : IsIso (dpath sig)) : IsZeroObj (fibOb fib sig)
+  => \case IsIso-diag-char.1 si \with {
+       | inP (c, e) => transport (\lam (u : DI ->⁺ C) => IsZeroObj (fibOb fib u)) e (const-zero fib c)
+     }
+  \where
+    \lemma const-zero {C : PointedHCat} (fib : HasFibers C) (c : C) : IsZeroObj (fibOb fib (\lam _ => c))
+      => \let | a : DI ->⁺ C => \lam j => (C.initial-isInitial c).center j
+              | q => fibSquare-unique fib (C.terminal-isZero, IsPullbackSquare.isPullback-const a) (fibSquare-fiber fib (\lam _ => c)) idp
+         \in transport (\lam (s : DI ->⁺ DI ->⁺ C) => IsZeroObj (s dleft dleft)) q C.terminal-isZero
+
+{- | The 3x3 lemma: the fibers of the components of a map {N} of fiber squares form a fiber square.
+ -   Its top right corner is the fiber of the map of zero objects.
+ -}
+\lemma fibOb-square {C : PointedHCat} (fib : HasFibers C) {s t : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare s) (ft : IsFiberSquare t) (N : s ~> t)
+  : IsFiberSquare (\lam i j => fibOb fib (\lam m => N m i j))
+  => \let | F : DI ->⁺ DI ->⁺ DI ->⁺ DI ->⁺ C => \lam i j => fibSquare fib (\lam m => N m i j)
+          | zN : IsZeroObj (fibOb fib (\lam m => N m dleft dright)) => fibOb-iso fib (IsZeroObj.arrow-iso fs.1 ft.1)
+     \in (zN, pullback-interchange F (\lam x => \case \elim x \with {
+           | cinl dleft => fs.2
+           | cinl dright => ft.2
+           | cinr dleft => zero-square-pullback _ \lam i j => (fibSquare-fiber fib (\lam m => N m i j)).1
+           | cinr dright => ft.2
+         }) \lam i j => (fibSquare-fiber fib (\lam m => N m i j)).2)
+
+-- | The composite of the left and bottom sides of a null square is a zero map.
+\sfunc nullSq-zero {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (ns : IsNullSquare phi)
+  : comp (dpath \lam i => phi i dleft) (dpath (phi dright)) = zeroMap
+  => square-equiv (dpath \lam i => phi i dleft) (dpath \lam i => phi i dright) {dpath (phi dright)} {dpath (phi dleft)} (dpath \lam i => dpath \lam j => phi i j)
+       *> zero-comp ns (dpath (phi dleft)) (dpath \lam i => phi i dright)
+
+{- | An arrow {u} into the bottom left corner of a fiber square whose composite with the bottom side is a zero map lifts along
+ -   the left side, if arrows into the bottom right corner form a set.
+ -}
+\sfunc fiberSq-lift {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi) {r : C} (s : isSet (r ~> phi dright dright))
+                    (u : r ~> phi dright dleft) (p : comp u (dpath (phi dright)) = zeroMap)
+  : \Sigma (k : r ~> phi dleft dleft) (comp k (dpath \lam i => phi i dleft) = u)
+  => \let | e => IsEquiv.toQEquiv ((IsPullbackSquare.pullbackAt-char phi r).1 (fs.2 r))
+          | g : r ~> phi dleft dright => (fs.1.2 r).center
+          | R => dpath \lam i => phi i dright
+          | G => dpath (phi dright)
+          | d2 : comp g R = comp u G => zero-comp fs.1 g R *> inv p
+          | b : IsPullbackSquare.Boundary (\lam i j => r ~> phi i j) => (u, g, comp u G, comp-equiv.flipped.ret idp, comp-equiv.flipped.ret d2)
+     \in (e.ret b, pmap (\lam (x : IsPullbackSquare.Boundary (\lam i j => r ~> phi i j)) => x.1) (e.f_ret b))
+
+{- | A square with a zero top right corner is a pullback square with respect to {r} if postcomposition with its left side is injective
+ -   on arrows from {r} and every arrow from {r} into the bottom left corner whose composite with the bottom side is a zero map lifts
+ -   along the left side, provided arrows from {r} into the bottom right corner form a set.
+ -}
+\lemma fiberSq-pullbackAt {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (z : IsZeroObj (phi dleft dright)) {r : C} (s : isSet (r ~> phi dright dright))
+                          (inj : \Pi {u v : r ~> phi dleft dleft} -> comp u (dpath \lam i => phi i dleft) = comp v (dpath \lam i => phi i dleft) -> u = v)
+                          (lift : \Pi (u : r ~> phi dright dleft) -> comp u (dpath (phi dright)) = zeroMap
+                            -> \Sigma (k : r ~> phi dleft dleft) (comp k (dpath \lam i => phi i dleft) = u))
+  : IsPullbackAt phi r
+  => \let | L => dpath \lam i => phi i dleft
+          | G => dpath (phi dright)
+          | R => dpath \lam i => phi i dright
+          | zb (b : IsPullbackSquare.Boundary (\lam i j => r ~> phi i j)) : comp b.1 G = zeroMap
+            => comp-equiv.flipped.f b.4 *> inv (comp-equiv.flipped.f b.5) *> zero-comp z b.2 R
+     \in (IsPullbackSquare.pullbackAt-char phi r).2 $ inP \new QEquiv {
+       | ret b => (lift b.1 (zb b)).1
+       | ret_f k => inj (lift (comp k L) (zb (IsPullbackSquare.boundary {\lam i j => r ~> phi i j} (IsPullbackSquare.homSq phi k)))).2
+       | f_sec b => \let | l => lift b.1 (zb b)
+                         | B => IsPullbackSquare.boundary {\lam i j => r ~> phi i j} (IsPullbackSquare.homSq phi l.1)
+                    \in ext (l.2, isContr=>isProp (z.2 r) _ _,
+                             inv (comp-equiv.flipped.f B.4) *> pmap (comp __ G) l.2 *> comp-equiv.flipped.f b.4,
+                             pullbackAt-postcomp-inj.dpath-prop {C} {r} {_} {_} {G} s _ _,
+                             pullbackAt-postcomp-inj.dpath-prop {C} {r} {_} {_} {R} s _ _)
+     }
+
+-- | The left side of a fiber square whose bottom right corner is a zero object is an isomorphism.
+\lemma fiberSq-left-iso {C : PointedHCat} {phi : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare phi) (z : IsZeroObj (phi dright dright))
+  : IsIso (dpath \lam i => phi i dleft)
+  => postcomp-equiv=>iso \lam x => fiberSq-postcomp-equiv fs (z.2 x)
+
+{- | The fiber of the left side of a fiber square is the loop object of its bottom right corner:
+ -   the fiber square of the left side pastes with the transposed fiber square to a loop square.
+ -}
+\sfunc fibLeft-loop {C : PointedHCat} (fib : HasFibers C) {R : DI ->⁺ DI ->⁺ C} (fs : IsFiberSquare R)
+  : loopFunc fib (R dright dright) = fibOb fib (\lam i => R i dleft)
+  => \let | A => fibSquare fib (\lam i => R i dleft)
+          | RT : DI ->⁺ DI ->⁺ C => \lam i j => R j i
+          | S => comp {DI ->⁺ C} (dpath A) (dpath RT)
+     \in loopFunc-square fib {S} ((fibSquare-fiber fib _).1, fs.1,
+                                  IsPullbackSquare.paste {C} {_} {_} {_} {dpath A} {dpath RT} (fibSquare-fiber fib _).2 (IsPullbackSquare.pullback-transpose fs.2))
