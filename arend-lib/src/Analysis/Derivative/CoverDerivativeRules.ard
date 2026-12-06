@@ -154,3 +154,57 @@
   => pmap2 (*) (pmap (deriv-quot D (\lam x => j (f x)) df) (ext (ext (idp, ext (idp, ext (inv negative-right, idp))))))
                (deriv-char D' d (inverseQuot-cover {R} {S} {T} {i} {j} g finv) (isDerivQuot-inverse {R} {S} {T} {i} {j} {f} {g} fg (deriv-quot.char {_} {_} {_} {_} {_} {D} {\lam x => j (f x)} {df}) {finv} finv-right) y 1 *> ide-left)
       *> finv-right (g y) (g y)
+
+-- | The sum rule for difference quotients.
+\lemma isDerivQuot-+ {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {i : CoverMap S X} {f g : S -> Y} {f' g' : Set.Total (DerivSet i) -> Y}
+                     (qf : IsDerivQuot i f f') (qg : IsDerivQuot i g g') : IsDerivQuot i (\lam x => f x + g x) (\lam s => f' s + g' s)
+  => \lam s => *c-ldistr *> pmap2 (+) (qf s) (qg s) *> equation.abGroup
+
+-- | The sum rule.
+\lemma hasDeriv-+ {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} {f g : S -> Y}
+                  (df : HasDeriv i f) (dg : HasDeriv i g) : HasDeriv i (\lam x => f x + g x) \elim df, dg
+  | inP (f',qf), inP (g',qg) => inP (+-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple f' g', isDerivQuot-+ qf qg)
+
+-- | The sum rule: `(f + g)' = f' + g'`.
+\lemma deriv-+ {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) {f g : S -> Y}
+               (df : HasDeriv i f) (dg : HasDeriv i g) (d : HasDeriv i (\lam x => f x + g x)) (x : S) (a : X)
+  : deriv D (\lam x => f x + g x) d x a = deriv D f df x a + deriv D g dg x a
+  => deriv-char D d (+-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple (deriv-quot D f df) (deriv-quot D g dg)) (isDerivQuot-+ deriv-quot.char deriv-quot.char) x a
+
+-- | Constant functions have the zero difference quotient.
+\lemma hasDeriv-const {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (c : Y) : HasDeriv i (\lam _ => c)
+  => inP (CoverMap.const 0, \lam s => Y.*c_zro-right *> inv negative-right)
+
+-- | The derivative of a constant function is zero.
+\lemma deriv-const {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) (c : Y)
+                   (d : HasDeriv i (\lam _ => c)) (x : S) (a : X) : deriv D (\lam _ => c) d x a = 0
+  => deriv-char D d (CoverMap.const 0) (\lam s => Y.*c_zro-right *> inv negative-right) x a
+
+-- | {i} itself has the difference quotient `(x,y,h,a) ↦ a`.
+\lemma isDerivQuot-inc {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) : IsDerivQuot i i (\lam s => s.1.2.2.2)
+  => \lam s => inv $ pmap (- _) s.2 *> equation.abGroup
+
+-- | {i} has a derivative.
+\lemma hasDeriv-inc {R : TopRing} {X : HausdorffTopLModule R} {S : CoverSpace} (i : CoverMap S X) : HasDeriv i i
+  => inP (DerivSpace.proj-a i, isDerivQuot-inc i)
+
+-- | The derivative of {i} along {a} is {a}.
+\lemma deriv-inc {R : TopRing} {X : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) (d : HasDeriv i i) (x : S) (a : X)
+  : deriv D i d x a = a
+  => deriv-char D d (DerivSpace.proj-a i) (isDerivQuot-inc i) x a
+
+-- | Linear maps preserve difference quotients.
+\lemma isDerivQuot-linear {R : TopRing} {X Y Z : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (T : LinearMap Y Z) {f : S -> Y}
+                          {f' : Set.Total (DerivSet i) -> Y} (q : IsDerivQuot i f f') : IsDerivQuot i (\lam x => T (f x)) (\lam s => T (f' s))
+  => \lam s => inv T.func-*c *> pmap T (q s) *> T.func-minus
+
+-- | The derivative of a linear cover map {T} applied to {f}.
+\lemma hasDeriv-linear {R : TopRing} {X : TopLModule R} {Y Z : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (T : LinearMap Y Z)
+                       (Tc : CoverMap Y Z T) {f : S -> Y} (d : HasDeriv i f) : HasDeriv i (\lam x => T (f x)) \elim d
+  | inP (f',q) => inP (Tc CoverMap.∘ f', isDerivQuot-linear T q)
+
+-- | The derivative of `T ∘ f` is `T ∘ f'`.
+\lemma deriv-linear {R : TopRing} {X : TopLModule R} {Y Z : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i)
+                    (T : LinearMap Y Z) (Tc : CoverMap Y Z T) {f : S -> Y} (df : HasDeriv i f) (d : HasDeriv i (\lam x => T (f x))) (x : S) (a : X)
+  : deriv D (\lam x => T (f x)) d x a = T (deriv D f df x a)
+  => deriv-char D d (Tc CoverMap.∘ deriv-quot D f df) (isDerivQuot-linear T deriv-quot.char) x a

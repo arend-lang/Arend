@@ -1,0 +1,151 @@
+{- | Gluing derivatives on convex domains.
+ -
+ -   Let `A` be a commutative real Banach algebra and `K ⊆ A` a convex set.
+ -   If `f'` is the derivative function of `f` locally on a Cauchy cover of `K`, then it is the derivative function of `f` on `K`
+ -   (see {hasDerivFun-convex}): the global difference quotient is `(x,y,h,a) ↦ a Q(x,y)`, where `Q(x,y) = ∫_0^1 f'(x + t(y - x)) dt`.
+ -
+ -   Proof. For fixed `x,y ∈ K`, the function `g t = f (x + t(y - x))` on `[0,1]` has the derivative function `(y - x) f'(x + t(y - x))`
+ -   locally on the preimage of the cover, so globally by {hasDeriv-glue} and {hasDerivFun-local}.
+ -   The fundamental theorem of calculus gives `f y - f x = (y - x) Q(x,y)` (see {hasDerivFun-convex.mean-value}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Real
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.Real
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open ProductCoverSpace
+
+-- | The inclusion of a subset of a topological ring.
+\func ringSubInc {A : TopRing} (K : Set A) : CoverMap (CoverSub K) (RingTopLModule A) __.1
+  => CoverTransfer-map __.1
+
+-- | The point `x + t (y - x)` of a convex set.
+\func segment {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (x y : Set.Total K) (t : Set.Total (ClosedInterval 0 1)) : Set.Total K
+  => (x.1 + t.1 A.*r (y.1 - x.1), Kc x.2 y.2 t.2.1 t.2.2)
+
+-- | {segment} is a cover map.
+\lemma segment-cover {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K)
+  : CoverMap (ProductCoverSpace (ProductCoverSpace (CoverSub K) (CoverSub K)) (IntervalSpace 0 1)) (CoverSub K) (\lam p => segment Kc p.1.1 p.1.2 p.2)
+  => \let | P => ProductCoverSpace (CoverSub K) (CoverSub K)
+          | D => ProductCoverSpace P (IntervalSpace 0 1)
+          | inc : CoverMap (CoverSub K) A __.1 => CoverTransfer-map __.1
+          | px : CoverMap D A (\lam p => p.1.1.1) => inc CoverMap.∘ proj1 {CoverSub K} {CoverSub K} CoverMap.∘ proj1 {P} {IntervalSpace 0 1}
+          | py : CoverMap D A (\lam p => p.1.2.1) => inc CoverMap.∘ proj2 {CoverSub K} {CoverSub K} CoverMap.∘ proj1 {P} {IntervalSpace 0 1}
+          | pt : CoverMap D RealNormed (\lam p => p.2.1) => intervalInc 0 1 CoverMap.∘ proj2 {P} {IntervalSpace 0 1}
+     \in CoverTransfer-univ {D} {A} (\lam p => segment Kc p.1.1 p.1.2 p.2) __.1
+          (+-uniform {A} CoverMap.∘ tuple px (A.*r-cover CoverMap.∘ tuple pt (subtract-uniform {A} CoverMap.∘ tuple py px)))
+
+-- | A function on a convex set whose derivative function is given locally on a Cauchy cover has this derivative function.
+\lemma hasDerivFun-convex {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (f f' : CoverMap (CoverSub K) A)
+                          {C : Set (Set (Set.Total K))} (Cc : isCauchy {CoverSub K} C)
+                          (d : \Pi {U : Set (Set.Total K)} -> C U -> HasDerivFun {A} {HausdorffRingTopLModule A} (subInc {RingTopLModule A} {CoverSub K} (ringSubInc K) U) (\lam x => f x.1) (\lam x => f' x.1))
+  : HasDerivFun {A} {HausdorffRingTopLModule A} (ringSubInc K) f f'
+  => inP (quot-cover, \lam s => inv *-assoc *> pmap (* _) (inv $ pmap (__ - s.1.1.1) s.2 *> equation.abGroup) *> inv (mean-value s.1.1 s.1.2.1),
+          \lam x a => pmap (a *) (Q-diag x))
+  \where \private {
+    \func I0 : Set.Total (ClosedInterval 0 1) => (0, (RealAbGroup.<=-refl, <=-less RealAbGroup.zro<ide))
+
+    \func I1 : Set.Total (ClosedInterval 0 1) => (1, (<=-less RealAbGroup.zro<ide, RealAbGroup.<=-refl))
+
+    \func KK => ProductCoverSpace (CoverSub K) (CoverSub K)
+
+    \func G : CoverMap (ProductCoverSpace KK (IntervalSpace 0 1)) A
+      => f' CoverMap.∘ segment-cover Kc
+
+    -- | `Q(x,y) = ∫_0^1 f'(x + t(y - x)) dt`
+    \func Q (x y : Set.Total K) : A => bIntegral (paramSection {KK} G (x,y)) I0 I1
+
+    \lemma quot-cover : CoverMap (DerivSpace (ringSubInc K)) (HausdorffRingTopLModule A) (\lam s => s.1.2.2.2 * Q s.1.1 s.1.2.1)
+      => A.*-cover CoverMap.∘ tuple (DerivSpace.proj-a (ringSubInc K))
+          (paramIntegral-cover {KK} G I0 I1 CoverMap.∘ tuple (DerivSpace.proj-x (ringSubInc K)) (DerivSpace.proj-y (ringSubInc K)))
+
+    \lemma Q-diag (x : Set.Total K) : Q x x = f' x
+      => bIntegral-const {0} {1} {A} {paramSection {KK} G (x,x)} {f' x} (\lam t => pmap f' $ ext $ pmap (x.1 +) (pmap (t.1 A.*r) AddGroup.negative-right *> A.toRealModule.*c_zro-right) *> zro-right)
+          *> pmap (__ A.*r f' x) (pmap ((1 : Real) +) RealAbGroup.negative_zro *> RealAbGroup.zro-right) *> A.toRealModule.ide_*c
+
+    -- | Multiplication by {w} as a uniformly continuous additive map.
+    \func mulMap (w : A) : UniformNormedAbGroupMap A A (w *) \cowith
+      | func-+ => A.ldistr
+      | func-cont => ContMap.func-cont {A.*-cover CoverMap.∘ tuple (CoverMap.const w) CoverMap.id}
+
+    \func sxy (x y : Set.Total K) : CoverMap (IntervalSpace 0 1) (CoverSub K) (segment Kc x y)
+      => segment-cover Kc CoverMap.∘ tuple {KK} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {KK} (x,y)) CoverMap.id
+
+    -- | The mean value formula `f y - f x = (y - x) Q(x,y)`.
+    \lemma mean-value (x y : Set.Total K) : f y - f x = (y.1 - x.1) * Q x y
+      => \let | g' : CoverMap (IntervalSpace 0 1) A (\lam t => (y.1 - x.1) * f' (segment Kc x y t)) => A.*-cover CoverMap.∘ tuple (CoverMap.const (y.1 - x.1)) (paramSection {KK} G (x,y))
+               | dg => seg-deriv x y
+               | D => interval-derivDense RealAbGroup.zro<ide
+         \in pmap2 (-) (pmap f $ ext $ inv $ pmap (x.1 +) (A.toRealModule.ide_*c {y.1 - x.1}) *> equation.abGroup) (pmap f $ ext $ inv $ pmap (x.1 +) (A.toRealModule.*c_zro-left {y.1 - x.1}) *> zro-right)
+          *> inv (bIntegral-deriv RealAbGroup.zro<ide (hasDerivFun->hasDeriv dg) g' (\lam t => deriv-fun D dg _ t 1 *> A.toRealModule.ide_*c) I0 I1)
+          *> inv (bIntegral-hom {0} {1} {A} {A} (mulMap (y.1 - x.1)) {paramSection {KK} G (x,y)} {g'} (\lam t => idp) {I0} {I1})
+
+    -- | `t ↦ f (x + t(y - x))` has the derivative function `t ↦ (y - x) f'(x + t(y - x))`.
+    \lemma seg-deriv (x y : Set.Total K)
+      : HasDerivFun {RealNearField} {BanachTopLModule A} (intervalInc 0 1) (\lam t => f (segment Kc x y t)) (\lam t => (y.1 - x.1) * f' (segment Kc x y t))
+      => \let | D => interval-derivDense RealAbGroup.zro<ide
+               | Cc' => CoverMap.func-cover {sxy x y} Cc
+         \in hasDerivFun-local D (hasDeriv-glue {RealValuedField} {RealTopLModule} {BanachTopLModule A} {IntervalSpace 0 1} {intervalInc 0 1} (\lam c => c) D (f CoverMap.∘ sxy x y) Cc'
+                                 (\lam CV => hasDerivFun->hasDeriv (seg-local' CV))) Cc' seg-local'
+      \where
+        \lemma seg-local' {V : Set (Set.Total (ClosedInterval 0 1))} (CV : ∃ (U : C) (V = sxy x y ^-1 U))
+          : HasDerivFun {RealNearField} {BanachTopLModule A} (subInc {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1) V) (\lam t => f (segment Kc x y t.1)) (\lam t => (y.1 - x.1) * f' (segment Kc x y t.1)) \elim CV
+          | inP (U,CU,p) => transportInv (\lam V => HasDerivFun {RealNearField} {BanachTopLModule A} (subInc {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1) V) (\lam t => f (segment Kc x y t.1)) (\lam t => (y.1 - x.1) * f' (segment Kc x y t.1))) p (seg-local x y CU)
+
+    -- | The local version of {seg-deriv}.
+    \lemma seg-local (x y : Set.Total K) {U : Set (Set.Total K)} (CU : C U)
+      : HasDerivFun {RealNearField} {BanachTopLModule A} (subInc {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1) (SV x y U)) (\lam t => f (segment Kc x y t.1)) (\lam t => (y.1 - x.1) * f' (segment Kc x y t.1))
+      => \case d CU \with {
+        | inP (qU,qUg,qUd) => inP (qU CoverMap.∘ phi-cover x y U,
+            \lam s => pmap (s.1.2.2.1 A.*r) (inv ide-left) *> A.*r-comm-left *> qUg (phi x y U s),
+            \lam t a => pmap qU (ext (pmap (\lam r => (segV x y U t, (segV x y U t, (r, a A.*r (y.1 - x.1))))) A.toRealModule.*c_zro-left)) *> qUd (segV x y U t) (a A.*r (y.1 - x.1)) *> inv A.*r-comm-left)
+      }
+
+    \func SV (x y : Set.Total K) (U : Set (Set.Total K)) : Set (Set.Total (ClosedInterval 0 1)) => \lam t => U (segment Kc x y t)
+
+    \func segV (x y : Set.Total K) (U : Set (Set.Total K)) : CoverMap (CoverSub {IntervalSpace 0 1} (SV x y U)) (CoverSub {CoverSub K} U) (\lam t => (segment Kc x y t.1, t.2))
+      => CoverTransfer-univ {CoverSub {IntervalSpace 0 1} (SV x y U)} {CoverSub K} (\lam (t : Set.Total (SV x y U)) => ((segment Kc x y t.1, t.2) : Set.Total U)) __.1 (sxy x y CoverMap.∘ CoverTransfer-map __.1)
+
+    -- | `(t,t',h,a) ↦ (x + t(y - x), x + t'(y - x), h, a(y - x))`
+    \func phi (x y : Set.Total K) (U : Set (Set.Total K)) (s : Set.Total (DerivSet (subInc {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1) (SV x y U))))
+      : Set.Total (DerivSet (subInc {RingTopLModule A} {CoverSub K} (ringSubInc K) U))
+      => ((segV x y U s.1.1, (segV x y U s.1.2.1, (s.1.2.2.1 A.*r A.ide, s.1.2.2.2 A.*r (y.1 - x.1)))),
+          pmap (\lam r => x.1 + r A.*r (y.1 - x.1)) s.2 *> pmap (x.1 +) A.toRealModule.*c-rdistr *> inv +-assoc
+            *> pmap (_ +) (A.toRealModule.*c-assoc *> pmap (s.1.2.2.1 A.*r) (inv ide-left) *> A.*r-comm-left))
+
+    \lemma phi-cover (x y : Set.Total K) (U : Set (Set.Total K))
+      : CoverMap (DerivSpace (subInc {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1) (SV x y U))) (DerivSpace (subInc {RingTopLModule A} {CoverSub K} (ringSubInc K) U)) (phi x y U)
+      => \let j => subInc {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1) (SV x y U)
+         \in CoverTransfer-univ {DerivSpace j} {ProductCoverSpace (CoverSub {CoverSub K} U) (ProductCoverSpace (CoverSub {CoverSub K} U) (ProductCoverSpace A (RingTopLModule A)))} (phi x y U) __.1
+             (tuple (segV x y U CoverMap.∘ DerivSpace.proj-x j) (tuple (segV x y U CoverMap.∘ DerivSpace.proj-y j)
+               (tuple (A.*r-cover CoverMap.∘ tuple (DerivSpace.proj-h j) (CoverMap.const A.ide)) (A.*r-cover CoverMap.∘ tuple (DerivSpace.proj-a j) (CoverMap.const (y.1 - x.1))))))
+  }

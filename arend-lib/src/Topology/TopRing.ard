@@ -2,6 +2,7 @@
 \import Algebra.Monoid
 \import Algebra.Ring
 \import Logic
+\import Logic.Meta
 \import Paths
 \import Set.Set
 \import Topology.CoverSpace.Complete
@@ -26,6 +27,10 @@
 \class TopRing \extends TopAbGroup, TopMonoid, Ring {
   \lemma *-cover : CoverMap (ProductCoverSpace \this \this) \this (\lam s => s.1 * s.2)
     => bilinear-cover (*) rdistr_- ldistr_- *-cont
+
+  -- | {P} is bounded: for every neighborhood `W` of `0`, there is a neighborhood `M` of `0` such that `M * P ⊆ W`.
+  \type IsBoundedSet (P : Set E) : \Prop
+    => ∀ {W : isOpen} (W 0) ∃ (M : isOpen) (M 0) ∀ {m : M} {p : P} (W (m * p))
 }
 
 \class NearSkewField \extends TopRing

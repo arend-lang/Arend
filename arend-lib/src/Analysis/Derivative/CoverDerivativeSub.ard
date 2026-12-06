@@ -1,0 +1,85 @@
+{- | Restriction and pullback of derivatives with a cover map as the difference quotient.
+ -
+ -   * {hasDeriv-pullback}, {deriv-pullback}: a quotient of {f} over {i} gives a quotient of `f ∘ e` over `i ∘ e`.
+ -   * {hasDeriv-sub}, {hasDeriv-restrict}: the special cases of subsets (see {subInc}).
+ -   * {derivDense-open}: the density condition {IsDerivDense} passes to open subsets.
+ -}
+
+\import Algebra.Monoid
+\import Analysis.Derivative.CoverDerivative
+\import Logic
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open ContMap
+\open ProductTopSpace
+
+-- | The restriction of {i} to a subset {U} with the induced cover structure.
+\func subInc {X : CoverSpace} {S : CoverSpace} (i : CoverMap S X) (U : Set S) : CoverMap (CoverSub U) X
+  => i CoverMap.∘ CoverTransfer-map __.1
+
+-- | The map `(x,y,h,a) ↦ (e x, e y, h, a)` of arguments of difference quotients.
+\func pullPt {R : TopRing} {X : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X} {e : T -> S}
+             (p : \Pi (t : T) -> j t = i (e t)) (s : Set.Total (DerivSet j)) : Set.Total (DerivSet i)
+  => ((e s.1.1, (e s.1.2.1, s.1.2.2)), inv (p s.1.2.1) *> s.2 *> pmap (+ _) (p s.1.1))
+
+-- | {pullPt} is a cover map.
+\lemma pullPt-cover {R : TopRing} {X : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X} (e : CoverMap T S)
+                    (p : \Pi (t : T) -> j t = i (e t)) : CoverMap (DerivSpace j) (DerivSpace i) (pullPt p)
+  => CoverTransfer-univ {DerivSpace j} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))} {Set.Total (DerivSet i)} (pullPt p) __.1
+      (ProductCoverSpace.tuple (e CoverMap.∘ DerivSpace.proj-x j) (ProductCoverSpace.tuple (e CoverMap.∘ DerivSpace.proj-y j) (ProductCoverSpace.tuple (DerivSpace.proj-h j) (DerivSpace.proj-a j))))
+
+-- | Difference quotients pull back.
+\lemma isDerivQuot-pullback {R : TopRing} {X Y : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X} {e : T -> S}
+                            (p : \Pi (t : T) -> j t = i (e t)) {f : S -> Y} {f' : Set.Total (DerivSet i) -> Y} (q : IsDerivQuot i f f')
+  : IsDerivQuot j (\lam t => f (e t)) (\lam s => f' (pullPt p s))
+  => \lam s => q (pullPt p s)
+
+-- | If {f} has a derivative over {i}, then `f ∘ e` has a derivative over `j = i ∘ e`.
+\lemma hasDeriv-pullback {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X}
+                         (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t)) {f : S -> Y} (d : HasDeriv i f) : HasDeriv j (\lam t => f (e t)) \elim d
+  | inP (f',q) => inP (f' CoverMap.∘ pullPt-cover e p, isDerivQuot-pullback p q)
+
+-- | The derivative of `f ∘ e` over `j = i ∘ e` is the derivative of {f} at `e t`.
+\lemma deriv-pullback {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X}
+                      (D : IsDerivDense i) (D' : IsDerivDense j) (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t)) {f : S -> Y}
+                      (d : HasDeriv i f) (d' : HasDeriv j (\lam t => f (e t))) (t : T) (a : X)
+  : deriv D' (\lam t => f (e t)) d' t a = deriv D f d (e t) a
+  => deriv-char D' d' (deriv-quot D f d CoverMap.∘ pullPt-cover e p) (isDerivQuot-pullback p deriv-quot.char) t a *> pmap (deriv-quot D f d) (ext idp)
+
+-- | Derivatives restrict to subsets.
+\lemma hasDeriv-sub {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} {f : S -> Y}
+                    (d : HasDeriv i f) (U : Set S) : HasDeriv (subInc i U) (\lam x => f x.1)
+  => hasDeriv-pullback {R} {X} {Y} {S} {CoverSub U} {i} {subInc i U} (CoverTransfer-map __.1) (\lam _ => idp) d
+
+-- | Derivatives restrict to smaller subsets.
+\lemma hasDeriv-restrict {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} {U V : Set S} (VU : V ⊆ U)
+                         {f : Set.Total U -> Y} (d : HasDeriv (subInc i U) f) : HasDeriv (subInc i V) (\lam x => f (x.1, VU x.2))
+  => hasDeriv-pullback {R} {X} {Y} {CoverSub U} {CoverSub V} {subInc i U} {subInc i V} (CoverTransfer-univ {CoverSub V} {S} (\lam (x : Set.Total V) => ((x.1, VU x.2) : Set.Total U)) __.1 (CoverTransfer-map __.1)) (\lam _ => idp) d
+
+-- | Chains with an invertible increment remain dense over an open subset.
+\lemma derivDense-open {R : TopRing} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) {W : Set S} (Wo : isOpen W)
+  : IsDerivDense (subInc i W)
+  => \lam {c} {V} Vo Vc =>
+      \let | P => IsDerivDense.proj i
+           | G => ((proj1 ∘ P) ^-1 W) ∧ (((proj1 ∘ proj2 ∘ P) ^-1 W) ∧ ((proj1 ∘ proj2 ∘ proj2 ∘ P) ^-1 W))
+           | Go : isOpen {IsDerivDense.ChainSpace i} G => open-inter ((proj1 ∘ P).func-cont Wo) (open-inter ((proj1 ∘ proj2 ∘ P).func-cont Wo) ((proj1 ∘ proj2 ∘ proj2 ∘ P).func-cont Wo))
+           | sw (pr : ContMap (IsDerivDense.ChainSpace i) S) (w : \Pi (c : Set.Total G) -> W (pr c.1)) : ContMap (TopSub {IsDerivDense.ChainSpace i} G) (CoverSub W) (\lam c => (pr c.1, w c))
+               => TopTransfer-lift (pr ∘ TopSub-map) w
+           | r : ContMap (TopSub {IsDerivDense.ChainSpace i} G) (IsDerivDense.ChainSpace (subInc i W)) (\lam c => (((c.1.1.1, c.2.1), ((c.1.1.2.1, c.2.2.1), ((c.1.1.2.2.1, c.2.2.2), c.1.1.2.2.2))), c.1.2))
+               => TopTransfer-lift (tuple (sw (proj1 ∘ P) \lam c => c.2.1) (tuple (sw (proj1 ∘ proj2 ∘ P) \lam c => c.2.2.1) (tuple (sw (proj1 ∘ proj2 ∘ proj2 ∘ P) \lam c => c.2.2.2) (proj2 ∘ proj2 ∘ proj2 ∘ P ∘ TopSub-map)))) (\lam c => c.1.2)
+           | ec : Set.Total (IsDerivDense.ChainSet i) => ((c.1.1.1, (c.1.2.1.1, (c.1.2.2.1.1, c.1.2.2.2))), c.2)
+           | Gc : G ec => (c.1.1.2, (c.1.2.1.2, c.1.2.2.1.2))
+      \in \case r.func-cont Vo \with {
+        | inP (V',V'o,p) => \case D {ec} (open-inter V'o Go) (transport (\lam Z => Z (ec,Gc)) p Vc, Gc) \with {
+          | inP (c',ci,(V'c',Gc')) => inP (r (c',Gc'), ci, transportInv (\lam Z => Z (c',Gc')) p V'c')
+        }
+      }

@@ -1,0 +1,214 @@
+{- | Gluing derivatives over topological fields.
+ -
+ -   {hasDeriv-glue}: if `i : S -> X` is a cover embedding and the chains with an invertible increment are dense,
+ -   then a cover map `f : S -> Y` with derivatives on the elements of a Cauchy cover of {S} has a derivative.
+ -
+ -   Proof.
+ -   * The near/far cover {NearFar} of the arguments `(x,y,h,a)` of a difference quotient is Cauchy ({nearFar-cauchy}):
+ -     near sets have `i x` and `i y` in an open set inside an element of the cover, far sets have `h` in an invertible piece.
+ -     This is proved by induction on the generation of Cauchy covers by uniform covers.
+ -   * The value of the quotient at `(x,y,h,a)` is defined by unique choice: it is either the value of a local quotient
+ -     on an open set containing `i x` and `i y`, or `h⁻¹ *c (f y - f x)`.
+ -     Two local quotients agree on the intersection by {deriv-unique} and {derivDense-open}.
+ -   * The quotient is a cover map since it is one on each near and on each far set ({coverMap-local}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.UniformSpace
+\open ClosurePrecoverSpace
+
+-- | For a neighborhood {N} of `0`, the sets `A` with `H *c A ⊆ N` for some neighborhood `H` of `0` form a Cauchy cover.
+\lemma smallMul-cauchy {R : TopRing} {X : TopLModule R} {N : Set X} (No : isOpen N) (N0 : N 0)
+  : isCauchy \lam A => ∃ (H : Set R) (isOpen H) (H 0) ∀ {h : H} {a : A} (N (h *c a))
+  => \case X.shrink No N0 \with {
+    | inP (V,Vo,V0,hV) => cauchy-subset (pointTube (X.*c-cover.func-cover (UniformSpace.makeCauchy (X.topAbUniform Vo V0))) 0) \lam {A} (inP (H', zH', W, inP (B, inP (z, idp), idp), g)) =>
+        inP $ later (\lam r => single r <=< H', CoverSpace.interior, zH', \lam {h} hH' {a} Aa =>
+          \have | t1 : V (z - h *c a) => g (<=<_<= hH' idp) Aa
+                | t2 : V (z - R.zro *c a) => g (<=<_<= zH' idp) Aa
+          \in transport N (pmap (\lam w => (z - w) - (z - h *c a)) X.*c_zro-left *> equation.abGroup) (hV t2 t1))
+  }
+
+{- | The near/far sets of arguments of difference quotients over {i} with respect to a cover {C} of {X}:
+ -   * near: `i x` and `i y` lie in an open set contained in an element of {C};
+ -   * far: `h` lies in an invertible piece.
+ -}
+\func NearFar {R : TopField} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (C : Set (Set X)) : Set (Set (Set.Total (DerivSet i)))
+  => \lam P => ∃ (O : Set X) (isOpen O) (∃ (V : C) (O ⊆ V)) ∀ {s : P} (\Sigma (O (i s.1.1)) (O (i s.1.2.1)))
+            || ∃ (Q : Set R) (IsInvPiece Q) ∀ {s : P} (Q s.1.2.2.1)
+
+-- | The near/far sets of a Cauchy cover form a Cauchy cover.
+\lemma nearFar-cauchy {R : TopField} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) {C : Set (Set X)} (Cc : Closure isUniform C)
+  : isCauchy {DerivSpace i} (NearFar i C) \elim Cc
+  | closure Cu => \case X.ab-neighborhood-uniform.1 Cu \with {
+    | inP (U,Uo,U0,hC) => \case X.shrink Uo U0 \with {
+      | inP (V0,V0o,V00,hV) =>
+        cauchy-glue* {DerivSpace i} ((i CoverMap.∘ DerivSpace.proj-x i).func-cover (UniformSpace.makeCauchy (X.topAbUniform V0o V00))) \lam {P1} (inP (B1, inP (z, idp), idp)) =>
+        cauchy-glue* {DerivSpace i} {_} {\lam P => NearFar i C (P1 ∧ P)} ((DerivSpace.proj-a i).func-cover (smallMul-cauchy V0o V00)) \lam {P2} (inP (A, inP (H,Ho,H0,hH), idp)) =>
+        cauchy-subset {DerivSpace i} {_} {\lam P => NearFar i C (P1 ∧ (P2 ∧ P))} ((DerivSpace.proj-h i).func-cover (R.topField-cover Ho H0)) \lam {P3} (inP (Q, QH-or, idp)) => \case QH-or \with {
+          | byLeft QH => byLeft $ \case hC z \with {
+            | inP (V,CV,hV') => inP (X.UBall U z, X.UBall-open Uo, inP (V, CV, \lam Uw => hV' Uw), \lam {s} (V0x, (Aa, Qh)) =>
+                \have | e1 : V0 (z - i s.1.1) => V0x
+                      | e2 : V0 (s.1.2.2.1 *c s.1.2.2.2) => hH (QH Qh) Aa
+                \in (transport U AddGroup.minus_zro (hV e1 V00), transport U (equation.abGroup *> pmap (z -) (inv s.2)) (hV e1 e2)))
+          }
+          | byRight Qp => byRight $ inP (Q, Qp, \lam {s} (_, (_, Qh)) => Qh)
+        }
+    }
+  }
+  | closure-top p => top-cauchy {DerivSpace i} $ byLeft $ inP $ later (top, open-top, inP (top, transportInv (__ top) p idp, <=-refl), \lam {s} _ => ((), ()))
+  | closure-refine {D} Dc r => cauchy-subset {DerivSpace i} (nearFar-cauchy i Dc) \lam {P} NP => nearFar-refine r NP
+  | closure-trans {D} Dc {F} Fc idp => cauchy-glue* {DerivSpace i} (nearFar-cauchy i Dc) \lam {P} NP => \case \elim NP \with {
+    | byLeft (inP (O,Oo,inP (V,DV,OV),hO)) => cauchy-subset {DerivSpace i} (nearFar-cauchy i (Fc DV))
+        \lam {P'} NP' => near-meet {R} {X} {S} {i} {\lam U => ∃ (V W : Set X) (D V) (F V W) (U = V ∧ W)} Oo OV hO (\lam {W} FW => inP (V, W, DV, FW, idp)) NP'
+    | byRight (inP (Q,Qp,hQ)) => cauchy-subset {DerivSpace i} (cauchy-top {DerivSpace i}) \lam {U} _ => byRight $ inP $ later (Q, Qp, \lam {s} (PPs : (P ∧ U) s) => hQ PPs.1)
+  }
+  \where {
+    \lemma nearFar-refine {R : TopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} {C C' : Set (Set X)} (r : Refines C C')
+                           {P : Set (Set.Total (DerivSet i))} (NP : NearFar i C P) : NearFar i C' P \elim NP
+      | byLeft (inP (O,Oo,inP (V,CV,OV),hO)) => \case r CV \with {
+        | inP (V',CV',VV') => byLeft $ inP (O, Oo, inP (V', CV', OV <=∘ VV'), hO)
+      }
+      | byRight q => byRight q
+
+    \lemma near-meet {R : TopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} {C C' : Set (Set X)} {O V : Set X} (Oo : isOpen O) (OV : O ⊆ V)
+                      {P : Set (Set.Total (DerivSet i))} (hO : ∀ {s : P} (\Sigma (O (i s.1.1)) (O (i s.1.2.1))))
+                      (m : \Pi {W : Set X} -> C' W -> C (V ∧ W)) {P' : Set (Set.Total (DerivSet i))} (NP' : NearFar i C' P') : NearFar i C (P ∧ P') \elim NP'
+      | byLeft (inP (O',O'o,inP (W,C'W,O'W),hO')) => byLeft $ inP (O ∧ O', open-inter Oo O'o, inP (V ∧ W, m C'W, MeetSemilattice.meet-monotone OV O'W),
+          \lam {s} (PPs : (P ∧ P') s) => (((hO PPs.1).1, (hO' PPs.2).1), ((hO PPs.1).2, (hO' PPs.2).2)))
+      | byRight (inP (Q,Qp,hQ)) => byRight $ inP (Q, Qp, \lam {s} (PPs : (P ∧ P') s) => hQ PPs.2)
+  }
+
+{- | Gluing of derivatives over a topological field.
+ -
+ -   Let {i} be a cover embedding (so that the cover structure of {S} is transferred along {i}) with {IsDerivDense}.
+ -   If a cover map {f} has derivatives on the elements of a Cauchy cover {C} of {S}, then it has a derivative.
+ -   The derivatives agree by {deriv-pullback}.
+ -}
+\lemma hasDeriv-glue {R : TopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X}
+                     (ie : i.IsEmbedding) (D : IsDerivDense i) (f : CoverMap S Y) {C : Set (Set S)} (Cc : isCauchy C)
+                     (d : \Pi {U : Set S} -> C U -> HasDeriv (subInc i U) (\lam x => f x.1))
+  : HasDeriv i f
+  => inP (glueQuot-cover, \lam s => \case (goodTuple s).2 \with {
+       | good-near O Oo Ox Oy q qq p => pmap (_ *c) (inv p) *> qq (restrictPt O s Ox Oy)
+       | good-far _ p => p
+     })
+  \where \private {
+    \func CX : Set (Set X) => \lam V => ∃ (U : C) (i ^-1 V ⊆ U)
+
+    \lemma CXc : isCauchy CX => ie Cc
+
+    -- | The point `(x,y,h,a)` as an argument of a difference quotient over `i⁻¹ O`.
+    \func restrictPt (O : Set X) (s : Set.Total (DerivSet i)) (Ox : O (i s.1.1)) (Oy : O (i s.1.2.1)) : Set.Total (DerivSet (subInc i (i ^-1 O)))
+      => (((s.1.1, Ox), ((s.1.2.1, Oy), s.1.2.2)), s.2)
+
+    -- | Local quotients on open sets.
+    \func LocalQuot (O : Set X) (q : CoverMap (DerivSpace (subInc i (i ^-1 O))) Y) : \Prop
+      => IsDerivQuot (subInc i (i ^-1 O)) (\lam x => f x.1) q
+
+    -- | {v} is the value of a local quotient at {s} or `h⁻¹ *c (f y - f x)`.
+    \truncated \data Good (s : Set.Total (DerivSet i)) (v : Y) : \Prop
+      | good-near (O : Set X) (isOpen O) (Ox : O (i s.1.1)) (Oy : O (i s.1.2.1)) (q : CoverMap (DerivSpace (subInc i (i ^-1 O))) Y) (LocalQuot O q) (q (restrictPt O s Ox Oy) = v)
+      | good-far (Monoid.Inv s.1.2.2.1) (s.1.2.2.1 *c v = f s.1.2.1 - f s.1.1)
+
+    \lemma near-near {s : Set.Total (DerivSet i)} {O1 O2 : Set X} (O1o : isOpen O1) (O2o : isOpen O2)
+                     (Ox1 : O1 (i s.1.1)) (Oy1 : O1 (i s.1.2.1)) (Ox2 : O2 (i s.1.1)) (Oy2 : O2 (i s.1.2.1))
+                     {q1 : CoverMap (DerivSpace (subInc i (i ^-1 O1))) Y} (qq1 : LocalQuot O1 q1)
+                     {q2 : CoverMap (DerivSpace (subInc i (i ^-1 O2))) Y} (qq2 : LocalQuot O2 q2)
+      : q1 (restrictPt O1 s Ox1 Oy1) = q2 (restrictPt O2 s Ox2 Oy2)
+      => \let | W => i ^-1 (O1 ∧ O2)
+              | e1 : CoverMap (CoverSub W) (CoverSub (i ^-1 O1)) (\lam x => (x.1, x.2.1)) => CoverTransfer-univ {CoverSub W} {S} (\lam (x : Set.Total W) => ((x.1, x.2.1) : Set.Total (i ^-1 O1))) __.1 (CoverTransfer-map __.1)
+              | e2 : CoverMap (CoverSub W) (CoverSub (i ^-1 O2)) (\lam x => (x.1, x.2.2)) => CoverTransfer-univ {CoverSub W} {S} (\lam (x : Set.Total W) => ((x.1, x.2.2) : Set.Total (i ^-1 O2))) __.1 (CoverTransfer-map __.1)
+         \in deriv-unique {_} {_} {_} {_} {subInc i W} (derivDense-open D (i.func-cont (open-inter O1o O2o)))
+               (q1 CoverMap.∘ pullPt-cover {R} {X} {CoverSub (i ^-1 O1)} {CoverSub W} {subInc i (i ^-1 O1)} {subInc i W} e1 (\lam _ => idp))
+               (q2 CoverMap.∘ pullPt-cover {R} {X} {CoverSub (i ^-1 O2)} {CoverSub W} {subInc i (i ^-1 O2)} {subInc i W} e2 (\lam _ => idp))
+               (isDerivQuot-pullback {R} {X} {Y} {CoverSub (i ^-1 O1)} {CoverSub W} {subInc i (i ^-1 O1)} {subInc i W} {e1} (\lam _ => idp) qq1)
+               (isDerivQuot-pullback {R} {X} {Y} {CoverSub (i ^-1 O2)} {CoverSub W} {subInc i (i ^-1 O2)} {subInc i W} {e2} (\lam _ => idp) qq2) {restrictPt (O1 ∧ O2) s (Ox1,Ox2) (Oy1,Oy2)}
+
+    \lemma good-unique {s : Set.Total (DerivSet i)} {v1 v2 : Y} (g1 : Good s v1) (g2 : Good s v2) : v1 = v2 \elim g1, g2
+      | good-near O1 O1o Ox1 Oy1 q1 qq1 p1, good-near O2 O2o Ox2 Oy2 q2 qq2 p2 => inv p1 *> near-near O1o O2o Ox1 Oy1 Ox2 Oy2 qq1 qq2 *> p2
+      | good-near O Oo Ox Oy q qq p, good-far hi e => Y.cancel hi $ pmap (_ *c) (inv p) *> qq (restrictPt O s Ox Oy) *> inv e
+      | good-far hi e, good-near O Oo Ox Oy q qq p => Y.cancel hi $ e *> inv (qq (restrictPt O s Ox Oy)) *> pmap (_ *c) p
+      | good-far hi e, good-far _ e' => Y.cancel hi (e *> inv e')
+
+    -- | A local quotient on a near set.
+    \lemma near-deriv {O : Set X} {V : Set X} (CV : CX V) (OV : O ⊆ V) : HasDeriv (subInc i (i ^-1 O)) (\lam x => f x.1) \elim CV
+      | inP (U0,CU0,VU0) => hasDeriv-restrict {R} {X} {Y} {S} {i} {U0} {i ^-1 O} (\lam {x} Ox => VU0 (OV Ox)) (d {U0} CU0)
+
+    \lemma good-inv {s : Set.Total (DerivSet i)} (hi : Monoid.Inv s.1.2.2.1) : Good s (hi.inv *c (f s.1.2.1 - f s.1.1))
+      => good-far hi (inv *c-assoc *> pmap (*c _) hi.inv-right *> ide_*c)
+
+    \lemma goodTuple (s : Set.Total (DerivSet i)) : \Sigma (v : Y) (Good s v)
+      \level \lam t1 t2 => ext (good-unique t1.2 t2.2)
+      => \case cauchy-cover {DerivSpace i} (nearFar-cauchy i (X.uniform-cauchy.1 CXc)) s \with {
+        | inP (P, byLeft (inP (O,Oo,inP (V,CV,OV),hO)), Ps) => \case near-deriv CV OV \with {
+          | inP (q,qq) => (q (restrictPt O s (hO Ps).1 (hO Ps).2), good-near O Oo (hO Ps).1 (hO Ps).2 q qq idp)
+        }
+        | inP (P, byRight (inP (Q,Qp,hQ)), Ps) => (_, good-inv (Qp.1 (hQ Ps)))
+      }
+
+    \func glueQuot (s : Set.Total (DerivSet i)) : Y
+      => (goodTuple s).1
+
+    \lemma glueQuot-good {s : Set.Total (DerivSet i)} {v : Y} (g : Good s v) : glueQuot s = v
+      => good-unique (goodTuple s).2 g
+
+    -- | The inclusion of a subset of a near set into the arguments over `i⁻¹ O`.
+    \lemma restrict-cover (O : Set X) {P : Set (Set.Total (DerivSet i))} (hO : ∀ {s : P} (\Sigma (O (i s.1.1)) (O (i s.1.2.1))))
+      : CoverMap (CoverSub {DerivSpace i} P) (DerivSpace (subInc i (i ^-1 O))) (\lam s => restrictPt O s.1 (hO s.2).1 (hO s.2).2)
+      => \let | m : CoverMap (CoverSub {DerivSpace i} P) (DerivSpace i) __.1 => CoverTransfer-map __.1
+              | px : CoverMap (CoverSub {DerivSpace i} P) (CoverSub (i ^-1 O)) (\lam s => (s.1.1.1, (hO s.2).1))
+                  => CoverTransfer-univ {CoverSub {DerivSpace i} P} {S} (\lam (s : Set.Total P) => ((s.1.1.1, (hO s.2).1) : Set.Total (i ^-1 O))) __.1 (DerivSpace.proj-x i CoverMap.∘ m)
+              | py : CoverMap (CoverSub {DerivSpace i} P) (CoverSub (i ^-1 O)) (\lam s => (s.1.1.2.1, (hO s.2).2))
+                  => CoverTransfer-univ {CoverSub {DerivSpace i} P} {S} (\lam (s : Set.Total P) => ((s.1.1.2.1, (hO s.2).2) : Set.Total (i ^-1 O))) __.1 (DerivSpace.proj-y i CoverMap.∘ m)
+         \in CoverTransfer-univ {CoverSub {DerivSpace i} P} {ProductCoverSpace (CoverSub (i ^-1 O)) (ProductCoverSpace (CoverSub (i ^-1 O)) (ProductCoverSpace R X))} {Set.Total (DerivSet (subInc i (i ^-1 O)))}
+              (\lam s => restrictPt O s.1 (hO s.2).1 (hO s.2).2) __.1
+              (ProductCoverSpace.tuple px (ProductCoverSpace.tuple py (ProductCoverSpace.tuple (DerivSpace.proj-h i CoverMap.∘ m) (DerivSpace.proj-a i CoverMap.∘ m))))
+
+    -- | The glued quotient on a far set.
+    \lemma farH (Q : Set R) {P : Set (Set.Total (DerivSet i))} (hQ : ∀ {s : P} (Q s.1.2.2.1))
+      : CoverMap (CoverSub {DerivSpace i} P) (CoverSub Q) (\lam s => (s.1.1.2.2.1, hQ s.2))
+      => CoverTransfer-univ {CoverSub {DerivSpace i} P} {R} (\lam (s : Set.Total P) => ((s.1.1.2.2.1, hQ s.2) : Set.Total Q)) __.1 (DerivSpace.proj-h i CoverMap.∘ CoverTransfer-map __.1)
+
+    -- | The glued quotient on a far set.
+    \func far-cover {Q : Set R} (Qp : IsInvPiece Q) {P : Set (Set.Total (DerivSet i))} (hQ : ∀ {s : P} (Q s.1.2.2.1))
+      : CoverMap (CoverSub {DerivSpace i} P) Y
+      => Y.*c-cover CoverMap.∘ ProductCoverSpace.tuple (piece-inv-cover Qp CoverMap.∘ farH Q hQ)
+          (subtract-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple (f CoverMap.∘ DerivSpace.proj-y i CoverMap.∘ CoverTransfer-map __.1) (f CoverMap.∘ DerivSpace.proj-x i CoverMap.∘ CoverTransfer-map {Set.Total P} {DerivSpace i} __.1))
+
+    \lemma far-eq {Q : Set R} (Qp : IsInvPiece Q) {P : Set (Set.Total (DerivSet i))} (hQ : ∀ {s : P} (Q s.1.2.2.1)) (s : Set.Total P)
+      : s.1.1.2.2.1 *c far-cover Qp hQ s = f s.1.1.2.1 - f s.1.1.1
+      => inv *c-assoc *> pmap (*c _) (Monoid.Inv.inv-right {Qp.1 (farH Q hQ s).2}) *> ide_*c
+
+    \lemma glueQuot-cover : CoverMap (DerivSpace i) Y glueQuot
+      => coverMap-local {DerivSpace i} {Y} (nearFar-cauchy i (X.uniform-cauchy.1 CXc)) \lam {P} => \case \elim __ \with {
+        | byLeft (inP (O,Oo,inP (V,CV,OV),hO)) => \case near-deriv CV OV \with {
+          | inP (q,qq) => transport (CoverMap (CoverSub {DerivSpace i} P) Y) (ext \lam s => inv $ glueQuot-good $ good-near O Oo (hO s.2).1 (hO s.2).2 q qq idp)
+                            (q CoverMap.∘ restrict-cover O hO)
+        }
+        | byRight (inP (Q,Qp,hQ)) => transport (CoverMap (CoverSub {DerivSpace i} P) Y) (ext \lam s => inv $ glueQuot-good $ good-far (Qp.1 (hQ s.2)) (far-eq Qp hQ s)) (far-cover Qp hQ)
+      }
+  }

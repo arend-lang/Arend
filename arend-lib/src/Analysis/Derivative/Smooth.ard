@@ -1,0 +1,66 @@
+{- | Derivatives as functions and smooth functions on cover spaces over a topological ring.
+ -
+ -   * {HasDerivFun} `i g g'`: {g} has a difference quotient whose value on the diagonal `(x,x,0,a)` is `a *c g' x`.
+ -   * {hasDerivFun-local}: a global quotient has the derivative function given locally on a Cauchy cover.
+ -   * {IsSmooth} `i f`: there is a sequence `f = fs 0, fs 1, ...` such that each `fs (suc n)` is the derivative of `fs n`.
+ -}
+
+\import Algebra.Module
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | {g'} is the derivative of {g}: some difference quotient of {g} takes the value `a *c g' x` at `(x,x,0,a)`.
+\type HasDerivFun {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} (i : CoverMap S R) (g g' : S -> Y) : \Prop
+  => ∃ (q : CoverMap (DerivSpace i) Y) (IsDerivQuot {R} {RingTopLModule R} {Y} i g q) (\Pi (x : S) (a : R) -> deriv.diag {R} {RingTopLModule R} {Y} q a x = a *c g' x)
+
+-- | {f} is smooth: it has derivatives of all orders.
+\type IsSmooth {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} (i : CoverMap S R) (f : S -> Y) : \Prop
+  => ∃ (fs : Nat -> S -> Y) (\Pi (x : S) -> fs 0 x = f x) (\Pi (n : Nat) -> HasDerivFun i (fs n) (fs (suc n)))
+
+-- | A function with a derivative function has a derivative.
+\lemma hasDerivFun->hasDeriv {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {g g' : S -> Y}
+                             (d : HasDerivFun i g g') : HasDeriv {R} {RingTopLModule R} {Y} i g \elim d
+  | inP (q,qg,_) => inP (q,qg)
+
+-- | Under density, the derivative along {a} is `a *c g' x`.
+\lemma deriv-fun {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i) {g g' : S -> Y}
+                 (d : HasDerivFun i g g') (d' : HasDeriv {R} {RingTopLModule R} {Y} i g) (x : S) (a : R) : deriv {R} {RingTopLModule R} {Y} D g d' x a = a *c g' x \elim d
+  | inP (q,qg,qd) => deriv-char {R} {RingTopLModule R} {Y} D d' q qg x a *> qd x a
+
+-- | Under density, the derivative function is unique.
+\lemma derivFun-unique {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i) {g g1 g2 : S -> Y}
+                       (d1 : HasDerivFun i g g1) (d2 : HasDerivFun i g g2) (x : S) : g1 x = g2 x
+  => inv ide_*c *> inv (deriv-fun D d1 (hasDerivFun->hasDeriv d1) x R.ide) *> deriv-fun D d2 (hasDerivFun->hasDeriv d1) x R.ide *> ide_*c
+
+-- | The derivative of a smooth function is smooth.
+\lemma isSmooth-deriv {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {f : S -> Y}
+                      (s : IsSmooth i f) : ∃ (f' : S -> Y) (HasDerivFun i f f') (IsSmooth i f') \elim s
+  | inP (fs,p,d) => inP (fs 1, transport (HasDerivFun i __ (fs 1)) (ext p) (d 0), inP (\lam n => fs (suc n), \lam _ => idp, \lam n => d (suc n)))
+
+-- | If {g} has a global quotient and {g'} is its derivative function locally on a Cauchy cover, then {g'} is the derivative function of {g}.
+\lemma hasDerivFun-local {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i) {g g' : S -> Y}
+                         (d : HasDeriv {R} {RingTopLModule R} {Y} i g) {C : Set (Set S)} (Cc : isCauchy C)
+                         (dl : \Pi {U : Set S} -> C U -> HasDerivFun (subInc i U) (\lam x => g x.1) (\lam x => g' x.1)) : HasDerivFun i g g' \elim d
+  | inP (q,qg) => inP (q, qg, \lam x a => \case S.cauchy-regular-cover Cc x \with {
+    | inP (U,CU,x<=<U) => \case dl CU \with {
+      | inP (qU,qUg,qUd) =>
+        \let | W : Set S => \lam y => single y <=< U
+              | e : CoverMap (CoverSub W) (CoverSub U) (\lam y => (y.1, <=<_<= y.2 idp)) => CoverTransfer-univ {CoverSub W} {S} (\lam (y : Set.Total W) => ((y.1, <=<_<= y.2 idp) : Set.Total U)) __.1 (CoverTransfer-map __.1)
+              | x' : Set.Total W => (x, x<=<U)
+        \in deriv-unique {R} {RingTopLModule R} {Y} {CoverSub W} {subInc i W} (derivDense-open D S.interior)
+               (q CoverMap.∘ pullPt-cover {R} {RingTopLModule R} {S} {CoverSub W} {i} {subInc i W} (CoverTransfer-map {Set.Total W} {S} __.1) (\lam _ => idp))
+               (qU CoverMap.∘ pullPt-cover {R} {RingTopLModule R} {CoverSub U} {CoverSub W} {subInc i U} {subInc i W} e (\lam _ => idp))
+               (isDerivQuot-pullback {R} {RingTopLModule R} {Y} {S} {CoverSub W} {i} {subInc i W} {__.1} (\lam _ => idp) qg)
+               (isDerivQuot-pullback {R} {RingTopLModule R} {Y} {CoverSub U} {CoverSub W} {subInc i U} {subInc i W} {e} (\lam _ => idp) qUg)
+               {(x', (x', (R.zro, a))), deriv.zro-eq} *> qUd (x, <=<_<= x<=<U idp) a
+    }
+  })

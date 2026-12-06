@@ -1,4 +1,5 @@
-\import Algebra.Field
+\import Algebra.Group
+\import Arith.Rat
 \import Algebra.Meta
 \import Algebra.Monoid
 \import Algebra.Pointed
@@ -6,18 +7,28 @@
 \import Arith.Real.Field
 \import Function.Meta
 \import Logic
+\import Logic.Meta
+\import Meta
 \import Order.Biordered
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.MetricSpace
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
 \import Topology.TopRing
 \import Topology.TopRing.Real
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.UniformSpace
 
 -- | A valued field: a ring with a multiplicative real norm such that elements of positive norm are invertible.
-\class ValuedField \extends PseudoValuedRing, NormedAbGroup, Field, NearField {
+\class ValuedField \extends PseudoValuedRing, NormedAbGroup, NearField, TopField {
   | norm>0-inv {x : E} : 0 < norm x -> Monoid.Inv x
+  | topField-sep => valued-sep
+  | topField-cover => valued-cover norm>0-inv
   | zro/=ide p => <-irreflexive {RealAbGroup} $ transport (0 <) (inv lnorm_ide *> pmap lnorm (inv p) *> lnorm_zro) RealAbGroup.zro<ide
   | locality a =>
     \have s : RealAbGroup.zro RealAbGroup.+ RealAbGroup.zro < lnorm a RealAbGroup.+ lnorm (a + 1)
@@ -36,6 +47,52 @@
   \lemma lnorm_inv {x : E} (j : Monoid.Inv x) : lnorm x RealField.* lnorm j.inv = 1
     => inv lnorm_* *> pmap lnorm j.inv-right *> lnorm_ide
 }
+  \where {
+    -- | `1` is separated from `0` in a valued ring.
+    \lemma valued-sep {F : PseudoValuedRing} : ∃ (N : isOpen) (N 0) (Not (N 1))
+      => inP (OBall 1 0, OBall-open, OBall-center RatField.zro<ide, \lam d =>
+          \have | t : ldist {F} 0 1 < 1 => real_<_U.2 d
+                 | s : ldist {F} 0 1 = 1 => ldist_zro-left *> lnorm_ide
+          \in linarith)
+
+    -- | Condition (T2) of {TopField} for a valued ring in which elements of positive norm are invertible.
+    \lemma valued-cover {F : PseudoValuedRing} (norm>0-inv : \Pi {x : F} -> 0 < lnorm x -> Monoid.Inv x) {H : Set F} (Ho : isOpen H) (H0 : H 0)
+      : isCauchy \lam P => (P ⊆ H) || IsInvPiece P
+      => \case dist_open.1 Ho H0 \with {
+        | inP (eps,eps>0,h) => cauchy-subset (UniformSpace.makeCauchy (F.metricUniform (linarith : 0 < eps * ratio 1 8))) \lam {_} (inP (z, idp)) =>
+          \have r8 : Real.fromRat (eps * ratio 1 8) = Real.fromRat eps * ratio 1 8 => inv RealField.*-rat
+          \in later \case real-located {lnorm z} {Real.fromRat eps * ratio 5 8} {Real.fromRat eps * ratio 7 8} (linarith (rat_real_<.1 eps>0)) \with {
+            | byLeft z> => byRight $ invPiece-sub (\lam {y} d =>
+                \have | t : ldist z y < eps * ratio 1 8 => real_<_U.2 d
+                       | s => lnorm_-left {F} {z} {y}
+                       | e : ldist z y = lnorm (z - y) => lnorm-ldist
+                       | r2 : Real.fromRat (eps * ratio 1 2) = Real.fromRat eps * ratio 1 2 => inv RealField.*-rat
+                \in (linarith : Real.fromRat (eps * ratio 1 2) < lnorm y)) (valued-piece norm>0-inv (linarith : 0 < eps * ratio 1 2))
+            | byRight z< => byLeft \lam {y} d => h $ real_<_U.1 $
+                \have | t : ldist z y < eps * ratio 1 8 => real_<_U.2 d
+                       | s => lnorm_-right {F} {z} {y}
+                       | e : ldist z y = lnorm (z - y) => lnorm-ldist
+                       | e' : ldist {F} 0 y = lnorm y => ldist_zro-left
+                \in (linarith : ldist {F} 0 y < eps)
+          }
+      }
+
+    -- | In a valued ring in which elements of positive norm are invertible, elements of norm `> e` form an invertible piece.
+    \lemma valued-piece {F : PseudoValuedRing} (norm>0-inv : \Pi {x : F} -> 0 < lnorm x -> Monoid.Inv x) {e : Rat} (e>0 : 0 < e) : IsInvPiece {F} (\lam y => Real.fromRat e < lnorm y)
+      => (\lam {h} eh => norm>0-inv (linarith (rat_real_<.1 e>0) : 0 < lnorm h), \lam {W} Wo W0 => \case dist_open.1 Wo W0 \with {
+        | inP (d, d>0, g) => inP $ later (OBall (d * e) 0, OBall-open, OBall-center (RatField.<_*_positive_positive d>0 e>0), \lam {m} mM {k} (inP (h, eh, hk)) =>
+          \have | t : ldist {F} 0 m < d * e => real_<_U.2 mM
+                 | t' : ldist {F} 0 m = lnorm m => ldist_zro-left
+                 | hk1 : lnorm h * lnorm k = 1 => inv lnorm_* *> pmap lnorm hk *> lnorm_ide
+                 | A : Real.fromRat e * (lnorm m * lnorm k) <= lnorm h * (lnorm m * lnorm k) => RealField.<=_*_positive-left (<=-less eh) (RealField.<=_*_positive_positive lnorm>=0 lnorm>=0)
+                 | B : lnorm h * (lnorm m * lnorm k) = lnorm m => (equation.cRing : lnorm h * (lnorm m * lnorm k) = lnorm m * (lnorm h * lnorm k)) *> pmap (lnorm m *) hk1 *> ide-right
+                 | de : Real.fromRat (d * e) = Real.fromRat d * Real.fromRat e => inv RealField.*-rat
+                 | C : Real.fromRat e * (lnorm m * lnorm k) < Real.fromRat e * d => (A <=∘ =_<= (B *> inv t')) <∘r (t <∘l =_<= (de *> RealField.*-comm))
+                 | D : lnorm m * lnorm k < d => RealField.<_*_positive-cancel-left (<=-less (rat_real_<.1 e>0)) C
+                 | e2 : ldist {F} 0 (m * k) = lnorm m * lnorm k => ldist_zro-left *> lnorm_*
+          \in g $ real_<_U.1 (linarith : ldist {F} 0 (m * k) < d))
+      })
+  }
 
 \instance RealValuedField : ValuedField Real
   | PseudoValuedRing => RealValuedRing

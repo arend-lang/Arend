@@ -1,0 +1,138 @@
+{- | Topological fields.
+ -
+ -   A {TopField} is a Hausdorff commutative topological ring such that
+ -   * (T1) {topField-sep}: `1` is separated from `0`;
+ -   * (T2) {topField-cover}: for every open `H ∋ 0`, there is a Cauchy cover consisting of subsets of `H` and of
+ -     invertible pieces {IsInvPiece}, that is, sets of invertible elements whose inverses form a bounded set.
+ -
+ -   Consequences:
+ -   * a topological field is a {Field};
+ -   * inversion is a cover map on every invertible piece ({piece-inv-cover}).
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.TopAbGroup
+\import Topology.TopRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\import Topology.UniformSpace
+\open ContMap
+\open ProductTopSpace
+
+-- | The set of inverses of elements of {P}.
+\func InvSet {R : Ring} (P : Set R) : Set R
+  => \lam k => ∃ (h : P) (h * k = 1)
+
+-- | An invertible piece: a set of invertible elements whose inverses form a bounded set.
+\type IsInvPiece {R : TopRing} (P : Set R) : \Prop
+  => \Sigma (\Pi {h : R} -> P h -> Monoid.Inv h) (R.IsBoundedSet (InvSet P))
+
+\class TopField \extends HausdorffTopCRing, Field {
+  | topField-sep : ∃ (N : isOpen) (N 0) (Not (N 1))
+  | topField-cover {H : Set E} : isOpen H -> H 0 -> isCauchy \lam P => (P ⊆ H) || IsInvPiece P
+
+  \default zro/=ide p => \case topField-sep \with {
+    | inP (N,_,N0,N1) => N1 (transport N p N0)
+  }
+  \default #0-tight {x} x#0 => HausdorffTopAbGroup.equals \lam {U} Uo U0 => \case cauchy-cover (topField-cover Uo U0) x \with {
+    | inP (P, byLeft PU, Px) => transportInv U minus_zro (PU Px)
+    | inP (P, byRight Pp, Px) => absurd (x#0 (Pp.1 Px))
+  }
+  \default locality a => \case topField-sep \with {
+    | inP (N,No,N0,N1) => \case shrink No N0 \with {
+      | inP (V,Vo,V0,h) => \case cauchy-cover (topField-cover Vo V0) a, cauchy-cover (topField-cover Vo V0) (a + 1) \with {
+        | inP (P, byRight Pp, Pa), _ => byLeft (Pp.1 Pa)
+        | _, inP (P, byRight Pp, Pa) => byRight (Pp.1 Pa)
+        | inP (P, byLeft PV, Pa), inP (P', byLeft P'V, P'a) => absurd $ N1 $ transport N equation.abGroup (h (P'V P'a) (PV Pa))
+      }
+    }
+  }
+}
+
+-- | An invertible piece is separated from `0`.
+\lemma invPiece-apart {R : TopField} {P : Set R} (Pp : IsInvPiece P) : ∃ (M : isOpen) (M 0) ∀ {k : M} (Not (P k))
+  => \case R.topField-sep \with {
+    | inP (N,No,N0,N1) => \case Pp.2 No N0 \with {
+      | inP (M,Mo,M0,h) => inP (M, Mo, M0, \lam {k} Mk Pk => N1 $ transport N (Monoid.Inv.inv-right {Pp.1 Pk}) $ h Mk $ inP (k, Pk, Monoid.Inv.inv-right {Pp.1 Pk}))
+    }
+  }
+
+-- | `1` has a neighborhood contained in an invertible piece.
+\lemma one-piece {R : TopField} : ∃ (Q : Set R) (IsInvPiece Q) (O : isOpen) (O 1) (O ⊆ Q)
+  => \case R.topField-sep \with {
+    | inP (N,No,N0,N1) => \case CoverSpace.cauchy-regular-cover (R.topField-cover No N0) 1 \with {
+      | inP (Q, byLeft QN, one<=<Q) => absurd $ N1 $ QN (<=<_<= one<=<Q idp)
+      | inP (Q, byRight Qp, one<=<Q) => inP (Q, Qp, \lam x => single x <=< Q, CoverSpace.interior, one<=<Q, \lam x<=<Q => <=<_<= x<=<Q idp)
+    }
+  }
+
+{- | Inversion is a cover map on an invertible piece {P}.
+ -
+ -   For a uniform cover with a neighborhood `U` of `0`, we cover {R} by small balls `z + Ms` and apply (T2) to the center `z`.
+ -   If `z` is small, the ball does not meet {P}.
+ -   Otherwise, `z` is invertible, and for `k ∈ P` in the ball, `u = z k⁻¹` lies in a fixed piece `Q` around `1`, so that
+ -   `z⁻¹ - k⁻¹ = -(z - k) k⁻¹ k⁻¹ u⁻¹` is small by the bounds on `P⁻¹` and `Q⁻¹`.
+ -}
+\lemma piece-inv-cover {R : TopField} {P : Set R} (Pp : IsInvPiece P) : CoverMap (CoverSub P) R (\lam h => Monoid.Inv.inv {Pp.1 h.2})
+  => CoverMap.closure-univ {R} {isUniform} {R} {CoverSub P} (\lam c => R.uniform-cauchy.1 c) (\lam h => Monoid.Inv.inv {Pp.1 h.2}) \lam {C} Cu => \case R.ab-neighborhood-uniform.1 Cu, one-piece {R}, invPiece-apart Pp \with {
+    | inP (U,Uo,U0,hC), inP (Q,Qp,O,Oo,O1,OQ), inP (MP,MPo,MP0,MPd) =>
+      \have | W3o : isOpen (\lam t => U (negative t)) => negative-cont.func-cont Uo
+            | W30 : U (negative 0) => transportInv U AddGroup.negative_zro U0
+            | M1'o : isOpen (\lam t => O (1 + t)) => (+-cont ∘ tuple (const 1) id).func-cont Oo
+            | M1'0 : O (1 + 0) => transportInv O zro-right O1
+      \in \case Qp.2 W3o W30 \with {
+        | inP (M3,M3o,M30,b3) => \case Pp.2 M3o M30 \with {
+          | inP (M2,M2o,M20,b2) => \case Pp.2 (open-inter M2o M1'o) (M20,M1'0) \with {
+            | inP (Mb,Mbo,Mb0,bb) => \case R.shrink MPo MP0 \with {
+              | inP (V0,V0o,V00,hV0) => cauchy-subset (UniformSpace.makeCauchy (R.topAbUniform (open-inter Mbo V0o) (Mb0,V00))) \lam {_} (inP (z, idp)) =>
+                \case cauchy-cover (R.topField-cover V0o V00) z \with {
+                  | inP (Q', byLeft Q'V0, Q'z) => \case hC 0 \with {
+                    | inP (V,CV,_) => inP $ later (_, inP (V, CV, idp), \lam {k} zk => absurd $ MPd (transport MP equation.abGroup $ hV0 (Q'V0 Q'z) zk.2) k.2)
+                  }
+                  | inP (Q', byRight Q'p, Q'z) =>
+                    \have zi : Monoid.Inv z => Q'p.1 Q'z
+                    \in \case hC zi.inv \with {
+                      | inP (V,CV,hV) => inP $ later (_, inP (V, CV, idp), \lam {k} zk => hV (est {R} {z} {k.1} zi (Pp.1 k.2) {P} {Q} (InvSet-in k.2) {O} (\lam Ou => Qp.1 (OQ Ou)) (\lam Ou => InvSet-in {_} {Q} (OQ Ou)) (bb zk.1 (InvSet-in k.2)) {M3} b2 {U} b3))
+                    }
+                }
+            }
+          }
+        }
+      }
+  }
+  \where {
+    \lemma InvSet-in {R : Ring} {P : Set R} {h : R} (Ph : P h) {j : Monoid.Inv h} : InvSet P j.inv
+      => inP (h, Ph, j.inv-right)
+
+    \lemma est {R : CRing} {z k : R} (zi : Monoid.Inv z) (ki : Monoid.Inv k) {P Q : Set R} (Pk : InvSet P ki.inv)
+                {O : Set R} (OQ : \Pi (Ou : O (1 + (z - k) * ki.inv)) -> Monoid.Inv (1 + (z - k) * ki.inv))
+                (Qin : \Pi {u : R} (Qu : O u) {j : Monoid.Inv u} -> InvSet Q j.inv)
+                {M2 : Set R} (m1 : \Sigma (M2 ((z - k) * ki.inv)) (O (1 + (z - k) * ki.inv)))
+                {M3 : Set R} (b2 : ∀ {m : M2} {p : InvSet P} (M3 (m * p))) {U : Set R} (b3 : ∀ {m : M3} {p : InvSet Q} (U (negative (m * p))))
+      : U (zi.inv - ki.inv)
+      => \let | u => 1 + (z - k) * ki.inv
+              | ui => OQ m1.2
+              | e1 : u * k = z => (equation.cRing : u * k = k + (z - k) * (ki.inv * k)) *> pmap (\lam x => k + (z - k) * x) ki.inv-left *> equation.cRing
+              | F2 : z * (ki.inv * ui.inv) = 1 => pmap (* _) (inv e1) *> (equation.cRing : u * k * (ki.inv * ui.inv) = (u * ui.inv) * (k * ki.inv)) *> pmap2 (*) ui.inv-right ki.inv-right *> ide-left
+              | wt : zi.inv = ki.inv * ui.inv => inv ide-right *> pmap (zi.inv *) (inv F2) *> inv *-assoc *> pmap (* _) zi.inv-left *> ide-left
+              | p : ki.inv * ui.inv - ki.inv = negative ((z - k) * ki.inv * ki.inv * ui.inv)
+                  => pmap2 (-) (inv ide-left *> pmap (* _) (inv ki.inv-left)) (inv ide-right *> pmap (ki.inv *) (inv F2)) *> equation.cRing
+         \in transportInv (\lam x => U (x - ki.inv)) wt $ transportInv U p $ b3 (b2 m1.1 Pk) (Qin m1.2)
+  }
+
+-- | Subsets of invertible pieces are invertible pieces.
+\lemma invPiece-sub {R : TopRing} {P P' : Set R} (PP' : P ⊆ P') (p : IsInvPiece P') : IsInvPiece P
+  => (\lam Ph => p.1 (PP' Ph), \lam Wo W0 => TruncP.map (p.2 Wo W0) \lam (M,Mo,M0,h) => (M, Mo, M0, \lam Mm (inP (x,Px,q)) => h Mm (inP (x, PP' Px, q))))

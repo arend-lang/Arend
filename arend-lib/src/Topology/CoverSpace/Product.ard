@@ -276,3 +276,20 @@
           => (isDense {n} fde.1, isEmbedding {n} fde.2)
       }
   }
+
+{- | The tube lemma at a point: for a Cauchy cover {E} of `P × Q` and a point {p0} of {P},
+ -   the sets `B ⊆ Q` such that `H × B` is contained in an element of {E} for some neighborhood `H` of {p0} form a Cauchy cover of {Q}.
+ -}
+\lemma pointTube {P Q : CoverSpace} {E : Set (Set (\Sigma P Q))} (Ec : isCauchy {ProductCoverSpace P Q} E) (p0 : P)
+  : isCauchy {Q} \lam B => ∃ (H : Set P) (single p0 <=< H) (W : E) ∀ {p : H} {q : B} (W (p,q)) \elim Ec
+  | closure (inP (_, byLeft idp, sC)) => \case CoverSpace.cauchy-regular-cover sC p0 \with {
+    | inP (V, inP (W,EW,q), p0<=<V) => top-cauchy $ inP $ later (V, p0<=<V, W, EW, \lam {p} Vp {q'} _ => q {p,q'} Vp)
+  }
+  | closure (inP (_, byRight idp, sC)) => cauchy-subset sC \lam {B} (inP (W,EW,q)) => inP $ later (top, <=<_top, W, EW, \lam {p} _ {q'} Bq => q {p,q'} Bq)
+  | closure-top p => top-cauchy $ inP $ later (top, <=<_top, top, transportInv (__ top) p idp, \lam _ _ => ())
+  | closure-refine {D} Dc r => cauchy-subset (pointTube Dc p0) \lam (inP (H,p0<=<H,W,DW,q)) => \case r DW \with {
+    | inP (W',EW',W<=W') => inP $ later (H, p0<=<H, W', EW', \lam Hp Bq => W<=W' (q Hp Bq))
+  }
+  | closure-trans {D} Dc {F} Fc idp => cauchy-glue* (pointTube Dc p0) \lam {B} (inP (H,p0<=<H,V,DV,q)) =>
+      cauchy-subset (pointTube (Fc DV) p0) \lam {B'} (inP (H',p0<=<H',W,FW,q')) =>
+        inP $ later (H ∧ H', RatherBelow.<=<_meet-same p0<=<H p0<=<H', V ∧ W, inP (V, W, DV, FW, idp), \lam {p} (Hp,H'p) {q''} (Bq,B'q) => (q Hp Bq, q' H'p B'q))

@@ -172,3 +172,8 @@
             }) s.2
       }
   }
+
+-- | A function is a cover map if its restrictions to the elements of a Cauchy cover are.
+\lemma coverMap-local {X Y : CoverSpace} {f : X -> Y} {C : Set (Set X)} (Cc : isCauchy C) (fc : \Pi {U : Set X} -> C U -> CoverMap (CoverSub U) Y \lam x => f x.1) : CoverMap X Y f \cowith
+  | func-cover {D} Dc => cauchy-glue-refine Cc \lam {U} CU => cauchy-subset (CoverMap.func-cover {fc CU} Dc) \lam {V'} (inP (U', inP (V,DV,p), q)) =>
+      inP $ later (f ^-1 V, inP (V, DV, idp), \lam {x} (Ux,V'x) => transport (__ (x,Ux)) p (q V'x))
