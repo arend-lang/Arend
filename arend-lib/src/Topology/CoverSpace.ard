@@ -1,4 +1,3 @@
-\import Data.Bool
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -203,7 +202,18 @@
       | inP (U, inP (V, CV, U<=<V), Ux) => inP (V, CV, <=<-right (single_<= Ux) U<=<V)
     }
 
-  \lemma interior {U : Set E} : TopSpace.isOpen \lam x => single x <=< U
+  -- | The interior of a set.
+  \func Interior (U : Set E) : Set E
+    => \lam x => single x <=< U
+
+  \lemma Interior-sub {U : Set E} : Interior U ⊆ U
+    => \lam x<=<U => <=<_<= x<=<U idp
+
+  -- | The interiors of the elements of a Cauchy cover form a Cauchy cover.
+  \lemma Interior-cauchy {C : Set (Set E)} (Cc : isCauchy C) : isCauchy \lam W => ∃ (U : C) (W = Interior U)
+    => cauchy-refine (isRegular Cc) \lam {V} (inP (U,CU,V<=<U)) => inP (Interior U, inP (U, CU, idp), \lam Vx => RegularRatherBelow.<=<-right (\lam {y} p => transport V p Vx) V<=<U)
+
+  \lemma interior {U : Set E} : TopSpace.isOpen (Interior U)
     => open-char.2 \lam x<=<U => \case <=<-inter x<=<U \with {
       | inP (V,x<=<V,V<=<U) => <=<-left x<=<V \lam Vx => later $ <=<-right (single_<= Vx) V<=<U
     }

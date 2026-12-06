@@ -7,6 +7,7 @@
  -   Proof. For fixed `x,y ∈ K`, the function `g t = f (x + t(y - x))` on `[0,1]` has the derivative function `(y - x) f'(x + t(y - x))`
  -   locally on the preimage of the cover, so globally by {hasDeriv-glue} and {hasDerivFun-local}.
  -   The fundamental theorem of calculus gives `f y - f x = (y - x) Q(x,y)` (see {hasDerivFun-convex.mean-value}).
+ -   In other words, derivative functions on convex sets glue ({derivFunGlues-convex}).
  -}
 
 \import Algebra.Group
@@ -39,7 +40,6 @@
 \import Topology.TopModule
 \import Topology.TopRing
 \import Topology.TopRing.Real
-\import Topology.TopRing.TopField
 \import Topology.TopRing.ValuedField
 \import Topology.TopSpace
 \open ProductCoverSpace
@@ -149,3 +149,8 @@
              (tuple (segV x y U CoverMap.∘ DerivSpace.proj-x j) (tuple (segV x y U CoverMap.∘ DerivSpace.proj-y j)
                (tuple (A.*r-cover CoverMap.∘ tuple (DerivSpace.proj-h j) (CoverMap.const A.ide)) (A.*r-cover CoverMap.∘ tuple (DerivSpace.proj-a j) (CoverMap.const (y.1 - x.1))))))
   }
+
+-- | Derivative functions on a convex set glue.
+\lemma derivFunGlues-convex {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K)
+  : DerivFunGlues {A} {HausdorffRingTopLModule A} (ringSubInc K)
+  => \lam f f' Cc d => hasDerivFun-convex Kc f f' Cc d

@@ -11,6 +11,8 @@
  -     on an open set containing `i x` and `i y`, or `h⁻¹ *c (f y - f x)`.
  -     Two local quotients agree on the intersection by {deriv-unique} and {derivDense-open}.
  -   * The quotient is a cover map since it is one on each near and on each far set ({coverMap-local}).
+ -
+ -   {derivFunGlues-field}: the same for derivative functions.
  -}
 
 \import Algebra.Group
@@ -20,6 +22,7 @@
 \import Algebra.Pointed
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Smooth
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -212,3 +215,8 @@
         | byRight (inP (Q,Qp,hQ)) => transport (CoverMap (CoverSub {DerivSpace i} P) Y) (ext \lam s => inv $ glueQuot-good $ good-far (Qp.1 (hQ s.2)) (far-eq Qp hQ s)) (far-cover Qp hQ)
       }
   }
+
+-- | Derivative functions glue over a topological field.
+\lemma derivFunGlues-field {R : TopField} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R}
+                           (ie : i.IsEmbedding) (D : IsDerivDense {R} {RingTopLModule R} i) : DerivFunGlues {R} {Y} i
+  => \lam g g' Cc d => hasDerivFun-local D (hasDeriv-glue {R} {RingTopLModule R} {Y} ie D g Cc \lam {U} CU => hasDerivFun->hasDeriv {R} {Y} {CoverSub U} {subInc i U} (d CU)) Cc d

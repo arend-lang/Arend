@@ -1,0 +1,19 @@
+{- | Commutative real Banach algebras which are topological fields.
+ -
+ -   This is the setting in which analytic functions are smooth without convexity assumptions
+ -   (see {Analysis.Analytic.analytic-smooth-field}): power series need the Banach algebra structure,
+ -   and gluing of derivatives needs the topological field structure.
+ -}
+
+\import Arith.Real
+\import Topology.BanachAlgebra
+\import Topology.NormedRing
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+
+\class BanachTopField \extends RealBanachCAlgebra, TopField
+
+\instance RealBanachTopField : BanachTopField Real
+  | RealBanachCAlgebra => RealRealBanachAlgebra
+  | topField-sep => ValuedField.valued-sep {RealValuedRing}
+  | topField-cover => ValuedField.valued-cover {RealValuedRing} RealValuedField.norm>0-inv

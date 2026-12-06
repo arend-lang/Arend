@@ -3,6 +3,8 @@
  -   * {HasDerivFun} `i g g'`: {g} has a difference quotient whose value on the diagonal `(x,x,0,a)` is `a *c g' x`.
  -   * {hasDerivFun-local}: a global quotient has the derivative function given locally on a Cauchy cover.
  -   * {IsSmooth} `i f`: there is a sequence `f = fs 0, fs 1, ...` such that each `fs (suc n)` is the derivative of `fs n`.
+ -   * {DerivFunGlues} `i`: derivative functions given on the elements of a Cauchy cover are global.
+ -     This holds over topological fields ({derivFunGlues-field}) and on convex sets ({derivFunGlues-convex}).
  -}
 
 \import Algebra.Module
@@ -64,3 +66,8 @@
                {(x', (x', (R.zro, a))), deriv.zro-eq} *> qUd (x, <=<_<= x<=<U idp) a
     }
   })
+
+-- | Derivative functions along {i} glue: if `g'` is the derivative function of `g` on the elements of a Cauchy cover, then it is a global one.
+\type DerivFunGlues {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} (i : CoverMap S R) : \Prop
+  => \Pi (g g' : CoverMap S Y) {C : Set (Set S)} -> isCauchy C
+    -> (\Pi {U : Set S} -> C U -> HasDerivFun (subInc i U) (\lam x => g x.1) (\lam x => g' x.1)) -> HasDerivFun i g g'

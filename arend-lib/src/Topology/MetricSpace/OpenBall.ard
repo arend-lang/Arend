@@ -4,12 +4,14 @@
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
 \import Function
 \import Function.Meta
 \import Logic
 \import Logic.Meta
 \import Meta
 \import Order.Lattice
+\import Order.PartialOrder
 \import Paths
 \import Paths.Meta
 \import Set.Filter
@@ -132,10 +134,31 @@
 
     \lemma infinity-inv-cover (Xb : X.IsDistBounded) (r=inf : r = LowerReal.infinity) : CoverMap X (OpenBallCoverSpace c r) (infinity-inv Xb r=inf) \cowith
       | func-cover => closure-univ-cover $ later \lam {_} (inP (C, e, idp)) => \case \elim e \with {
-        | byLeft Cc => cauchy-subset Cc \lam {W} CW => inP $ later (_, inP (W, CW, idp), idp)
+        | byLeft Cc => cauchy-subset Cc \lam {W} CW => inP $ later (_, inP (W, CW, idp), ext \lam s => idp)
         | byRight p => X.makeCauchy $ uniform-refine (X.metricUniform {1} idp) \lam {_} (inP (x,idp)) => \case Xb c x \with {
           | inP (q,cx<q) => inP (_, inP $ later (_, inP $ rewrite p (_, SetIm-cone (q + 1) $ later $ rewrite r=inf (), idp), idp),
                                  \lam {y} xy<1 => X.halving cx<q xy<1 RatField.<=-refl)
+        }
+      }
+
+    -- | A point at distance at most {rho} from the center lies in the ball if {rho} is below the radius.
+    \lemma bounded-elem {rho : Rat} (rho<r : r.L rho) {x : X} (xb : dist c x <= rho) : LBall r c x
+      => \case L-rounded rho<r \with {
+        | inP (r',r'<r,rho<r') => inP (r', xb rho<r', r'<r)
+      }
+
+    -- | A map into the ball whose values are at distance at most {rho} from the center.
+    \func bounded {S : \Set} (g : S -> X) {rho : Rat} (rho<r : r.L rho) (gb : \Pi (s : S) -> dist c (g s) <= rho) (s : S) : OpenBallCoverSpace c r
+      => (g s, bounded-elem rho<r (gb s))
+
+    -- | A cover map into {X} with values uniformly inside the ball is a cover map into the ball.
+    \lemma bounded-cover {S : CoverSpace} (g : CoverMap S X) {rho : Rat} (rho<r : r.L rho) (gb : \Pi (s : S) -> dist c (g s) <= rho)
+      : CoverMap S (OpenBallCoverSpace c r) (bounded g rho<r gb) \cowith
+      | func-cover => closure-univ-cover $ later \lam {_} (inP (C, e, idp)) => \case \elim e \with {
+        | byLeft Cc => cauchy-subset (g.func-cover Cc) \lam {_} (inP (W, CW, idp)) => inP $ later (_, inP (W, CW, idp), ext \lam s => idp)
+        | byRight p => \case L-rounded rho<r \with {
+          | inP (r',r'<r,rho<r') => top-cauchy $ inP $ later (_, rewrite p $ inP (_, SetIm-con r'<r, idp),
+                                                             ext \lam s => ext (\lam _ => gb s rho<r', \lam _ => ()))
         }
       }
   }

@@ -18,6 +18,7 @@
 \import Topology.NormedRing
 \import Topology.TopModule
 \import Topology.TopRing
+\import Topology.TopRing.BanachTopField
 \import Topology.TopRing.ValuedField
 
 -- | `ℂ` as a complete valued commutative ring.
@@ -60,3 +61,9 @@
 \instance ComplexTopLModule : HausdorffTopLModule ComplexNearField
   | TopLModule => RingTopLModule ComplexNearField
   | isSeparatedCoverSpace => ComplexNormed.isSeparatedCoverSpace
+
+-- | `ℂ` as a real Banach algebra which is a topological field.
+\instance ComplexBanachTopField : BanachTopField Complex
+  | RealBanachCAlgebra => ComplexBanach
+  | topField-sep => ComplexValuedField.topField-sep
+  | topField-cover => ComplexValuedField.topField-cover
