@@ -2,7 +2,6 @@
 
 ![](https://arend-lang.github.io/assets/images/Logo_byJB.svg)
 
-[![JetBrains offical project](https://jb.gg/badges/official.svg)](https://confluence.jetbrains.com/display/ALL/JetBrains+on+GitHub)
 [![Actions Status](https://github.com/arend-lang/Arend/actions/workflows/gradle.yml/badge.svg)](https://github.com/arend-lang/Arend/actions/workflows/gradle.yml)
 [![Gitter](https://badges.gitter.im/arend-lang/community.svg)](https://gitter.im/arend-lang/community?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
 [![](https://jitpack.io/v/arend-lang/Arend.svg)](https://jitpack.io/#arend-lang/Arend)
