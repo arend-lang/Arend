@@ -1,0 +1,628 @@
+{- | The integral of a cover map `g : [a,b] -> Y` with values in a real Banach space {Y}.
+ -
+ -   The mean value {bMean} `g x y` of {g} along the segment from `x` to `y` is the limit of the means {gridMean} of {g}
+ -   over the uniform grids with `n+1` parts; the integral is `∫_x^y g = (y - x) bMean g x y`.
+ -   Two uniform grids are refined by a common uniform grid (see {gridFine}), so no common refinement of arbitrary partitions is needed.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Algebra.Semiring
+\import Analysis.Integration.Interval.Grid
+\import Analysis.Limit
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Complete
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopSpace
+\open QModule
+\open AddMonoid
+\open AddGroup
+\open MeetSemilattice
+\open JoinSemilattice
+
+-- | The mean `(g p_0 + … + g p_n)/(n+1)` of {g} over the uniform grid with `n+1` parts of the segment from {x} to {y}.
+\func gridMean {a b : Real} {Y : RealBanachSpace} (g : Set.Total (ClosedInterval a b) -> Y) (n : Nat) (x y : Set.Total (ClosedInterval a b)) : Y
+  => gridStep n *q partialSum (\lam k => g (gridPt n k x y)) (suc n)
+
+-- | {g} varies by at most {e} on intervals of length less than {delta}.
+\type IsModulus {a b : Real} {Y : ExPseudoMetricSpace} (g : Set.Total (ClosedInterval a b) -> Y) (e delta : Rat) : \Prop
+  => \Pi {s t : Set.Total (ClosedInterval a b)} -> RealAbGroup.abs (s.1 - t.1) < Real.fromRat delta -> dist (g s) (g t) <= e
+
+-- | A cover map on `[a,b]` has a modulus of continuity.
+\lemma modulus-exists {a b : Real} {Y : ExPseudoMetricSpace} (g : CoverMap (IntervalSpace a b) Y) (a<=b : a <= b) {e : Rat} (e>0 : 0 < e)
+  : ∃ (delta : Rat) (0 < delta) (IsModulus g e delta)
+  => \case interval-uniform-metric a<=b g e>0 \with {
+    | inP (d,d>0,h) => inP (d, d>0, \lam p => ExUpperReal.<_<= (h p))
+  }
+
+-- | The grid with `n+1` parts is fine enough for the modulus {delta}.
+\func IsFineGrid {a b : Real} (n : Nat) (x y : Set.Total (ClosedInterval a b)) (delta : Rat) : \Prop
+  => RealAbGroup.abs (y.1 - x.1) * Real.fromRat (gridStep n) < Real.fromRat delta
+
+\lemma fineGrid-exists {a b : Real} (x y : Set.Total (ClosedInterval a b)) {delta : Rat} (delta>0 : 0 < delta) : ∃ (N : Nat) ∀ {n : Nat} (N <= n) (IsFineGrid n x y delta)
+  => \case gridStep-small (RealAbGroup.abs (y.1 - x.1)) delta>0 \with {
+    | inP (N,h) => inP (N, \lam N<=n => RealField.<=_*_positive-right RealAbGroup.abs>=0 (rat_real_<=.1 (gridStep-mono N<=n)) <∘r h)
+  }
+
+-- | Refining a fine enough grid changes the mean by at most the modulus.
+\lemma gridMean-refine {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {e delta : Rat} (gm : IsModulus g e delta) (e>=0 : 0 <= e)
+                       {n m : Nat} {x y : Set.Total (ClosedInterval a b)} (fine : IsFineGrid n x y delta)
+  : dist (gridMean g (gridFine n m) x y) (gridMean g n x y) <= e
+  => \let | sF => gridStep (gridFine n m)
+          | u (k : Nat) => g (gridPt (gridFine n m) k x y)
+          | v (i : Nat) => g (gridPt n i x y)
+     \in \have | blk : norm (partialSum u (suc m * suc n) - suc m *n partialSum v (suc n)) <= (suc m * suc n) ExUpperRealAbMonoid.*n ExUpperReal.fromRat e
+                   => partialSum-block \lam {i} {r} i<n r<m => transport (<= _) norm-dist (gm (gridPt-fine-near i<n r<m <∘r transport (< _) *-comm fine))
+               | e1 : gridMean g n x y = sF *q (suc m *n partialSum v (suc n))
+                   => pmap (\lam q => q *q _) (inv gridStep-fine *> RatField.*-comm) *> *q-assoc *> pmap (sF *q) *q_*n
+               | e2 : gridMean g (gridFine n m) x y - gridMean g n x y = sF *q (partialSum u (suc m * suc n) - suc m *n partialSum v (suc n))
+                   => pmap (_ -) e1 *> inv Y.toRatModule.*c-ldistr_-
+               | sF>=0 : 0 <= sF => <=-less gridStep>0
+     \in =_<= (norm-dist *> pmap norm e2 *> Y.norm_*q-ofPos sF>=0) <=∘ ExUpperRealSemigroup.<=_* <=-refl blk <=∘ =_<= (scale-eq e>=0 sF>=0 gridStep-mul)
+  \where
+    \lemma scale-eq {e s : Rat} (e>=0 : 0 <= e) (s>=0 : 0 <= s) {k : Nat} (ks : RatField.natCoef k * s = 1)
+      : ExUpperReal.fromRat s ExUpperReal.* (k ExUpperRealAbMonoid.*n ExUpperReal.fromRat e) = ExUpperReal.fromRat e
+      => pmap (_ ExUpperReal.*) (inv rat-upperReal.func-*n *> pmap ExUpperReal.fromRat (inv RatField.natCoef_*_*n))
+          *> ExUpperReal.*-rat s>=0 (RatField.<=_*_positive_positive RatField.natCoef>=0 e>=0)
+          *> pmap ExUpperReal.fromRat ((equation.cRing : s * (RatField.natCoef k * e) = RatField.natCoef k * s * e) *> pmap (* e) ks *> ide-left)
+
+\lemma gridFine-comm {n m : Nat} : gridFine n m = gridFine m n
+  => pmap pred (NatSemiring.*-comm {suc m} {suc n})
+
+-- | {z} is a grid mean of {g} on a grid fine enough for an {e}-modulus of {g}.
+\type MeanApprox {a b : Real} {Y : RealBanachSpace} (g : Set.Total (ClosedInterval a b) -> Y) (x y : Set.Total (ClosedInterval a b)) (e : Rat) (z : Y) : \Prop
+  => ∃ (n : Nat) (delta : Rat) (IsModulus g e delta) (IsFineGrid n x y delta) (z = gridMean g n x y)
+
+-- | The mean value of {g} along the segment from {x} to {y}, that is, `∫_0^1 g (x + t (y - x)) dt`.
+\sfunc bMean {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y : Set.Total (ClosedInterval a b)) : Y
+  => family-limit (MeanApprox g x y) (approx-inh g x y) approx-close
+  \where {
+    \lemma approx-inh {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y : Set.Total (ClosedInterval a b)) {e : Rat} (e>0 : 0 < e)
+      : ∃ (z : Y) (MeanApprox g x y e z)
+      => \case modulus-exists g (x.2.1 <=∘ x.2.2) e>0 \with {
+        | inP (d,d>0,gm) => \case fineGrid-exists x y d>0 \with {
+          | inP (N,h) => inP (gridMean g N x y, inP (N, d, gm, h <=-refl, idp))
+        }
+      }
+
+    \lemma approx-close {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {x y : Set.Total (ClosedInterval a b)}
+                        {e e' : Rat} {z z' : Y} (e>0 : 0 < e) (e'>0 : 0 < e') (p : MeanApprox g x y e z) (p' : MeanApprox g x y e' z')
+      : dist z z' <= e RatField.+ e' \elim p, p'
+      | inP (n,d,gm,f,zp), inP (m,d',gm',f',zp') =>
+        \have | r1 : dist (gridMean g (gridFine n m) x y) (gridMean g n x y) <= e => gridMean-refine gm (<=-less e>0) f
+              | r2 : dist (gridMean g (gridFine m n) x y) (gridMean g m x y) <= e' => gridMean-refine gm' (<=-less e'>0) f'
+              | r2' : dist (gridMean g (gridFine n m) x y) (gridMean g m x y) <= e' => transport (\lam k => dist (gridMean g k x y) _ <= _) (inv gridFine-comm) r2
+        \in rewrite (zp, zp') $ dist-triang <=∘ <=_+ (=_<= dist-symm <=∘ r1) r2' <=∘ =_<= ExUpperReal.+-rat
+  }
+
+-- | The mean is approximated by the grid means on fine enough grids.
+\lemma bMean-approx {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {x y : Set.Total (ClosedInterval a b)}
+                    {e delta : Rat} (e>0 : 0 < e) (gm : IsModulus g e delta) {n : Nat} (fine : IsFineGrid n x y delta)
+  : dist (bMean g x y) (gridMean g n x y) <= e
+  => rewrite (\peval bMean g x y) (family-limit.char e>0 (inP (n, delta, gm, fine, idp) : MeanApprox g x y e (gridMean g n x y)))
+
+-- | The mean is the limit of the grid means.
+\lemma bMean-limit {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {x y : Set.Total (ClosedInterval a b)} {e : Rat} (e>0 : 0 < e)
+  : ∃ (N : Nat) ∀ {n : Nat} (N <= n) (dist (bMean g x y) (gridMean g n x y) <= e)
+  => \case modulus-exists g (x.2.1 <=∘ x.2.2) e>0 \with {
+    | inP (d,d>0,gm) => \case fineGrid-exists x y d>0 \with {
+      | inP (N,h) => inP (N, \lam N<=n => bMean-approx g e>0 gm (h N<=n))
+    }
+  }
+
+-- | A limit of the grid means of {g} is the mean of {g}.
+\lemma bMean-unique {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {x y : Set.Total (ClosedInterval a b)} {z : Y}
+                    (h : \Pi {e : Rat} -> 0 < e -> ∃ (N : Nat) ∀ {n : Nat} (N <= n) (dist z (gridMean g n x y) <= e))
+  : z = bMean g x y
+  => metric-ext \lam {c} c>0 =>
+      \have c4>0 : 0 < c * ratio 1 4 => linarith
+      \in \case h c4>0, bMean-limit g {x} {y} c4>0 \with {
+        | inP (N1,h1), inP (N2,h2) =>
+          \have d : dist z (bMean g x y) <= c * ratio 1 4 RatField.+ c * ratio 1 4
+                  => dist-triang <=∘ <=_+ (h1 {N1 ∨ N2} join-left) (=_<= dist-symm <=∘ h2 {N1 ∨ N2} join-right) <=∘ =_<= ExUpperReal.+-rat
+          \in d {c} linarith
+      }
+
+\lemma gridMean-ext {a b : Real} {Y : RealBanachSpace} {g h : Set.Total (ClosedInterval a b) -> Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g t)
+                    {n : Nat} {x y : Set.Total (ClosedInterval a b)} : gridMean h n x y = gridMean g n x y
+  => pmap {Set.Total (ClosedInterval a b) -> Y} (\lam f => gridMean f n x y) (ext p)
+
+\lemma gridMean_+ {a b : Real} {Y : RealBanachSpace} {g g' h : Set.Total (ClosedInterval a b) -> Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g t + g' t)
+                  {n : Nat} {x y : Set.Total (ClosedInterval a b)} : gridMean h n x y = gridMean g n x y + gridMean g' n x y
+  => gridMean-ext p *> pmap (gridStep n *q) partialSum_+ *> Y.toRatModule.*c-ldistr
+
+-- | The grid means of a function which is constant on the grid.
+\lemma gridMean-const {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {n : Nat} {x y : Set.Total (ClosedInterval a b)} {c : Y}
+                      (p : \Pi (k : Nat) -> g (gridPt n k x y) = c) : gridMean g n x y = c
+  => pmap (gridStep n *q) (pmap (partialSum __ (suc n)) (ext p) *> partialSum-const *> inv *q_*n) *> inv *q-assoc
+      *> pmap (\lam q => q *q c) (RatField.*-comm *> gridStep-mul) *> ide_*q
+
+-- | The norm of a grid mean is bounded by a bound of {g} on the segment.
+\lemma gridMean-bound {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {n : Nat} {x y : Set.Total (ClosedInterval a b)} {M : Rat} (M>=0 : 0 <= M)
+                      (h : \Pi (t : Set.Total (ClosedInterval a b)) -> RealAbGroup.abs (t.1 - x.1) <= RealAbGroup.abs (y.1 - x.1) -> norm (g t) <= M)
+  : norm (gridMean g n x y) <= M
+  => \have s : norm (partialSum (\lam k => g (gridPt n k x y)) (suc n)) <= suc n ExUpperRealAbMonoid.*n ExUpperReal.fromRat M
+             => transport (\lam z => norm z <= _) (pmap (_ +) (pmap negative (*n_zro {Y} {suc n}) *> negative_zro) *> zro-right)
+                  (partialSum-near-const {Y} {\lam k => g (gridPt n k x y)} {0} \lam {r} r<n => =_<= (pmap norm (pmap (_ +) negative_zro *> zro-right)) <=∘ h _ (gridPt-dist (<=-less r<n)))
+     \in =_<= (Y.norm_*q-ofPos (<=-less gridStep>0)) <=∘ ExUpperRealSemigroup.<=_* <=-refl s <=∘ =_<= (gridMean-refine.scale-eq M>=0 (<=-less gridStep>0) gridStep-mul)
+
+-- | The mean of a sum is the sum of the means.
+\lemma bMean_+ {a b : Real} {Y : RealBanachSpace} {g g' h : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g t + g' t)
+               {x y : Set.Total (ClosedInterval a b)} : bMean h x y = bMean g x y + bMean g' x y
+  => inv $ bMean-unique h \lam {e} e>0 =>
+      \have e2>0 : 0 < e * ratio 1 2 => linarith
+      \in \case bMean-limit g {x} {y} e2>0, bMean-limit g' {x} {y} e2>0 \with {
+        | inP (N1,h1), inP (N2,h2) => inP (N1 ∨ N2, \lam {n} N<=n => rewrite (gridMean_+ p) $
+            Y.dist_+ <=∘ <=_+ (h1 (join-left <=∘ N<=n)) (h2 (join-right <=∘ N<=n)) <=∘ =_<= (ExUpperReal.+-rat *> pmap ExUpperReal.fromRat linarith))
+      }
+
+-- | Uniformly continuous additive maps commute with means.
+\lemma bMean-hom {a b : Real} {Y Z : RealBanachSpace} (T : UniformNormedAbGroupMap Y Z) {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) Z}
+                 (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = T (g t)) {x y : Set.Total (ClosedInterval a b)} : T (bMean g x y) = bMean h x y
+  => bMean-unique h \lam {e} e>0 => \case T.func-norm-uniform e>0 \with {
+    | inP (d,d>0,Tu) => \case bMean-limit g {x} {y} (linarith : 0 < d * ratio 1 2) \with {
+      | inP (N,hN) => inP (N, \lam {n} N<=n =>
+        \have | m : gridMean h n x y = T (gridMean g n x y) => gridMean-ext p *> inv (func-*q {Y} {Z} {T} *> pmap (_ *q) (partialSum_hom T))
+              | u : (norm (bMean g x y - gridMean g n x y)).U d => transport (ExUpperReal.U {__} d) (norm-dist {Y}) (hN N<=n {d} linarith)
+        \in rewrite m $ =_<= (norm-dist *> pmap norm (inv T.func-minus)) <=∘ ExUpperReal.<_<= (Tu u))
+    }
+  }
+
+-- | The mean of a constant function.
+\lemma bMean-const {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {c : Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> g t = c)
+                   {x y : Set.Total (ClosedInterval a b)} : bMean g x y = c
+  => inv $ bMean-unique g \lam e>0 => inP (0, \lam _ => rewrite (gridMean-const \lam k => p _) $ =_<= dist-refl <=∘ ExUpperReal.<=-rat.1 (<=-less e>0))
+
+-- | The mean along a degenerate segment.
+\lemma bMean-same {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x : Set.Total (ClosedInterval a b)} : bMean g x x = g x
+  => inv $ bMean-unique g \lam e>0 => inP (0, \lam _ => rewrite (gridMean-const \lam k => pmap g gridPt-same) $ =_<= dist-refl <=∘ ExUpperReal.<=-rat.1 (<=-less e>0))
+
+-- | The norm of the mean is bounded by a bound of {g} on the segment.
+\lemma bMean-bound {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x y : Set.Total (ClosedInterval a b)} {M : Rat} (M>=0 : 0 <= M)
+                   (h : \Pi (t : Set.Total (ClosedInterval a b)) -> RealAbGroup.abs (t.1 - x.1) <= RealAbGroup.abs (y.1 - x.1) -> norm (g t) <= M)
+  : norm (bMean g x y) <= M
+  => \lam {c} M<c =>
+      \have e>0 : 0 < (c - M) * ratio 1 2 => linarith
+      \in \case bMean-limit g {x} {y} e>0 \with {
+        | inP (N,hN) =>
+          \have t : norm (bMean g x y) <= M RatField.+ (c - M) * ratio 1 2
+                  => =_<= (pmap norm (equation.abGroup : bMean g x y = gridMean g N x y + (bMean g x y - gridMean g N x y))) <=∘ norm_+
+                       <=∘ <=_+ (gridMean-bound M>=0 h) (=_<= (inv norm-dist) <=∘ hN <=-refl) <=∘ =_<= ExUpperReal.+-rat
+          \in t {c} linarith
+      }
+
+-- | The integral `∫_x^y g` of {g} along the segment from {x} to {y}.
+\func bIntegral {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y : Set.Total (ClosedInterval a b)) : Y
+  => (y.1 - x.1) Y.*r bMean g x y
+
+\lemma bIntegral_+ {a b : Real} {Y : RealBanachSpace} {g g' h : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g t + g' t)
+                   {x y : Set.Total (ClosedInterval a b)} : bIntegral h x y = bIntegral g x y + bIntegral g' x y
+  => pmap ((y.1 - x.1) Y.*r) (bMean_+ p) *> Y.toRealModule.*c-ldistr
+
+-- | Uniformly continuous additive maps commute with integrals.
+\lemma bIntegral-hom {a b : Real} {Y Z : RealBanachSpace} (T : UniformNormedAbGroupMap Y Z) {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) Z}
+                     (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = T (g t)) {x y : Set.Total (ClosedInterval a b)} : T (bIntegral g x y) = bIntegral h x y
+  => func-*r T *> pmap ((y.1 - x.1) Z.*r) (bMean-hom T p)
+
+\lemma bIntegral-const {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {c : Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> g t = c)
+                       {x y : Set.Total (ClosedInterval a b)} : bIntegral g x y = (y.1 - x.1) Y.*r c
+  => pmap ((y.1 - x.1) Y.*r) (bMean-const p)
+
+\lemma bIntegral-same {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x : Set.Total (ClosedInterval a b)} : bIntegral g x x = 0
+  => pmap (\lam r => r Y.*r bMean g x x) (negative-right {RealAbGroup} {x.1}) *> Y.toRealModule.*c_zro-left {bMean g x x}
+
+-- | Multiplication by a real number as a bounded linear map.
+\func scaleMap {Y : RealBanachSpace} (c : Real) : BoundedLinearMap Y Y (c Y.*r) \cowith
+  | func-+ => Y.toRealModule.*c-ldistr
+  | isBounded => \case (RealAbGroup.abs c).U-inh \with {
+    | inP (C,cC) => inP (C, rat_real_<.2 (RealAbGroup.abs>=0 <∘r real_<_U.2 cC),
+        \lam v => =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* (\lam {q} Cq => (RealAbGroup.abs c).U-closed cC Cq) <=-refl)
+  }
+
+\lemma bIntegral_*r {a b : Real} {Y : RealBanachSpace} {c : Real} {g h : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = c Y.*r g t)
+                    {x y : Set.Total (ClosedInterval a b)} : bIntegral h x y = c Y.*r bIntegral g x y
+  => inv (bIntegral-hom (scaleMap c) p)
+
+\lemma bIntegral-zero {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> g t = 0)
+                      {x y : Set.Total (ClosedInterval a b)} : bIntegral g x y = 0
+  => bIntegral-const p *> Y.toRealModule.*c_zro-right
+
+\lemma bIntegral_negative {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = negative (g t))
+                          {x y : Set.Total (ClosedInterval a b)} : bIntegral h x y = negative (bIntegral g x y)
+  => bIntegral-reverse.sum-zero (inv (bIntegral_+ {a} {b} {Y} {h} {g} {CoverMap.const 0} \lam t => inv (pmap (\lam z => z + g t) (p t) *> negative-left)) *> bIntegral-zero (\lam _ => idp))
+
+-- | `∫_y^x g = - ∫_x^y g`.
+\lemma bIntegral-reverse {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y : Set.Total (ClosedInterval a b))
+  : bIntegral g y x = negative (bIntegral g x y)
+  => sum-zero (inv (bIntegral-additive g y x y) *> bIntegral-same)
+  \where
+    \lemma sum-zero {A : AddGroup} {u v : A} (e : u + v = 0) : u = negative v
+      => inv zro-right *> pmap (u +) (inv negative-right) *> inv +-assoc *> pmap (+ negative v) e *> zro-left
+
+-- | `|∫_x^y g| <= |y - x| M` if `|g| <= M` on the segment.
+\lemma bIntegral-bound {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x y : Set.Total (ClosedInterval a b)} {M : Rat} (M>=0 : 0 <= M)
+                       (h : \Pi (t : Set.Total (ClosedInterval a b)) -> RealAbGroup.abs (t.1 - x.1) <= RealAbGroup.abs (y.1 - x.1) -> norm (g t) <= M)
+  : norm (bIntegral g x y) <= RealAbGroup.abs (y.1 - x.1) ExUpperReal.* ExUpperReal.fromRat M
+  => =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-bound M>=0 h)
+
+-- | Means of uniformly close functions are close.
+\lemma bMean-close {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} {M : Rat} (M>=0 : 0 <= M)
+                   (p : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t - h t) <= M) {x y : Set.Total (ClosedInterval a b)}
+  : norm (bMean g x y - bMean h x y) <= M
+  => \lam {c} M<c =>
+      \have e>0 : 0 < (c - M) * ratio 1 4 => linarith
+      \in \case bMean-limit g {x} {y} e>0, bMean-limit h {x} {y} e>0 \with {
+        | inP (N1,h1), inP (N2,h2) =>
+          \let | k => N1 ∨ N2
+               | G => gridMean g k x y
+               | H => gridMean h k x y
+          \in \have | q : G = H + gridMean (\lam t => g t - h t) k x y
+                        => gridMean_+ {_} {_} {Y} {\lam t => h t} {\lam t => g t - h t} {\lam t => g t} \lam t => equation.abGroup
+                    | d : G - H = gridMean (\lam t => g t - h t) k x y => pmap (__ - H) q *> equation.abGroup
+                    | t : norm (bMean g x y - bMean h x y) <= (c - M) * ratio 1 4 RatField.+ (M RatField.+ (c - M) * ratio 1 4)
+                        => =_<= (pmap norm (equation.abGroup : bMean g x y - bMean h x y = (bMean g x y - G) + ((G - H) + (H - bMean h x y))))
+                            <=∘ norm_+ <=∘ <=_+ (=_<= (inv norm-dist) <=∘ h1 join-left)
+                              (norm_+ <=∘ <=_+ (=_<= (pmap norm d) <=∘ gridMean-bound M>=0 (\lam s _ => p s))
+                                               (=_<= (inv norm-dist *> dist-symm) <=∘ h2 join-right) <=∘ =_<= ExUpperReal.+-rat)
+                            <=∘ =_<= ExUpperReal.+-rat
+          \in t {c} linarith
+      }
+
+-- | Integrals of uniformly close functions are close.
+\lemma bIntegral-close {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} {M : Rat} (M>=0 : 0 <= M)
+                       (p : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t - h t) <= M) {x y : Set.Total (ClosedInterval a b)}
+  : norm (bIntegral g x y - bIntegral h x y) <= RealAbGroup.abs (y.1 - x.1) ExUpperReal.* ExUpperReal.fromRat M
+  => =_<= (pmap norm (inv Y.toRealModule.*c-ldistr_-) *> Y.norm_*r) <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-close M>=0 p)
+
+-- | Means commute with uniform limits.
+\lemma bMean-uniform-limit {a b : Real} {Y : RealBanachSpace} {gs : Nat -> CoverMap (IntervalSpace a b) Y} {g : CoverMap (IntervalSpace a b) Y}
+                           (u : \Pi {eps : Rat} -> 0 < eps -> ∃ (N : Nat) ∀ {n : Nat} (N <= n) ∀ t (norm (g t - gs n t) <= eps))
+                           {x y : Set.Total (ClosedInterval a b)}
+  : Y.IsLimit (\lam n => bMean (gs n) x y) (bMean g x y)
+  => limit-metric-char.2 \lam {eps} eps>0 => \case u (linarith : 0 < eps * ratio 1 2) \with {
+    | inP (N,h) => inP (N, \lam N<=n => transport (ExUpperReal.U {__} eps) (inv norm-dist) (bMean-close (linarith : 0 <= eps * ratio 1 2) (h N<=n) {x} {y} {eps} linarith))
+  }
+
+-- | Integrals commute with uniform limits.
+\lemma bIntegral-uniform-limit {a b : Real} {Y : RealBanachSpace} {gs : Nat -> CoverMap (IntervalSpace a b) Y} {g : CoverMap (IntervalSpace a b) Y}
+                               (u : \Pi {eps : Rat} -> 0 < eps -> ∃ (N : Nat) ∀ {n : Nat} (N <= n) ∀ t (norm (g t - gs n t) <= eps))
+                               {x y : Set.Total (ClosedInterval a b)}
+  : Y.IsLimit (\lam n => bIntegral (gs n) x y) (bIntegral g x y)
+  => cont-limit (bMean-uniform-limit u) (Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) CoverMap.id)
+
+-- | The integral of a finite sum is the sum of the integrals.
+\lemma bIntegral-partialSum {a b : Real} {Y : RealBanachSpace} {gs : Nat -> CoverMap (IntervalSpace a b) Y} {n : Nat} {h : CoverMap (IntervalSpace a b) Y}
+                            (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = partialSum (\lam k => gs k t) n) {x y : Set.Total (ClosedInterval a b)}
+  : bIntegral h x y = partialSum (\lam k => bIntegral (gs k) x y) n \elim n
+  | 0 => bIntegral-const (\lam t => p t *> partialSum-empty) *> Y.toRealModule.*c_zro-right *> inv partialSum-empty
+  | suc n => bIntegral_+ {_} {_} {Y} {partialSum-cover gs n} {gs n} {h} (\lam t => p t *> partialSum_suc)
+              *> pmap (__ + _) (bIntegral-partialSum {_} {_} {Y} {gs} {n} {partialSum-cover gs n} (\lam t => idp)) *> inv partialSum_suc
+
+-- | Integrals commute with uniformly convergent series.
+\lemma bIntegral-series {a b : Real} {Y : RealBanachSpace} {gs : Nat -> CoverMap (IntervalSpace a b) Y} {g : CoverMap (IntervalSpace a b) Y}
+                        (u : \Pi {eps : Rat} -> 0 < eps -> ∃ (N : Nat) ∀ {n : Nat} (N <= n) ∀ t (norm (g t - partialSum (\lam k => gs k t) n) <= eps))
+                        {x y : Set.Total (ClosedInterval a b)}
+  : IsSeriesSum (\lam n => bIntegral (gs n) x y) (bIntegral g x y)
+  => limit-transport (bIntegral-uniform-limit {_} {_} {Y} {partialSum-cover gs} {g} u {x} {y}) \lam n => inv (bIntegral-partialSum \lam t => idp)
+
+-- | The increments of {f} are approximated by {g}: `|f t - f s - (t - s) g s| <= ε |t - s|` whenever `|t - s| < δ`.
+\func IncrEst {a b : Real} {Y : RealBanachSpace} (f g : Set.Total (ClosedInterval a b) -> Y) (eps delta : Rat) : \Prop
+  => \Pi {s t : Set.Total (ClosedInterval a b)} -> RealAbGroup.abs (t.1 - s.1) < Real.fromRat delta
+       -> norm (f t - f s - (t.1 - s.1) Y.*r g s) <= RealAbGroup.abs (t.1 - s.1) * Real.fromRat eps
+
+-- | If the increments of {f} are approximated by {g} up to {eps}, then so is `f y - f x - ∫_x^y g`.
+\lemma incrEst-integral {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y}
+                        {eps delta : Rat} (delta>0 : 0 < delta) (e : IncrEst f g eps delta) (x y : Set.Total (ClosedInterval a b))
+  : norm (f y - f x - bIntegral g x y) <= RealAbGroup.abs (y.1 - x.1) * Real.fromRat eps
+  => \case (RealAbGroup.abs (y.1 - x.1)).U-inh \with {
+    | inP (K,RK) =>
+      \have K>0 : 0 < K => rat_real_<.2 (RealAbGroup.abs>=0 <∘r real_<_U.2 RK)
+      \in upper-eps \lam {z} z>0 =>
+        \have | eta>0 : 0 < z * RatField.finv K => RatField.<_*_positive_positive z>0 (RatField.finv>0 K>0)
+              | Keta : K * (z * RatField.finv K) = z => (equation.cRing : K * (z * RatField.finv K) = z * (K * RatField.finv K)) *> pmap (\lam t => z * t) (RatField.finv-right (RatField.>_/= K>0)) *> ide-right
+        \in \case bMean-limit g {x} {y} eta>0, fineGrid-exists x y delta>0 \with {
+          | inP (N1,h1), inP (N2,h2) => \let | n => N1 ∨ N2
+                                            | fine => h2 {n} join-right
+                                            | B : norm ((y.1 - x.1) Y.*r (gridMean g n x y - bMean g x y)) <= ExUpperReal.fromRat z
+                                                => =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<_<= RK) (=_<= (inv norm-dist *> dist-symm) <=∘ h1 join-left)
+                                                    <=∘ =_<= (ExUpperReal.*-rat (<=-less K>0) (<=-less eta>0) *> pmap ExUpperReal.fromRat Keta)
+                                        \in =_<= (pmap norm (grid-ident g fine)) <=∘ norm_+ <=∘ <=_+ (grid-bound g delta>0 e fine) B
+        }
+  }
+  \where {
+    -- | `A <= T` if `A <= T + z` for all `z > 0`.
+    \lemma upper-eps {A T : ExUpperReal} (h : \Pi {z : Rat} -> 0 < z -> A <= T + ExUpperReal.fromRat z) : A <= T
+      => \lam {c} Tc => \case T.U-rounded Tc \with {
+        | inP (c',Tc',c'<c) => transport A.U linarith (ExUpperReal.<=_+-char (h {(c - c') * ratio 1 2} linarith) Tc' (linarith : (c - c') * ratio 1 2 < c - c'))
+      }
+
+    \func scaleHom {Y : RealBanachSpace} (r : Real) : AddMonoidHom Y Y (r Y.*r) \cowith
+      | func-+ => Y.toRealModule.*c-ldistr
+      | func-zro => Y.toRealModule.*c_zro-right
+
+    -- | `(y - x)` times a grid mean is a Riemann sum.
+    \lemma mean-scale {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {n : Nat} {x y : Set.Total (ClosedInterval a b)}
+      : (y.1 - x.1) Y.*r gridMean g n x y = (Real.fromRat (gridStep n) * (y.1 - x.1)) Y.*r partialSum (\lam k => g (gridPt n k x y)) (suc n)
+      => pmap ((y.1 - x.1) Y.*r) (inv Y.*r_*q) *> inv Y.toRealModule.*c-assoc *> pmap (\lam r => r Y.*r partialSum (\lam k => g (gridPt n k x y)) (suc n)) (RealField.*-comm {y.1 - x.1} {Real.fromRat (gridStep n)})
+
+    \lemma grid-ident {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y} {n : Nat} {x y : Set.Total (ClosedInterval a b)} {delta : Rat}
+                      (fine : IsFineGrid n x y delta)
+      : f y - f x - (y.1 - x.1) Y.*r bMean g x y
+        = partialSum (\lam k => f (gridPt n (suc k) x y) - f (gridPt n k x y) - (Real.fromRat (gridStep n) * (y.1 - x.1)) Y.*r g (gridPt n k x y)) (suc n)
+          + (y.1 - x.1) Y.*r (gridMean g n x y - bMean g x y)
+      => \let | c => Real.fromRat (gridStep n) * (y.1 - x.1)
+              | S => partialSum (\lam k => g (gridPt n k x y)) (suc n)
+         \in \have sumW : partialSum (\lam k => f (gridPt n (suc k) x y) - f (gridPt n k x y) - c Y.*r g (gridPt n k x y)) (suc n) = f y - f x - c Y.*r S
+                 => partialSum_+ *> pmap2 (+) (partialSum-telescope (\lam k => f (gridPt n k x y)) (suc n) *> pmap2 (\lam u v => f u - f v) gridPt-last gridPt-zero)
+                                              (inv partialSum_negative *> pmap negative (inv (partialSum_hom (scaleHom c))))
+         \in rewrite (sumW, Y.toRealModule.*c-ldistr_-, mean-scale {_} {_} {Y} {g} {n} {x} {y}) equation.abGroup
+
+    \lemma grid-bound {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y} {eps delta : Rat} (delta>0 : 0 < delta)
+                      (e : IncrEst f g eps delta) {n : Nat} {x y : Set.Total (ClosedInterval a b)} (fine : IsFineGrid n x y delta)
+      : norm (partialSum (\lam k => f (gridPt n (suc k) x y) - f (gridPt n k x y) - (Real.fromRat (gridStep n) * (y.1 - x.1)) Y.*r g (gridPt n k x y)) (suc n))
+          <= RealAbGroup.abs (y.1 - x.1) * Real.fromRat eps
+      => \let | c => Real.fromRat (gridStep n) * (y.1 - x.1)
+              | E => RealAbGroup.abs c * Real.fromRat eps
+         \in \have | absc : RealAbGroup.abs c = RealAbGroup.abs (y.1 - x.1) * Real.fromRat (gridStep n)
+                       => RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (rat_real_<=.1 (<=-less gridStep>0))) *> RealField.*-comm
+                   | c<d : RealAbGroup.abs c < Real.fromRat delta => transportInv (< _) absc fine
+                   | s => partialSum-near-const {Y} {_} {0} {E} \lam {r} r<n =>
+                       \have d => gridPt-diff (suc_<_<= r<n) {x} {y}
+                       \in =_<= (pmap norm (pmap (_ +) negative_zro *> zro-right)) <=∘ transport (\lam w => norm (_ - _ - w Y.*r _) <= RealAbGroup.abs w * _) d (e (transportInv (\lam w => RealAbGroup.abs w < _) d c<d))
+         \in transport (\lam z => norm z <= _) (pmap (_ +) (pmap negative (*n_zro {Y} {suc n}) *> negative_zro) *> zro-right) s
+              <=∘ =_<= (inv (real-upperReal.func-*n {suc n} {E}) *> pmap (\lam (t : Real) => t) (sum-eq {n} {gridStep n} (<=-less (gridStep>0 {n})) (gridStep-mul {n})))
+      \where
+        \lemma sum-eq {n : Nat} {s : Rat} (s>=0 : 0 <= s) (hs : RatField.natCoef (suc n) * s = 1) {A E : Real}
+          : suc n AddMonoid.*n (RealAbGroup.abs (Real.fromRat s * A) * E) = RealAbGroup.abs A * E
+          => \have hA : RealAbGroup.abs (Real.fromRat s * A) = Real.fromRat s * RealAbGroup.abs A => RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (rat_real_<=.1 s>=0))
+             \in pmap (\lam t => suc n AddMonoid.*n (t * E)) hA *> inv RealField.natCoef_*_*n
+                  *> (equation.cRing : RealField.natCoef (suc n) * (Real.fromRat s * RealAbGroup.abs A * E) = RealField.natCoef (suc n) * Real.fromRat s * (RealAbGroup.abs A * E))
+                  *> pmap (\lam t => t * (RealAbGroup.abs A * E)) (pmap (* _) (inv RealField.coefMap_natCoef) *> RealField.*-rat *> pmap Real.fromRat hs) *> ide-left
+  }
+
+-- | The integral is additive in the interval: `∫_x^z g = ∫_x^y g + ∫_y^z g`.
+\lemma bIntegral-additive {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y z : Set.Total (ClosedInterval a b))
+  : bIntegral g x z = bIntegral g x y + bIntegral g y z
+  => dist-scaled-ext {Y} {_} {_} {RealAbGroup.abs (y.1 - x.1) + RealAbGroup.abs (z.1 - y.1) + RealAbGroup.abs (z.1 - x.1)} \lam {eps} eps>0 =>
+      \case approx-primitive g (x.2.1 <=∘ x.2.2) eps>0 \with {
+        | inP (F,delta,delta>0,e) =>
+          =_<= (norm-dist *> pmap norm (equation.abGroup : bIntegral g x z - (bIntegral g x y + bIntegral g y z)
+                                                         = (F y - F x - bIntegral g x y) + (F z - F y - bIntegral g y z) - (F z - F x - bIntegral g x z)))
+            <=∘ norm-diff <=∘ <=_+ (norm_+ <=∘ <=_+ (incrEst-integral g delta>0 e x y) (incrEst-integral g delta>0 e y z) <=∘ =_<= {ExUpperRealAbMonoid} (inv RealAbGroup.+-upper))
+                                   (incrEst-integral g delta>0 e x z)
+            <=∘ =_<= {ExUpperRealAbMonoid} (inv RealAbGroup.+-upper *> pmap (\lam (t : Real) => t)
+                 (equation.cRing : RealAbGroup.abs (y.1 - x.1) * Real.fromRat eps + RealAbGroup.abs (z.1 - y.1) * Real.fromRat eps + RealAbGroup.abs (z.1 - x.1) * Real.fromRat eps
+                                   = (RealAbGroup.abs (y.1 - x.1) + RealAbGroup.abs (z.1 - y.1) + RealAbGroup.abs (z.1 - x.1)) * Real.fromRat eps))
+      }
+  \where {
+    \lemma norm-diff {X : ExPseudoNormedAbGroup} {u w : X} : norm (u - w) <= norm u + norm w
+      => =_<= (inv norm-dist) <=∘ dist-triang {_} {u} {0} {w} <=∘ <=_+ (=_<= (dist-symm *> inv norm_dist)) (=_<= (inv norm_dist))
+
+    -- | Points at distance at most `R ε` for all `ε > 0` are equal.
+    \lemma dist-scaled-ext {Y : RealBanachSpace} {u v : Y} {R : Real} (h : \Pi {eps : Rat} -> 0 < eps -> dist u v <= R * Real.fromRat eps) : u = v
+      => metric-ext \lam {c} c>0 => \case R.U-inh \with {
+        | inP (K,RK) =>
+          \have | K'>0 : 0 < K ∨ 1 => RatField.zro<ide <∘l join-right
+                | RK' : R < Real.fromRat (K ∨ 1) => real_<_U.2 RK <∘l rat_real_<=.1 join-left
+                | e>0 : 0 < c * RatField.finv (K ∨ 1) * ratio 1 2
+                    => RatField.<_*_positive_positive (RatField.<_*_positive_positive c>0 (RatField.finv>0 K'>0)) (linarith : (0 : Rat) < ratio 1 2)
+                | Ke : (K ∨ 1) * (c * RatField.finv (K ∨ 1) * ratio 1 2) = c * ratio 1 2
+                    => (equation.cRing : (K ∨ 1) * (c * RatField.finv (K ∨ 1) * ratio 1 2) = ((K ∨ 1) * RatField.finv (K ∨ 1)) * (c * ratio 1 2))
+                        *> pmap (* _) (RatField.finv-right (RatField.>_/= K'>0)) *> ide-left
+                | bnd : R * Real.fromRat (c * RatField.finv (K ∨ 1) * ratio 1 2) <= Real.fromRat (c * ratio 1 2)
+                    => RealField.<=_*_positive-left (<=-less RK') (rat_real_<=.1 (<=-less e>0)) <=∘ =_<= (RealField.*-rat *> pmap Real.fromRat Ke)
+          \in (h e>0 <=∘ Real.<=-upper.1 bnd) {c} (linarith : c * ratio 1 2 < c)
+      }
+
+    -- | The points of the uniform grid of `[a,b]` with `N+1` parts.
+    \func lpt {a b : Real} (a<=b : a <= b) : Set.Total (ClosedInterval a b) => (a, (<=-refl, a<=b))
+
+    \func rpt {a b : Real} (a<=b : a <= b) : Set.Total (ClosedInterval a b) => (b, (a<=b, <=-refl))
+
+    \func gpt {a b : Real} (a<=b : a <= b) (N i : Nat) : Set.Total (ClosedInterval a b)
+      => gridPt N i (lpt a<=b) (rpt a<=b)
+
+    -- | The weight of the `i`-th part of the grid at `c`: the length of `[t_i, t_{i+1}] ∩ [a,c]`.
+    \func weight {a b : Real} (a<=b : a <= b) (N i : Nat) (c : Real) : Real
+      => (c ∧ (gpt a<=b N (suc i)).1) ∨ (gpt a<=b N i).1 - (gpt a<=b N i).1
+
+    -- | A piecewise linear approximate primitive of {g}.
+    \func plPrimitive {a b : Real} {Y : RealBanachSpace} (g : Set.Total (ClosedInterval a b) -> Y) (a<=b : a <= b) (N : Nat) (c : Set.Total (ClosedInterval a b)) : Y
+      => partialSum (\lam i => weight a<=b N i c.1 Y.*r g (gpt a<=b N i)) (suc N)
+
+    \lemma gpt-diff {a b : Real} {a<=b : a <= b} {N i : Nat} (i<N : i < suc N) : (gpt a<=b N (suc i)).1 - (gpt a<=b N i).1 = Real.fromRat (gridStep N) * (b - a)
+      => gridPt-diff (suc_<_<= i<N) {lpt a<=b} {rpt a<=b}
+
+    \lemma gpt-mono {a b : Real} {a<=b : a <= b} {N i : Nat} (i<N : i < suc N) : (gpt a<=b N i).1 <= (gpt a<=b N (suc i)).1
+      => \have | d => gpt-diff {a} {b} {a<=b} i<N
+               | p : 0 <= Real.fromRat (gridStep N) * (b - a) => RealField.<=_*_positive_positive (rat_real_<=.1 (<=-less gridStep>0)) (usingOnly a<=b linarith)
+         \in usingOnly (d,p) linarith
+
+    \lemma weight-step {c p q t0 : Real} (p<=q : p <= q) : c ∧ p - t0 + ((c ∧ q) ∨ p - p) = c ∧ q - t0
+      => \have | e0 : c ∧ p = (c ∧ q) ∧ p => pmap (c ∧) (inv (meet-comm *> meet_<= p<=q)) *> inv meet-assoc
+               | e1 : (c ∧ q) - (c ∧ q) ∧ p = (c ∧ q) ∨ p - p => inv RealAbGroup.part+_diff_meet *> RealAbGroup.part+_diff_join
+         \in rewrite e0 (usingOnly e1 linarith)
+
+    \lemma weight-sum {a b : Real} {a<=b : a <= b} {N : Nat} {c : Real} (c0 : (gpt a<=b N 0).1 <= c) {k : Nat} (k<=N : k <= suc N)
+      : partialSum (\lam i => weight a<=b N i c) k = c ∧ (gpt a<=b N k).1 - (gpt a<=b N 0).1 \elim k
+      | 0 => partialSum-empty *> inv (pmap (__ - _) (meet-comm *> meet_<= c0) *> negative-right)
+      | suc k => partialSum_suc *> pmap (__ + _) (weight-sum {_} {_} {a<=b} c0 (<=-less (suc_<=_< k<=N))) *> weight-step (gpt-mono {_} {_} {a<=b} (suc_<=_< k<=N))
+
+    \lemma weight-total {a b : Real} {a<=b : a <= b} {N : Nat} {c : Real} (ca : a <= c) (cb : c <= b)
+      : partialSum (\lam i => weight a<=b N i c) (suc N) = c - a
+      => \have | z0 : (gpt a<=b N 0).1 = a => pmap __.1 (gridPt-zero {_} {_} {N} {lpt a<=b} {rpt a<=b})
+               | zl : (gpt a<=b N (suc N)).1 = b => pmap __.1 (gridPt-last {_} {_} {N} {lpt a<=b} {rpt a<=b})
+         \in weight-sum {_} {_} {a<=b} (transportInv (<= c) z0 ca) <=-refl *> pmap2 (\lam u v => c ∧ u - v) zl z0 *> pmap (__ - a) (meet_<= cb)
+
+    \lemma weight-low {c p q : Real} (c<=p : c <= p) : (c ∧ q) ∨ p - p = 0
+      => pmap (__ - p) (join_<= (meet-left <=∘ c<=p)) *> negative-right
+
+    \lemma weight-high {c p q : Real} (p<=q : p <= q) (q<=c : q <= c) : (c ∧ q) ∨ p - p = q - p
+      => pmap (\lam w => w ∨ p - p) (meet-comm *> meet_<= q<=c) *> pmap (__ - p) (join-comm *> join_<= p<=q)
+
+    \lemma weight-mono {c c' p q : Real} (c<=c' : c <= c') : (c ∧ q) ∨ p - p <= (c' ∧ q) ∨ p - p
+      => \have m : (c ∧ q) ∨ p <= (c' ∧ q) ∨ p => join-monotone (meet-monotone c<=c' <=-refl) <=-refl
+         \in usingOnly m linarith
+
+    \lemma abs-join-meet {s t : Real} : t ∨ s - t ∧ s = RealAbGroup.abs (t - s)
+      => \have | h1 => RealAbGroup.parts_+ {t - s}
+               | h2 => RealAbGroup.part+_diff_meet {t} {s}
+               | h3 => RealAbGroup.part-_diff_join {t} {s}
+         \in usingOnly (h1,h2,h3) linarith
+
+    \func rscale {Y : RealBanachSpace} (v : Y) : AddMonoidHom RealAbGroup Y (\lam r => r Y.*r v) \cowith
+      | func-+ => Y.toRealModule.*c-rdistr
+      | func-zro => Y.toRealModule.*c_zro-left
+
+    \func rmul (e : Real) : AddMonoidHom RealAbGroup RealAbGroup (\lam r => r * e) \cowith
+      | func-+ => RealField.rdistr
+      | func-zro => RealField.zro_*-left
+
+    \lemma partialSum-sub {A : AbGroup} {u w : Nat -> A} {n : Nat} : partialSum (\lam i => u i - w i) n = partialSum u n - partialSum w n
+      => partialSum_+ {A} {u} {\lam i => negative (w i)} *> pmap (_ +) (inv partialSum_negative)
+
+    \lemma sum-le {S T : Nat -> ExUpperReal} {n : Nat} (p : \Pi {k : Nat} -> k < n -> S k <= T k) : partialSum S n <= partialSum T n \elim n
+      | 0 => =_<= (partialSum-empty *> inv partialSum-empty)
+      | suc n => rewrite (partialSum_suc {_} {S}, partialSum_suc {_} {T}) (<=_+ (sum-le \lam k<n => p (k<n <∘ id<suc)) (p id<suc))
+
+    -- | The piecewise linear primitive approximates the increments up to {eps}.
+    \lemma approx-primitive {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (a<=b : a <= b) {eps : Rat} (eps>0 : 0 < eps)
+      : ∃ (F : Set.Total (ClosedInterval a b) -> Y) (delta : Rat) (0 < delta) (IncrEst F g eps delta)
+      => \case modulus-exists g a<=b eps>0 \with {
+        | inP (d,d>0,gm) => \case gridStep-small (b - a) (linarith : 0 < d * ratio 1 4) \with {
+          | inP (N,hN) => inP (plPrimitive g a<=b N, d * ratio 1 4, linarith, pl-est g a<=b eps>0 d>0 gm hN)
+        }
+      }
+
+    \lemma pl-est {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (a<=b : a <= b) {eps : Rat} (eps>0 : 0 < eps) {d : Rat} (d>0 : 0 < d)
+                  (gm : IsModulus g eps d) {N : Nat} (hN : (b - a) * Real.fromRat (gridStep N) < Real.fromRat (d * ratio 1 4))
+      : IncrEst (plPrimitive g a<=b N) g eps (d * ratio 1 4)
+      => \lam {s} {t} ts =>
+        \let | wt (i : Nat) (c : Real) => weight a<=b N i c
+             | G (i : Nat) => g (gpt a<=b N i)
+             | D (i : Nat) => wt i (t.1 ∨ s.1) - wt i (t.1 ∧ s.1)
+        \in \have | ident : plPrimitive g a<=b N t - plPrimitive g a<=b N s - (t.1 - s.1) Y.*r g s
+                              = partialSum (\lam i => (wt i t.1 - wt i s.1) Y.*r (G i - g s)) (suc N)
+                      => inv $ pmap (partialSum __ (suc N)) (ext \lam i => Y.toRealModule.*c-ldistr_- *> pmap (__ - _) Y.toRealModule.*c-rdistr_-)
+                          *> partialSum-sub *> pmap2 (-) partialSum-sub
+                               (inv (partialSum_hom (rscale (g s)) {\lam i => wt i t.1 - wt i s.1}) *> pmap (\lam r => r Y.*r g s)
+                                 (partialSum-sub *> pmap2 (-) (weight-total {_} {_} {a<=b} t.2.1 t.2.2) (weight-total {_} {_} {a<=b} s.2.1 s.2.2) *> equation.abGroup))
+                  | sumD : partialSum D (suc N) = RealAbGroup.abs (t.1 - s.1)
+                      => partialSum-sub *> pmap2 (-) (weight-total {_} {_} {a<=b} (s.2.1 <=∘ join-right) (join-univ t.2.2 s.2.2)) (weight-total {_} {_} {a<=b} (meet-univ t.2.1 s.2.1) (meet-left <=∘ t.2.2))
+                          *> (equation.abGroup : t.1 ∨ s.1 - a - (t.1 ∧ s.1 - a) = t.1 ∨ s.1 - t.1 ∧ s.1) *> abs-join-meet
+                  | term {i : Nat} (i<N : i < suc N) : norm ((wt i t.1 - wt i s.1) Y.*r (G i - g s)) <= D i * Real.fromRat eps
+                      => term-bound g a<=b eps>0 d>0 gm hN ts i<N
+        \in rewrite ident $ partialSum_norm_<= <=∘ sum-le {_} {\lam i => D i * Real.fromRat eps} (\lam k<n => term k<n)
+              <=∘ =_<= (inv (partialSum_hom real-upperReal {\lam i => D i * Real.fromRat eps}) *> pmap (\lam (r : Real) => r)
+                          (inv (partialSum_hom (rmul (Real.fromRat eps)) {D}) *> pmap (* _) sumD))
+
+    \lemma term-bound {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (a<=b : a <= b) {eps : Rat} (eps>0 : 0 < eps) {d : Rat} (d>0 : 0 < d)
+                      (gm : IsModulus g eps d) {N : Nat} (hN : (b - a) * Real.fromRat (gridStep N) < Real.fromRat (d * ratio 1 4))
+                      {s t : Set.Total (ClosedInterval a b)} (ts : RealAbGroup.abs (t.1 - s.1) < Real.fromRat (d * ratio 1 4)) {i : Nat} (i<N : i < suc N)
+      : norm ((weight a<=b N i t.1 - weight a<=b N i s.1) Y.*r (g (gpt a<=b N i) - g s)) <= (weight a<=b N i (t.1 ∨ s.1) - weight a<=b N i (t.1 ∧ s.1)) * Real.fromRat eps
+      => \let | p => (gpt a<=b N i).1
+              | q => (gpt a<=b N (suc i)).1
+              | D4 => Real.fromRat (d * ratio 1 4)
+              | D2 => Real.fromRat (d * ratio 1 2)
+              | Dd => Real.fromRat d
+              | Dl => weight a<=b N i t.1 - weight a<=b N i s.1
+              | D => weight a<=b N i (t.1 ∨ s.1) - weight a<=b N i (t.1 ∧ s.1)
+         \in \have | pq : p <= q => gpt-mono {_} {_} {a<=b} i<N
+                   | mesh : q - p < D4 => transportInv (< D4) (gpt-diff {_} {_} {a<=b} i<N *> RealField.*-comm) hN
+                   | D44 : D4 + D4 = D2 => RealAbGroup.+-rat *> pmap Real.fromRat linarith
+                   | D22 : D2 + D2 = Dd => RealAbGroup.+-rat *> pmap Real.fromRat linarith
+                   | D4>0 : 0 < D4 => rat_real_<.1 (linarith : 0 < d * ratio 1 4)
+                   | ts1 : t.1 - s.1 < D4 => RealAbGroup.abs>=id <∘r ts
+                   | ts2 : negative (t.1 - s.1) < D4 => RealAbGroup.abs>=neg <∘r ts
+                   | lo1 => weight-mono {t.1 ∧ s.1} {t.1} {p} {q} meet-left
+                   | lo2 => weight-mono {t.1 ∧ s.1} {s.1} {p} {q} meet-right
+                   | hi1 => weight-mono {t.1} {t.1 ∨ s.1} {p} {q} join-left
+                   | hi2 => weight-mono {s.1} {t.1 ∨ s.1} {p} {q} join-right
+                   | absD : RealAbGroup.abs Dl <= D => RealAbGroup.abs-univ (usingOnly (lo2,hi1) linarith : weight a<=b N i t.1 - weight a<=b N i s.1 <= D) (usingOnly (lo1,hi2) linarith : weight a<=b N i s.1 - weight a<=b N i t.1 <= D)
+                   | D>=0 : 0 <= D => RealAbGroup.abs>=0 <=∘ absD
+                   | zero-case (z : Dl = 0) : norm (Dl Y.*r (g (gpt a<=b N i) - g s)) <= D * Real.fromRat eps
+                       => =_<= (pmap (\lam r => norm (r Y.*r _)) z *> pmap norm Y.toRealModule.*c_zro-left *> norm_zro)
+                            <=∘ Real.<=-upper.1 (RealField.<=_*_positive_positive D>=0 (rat_real_<=.1 (<=-less eps>0)))
+         \in \case real-located {p - s.1} {D4} {D2} (rat_real_<.1 (linarith : d * ratio 1 4 < d * ratio 1 2)) \with {
+           | byLeft h => zero-case $ pmap2 (-) (weight-low (usingOnly (h,ts1) linarith)) (weight-low (usingOnly (h,D4>0) linarith)) *> negative-right
+           | byRight h1 => \case real-located {s.1 - p} {D2} {Dd} (rat_real_<.1 (linarith : d * ratio 1 2 < d)) \with {
+             | byLeft h2 => zero-case $ pmap2 (-) (weight-high pq (usingOnly (h2,ts2,mesh,D44) linarith)) (weight-high pq (usingOnly (h2,mesh,D44,D4>0) linarith)) *> negative-right
+             | byRight h2 =>
+               \have m : dist (g (gpt a<=b N i)) (g s) <= eps => gm (RealAbGroup.abs_-_< (usingOnly (h1,D22,D4>0,D44) linarith) h2)
+               \in =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* (Real.<=-upper.1 absD) (=_<= (inv norm-dist) <=∘ m)
+                    <=∘ =_<= {ExUpperRealAbMonoid} (inv (RealField.*-upper D>=0 (rat_real_<=.1 (<=-less eps>0))))
+           }
+         }
+  }
+
+-- | Grid means along close segments are close.
+\lemma gridMean-near {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {e delta : Rat} (e>=0 : 0 <= e) (gm : IsModulus g e delta)
+                     {n : Nat} {x y x' y' : Set.Total (ClosedInterval a b)} (d : RealAbGroup.abs (x.1 - x'.1) + RealAbGroup.abs (y.1 - y'.1) < Real.fromRat delta)
+  : dist (gridMean g n x y) (gridMean g n x' y') <= e
+  => \have | q : gridMean g n x y - gridMean g n x' y' = gridStep n *q partialSum (\lam k => g (gridPt n k x y) - g (gridPt n k x' y')) (suc n)
+               => inv Y.toRatModule.*c-ldistr_- *> pmap (gridStep n *q) (inv bIntegral-additive.partialSum-sub)
+           | s : norm (partialSum (\lam k => g (gridPt n k x y) - g (gridPt n k x' y')) (suc n)) <= suc n ExUpperRealAbMonoid.*n ExUpperReal.fromRat e
+               => transport (\lam z => norm z <= _) (pmap (_ +) (pmap negative (*n_zro {Y} {suc n}) *> negative_zro) *> zro-right)
+                    (partialSum-near-const {Y} {_} {0} \lam {r} r<n => =_<= (pmap norm (pmap (_ +) negative_zro *> zro-right) *> inv norm-dist)
+                       <=∘ gm {gridPt n r x y} {gridPt n r x' y'} (gridPt-near (<=-less r<n) <∘r d))
+     \in =_<= (norm-dist *> pmap norm q *> Y.norm_*q-ofPos (<=-less gridStep>0)) <=∘ ExUpperRealSemigroup.<=_* <=-refl s
+          <=∘ =_<= (gridMean-refine.scale-eq e>=0 (<=-less gridStep>0) gridStep-mul)
+
+-- | Means along close segments are close.
+\lemma bMean-near {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {e delta : Rat} (e>0 : 0 < e) (gm : IsModulus g e delta)
+                  {x y x' y' : Set.Total (ClosedInterval a b)} (d : RealAbGroup.abs (x.1 - x'.1) + RealAbGroup.abs (y.1 - y'.1) < Real.fromRat delta)
+  : dist (bMean g x y) (bMean g x' y') <= e RatField.+ e RatField.+ e
+  => \case bMean-limit g {x} {y} e>0, bMean-limit g {x'} {y'} e>0 \with {
+    | inP (N1,h1), inP (N2,h2) => dist-triang <=∘ <=_+ (dist-triang <=∘ <=_+ (h1 {N1 ∨ N2} join-left) (gridMean-near (<=-less e>0) gm d)) (=_<= dist-symm <=∘ h2 {N1 ∨ N2} join-right)
+                                    <=∘ =_<= (pmap (ExUpperReal.+ _) ExUpperReal.+-rat *> ExUpperReal.+-rat)
+  }
+
+-- | The mean as a function of the endpoints is a cover map on `[a,b]²`.
+\lemma bMeanSquare {a b : Real} (a<=b : a <= b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) : CoverMap (SquareSpace a b) Y (\lam p => bMean g p.1 p.2)
+  => square-map-metric a<=b \lam {eps} eps>0 => \case modulus-exists g a<=b (linarith : 0 < eps * ratio 1 4) \with {
+    | inP (d,d>0,gm) => inP (d, d>0, \lam dd => bMean-near g (linarith : 0 < eps * ratio 1 4) gm dd {eps} linarith)
+  }
+
+-- | The mean is close to {c} if {g} is close to {c} on the segment.
+\lemma bMean-near-const {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x y : Set.Total (ClosedInterval a b)} {c : Y} {M : Rat} (M>=0 : 0 <= M)
+                        (h : \Pi (t : Set.Total (ClosedInterval a b)) -> RealAbGroup.abs (t.1 - x.1) <= RealAbGroup.abs (y.1 - x.1) -> norm (g t - c) <= M)
+  : norm (bMean g x y - c) <= M
+  => \lam {c'} M<c' =>
+      \have e>0 : 0 < (c' - M) * ratio 1 2 => linarith
+      \in \case bMean-limit g {x} {y} e>0 \with {
+        | inP (N,hN) =>
+          \have | q : gridMean g N x y = gridMean (\lam t => g t - c) N x y + c
+                    => gridMean_+ {_} {_} {Y} {\lam t => g t - c} {\lam _ => c} {\lam t => g t} (\lam t => equation.abGroup) *> pmap (_ +) (gridMean-const {_} {_} {Y} {\lam _ => c} {N} {x} {y} {c} \lam _ => idp)
+                | t : norm (bMean g x y - c) <= (c' - M) * ratio 1 2 RatField.+ M
+                    => =_<= (pmap norm (equation.abGroup : bMean g x y - c = (bMean g x y - gridMean g N x y) + (gridMean g N x y - c)))
+                        <=∘ norm_+ <=∘ <=_+ (=_<= (inv norm-dist) <=∘ hN <=-refl)
+                                            (=_<= (pmap norm (pmap (__ - c) q *> equation.abGroup)) <=∘ gridMean-bound M>=0 h) <=∘ =_<= ExUpperReal.+-rat
+          \in t {c'} linarith
+      }

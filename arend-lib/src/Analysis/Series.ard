@@ -42,6 +42,7 @@
 \import Topology.TopSpace
 \import Topology.TopSpace.Product
 \open Monoid
+\open AddMonoid
 
 \func Series (A : \Set) => Nat -> A
 
@@ -464,6 +465,37 @@
   | 0 => transport2 (<=) (inv (pmap A.norm partialSum-empty *> A.norm_zro)) (inv partialSum-empty) <=-refl
   | suc N' => rewrite (partialSum_suc {A} {S} {N'}, partialSum_suc {ExUpperRealAbMonoid} {\lam k => A.norm (S k)} {N'})
                       (A.norm_+ <=∘ <=_+ partialSum_norm_<= <=-refl)
+
+-- | Telescoping sums: $\sum_{k<n} (u_{k+1} - u_k) = u_n - u_0$.
+\lemma partialSum-telescope {A : AbGroup} (u : Nat -> A) (n : Nat) : partialSum (\lam k => u (suc k) - u k) n = u n - u 0 \elim n
+  | 0 => partialSum-empty *> inv negative-right
+  | suc n => partialSum_suc *> pmap (__ + _) (partialSum-telescope u n) *> equation.abGroup
+
+-- | The partial sum of a constant series.
+\lemma partialSum-const {A : AddMonoid} {a : A} {n : Nat} : partialSum (\lam _ => a) n = n *n a \elim n
+  | 0 => partialSum-empty
+  | suc n => partialSum_suc *> pmap (+ a) partialSum-const
+
+-- | If the terms of {w} are {E}-close to {c}, then its partial sums are close to multiples of {c}.
+\lemma partialSum-near-const {A : ExPseudoNormedAbGroup} {w : Series A} {c : A} {E : ExUpperReal} {n : Nat}
+  (h : \Pi {r : Nat} -> r < n -> norm (w r - c) <= E) : norm (partialSum w n - n *n c) <= n ExUpperRealAbMonoid.*n E \elim n
+  | 0 => =_<= (pmap norm (pmap (\lam z => z - _) partialSum-empty *> negative-right) *> norm_zro)
+  | suc n => =_<= (pmap norm (pmap (\lam z => z - _) partialSum_suc *> (equation.abGroup : partialSum w n + w n - (n *n c + c) = (partialSum w n - n *n c) + (w n - c))))
+               <=∘ norm_+ <=∘ <=_+ (partialSum-near-const \lam p => h (p <∘ id<suc)) (h id<suc)
+
+{- | Comparison of a partial sum of length `M k`, split into {k} blocks of length {M}, with `M` times a partial sum of length {k}:
+ -   if `u (M i + r)` is {E}-close to `v i`, then the difference is at most `M k E`.
+ -}
+\lemma partialSum-block {A : ExPseudoNormedAbGroup} {u v : Series A} {M : Nat} {E : ExUpperReal} {k : Nat}
+  (h : \Pi {i r : Nat} -> i < k -> r < M -> norm (u (M * i + r) - v i) <= E)
+  : norm (partialSum u (M * k) - M *n partialSum v k) <= (M * k) ExUpperRealAbMonoid.*n E \elim k
+  | 0 => =_<= (pmap norm (pmap2 (-) partialSum-empty (pmap (M *n) partialSum-empty *> *n_zro) *> negative-right) *> norm_zro)
+  | suc k =>
+    \have | ih => partialSum-block {A} {u} {v} {M} {E} {k} \lam p q => h (p <∘ id<suc) q
+          | blk => partialSum-near-const {A} {\lam r => u (M * k + r)} {v k} {E} {M} \lam q => h id<suc q
+          | e : partialSum u (M * k + M) - M *n partialSum v (suc k) = (partialSum u (M * k) - M *n partialSum v k) + (partialSum (\lam r => u (M * k + r)) M - M *n v k)
+              => pmap2 (-) partialSum-split-shifted (pmap (M *n) partialSum_suc *> AbMonoid.*n-ldistr) *> equation.abGroup
+    \in =_<= (pmap norm e) <=∘ norm_+ <=∘ <=_+ ih blk <=∘ =_<= (inv ExUpperRealAbMonoid.*n-rdistr)
 
 \lemma constSeries-seriesSum {A : TopAbGroup} {a : A} : IsSeriesSum (FSeriesRing.coef a) a
   => transport (IsSeriesSum _) zro-right $

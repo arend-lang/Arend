@@ -221,6 +221,17 @@
       | neg m => AddGroup.*n_negative *> pmap negative (inv RealField.natCoef_*n) *> RealAbGroup.negative-rat
   }
 
+-- | On `Real`, the Banach-space multiplication by reals is the usual multiplication.
+\lemma RealBanachAlgebra_*r {r v : Real} : r RealRealBanachAlgebra.*r v = r * v
+  => dense-lift-unique rat_real rat_real.dense-coverEmbedding.1
+      (RealRealBanachAlgebra.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const v))
+      (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const v))
+      (\lam (q : Rat) => \have | e1 : Real.fromRat q RealRealBanachAlgebra.*r v = q RealRealBanachAlgebra.*q v => RealRealBanachAlgebra.*r_*q
+                                | e2 : q RealRealBanachAlgebra.*q v = q RealRealBanachAlgebra.*q (1 * v) => pmap (\lam z => q RealRealBanachAlgebra.*q z) (inv ide-left)
+                                | e3 : q RealRealBanachAlgebra.*q (1 * v) = (q RealRealBanachAlgebra.*q 1) * v => RealRealBanachAlgebra.*q-comm-left
+                                | e4 : (q RealRealBanachAlgebra.*q 1) * v = Real.fromRat q * v => pmap (* v) (RealBanachAlgebra_fromRat q)
+                         \in e1 *> e2 *> e3 *> e4) r
+
 \instance BanachAlgebraCompletion (X : RealPreBanachAlgebra) : RealBanachAlgebra
   | BanachSpace => BanachCompletion X
   | * => *-func

@@ -1,0 +1,62 @@
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.StrictOrder
+\import Paths
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Complete
+\import Topology.NormedRing
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.ValuedField
+
+-- | `ℂ` as a complete valued commutative ring.
+\instance ComplexCompleteValued : CompleteValuedCRing Complex
+  | PseudoValuedRing => ComplexValuedRing
+  | CompleteExNormedRing => ComplexCompleteRing
+  | CRing => ComplexField
+  | isStronglyComplete => metric-stronglyComplete {ComplexNormed} ComplexComplete.isComplete
+
+-- | Invertible complex numbers are dense.
+\instance ComplexNearField : NearField Complex
+  | TopRing => ComplexValuedRing
+  | CRing => ComplexField
+  | inv-dense {x} Uo Ux => \case (dist_open {ComplexNormed}).1 Uo Ux \with {
+    | inP (eps,eps>0,h) =>
+      \have | e4>0 : 0 < eps * ratio 1 4 => linarith
+             | e2>e4 : eps * ratio 1 4 < eps * ratio 1 2 => linarith
+             | sum<e : eps * ratio 1 2 + eps * ratio 1 4 < eps => linarith
+      \in \case real-located {cabs x} {0} {Real.fromRat (eps * ratio 1 2)} (rat_real_<.1 $ e4>0 <∘ e2>e4) \with {
+        | byLeft x>0 => inP (x, cabs>0_Inv.1 x>0, Ux)
+        | byRight x<e =>
+          \have cy : cabs (Complex.fromReal (eps * ratio 1 4)) = Real.fromRat (eps * ratio 1 4) => cabs_fromReal *> RealField.abs-ofPos (<=-less $ rat_real_<.1 e4>0)
+          \in inP (Complex.fromReal (eps * ratio 1 4), cabs>0_Inv.1 $ transportInv (0 <) cy (rat_real_<.1 e4>0),
+            h $ real_<_U.1 $ diff-bound cy x<e (transportInv (__ < _) RealAbGroup.+-rat (rat_real_<.1 sum<e)))
+      }
+  }
+  \where
+    \lemma diff-bound {x y : Complex} {a b c : Real} (cy : cabs y = b) (xa : cabs x < a) (abc : a + b < c) : cabs (x - y) < c
+      => cabs_+ {x} {negative y} <∘r transportInv (\lam z => cabs x + z < c) (cabs_negative *> cy) (linarith : cabs x + b < c)
+
+-- | `ℂ` is a valued field.
+\instance ComplexValuedField : ValuedField Complex
+  | PseudoValuedRing => ComplexValuedRing
+  | CRing => ComplexField
+  | inv-dense => ComplexNearField.inv-dense
+  | norm-ext => ComplexCompleteValued.norm-ext
+  | norm>0-inv => cabs>0_Inv.1
+
+-- | `ℂ` as a Hausdorff topological module over itself.
+\instance ComplexTopLModule : HausdorffTopLModule ComplexNearField
+  | TopLModule => RingTopLModule ComplexNearField
+  | isSeparatedCoverSpace => ComplexNormed.isSeparatedCoverSpace

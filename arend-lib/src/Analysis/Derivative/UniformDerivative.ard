@@ -17,6 +17,7 @@
 \import Algebra.Semiring
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.IntervalDerivative
+\import Analysis.Integration.Interval.Grid
 \import Arith.Nat
 \import Arith.Rat
 \import Arith.Real
@@ -124,70 +125,25 @@
 
     -- | The Riemann sum of {g} along the segment from {x} to {y} divided into `n+1` parts.
     \private \sfunc segMean {a b : Real} (a<=b : a <= b) (g : Set.Total (ClosedInterval a b) -> Real) (n : Nat) (x y : Set.Total (ClosedInterval a b)) : Real
-      => Real.fromRat (step n) * segSum a<=b g n (suc n) x y
+      => Real.fromRat (gridStep n) * segSum a<=b g n (suc n) x y
       \where {
-        -- | `1/(n+1)`.
-        \sfunc step (n : Nat) : Rat
-          => RatField.finv (RatField.natCoef (suc n))
-
-        \lemma step>0 {n : Nat} : 0 < step n
-          => rewrite (\peval step n) (RatField.finv>0 (RatField.natCoef>0 NatOrder.zero<suc))
-
-        \lemma step-mul {n : Nat} : RatField.natCoef (suc n) * step n = 1
-          => rewrite (\peval step n) $ RatField.finv-right (/=-sym (StrictPoset.<_/= (RatField.natCoef>0 NatOrder.zero<suc)))
-
-        -- | The parameter `k/(n+1)` of the `k`-th point of a segment divided into `n+1` parts.
-        \sfunc frac (n k : Nat) : Rat
-          => RatField.natCoef k * step n
-
-        \lemma frac-range {n k : Nat} (k<=n : k <= suc n) : \Sigma (0 <= frac n k) (frac n k <= 1)
-          => rewrite (\peval frac n k) (RatField.<=_*_positive_positive RatField.natCoef>=0 (<=-less step>0),
-              transport (_ <=) step-mul (RatField.<=_*_positive-left (RatField.natCoef_<= k<=n) (<=-less step>0)))
-
-        \lemma frac-suc {n k : Nat} : frac n (suc k) = frac n k + step n
-          => (\peval frac n (suc k)) *> pmap (* step n) (RatField.natCoefSuc k) *> RatField.rdistr {RatField.natCoef k} {1} {step n} *> pmap (_ +) (RatField.ide-left {step n}) *> inv (pmap (+ step n) (\peval frac n k))
-
-        -- | The point `x + (k/(n+1)) (y - x)` of the segment from {x} to {y}.
-        \func segPt {a b : Real} (a<=b : a <= b) (n k : Nat) (x y : Set.Total (ClosedInterval a b)) : Set.Total (ClosedInterval a b)
-          => clamp a<=b (x.1 + Real.fromRat (frac n k) * (y.1 - x.1))
-
-        \lemma segPt-val {a b : Real} {a<=b : a <= b} {n k : Nat} (k<=n : k <= suc n) {x y : Set.Total (ClosedInterval a b)}
-          : (segPt a<=b n k x y).1 = x.1 + Real.fromRat (frac n k) * (y.1 - x.1)
-          => \have | r => frac-range k<=n
-                   | r0 : 0 <= Real.fromRat (frac n k) => rat_real_<=.1 r.1
-                   | r1 : Real.fromRat (frac n k) <= 1 => rat_real_<=.1 r.2
-             \in pmap __.1 (clamp-in {a} {b} {a<=b} (interval-derivDense.lower x.2.1 y.2.1 r0 r1, interval-derivDense.upper x.2.2 y.2.2 r0 r1))
-
-        \lemma segPt-zero {a b : Real} {a<=b : a <= b} {n : Nat} {x y : Set.Total (ClosedInterval a b)} : segPt a<=b n 0 x y = x
-          => ext $ segPt-val {a} {b} {a<=b} zero<=_ *> pmap (\lam t => x.1 + Real.fromRat t * (y.1 - x.1)) ((\peval frac n 0) *> pmap (* step n) RatField.natCoefZero *> RatField.zro_*-left {step n}) *> pmap (x.1 +) RealField.zro_*-left *> zro-right
-
-        \lemma segPt-last {a b : Real} {a<=b : a <= b} {n : Nat} {x y : Set.Total (ClosedInterval a b)} : segPt a<=b n (suc n) x y = y
-          => ext $ segPt-val {a} {b} {a<=b} <=-refl *> pmap (\lam t => x.1 + Real.fromRat t * (y.1 - x.1)) ((\peval frac n (suc n)) *> step-mul) *> pmap (x.1 +) (RealField.ide-left {y.1 - x.1}) *> equation.abGroup
-
-        \lemma segPt-diff {a b : Real} {a<=b : a <= b} {n k : Nat} (k<n : suc k <= suc n) {x y : Set.Total (ClosedInterval a b)}
-          : (segPt a<=b n (suc k) x y).1 - (segPt a<=b n k x y).1 = Real.fromRat (step n) * (y.1 - x.1)
-          => rewrite (segPt-val {a} {b} {a<=b} k<n {x} {y}, segPt-val {a} {b} {a<=b} (<=-less (suc_<=_< k<n)) {x} {y}, frac-suc, inv (RealAbGroup.+-rat {frac n k} {step n})) equation.cRing
-
-        \lemma segPt-same {a b : Real} {a<=b : a <= b} {n k : Nat} {x : Set.Total (ClosedInterval a b)} : segPt a<=b n k x x = x
-          => pmap (clamp a<=b) (pmap (x.1 +) (pmap (_ *) negative-right *> RealField.zro_*-right) *> zro-right) *> clamp-in x.2
-
         -- | The sum of the values of {g} at the first {k} points of the segment from {x} to {y} divided into `n+1` parts.
         \func segSum {a b : Real} (a<=b : a <= b) (g : Set.Total (ClosedInterval a b) -> Real) (n k : Nat) (x y : Set.Total (ClosedInterval a b)) : Real \elim k
           | 0 => 0
-          | suc k => segSum a<=b g n k x y + g (segPt a<=b n k x y)
+          | suc k => segSum a<=b g n k x y + g (gridPt n k x y)
 
         -- | The increment of {f} along the first {k} parts of the segment is close to the Riemann sum.
         \lemma segSum-est {a b : Real} {a<=b : a <= b} {f g : Set.Total (ClosedInterval a b) -> Real} {e delta : Rat} (s : Step f g e delta)
-                          {n : Nat} {x y : Set.Total (ClosedInterval a b)} (hD : RealAbGroup.abs (Real.fromRat (step n) * (y.1 - x.1)) < Real.fromRat delta) {k : Nat} (k<=n : k <= suc n)
-          : RealAbGroup.abs (Real.fromRat (step n) * (y.1 - x.1) * segSum a<=b g n k x y - (f (segPt a<=b n k x y) - f x))
-              <= Real.fromRat (RatField.natCoef k * e) * RealAbGroup.abs (Real.fromRat (step n) * (y.1 - x.1)) \elim k
-          | 0 => rewrite segPt-zero $ =_<= (pmap RealAbGroup.abs (equation : _ = (0 : Real)) *> RealAbGroup.abs_zro) <=∘ =_<= (inv (pmap (\lam t => Real.fromRat t * _) (pmap (* e) RatField.natCoefZero *> RatField.zro_*-left) *> RealField.zro_*-left))
+                          {n : Nat} {x y : Set.Total (ClosedInterval a b)} (hD : RealAbGroup.abs (Real.fromRat (gridStep n) * (y.1 - x.1)) < Real.fromRat delta) {k : Nat} (k<=n : k <= suc n)
+          : RealAbGroup.abs (Real.fromRat (gridStep n) * (y.1 - x.1) * segSum a<=b g n k x y - (f (gridPt n k x y) - f x))
+              <= Real.fromRat (RatField.natCoef k * e) * RealAbGroup.abs (Real.fromRat (gridStep n) * (y.1 - x.1)) \elim k
+          | 0 => rewrite gridPt-zero $ =_<= (pmap RealAbGroup.abs (equation : _ = (0 : Real)) *> RealAbGroup.abs_zro) <=∘ =_<= (inv (pmap (\lam t => Real.fromRat t * _) (pmap (* e) RatField.natCoefZero *> RatField.zro_*-left) *> RealField.zro_*-left))
           | suc k =>
-            \let | D => Real.fromRat (step n) * (y.1 - x.1)
-                 | p => segPt a<=b n k x y
-                 | p' => segPt a<=b n (suc k) x y
+            \let | D => Real.fromRat (gridStep n) * (y.1 - x.1)
+                 | p => gridPt n k x y
+                 | p' => gridPt n (suc k) x y
             \in \have | ih => segSum-est s hD (<=-less (suc_<=_< k<=n))
-                      | dd : p'.1 - p.1 = D => segPt-diff {a} {b} {a<=b} k<=n
+                      | dd : p'.1 - p.1 = D => gridPt-diff k<=n
                       | st : RealAbGroup.abs (f p' - f p - D * g p) <= Real.fromRat e * RealAbGroup.abs D => transport (\lam z => RealAbGroup.abs (f p' - f p - z * g p) <= Real.fromRat e * RealAbGroup.abs z) dd (s (transportInv (\lam z => RealAbGroup.abs z < _) dd hD))
                       | ec : Real.fromRat (RatField.natCoef (suc k) * e) = Real.fromRat (RatField.natCoef k * e) + Real.fromRat e
                           => pmap Real.fromRat (pmap (* e) (RatField.natCoefSuc k) *> RatField.rdistr *> pmap (_ +) ide-left) *> inv RealAbGroup.+-rat
@@ -201,7 +157,7 @@
         \lemma segSum-same {a b : Real} {a<=b : a <= b} {g : Set.Total (ClosedInterval a b) -> Real} {n k : Nat} {x : Set.Total (ClosedInterval a b)}
           : segSum a<=b g n k x x = Real.fromRat (RatField.natCoef k) * g x \elim k
           | 0 => inv (pmap (* g x) (pmap Real.fromRat RatField.natCoefZero) *> RealField.zro_*-left)
-          | suc k => rewrite (segSum-same, segPt-same) $ inv $ pmap (* g x) (pmap Real.fromRat (RatField.natCoefSuc k) *> inv RealAbGroup.+-rat) *> RealField.rdistr *> pmap (_ +) RealField.ide-left
+          | suc k => rewrite (segSum-same, gridPt-same) $ inv $ pmap (* g x) (pmap Real.fromRat (RatField.natCoefSuc k) *> inv RealAbGroup.+-rat) *> RealField.rdistr *> pmap (_ +) RealField.ide-left
 
         \lemma segSum-uniform {a b : Real} {a<=b : a <= b} {g : Set.Total (ClosedInterval a b) -> Real} {e delta : Rat}
                               (hg : \Pi {x y : Set.Total (ClosedInterval a b)} -> RealAbGroup.abs (y.1 - x.1) < Real.fromRat delta -> RealAbGroup.abs (g y - g x) <= Real.fromRat e)
@@ -210,12 +166,12 @@
           : RealAbGroup.abs (segSum a<=b g n k x y - segSum a<=b g n k x' y') <= Real.fromRat (RatField.natCoef k * e) \elim k
           | 0 => =_<= (pmap RealAbGroup.abs negative-right *> RealAbGroup.abs_zro *> inv (pmap Real.fromRat (pmap (* e) RatField.natCoefZero *> RatField.zro_*-left)))
           | suc k =>
-            \let | p => segPt a<=b n k x y
-                 | p' => segPt a<=b n k x' y'
+            \let | p => gridPt n k x y
+                 | p' => gridPt n k x' y'
             \in \have | ih => segSum-uniform {a} {b} {a<=b} {g} hg d (<=-less (suc_<=_< k<=n))
-                      | r => frac-range (<=-less (suc_<=_< k<=n))
+                      | r => gridFrac-range (<=-less (suc_<=_< k<=n))
                       | pd : RealAbGroup.abs (p'.1 - p.1) < Real.fromRat delta
-                          => rewrite (segPt-val {a} {b} {a<=b} (<=-less (suc_<=_< k<=n)) {x'} {y'}, segPt-val {a} {b} {a<=b} (<=-less (suc_<=_< k<=n)) {x} {y})
+                          => rewrite (gridPt-val (<=-less (suc_<=_< k<=n)) {x'} {y'}, gridPt-val (<=-less (suc_<=_< k<=n)) {x} {y})
                                ((convex-dist (rat_real_<=.1 r.1) (rat_real_<=.1 r.2) <=∘ =_<= (pmap2 (+) RealAbGroup.abs_- RealAbGroup.abs_-)) <∘r d)
                       | gd : RealAbGroup.abs (negative (g p' - g p)) <= Real.fromRat e => =_<= RealAbGroup.abs_negative <=∘ hg pd
                       | ec : Real.fromRat (RatField.natCoef k * e) + Real.fromRat e = Real.fromRat (RatField.natCoef (suc k) * e)
@@ -225,28 +181,28 @@
 
         -- | The Riemann sum approximates the difference quotient.
         \lemma segMean-est {a b : Real} {a<=b : a <= b} {f g : Set.Total (ClosedInterval a b) -> Real} {e delta : Rat} (s : Step f g e delta)
-                           {n : Nat} {x y : Set.Total (ClosedInterval a b)} (hD : RealAbGroup.abs (Real.fromRat (step n) * (y.1 - x.1)) < Real.fromRat delta)
+                           {n : Nat} {x y : Set.Total (ClosedInterval a b)} (hD : RealAbGroup.abs (Real.fromRat (gridStep n) * (y.1 - x.1)) < Real.fromRat delta)
           : RealAbGroup.abs ((y.1 - x.1) * segMean a<=b g n x y - (f y - f x)) <= Real.fromRat e * RealAbGroup.abs (y.1 - x.1)
           => \have | t => segSum-est {a} {b} {a<=b} {f} {g} s hD {suc n} <=-refl
-                   | e1 : (y.1 - x.1) * segMean a<=b g n x y = Real.fromRat (step n) * (y.1 - x.1) * segSum a<=b g n (suc n) x y => rewrite (\peval segMean a<=b g n x y) equation
-                   | e2 : Real.fromRat (RatField.natCoef (suc n) * e) * RealAbGroup.abs (Real.fromRat (step n) * (y.1 - x.1)) = Real.fromRat e * RealAbGroup.abs (y.1 - x.1)
-                       => pmap (_ *) (RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (rat_real_<=.1 (<=-less step>0)))) *> inv *-assoc
-                           *> pmap (* _) (RealField.*-rat *> pmap Real.fromRat (*-assoc *> pmap (_ *) *-comm *> inv *-assoc *> pmap (* e) step-mul *> ide-left))
-             \in rewrite (e1, inv e2) (rewrite segPt-last in t)
+                   | e1 : (y.1 - x.1) * segMean a<=b g n x y = Real.fromRat (gridStep n) * (y.1 - x.1) * segSum a<=b g n (suc n) x y => rewrite (\peval segMean a<=b g n x y) equation
+                   | e2 : Real.fromRat (RatField.natCoef (suc n) * e) * RealAbGroup.abs (Real.fromRat (gridStep n) * (y.1 - x.1)) = Real.fromRat e * RealAbGroup.abs (y.1 - x.1)
+                       => pmap (_ *) (RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (rat_real_<=.1 (<=-less gridStep>0)))) *> inv *-assoc
+                           *> pmap (* _) (RealField.*-rat *> pmap Real.fromRat (*-assoc *> pmap (_ *) *-comm *> inv *-assoc *> pmap (* e) gridStep-mul *> ide-left))
+             \in rewrite (e1, inv e2) (rewrite gridPt-last in t)
 
         -- | On the diagonal, the Riemann sum is the value of {g}.
         \lemma segMean-same {a b : Real} {a<=b : a <= b} {g : Set.Total (ClosedInterval a b) -> Real} {n : Nat} {x : Set.Total (ClosedInterval a b)} : segMean a<=b g n x x = g x
-          => (\peval segMean a<=b g n x x) *> pmap (_ *) (segSum-same {a} {b} {a<=b} {g} {n} {suc n}) *> inv *-assoc *> pmap (* g x) (RealField.*-rat *> pmap Real.fromRat (*-comm *> step-mul)) *> RealField.ide-left
+          => (\peval segMean a<=b g n x x) *> pmap (_ *) (segSum-same {a} {b} {a<=b} {g} {n} {suc n}) *> inv *-assoc *> pmap (* g x) (RealField.*-rat *> pmap Real.fromRat (*-comm *> gridStep-mul)) *> RealField.ide-left
 
         -- | Riemann sums are uniformly continuous with the modulus of {g}.
         \lemma segMean-uniform {a b : Real} {a<=b : a <= b} {g : Set.Total (ClosedInterval a b) -> Real} {e delta : Rat}
                                (hg : \Pi {x y : Set.Total (ClosedInterval a b)} -> RealAbGroup.abs (y.1 - x.1) < Real.fromRat delta -> RealAbGroup.abs (g y - g x) <= Real.fromRat e)
                                {n : Nat} {x y x' y' : Set.Total (ClosedInterval a b)} (d : RealAbGroup.abs (x.1 - x'.1) + RealAbGroup.abs (y.1 - y'.1) < Real.fromRat delta)
           : RealAbGroup.abs (segMean a<=b g n x y - segMean a<=b g n x' y') <= Real.fromRat e
-          => \have | s>=0 : 0 <= Real.fromRat (step n) => rat_real_<=.1 (<=-less step>0)
+          => \have | s>=0 : 0 <= Real.fromRat (gridStep n) => rat_real_<=.1 (<=-less gridStep>0)
                    | t => segSum-uniform {a} {b} {a<=b} {g} hg {n} d {suc n} <=-refl
              \in rewrite (\peval segMean a<=b g n x y, \peval segMean a<=b g n x' y') $ rewrite (inv RealField.ldistr_-, RealField.abs_*, RealAbGroup.abs-ofPos s>=0) $
-                   RealField.<=_*_positive-right s>=0 t <=∘ =_<= (RealField.*-rat *> pmap Real.fromRat (inv *-assoc *> pmap (* e) (*-comm *> step-mul) *> ide-left))
+                   RealField.<=_*_positive-right s>=0 t <=∘ =_<= (RealField.*-rat *> pmap Real.fromRat (inv *-assoc *> pmap (* e) (*-comm *> gridStep-mul) *> ide-left))
       }
 
     \open segMean
@@ -264,35 +220,21 @@
 
         -- | {n} is large enough for the estimate of the increments of {f} with {e}.
         \func Fine {a b : Real} (f g : Set.Total (ClosedInterval a b) -> Real) (n : Nat) (e : Rat) : \Prop
-          => ∃ (delta : Rat) (Step f g e delta) ((b - a) * Real.fromRat (step n) < Real.fromRat delta)
+          => ∃ (delta : Rat) (Step f g e delta) ((b - a) * Real.fromRat (gridStep n) < Real.fromRat delta)
 
         \lemma fine-est {a b : Real} {a<=b : a <= b} {f g : Set.Total (ClosedInterval a b) -> Real} {n : Nat} {e : Rat} (F : Fine f g n e) {x y : Set.Total (ClosedInterval a b)}
           : RealAbGroup.abs ((y.1 - x.1) * segMean a<=b g n x y - (f y - f x)) <= Real.fromRat e * RealAbGroup.abs (y.1 - x.1) \elim F
           | inP (delta,s,h) =>
-            \have | q1 : RealAbGroup.abs (Real.fromRat (step n) * (y.1 - x.1)) = Real.fromRat (step n) * RealAbGroup.abs (y.1 - x.1)
-                       => RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (rat_real_<=.1 (<=-less step>0)))
-                  | q2 : Real.fromRat (step n) * RealAbGroup.abs (y.1 - x.1) <= Real.fromRat (step n) * (b - a)
-                       => RealField.<=_*_positive-right (rat_real_<=.1 (<=-less step>0)) abs-diff-bound
-                  | q3 : Real.fromRat (step n) * (b - a) < Real.fromRat delta => transport (< _) *-comm h
+            \have | q1 : RealAbGroup.abs (Real.fromRat (gridStep n) * (y.1 - x.1)) = Real.fromRat (gridStep n) * RealAbGroup.abs (y.1 - x.1)
+                       => RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (rat_real_<=.1 (<=-less gridStep>0)))
+                  | q2 : Real.fromRat (gridStep n) * RealAbGroup.abs (y.1 - x.1) <= Real.fromRat (gridStep n) * (b - a)
+                       => RealField.<=_*_positive-right (rat_real_<=.1 (<=-less gridStep>0)) abs-diff-bound
+                  | q3 : Real.fromRat (gridStep n) * (b - a) < Real.fromRat delta => transport (< _) *-comm h
             \in segMean-est s ((=_<= q1 <=∘ q2) <∘r q3)
-
-        \lemma arch (X : Real) {d : Rat} (d>0 : 0 < d) : ∃ (n : Nat) (X * Real.fromRat (step n) < Real.fromRat d)
-          => \case (X * Real.fromRat (RatField.finv d)).natBounded \with {
-            | inP (N,h) =>
-              \have | h' : X * Real.fromRat (RatField.finv d) < Real.fromRat (RatField.natCoef (suc N))
-                        => real_<_U.2 h <∘ rat_real_<.1 (RatField.natCoef_< id<suc)
-                    | sd>0 : 0 < Real.fromRat (step N) * Real.fromRat d => RealField.<_*_positive_positive (rat_real_<.1 step>0) (rat_real_<.1 d>0)
-                    | id : Real.fromRat (RatField.finv d) * Real.fromRat d = 1 => RealField.*-rat *> pmap Real.fromRat (RatField.finv-left (/=-sym (StrictPoset.<_/= d>0)))
-                    | ks : Real.fromRat (RatField.natCoef (suc N)) * Real.fromRat (step N) = 1 => RealField.*-rat *> pmap Real.fromRat step-mul
-              \in inP (N, aux h' ks id sd>0)
-          }
-          \where
-            \lemma aux {X i K s d : Real} (h : X * i < K) (ks : K * s = 1) (id : i * d = 1) (sd>0 : 0 < s * d) : X * s < d
-              => transport2 (<) ((equation.cMonoid : X * i * (s * d) = X * s * (i * d)) *> pmap (X * s *) id *> ide-right) (inv *-assoc *> pmap (* d) ks *> ide-left) gcongr
 
         \lemma fine-exists {a b : Real} {f g : Set.Total (ClosedInterval a b) -> Real} (u : UniformEst f g) {e : Rat} (e>0 : 0 < e) : ∃ (n : Nat) (Fine f g n e)
           => \case u e>0 \with {
-            | inP (delta,delta>0,s) => \case arch (b - a) delta>0 \with {
+            | inP (delta,delta>0,s) => \case gridStep-small (b - a) delta>0 \with {
               | inP (n,h) => inP (n, inP (delta, s, h))
             }
           }

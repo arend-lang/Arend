@@ -1,0 +1,216 @@
+{- | The fundamental theorem of calculus for functions with values in a real Banach space.
+ -
+ -   A function {f} on `[a,b]` satisfies the uniform estimate {UniformIncrEst} `f g` if `|f y - f x - (y - x) g x| <= ε |y - x|` whenever `|y - x| < δ`.
+ -   Then `f y - f x = ∫_x^y g` (see {est-integral}), {f} has a derivative given by {g} (see {est-hasDeriv} and {est-deriv}),
+ -   and conversely a function with a derivative satisfies the estimate (see {hasDeriv-est}).
+ -   The integral with a varying endpoint satisfies the estimate (see {bPrimitive-est}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Analysis.Calculus.FundamentalTheorem
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.IntervalDerivative
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Grid
+\import Analysis.Integration.Pointwise.IntervalIntegral
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.TopRing.Real
+
+-- | The increments of {f} are uniformly approximated by {g}.
+\type UniformIncrEst {a b : Real} {Y : RealBanachSpace} (f g : Set.Total (ClosedInterval a b) -> Y) : \Prop
+  => ∀ {eps : Rat} (0 < eps) ∃ (delta : Rat) (0 < delta) (IncrEst f g eps delta)
+
+-- | If the increments of {f} are uniformly approximated by {g}, then `f y - f x = ∫_x^y g`.
+\lemma est-integral {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y} (u : UniformIncrEst f g)
+                    (x y : Set.Total (ClosedInterval a b)) : f y - f x = bIntegral g x y
+  => bIntegral-additive.dist-scaled-ext {Y} {_} {_} {RealAbGroup.abs (y.1 - x.1)} \lam eps>0 => \case u eps>0 \with {
+    | inP (d,d>0,e) => =_<= norm-dist <=∘ incrEst-integral g d>0 e x y
+  }
+
+-- | The integral with a varying endpoint satisfies the estimate.
+\lemma bPrimitive-est {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x0 : Set.Total (ClosedInterval a b)) : UniformIncrEst (bIntegral g x0) g
+  => \lam {eps} eps>0 => \case modulus-exists g (x0.2.1 <=∘ x0.2.2) eps>0 \with {
+    | inP (d,d>0,gm) => inP (d, d>0, \lam {s} {t} ts =>
+      \have e : bIntegral g x0 t - bIntegral g x0 s - (t.1 - s.1) Y.*r g s = (t.1 - s.1) Y.*r (bMean g s t - g s)
+              => pmap (\lam z => z - bIntegral g x0 s - (t.1 - s.1) Y.*r g s) (bIntegral-additive g x0 s t)
+                  *> (equation.abGroup : bIntegral g x0 s + bIntegral g s t - bIntegral g x0 s - (t.1 - s.1) Y.*r g s = bIntegral g s t - (t.1 - s.1) Y.*r g s)
+                  *> inv Y.toRealModule.*c-ldistr_-
+      \in rewrite e $ =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-near-const (<=-less eps>0) \lam u hu => =_<= (inv norm-dist) <=∘ gm {u} {s} (hu <∘r ts))
+            <=∘ =_<= {ExUpperRealAbMonoid} (inv (RealField.*-upper RealAbGroup.abs>=0 (rat_real_<=.1 (<=-less eps>0)))))
+  }
+
+-- | The difference quotient `(x,y,h,a) ↦ a ∫_0^1 g (x + s (y - x)) ds`.
+\lemma meanQuot {a b : Real} (a<=b : a <= b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y)
+  : CoverMap (DerivSpace (intervalInc a b)) (BanachTopLModule Y) (\lam s => s.1.2.2.2 Y.*r bMean g s.1.1 s.1.2.1)
+  => Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-a (intervalInc a b))
+       (bMeanSquare a<=b g CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-x (intervalInc a b)) (DerivSpace.proj-y (intervalInc a b)))
+
+\lemma meanQuot-char {a b : Real} {a<=b : a <= b} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {f : Set.Total (ClosedInterval a b) -> Y} (u : UniformIncrEst f g)
+  : IsDerivQuot {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f (meanQuot a<=b g)
+  => \lam s => \have hc : s.1.2.2.1 * s.1.2.2.2 = s.1.2.1.1 - s.1.1.1 => rewrite s.2 equation.cRing
+               \in inv Y.toRealModule.*c-assoc *> pmap (\lam r => r Y.*r bMean g s.1.1 s.1.2.1) hc *> inv (est-integral g u s.1.1 s.1.2.1)
+
+-- | A function satisfying the estimate has a derivative.
+\lemma est-hasDeriv {a b : Real} (a<=b : a <= b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y} (u : UniformIncrEst f g)
+  : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f
+  => inP (meanQuot a<=b g, meanQuot-char {_} {_} {a<=b} u)
+
+-- | The derivative of a function satisfying the estimate is {g}.
+\lemma est-deriv {a b : Real} (a<b : a < b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y} (u : UniformIncrEst f g)
+                 (d : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f) (x : Set.Total (ClosedInterval a b))
+  : deriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (interval-derivDense a<b) f d x 1 = g x
+  => deriv-unique {_} {_} {BanachTopLModule Y} (interval-derivDense a<b) (deriv-quot {_} {_} {BanachTopLModule Y} (interval-derivDense a<b) f d) (meanQuot (<=-less a<b) g) (deriv-quot.char {_} {_} {BanachTopLModule Y} {_} {_} {interval-derivDense a<b} {f} {d}) (meanQuot-char {_} {_} {<=-less a<b} u)
+       *> Y.toRealModule.ide_*c *> bMean-same
+
+-- | The difference quotient of {f} on the square `[a,b]²`.
+\lemma bQuotSquare {a b : Real} (a<b : a < b) {Y : RealBanachSpace} {f : Set.Total (ClosedInterval a b) -> Y} (d : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f)
+  : CoverMap (SquareSpace a b) Y (\lam p => deriv-quot {_} {_} {BanachTopLModule Y} (interval-derivDense a<b) f d (quotPt p))
+  => \let | S => IntervalSpace a b
+          | P => ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace RealNearField RealTopLModule))
+          | x' : CoverMap (SquareSpace a b) S __.1 => ProductCoverSpace.proj1 {S} {S}
+          | y' : CoverMap (SquareSpace a b) S __.2 => ProductCoverSpace.proj2 {S} {S}
+          | h : CoverMap (SquareSpace a b) RealNormed (\lam p => p.2.1 - p.1.1)
+              => +-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple (intervalInc a b CoverMap.∘ y') (negative-uniform {RealNormed} CoverMap.∘ intervalInc a b CoverMap.∘ x')
+          | t : CoverMap (SquareSpace a b) P (\lam p => (p.1, (p.2, (p.2.1 - p.1.1, 1))))
+              => ProductCoverSpace.tuple x' (ProductCoverSpace.tuple y' (ProductCoverSpace.tuple h (CoverMap.const 1)))
+     \in deriv-quot {_} {_} {BanachTopLModule Y} (interval-derivDense a<b) f d CoverMap.∘ CoverTransfer-univ {SquareSpace a b} {P} {Set.Total (DerivSet (intervalInc a b))} quotPt __.1 t
+
+-- | A function with a derivative satisfies the estimate.
+\lemma hasDeriv-est {a b : Real} (a<b : a < b) {Y : RealBanachSpace} {f : Set.Total (ClosedInterval a b) -> Y}
+                    (d : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f) (g : Set.Total (ClosedInterval a b) -> Y)
+                    (dg : \Pi (x : Set.Total (ClosedInterval a b)) -> deriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (interval-derivDense a<b) f d x 1 = g x)
+  : UniformIncrEst f g
+  => \lam {eps} eps>0 => \let Q => bQuotSquare a<b d \in \case square-uniform-metric (<=-less a<b) Q eps>0 \with {
+    | inP (delta,delta>0,h) => inP (delta, delta>0, \lam {s} {t} ts =>
+      \have | incr : f t - f s = (t.1 - s.1) Y.*r Q (s,t) => inv (deriv-quot.char {_} {_} {BanachTopLModule Y} {_} {_} {interval-derivDense a<b} {f} {d} (quotPt (s,t)))
+            | diag : Q (s,s) = g s => pmap (deriv-quot {_} {_} {BanachTopLModule Y} (interval-derivDense a<b) f d) (ext (ext (idp, ext (idp, ext (negative-right, idp))))) *> dg s
+            | dd : RealAbGroup.abs (s.1 - s.1) + RealAbGroup.abs (t.1 - s.1) < Real.fromRat delta
+                => transportInv (< _) (pmap (\lam z => z RealAbGroup.+ _) (pmap RealAbGroup.abs negative-right *> RealAbGroup.abs_zro) *> zro-left) ts
+            | e : f t - f s - (t.1 - s.1) Y.*r g s = (t.1 - s.1) Y.*r (Q (s,t) - Q (s,s))
+                => pmap2 (\lam u v => u - (t.1 - s.1) Y.*r v) incr (inv diag) *> inv Y.toRealModule.*c-ldistr_-
+      \in rewrite e $ =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl (ExUpperReal.<_<= (transport (ExUpperReal.U {__} eps) norm-dist (h dd)))
+            <=∘ =_<= {ExUpperRealAbMonoid} (inv (RealField.*-upper RealAbGroup.abs>=0 (rat_real_<=.1 (<=-less eps>0)))))
+  }
+
+-- | The integral with a varying endpoint has a derivative.
+\lemma bPrimitive-hasDeriv {a b : Real} (a<=b : a <= b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x0 : Set.Total (ClosedInterval a b))
+  : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) (bIntegral g x0)
+  => est-hasDeriv a<=b g (bPrimitive-est g x0)
+
+-- | The fundamental theorem of calculus: the derivative of `x ↦ ∫_{x_0}^x g` is {g}.
+\lemma bPrimitive-deriv {a b : Real} (a<b : a < b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x0 : Set.Total (ClosedInterval a b))
+                        (d : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) (bIntegral g x0)) (x : Set.Total (ClosedInterval a b))
+  : deriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (interval-derivDense a<b) (bIntegral g x0) d x 1 = g x
+  => est-deriv a<b g (bPrimitive-est g x0) d x
+
+-- | The fundamental theorem of calculus: `∫_x^y f' = f y - f x`.
+\lemma bIntegral-deriv {a b : Real} (a<b : a < b) {Y : RealBanachSpace} {f : Set.Total (ClosedInterval a b) -> Y}
+                       (d : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f) (g : CoverMap (IntervalSpace a b) Y)
+                       (dg : \Pi (x : Set.Total (ClosedInterval a b)) -> deriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (interval-derivDense a<b) f d x 1 = g x)
+                       (x y : Set.Total (ClosedInterval a b)) : bIntegral g x y = f y - f x
+  => inv (est-integral g (hasDeriv-est a<b d g dg) x y)
+
+-- | A function with zero derivative is constant.
+\lemma bDeriv-zero-const {a b : Real} (a<b : a < b) {Y : RealBanachSpace} {f : Set.Total (ClosedInterval a b) -> Y}
+                         (d : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f)
+                         (z : \Pi (x : Set.Total (ClosedInterval a b)) -> deriv {RealNearField} {RealTopLModule} {BanachTopLModule Y} (interval-derivDense a<b) f d x 1 = 0)
+                         (x y : Set.Total (ClosedInterval a b)) : f x = f y
+  => inv $ AddGroup.fromZero $ inv (bIntegral-deriv a<b d (CoverMap.const 0) z x y) *> bIntegral-const (\lam _ => idp) *> Y.toRealModule.*c_zro-right
+
+-- | For real-valued maps, the integral agrees with {segIntegral}.
+\lemma bIntegral-real {a b : Real} (g : CoverMap (IntervalSpace a b) RealNormed) {x y : Set.Total (ClosedInterval a b)} (xy : x.1 <= y.1)
+  : bIntegral {a} {b} {RealRealBanachAlgebra} g x y = segIntegral g x y
+  => \let a<=b => x.2.1 <=∘ x.2.2
+     \in \have u : UniformIncrEst {a} {b} {RealRealBanachAlgebra} (primitive a<=b g) g => \lam {eps} eps>0 => \case primitive-est a<=b g eps>0 \with {
+           | inP (d,d>0,h) => inP (d, d>0, \lam {s} {t} st => transportInv (\lam z => RealAbGroup.abs (primitive a<=b g t - primitive a<=b g s - z) <= {ExUpperRealAbMonoid} _) RealBanachAlgebra_*r
+               (Real.<=-upper.1 (h {s} {t} st <=∘ =_<= RealField.*-comm)))
+         }
+     \in inv (est-integral {a} {b} {RealRealBanachAlgebra} g u x y) *> pmap (__ - primitive a<=b g x) (primitive.additive xy) *> equation.abGroup
+
+-- | `‖∫_x^y g‖ <= ∫_x^y h` if `‖g‖ <= h`.
+\lemma bIntegral-dominated {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) RealNormed}
+                           (hg : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t) <= h t) {x y : Set.Total (ClosedInterval a b)} (xy : x.1 <= y.1)
+  : norm (bIntegral g x y) <= segIntegral h x y
+  => \have | D>=0 : 0 <= y.1 - x.1 => usingOnly xy linarith
+           | bm : norm (bMean g x y) <= bMean {a} {b} {RealRealBanachAlgebra} h x y => bMean-dominated hg
+           | m>=0 : 0 <= bMean {a} {b} {RealRealBanachAlgebra} h x y => Real.<=-upper.2 \lam {q} hq => norm>=0 (bm hq)
+     \in =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl bm
+          <=∘ =_<= (pmap (ExUpperReal.* _) (pmap {Real} {ExUpperReal} (\lam z => z) (RealAbGroup.abs-ofPos D>=0)) *> inv (RealField.*-upper D>=0 m>=0)
+                    *> pmap {Real} {ExUpperReal} (\lam z => z) (inv RealBanachAlgebra_*r *> bIntegral-real h xy))
+  \where {
+    \lemma norm-partialSum-le {Y : ExPseudoNormedAbGroup} {u : Nat -> Y} {w : Nat -> Real} (h : \Pi (k : Nat) -> norm (u k) <= w k) (n : Nat)
+      : norm (partialSum u n) <= partialSum w n \elim n
+      | 0 => =_<= (pmap norm partialSum-empty *> norm_zro *> inv real-upperReal.func-zro *> pmap {Real} {ExUpperReal} (\lam z => z) (inv partialSum-empty))
+      | suc n => =_<= (pmap norm partialSum_suc) <=∘ norm_+ <=∘ <=_+ (norm-partialSum-le h n) (h n)
+                  <=∘ =_<= (inv RealAbGroup.+-upper *> pmap {Real} {ExUpperReal} (\lam z => z) (inv partialSum_suc))
+
+    \lemma partialSum>=0 {w : Nat -> Real} (h : \Pi (k : Nat) -> 0 <= w k) (n : Nat) : 0 <= partialSum w n \elim n
+      | 0 => =_<= (inv partialSum-empty)
+      | suc n => \have | p1 => partialSum>=0 h n
+                       | p2 => h n
+                 \in transportInv (0 <=) partialSum_suc (usingOnly (p1,p2) linarith)
+
+    \lemma real-*q {q : Rat} {v : Real} : q RealRealBanachAlgebra.*q v = Real.fromRat q * v
+      => inv RealRealBanachAlgebra.*r_*q *> RealBanachAlgebra_*r
+
+    \lemma gridMean-dominated {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) RealNormed}
+                              (hg : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t) <= h t) {n : Nat} {x y : Set.Total (ClosedInterval a b)}
+      : norm (gridMean g n x y) <= gridMean {a} {b} {RealRealBanachAlgebra} h n x y
+      => \have | s>=0 : 0 <= gridStep n => <=-less gridStep>0
+               | S>=0 : 0 <= partialSum (\lam k => h (gridPt n k x y)) (suc n) => partialSum>=0 (\lam k => Real.<=-upper.2 \lam {q} hq => norm>=0 (hg _ hq)) (suc n)
+         \in =_<= (Y.norm_*q-ofPos s>=0) <=∘ ExUpperRealSemigroup.<=_* <=-refl (norm-partialSum-le (\lam k => hg _) (suc n))
+              <=∘ =_<= (inv (RealField.*-upper (rat_real_<=.1 s>=0) S>=0) *> pmap {Real} {ExUpperReal} (\lam z => z) (inv real-*q))
+
+    \lemma bMean-dominated {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) RealNormed}
+                           (hg : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t) <= h t) {x y : Set.Total (ClosedInterval a b)}
+      : norm (bMean g x y) <= bMean {a} {b} {RealRealBanachAlgebra} h x y
+      => \lam {c} hc => \case Real.U-rounded hc \with {
+        | inP (r,hr,r<c) =>
+          \have e>0 : 0 < (c - r) * ratio 1 3 => linarith
+          \in \case bMean-limit g {x} {y} e>0, bMean-limit {a} {b} {RealRealBanachAlgebra} h {x} {y} e>0 \with {
+            | inP (N1,h1), inP (N2,h2) =>
+              \let | e => (c - r) * ratio 1 3
+                   | n => N1 ∨ N2
+              \in \have | s1 : norm (bMean g x y) <= norm (gridMean g n x y) ExUpperReal.+ ExUpperReal.fromRat e
+                         => =_<= (pmap norm (equation.abGroup : bMean g x y = gridMean g n x y + (bMean g x y - gridMean g n x y))) <=∘ norm_+
+                              <=∘ <=_+ <=-refl (=_<= (inv norm-dist) <=∘ h1 join-left)
+                    | d : RealAbGroup.abs (bMean {a} {b} {RealRealBanachAlgebra} h x y - gridMean {a} {b} {RealRealBanachAlgebra} h n x y) <= Real.fromRat e => Real.<=-upper.2 \lam {q} hq => later (h2 join-right hq)
+                    | M<r : bMean {a} {b} {RealRealBanachAlgebra} h x y < Real.fromRat r => real_<_U.2 hr
+                    | nb : negative (bMean {a} {b} {RealRealBanachAlgebra} h x y - gridMean {a} {b} {RealRealBanachAlgebra} h n x y) <= RealAbGroup.abs (bMean {a} {b} {RealRealBanachAlgebra} h x y - gridMean {a} {b} {RealRealBanachAlgebra} h n x y) => RealAbGroup.abs>=neg
+                    | G<re : gridMean {a} {b} {RealRealBanachAlgebra} h n x y < Real.fromRat (r + e) => transport (_ <) RealAbGroup.+-rat (usingOnly (d, M<r, nb) linarith : _ < Real.fromRat r + Real.fromRat e)
+                    | s2 : norm (gridMean g n x y) <= ExUpperReal.fromRat (r + e)
+                         => gridMean-dominated hg <=∘ \lam {q} rq => real_<_U.1 (G<re <∘ rat_real_<.1 rq)
+              \in (s1 <=∘ <=_+ s2 (<=-refl {ExUpperRealAbMonoid}) <=∘ =_<= ExUpperReal.+-rat) {c} (linarith : r + e + e < c)
+          }
+      }
+  }

@@ -36,6 +36,7 @@
 \import Topology.MetricSpace
 \import Topology.MetricSpace.ManhattanProduct
 \import Topology.MetricSpace.OpenCover
+\import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real
 \import Topology.NormedAbGroup.Real.Compact
 \import Topology.NormedAbGroup.Real.Functions
@@ -189,6 +190,29 @@
       \in <=-less (hd {y} {x} {x} {x} d'))
   }
 
+-- | A cover map from `[a,b]` to a metric space is uniformly continuous.
+\lemma interval-uniform-metric {a b : Real} (a<=b : a <= b) {Y : ExPseudoMetricSpace} (g : CoverMap (IntervalSpace a b) Y) {eps : Rat} (eps>0 : 0 < eps)
+  : ∃ (delta : Rat) (0 < delta) ∀ {x y : Set.Total (ClosedInterval a b)} (RealAbGroup.abs (x.1 - y.1) < Real.fromRat delta) ((dist (g x) (g y)).U eps)
+  => \case Real.U-inh_>0 {b - a} \with {
+    | inP (R,Ru,R>0) => \case cover-uniform-ball real-bounded-tb (g CoverMap.∘ clampMap a<=b) a R>0 eps>0 \with {
+      | inP (d,d>0,h) =>
+        \have ball (x : Set.Total (ClosedInterval a b)) : OBall {RealNormed} R a x.1 =>
+          \have | x1 => x.2.1
+                | x2 => x.2.2
+                | u1 : a - x.1 <= b - a => linarith
+                | u2 : negative (a - x.1) <= b - a => linarith
+          \in real_<_U.1 (RealAbGroup.join-univ u1 u2 <∘r real_<_U.2 Ru)
+        \in inP (d, d>0, \lam {x} {y} xy<d => transport2 (\lam p q => (dist (g p) (g q)).U eps) (clamp-in x.2) (clamp-in y.2) (h (ball x) (ball y) (real_<_U.1 xy<d)))
+    }
+  }
+
+-- | A cover map from `[a,b]` to a normed group is bounded.
+\lemma interval-norm-bounded {a b : Real} (a<=b : a <= b) {Y : BoundedExPseudoNormedAbGroup} (g : CoverMap (IntervalSpace a b) Y)
+  : ∃ (M : Rat) ∀ (x : Set.Total (ClosedInterval a b)) ((norm (g x)).U M)
+  => \case totallyBounded-norm-bounded (totallyBoundedSet-image (g CoverMap.∘ clampMap a<=b) (intervalUniform-totallyBounded.interval-tb {a} {b})) \with {
+    | inP (M,h) => inP (M, \lam x => h $ inP ((x.1, x.2), pmap g (clamp-in x.2)))
+  }
+
 -- | The closed interval `[a,b]` as a uniform space; its underlying cover space is {IntervalSpace}.
 \func IntervalUniformSpace (a b : Real) : UniformSpace (Set.Total (ClosedInterval a b))
   => UniformTransfer {Set.Total (ClosedInterval a b)} {RealNormed} __.1
@@ -228,3 +252,31 @@
 \lemma interval-hasInf {a b : Real} (a<=b : a <= b) (g : CoverMap (IntervalSpace a b) RealNormed)
   : HasInf (\lam r => ∃ (x : Set.Total (ClosedInterval a b)) (g x = r))
   => totallyBounded-hasInf {IntervalUniformSpace a b} (intervalUniform-proper a<=b) intervalUniform-totallyBounded (a, (<=-refl, a<=b)) g
+
+-- | A function from `[a,b]²` to a metric space which is uniformly continuous with respect to the sum of the distances is a cover map.
+\lemma square-map-metric {a b : Real} (a<=b : a <= b) {Y : ExPseudoMetricSpace} {h : \Sigma (Set.Total (ClosedInterval a b)) (Set.Total (ClosedInterval a b)) -> Y}
+                         (hu : ∀ {eps : Rat} (0 < eps) ∃ (delta : Rat) (0 < delta) ∀ {x y x' y' : Set.Total (ClosedInterval a b)}
+                                 (RealAbGroup.abs (x.1 - x'.1) + RealAbGroup.abs (y.1 - y'.1) < Real.fromRat delta) ((dist (h (x,y)) (h (x',y'))).U eps))
+  : CoverMap (SquareSpace a b) Y h
+  => retract-coverMap {SquareSpace a b} {Plane} {Y} Plane.squareInc (\lam s => (clamp a<=b s.1, clamp a<=b s.2)) Plane.squareClamp-in (Plane.squareClamp-dist a<=b)
+      \lam eps>0 => \case hu eps>0 \with {
+        | inP (delta,delta>0,hd) => inP (delta, delta>0, \lam {p} {p'} d => hd {p.1} {p.2} {p'.1} {p'.2} (real_<_U.2 d))
+      }
+
+-- | A cover map from `[a,b]²` to a metric space is uniformly continuous.
+\lemma square-uniform-metric {a b : Real} (a<=b : a <= b) {Y : ExPseudoMetricSpace} (g : CoverMap (SquareSpace a b) Y) {eps : Rat} (eps>0 : 0 < eps)
+  : ∃ (delta : Rat) (0 < delta) ∀ {x y x' y' : Set.Total (ClosedInterval a b)}
+      (RealAbGroup.abs (x.1 - x'.1) + RealAbGroup.abs (y.1 - y'.1) < Real.fromRat delta) ((dist (g (x,y)) (g (x',y'))).U eps)
+  => \case plane-uniform (g CoverMap.∘ Plane.squareClamp a<=b) a b eps>0 \with {
+    | inP (delta,delta>0,h) => inP (delta, delta>0, \lam {x} {y} {x'} {y'} d =>
+        transport2 (\lam p q => (dist (g p) (g q)).U eps) (Plane.squareClamp-in (x,y)) (Plane.squareClamp-in (x',y')) (h x.2 y.2 x'.2 y'.2 d))
+  }
+  \where
+    \lemma plane-uniform {Y : ExPseudoMetricSpace} (g : CoverMap Plane Y) (a b : Real) {eps : Rat} (eps>0 : 0 < eps)
+      : ∃ (delta : Rat) (0 < delta) ∀ {x y x' y' : Real} (ClosedInterval a b x) (ClosedInterval a b y) (ClosedInterval a b x') (ClosedInterval a b y')
+          (RealAbGroup.abs (x - x') RealAbGroup.+ RealAbGroup.abs (y - y') < delta) ((dist (g (x,y)) (g (x',y'))).U eps)
+      => \case Plane.square-ball a b \with {
+        | inP (R,R>0,sq) => \case cover-uniform-ball (manhattan-ballsTB real-bounded-tb real-bounded-tb) g (a,a) R>0 eps>0 \with {
+          | inP (d,d>0,h) => inP (d, d>0, \lam xa ya xa' ya' dd => h (sq xa ya) (sq xa' ya') (real_<_U.1 dd))
+        }
+      }

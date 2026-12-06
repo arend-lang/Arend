@@ -225,7 +225,7 @@
 
 \class MetricSpace \extends PseudoMetricSpace, ExMetricSpace
 
-\class CompleteMetricSpace \extends MetricSpace, StronglyCompleteUniformSpace
+\class CompleteMetricSpace \extends MetricSpace, StronglyCompleteUniformSpace, CompleteExMetricSpace
 
 \record LocallyUniformMetricMap \extends LocallyUniformMap {
   \override Dom : ExPseudoMetricSpace

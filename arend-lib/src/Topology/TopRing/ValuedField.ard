@@ -1,0 +1,45 @@
+\import Algebra.Field
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing
+\import Topology.TopRing.Real
+
+-- | A valued field: a ring with a multiplicative real norm such that elements of positive norm are invertible.
+\class ValuedField \extends PseudoValuedRing, NormedAbGroup, Field, NearField {
+  | norm>0-inv {x : E} : 0 < norm x -> Monoid.Inv x
+  | zro/=ide p => <-irreflexive {RealAbGroup} $ transport (0 <) (inv lnorm_ide *> pmap lnorm (inv p) *> lnorm_zro) RealAbGroup.zro<ide
+  | locality a =>
+    \have s : RealAbGroup.zro RealAbGroup.+ RealAbGroup.zro < lnorm a RealAbGroup.+ lnorm (a + 1)
+      => transportInv (< _) RealAbGroup.zro-left $ RealAbGroup.zro<ide <∘l (=_<= (inv lnorm_ide *> pmap lnorm equation.abGroup) <=∘ lnorm_+ <=∘ =_<= (pmap (__ RealAbGroup.+ _) (Real.=-upper.2 norm_negative)))
+    \in ||.map norm>0-inv norm>0-inv (RealAbGroup.<_+-split s)
+  | #0-tight h => norm-ext $ Real.=-upper.1 $ <=-antisymmetric (\lam q => h (norm>0-inv q)) lnorm>=0
+
+  -- | An element is invertible if and only if its norm is positive.
+  \lemma norm>0-char {x : E} : 0 < norm x <-> Monoid.Inv x
+    => (norm>0-inv, \lam (j : Monoid.Inv x) => \case RealField.<_*-cancel-right (transport2 (<) (inv RealField.zro_*-left) (inv (pmap lnorm j.inv-right *> lnorm_ide) *> lnorm_*) RealAbGroup.zro<ide) \with {
+      | byLeft (_, p) => p
+      | byRight (p, _) => absurd $ <-irreflexive (p <∘l lnorm>=0 {_} {j.inv})
+    })
+
+  -- | The norm of the inverse is the inverse of the norm.
+  \lemma lnorm_inv {x : E} (j : Monoid.Inv x) : lnorm x RealField.* lnorm j.inv = 1
+    => inv lnorm_* *> pmap lnorm j.inv-right *> lnorm_ide
+}
+
+\instance RealValuedField : ValuedField Real
+  | PseudoValuedRing => RealValuedRing
+  | CRing => RealField
+  | inv-dense => RealNearField.inv-dense
+  | norm-ext => RealValuedRing.norm-ext
+  | norm>0-inv {x} p => Monoid.Inv.cfactor-left $ RealField.positive=>#0 $ RealField.>0_pos $ transport (0 <) (inv RealField.abs_* *> RealField.abs-ofPos RealField.square_>=0) (RealField.<_*_positive_positive p p)

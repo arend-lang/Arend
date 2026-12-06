@@ -26,6 +26,7 @@
 \import Topology.NormedAbGroup.Real
 \import Topology.NormedAbGroup.Real.Functions
 \import Topology.NormedRing
+\import Topology.TopAbGroup
 \import Topology.TopAbGroup.Complete
 \import Topology.TopAbGroup.Product
 \import Topology.TopSpace
@@ -120,6 +121,11 @@
   \open CoverMap
   \open ProductCoverSpace
 }
+
+-- | A uniformly continuous additive map between real Banach spaces commutes with multiplication by real numbers.
+\lemma func-*r {Y Z : RealBanachSpace} (T : TopAbGroupMap Y Z) {r : Real} {v : Y} : T (r Y.*r v) = r Z.*r T v
+  => dense-lift-unique rat_real rat_real.dense-coverEmbedding.1 (T CoverMap.∘ (Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const v)))
+      (Z.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const (T v))) (\lam q => pmap T Y.*r_*q *> func-*q {Y} {Z} {T} *> inv Z.*r_*q) r
 
 \record BoundedLinearMap \extends UniformNormedAbGroupMap {
   \override Dom : RealBanachSpace

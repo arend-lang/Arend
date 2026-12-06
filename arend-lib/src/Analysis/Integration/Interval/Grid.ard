@@ -1,0 +1,149 @@
+-- | Uniform grids on a segment of `[a,b]`: the points `x + (k/(n+1)) (y - x)`.
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedRing
+\import Topology.TopRing.Real
+
+-- | `1/(n+1)`.
+\sfunc gridStep (n : Nat) : Rat
+  => RatField.finv (RatField.natCoef (suc n))
+
+\lemma gridStep>0 {n : Nat} : 0 < gridStep n
+  => rewrite (\peval gridStep n) (RatField.finv>0 (RatField.natCoef>0 NatOrder.zero<suc))
+
+\lemma gridStep-mul {n : Nat} : RatField.natCoef (suc n) * gridStep n = 1
+  => rewrite (\peval gridStep n) $ RatField.finv-right (/=-sym (StrictPoset.<_/= (RatField.natCoef>0 NatOrder.zero<suc)))
+
+-- | `1/(n+1)` is antitone.
+\lemma gridStep-mono {n m : Nat} (n<=m : n <= m) : gridStep m <= gridStep n
+  => \have | sm>=0 : 0 <= gridStep m => <=-less gridStep>0
+           | sn>=0 : 0 <= gridStep n => <=-less gridStep>0
+           | p : RatField.natCoef (suc n) <= RatField.natCoef (suc m) => RatField.natCoef_<= (suc<=suc n<=m)
+     \in transport2 (<=) (*-assoc *> pmap (gridStep m *) gridStep-mul *> ide-right) (pmap (* gridStep n) (*-comm *> gridStep-mul) *> ide-left)
+          (RatField.<=_*_positive-left (RatField.<=_*_positive-right sm>=0 p) sn>=0)
+
+-- | `X/(n+1)` is eventually smaller than any positive rational.
+\lemma gridStep-small (X : Real) {d : Rat} (d>0 : 0 < d) : ∃ (n : Nat) (X * Real.fromRat (gridStep n) < Real.fromRat d)
+  => \case (X * Real.fromRat (RatField.finv d)).natBounded \with {
+    | inP (N,h) =>
+      \have | h' : X * Real.fromRat (RatField.finv d) < Real.fromRat (RatField.natCoef (suc N))
+                => real_<_U.2 h <∘ rat_real_<.1 (RatField.natCoef_< id<suc)
+            | sd>0 : 0 < Real.fromRat (gridStep N) * Real.fromRat d => RealField.<_*_positive_positive (rat_real_<.1 gridStep>0) (rat_real_<.1 d>0)
+            | id : Real.fromRat (RatField.finv d) * Real.fromRat d = 1 => RealField.*-rat *> pmap Real.fromRat (RatField.finv-left (/=-sym (StrictPoset.<_/= d>0)))
+            | ks : Real.fromRat (RatField.natCoef (suc N)) * Real.fromRat (gridStep N) = 1 => RealField.*-rat *> pmap Real.fromRat gridStep-mul
+      \in inP (N, aux h' ks id sd>0)
+  }
+  \where
+    \lemma aux {X i K s d : Real} (h : X * i < K) (ks : K * s = 1) (id : i * d = 1) (sd>0 : 0 < s * d) : X * s < d
+      => transport2 (<) ((equation.cMonoid : X * i * (s * d) = X * s * (i * d)) *> pmap (X * s *) id *> ide-right) (inv *-assoc *> pmap (* d) ks *> ide-left) gcongr
+
+-- | The parameter `k/(n+1)` of the `k`-th point of a segment divided into `n+1` parts.
+\sfunc gridFrac (n k : Nat) : Rat
+  => RatField.natCoef k * gridStep n
+
+\lemma gridFrac-range {n k : Nat} (k<=n : k <= suc n) : \Sigma (0 <= gridFrac n k) (gridFrac n k <= 1)
+  => rewrite (\peval gridFrac n k) (RatField.<=_*_positive_positive RatField.natCoef>=0 (<=-less gridStep>0),
+      transport (_ <=) gridStep-mul (RatField.<=_*_positive-left (RatField.natCoef_<= k<=n) (<=-less gridStep>0)))
+
+\lemma gridFrac-suc {n k : Nat} : gridFrac n (suc k) = gridFrac n k + gridStep n
+  => (\peval gridFrac n (suc k)) *> pmap (* gridStep n) (RatField.natCoefSuc k) *> RatField.rdistr {RatField.natCoef k} {1} {gridStep n} *> pmap (_ +) (RatField.ide-left {gridStep n}) *> inv (pmap (+ gridStep n) (\peval gridFrac n k))
+
+-- | The point `x + (k/(n+1)) (y - x)` of the segment from {x} to {y}.
+\func gridPt {a b : Real} (n k : Nat) (x y : Set.Total (ClosedInterval a b)) : Set.Total (ClosedInterval a b)
+  => clamp (x.2.1 <=∘ x.2.2) (x.1 + Real.fromRat (gridFrac n k) * (y.1 - x.1))
+
+\lemma gridPt-val {a b : Real} {n k : Nat} (k<=n : k <= suc n) {x y : Set.Total (ClosedInterval a b)}
+  : (gridPt n k x y).1 = x.1 + Real.fromRat (gridFrac n k) * (y.1 - x.1)
+  => \have | r => gridFrac-range k<=n
+           | r0 : 0 <= Real.fromRat (gridFrac n k) => rat_real_<=.1 r.1
+           | r1 : Real.fromRat (gridFrac n k) <= 1 => rat_real_<=.1 r.2
+     \in pmap __.1 (clamp-in {_} {_} {x.2.1 <=∘ x.2.2} (interval-derivDense.lower x.2.1 y.2.1 r0 r1, interval-derivDense.upper x.2.2 y.2.2 r0 r1))
+
+\lemma gridPt-zero {a b : Real} {n : Nat} {x y : Set.Total (ClosedInterval a b)} : gridPt n 0 x y = x
+  => ext $ gridPt-val zero<=_ *> pmap (\lam t => x.1 + Real.fromRat t * (y.1 - x.1)) ((\peval gridFrac n 0) *> pmap (* gridStep n) RatField.natCoefZero *> RatField.zro_*-left {gridStep n}) *> pmap (x.1 +) RealField.zro_*-left *> zro-right
+
+\lemma gridPt-last {a b : Real} {n : Nat} {x y : Set.Total (ClosedInterval a b)} : gridPt n (suc n) x y = y
+  => ext $ gridPt-val <=-refl *> pmap (\lam t => x.1 + Real.fromRat t * (y.1 - x.1)) ((\peval gridFrac n (suc n)) *> gridStep-mul) *> pmap (x.1 +) (RealField.ide-left {y.1 - x.1}) *> equation.abGroup
+
+\lemma gridPt-diff {a b : Real} {n k : Nat} (k<n : suc k <= suc n) {x y : Set.Total (ClosedInterval a b)}
+  : (gridPt n (suc k) x y).1 - (gridPt n k x y).1 = Real.fromRat (gridStep n) * (y.1 - x.1)
+  => rewrite (gridPt-val k<n {x} {y}, gridPt-val (<=-less (suc_<=_< k<n)) {x} {y}, gridFrac-suc, inv (RealAbGroup.+-rat {gridFrac n k} {gridStep n})) equation.cRing
+
+\lemma gridPt-same {a b : Real} {n k : Nat} {x : Set.Total (ClosedInterval a b)} : gridPt n k x x = x
+  => pmap (clamp _) (pmap (x.1 +) (pmap (_ *) negative-right *> RealField.zro_*-right) *> zro-right) *> clamp-in {_} {_} {x.2.1 <=∘ x.2.2} x.2
+
+
+-- | The grid with `(n+1)(m+1)` parts refining both grids with `n+1` and `m+1` parts.
+\func gridFine (n m : Nat) : Nat => suc m * n + m
+
+\lemma gridStep-fine {n m : Nat} : RatField.natCoef (suc m) * gridStep (gridFine n m) = gridStep n
+  => aux (RatField.natCoef_* {suc m} {suc n}) (gridStep-mul {gridFine n m}) (gridStep-mul {n})
+  \where
+    \lemma aux {cM cN cF sF sN : Rat} (p : cF = cM * cN) (hF : cF * sF = 1) (hN : cN * sN = 1) : cM * sF = sN
+      => inv (pmap (cM * sF *) hN *> ide-right) *> (equation.cRing : cM * sF * (cN * sN) = cM * cN * sF * sN) *> pmap (\lam z => z * sF * sN) (inv p) *> pmap (* sN) hF *> ide-left
+
+\lemma gridFrac-fine {n m i r : Nat}
+  : gridFrac (gridFine n m) (suc m * i + r) = gridFrac n i + RatField.natCoef r * gridStep (gridFine n m)
+  => (\peval gridFrac _ _) *> aux (RatField.natCoef_+ {suc m * i} {r} *> pmap (+ _) (RatField.natCoef_* {suc m} {i})) gridStep-fine *> pmap (+ _) (inv (\peval gridFrac n i))
+  \where
+    \lemma aux {c cM ci cr sF sN : Rat} (p : c = cM * ci + cr) (q : cM * sF = sN) : c * sF = ci * sN + cr * sF
+      => pmap (* sF) p *> (equation.cRing : (cM * ci + cr) * sF = ci * (cM * sF) + cr * sF) *> pmap (\lam z => ci * z + cr * sF) q
+
+-- | The points of the fine grid lie close to the points of the coarse grid.
+\lemma gridPt-fine-near {a b : Real} {n m i r : Nat} (i<n : i < suc n) (r<m : r < suc m) {x y : Set.Total (ClosedInterval a b)}
+  : RealAbGroup.abs ((gridPt (gridFine n m) (suc m * i + r) x y).1 - (gridPt n i x y).1) <= Real.fromRat (gridStep n) * RealAbGroup.abs (y.1 - x.1)
+  => \have | c>=0 : 0 <= RatField.natCoef r * gridStep (gridFine n m) => RatField.<=_*_positive_positive RatField.natCoef>=0 (<=-less gridStep>0)
+           | c<=s : RatField.natCoef r * gridStep (gridFine n m) <= gridStep n
+               => transport (_ <=) gridStep-fine (RatField.<=_*_positive-left (RatField.natCoef_<= (<=-less r<m)) (<=-less gridStep>0))
+           | ib : suc m * i + r <= suc (gridFine n m) => NatSemiring.<=_+ (<=_* <=-refl (<_suc_<= i<n)) (<=-less r<m)
+           | e : (gridPt (gridFine n m) (suc m * i + r) x y).1 - (gridPt n i x y).1 = Real.fromRat (RatField.natCoef r * gridStep (gridFine n m)) * (y.1 - x.1)
+               => rewrite (gridPt-val ib, gridPt-val (<=-less i<n), gridFrac-fine, inv RealAbGroup.+-rat) equation.cRing
+     \in rewrite (e, RealField.abs_*, RealAbGroup.abs-ofPos (rat_real_<=.1 c>=0)) $ RealField.<=_*_positive-left (rat_real_<=.1 c<=s) RealAbGroup.abs>=0
+
+-- | The points of the grid are not farther from {x} than {y}.
+\lemma gridPt-dist {a b : Real} {n k : Nat} (k<=n : k <= suc n) {x y : Set.Total (ClosedInterval a b)}
+  : RealAbGroup.abs ((gridPt n k x y).1 - x.1) <= RealAbGroup.abs (y.1 - x.1)
+  => \have | r => gridFrac-range k<=n
+           | r0 : 0 <= Real.fromRat (gridFrac n k) => rat_real_<=.1 r.1
+           | r1 : Real.fromRat (gridFrac n k) <= 1 => rat_real_<=.1 r.2
+     \in rewrite (gridPt-val k<=n, equation.abGroup : x.1 + Real.fromRat (gridFrac n k) * (y.1 - x.1) - x.1 = Real.fromRat (gridFrac n k) * (y.1 - x.1), RealField.abs_*, RealAbGroup.abs-ofPos r0) $
+          RealField.<=_*_positive-left r1 RealAbGroup.abs>=0 <=∘ =_<= RealField.ide-left
+
+-- | Points of grids with the same parameter are as close as the endpoints.
+\lemma gridPt-near {a b : Real} {n k : Nat} (k<=n : k <= suc n) {x y x' y' : Set.Total (ClosedInterval a b)}
+  : RealAbGroup.abs ((gridPt n k x y).1 - (gridPt n k x' y').1) <= RealAbGroup.abs (x.1 - x'.1) + RealAbGroup.abs (y.1 - y'.1)
+  => \have r => gridFrac-range k<=n
+     \in rewrite (gridPt-val k<=n {x} {y}, gridPt-val k<=n {x'} {y'}) (convex-dist (rat_real_<=.1 r.1) (rat_real_<=.1 r.2))
+  \where
+    \lemma convex-dist {x y x' y' t : Real} (t>=0 : 0 <= t) (t<=1 : t <= 1)
+      : RealAbGroup.abs ((x + t * (y - x)) - (x' + t * (y' - x'))) <= RealAbGroup.abs (x - x') + RealAbGroup.abs (y - y')
+      => \let | U => RealAbGroup.abs (x - x')
+              | V => RealAbGroup.abs (y - y')
+         \in \have | t1 : (0 : Real) <= 1 - t => usingOnly t<=1 linarith
+                   | a1 : RealAbGroup.abs ((1 - t) * (x - x')) = (1 - t) * U => RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos t1)
+                   | a2 : RealAbGroup.abs (t * (y - y')) = t * V => RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos t>=0)
+                   | p1 : 0 <= t * U => RealField.<=_*_positive_positive t>=0 RealAbGroup.abs>=0
+                   | p2 : 0 <= (1 - t) * V => RealField.<=_*_positive_positive t1 RealAbGroup.abs>=0
+                   | e2 : (1 - t) * U + t * V = U + V - (t * U + (1 - t) * V) => equation.cRing
+                   | e1 : (x + t * (y - x)) - (x' + t * (y' - x')) = (1 - t) * (x - x') + t * (y - y') => equation.cRing
+         \in rewrite e1 $ RealAbGroup.abs_+ <=∘ (=_<= (pmap2 (+) a1 a2) <=∘ =_<= e2 <=∘ usingOnly (p1, p2) linarith)

@@ -1,0 +1,180 @@
+{- | Parametric integrals: if `G : P × [a,b] -> Y` is a cover map, then so is `p ↦ ∫_x^y G(p,-)` (see {paramIntegral-cover}).
+ -
+ -   The key step is a uniform tube lemma {tube}: for a Cauchy cover {E} of `P × [a,b]`, the sets `U ⊆ P` such that
+ -   the sets `V ⊆ [a,b]` with `U × V` contained in an element of {E} form a Cauchy cover of `[a,b]`, form a Cauchy cover of {P}.
+ -   It is proved by induction on the generation of the Cauchy covers of the product, using the total boundedness of `[a,b]`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Order.Biordered
+\import Arith.Nat
+\import Algebra.QModule
+\import Algebra.Ordered
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Grid
+\import Analysis.Series
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set.Fin
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.Compact
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.UniformSpace
+\open ClosurePrecoverSpace
+\open QModule (*q)
+\open AddMonoid (*n_zro)
+\open AddGroup (negative_zro)
+\open Nat (mod)
+
+-- | A Lebesgue number of a Cauchy cover of `[a,b]`.
+\lemma interval-lebesgue {a b : Real} (a<=b : a <= b) {C : Set (Set (Set.Total (ClosedInterval a b)))} (Cc : isCauchy {IntervalSpace a b} C)
+  : ∃ (delta : Rat) (0 < delta) ∀ {s t : Set.Total (ClosedInterval a b)} (RealAbGroup.abs (s.1 - t.1) < Real.fromRat delta) ∃ (V : C) (V s) (V t)
+  => \case totallyBounded-lebesgue {RealNormed} intervalUniform-totallyBounded.interval-tb ((clampMap a<=b).func-cover Cc) \with {
+    | inP (D,Du,h) => \case Du \with {
+      | inP (eps,eps>0,g) => inP (eps, eps>0, \lam {s} {t} st => \case g s.1, h {s.1} s.2 \with {
+        | inP (V,DV,Vb), inP (_, inP (W,CW,idp), q) =>
+          \have | Vs : V s.1 => Vb (OBall-center {RealNormed} eps>0)
+                | Vt : V t.1 => Vb (real_<_U.1 st)
+          \in inP (W, CW, transport W (clamp-in s.2) (q DV Vs Vs), transport W (clamp-in t.2) (q DV Vs Vt))
+      })
+    }
+  }
+
+-- | The sets `V ⊆ [a,b]` such that `U × V` is contained in an element of {E}.
+\func TubeCover {P : CoverSpace} {a b : Real} (E : Set (Set (\Sigma P (Set.Total (ClosedInterval a b))))) (U : Set P) : Set (Set (Set.Total (ClosedInterval a b)))
+  => \lam V => ∃ (W : E) ∀ {p : P} {t : Set.Total (ClosedInterval a b)} (U p) (V t) (W (p,t))
+
+-- | The uniform tube lemma.
+\lemma tube {P : CoverSpace} {a b : Real} (a<=b : a <= b) {E : Set (Set (\Sigma P (Set.Total (ClosedInterval a b))))}
+            (Ec : isCauchy {ProductCoverSpace P (IntervalSpace a b)} E) : isCauchy {P} (\lam U => isCauchy {IntervalSpace a b} (TubeCover E U)) \elim Ec
+  | closure (inP (_, byLeft idp, sC)) => cauchy-subset {P} {_} {\lam U => isCauchy {IntervalSpace a b} (TubeCover E U)} sC \lam {U} (inP (W,EW,q)) =>
+      cauchy-subset {IntervalSpace a b} {_} {TubeCover E U} (cauchy-top {IntervalSpace a b}) \lam {V} _ => inP (W, EW, \lam {p} {t} Up _ => q {p,t} Up)
+  | closure (inP (_, byRight idp, sC)) => cauchy-subset {P} {_} {\lam U => isCauchy {IntervalSpace a b} (TubeCover E U)} (cauchy-top {P}) \lam {U} _ =>
+      cauchy-subset {IntervalSpace a b} {_} {TubeCover E U} sC \lam {V} (inP (W,EW,q)) => inP (W, EW, \lam {p} {t} _ Vt => q {p,t} Vt)
+  | closure-top p => cauchy-subset {P} {_} {\lam U => isCauchy {IntervalSpace a b} (TubeCover E U)} (cauchy-top {P}) \lam {U} _ =>
+      cauchy-subset {IntervalSpace a b} {_} {TubeCover E U} (cauchy-top {IntervalSpace a b}) \lam {V} _ =>
+        inP (top, transportInv (__ top) p idp, \lam {p} {t} _ _ => ())
+  | closure-refine {D} Dc r => cauchy-subset {P} {_} {\lam U => isCauchy {IntervalSpace a b} (TubeCover E U)} (tube a<=b Dc) \lam {U} DU =>
+      cauchy-subset {IntervalSpace a b} {_} {TubeCover E U} DU \lam {V} (inP (W,DW,q)) => \case r DW \with {
+        | inP (W',EW',W<=W') => inP (W', EW', \lam {p} {t} Up Vt => W<=W' (q Up Vt))
+      }
+  | closure-trans {D} Dc {F} Fc idp => cauchy-glue* {P} {_} {\lam U => isCauchy {IntervalSpace a b} (TubeCover E U)} (tube a<=b Dc) \lam {U} hU =>
+    \case totallyBounded-uniform (intervalUniform-proper a<=b) intervalUniform-totallyBounded hU \with {
+      | inP (Vs,Vsu,DVs) => \case FinSet.finiteAC DVs \with {
+        | inP w => finite-meet-refine {P} (\lam j => tube a<=b (Fc (w j).2))
+            {\lam U'' => isCauchy {IntervalSpace a b} (TubeCover E (U ∧ U''))} \lam {Us} CUs {U''} sub =>
+            cauchy-glue* {IntervalSpace a b} {_} {TubeCover E (U ∧ U'')} (UniformSpace.makeCauchy {IntervalUniformSpace a b} Vsu) \lam {V} (inP (j,idp)) =>
+              cauchy-subset {IntervalSpace a b} {_} {\lam V'' => TubeCover E (U ∧ U'') (Vs j ∧ V'')} (CUs j) \lam {V''} (inP (W'',FW'',q'')) =>
+                inP ((w j).1 ∧ W'', inP ((w j).1, W'', (w j).2, FW'', idp), \lam {p} {t} (Up,U''p) (Vt,V''t) => ((w j).3 Up Vt, q'' (sub U''p j) V''t))
+      }
+    }
+  \where {
+    \func consF {A : \Type} {n : Nat} (a : A) (f : Fin n -> A) (j : Fin (suc n)) : A \elim j
+      | 0 => a
+      | suc j => f j
+
+    \lemma consF-prop {A : \Type} {n : Nat} {R : Fin (suc n) -> A -> \Prop} {a : A} {f : Fin n -> A} (h0 : R 0 a) (h : \Pi (j : Fin n) -> R (suc j) (f j)) (j : Fin (suc n)) : R j (consF a f j) \elim j
+      | 0 => h0
+      | suc j => h j
+
+    -- | A finite meet of Cauchy covers is Cauchy.
+    \lemma finite-meet-refine {X : PrecoverSpace} {n : Nat} {Cs : Fin n -> Set (Set X)} (Cc : \Pi (j : Fin n) -> isCauchy (Cs j)) {Q : Set (Set X)}
+                              (q : \Pi {Us : Fin n -> Set X} -> (\Pi (j : Fin n) -> Cs j (Us j)) -> \Pi {U : Set X} -> (\Pi {x : X} -> U x -> \Pi (j : Fin n) -> Us j x) -> Q U)
+      : isCauchy Q \elim n
+      | 0 => cauchy-subset cauchy-top \lam _ => q {\lam j => \case j \with {}} (\lam j => \case j \with {}) (\lam _ j => \case j \with {})
+      | suc n => cauchy-glue* (Cc 0) \lam {U0} C0U0 => finite-meet-refine {X} {n} {\lam j => Cs (suc j)} (\lam j => Cc (suc j)) {\lam V => Q (U0 ∧ V)}
+          \lam {Us'} CUs' {U} sub' => q {consF U0 Us'} (consF-prop {_} {_} {\lam (j : Fin (suc n)) (V : Set X) => Cs j V} C0U0 CUs') {U0 ∧ U}
+            \lam {x} (U0x,Ux) => consF-prop {_} {_} {\lam (j : Fin (suc n)) (V : Set X) => V x} U0x (sub' Ux)
+  }
+
+-- | The section `t ↦ G (p,t)` of a map on `P × [a,b]`.
+\func paramSection {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y) (p : P) : CoverMap (IntervalSpace a b) Y
+  => G CoverMap.∘ ProductCoverSpace.tuple {P} {IntervalSpace a b} {IntervalSpace a b} (CoverMap.const p) CoverMap.id
+
+-- | Parametric means `p ↦ bMean (G (p,-)) x y` are cover maps.
+\lemma paramMean-cover {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y) (x y : Set.Total (ClosedInterval a b))
+  : CoverMap P Y (\lam p => bMean (paramSection G p) x y)
+  => metric-coverMap _ \lam {eps} eps>0 =>
+      \have e>0 : 0 < eps * ratio 1 4 => linarith
+      \in cauchy-subset {P} {_} {\lam U => ∃ (z : Y) ∀ {p : U} ((dist z (bMean (paramSection G p) x y)).U eps)} (tube (x.2.1 <=∘ x.2.2) (G.func-cover (UniformSpace.makeCauchy (ExPseudoMetricSpace.metricUniform {Y} e>0)))) \lam {U} TU =>
+          \case piece G {x} {y} e>0 TU \with {
+            | inP (z,h) => inP (z, \lam {p} Up => h {p} Up (linarith : eps * ratio 1 4 + eps * ratio 1 4 + eps * ratio 1 4 < eps))
+          }
+  \where {
+    \func BallPullback {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y) (e : Rat)
+      : Set (Set (\Sigma P (Set.Total (ClosedInterval a b))))
+      => \lam W => ∃ (B : Set Y) (∃ (c : Y) (B = \lam y => (dist c y).U e)) (W = G ^-1 B)
+
+    \lemma tube-ball {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} {G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y} {e : Rat}
+                     {U : Set P} {V : Set (Set.Total (ClosedInterval a b))} (CV : TubeCover (BallPullback G e) U V)
+      : ∃ (c : Y) ∀ {p : U} {t : V} ((dist c (G (p,t))).U e) \elim CV
+      | inP (_, inP (_, inP (c, idp), idp), q) => inP (c, \lam {p} Up {t} Vt => q Up Vt)
+
+    -- | Grid means of {g} are close to the grid averages of a sequence close to {g} at the grid points.
+    \lemma gridMean-seq {a b : Real} {Y : RealBanachSpace} {g : Set.Total (ClosedInterval a b) -> Y} {n : Nat} {x y : Set.Total (ClosedInterval a b)}
+                        {c : Nat -> Y} {e : Rat} (e>=0 : 0 <= e) (h : \Pi {r : Nat} -> r < suc n -> norm (g (gridPt n r x y) - c r) <= e)
+      : dist (gridMean g n x y) (gridStep n *q partialSum c (suc n)) <= e
+      => \have | q : gridMean g n x y - gridStep n *q partialSum c (suc n) = gridStep n *q partialSum (\lam k => g (gridPt n k x y) - c k) (suc n)
+                   => inv Y.toRatModule.*c-ldistr_- *> pmap (gridStep n *q) (inv bIntegral-additive.partialSum-sub)
+               | s : norm (partialSum (\lam k => g (gridPt n k x y) - c k) (suc n)) <= suc n ExUpperRealAbMonoid.*n ExUpperReal.fromRat e
+                   => transport (\lam z => norm z <= _) (pmap (_ +) (pmap negative (*n_zro {Y} {suc n}) *> negative_zro) *> zro-right)
+                        (partialSum-near-const {Y} {_} {0} \lam {r} r<n => =_<= (pmap norm (pmap (_ +) negative_zro *> zro-right)) <=∘ h r<n)
+         \in =_<= (norm-dist *> pmap norm q *> Y.norm_*q-ofPos (<=-less gridStep>0)) <=∘ ExUpperRealSemigroup.<=_* <=-refl s
+              <=∘ =_<= (gridMean-refine.scale-eq e>=0 (<=-less gridStep>0) gridStep-mul)
+
+    \lemma piece {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y) {x y : Set.Total (ClosedInterval a b)}
+                 {e : Rat} (e>0 : 0 < e) {U : Set P} (TU : isCauchy {IntervalSpace a b} (TubeCover (BallPullback G e) U))
+      : ∃ (z : Y) ∀ {p : U} {q : Rat} (e + e + e < q) ((dist z (bMean (paramSection G p) x y)).U q)
+      => \case interval-lebesgue (x.2.1 <=∘ x.2.2) TU \with {
+        | inP (delta,delta>0,L) => \case fineGrid-exists x y delta>0 \with {
+          | inP (N,hN) => \case FinSet.finiteAC {suc N} {\lam k => \Sigma (c : Y) (∀ {p : U} ((dist c (G (p, gridPt N k x y))).U e))} (\lam (k : Fin (suc N)) => \case L {gridPt N k x y} {gridPt N k x y} (zero-dist {a} {b} {gridPt N k x y} delta>0) \with {
+              | inP (V,CV,Vk,_) => \case tube-ball CV \with {
+                | inP (c,hc) => inP (later (c, \lam {p} Up => hc Up Vk))
+              }
+            }) \with {
+            | inP w =>
+              \let c (k : Nat) => (w (k mod suc N)).1
+              \in inP (gridStep N *q partialSum c (suc N), \lam {p} Up {q} eq =>
+                \have | gm : IsModulus (paramSection G p) (e + e) delta => \lam {s} {t} st => \case L st \with {
+                          | inP (V,CV,Vs,Vt) => \case tube-ball CV \with {
+                            | inP (c',hc') => dist-triang {_} {_} {c'} <=∘ <=_+ (=_<= dist-symm <=∘ ExUpperReal.<_<= (hc' Up Vs)) (ExUpperReal.<_<= (hc' Up Vt))
+                                                <=∘ =_<= ExUpperReal.+-rat
+                          }
+                        }
+                      | d1 : dist (bMean (paramSection G p) x y) (gridMean (paramSection G p) N x y) <= e + e
+                          => bMean-approx (paramSection G p) (linarith : 0 < e + e) gm (hN <=-refl)
+                      | d2 : dist (gridMean (paramSection G p) N x y) (gridStep N *q partialSum c (suc N)) <= e
+                          => gridMean-seq {a} {b} {Y} {paramSection G p} {N} {x} {y} {c} (<=-less e>0) \lam {r} r<N => =_<= (inv norm-dist *> dist-symm)
+                              <=∘ ExUpperReal.<_<= (transport (\lam j => (dist (w (r mod suc N)).1 (G (p, gridPt N j x y))).U e) (mod_< r<N) ((w (r mod suc N)).2 Up))
+                \in (dist-triang <=∘ <=_+ (=_<= dist-symm <=∘ d2) (=_<= dist-symm <=∘ d1) <=∘ =_<= ExUpperReal.+-rat) (linarith : e + (e + e) < q))
+          }
+        }
+      }
+      \where
+        \lemma zero-dist {a b : Real} {s : Set.Total (ClosedInterval a b)} {delta : Rat} (delta>0 : 0 < delta) : RealAbGroup.abs (s.1 - s.1) < Real.fromRat delta
+          => transportInv (__ < _) (pmap RealAbGroup.abs negative-right *> RealAbGroup.abs_zro) (rat_real_<.1 delta>0)
+  }
+
+-- | Parametric integrals `p ↦ ∫_x^y G (p,-)` are cover maps.
+\lemma paramIntegral-cover {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y) (x y : Set.Total (ClosedInterval a b))
+  : CoverMap P Y (\lam p => bIntegral (paramSection G p) x y)
+  => Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) (paramMean-cover G x y)

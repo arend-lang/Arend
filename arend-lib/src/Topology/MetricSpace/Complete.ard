@@ -189,17 +189,17 @@
   => \Pi {a : Rat} {x : X} -> 0 < a -> P a x -> dist z x <= a
 
 -- | The limit of a family of inhabited sets such that elements of `P a` and `P b` are within `a + b` of each other.
-\sfunc family-limit {X : CompleteMetricSpace} (P : Rat -> Set X) (Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x))
+\sfunc family-limit {X : CompleteExMetricSpace} (P : Rat -> Set X) (Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x))
                     (Pc : \Pi {a b : Rat} {x y : X} -> 0 < a -> 0 < b -> P a x -> P b y -> dist x y <= a RatField.+ b) : X
   => X.filter-point (limitFilter P Pi Pc)
   \where {
-    \func limitSetFilter {X : CompleteMetricSpace} (P : Rat -> Set X) (Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x)) : SetFilter X \cowith
+    \func limitSetFilter {X : ExPseudoMetricSpace} (P : Rat -> Set X) (Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x)) : SetFilter X \cowith
       | F U => ∃ (e : Rat) (0 < e) (\Pi {b : Rat} {y : X} -> 0 < b -> b <= e -> P b y -> U y)
       | filter-mono (inP (e,e>0,q)) p => inP (e, e>0, \lam b>0 b<=e Py => p (q b>0 b<=e Py))
       | filter-top => inP (1, RatField.zro<ide, \lam _ _ _ => ())
       | filter-meet (inP (e,e>0,q)) (inP (e',e'>0,q')) => inP (e ∧ e', <_meet-univ e>0 e'>0, \lam b>0 b<=m Py => (q b>0 (b<=m <=∘ meet-left) Py, q' b>0 (b<=m <=∘ meet-right) Py))
 
-    \func limitFilter {X : CompleteMetricSpace} (P : Rat -> Set X) (Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x))
+    \func limitFilter {X : ExPseudoMetricSpace} (P : Rat -> Set X) (Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x))
                       (Pc : \Pi {a b : Rat} {x y : X} -> 0 < a -> 0 < b -> P a x -> P b y -> dist x y <= a RatField.+ b) : CauchyFilter X \cowith
       | SetFilter => limitSetFilter P Pi
       | isProper (inP (e,e>0,q)) => \case Pi e>0 \with {
@@ -211,7 +211,7 @@
           | inP (x,Px) => inP (x, inP (eps * ratio 1 4, e>0, \lam {b} {y} b>0 b<=e Py => Pc e>0 b>0 Px Py linarith))
         }
 
-    \lemma char {X : CompleteMetricSpace} {P : Rat -> Set X} {Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x)}
+    \lemma char {X : CompleteExMetricSpace} {P : Rat -> Set X} {Pi : \Pi {a : Rat} -> 0 < a -> ∃ (x : X) (P a x)}
                 {Pc : \Pi {a b : Rat} {x y : X} -> 0 < a -> 0 < b -> P a x -> P b y -> dist x y <= a RatField.+ b}
       : IsFamilyLimit P (family-limit P Pi Pc)
       => rewrite (\peval family-limit P Pi Pc) \lam {a} {x} a>0 Px {c} a<c =>

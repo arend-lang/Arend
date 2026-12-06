@@ -27,6 +27,7 @@
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.MetricSpace
+\import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real
 \import Topology.TopAbGroup
 \import Topology.TopSpace
@@ -562,4 +563,32 @@
               \lam d => contr (\lam Kx => fW (transport W equation.addGroup (g2 (transportInv K negative-isInv Kx) (V<= Vv).2.2), c2-right) (rewrite RealAbGroup.abs_- in d))
                             (\lam Kvx => fW (transport W equation.addGroup (g2 (transportInv K negative-isInv Kvx) (V<= Vv).2.2), c2-right) (rewrite RealAbGroup.abs_- in d)) d))
     }
+  }
+
+-- | A totally bounded subset of a normed group is bounded in norm.
+\lemma totallyBounded-norm-bounded {X : BoundedExPseudoNormedAbGroup} {T : Set X} (Ttb : IsTotallyBoundedSet T)
+  : ∃ (M : Rat) ∀ {x : X} (T x) ((norm x).U M)
+  => \case totallyBoundedSet-char.1 Ttb (X.makeCauchy $ X.metricUniform RatField.zro<ide) \with {
+    | inP (D,DT,DC) => \case array-bound D DC \with {
+      | inP (M,h) => inP (M, \lam Tx => \case DT Tx \with {
+        | inP (j,Dx) => h j Dx
+      })
+    }
+  }
+  \where {
+    \lemma array-bound {X : BoundedExPseudoNormedAbGroup} (D : Array (Set X)) (DC : \Pi (j : Fin D.len) -> ∃ (y : X) (D j = \lam x => (dist y x).U 1))
+      : ∃ (M : Rat) (\Pi (j : Fin D.len) {x : X} -> D j x -> (norm x).U M) \elim D
+      | nil => inP (0, \lam j => \case j)
+      | U :: D => \case DC 0, array-bound D (\lam j => DC (suc j)) \with {
+        | inP (y,p), inP (M,h) => \case norm-bounded y \with {
+          | inP (B,yB) => inP (M ∨ (B + 1), \lam j {x} Dx => \case \elim j, \elim Dx \with {
+            | 0, Ux => ExUpperReal.U_<= (norm-near yB (transport (__ x) p Ux)) join-right
+            | suc j, Dx => ExUpperReal.U_<= (h j Dx) join-left
+          })
+        }
+      }
+
+    \lemma norm-near {X : ExPseudoNormedAbGroup} {x y : X} {a b : Rat} (ya : (norm y).U a) (d : (dist y x).U b) : (norm x).U (a + b)
+      => ExUpperReal.<=_+-char (transport (\lam z => norm z <= _) (equation.abGroup : y + negative (y - x) = x) norm_+) ya
+          (transport (ExUpperReal.U {__} b) (norm-dist *> inv norm_negative) d)
   }

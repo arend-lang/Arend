@@ -1,0 +1,13 @@
+\import Topology.BanachSpace
+\import Topology.TopModule
+\import Topology.TopRing.Real
+
+-- | A real Banach space as a complete topological module over `ℝ`, with the scalar multiplication {RealBanachSpace.*r}.
+\func BanachTopLModule (Y : RealBanachSpace) : CompleteTopLModule RealNearField Y \cowith
+  | CompleteTopAbGroup => Y
+  | *c => Y.*r
+  | *c-assoc {r} {r'} {a} => Y.toRealModule.*c-assoc {r} {r'} {a}
+  | *c-ldistr {r} {a} {b} => Y.toRealModule.*c-ldistr {r} {a} {b}
+  | *c-rdistr {r} {s} {a} => Y.toRealModule.*c-rdistr {r} {s} {a}
+  | ide_*c => Y.toRealModule.ide_*c
+  | *c-cont => Y.*r-cover
