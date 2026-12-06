@@ -17,6 +17,7 @@ import org.arend.frontend.library.*;
 import org.arend.frontend.parser.ArendLexer;
 import org.arend.frontend.parser.ArendParser;
 import org.arend.frontend.parser.BuildVisitor;
+import org.arend.frontend.parser.PrivateDfaCache;
 import org.arend.frontend.parser.ReporterErrorListener;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.frontend.source.PreludeResourceSource;
@@ -167,8 +168,8 @@ public abstract class CommonCliRepl extends Repl {
 
   public static @NotNull ArendParser createParser(@NotNull String text, @NotNull ModuleLocation moduleLocation, @NotNull ErrorReporter reporter) {
     var errorListener = new ReporterErrorListener(reporter, moduleLocation);
-    var parser = new ArendParser(
-        new CommonTokenStream(createLexer(text, errorListener)));
+    var parser = PrivateDfaCache.install(new ArendParser(
+        new CommonTokenStream(createLexer(text, errorListener))));
     parser.removeErrorListeners();
     parser.addErrorListener(errorListener);
     // parser.addErrorListener(new DiagnosticErrorListener());

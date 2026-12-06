@@ -49,7 +49,7 @@ public abstract class StreamRawSource implements Source {
       lexer.removeErrorListeners();
       lexer.addErrorListener(errorListener);
 
-      ArendParser parser = new ArendParser(new CommonTokenStream(lexer));
+      ArendParser parser = PrivateDfaCache.install(new ArendParser(new CommonTokenStream(lexer)));
       parser.removeErrorListeners();
       parser.addErrorListener(errorListener);
 
