@@ -38,9 +38,8 @@
 \lemma lnorm_*_<= {X : PseudoNormedPseudoRing} {x y : X} : lnorm (x * y) <= lnorm x * lnorm y
   => Real.<=-upper.2 $ transportInv (_ ExUpperReal.<=) (RealField.*-upper lnorm>=0 lnorm>=0) X.norm_*_<=
 
-\class ExPseudoNormedRing \extends ExPseudoNormedPseudoRing, CoverRing {
+\class ExPseudoNormedRing \extends ExPseudoNormedPseudoRing, TopRing {
   | norm_ide_<= : norm 1 <= ExUpperReal.fromRat 1
-  | *-cover => *-locally-uniform
 
   \lemma norm_<=_pow {x : E} {n : Nat} : norm (pow x n) <= ExUpperRealSemigroup.pow (norm x) n \elim n
     | 0 => norm_ide_<=
@@ -51,7 +50,7 @@
     | suc n => *-locally-uniform CoverMap.∘ ProductCoverSpace.tuple (pow-cover n) CoverMap.id
 }
 
-\class CompleteExNormedRing \extends ExPseudoNormedRing, CompleteExNormedAbGroup, SeparatedCoverRing
+\class CompleteExNormedRing \extends ExPseudoNormedRing, CompleteExNormedAbGroup, HausdorffTopRing
 
 \class PseudoNormedRing \extends ExPseudoNormedRing, PseudoNormedPseudoRing
 
@@ -140,7 +139,7 @@
 
 \class CompleteValuedRing \extends PseudoValuedRing, CompleteExNormedRing, CompleteNormedAbGroup
 
-\class CompleteValuedCRing \extends CompleteValuedRing, SeparatedCoverCRing
+\class CompleteValuedCRing \extends CompleteValuedRing, HausdorffTopCRing
 
 \instance RealValuedRing : CompleteValuedCRing Real
   | CompleteNormedAbGroup => RealNormed

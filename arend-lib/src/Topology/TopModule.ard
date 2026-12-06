@@ -1,4 +1,3 @@
-\import Algebra.Group
 \import Algebra.Module
 \import Algebra.Monoid
 \import Algebra.Pointed
@@ -9,8 +8,10 @@
 \import Paths
 \import Paths.Meta
 \import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
 \import Topology.TopAbGroup
-\import Topology.TopAbGroup.Complete
+\import Topology.TopAbGroup.Bilinear
 \import Topology.TopAbGroup.Product
 \import Topology.TopRing
 \import Topology.TopSpace
@@ -20,6 +21,10 @@
   \override R : TopRing
   | *c-cont : ContMap (ProductTopSpace R \this) \this \lam s => s.1 *c s.2
   | negative-cont => transport (ContMap \this \this) { -1 *c __} (ext \lam a => neg_ide_*c) (*c-cont ContMap.∘ ProductTopSpace.tuple (ContMap.const -1) ContMap.id)
+
+  -- | Scalar multiplication is a cover map.
+  \lemma *c-cover : CoverMap (ProductCoverSpace R \this) \this \lam s => s.1 *c s.2
+    => bilinear-cover (*c) *c-rdistr_- *c-ldistr_- *c-cont
 }
 
 \class HausdorffTopLModule \extends TopLModule, HausdorffTopAbGroup

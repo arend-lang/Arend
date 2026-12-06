@@ -7,6 +7,7 @@
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
 \import Topology.TopAbGroup
+\import Topology.TopAbGroup.Bilinear
 \import Topology.TopModule
 \import Topology.TopSpace
 \import Topology.TopSpace.Product
@@ -22,23 +23,22 @@
     | suc n => *-cont ∘ tuple pow-cont id
 }
 
-\class TopRing \extends TopAbGroup, TopMonoid, Ring
+\class TopRing \extends TopAbGroup, TopMonoid, Ring {
+  \lemma *-cover : CoverMap (ProductCoverSpace \this \this) \this (\lam s => s.1 * s.2)
+    => bilinear-cover (*) rdistr_- ldistr_- *-cont
+}
 
 \class NearSkewField \extends TopRing
   | inv-dense : IsDenseSet \lam (x : E) => Monoid.Inv x
 
 \class NearField \extends NearSkewField, CRing
 
--- | A topological ring whose multiplication is a cover map.
-\class CoverRing \extends TopRing
-  | *-cover : CoverMap (ProductCoverSpace \this \this) \this \lam s => s.1 * s.2
+\class HausdorffTopRing \extends TopRing, HausdorffTopAbGroup
 
-\class SeparatedCoverRing \extends CoverRing, SeparatedCoverSpace, HausdorffTopAbGroup
+\class HausdorffTopCRing \extends HausdorffTopRing, CRing
 
-\class SeparatedCoverCRing \extends SeparatedCoverRing, CRing
-
--- | A separated cover ring as a Hausdorff module over itself.
-\func SeparatedRingTopLModule (R : SeparatedCoverRing) : HausdorffTopLModule R R \cowith
+-- | A Hausdorff topological ring as a Hausdorff module over itself.
+\func HausdorffRingTopLModule (R : HausdorffTopRing) : HausdorffTopLModule R R \cowith
   | TopLModule => RingTopLModule R
   | isSeparatedCoverSpace => R.isSeparatedCoverSpace
 

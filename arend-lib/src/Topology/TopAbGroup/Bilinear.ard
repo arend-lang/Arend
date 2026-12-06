@@ -1,0 +1,76 @@
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopAbGroup
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\import Topology.UniformSpace
+\open ClosurePrecoverSpace
+
+{- | A continuous biadditive map between topological abelian groups is a cover map.
+     Unlike `bilinear-locally-uniform`, no boundedness is required, but the map is not locally uniform in general. -}
+\lemma bilinear-cover {A B C : TopAbGroup} (f : A -> B -> C)
+                      (fl : \Pi {a a' : A} {b : B} -> f (a - a') b = f a b - f a' b)
+                      (fr : \Pi {a : A} {b b' : B} -> f a (b - b') = f a b - f a b')
+                      (fc : ContMap (ProductTopSpace A B) C (\lam s => f s.1 s.2))
+  : CoverMap (ProductCoverSpace A B) C (\lam s => f s.1 s.2) \cowith
+  | func-cover Dc => closure-univ-cover (\lam {E} Eu => \case TopAbGroup.ab-neighborhood-uniform.1 Eu \with {
+    | inP (W,Wo,W0,h) => \case TopAddGroup.shrink3 {C} Wo W0 \with {
+      | inP (W3,W3o,W30,W3s,W3+) => \case cont00 f fl fc W3o W30 \with {
+        | inP (VA,VAo,VA0,VB,VBo,VB0,g0) => cauchy-glue-refine {_} {_} {\lam U => ∃ (V : Set C) (E V) (U = (\lam (s : \Sigma A B) => f s.1 s.2) ^-1 V)} ((ProductCoverSpace.proj2 {A} {B}).func-cover (B.makeCauchy $ B.topAbUniform VBo VB0)) \lam {_} (inP (_, inP (b,idp), idp)) =>
+          \case contRight f fl fc b W3o W30 \with {
+            | inP (U1,U1o,U10,g1) => cauchy-glue-refine ((ProductCoverSpace.proj1 {A} {B}).func-cover (A.makeCauchy $ A.topAbUniform (open-inter VAo U1o) (VA0,U10))) \lam {_} (inP (_, inP (a,idp), idp)) =>
+              \case contLeft f fr fc a W3o W30 \with {
+                | inP (V2,V2o,V20,g2) => cauchy-refine ((ProductCoverSpace.proj2 {A} {B}).func-cover (B.makeCauchy $ B.topAbUniform V2o V20)) \lam {_} (inP (_, inP (b',idp), idp)) => \case h (f a b') \with {
+                  | inP (V,EV,hV) => inP (_, inP (\lam s => \Sigma (VA (a - s.1)) (U1 (a - s.1)) (V2 (b' - s.2)), inP $ later ((\lam (s : \Sigma A B) => f s.1 s.2) ^-1 V, inP (V, EV, idp), \lam {s : \Sigma A B} (c : \Sigma (VB (b - s.2)) (\Sigma (VA (a - s.1)) (U1 (a - s.1)) (V2 (b' - s.2)))) =>
+                      hV $ transport W (biadditive-eq f fl fr) (W3+ (g2 c.2.3) (g1 c.2.2) (W3s (g0 c.2.1 c.1)))) , \lam {s} ((VAa,U1a),V2b') => (VAa,U1a,V2b')), <=-refl)
+                }
+              }
+          }
+      }
+    }
+  }) (uniform-cauchy.1 Dc)
+  \where {
+    \lemma f-zro-left {A B C : AbGroup} (f : A -> B -> C) (fl : \Pi {a a' : A} {b : B} -> f (a - a') b = f a b - f a' b) {b : B} : f 0 b = 0
+      => pmap (f __ b) (inv (negative-right {A} {0})) *> fl {0} {0} *> negative-right
+
+    \lemma f-zro-right {A B C : AbGroup} (f : A -> B -> C) (fr : \Pi {a : A} {b b' : B} -> f a (b - b') = f a b - f a b') {a : A} : f a 0 = 0
+      => pmap (f a) (inv (negative-right {B} {0})) *> fr {a} {0} {0} *> negative-right
+
+    \lemma biadditive-eq {A B C : AbGroup} (f : A -> B -> C)
+                         (fl : \Pi {a a' : A} {b : B} -> f (a - a') b = f a b - f a' b)
+                         (fr : \Pi {a : A} {b b' : B} -> f a (b - b') = f a b - f a b')
+                         {a x : A} {b b' y : B} : f a (b' - y) + f (a - x) b + negative (f (a - x) (b - y)) = f a b' - f x y
+      => rewrite (fr {a - x} {b} {y}, fl {a} {x} {b}, fl {a} {x} {y}, fr {a} {b'} {y}) equation.abGroup
+
+    \lemma cont00 {A B C : TopAbGroup} (f : A -> B -> C) (fl : \Pi {a a' : A} {b : B} -> f (a - a') b = f a b - f a' b)
+                  (fc : ContMap (ProductTopSpace A B) C (\lam s => f s.1 s.2)) {W : Set C} (Wo : isOpen W) (W0 : W 0)
+      : ∃ (VA : A.isOpen) (VA 0) (VB : B.isOpen) (VB 0) ∀ {x : VA} {y : VB} (W (f x y))
+      => fc.func-cont Wo {0,0} (transportInv W (f-zro-left f fl) W0)
+
+    \lemma contLeft {A B C : TopAbGroup} (f : A -> B -> C) (fr : \Pi {a : A} {b b' : B} -> f a (b - b') = f a b - f a b')
+                    (fc : ContMap (ProductTopSpace A B) C (\lam s => f s.1 s.2)) (a : A) {W : Set C} (Wo : isOpen W) (W0 : W 0)
+      : ∃ (V : B.isOpen) (V 0) ∀ {y : V} (W (f a y))
+      => \case fc.func-cont Wo {a,0} (transportInv W (f-zro-right f fr) W0) \with {
+        | inP (U,Uo,Ua,V,Vo,V0,g) => inP (V, Vo, V0, \lam Vy => g Ua Vy)
+      }
+
+    \lemma contRight {A B C : TopAbGroup} (f : A -> B -> C) (fl : \Pi {a a' : A} {b : B} -> f (a - a') b = f a b - f a' b)
+                     (fc : ContMap (ProductTopSpace A B) C (\lam s => f s.1 s.2)) (b : B) {W : Set C} (Wo : isOpen W) (W0 : W 0)
+      : ∃ (U : A.isOpen) (U 0) ∀ {x : U} (W (f x b))
+      => \case fc.func-cont Wo {0,b} (transportInv W (f-zro-left f fl) W0) \with {
+        | inP (U,Uo,U0,V,Vo,Vb,g) => inP (U, Uo, U0, \lam Ux => g Ux Vb)
+      }
+  }

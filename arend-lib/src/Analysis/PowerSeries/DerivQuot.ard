@@ -178,14 +178,14 @@
 
 -- | The difference quotient `(x,y,h,a) ↦ a Q(x,y)` of a power series as a cover map.
 \lemma powerSeries-quot-cover {A : RealBanachCAlgebra} {cs : Nat -> A} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (j : CoverMap S (ConvBall cs))
-  : CoverMap (DerivSpace i) (SeparatedRingTopLModule A) (\lam t => t.1.2.2.2 * quotSum cs (j t.1.1, j t.1.2.1))
+  : CoverMap (DerivSpace i) (HausdorffRingTopLModule A) (\lam t => t.1.2.2.2 * quotSum cs (j t.1.1, j t.1.2.1))
   => A.*-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-a i)
       (quotSum-cover CoverMap.∘ ProductCoverSpace.tuple (j CoverMap.∘ DerivSpace.proj-x i) (j CoverMap.∘ DerivSpace.proj-y i))
 
 -- | `(x,y,h,a) ↦ a Q(x,y)` is a difference quotient of a power series.
 \lemma powerSeries-isDerivQuot {A : RealBanachCAlgebra} {cs : Nat -> A} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (j : S -> ConvBall cs)
                                (ij : \Pi (s : S) -> (j s).1 = i s)
-  : IsDerivQuot {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2) (\lam t => t.1.2.2.2 * quotSum cs (j t.1.1, j t.1.2.1))
+  : IsDerivQuot {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2) (\lam t => t.1.2.2.2 * quotSum cs (j t.1.1, j t.1.2.1))
   => \lam t => inv *-assoc *> pmap (* _) (inv $ pmap2 (-) (ij t.1.2.1) (ij t.1.1) *> pmap (- _) t.2 *> equation.cRing) *> inv (quotSum-incr (j t.1.1, j t.1.2.1))
 
 {- | The sum of a power series has a difference quotient.
@@ -193,13 +193,13 @@
  -}
 \lemma powerSeries-hasDeriv {A : RealBanachCAlgebra} {cs : Nat -> A} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (j : CoverMap S (ConvBall cs))
                             (ij : \Pi (s : S) -> (j s).1 = i s)
-  : HasDeriv {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)
+  : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)
   => inP (powerSeries-quot-cover j, powerSeries-isDerivQuot j ij)
 
 -- | The derivative of the sum of a power series along {a} is `a` times the sum of the formal derivative.
 \lemma powerSeries-deriv {A : RealBanachCAlgebra} {cs : Nat -> A} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (D : IsDerivDense i)
                          (j : CoverMap S (ConvBall cs)) (ij : \Pi (s : S) -> (j s).1 = i s)
-                         (d : HasDeriv {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)) (s : S) (a : A)
+                         (d : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)) (s : S) (a : A)
   : deriv D (\lam s => powerSeriesSum cs (j s).1 (j s).2) d s a = a * powerSeriesSum (fderiv cs) (j s).1 (transportInv (_ <LU __) derivative-convRadius (j s).2)
   => deriv-char D d (powerSeries-quot-cover j) (powerSeries-isDerivQuot j ij) s a *> pmap (a *) (quotSum-diag (j s))
 
@@ -209,19 +209,19 @@
 
 -- | The total version of {powerSeries-isDerivQuot}.
 \lemma powerSeriesTotal-isDerivQuot {A : RealBanachCAlgebra} {cs : Nat -> A} (psc : IsPowerSeriesConv cs) {S : CoverSpace} {i : CoverMap S (RingTopLModule A)}
-  : IsDerivQuot {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s))
+  : IsDerivQuot {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s))
                 (\lam t => t.1.2.2.2 * quotSum cs (PowerSeriesTotal.toBall psc (i t.1.1), PowerSeriesTotal.toBall psc (i t.1.2.1)))
   => \lam t => powerSeries-isDerivQuot (\lam s => PowerSeriesTotal.toBall psc (i s)) (\lam s => idp) t
                 *> inv (pmap2 (-) (\peval powerSeriesSum-total cs psc _) (\peval powerSeriesSum-total cs psc _))
 
 -- | The sum of an everywhere convergent power series has a difference quotient.
 \lemma powerSeriesTotal-hasDeriv {A : RealBanachCAlgebra} {cs : Nat -> A} (psc : IsPowerSeriesConv cs) {S : CoverSpace} (i : CoverMap S (RingTopLModule A))
-  : HasDeriv {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s))
+  : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s))
   => inP (powerSeries-quot-cover (PowerSeriesTotal.toBall-cover psc CoverMap.∘ i), powerSeriesTotal-isDerivQuot psc)
 
 -- | The derivative of the sum of an everywhere convergent power series along {a} is `a` times the sum of the formal derivative.
 \lemma powerSeriesTotal-deriv {A : RealBanachCAlgebra} {cs : Nat -> A} (psc : IsPowerSeriesConv cs) {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (D : IsDerivDense i)
-                              (d : HasDeriv {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s))) (s : S) (a : A)
+                              (d : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s))) (s : S) (a : A)
   : deriv D (\lam s => powerSeriesSum-total cs psc (i s)) d s a = a * powerSeriesSum-total (fderiv cs) (powerSeriesConv-fderiv psc) (i s)
   => deriv-char D d (powerSeries-quot-cover (PowerSeriesTotal.toBall-cover psc CoverMap.∘ i)) (powerSeriesTotal-isDerivQuot psc) s a
       *> pmap (a *) (quotSum-diag (PowerSeriesTotal.toBall psc (i s)) *> pmap (powerSeriesSum (fderiv cs) (i s)) prop-pi *> inv (\peval powerSeriesSum-total (fderiv cs) (powerSeriesConv-fderiv psc) (i s)))

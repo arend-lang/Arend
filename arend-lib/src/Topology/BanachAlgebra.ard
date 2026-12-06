@@ -193,7 +193,7 @@
 }
 
 
-\class RealBanachCAlgebra \extends RealBanachAlgebra, SeparatedCoverCRing
+\class RealBanachCAlgebra \extends RealBanachAlgebra, HausdorffTopCRing
 
 \instance RealRealBanachAlgebra : RealBanachCAlgebra Real
   | CompleteExNormedAbGroup => RealValuedRing

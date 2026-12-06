@@ -27,12 +27,12 @@
 
 -- | {exp} has a difference quotient on every cover space over a commutative real Banach algebra.
 \lemma exp-hasDeriv {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S (RingTopLModule A))
-  : HasDeriv {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => exp (i s))
+  : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => exp (i s))
   => transportInv (HasDeriv i) (ext \lam s => \peval exp (i s)) (powerSeriesTotal-hasDeriv exp.ps-conv i)
 
 -- | The derivative of {exp} along {a} is `a exp x`.
 \lemma exp-deriv {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (D : IsDerivDense i)
-                 (d : HasDeriv {A} {RingTopLModule A} {SeparatedRingTopLModule A} i (\lam s => exp (i s))) (s : S) (a : A)
+                 (d : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => exp (i s))) (s : S) (a : A)
   : deriv D (\lam s => exp (i s)) d s a = a * exp (i s)
   => deriv-ext D (\lam s => \peval exp (i s)) d (powerSeriesTotal-hasDeriv exp.ps-conv i) s a
       *> powerSeriesTotal-deriv exp.ps-conv D _ s a
