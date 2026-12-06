@@ -2,7 +2,6 @@ package org.arend.hierarchy.clazz
 
 import com.intellij.ide.hierarchy.HierarchyNodeDescriptor
 import com.intellij.ide.hierarchy.HierarchyTreeStructure
-import com.intellij.ide.hierarchy.TypeHierarchyBrowserBase
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
@@ -33,5 +32,5 @@ class ArendSubClassTreeStructure(project: Project, baseNode: PsiElement, private
     }
 
     override fun buildChildren(descriptor: HierarchyNodeDescriptor) =
-        browser.buildChildren(getChildren(descriptor), TypeHierarchyBrowserBase.getSubtypesHierarchyType())
+        browser.buildChildren(getChildren(descriptor))
 }

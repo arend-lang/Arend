@@ -8,14 +8,9 @@ import com.intellij.ide.util.treeView.AlphaComparator
 import com.intellij.ide.util.treeView.NodeDescriptor
 import com.intellij.ide.util.treeView.SourceComparator
 import com.intellij.openapi.actionSystem.*
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.runWriteAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
-import com.intellij.ui.tree.AsyncTreeModel
-import com.intellij.ui.tree.StructureTreeModel
-import com.intellij.util.ui.tree.TreeUtil
 import org.arend.ArendIcons
 import org.arend.graph.GraphEdge
 import org.arend.graph.GraphNode
@@ -30,13 +25,10 @@ import org.arend.settings.ArendProjectSettings
 import java.util.*
 import javax.swing.*
 import javax.swing.tree.DefaultMutableTreeNode
-import javax.swing.tree.TreePath
 
 class ArendClassHierarchyBrowser(project: Project, method: PsiElement) : TypeHierarchyBrowserBase(project, method) {
 
     private var typeToTree: MutableMap<String, JTree>? = null
-
-    private var pathsToExpand = ArrayList<Any>()
 
     private var isFirstChangeViewCall = true
 
@@ -94,56 +86,11 @@ class ArendClassHierarchyBrowser(project: Project, method: PsiElement) : TypeHie
 
     fun getJTree(type: String): JTree? = typeToTree?.get(type)
 
-    fun buildChildren(children: Array<ArendHierarchyNodeDescriptor>, treeType: String): Array<ArendHierarchyNodeDescriptor> {
+    fun buildChildren(children: Array<ArendHierarchyNodeDescriptor>): Array<ArendHierarchyNodeDescriptor> {
         for (node in children) {
             node.update()
-            if (pathsToExpand.contains(ArendHierarchyNodeDescriptor.nodePath(node))) {
-                ApplicationManager.getApplication().invokeLater {
-                    runWriteAction {
-                        val tree = getJTree(treeType)
-                        if (tree != null) {
-                            getTreeModel(treeType).expand(node, tree) { }
-                        }
-                    }
-                }
-            }
         }
         return children
-    }
-
-    private fun storePaths(tree: JTree, root: DefaultMutableTreeNode, pathsToExpand: MutableList<Any>) {
-        val childNodes = TreeUtil.listChildren(root)
-        for (childNode1 in childNodes) {
-            val childNode = childNode1 as DefaultMutableTreeNode
-            val path = TreePath(childNode.path)
-            val userObject = childNode.userObject
-            if (tree.isExpanded(path)) {
-                val newPath = ArendHierarchyNodeDescriptor.nodePath(userObject as ArendHierarchyNodeDescriptor)
-                    pathsToExpand.add(newPath)
-                    storePaths(tree, childNode, pathsToExpand)
-            }
-        }
-    }
-
-    override fun doRefresh(currentBuilderOnly: Boolean) {
-        val currentViewType = currentViewType ?: return
-        val tree = getJTree(currentViewType) ?: return
-        val root = tree.model.root as DefaultMutableTreeNode
-
-        pathsToExpand.clear()
-        storePaths(tree, root, pathsToExpand)
-
-        val element = hierarchyBase
-        if (element == null || !isApplicableElement(element)) {
-            return
-        }
-
-        validate()
-
-        val structure = createHierarchyTreeStructure(currentViewType, element)
-        val comparator = comparator
-        val myModel = StructureTreeModel(structure!!, comparator ?: Comparator { _, _ -> 1}, myProject)
-        tree.model = AsyncTreeModel(myModel, false, myProject)
     }
 
     inner class ArendShowImplFieldsAction : ToggleAction("Show Implemented Fields", "", ArendIcons.SHOW_FIELDS_IMPL) {
@@ -206,7 +153,7 @@ class ArendClassHierarchyBrowser(project: Project, method: PsiElement) : TypeHie
                 currentNode.superClassList.mapNotNull { getSuperDefClass(it) }
             } else {
                 project.service<ClassDescendantsSearch>().search(currentNode)
-            }.mapNotNull { it as? ArendDefClass? }
+            }.filterIsInstance<ArendDefClass>()
             for (child in children) {
                 val to = child.fullName.toString()
                 if (isSuperTypes) {
