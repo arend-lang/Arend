@@ -82,22 +82,6 @@
   => Real-limit->= Sl {partialSum S N} {N} \lam {n} N<=n =>
       transportInv (_ <=) (partialSum-split N<=n) $ linarith (midSum>=0 S>=0)
 
-{- | Infinite majorant principle: if $\sum_{k < N} \|S_k\| \leq B$ uniformly in $N$
- -   and $\sum_k S_k = l$ in a normed AbGroup, then $\|l\| \leq B$.
- -}
-\lemma seriesSum_norm_<= {A : ExNormedAbGroup} {S : Series A} {l : A} (Sl : IsSeriesSum S l)
-                         {B : ExUpperReal} (B-bound : \Pi (N : Nat) -> partialSum (\lam k => A.norm (S k)) N <= B)
-  : A.norm l <= B
-  => \lam {q} BUq =>
-      \have | (inP (q', BUq', q'<q)) => U-rounded BUq
-            | (inP (N, hN)) => limit-metric-char.1 Sl (linarith : 0 < q - q')
-            | dist-bd : (A.dist l (partialSum S N)).U (q - q') => hN <=-refl
-            | norm-bd : norm (partialSum S N) <= B
-                      => partialSum_norm_<= <=∘ B-bound N
-            | triangle : norm l <= A.dist l (partialSum S N) + B
-                       => norm_dist-left <=∘ <=_+ <=-refl norm-bd
-      \in ExUpperReal.U_<= (ExUpperReal.<=_+-char triangle dist-bd BUq') linarith
-
 -- | For $x \geq 0$, $1 \leq \exp x$ — limit of partial sums that all lie $\geq 1$ from index 1.
 \lemma Real-exp->=1-of-nonneg {x : Real} (x>=0 : 0 <= x) : 1 <= exp x
   => Real-limit->= (exp.seriesSum x) \lam n>=1 => run {

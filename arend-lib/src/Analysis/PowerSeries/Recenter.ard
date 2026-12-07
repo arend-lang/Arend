@@ -1,0 +1,210 @@
+{- | Re-centering power series.
+
+  Let `A` be a complete normed ring, `cs` coefficients and `a` a point inside the radius of convergence.
+  * {recenterCoefs} `cs a`: the coefficients `b_k = Σ_n binom n k * c_n * a^(n-k)` of the expansion around {a}.
+  * {recenter-convRadius}: if `‖a‖ ≤ ρ` and `ρ + σ` is below the radius of convergence of `cs`, then so is `σ` for `b`.
+  * {powerSeries-recenter}: under the same bounds, `Σ_n c_n (a + w)^n = Σ_k b_k w^k` for `‖w‖ ≤ σ` commuting with {a}.
+  The proof applies Tannery's theorem ({tannery-converges}) to the double series, dominated by a geometric series.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Analysis.CauchyProduct
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Analysis.SeriesComposition
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Combinatorics.Binom
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Monoid
+
+-- | The terms of the series of the {k}-th re-centered coefficient: `binom n k * c_n * a^(n-k)`.
+\func recenterTerm {A : Ring} (cs : Nat -> A) (a : A) (k n : Nat) : A
+  => natCoef (binom n k) * cs n * pow a (n -' k)
+  \where {
+    -- | Expanding `(a + w)^n` in a partial sum of the re-centered series.
+    \lemma partialSum-expand {A : Ring} {cs : Nat -> A} {a w : A} (wa : w * a = a * w) (N : Nat)
+      : partialSum (\lam k => partialSum (recenterTerm cs a k) N * pow w k) N = partialSum (\lam n => cs n * pow (a + w) n) N
+      => pmap (partialSum __ N) (ext \lam k => partialSum-rdistr) *>
+          partialSum-swap {A} {\lam n k => recenterTerm cs a k n * pow w k} *> partialSum-ext-< \lam {n} n<N =>
+            partialSum-extend {A} {\lam k => recenterTerm cs a k n * pow w k} (suc_<_<= n<N) (\lam {k} (n<k : suc n <= k) =>
+              pmap (\lam m => natCoef m * cs n * pow a (n -' k) * pow w k) (binom.binom_< (suc_<=_< n<k)) *> pmap (\lam x => x * cs n * _ * _) natCoefZero *> equation.ring) *>
+            (\peval partialSum _ _) *>
+            A.BigSum-ext {suc n} {\new Array A (suc n) (\lam k => recenterTerm cs a k n * pow w k)}
+                         {\new Array A (suc n) (\lam k => cs n * (natCoef (binom n k) * (pow w k * pow a (n -' k))))} (\lam k => term-eq wa k) *>
+            inv (A.BigSum-ldistr {cs n} {\new Array A (suc n) (\lam k => natCoef (binom n k) * (pow w k * pow a (n -' k)))}) *>
+            pmap (cs n *) (inv (binom.expansion-noncomm wa) *> pmap (pow __ n) +-comm)
+      \where {
+        \lemma term-eq {A : Ring} {cs : Nat -> A} {a w : A} (wa : w * a = a * w) {n : Nat} (k : Fin (suc n)) : recenterTerm cs a k n * pow w k = cs n * (natCoef (binom n k) * (pow w k * pow a (n -' k)))
+          => *-assoc *> pmap (_ *) (inv (Monoid.pow-comm1 {_} {w} {pow a (n -' k)} (inv (Monoid.pow-comm1 (inv wa))))) *> pmap (* _) Semiring.natCoef-comm *> *-assoc
+      }
+
+    -- | A term of a sum of non-negative rationals is at most the sum.
+    \lemma BigSum-term_<= {l : Array Rat} (l>=0 : \Pi (j : Fin l.len) -> (0 : Rat) <= l j) (j : Fin l.len) : l j <= RatField.BigSum l \elim l, j
+      | a :: l, 0 => linarith (RatField.BigSum_>=0 \lam j => l>=0 (suc j))
+      | a :: l, suc j => linarith (BigSum-term_<= (\lam j => l>=0 (suc j)) j, l>=0 0)
+
+    -- | `binom n k * ρ^(n-k) * τ^k <= (ρ + τ)^n` for non-negative `ρ, τ`.
+    \lemma binom-term_<= {rho tau : Rat} (rho>=0 : (0 : Rat) <= rho) (tau>=0 : (0 : Rat) <= tau) (n k : Nat)
+      : RatField.natCoef (binom n k) * pow rho (n -' k) * pow tau k <= pow (rho + tau) n
+      => \case LinearOrder.dec<_<= n k \with {
+        | inl n<k =>
+          \have z : RatField.natCoef (binom n k) = 0 => pmap RatField.natCoef (binom.binom_< n<k) *> natCoefZero
+          \in transport (<= _) (inv $ pmap (\lam x => x * pow rho (n -' k) * pow tau k) z *> pmap (* _) zro_*-left *> zro_*-left) (RatField.pow>=0 {rho + tau} linarith)
+        | inr k<=n =>
+          \have t => BigSum-term_<= {\new Array Rat (suc n) (\lam i => RatField.natCoef (binom n i) * (pow tau i * pow rho (n -' i)))}
+                      (\lam i => positivity) (toFin k (suc_<=_< (suc<=suc k<=n)))
+          \in transport2 (<=) equation.cRing (inv binom.expansion *> pmap (pow __ n) +-comm)
+                (transport (\lam (j : Nat) => RatField.natCoef (binom n j) * (pow tau j * pow rho (n -' j)) <= _) toFin=id t)
+      }
+
+    -- | The norm of a term of the re-centered series.
+    \lemma term-norm_<= {A : ExPseudoNormedRing} {cs : Nat -> A} {a : A} {rho tau : Rat} (rho>=0 : (0 : Rat) <= rho) (tau>0 : (0 : Rat) < tau)
+                        (an : norm a <= rho) (k n : Nat)
+      : norm (recenterTerm cs a k n) <= ExUpperReal.fromRat (RatField.finv (pow tau k)) * (norm (cs n) * pow (rho + tau) n)
+      => \have | tk>0 : (0 : Rat) < pow tau k => RatField.pow>0 tau>0
+                | q>=0 : (0 : Rat) <= RatField.natCoef (binom n k) * pow rho (n -' k) => positivity
+                | q<=Q : RatField.natCoef (binom n k) * pow rho (n -' k) <= RatField.finv (pow tau k) * pow (rho + tau) n
+                  => transport2 (<=) (*-assoc *> pmap (_ *) (RatField.finv-right $ RatField.>_/= tk>0) *> ide-right) *-comm $
+                      RatField.<=_*_positive-left (binom-term_<= rho>=0 (<=-less tau>0) n k) (<=-less $ RatField.finv>0 tk>0)
+         \in A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (=_<= (pmap norm A.natCoef_*_*n) <=∘ A.norm_*n_<=)
+                (A.norm_<=_pow <=∘ ExUpperRealSemigroup.pow_<= an <=∘ =_<= (ExUpperRealSemigroup.rat-pow rho>=0))
+              <=∘ =_<= (pmap (* _) ExUpperRealSemigroup.*-comm *> ExUpperRealSemigroup.*-assoc *> pmap (_ *) (ExUpperReal.*-rat (RatField.natCoef>=0 {binom n k}) (RatField.pow>=0 rho>=0)))
+              <=∘ ExUpperRealSemigroup.<=_* <=-refl (ExUpperReal.<=-rat.1 q<=Q)
+              <=∘ =_<= (pmap (_ *) (inv $ ExUpperReal.*-rat (<=-less $ RatField.finv>0 tk>0) (RatField.pow>=0 $ linarith))
+                         *> inv ExUpperRealSemigroup.*-assoc *> pmap (* _) ExUpperRealSemigroup.*-comm *> ExUpperRealSemigroup.*-assoc)
+
+    -- | Partial sums of norms of the re-centered series are bounded.
+    \lemma partialSum-norm_<= {A : ExPseudoNormedRing} {cs : Nat -> A} {a : A} {rho tau : Rat} (rho>=0 : (0 : Rat) <= rho) (tau>0 : (0 : Rat) < tau)
+                              (an : norm a <= rho) {M : Rat} (Mb : \Pi (N : Nat) -> partialSum (\lam n => norm (cs n) * pow (rho + tau) n) N <= M) (k N : Nat)
+      : partialSum (\lam n => norm (recenterTerm cs a k n)) N <= ExUpperReal.fromRat (RatField.finv (pow tau k) * M)
+      => \have M>=0 : (0 : Rat) <= M => ExUpperReal.<=-rat.2 $ transport (<= _) partialSum-empty (Mb 0)
+         \in partialSum_<= (term-norm_<= rho>=0 tau>0 an k) <=∘ midSum_<=-ldistr {_} {_} (\lam n => ExUpperRealSemigroup.*_>=0) {0} {N}
+              <=∘ ExUpperRealSemigroup.<=_* <=-refl (Mb N) <=∘ =_<= (ExUpperReal.*-rat (<=-less $ RatField.finv>0 $ RatField.pow>0 tau>0) M>=0)
+
+    -- | The series of a re-centered coefficient converges absolutely.
+    \lemma absConv {A : ExPseudoNormedRing} {cs : Nat -> A} {a : A} {rho tau : Rat} (rho>=0 : (0 : Rat) <= rho) (tau>0 : (0 : Rat) < tau)
+                   (an : norm a <= rho) (cc : IsConvUpperSeries \lam n => norm (cs n) * pow (rho + tau) n) (k : Nat)
+      : IsAbsConvSeries (recenterTerm cs a k)
+      => series_<= (term-norm_<= rho>=0 tau>0 an k) $ upperSeries-ldistr (\lam n => ExUpperRealSemigroup.*_>=0) cc ExUpperReal.fromRat-bounded
+
+    -- | A rational bound on the partial sums of a convergent series `Σ_n ‖c_n‖ b^n`.
+    \lemma conv-bound {A : ExPseudoNormedRing} {cs : Nat -> A} {b : Rat} (cc : IsConvUpperSeries \lam n => norm (cs n) * pow b n)
+      : ∃ (M : Rat) (\Pi (N : Nat) -> partialSum (\lam n => norm (cs n) * pow b n) N <= M)
+      => \case partialSum-uniform-bound (\lam _ => ExUpperRealSemigroup.*_>=0)
+                  (convUpper-bounded (\lam _ => ExUpperRealSemigroup.*_>=0) (\lam n => ExUpperReal.*-bounded (norm-bounded _) ExUpperReal.fromRat-bounded) cc) cc \with {
+        | inP (M,h) => inP (M, \lam N => ExUpperReal.<_<= (h N))
+      }
+
+    -- | A product of a bound `τ^{-k} M` and a bound `s^k` is a term of a geometric series.
+    \lemma geom_<= {tau s M : Rat} (tau>0 : (0 : Rat) < tau) (s>=0 : (0 : Rat) <= s) (M>=0 : (0 : Rat) <= M) {X Y : ExUpperReal} {k : Nat}
+                   (Xb : X <= RatField.finv (pow tau k) * M) (Yb : Y <= pow s k)
+      : X * Y <= ExUpperReal.fromRat M * ExUpperRealSemigroup.pow (s * RatField.finv tau) k
+      => \have q>=0 : (0 : Rat) <= s * RatField.finv tau => RatField.<=_*_positive_positive s>=0 (<=-less $ RatField.finv>0 tau>0)
+         \in ExUpperRealSemigroup.<=_* Xb Yb <=∘ =_<= (ExUpperReal.*-rat (RatField.<=_*_positive_positive (<=-less $ RatField.finv>0 $ RatField.pow>0 tau>0) M>=0) (RatField.pow>=0 s>=0)
+              *> pmap ExUpperReal.fromRat (pmap (\lam x => x * M * pow s k) RatField.finv_pow *> equation.cRing *> pmap (M *) (inv RatField.pow_*-comm))
+              *> inv (ExUpperReal.*-rat M>=0 (RatField.pow>=0 q>=0)) *> pmap (_ *) (inv $ ExUpperRealSemigroup.rat-pow q>=0))
+
+    -- | The geometric series of {geom_<=} converges for `s < τ`.
+    \lemma geom-conv {tau s M : Rat} (tau>0 : (0 : Rat) < tau) (s>=0 : (0 : Rat) <= s) (s<tau : s < tau)
+      : IsConvUpperSeries \lam k => ExUpperReal.fromRat M * ExUpperRealSemigroup.pow (s * RatField.finv tau) k
+      => upperSeries-ldistr (\lam _ => ExUpperRealSemigroup.pow_>=0) (geometric-upper-series-conv (ExUpperReal.<=-rat.1 $ RatField.<=_*_positive_positive s>=0 (<=-less $ RatField.finv>0 tau>0))
+          (transport (_ <) (RatField.finv-right $ RatField.>_/= tau>0) $ RatField.<_*_positive-left s<tau (RatField.finv>0 tau>0))) ExUpperReal.fromRat-bounded
+
+    -- | `Σ_n ‖c_n‖ b^n` written as `Σ_n ‖c_n‖ (ρ + τ)^n` with `τ = b - ρ`.
+    \lemma recenter-data {A : ExPseudoNormedRing} {cs : Nat -> A} {rho b : Rat} (cc : IsConvUpperSeries \lam n => norm (cs n) * pow b n)
+      : IsConvUpperSeries \lam n => norm (cs n) * pow (rho + (b - rho)) n
+      => transportInv (\lam (x : Rat) => IsConvUpperSeries \lam n => norm (cs n) * ExUpperReal.fromRat (pow x n)) (equation.cRing : rho + (b - rho) = b) cc
+
+    -- | The data `ρ, τ` for a point inside the radius of convergence.
+    \lemma ball-data {A : ExPseudoNormedRing} {cs : Nat -> A} {a : A} (ac : dist A.zro a <LU convRadius cs)
+      : ∃ (rho tau : Rat) ((0 : Rat) <= rho) ((0 : Rat) < tau) (norm a <= rho) (IsConvUpperSeries \lam n => norm (cs n) * pow (rho + tau) n) \elim ac
+      | inP (q, aq, inP (b, q<b, cc)) =>
+        \have an : norm a <= q => transportInv (__ <= _) norm_dist (ExUpperReal.<_<= aq)
+        \in inP (q, b - q, ExUpperReal.<=-rat.2 (norm>=0 <=∘ an), linarith, an,
+                 recenter-data cc)
+  }
+
+-- | The re-centered coefficients: the {k}-th coefficient of the expansion of `Σ_n c_n x^n` around {a} is `Σ_n binom n k * c_n * a^(n-k)`.
+\sfunc recenterCoefs {A : CompleteExNormedRing} (cs : Nat -> A) (a : A) (\property ac : dist A.zro a <LU convRadius cs) (k : Nat) : A
+  => seriesSum (recenterTerm cs a k) (absConv-isConv \case recenterTerm.ball-data ac \with {
+    | inP (rho,tau,rho>=0,tau>0,an,cc) => recenterTerm.absConv rho>=0 tau>0 an cc k
+  })
+  \where {
+    -- | The norms of the re-centered coefficients.
+    \lemma norm_<= {A : CompleteExNormedRing} {cs : Nat -> A} {a : A} {ac : dist A.zro a <LU convRadius cs} {rho tau : Rat}
+                   (rho>=0 : (0 : Rat) <= rho) (tau>0 : (0 : Rat) < tau) (an : norm a <= rho) {M : Rat}
+                   (Mb : \Pi (N : Nat) -> partialSum (\lam n => norm (cs n) * pow (rho + tau) n) N <= M) (k : Nat)
+      : norm (recenterCoefs cs a ac k) <= RatField.finv (pow tau k) * M
+      => seriesSum_norm_<= recenterCoefs-isSum (recenterTerm.partialSum-norm_<= rho>=0 tau>0 an Mb k)
+  }
+
+-- | {recenterCoefs} is the sum of the series {recenterTerm}.
+\lemma recenterCoefs-isSum {A : CompleteExNormedRing} {cs : Nat -> A} {a : A} {ac : dist A.zro a <LU convRadius cs} {k : Nat}
+  : IsSeriesSum (recenterTerm cs a k) (recenterCoefs cs a ac k)
+  => transportInv (IsSeriesSum _) (\peval recenterCoefs cs a ac k) (seriesConv-sum _)
+
+-- | If `‖a‖ ≤ ρ` and `ρ + σ` is below the radius of convergence of {cs}, then `σ` is below the radius of convergence of the re-centered coefficients.
+\lemma recenter-convRadius {A : CompleteExNormedRing} {cs : Nat -> A} {a : A} (ac : dist A.zro a <LU convRadius cs) {rho sigma : Rat}
+                           (an : norm a <= rho) (rs : (convRadius cs).L (rho + sigma))
+  : (convRadius (recenterCoefs cs a ac)).L sigma
+  => \case LinearOrder.dec<_<= sigma 0, \elim rs \with {
+    | inl sigma<0, _ => convRadius>=0 sigma<0
+    | inr sigma>=0, inP (b, rs<b, cc) =>
+      \have | rho>=0 : (0 : Rat) <= rho => ExUpperReal.<=-rat.2 (norm>=0 <=∘ an)
+             | tau>0 : (0 : Rat) < b - rho => linarith
+             | (inP (M, Mb)) => recenterTerm.conv-bound (recenterTerm.recenter-data cc)
+             | M>=0 : (0 : Rat) <= M => ExUpperReal.<=-rat.2 $ transport (<= _) partialSum-empty (Mb 0)
+             | sigma<tau : sigma < b - rho => linarith
+      \in inP (RatField.mid sigma (b - rho), RatField.mid>left sigma<tau,
+               series_<= (\lam k => recenterTerm.geom_<= tau>0 (sigma>=0 <=∘ <=-less (RatField.mid>left sigma<tau)) M>=0 (recenterCoefs.norm_<= {A} {cs} {a} {ac} rho>=0 tau>0 an Mb k) <=-refl)
+                         (recenterTerm.geom-conv tau>0 (sigma>=0 <=∘ <=-less (RatField.mid>left sigma<tau)) (RatField.mid<right sigma<tau)))
+  }
+
+{- | Re-centering a power series.
+ -   If `‖a‖ ≤ ρ`, `‖w‖ ≤ σ`, `ρ + σ` is below the radius of convergence of {cs} and {w} commutes with {a},
+ -   then `Σ_n c_n (a + w)^n = Σ_k b_k w^k`, where `b` = {recenterCoefs}.
+ -}
+\lemma powerSeries-recenter {A : CompleteExNormedRing} {cs : Nat -> A} {a w : A} (ac : dist A.zro a <LU convRadius cs) {rho sigma : Rat}
+                            (an : norm a <= rho) (wn : norm w <= sigma) (rs : (convRadius cs).L (rho + sigma)) (wa : w * a = a * w)
+                            {v : A} (vs : IsSeriesSum (powerSeries cs (a + w)) v)
+  : IsSeriesSum (powerSeries (recenterCoefs cs a ac) w) v
+  => \case \elim rs \with {
+    | inP (b, rs<b, cc) =>
+      \have | rho>=0 : (0 : Rat) <= rho => ExUpperReal.<=-rat.2 (norm>=0 <=∘ an)
+             | sigma>=0 : (0 : Rat) <= sigma => ExUpperReal.<=-rat.2 (norm>=0 <=∘ wn)
+             | tau>0 : (0 : Rat) < b - rho => linarith
+             | sigma<tau : sigma < b - rho => linarith
+             | (inP (M, Mb)) => recenterTerm.conv-bound (recenterTerm.recenter-data cc)
+             | M>=0 : (0 : Rat) <= M => ExUpperReal.<=-rat.2 $ transport (<= _) partialSum-empty (Mb 0)
+             | wk (k : Nat) : norm (pow w k) <= pow sigma k
+               => A.norm_<=_pow <=∘ ExUpperRealSemigroup.pow_<= wn <=∘ =_<= (ExUpperRealSemigroup.rat-pow sigma>=0)
+             | D-conv => recenterTerm.geom-conv {b - rho} {sigma} {M} tau>0 sigma>=0 sigma<tau
+             | L-abs : IsAbsConvSeries (powerSeries (recenterCoefs cs a ac) w)
+               => series_<= (\lam k => A.norm_*_<= <=∘ recenterTerm.geom_<= tau>0 sigma>=0 M>=0 (recenterCoefs.norm_<= rho>=0 tau>0 an Mb k) (wk k)) D-conv
+             | t => tannery-converges (\lam k N => partialSum (recenterTerm cs a k) N * pow w k) (powerSeries (recenterCoefs cs a ac) w)
+                      (seriesConv-sum (absConv-isConv L-abs)) _ D-conv
+                      (\lam k N => A.norm_*_<= <=∘ recenterTerm.geom_<= tau>0 sigma>=0 M>=0 (partialSum_norm_<= <=∘ recenterTerm.partialSum-norm_<= rho>=0 tau>0 an Mb k N) (wk k))
+                      (\lam k => cont-limit recenterCoefs-isSum (A.*-cont ContMap.∘ ProductTopSpace.tuple ContMap.id (ContMap.const (pow w k))))
+      \in transport (IsSeriesSum _) (A.limit-unique (transport (A.IsLimit __ _) (ext (recenterTerm.partialSum-expand wa)) t) vs) (seriesConv-sum _)
+  }

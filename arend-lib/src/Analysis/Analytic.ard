@@ -3,6 +3,8 @@
   Let `A` be a commutative real Banach algebra, `S` a cover space and `i : S -> A` a cover map.
   * {Chart} `i f U`: on {U}, `f x = Σ_n c_n (i x - c)^n` with `‖i x - c‖ ≤ ρ` for some rational `ρ` below the radius of convergence.
   * {IsAnalytic} `i f`: the sets carrying a chart form a Cauchy cover of `S`.
+  * {Chart.recenter}, {analytic-centered}: charts can be re-centered, so an analytic function has a chart centered at every point;
+    {powerSeriesSum-analytic}: a power series is analytic on its ball of convergence.
   * {powerSeriesAt-hasDerivFun}: the derivative function of a shifted power series is the sum of its formal derivative.
   * {analyticDeriv}: the derivative of an analytic function, defined by unique choice from the formal derivatives on chart interiors;
     it is analytic ({analyticDeriv-analytic}) and it is the derivative function if derivative functions glue ({analyticDeriv-hasDerivFun}).
@@ -22,16 +24,20 @@
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.Derivative
 \import Analysis.PowerSeries.DerivQuot
+\import Analysis.PowerSeries.Recenter
 \import Analysis.Series
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.LowerReal
 \import Arith.Real.UpperReal
+\import Function
 \import Function.Meta
 \import Logic
 \import Logic.Meta
+\import Meta
 \import Order.Lattice
 \import Order.PartialOrder
+\import Order.StrictOrder
 \import Paths
 \import Paths.Meta
 \import Set.Set
@@ -43,6 +49,7 @@
 \import Topology.MetricSpace
 \import Topology.MetricSpace.OpenBall
 \import Topology.NormedAbGroup
+\import Topology.RatherBelow
 \import Topology.TopAbGroup.Product
 \import Topology.TopModule
 \import Topology.TopRing
@@ -67,6 +74,26 @@
       | radius<conv => ch.radius<conv
       | chart-bound Vx => ch.chart-bound (VU Vx)
       | chart-sum Vx => ch.chart-sum (VU Vx)
+
+    {- | Re-centering a chart at a point {a} with `‖a - c‖ ≤ ρ` and `ρ + σ` below the radius of convergence:
+     -   a chart centered at {a} on the points of {U} whose image is within `σ` of {a}.
+     -}
+    \func recenter {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {a : A} {rho sigma : Rat}
+                   (ab : norm (a - ch.center) <= rho) (sigma>=0 : (0 : Rat) <= sigma) (rs : (convRadius ch.coefs).L (rho + sigma))
+      : Chart i f (U ∧ \lam x => norm (i x - a) <= sigma) \cowith
+      | center => a
+      | coefs => recenterCoefs ch.coefs (a - ch.center) (recenter-elem ab sigma>=0 rs)
+      | radius => sigma
+      | radius<conv => recenter-convRadius (recenter-elem ab sigma>=0 rs) ab rs
+      | chart-bound s => s.2
+      | chart-sum {x} s => powerSeries-recenter (recenter-elem ab sigma>=0 rs) ab s.2 rs *-comm $
+          transport (\lam y => IsSeriesSum (powerSeries ch.coefs y) (f x)) equation.cRing (ch.chart-sum s.1)
+      \where
+        \lemma recenter-elem {A : RealBanachCAlgebra} {cs : Nat -> A} {y : A} {rho sigma : Rat} (yb : norm y <= rho) (sigma>=0 : (0 : Rat) <= sigma)
+                             (rs : (convRadius cs).L (rho + sigma)) : dist A.zro y <LU convRadius cs
+          => \case LowerReal.L-rounded {convRadius cs} rs \with {
+            | inP (q, Lq, s<q) => ballElem (LowerReal.L-closed {convRadius cs} Lq (linarith : rho < q)) yb
+          }
 
     -- | The sum of the formal derivative on a chart.
     \func derivSum {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {x : S} (Ux : U x) : A
@@ -133,6 +160,33 @@
 -- | Analytic functions are cover maps.
 \lemma analytic-cover {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} (a : IsAnalytic i f) : CoverMap S A f
   => coverMap-local {_} {_} {_} {\lam U => ∃ (Chart i f U)} a \lam {U} (inP ch) => chart-cover ch
+
+-- | An analytic function has a chart centered at the image of every point, on a neighbourhood of that point.
+\lemma analytic-centered {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} (a : IsAnalytic i f) (x : S)
+  : ∃ (U : Set S) (single x <=< U) (ch : Chart i f U) (ch.center = i x)
+  => \case S.cauchy-regular-cover a x \with {
+    | inP (U, inP ch, x<=<U) => \case LowerReal.L-rounded {convRadius ch.coefs} ch.radius<conv \with {
+      | inP (q, Lq, r<q) =>
+        \have x<=<V : single x <=< (\lam y => norm (i y - i x) <= q - ch.radius)
+          => <=<-left (<=<-right (\lam p => pmap i p) (<=<_^-1 {_} {_} {i} (OBall-center_<=< {A} (linarith : (0 : Rat) < q - ch.radius))))
+               \lam {y} d => transport (__ <= _) (dist-symm {A} *> norm-dist) (ExUpperReal.<_<= d)
+        \in inP (_, <=<-right (\lam p => (p, p)) (<=<_meet x<=<U x<=<V),
+                 Chart.recenter ch (ch.chart-bound (Interior-sub x<=<U)) linarith (transportInv (convRadius ch.coefs).L equation.cRing Lq), idp)
+    }
+  }
+
+-- | A power series is analytic on its ball of convergence (with charts centered at `0`); by {analytic-centered}, it has charts centered at every point.
+\lemma powerSeriesSum-analytic {A : RealBanachCAlgebra} (cs : Nat -> A)
+  : IsAnalytic {A} {ConvBall cs} OpenBallCoverSpace.func (\lam x => powerSeriesSum cs x.1 x.2)
+  => cauchy-subset {ConvBall cs} (OpenBallCoverSpace.makeBasicCover2 {A} {A.zro} {convRadius cs}) \lam {_} (inP (V, Vb, idp)) =>
+      flip SetIm-elim Vb \lam {r} rL => inP $ later \new Chart {A} {ConvBall cs} OpenBallCoverSpace.func (\lam x => powerSeriesSum cs x.1 x.2) _ {
+        | center => A.zro
+        | coefs => cs
+        | radius => r
+        | radius<conv => rL
+        | chart-bound d => transport (__ <= _) (inv (norm_dist {A}) *> pmap (norm {A}) (inv (AddGroup.minus_zro {A}))) (ExUpperReal.<_<= d)
+        | chart-sum {x} _ => transportInv (\lam y => IsSeriesSum (powerSeries cs y) _) (AddGroup.minus_zro {A}) powerSeriesSum-isSum
+      }
 
 {- | The derivative of an analytic function.
  -   Its value at `x` is the sum of the formal derivative on any chart whose interior contains `x`.

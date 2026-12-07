@@ -466,6 +466,44 @@
   | suc N' => rewrite (partialSum_suc {A} {S} {N'}, partialSum_suc {ExUpperRealAbMonoid} {\lam k => A.norm (S k)} {N'})
                       (A.norm_+ <=∘ <=_+ partialSum_norm_<= <=-refl)
 
+{- | Infinite majorant principle: if $\sum_{k < N} \|S_k\| \leq B$ uniformly in $N$
+ -   and $\sum_k S_k = l$ in a normed AbGroup, then $\|l\| \leq B$.
+ -}
+\lemma seriesSum_norm_<= {A : ExNormedAbGroup} {S : Series A} {l : A} (Sl : IsSeriesSum S l)
+                         {B : ExUpperReal} (B-bound : \Pi (N : Nat) -> partialSum (\lam k => A.norm (S k)) N <= B)
+  : A.norm l <= B
+  => \lam {q} BUq =>
+      \have | (inP (q', BUq', q'<q)) => U-rounded BUq
+            | (inP (N, hN)) => limit-metric-char.1 Sl (linarith : 0 < q - q')
+            | dist-bd : (A.dist l (partialSum S N)).U (q - q') => hN <=-refl
+            | norm-bd : norm (partialSum S N) <= B
+                      => partialSum_norm_<= <=∘ B-bound N
+            | triangle : norm l <= A.dist l (partialSum S N) + B
+                       => norm_dist-left <=∘ <=_+ <=-refl norm-bd
+      \in ExUpperReal.U_<= (ExUpperReal.<=_+-char triangle dist-bd BUq') linarith
+
+-- | `Σ_{k<N} S_k * c = (Σ_{k<N} S_k) * c`.
+\lemma partialSum-rdistr {A : Semiring} {S : Series A} {c : A} {N : Nat} : partialSum S N * c = partialSum (\lam k => S k * c) N
+  => pmap (* c) (\peval partialSum S N) *> A.BigSum-rdistr *> inv (\peval partialSum _ N)
+
+-- | Finite double sums can be swapped.
+\lemma partialSum-swap {A : AbMonoid} {x : Nat -> Nat -> A} {N M : Nat}
+  : partialSum (\lam k => partialSum (x __ k) M) N = partialSum (\lam n => partialSum (x n) N) M
+  => partialSum.=FinSum *> A.FinSum-ext (\lam k => partialSum.=FinSum) *> A.FinSum-comm *> A.FinSum-ext (\lam n => inv partialSum.=FinSum) *> inv partialSum.=FinSum
+
+-- | Partial sums depend only on the terms below the bound.
+\lemma partialSum-ext-< {A : AddMonoid} {S T : Series A} {N : Nat} (p : \Pi {n : Nat} -> n < N -> S n = T n) : partialSum S N = partialSum T N
+  => (\peval partialSum S N) *> A.BigSum-ext (\lam j => p (fin_< j)) *> inv (\peval partialSum T N)
+
+-- | Partial sums of a series vanishing from {n} on stabilize at {n}.
+\lemma partialSum-extend {A : AddMonoid} {S : Series A} {n m : Nat} (p : n <= m) (z : \Pi {j : Nat} -> n <= j -> S j = A.zro)
+  : partialSum S m = partialSum S n
+  => transport (partialSum S __ = _) (<=_exists p) (aux z (m -' n))
+  \where
+    \lemma aux {A : AddMonoid} {S : Series A} {n : Nat} (z : \Pi {j : Nat} -> n <= j -> S j = A.zro) (d : Nat) : partialSum S (n + d) = partialSum S n \elim d
+      | 0 => idp
+      | suc d => partialSum_suc *> pmap2 (+) (aux z d) (z {n + d} linarith) *> zro-right
+
 -- | Telescoping sums: $\sum_{k<n} (u_{k+1} - u_k) = u_n - u_0$.
 \lemma partialSum-telescope {A : AbGroup} (u : Nat -> A) (n : Nat) : partialSum (\lam k => u (suc k) - u k) n = u n - u 0 \elim n
   | 0 => partialSum-empty *> inv negative-right
