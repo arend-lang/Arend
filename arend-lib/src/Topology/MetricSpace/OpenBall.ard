@@ -16,6 +16,7 @@
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
 \import Topology.TopSpace
 \import Topology.UniformSpace
@@ -96,6 +97,18 @@
         | inP (r',r'<r,rho<r') => ExhaustionCoverSpace.local-cover {_} {_} {_} {ballExhaustion c r} g (\lam s => bounded-elem rho<r (gb s)) cauchy-top
             \lam _ => inP (OBall r' c, SetIm-con r'<r, \lam {s} _ => gb s rho<r')
       }
+
+    -- | The comparison map into {OpenCoverSpace}.
+    \lemma toOpen : CoverMap (OpenBallCoverSpace c r) (OpenCoverSpace (LBall-open {X} {r} {c})) (\lam s => s)
+      => ExhaustionCoverSpace.toOpen {_} {_} {_} {ballExhaustion c r} {LBall-open}
+
+    -- | For the infinite radius, {OpenCoverSpace} and {OpenBallCoverSpace} coincide.
+    \lemma fromOpen-infinity (Xb : X.IsDistBounded) (r=inf : r = LowerReal.infinity)
+      : CoverMap (OpenCoverSpace (LBall-open {X} {r} {c})) (OpenBallCoverSpace c r) (\lam s => s)
+      => ExhaustionCoverSpace.fromOpen {_} {_} {_} {ballExhaustion c r} {LBall-open} \lam _ => inP (_, X.makeCauchy (X.metricUniform {1} idp),
+          \lam {_} (inP (z,idp)) => \case Xb c z \with {
+            | inP (q,cz<q) => inP (OBall (q + 1) c, SetIm-con $ later $ rewrite r=inf (), \lam s => X.halving cz<q s.2 RatField.<=-refl)
+          })
   }
 
 \func OpenBallCompleteCoverSpace {X : CompleteExMetricSpace} (c : X) (r : LowerReal) : CompleteCoverSpace (Total (LBall r c))

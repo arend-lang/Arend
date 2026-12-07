@@ -421,6 +421,13 @@
       }
   }
 
+-- | Every Cauchy cover is uniform on balls.
+\type BallsCauchyUniform (X : ExPseudoMetricSpace) : \Prop
+  => \Pi (x : X) {B : Rat} -> 0 < B -> IsCauchyUniformSet (OBall B x)
+
+\lemma ballsTB-cauchyUniform {X : PseudoMetricSpace} (Xb : BallsTotallyBounded X) : BallsCauchyUniform X
+  => \lam x B>0 => totallyBoundedSet-cauchyUniform-metric (Xb x B>0)
+
 -- | A totally bounded set in a pseudometric space is contained in a ball around any given point.
 \lemma totallyBoundedSet-bounded {X : PseudoMetricSpace} {T : Set X} (Ttb : IsTotallyBoundedSet T) (x0 : X) : ∃ (B : Rat) ∀ {x : T} (OBall B x0 x)
   => \case totallyBoundedSet-char.1 Ttb (X.makeCauchy (X.metricUniform {1} RatField.zro<ide)) \with {

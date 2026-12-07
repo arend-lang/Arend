@@ -1,0 +1,35 @@
+{- | Total boundedness of balls in `ℂ`. -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\import Topology.Compact
+\import Topology.MetricSpace
+\import Topology.MetricSpace.ManhattanProduct
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Compact
+
+-- | The map `(x,y) ↦ x + iy` is 1-Lipschitz for the sum of the distances.
+\func complexPair : MetricMap (ManhattanExMetricSpace RealNormed RealNormed) ComplexNormed \cowith
+  | func s => \new Complex s.1 s.2
+  | func-dist {s} {t} => transport (_ ExUpperRealAbMonoid.<=) RealAbGroup.+-upper $ Real.<=-upper.1 $ cabs_<=_re_+_im {(\new Complex s.1 s.2) - (\new Complex t.1 t.2)}
+
+-- | Balls in `ℂ` are totally bounded.
+\lemma complex-ballsTB : BallsTotallyBounded ComplexNormed
+  => \lam z {B} B>0 => totallyBoundedSet-subset {ComplexNormed} {SetIm complexPair (OBall (B + B) (z.re, z.im))}
+      (\lam {w} zw<B => inP (((w.re, w.im), ExUpperReal.+_U_<=.2 $ inP (B, Real.<=-upper.1 (cabs_re_<= {z - w}) zw<B, B, Real.<=-upper.1 (cabs_im_<= {z - w}) zw<B, <=-refl)), idp))
+      (totallyBoundedSet-image complexPair (exManhattan-ballsTB real-bounded-tb real-bounded-tb (z.re, z.im) linarith))
+
+-- | Cauchy covers of `ℂ` are uniform on balls.
+\lemma complex-ballsCU : BallsCauchyUniform ComplexBanach
+  => ballsTB-cauchyUniform complex-ballsTB

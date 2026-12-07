@@ -11,6 +11,7 @@
 \import Logic.Meta
 \import Meta
 \import Order.Lattice
+\import Order.PartialOrder
 \import Paths
 \import Paths.Meta
 \import Set.Filter
@@ -37,6 +38,9 @@
     => \case point-below Sx \with {
       | inP (T,ET,x<=<T) => <=<-left x<=<T (member-sub ET)
     }
+
+  \lemma exhausted-open : X.isOpen S
+    => X.open-char.2 \lam Sx => point-sub Sx
 }
 
 \func ExhaustionCoverSpace {X : CoverSpace} {S : Set X} {E : Set (Set X)} (Ex : IsExhaustion S E) : CoverSpace (Total S) \cowith
@@ -139,6 +143,45 @@
     \func member-cover {Y : CoverSpace} (g : CoverMap Y X) {T : Set X} (ET : E T) (gT : \Pi (y : Y) -> T (g y))
       : CoverMap Y (ExhaustionCoverSpace Ex) (\lam y => (g y, Ex.member-sub ET (gT y)))
       => local-cover {_} {_} {_} {Ex} g (\lam y => Ex.member-sub ET (gT y)) cauchy-top \lam _ => inP (T, ET, \lam {y} _ => gT y)
+
+    -- | The comparison map into {OpenCoverSpace}; the structure of {ExhaustionCoverSpace} is always finer.
+    \lemma toOpen {So : X.isOpen S} : CoverMap (ExhaustionCoverSpace Ex) (OpenCoverSpace So) (\lam s => s) \cowith
+      | func-cover Dc => ClosurePrecoverSpace.closure-univ-cover {_} {OpenCoverSpace.isBasicCover} {ExhaustionCoverSpace Ex} {\lam s => s} (\lam {C} (inP (D,e,p)) => \case \elim e \with {
+        | byLeft Dc' => cauchy-subset (makeBasicCover1 Dc') \lam {_} (inP (V,DV,q)) => inP $ later (restrict V, rewrite p $ inP (V, DV, idp), q)
+        | byRight Dr => cauchy-refine makeBasicCover2 \lam {_} (inP (T,ET,q)) => \case regularClosure-member Dr ET \with {
+          | inP (U,DU,TU) => inP (_, inP (restrict U, rewrite p $ inP (U, DU, idp), idp), \lam {s} Ts => TU (transport (__ s) q Ts))
+        }
+      }) (unfolds in Dc)
+      \where {
+        \lemma regularClosure-member {D : Set (Set X)} (Dr : OpenCoverSpace.RegularClosure (single (single S)) D) {T : Set X} (ET : E T) : ∃ (U : D) (T ⊆ U) \elim Dr
+          | OpenCoverSpace.regular-closure p => inP (S, transport (__ S) p idp, Ex.member-sub ET)
+          | OpenCoverSpace.regular-closure-extends Dr p => \case Ex.member-regular ET \with {
+            | inP (T',ET',T<=<T') => \case regularClosure-member Dr ET' \with {
+              | inP (U,DU,T'U) => inP (T, rewrite p $ inP (U, DU, <=<-left T<=<T' T'U), \lam t => t)
+            }
+          }
+      }
+
+    -- | The comparison map from {OpenCoverSpace}; it exists if every set rather below {S} is locally contained in members of {E}.
+    \lemma fromOpen {So : X.isOpen S} (h : \Pi {V : Set X} -> V <=< S -> ∃ (C : X.isCauchy) ∀ {W : C} ∃ (T : E) (V ∧ W ⊆ T))
+      : CoverMap (OpenCoverSpace So) (ExhaustionCoverSpace Ex) (\lam s => s)
+      => local-cover {_} {_} {_} {Ex} (OpenCoverSpace.func So) (\lam s => s.2) {\lam U => ∃ (T : E) ∀ {s : U} (T s.1)}
+          (cauchy-glue-refine {OpenCoverSpace So} {_} {\lam U => ∃ (T : E) ∀ {s : U} (T s.1)}
+            (OpenCoverSpace.makeBasicCover $ byRight $ OpenCoverSpace.regular-closure-extends (OpenCoverSpace.regular-closure idp) idp)
+            \lam {_} (inP (V, inP (_, idp, V<=<S), idp)) => \case h V<=<S \with {
+              | inP (C,Cc,CE) => cauchy-subset {OpenCoverSpace So} (OpenCoverSpace.makeBasicCover $ byLeft Cc) \lam {_} (inP (W,CW,idp)) =>
+                  \case CE CW \with {
+                    | inP (T,ET,VWT) => inP $ later (restrict V ∧ restrict W, inP (T, ET, \lam {s : Total S} (w : (restrict V ∧ restrict W) s) => VWT w), <=-refl)
+                  }
+            })
+          \lam (inP (T,ET,f)) => inP (T, ET, f)
+
+    -- | A special case of {fromOpen}: every set rather below {S} lies in a member of {E}.
+    \lemma fromOpen-global {So : X.isOpen S} (h : \Pi {V : Set X} -> V <=< S -> ∃ (T : E) (V ⊆ T))
+      : CoverMap (OpenCoverSpace So) (ExhaustionCoverSpace Ex) (\lam s => s)
+      => fromOpen {X} {S} {E} {Ex} {So} \lam V<=<S => \case h V<=<S \with {
+        | inP (T,ET,VT) => inP (single top, cauchy-top, \lam _ => inP (T, ET, \lam w => VT w.1))
+      }
   }
 
 -- | A Cauchy filter on {ExhaustionCoverSpace} as a Cauchy filter on {X}.

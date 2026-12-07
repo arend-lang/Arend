@@ -22,6 +22,7 @@
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
 \import Topology.MetricSpace.OpenBall
 \import Topology.RatherBelow
@@ -92,6 +93,10 @@
             \lam _ => inP (SubAnnulus c ((rho + rho') * ratio 1 2) r'', inP (_, r'', linarith, r''<R, idp),
                            \lam {s} _ => (inP (rho', linarith, (gb s).1), (gb s).2 r'<r''))
       }
+
+    -- | The comparison map into {OpenCoverSpace}.
+    \func toOpen : CoverMap (AnnulusCoverSpace c rho R) (OpenCoverSpace (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) (\lam s => s)
+      => ExhaustionCoverSpace.toOpen {_} {_} {_} {annulusExhaustion c rho R} {IsExhaustion.exhausted-open {annulusExhaustion c rho R}}
 
     -- | The inclusion of the annulus into the open ball.
     \func toBall : CoverMap (AnnulusCoverSpace c rho R) (OpenBallCoverSpace c R) (\lam w => (w.1, w.2.2))
