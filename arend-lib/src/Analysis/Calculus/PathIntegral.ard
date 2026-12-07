@@ -1,0 +1,84 @@
+{- | Integrals along differentiable paths.
+ -
+ -   A {DiffPath} in a cover space `S` over a commutative real Banach algebra `A` (via `i : S → A`) is a path
+ -   `γ : [0,1] → S` together with the real derivative function `γ'` of `i ∘ γ`.
+ -   The path integral of `g : S → A` is `∫_γ g = ∫_0^1 g(γ t) γ'(t) dt` ({pathIntegral}).
+ -   Its main property is {pathIntegral-exact}: if `F' = g` is the derivative function of `F`, then
+ -   `∫_γ g = F(γ 1) - F(γ 0)`; in particular, integrals of exact forms along closed paths vanish ({pathIntegral-closed}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Derivative.RealComp
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopRing
+\import Topology.TopRing.Real
+
+-- | A path `gm : [0,1] → S` such that `i ∘ gm` has the real derivative function {diff-path'}.
+\record DiffPath {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S A)
+  | diff-path : CoverMap (IntervalSpace 0 1) S
+  | diff-path' : Set.Total (ClosedInterval 0 1) -> A
+  | diff-path-deriv : HasDerivFun {RealNearField} {BanachTopLModule A} (intervalInc 0 1) (\lam t => i (diff-path t)) diff-path'
+
+-- | The integrand `t ↦ g(gm t) gm'(t)` of {pathIntegral}.
+\func pathIntegrand {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A)
+  : CoverMap (IntervalSpace 0 1) A (\lam t => g (gm.diff-path t) * gm.diff-path' t)
+  => A.*-cover CoverMap.∘ ProductCoverSpace.tuple (g CoverMap.∘ gm.diff-path) (derivFun-cover gm.diff-path-deriv)
+
+-- | The path integral `∫_gm g = ∫_0^1 g(gm t) gm'(t) dt`.
+\func pathIntegral {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A) : A
+  => bIntegral (pathIntegrand gm g) IntLeft IntRight
+
+-- | `∫_gm g = ∫_0^1 h` for every {h} with `h t = g(gm t) gm'(t)`.
+\lemma pathIntegral-char {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A)
+                         {h : CoverMap (IntervalSpace 0 1) A} (p : \Pi (t : Set.Total (ClosedInterval 0 1)) -> h t = g (gm.diff-path t) * gm.diff-path' t)
+  : pathIntegral gm g = bIntegral h IntLeft IntRight
+  => inv $ bIntegral_*r {0} {1} {A} {1} {pathIntegrand gm g} {h} (\lam t => p t *> inv A.toRealModule.ide_*c) *> A.toRealModule.ide_*c
+
+\lemma pathIntegral_+ {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) {g g' h : CoverMap S A}
+                      (p : \Pi (s : S) -> h s = g s + g' s)
+  : pathIntegral gm h = pathIntegral gm g + pathIntegral gm g'
+  => bIntegral_+ {0} {1} {A} {pathIntegrand gm g} {pathIntegrand gm g'} {pathIntegrand gm h} \lam t => pmap (* _) (p _) *> rdistr
+
+-- | `∫_gm w g = w ∫_gm g`
+\lemma pathIntegral-mul-left {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (w : A) {g h : CoverMap S A}
+                             (p : \Pi (s : S) -> h s = w * g s)
+  : pathIntegral gm h = w * pathIntegral gm g
+  => bIntegral-mul-left {0} {1} {A} w {pathIntegrand gm g} {pathIntegrand gm h} \lam t => pmap (* _) (p _) *> *-assoc
+
+-- | The integral of an exact form: `∫_gm F' = F(gm 1) - F(gm 0)`.
+\lemma pathIntegral-exact {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i)
+                          {F F' : S -> A} (dF : HasDerivFun {A} {HausdorffRingTopLModule A} i F F') (g : CoverMap S A) (gF : \Pi (s : S) -> g s = F' s)
+  : pathIntegral gm g = F (gm.diff-path IntRight) - F (gm.diff-path IntLeft)
+  => bIntegral-realComp RealAbGroup.zro<ide dF gm.diff-path gm.diff-path-deriv (pathIntegrand gm g) (\lam t => pmap (* _) (gF _) *> *-comm) IntLeft IntRight
+
+-- | The integral of an exact form along a closed path vanishes.
+\lemma pathIntegral-closed {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (cl : gm.diff-path IntLeft = gm.diff-path IntRight)
+                           {F F' : S -> A} (dF : HasDerivFun {A} {HausdorffRingTopLModule A} i F F') (g : CoverMap S A) (gF : \Pi (s : S) -> g s = F' s)
+  : pathIntegral gm g = 0
+  => pathIntegral-exact gm dF g gF *> pmap (\lam x => F (gm.diff-path IntRight) - F x) cl *> negative-right
+
+-- | `|∫_gm g| ≤ M L` if `|g ∘ gm| ≤ M` and `|gm'| ≤ L`.
+\lemma pathIntegral-bound {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A)
+                          {M L : Rat} (M>=0 : 0 <= M) (L>=0 : 0 <= L)
+                          (gb : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (g (gm.diff-path t)) <= M) (db : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (gm.diff-path' t) <= L)
+  : norm (pathIntegral gm g) <= M * L
+  => bIntegral-unit-bound (RatField.<=_*-positive M>=0 L>=0) \lam t => A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (gb t) (db t) <=∘ =_<= (ExUpperReal.*-rat M>=0 L>=0)

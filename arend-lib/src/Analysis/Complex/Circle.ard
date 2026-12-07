@@ -1,0 +1,134 @@
+{- | The unit circle `e(t) = e^{2πit}` ({circ}) and the circles `γ t = c + r e(t)` ({circlePt}, {circleMap}), parametrized by `[0,1]`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.RealComp
+\import Analysis.Derivative.Smooth
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Euler
+\import Arith.Complex.Norm
+\import Arith.Complex.Topology
+\import Arith.Exp
+\import Arith.Exp.Derivative
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\open Complex \using (iunit \as i)
+\open Monoid
+
+-- | `2πi`
+\func twoPiI : Complex => i * Complex.fromReal two-pi
+
+-- | The unit circle `e(t) = e^{2πit}`.
+\func circ (t : Real) : Complex => exp^i* (t * two-pi)
+
+-- | `e(t) = exp (t 2πi)`.
+\lemma circ-exp {t : Real} : circ t = exp (t ComplexBanach.*r twoPiI)
+  => pmap exp {i * Complex.fromReal (t * two-pi)} $ inv $ complex_*r *> complex-ext
+
+-- | `e(s + t) = e(s) e(t)`
+\lemma circ_+ {s t : Real} : circ (s + t) = circ s * circ t
+  => pmap exp^i* RealField.rdistr *> exp^i*_+
+
+-- | `e(0) = 1`
+\lemma circ_zro : circ 0 = 1
+  => pmap exp^i* RealField.zro_*-left *> exp^i*_zro
+
+-- | `e(k) = 1` for natural `k`.
+\lemma circ-nat {k : Nat} : circ k = 1
+  => exp^i*_two_pi_nat
+
+-- | `e(-t) e(t) = 1`
+\lemma circ-negative {t : Real} : circ (negative t) * circ t = 1
+  => inv circ_+ *> pmap circ RealAbGroup.negative-left *> circ_zro
+
+-- | `e(t)^k = e(kt)`
+\lemma circ-pow {t : Real} {k : Nat} : pow (circ t) k = circ (k RealField.* t)
+  => pow_exp^i* *> pmap exp^i* equation.cRing
+
+-- | `e(-k) = 1` for natural `k`.
+\lemma circ-negative-nat {k : Nat} : circ (RealAbGroup.negative k) = 1
+  => inv ide-right *> pmap (_ *) (inv circ-nat) *> circ-negative
+
+-- | `|e(t)| = 1`
+\lemma cabs_circ {t : Real} : cabs (circ t) = {Real} 1
+  => cabs_exp^i*
+
+-- | {circ} is a cover map.
+\lemma circMap : CoverMap RealNormed ComplexBanach circ
+  => transportInv (CoverMap RealNormed ComplexBanach) (ext \lam t => circ-exp) $ expMap CoverMap.∘ ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const twoPiI)
+
+-- | The real derivative function of `t ↦ e(a t)` is `t ↦ a 2πi e(a t)`.
+\lemma circ-hasDerivFun {T : CoverSpace} (j : CoverMap T RealNearField) (a : Real)
+  : HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j (\lam t => circ (a * j t)) (\lam t => (a ComplexBanach.*r twoPiI) * circ (a * j t))
+  => \let | v => a ComplexBanach.*r twoPiI
+          | g : CoverMap T ComplexBanach (\lam t => j t ComplexBanach.*r v) => ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple j (CoverMap.const v)
+          | e (t : T) : exp (j t ComplexBanach.*r v) = circ (a * j t) => pmap exp (inv ComplexBanach.toRealModule.*c-assoc *> pmap (\lam r => r ComplexBanach.*r twoPiI) (RealField.*-comm {j t} {a})) *> inv circ-exp
+     \in transport2 (HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j) (ext e) (ext \lam t => pmap (v *) (e t))
+           (hasDerivFun-realComp (exp-hasDerivFun CoverMap.id) g (transport (\lam f => HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j f (\lam _ => v)) (ext \lam t => zro-left) (hasDerivFun-affine j 0 v)))
+
+-- | `t ↦ e(a t)` on `[0,1]`.
+\func circAt (a : Real) : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => circ (a * t.1))
+  => circMap CoverMap.∘ RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const a) (intervalInc 0 1)
+
+-- | `|2πi| = 2π`
+\lemma cabs-twoPiI : cabs twoPiI = two-pi
+  => cabs_i_* *> cabs_fromReal *> RealField.abs-ofPos (<=-less two-pi>0)
+
+-- | `a 2πi` is invertible for `a ≠ 0`.
+\lemma twoPiI-inv {a : Real} (a/=0 : 0 < RealAbGroup.abs a) : Monoid.Inv (a ComplexBanach.*r twoPiI)
+  => cabs>0_Inv.1 $ transportInv (0 <) (pmap cabs complex_*r *> cabs_* {Complex.fromReal a} {twoPiI} *> pmap2 (*) cabs_fromReal cabs-twoPiI) (RealField.<_*_positive_positive a/=0 two-pi>0)
+
+-- | The point `c + r e(t)` of the circle of radius `r` around `c`.
+\func circlePt (c : Complex) (r : Real) (t : Real) : Complex => c + Complex.fromReal r * circ t
+
+-- | The circle as a cover map on `[0,1]`.
+\func circleMap (c : Complex) (r : Real) : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => circlePt c r t.1)
+  => +-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const c)
+      (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (Complex.fromReal r)) (circMap CoverMap.∘ intervalInc 0 1))
+
+-- | Points of the circle are at distance `r` from the center.
+\lemma circlePt-dist {c : Complex} {r : Real} (r>=0 : 0 <= r) {t : Real} : cabs (circlePt c r t - c) = r
+  => pmap cabs (+-minus {ComplexField} {c} {Complex.fromReal r * circ t}) *> cabs_* {Complex.fromReal r} {circ t} *> pmap2 (*) (cabs_fromReal *> RealField.abs-ofPos r>=0) (cabs_circ {t}) *> ide-right
+  \where
+    \lemma +-minus {A : AbGroup} {c x : A} : (c + x) - c = x => equation.abGroup
+
+-- | The real derivative function of `t ↦ c + r e(t)` is `t ↦ r 2πi e(t)`.
+\lemma circlePt-hasDerivFun (c : Complex) (r : Real)
+  : HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} (intervalInc 0 1) (\lam t => circlePt c r t.1) (\lam t => Complex.fromReal r * (twoPiI * circ t.1))
+  => transport2 (HasDerivFun (intervalInc 0 1)) (ext \lam t => pmap (\lam x => c + Complex.fromReal r * circ x) ide-left)
+                (ext \lam t => pmap (Complex.fromReal r *) (pmap2 (*) ComplexBanach.toRealModule.ide_*c (pmap circ ide-left)))
+                (hasDerivFun-mul-left c (Complex.fromReal r) (circ-hasDerivFun (intervalInc 0 1) 1))
+
+-- | `(2πi)⁻¹`
+\func invTwoPiI : Complex
+  => Monoid.Inv.inv {twoPiI-inv1}
+  \where
+    \lemma twoPiI-inv1 : Monoid.Inv twoPiI
+      => transport Monoid.Inv ComplexBanach.toRealModule.ide_*c $ twoPiI-inv {1} $ RealAbGroup.zro<ide <∘l =_<= (inv $ RealAbGroup.abs-ofPos $ <=-less RealAbGroup.zro<ide)
+
+-- | `(2πi)⁻¹ 2πi = 1`
+\lemma invTwoPiI-left : invTwoPiI * twoPiI = 1
+  => Monoid.Inv.inv-left {invTwoPiI.twoPiI-inv1}
+
+-- | `(2πi)⁻¹ (2πi x) = x`
+\lemma invTwoPiI-cancel {x : Complex} : invTwoPiI * (twoPiI * x) = x
+  => inv (ComplexField.*-assoc {invTwoPiI} {twoPiI} {x}) *> pmap (`* x) invTwoPiI-left *> ide-left

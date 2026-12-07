@@ -1,0 +1,100 @@
+{- | Open annuli `{x | ρ < d(c,x) < R}` in metric spaces.
+ -
+ -   The cover space {AnnulusCoverSpace} is the exhaustion of the annulus by the sub-annuli `{x | ρ' < d(c,x) < r'}`
+ -   with `ρ < ρ'` and `r' < R` (see {Topology.CoverSpace.Exhaustion}).
+ -   It is the natural domain of integrands of circle integrals, such as `w ↦ f(w)/(w - z)` for `|z - c| ≤ ρ`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenBall
+\import Topology.RatherBelow
+\import Topology.UniformSpace
+\open Set
+
+-- | The exterior `{x | q < d(c,x)}` of the closed ball of radius {q} around {c}.
+\func OExterior {X : ExPseudoMetricSpace} (q : Rat) (c : X) : Set X
+  => \lam x => ∃ (q' : Rat) (q < q') (Not ((dist c x).U q'))
+
+\lemma OExterior_<=* {X : ExPseudoMetricSpace} {c : X} {q' q : Rat} (q'<q : q' < q) : OExterior q c <=* OExterior q' c
+  => ball-<=* {X} {OExterior q c} {OExterior q' c} {q - q'} linarith \lam {x} (xq : OExterior q c x) {y} xy<r => \case \elim xq \with {
+    | inP (s,q<s,nU) => inP (s - (q - q'), linarith, \lam cyU => nU (X.halving-right cyU xy<r linarith))
+  }
+
+\lemma OExterior_<=< {X : ExPseudoMetricSpace} {c : X} {q' q : Rat} (q'<q : q' < q) : OExterior q c <=< OExterior q' c
+  => <=*_<=< (OExterior_<=* q'<q)
+
+\lemma OExterior-mono {X : ExPseudoMetricSpace} {c : X} {q' q : Rat} (q'<=q : q' <= q) : OExterior q c ⊆ OExterior q' c
+  => \lam {x} => TruncP.map __ \lam (s,q<s,nU) => (s, q'<=q <∘r q<s, nU)
+
+-- | The open annulus `{x | ρ < d(c,x) < R}`.
+\func Annulus {X : ExPseudoMetricSpace} (c : X) (rho : Rat) (R : LowerReal) : Set X
+  => OExterior rho c ∧ LBall R c
+
+-- | The open annulus `{x | ρ' < d(c,x) < r'}` with rational radii.
+\func SubAnnulus {X : ExPseudoMetricSpace} (c : X) (rho' r' : Rat) : Set X
+  => OExterior rho' c ∧ OBall r' c
+
+-- | The sub-annuli exhausting {Annulus}.
+\func annulusMembers {X : ExPseudoMetricSpace} (c : X) (rho : Rat) (R : LowerReal) : Set (Set X)
+  => \lam T => ∃ (rho' r' : Rat) (rho < rho') (R.L r') (T = SubAnnulus c rho' r')
+
+\lemma annulusExhaustion {X : ExPseudoMetricSpace} (c : X) (rho : Rat) (R : LowerReal) : IsExhaustion (Annulus c rho R) (annulusMembers c rho R) \cowith
+  | member-point {x} (inP (s,rho<s,nU), inP (r',cx<r',r'<R)) =>
+    inP (SubAnnulus c ((rho + s) * ratio 1 2) r', inP (_, r', linarith, r'<R, idp), (inP (s, linarith, nU), cx<r'))
+  | member-regular {_} (inP (rho', r', rho<rho', r'<R, idp)) => \case L-rounded r'<R \with {
+    | inP (r'',r''<R,r'<r'') => inP (SubAnnulus c ((rho + rho') * ratio 1 2) r'', inP (_, r'', linarith, r''<R, idp),
+        RatherBelow.<=<_meet (OExterior_<=< linarith) (OBall_<=< r'<r''))
+  }
+  | member-sub {_} (inP (rho', r', rho<rho', r'<R, idp)) => \lam {x} (cx>rho', cx<r') => (OExterior-mono (<=-less rho<rho') cx>rho', inP (r', cx<r', r'<R))
+
+-- | The annulus `{x | ρ < d(c,x) < R}` as a cover space.
+\func AnnulusCoverSpace {X : ExPseudoMetricSpace} (c : X) (rho : Rat) (R : LowerReal) : CoverSpace (Total (Annulus c rho R))
+  => ExhaustionCoverSpace (annulusExhaustion c rho R)
+  \where {
+    \open ExhaustionCoverSpace (isBasicCover)
+    \open ClosurePrecoverSpace (Closure)
+
+    \lemma makeBasicCover2
+      : Closure isBasicCover \lam U => ∃ (V : annulusMembers c rho R) (U = restrict V)
+      => ExhaustionCoverSpace.makeBasicCover2 {X} {Annulus c rho R} {annulusMembers c rho R}
+
+    -- | The inclusion into {X}.
+    \func func : CoverMap (AnnulusCoverSpace c rho R) X __.1
+      => ExhaustionCoverSpace.func {_} {_} {_} {annulusExhaustion c rho R}
+
+    -- | A point with `ρ < ρ' ≤ d(c,x) ≤ r' < R` lies in the annulus.
+    \lemma bounded-elem {rho' r' : Rat} (rho<rho' : rho < rho') (r'<R : R.L r') {x : X} (xb : \Sigma (Not ((dist c x).U rho')) (dist c x ExUpperRealAbMonoid.<= r')) : Annulus c rho R x
+      => (inP (rho', rho<rho', xb.1), OpenBallCoverSpace.bounded-elem r'<R xb.2)
+
+    -- | A cover map into {X} with values in `ρ < ρ' ≤ d(c,x) ≤ r' < R` is a cover map into the annulus.
+    \lemma bounded-cover {S : CoverSpace} (g : CoverMap S X) {rho' r' : Rat} (rho<rho' : rho < rho') (r'<R : R.L r')
+                         (gb : \Pi (s : S) -> \Sigma (Not ((dist c (g s)).U rho')) (dist c (g s) ExUpperRealAbMonoid.<= r'))
+      : CoverMap S (AnnulusCoverSpace c rho R) (\lam s => (g s, bounded-elem rho<rho' r'<R (gb s)))
+      => \case L-rounded r'<R \with {
+        | inP (r'',r''<R,r'<r'') => ExhaustionCoverSpace.local-cover {_} {_} {_} {annulusExhaustion c rho R} g (\lam s => bounded-elem rho<rho' r'<R (gb s)) cauchy-top
+            \lam _ => inP (SubAnnulus c ((rho + rho') * ratio 1 2) r'', inP (_, r'', linarith, r''<R, idp),
+                           \lam {s} _ => (inP (rho', linarith, (gb s).1), (gb s).2 r'<r''))
+      }
+
+    -- | The inclusion of the annulus into the open ball.
+    \func toBall : CoverMap (AnnulusCoverSpace c rho R) (OpenBallCoverSpace c R) (\lam w => (w.1, w.2.2))
+      => ExhaustionCoverSpace.local-cover {_} {_} {_} {OpenBallCoverSpace.ballExhaustion c R} func (\lam w => w.2.2) makeBasicCover2
+          \lam {_} (inP (_, inP (rho', r', _, r'<R, idp), idp)) => inP (OBall r' c, SetIm-con r'<R, \lam {w} Vw => Vw.2)
+  }
