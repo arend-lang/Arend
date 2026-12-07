@@ -229,3 +229,26 @@
 \lemma conv-powerSeries {A : ExPseudoNormedRing} {a b : FSeries A} {x : A} (xc : A.IsCentral x) {n : Nat}
   : (FSeriesRing A).* (powerSeries a x) (powerSeries b x) n = powerSeries (a * b) x n
   => A.FinSum-ext (\lam s => equation.monoid {A.IsCentral_pow xc {s.1} (b s.2), inv A.pow_+ *> pmap (pow x) s.3}) *> inv A.FinSum-rdistr
+
+-- | A power series at `0` sums to its constant coefficient.
+\lemma powerSeries-zero-sum {A : ExPseudoNormedRing} {cs : Nat -> A} : IsSeriesSum (powerSeries cs A.zro) (cs 0)
+  => transport (IsSeriesSum _) (zro-right *> ide-right) $ seriesSum-fin 1 \lam {j} p => \case \elim j, p \with {
+    | 0, p => absurd (p NatOrder.zero<suc)
+    | suc j, _ => pmap (cs (suc j) *) zro_*-right *> zro_*-right
+  }
+
+-- | Dropping the first coefficient does not decrease the radius of convergence.
+\lemma convRadius-shift1 {X : ExPseudoNormedRing} {cs : Nat -> X} {a : Rat} (aL : (convRadius cs).L a) : (convRadius (\lam k => cs (suc k))).L a
+  => \case LinearOrder.dec<_<= a 0, \elim aL \with {
+    | inl a<0, _ => convRadius>=0 a<0
+    | inr a>=0, inP (b,a<b,h) =>
+      \have b>0 : (0 : Rat) < b => a>=0 <∘r a<b
+      \in inP (b, a<b, transport IsConvUpperSeries (ext \lam k => *-assoc *> pmap (_ *) (ExUpperReal.*-rat (RatField.<=_*_positive_positive (RatField.pow>=0 (<=-less b>0)) (<=-less b>0)) (RatField.finv>=0 (<=-less b>0))
+                *> pmap ExUpperReal.fromRat (RatField.*-assoc *> pmap (_ *) (RatField.finv-right (RatField.>_/= b>0)) *> ide-right))) $
+            upperSeries-rdistr (\lam k => ExUpperRealSemigroup.*_>=0) ((upperSeries-shift-conv \lam j => ExUpperRealSemigroup.*_>=0).1 h) {RatField.finv b} ExUpperReal.fromRat-bounded)
+  }
+
+-- | Dropping the first {n} coefficients does not decrease the radius of convergence.
+\lemma convRadius-shift {X : ExPseudoNormedRing} {cs : Nat -> X} (n : Nat) {a : Rat} (aL : (convRadius cs).L a) : (convRadius (\lam k => cs (n + k))).L a \elim n
+  | 0 => transport (\lam (ds : Nat -> X) => (convRadius ds).L a) (ext \lam k => pmap cs (inv NatSemiring.zro-left)) aL
+  | suc n => transport (\lam (ds : Nat -> X) => (convRadius ds).L a) (ext \lam k => pmap cs (pmap suc (NatSemiring.+-comm {n} {k}) *> NatSemiring.+-comm {k} {suc n})) (convRadius-shift1 (convRadius-shift n aL))

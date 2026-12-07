@@ -3,15 +3,47 @@
  -   This is the setting in which analytic functions are smooth without convexity assumptions
  -   (see {Analysis.Analytic.analytic-smooth-field}): power series need the Banach algebra structure,
  -   and gluing of derivatives needs the topological field structure.
+ -   Invertible elements are dense, so a {BanachTopField} is a {NearField}.
  -}
 
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ring.Local
+\import Arith.Rat
 \import Arith.Real
+\import Function.Meta
+\import Logic
+\import Order.LinearOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
 \import Topology.BanachAlgebra
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
 \import Topology.NormedRing
+\import Topology.TopRing
 \import Topology.TopRing.TopField
 \import Topology.TopRing.ValuedField
 
-\class BanachTopField \extends RealBanachCAlgebra, TopField
+-- | Invertible elements are dense: if `x + t` is not invertible for a small rational `t ≠ 0`, then `x` is invertible.
+\class BanachTopField \extends RealBanachCAlgebra, TopField, NearField
+  | inv-dense {x} {U} Uo Ux => \case dist_open.1 Uo Ux \with {
+    | inP (eps,eps>0,h) =>
+      \have t>0 : (0 : Rat) < eps RatField.* ratio 1 2 => linarith
+      \in \case LocalRing.sumInv=>eitherInv {\this} {x + fromRat (eps RatField.* ratio 1 2)} {negative x} (transportInv Monoid.Inv (equation.abGroup : x + fromRat (eps RatField.* ratio 1 2) + negative x = fromRat (eps RatField.* ratio 1 2)) (fromRat-Inv t>0)) \with {
+        | byLeft s => inP (x + fromRat (eps RatField.* ratio 1 2), s, h (shift-close t>0 linarith))
+        | byRight s => inP (x, Inv_negative s, Ux)
+      }
+  }
+  \where {
+    \lemma fromRat-Inv {A : RealBanachCAlgebra} {t : Rat} (t>0 : (0 : Rat) < t) : Monoid.Inv (A.fromRat t)
+      => Monoid.Inv.lmake (A.fromRat (RatField.finv t)) (A.fromRat_* *> pmap A.fromRat (RatField.finv-left (RatField.>_/= t>0)) *> A.fromRat_ide)
+
+    \lemma shift-close {A : RealBanachCAlgebra} {x : A} {t eps : Rat} (t>0 : (0 : Rat) < t) (t<eps : t < eps) : (dist x (x + A.fromRat t)).U eps
+      => rewrite (norm-dist, equation.abGroup : x - (x + A.fromRat t) = negative (A.fromRat t), norm_negative) $
+           A.norm_fromRat {t} $ transportInv (__ < eps) (RatField.abs-ofPos $ LinearOrder.<_<= t>0) t<eps
+  }
 
 \instance RealBanachTopField : BanachTopField Real
   | RealBanachCAlgebra => RealRealBanachAlgebra

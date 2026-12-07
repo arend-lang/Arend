@@ -4,13 +4,21 @@
  -   whose distance to the complement of {U} is at least `ε`. Unlike exhaustions by smaller balls, the resulting
  -   {ExhaustionCoverSpace} always coincides with {OpenCoverSpace} (see {DistCoverSpace.toOpen} and {DistCoverSpace.fromOpen}),
  -   since sets rather below {U} are locally uniformly rather below it (see {<=<-local-ball}).
+ -
+ -   For any exhaustion of a subset of a metric space, {exhaustion-pieces}: the sets {ExhaustionPiece} of small diameter
+ -   whose points have uniformly large balls inside one member of the exhaustion form a Cauchy cover.
  -}
 
 \import Algebra.Meta
 \import Algebra.Monoid
 \import Algebra.Pointed
 \import Arith.Rat
+\import Function.Meta
 \import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
 \import Order.StrictOrder
 \import Set.Set
 \import Topology.CoverSpace
@@ -49,4 +57,23 @@
           | inP (eps,eps>0,g) => inP (DistInterior eps U, SetIm-con eps>0, \lam s => g s)
         })
       }
+  }
+
+{- | A piece of an exhaustion space: there are a member `T` of the exhaustion and `δ > 0` such that the `δ`-balls around
+ -   points of the piece lie in `T` and any two points of the piece have distance less than `δ/4`.
+ -}
+\type ExhaustionPiece {X : ExPseudoMetricSpace} {S : Set X} (E : Set (Set X)) (P : Set (Total S)) : \Prop
+  => ∃ (T : E) (delta : Rat) (0 < delta) (\Pi {x y : Total S} -> P x -> P y -> \Sigma (OBall delta x.1 ⊆ T) ((dist x.1 y.1).U (delta * ratio 1 4)))
+
+-- | The pieces of an exhaustion space form a Cauchy cover.
+\lemma exhaustion-pieces {X : ExPseudoMetricSpace} {S : Set X} {E : Set (Set X)} (Ex : IsExhaustion S E)
+  : isCauchy {ExhaustionCoverSpace Ex} (ExhaustionPiece E)
+  => cauchy-glue-refine {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover2 {X} {S} {E}) \lam {_} (inP (T, ET, idp)) => \case Ex.member-regular ET \with {
+    | inP (T', ET', T<=<T') => \case <=<-local-ball T<=<T' \with {
+      | inP (D, Dc, h) => cauchy-glue-refine {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover1 {X} {S} {E} Dc) \lam {_} (inP (W, DW, idp)) => \case h DW \with {
+        | inP (eps, eps>0, g) => cauchy-subset {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover1 {X} {S} {E} (X.makeCauchy (X.metricUniform (linarith : 0 < eps * ratio 1 8))))
+            \lam {_} (inP (B, inP (c, idp), idp)) => inP $ later (restrict W ∧ restrict B, inP $ later (restrict T ∧ (restrict W ∧ restrict B), inP (T', ET', eps, eps>0,
+                \lam {x} {y} (Tx, (Wx, Bx)) (_, (_, By)) => (g (Tx, Wx), X.halving-left Bx By linarith)), \lam p => p), <=-refl)
+      }
+    }
   }

@@ -1,0 +1,282 @@
+{- | Approximately decidable subsets of `ℂ` (see {Topology.MetricSpace.GoodExhaustion.ApproxDecidable}).
+
+  All examples go through {Topology.MetricSpace.ApproxDecidable.approxDecidable-real}: the radius of the largest ball around `c`
+  inside the set is a real number `ρ c`. To show that a ball of radius `a > ρ c` is not inside the set, we move from `c`
+  along a unit vector: away from the centre for balls ({radial}, {radial-shift}), towards the centre for exteriors,
+  and along `±1` or `±i` for half-planes.
+  * {approxDecidable-halfPlane}: `{z | t < φ z}` for a 1-Lipschitz real function `φ` which moves at unit speed along a unit vector `e`.
+    Instances: {approxDecidable-re>}, {approxDecidable-re<}, {approxDecidable-im>}, {approxDecidable-im<}, and {approxDecidable-rectangle}.
+  * {approxDecidable-ball}: balls `LBall r c` of real radius.
+  * {approxDecidable-exterior}: `{y | ρ < |y - c|}` for real `ρ ≥ 0`; {approxDecidable-OExterior}: {OExterior} for rational `ρ`.
+  * {approxDecidable-annulus}: {Annulus} with rational inner and real outer radius.
+  * Located sets (see {Topology.MetricSpace.ApproxDecidable.IsLocated}): sets with a nearest-point map ({isLocated-nearest}),
+    points ({isLocated-point}), finite sets ({isLocated-array}) and the closed ray {NegRay} ({isLocated-negRay}).
+    Hence the complement of a finite set ({approxDecidable-punctured}) and the slit plane ({approxDecidable-slitPlane})
+    are approximately decidable.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Rat
+\import Data.Or
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Annulus
+\import Topology.MetricSpace.ApproxDecidable
+\import Topology.MetricSpace.GoodExhaustion
+\import Topology.MetricSpace.OpenBall
+
+-- | The distance in `ℂ` is the absolute value of the difference.
+\lemma complex-dist-U {x y : Complex} {q : Rat} : (dist {ComplexBanach} x y).U q <-> cabs (x - y) < q
+  => <->sym real_<_U
+
+-- | Moving from {c} by `r e` for a unit vector {e} moves by `|r|`.
+\lemma cabs-shift {c e : Complex} (e1 : cabs e = 1) {r : Real} : cabs (c - (c + Complex.fromReal r * e)) = RealField.abs r
+  => pmap cabs (shift-eq {ComplexField} {c} {Complex.fromReal r * e}) *> cabs_negative {Complex.fromReal r * e} *> cabs_* *> pmap2 (*) (cabs_fromReal {r}) e1 *> ide-right
+  \where
+    \lemma shift-eq {A : AbGroup} {c w : A} : c - (c + w) = negative w
+      => equation.abGroup
+
+-- | A half-plane `{z | t < φ z}` is approximately decidable if `φ` is 1-Lipschitz and moves at unit speed along a unit vector {e}.
+\lemma approxDecidable-halfPlane (phi : Complex -> Real) (lip : \Pi (x y : Complex) -> phi x - phi y <= cabs (x - y))
+                                 {e : Complex} (e1 : cabs e = 1) (shift : \Pi (x : Complex) (s : Real) -> phi (x + Complex.fromReal s * e) = phi x + s)
+                                 (t : Real) : ApproxDecidable {ComplexBanach} (\lam z => t < phi z)
+  => approxDecidable-real (\lam c => phi c - t)
+      (\lam {c} {a} a<phi {y} cy<a => \have | l => lip c y
+                                            | d => complex-dist-U.1 cy<a
+                                      \in linarith)
+      (\lam {c} {a} a>0 h phi<a =>
+        \let s => (phi c - t) ∨ 0
+        \in \have | s>=0 : 0 <= s => join-right
+                  | s>= : phi c - t <= s => join-left
+                  | s<a : s < a => <_join-univ phi<a (rat_real_<.1 a>0)
+                  | p => shift c (negative s)
+                  | ty : t < phi (c + Complex.fromReal (negative s) * e) => h $ (complex-dist-U {c} {c + Complex.fromReal (negative s) * e} {a}).2 $
+                      transportInv (__ < (a : Real)) (cabs-shift e1 *> RealField.abs_negative *> RealField.abs-ofPos s>=0) s<a
+            \in linarith)
+
+-- | The half-plane `{z | t < Re z}`.
+\lemma approxDecidable-re> (t : Real) : ApproxDecidable {ComplexBanach} (\lam z => t < z.re)
+  => approxDecidable-halfPlane (\lam z => z.re) (\lam x y => RealField.abs>=id <=∘ cabs_re_<= {x - y}) {1} cabs_ide
+      (\lam x s => pmap (\lam (w : Complex) => (x + w).re) ide-right) t
+
+-- | The half-plane `{z | Re z < t}`.
+\lemma approxDecidable-re< (t : Real) : ApproxDecidable {ComplexBanach} (\lam z => z.re < t)
+  => transport (ApproxDecidable {ComplexBanach}) (ext \lam z => ext (\lam p => linarith, \lam p => linarith)) $
+      approxDecidable-halfPlane (\lam z => negative z.re) (\lam x y => transportInv (__ <= _) (neg-eq {RealField}) (RealField.abs>=id <=∘ cabs_re_<= {y - x}) <=∘ =_<= cabs_-comm)
+        {negative 1} (cabs_negative {1} *> cabs_ide) (\lam x s => neg-shift {RealField}) (negative t)
+  \where {
+    \lemma neg-eq {R : AbGroup} {a b : R} : negative a - negative b = b - a
+      => equation.abGroup
+
+    \lemma neg-shift {R : CRing} {a s : R} : negative (a + (s * negative ide - zro * negative zro)) = negative a + s
+      => equation.cRing
+  }
+
+-- | The half-plane `{z | t < Im z}`.
+\lemma approxDecidable-im> (t : Real) : ApproxDecidable {ComplexBanach} (\lam z => t < z.im)
+  => approxDecidable-halfPlane (\lam z => z.im) (\lam x y => RealField.abs>=id <=∘ cabs_im_<= {x - y}) {Complex.iunit}
+      (pmap cabs (inv ide-right) *> cabs_i_* {1} *> cabs_ide) (\lam x s => im-shift {RealField}) t
+  \where
+    \lemma im-shift {R : CRing} {a s : R} : a + (s * ide + zro * zro) = a + s
+      => equation.cRing
+
+-- | The half-plane `{z | Im z < t}`.
+\lemma approxDecidable-im< (t : Real) : ApproxDecidable {ComplexBanach} (\lam z => z.im < t)
+  => transport (ApproxDecidable {ComplexBanach}) (ext \lam z => ext (\lam p => linarith, \lam p => linarith)) $
+      approxDecidable-halfPlane (\lam z => negative z.im) (\lam x y => transportInv (__ <= _) (approxDecidable-re<.neg-eq {RealField}) (RealField.abs>=id <=∘ cabs_im_<= {y - x}) <=∘ =_<= cabs_-comm)
+        {negative Complex.iunit} (cabs_negative {Complex.iunit} *> pmap cabs (inv ide-right) *> cabs_i_* {1} *> cabs_ide) (\lam x s => im-shift {RealField}) (negative t)
+  \where
+    \lemma im-shift {R : CRing} {a s : R} : negative (a + (s * negative ide + zro * negative zro)) = negative a + s
+      => equation.cRing
+
+-- | Strips and rectangles `{z | a < Re z < b, c < Im z < d}`.
+\lemma approxDecidable-rectangle (a b c d : Real)
+  : ApproxDecidable {ComplexBanach} (((\lam (z : Complex) => a < z.re) ∧ (\lam (z : Complex) => z.re < b)) ∧ ((\lam (z : Complex) => c < z.im) ∧ (\lam (z : Complex) => z.im < d)))
+  => approxDecidable-meet (approxDecidable-meet (approxDecidable-re> a) (approxDecidable-re< b)) (approxDecidable-meet (approxDecidable-im> c) (approxDecidable-im< d))
+
+-- | The unit vector pointing from {c0} to {c}.
+\func radial (c0 c : Complex) (\property d>0 : 0 < cabs (c - c0)) : Complex
+  => Complex.fromReal (RealField.pinv (cabs (c - c0)) d>0) * (c - c0)
+
+\lemma radial-unit {c0 c : Complex} (d>0 : 0 < cabs (c - c0)) : cabs (radial c0 c d>0) = 1
+  => cabs_* {Complex.fromReal (RealField.pinv (cabs (c - c0)) d>0)} {c - c0} *> pmap (`* _) (cabs_fromReal *> RealField.abs-ofPos (<=-less (RealField.pinv>0 d>0))) *> RealField.pinv-left d>0
+
+-- | Moving from {c} by `σ` in the direction away from {c0}.
+\lemma radial-shift {c0 c : Complex} (d>0 : 0 < cabs (c - c0)) (sigma : Real)
+  : cabs (c0 - (c + Complex.fromReal sigma * radial c0 c d>0)) = RealField.abs (cabs (c - c0) + sigma)
+  => \let | p => RealField.pinv (cabs (c - c0)) d>0
+          | K => ComplexField.ide + Complex.fromReal sigma * Complex.fromReal p
+     \in pmap cabs (radial-eq {ComplexField} {c0} {c} {Complex.fromReal sigma} {Complex.fromReal p}) *> cabs_negative {K * (c - c0)} *> cabs_* {K} {c - c0} *>
+      pmap (`* _) (pmap cabs (inv (Complex.fromReal_+ {1} {sigma * p} *> pmap (_ +) Complex.fromReal_*)) *> cabs_fromReal) *>
+      pmap (_ *) (inv (RealField.abs-ofPos (cabs>=0 {c - c0}))) *> inv RealField.abs_* *> pmap RealField.abs (scale-eq {RealField} (RealField.pinv-left d>0))
+  \where {
+    \lemma radial-eq {R : CRing} {c0 c S P : R} : c0 - (c + S * (P * (c - c0))) = negative ((ide + S * P) * (c - c0))
+      => equation.cRing
+
+    \lemma scale-eq {R : CRing} {d s p : R} (pd : p * d = 1) : (1 + s * p) * d = d + s
+      => equation.cRing {pd}
+  }
+
+-- | Membership in a ball of real radius.
+\lemma complex-LBall {r : Real} {c y : Complex} : LBall {ComplexBanach} r c y <-> cabs (c - y) < r
+  => (\lam (inP (q, cq, rq)) => real_<_U.2 cq <∘ real_<_L.2 rq, \lam p => real_<-rat-char.1 p)
+
+-- | A ball of real radius is approximately decidable.
+\lemma approxDecidable-ball (r : Real) (c0 : Complex) : ApproxDecidable {ComplexBanach} (LBall r c0)
+  => approxDecidable-real {ComplexBanach} {LBall r c0} (\lam c => r - cabs (c0 - c))
+      (\lam {c} {a} a<rho {y} cy<a => complex-LBall.2 $ \have | t => cabs_-triang {c0} {c} {y}
+                                                              | d => complex-dist-U.1 cy<a
+                                                        \in linarith)
+      (\lam {c} {a} a>0 h rho<a => \have dd : cabs (c0 - c) = cabs (c - c0) => cabs_-comm
+        \in \case real-located {cabs (c - c0) + cabs (c - c0)} {0} {(a : Real) - r + cabs (c - c0)} (linarith : (0 : Real) < (a : Real) - r + cabs (c - c0)) \with {
+          | byLeft dd>0 =>
+            \have d>0 : (0 : Real) < cabs (c - c0) => linarith
+            \in \let s => (r - cabs (c - c0)) ∨ 0
+            \in \have | s>=0 : 0 <= s => join-right
+                      | s>= : r - cabs (c - c0) <= s => join-left
+                      | s<a : s < a => <_join-univ linarith (rat_real_<.1 a>0)
+                      | yb : cabs (c0 - (c + Complex.fromReal s * radial c0 c d>0)) < r
+                          => (complex-LBall {r} {c0} {c + Complex.fromReal s * radial c0 c d>0}).1 $ h {c + Complex.fromReal s * radial c0 c d>0} $ (complex-dist-U {c} {c + Complex.fromReal s * radial c0 c d>0} {a}).2 $
+                               transportInv (__ < (a : Real)) (cabs-shift {c} {radial c0 c d>0} (radial-unit d>0) *> RealField.abs-ofPos s>=0) s<a
+                      | e : cabs (c0 - (c + Complex.fromReal s * radial c0 c d>0)) = cabs (c - c0) + s
+                          => radial-shift d>0 s *> RealField.abs-ofPos (linarith (cabs>=0 {c - c0}))
+            \in linarith
+          | byRight d<ar =>
+            \let s => (r + cabs (c - c0)) ∨ 0
+            \in \have | s>=0 : 0 <= s => join-right
+                      | s>= : r + cabs (c - c0) <= s => join-left
+                      | s<a : s < a => <_join-univ linarith (rat_real_<.1 a>0)
+                      | yb : cabs (c0 - (c + Complex.fromReal s * 1)) < r
+                          => (complex-LBall {r} {c0} {c + Complex.fromReal s * 1}).1 $ h {c + Complex.fromReal s * 1} $ (complex-dist-U {c} {c + Complex.fromReal s * 1} {a}).2 $
+                               transportInv (__ < (a : Real)) (cabs-shift {c} {1} cabs_ide *> RealField.abs-ofPos s>=0) s<a
+                      | e : cabs (c - (c + Complex.fromReal s * 1)) = s => cabs-shift {c} {1} cabs_ide *> RealField.abs-ofPos s>=0
+                      | t => cabs_-triang {c} {c0} {c + Complex.fromReal s * 1}
+            \in linarith
+        })
+
+-- | The exterior `{y | ρ < |y - c0|}` of a closed ball with real radius `ρ ≥ 0` is approximately decidable.
+\lemma approxDecidable-exterior {rho : Real} (rho>=0 : 0 <= rho) (c0 : Complex) : ApproxDecidable {ComplexBanach} (\lam y => rho < cabs (c0 - y))
+  => approxDecidable-real {ComplexBanach} {\lam y => rho < cabs (c0 - y)} (\lam c => cabs (c0 - c) - rho)
+      (\lam {c} {a} a<rho {y} cy<a => \have | t => cabs_-triang {c0} {y} {c}
+                                            | d => complex-dist-U.1 cy<a
+                                            | yc : cabs (y - c) = cabs (c - y) => cabs_-comm
+                                      \in linarith)
+      (\lam {c} {a} a>0 h rho<a => \have dd : cabs (c0 - c) = cabs (c - c0) => cabs_-comm
+        \in \case real-located {cabs (c - c0)} {0} {a} (rat_real_<.1 a>0) \with {
+          | byLeft d>0 =>
+            \let s => (cabs (c - c0) - rho) ∨ 0
+            \in \have | s>=0 : 0 <= s => join-right
+                      | s>= : cabs (c - c0) - rho <= s => join-left
+                      | s<=d : s <= cabs (c - c0) => join-univ linarith (<=-less d>0)
+                      | s<a : s < a => <_join-univ linarith (rat_real_<.1 a>0)
+                      | yb : rho < cabs (c0 - (c + Complex.fromReal (negative s) * radial c0 c d>0))
+                          => h {c + Complex.fromReal (negative s) * radial c0 c d>0} $ (complex-dist-U {c} {c + Complex.fromReal (negative s) * radial c0 c d>0} {a}).2 $
+                               transportInv (__ < (a : Real)) (cabs-shift {c} {radial c0 c d>0} (radial-unit d>0) *> RealField.abs_negative *> RealField.abs-ofPos s>=0) s<a
+                      | e : cabs (c0 - (c + Complex.fromReal (negative s) * radial c0 c d>0)) = cabs (c - c0) - s
+                          => radial-shift d>0 (negative s) *> RealField.abs-ofPos (linarith : 0 <= cabs (c - c0) - s)
+            \in linarith
+          | byRight d<a =>
+            \have yb : rho < cabs (c0 - c0) => h {c0} $ (complex-dist-U {c} {c0} {a}).2 d<a
+            \in linarith (pmap cabs negative-right *> cabs_zro)
+        })
+
+-- | Membership in the exterior of a closed ball with rational radius.
+\lemma complex-OExterior {rho : Rat} {c y : Complex} : OExterior {ComplexBanach} rho c y <-> (rho : Real) < cabs (c - y)
+  => (\lam (inP (q, rho<q, nU)) => rat_real_<.1 rho<q <∘l (\lam p => nU (real_<_U.1 p)),
+      \lam p => \case real_<-rat-char.1 p \with {
+        | inP (a, rho<a, aL) => inP (a, rat_real_<.2 (real_<_U.2 rho<a), \lam aU => <-irreflexive (real_<_L.2 aL <∘ real_<_U.2 aU))
+      })
+
+-- | The exterior of a closed ball with rational radius is approximately decidable.
+\lemma approxDecidable-OExterior (rho : Rat) (c0 : Complex) : ApproxDecidable {ComplexBanach} (OExterior rho c0)
+  => \case LinearOrder.dec<_<= rho 0 \with {
+    | inl rho<0 => transport (ApproxDecidable {ComplexBanach}) (ext \lam y => ext (\lam _ => (complex-OExterior {rho} {c0} {y}).2 (rat_real_<.1 rho<0 <∘l cabs>=0 {c0 - y}), \lam _ => ()))
+                     (approxDecidable-total {ComplexBanach})
+    | inr rho>=0 => transport (ApproxDecidable {ComplexBanach}) (ext \lam y => ext (complex-OExterior.2, complex-OExterior.1))
+                     (approxDecidable-exterior (rat_real_<=.1 rho>=0) c0)
+  }
+
+-- | An annulus with rational inner radius and real outer radius is approximately decidable.
+\lemma approxDecidable-annulus (c0 : Complex) (rho : Rat) (R : Real) : ApproxDecidable {ComplexBanach} (Annulus c0 rho R)
+  => approxDecidable-meet (approxDecidable-OExterior rho c0) (approxDecidable-ball R c0)
+
+-- | A set with a nearest-point map is located.
+\lemma isLocated-nearest {K : Set Complex} (proj : Complex -> Complex) (projK : \Pi (x : Complex) -> K (proj x))
+                         (near : \Pi {x k : Complex} -> K k -> cabs (x - proj x) <= cabs (x - k))
+  : IsLocated {ComplexBanach} K
+  => \lam x {p} {q} p<q => \case real-located {cabs (x - proj x)} (rat_real_<.1 p<q) \with {
+    | byLeft p<d => byRight \lam {k} Kk xk => near {x} {k} Kk ((complex-dist-U {x} {k} {p}).1 xk <∘ p<d)
+    | byRight d<q => byLeft $ inP (proj x, projK x, (complex-dist-U {x} {proj x} {q}).2 d<q)
+  }
+
+-- | Points are located.
+\lemma isLocated-point (z : Complex) : IsLocated {ComplexBanach} (single z)
+  => isLocated-nearest {single z} (\lam _ => z) (\lam _ => idp) \lam {x} {k} p => =_<= (pmap (\lam w => cabs (x - w)) p)
+
+-- | The closed ray `(-∞,0]` in `ℂ`.
+\func NegRay : Set Complex
+  => \lam z => \Sigma (z.im = 0) (z.re <= 0)
+
+-- | The closed ray `(-∞,0]` is located: the nearest point to `x` is `min (Re x) 0`.
+\lemma isLocated-negRay : IsLocated {ComplexBanach} NegRay
+  => isLocated-nearest {NegRay} (\lam x => Complex.fromReal (x.re ∧ 0)) (\lam x => (idp, meet-right)) \lam {x} {k} (kim, kre) =>
+      \let | m => x.re ∧ 0
+           | u => x.re - m
+           | v => x.re - k.re
+      \in \have | m<=x : m <= x.re => meet-left
+                | m<=0 : m <= 0 => meet-right
+                | u>=0 : 0 <= u => linarith
+                | v<=|v| : v <= RealField.abs v => RealField.abs>=id
+                | |v|>=0 : 0 <= RealField.abs v => RealField.abs>=0
+                | u<=|v| : u <= RealField.abs v => \lam |v|<u =>
+                    \have eps>0 : 0 < (u - RealField.abs v) * ratio 1 2 => linarith
+                    \in \case real-located {x.re} {0} {(u - RealField.abs v) * ratio 1 2} eps>0 \with {
+                      | byLeft x>0 => \have m>=0 : 0 <= m => meet-univ (<=-less x>0) <=-refl \in linarith
+                      | byRight x<e => \have m>= : x.re - (u - RealField.abs v) * ratio 1 2 <= m => meet-univ linarith linarith \in linarith
+                    }
+                | uu<=vv : u * u <= v * v => RealField.<=_*_positive-right u>=0 u<=|v| <=∘ RealField.<=_*_positive-left u<=|v| |v|>=0 <=∘ =_<= RealField.abs-square
+                | e1 : cabs2 (x - Complex.fromReal m) = u * u + x.im * x.im => pmap (u * u +) (im-eq {RealField} idp)
+                | e2 : cabs2 (x - k) = v * v + x.im * x.im => pmap (v * v +) (im-eq {RealField} kim)
+      \in RealField.square_<=-cancel (cabs>=0 {x - Complex.fromReal m}) (cabs>=0 {x - k}) $ transport2 (<=) (inv (cabs-square {x - Complex.fromReal m})) (inv (cabs-square {x - k})) $
+            transport2 (<=) (inv e1) (inv e2) (RealField.<=_+ uu<=vv <=-refl)
+  \where
+    \lemma im-eq {R : CRing} {a b : R} (b=0 : b = 0) : (a + negative b) * (a + negative b) = a * a
+      => rewrite b=0 equation.cRing
+
+-- | Finite sets of points are located.
+\lemma isLocated-array (l : Array Complex) : IsLocated {ComplexBanach} (\lam z => ∃ (j : Fin l.len) (l j = z)) \elim l
+  | nil => transport (IsLocated {ComplexBanach}) (ext \lam z => ext (absurd __, \lam (inP (j, _)) => \case j)) (isLocated-empty {ComplexBanach})
+  | a :: l => transport (IsLocated {ComplexBanach}) (ext \lam z => ext (\case \elim __ \with {
+      | byLeft p => inP (0, p)
+      | byRight (inP (j, p)) => inP (suc j, p)
+    }, \lam (inP (j, p)) => \case \elim j, \elim p \with {
+      | 0, p => byLeft p
+      | suc j, p => byRight (inP (j, p))
+    })) (isLocated-union (isLocated-point a) (isLocated-array l))
+
+-- | The complement of a finite set of points is approximately decidable.
+\lemma approxDecidable-punctured (l : Array Complex) : ApproxDecidable {ComplexBanach} (LocCompl {ComplexBanach} \lam z => ∃ (j : Fin l.len) (l j = z))
+  => approxDecidable-locCompl (isLocated-array l)
+
+-- | The slit plane `ℂ \ (-∞,0]` is approximately decidable.
+\lemma approxDecidable-slitPlane : ApproxDecidable {ComplexBanach} (LocCompl {ComplexBanach} NegRay)
+  => approxDecidable-locCompl isLocated-negRay

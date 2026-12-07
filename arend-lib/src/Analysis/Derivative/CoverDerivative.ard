@@ -212,8 +212,11 @@
              => +-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (f x0)) (f' CoverMap.∘ CoverTransfer-univ {S} {P} {Set.Total (DerivSet i)} (\lam y => ((x0,(y,(R.ide,i y - i x0))), e y)) __.1 t)
     \in transport (CoverMap S Y) (ext \lam y => pmap (_ +) (inv ide_*c *> q _) *> equation.abGroup) g
 
--- | Chains with an invertible increment are dense over an open subset.
-\lemma open-derivDense {R : NearSkewField} {X : TopLModule R} {U : Set X} (Uo : isOpen U) : IsDerivDense (OpenCoverSpace.func Uo)
+{- | Chains with an invertible increment are dense over an open subset {U} with a cover structure {S} whose topology is
+ -   at least as coarse as the subspace topology (e.g. {OpenCoverSpace} and `ExhaustionCoverSpace`).
+ -}
+\lemma topSub-derivDense {R : NearSkewField} {X : TopLModule R} {U : Set X} (Uo : isOpen U) {S : CoverSpace (Set.Total U)}
+                         (e : ContMap (TopSub U) S (\lam x => x)) {i : CoverMap S X} (ip : \Pi (x : Set.Total U) -> i x = x.1) : IsDerivDense i
   => \lam {c} {W} (inP (V,Vo,p)) Wc =>
     \let | x => c.1.1
          | h => c.1.2.2.2.1
@@ -223,17 +226,23 @@
          | g2 : ContMap R X => +-cont ∘ tuple g1 (*c-cont ∘ tuple id (const b))
          | T : Set R => (g1 ^-1 U) ∧ (g2 ^-1 U)
          | To : isOpen T => open-inter (g1.func-cont Uo) (g2.func-cont Uo)
-         | Th : T h => (transport U c.2.1 c.1.2.1.2, transport U (c.2.2 *> pmap (+ _) c.2.1) c.1.2.2.1.2)
-         | phi : ContMap (TopSub T) (ProductCoverSpace (OpenCoverSpace Uo) (ProductCoverSpace (OpenCoverSpace Uo) (ProductCoverSpace (OpenCoverSpace Uo) (ProductCoverSpace R (ProductCoverSpace X X)))))
-             => tuple (const {TopSub T} {OpenCoverSpace Uo} x) (tuple (TopSub-func g1 (\lam t => later t.1)) (tuple (TopSub-func g2 (\lam t => later t.2)) (tuple TopSub-map (const (a,b)))))
-         | q : phi (h,Th) = c.1 => ext (idp, ext (ext (inv c.2.1), ext (ext (inv (c.2.2 *> pmap (+ _) c.2.1)), idp)))
+         | e1 : c.1.2.1.1 = x.1 + h *c a => inv (ip c.1.2.1) *> c.2.1 *> pmap (+ _) (ip x)
+         | e2 : c.1.2.2.1.1 = (x.1 + h *c a) + h *c b => inv (ip c.1.2.2.1) *> c.2.2 *> pmap (+ _) (ip c.1.2.1 *> e1)
+         | Th : T h => (transport U e1 c.1.2.1.2, transport U e2 c.1.2.2.1.2)
+         | phi : ContMap (TopSub T) (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R (ProductCoverSpace X X)))))
+             => tuple (const {TopSub T} {S} x) (tuple (e ∘ TopSub-func g1 (\lam t => later t.1)) (tuple (e ∘ TopSub-func g2 (\lam t => later t.2)) (tuple TopSub-map (const (a,b)))))
+         | q : phi (h,Th) = c.1 => ext (idp, ext (ext (inv e1), ext (ext (inv e2), idp)))
      \in \case phi.func-cont Vo \with {
-       | inP (V',V'o,e) =>
+       | inP (V',V'o,e') =>
          \have Vs : V c.1 => rewrite p in Wc
-         \in \case R.inv-dense (open-inter V'o To) (transport (\lam Z => Z (h,Th)) e (transportInv V q Vs), Th) \with {
-           | inP (h',hi,(V'h',Th')) => inP (((x,((g1 h', Th'.1),((g2 h', Th'.2),(h',(a,b))))), (idp, idp)), hi, rewrite p $ transportInv (\lam Z => Z (h',Th')) e V'h')
+         \in \case R.inv-dense (open-inter V'o To) (transport (\lam Z => Z (h,Th)) e' (transportInv V q Vs), Th) \with {
+           | inP (h',hi,(V'h',Th')) => inP (((x,((g1 h', Th'.1),((g2 h', Th'.2),(h',(a,b))))), (ip _ *> pmap (+ _) (inv (ip x)), ip _ *> pmap (+ _) (inv (ip _)))), hi, rewrite p $ transportInv (\lam Z => Z (h',Th')) e' V'h')
          }
      }
+
+-- | Chains with an invertible increment are dense over an open subset.
+\lemma open-derivDense {R : NearSkewField} {X : TopLModule R} {U : Set X} (Uo : isOpen U) : IsDerivDense (OpenCoverSpace.func Uo)
+  => topSub-derivDense Uo {OpenCoverSpace Uo} ContMap.id (\lam _ => idp)
 
 -- | Chains with an invertible increment are dense over the whole module.
 \lemma id-derivDense {R : NearSkewField} {X : TopLModule R} : IsDerivDense (CoverMap.id {X})

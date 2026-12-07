@@ -1,0 +1,253 @@
+{- | Holomorphic functions are smooth.
+
+  Let `E` be an exhaustion of a set `U ⊆ ℂ` and let `f` be holomorphic on {ExhaustionCoverSpace} `E`,
+  for example on an open set ({OpenCoverSpace}, see {holomorphic-open-smooth}) or on a ball ({holomorphic-ball-smooth}).
+  * {holomorphic-deriv}: the derivative of `f` is holomorphic.
+  * {holomorphic-smooth}: `f` is smooth.
+
+  Proof of {holomorphic-deriv}. By {Topology.MetricSpace.DistanceExhaustion.exhaustion-pieces}, the space is covered by pieces `P`
+  such that `B(x,δ)` lies in a member `T` of `E` for `x ∈ P` and `|y - x| < δ/4` for `x, y ∈ P`.
+  On such a piece, the Cauchy formula for the derivative ({Analysis.Complex.CauchyDeriv.cauchy-deriv-normalized})
+  on the circle `γ_x t = x + (δ/2) e(t)` centred at the point `x` itself gives
+  `f'(y) - f'(x) = (y - x) ∫_0^1 g_x(γ_x t) r e(t) a_x a_y (a_x + a_y) dt`, where `a_z = (γ_x t - z)⁻¹` and `g_x(w) = f(w) - f(x)`.
+  The function `g_x(w)` is the value `q(x,w,1,w - x)` of a difference quotient `q` of `f`, so the integrand is a cover map
+  in `(x,y,t)` even though `f` itself is not known to be a cover map.
+  The local quotients glue by {Analysis.Derivative.GluingExhaustion.hasDeriv-glue-exhaustion}.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Complex.CauchyDeriv
+\import Analysis.Complex.CauchyFormula
+\import Analysis.Complex.Circle
+\import Analysis.Complex.CircleKernel
+\import Analysis.Complex.Contour
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.GluingExhaustion
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Complex.Topology
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.DistanceExhaustion
+\import Topology.MetricSpace.OpenBall
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | The arguments `(x, y, 1, y - x)` of a difference quotient.
+\func unitPt {S : CoverSpace} {i : CoverMap S ComplexBanach} (x y : S) : Set.Total (DerivSet {ComplexBanach} {RingTopLModule ComplexBanach} i)
+  => ((x, (y, (1, i y - i x))), unitPt-eq {ComplexBanach})
+  \where
+    \lemma unitPt-eq {A : Ring} {a b : A} : b = a + 1 * (b - a)
+      => equation.ring
+
+-- | `z ↦ (a z, b z, 1, b z - a z)` is a cover map.
+\lemma unitMap {Z S : CoverSpace} {i : CoverMap S ComplexBanach} (a b : CoverMap Z S)
+  : CoverMap Z (DerivSpace {ComplexBanach} {RingTopLModule ComplexBanach} i) (\lam z => unitPt (a z) (b z))
+  => CoverTransfer-univ {Z} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace ComplexBanach (RingTopLModule ComplexBanach)))}
+      (\lam z => unitPt (a z) (b z)) __.1
+      (ProductCoverSpace.tuple a (ProductCoverSpace.tuple b (ProductCoverSpace.tuple (CoverMap.const 1)
+        (subtract-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (i CoverMap.∘ b) (i CoverMap.∘ a)))))
+
+{- | The derivative of a holomorphic function has a difference quotient on every piece of the exhaustion.
+
+  A piece is given by a member {T} of the exhaustion and `δ > 0` such that `B(x,δ) ⊆ T` and `|y - x| < δ/4` for all `x, y ∈ P`.
+-}
+\lemma piece-deriv {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} {f f' : Set.Total U -> Complex}
+                   (q : CoverMap (DerivSpace {ComplexBanach} {RingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex})) ComplexBanach)
+                   (qq : IsDerivQuot {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f q)
+                   (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f f')
+                   {T : Set Complex} (ET : E T) {delta : Rat} (delta>0 : 0 < delta) {P : Set (Set.Total U)}
+                   (hP : \Pi {x y : Set.Total U} -> P x -> P y -> \Sigma (OBall delta x.1 ⊆ T) ((dist x.1 y.1).U (delta * ratio 1 4)))
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P) (\lam x => f' x.1)
+  => inP (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-a {ComplexBanach} {RingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P))
+            (paramIntegral-cover {DerivSpace {ComplexBanach} {RingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P)} {0} {1} {ComplexBanach} G2 IntLeft IntRight),
+          \lam s => quot-eq s)
+  \where \private {
+    \func r : Rat => delta * ratio 1 2
+
+    \func rho : Rat => delta * ratio 1 4
+
+    \lemma r>0 : 0 < r => \have d => delta>0 \in (linarith : 0 < delta * ratio 1 2)
+
+    \lemma rho<r : rho < r => \have d => delta>0 \in (linarith : delta * ratio 1 4 < delta * ratio 1 2)
+
+    \lemma r<delta : (LowerReal.fromRat delta).L r => \have d => delta>0 \in (linarith : delta * ratio 1 2 < delta)
+
+    \lemma rho<delta : (LowerReal.fromRat delta).L rho => \have d => delta>0 \in (linarith : delta * ratio 1 4 < delta)
+
+    -- | `|y - x| ≤ δ/4` on the piece.
+    \lemma xy-bound {x y : Set.Total U} (Px : P x) (Py : P y) : cabs (y.1 - x.1) <= rho
+      => =_<= cabs_-comm <=∘ <=-less (real_<_U.2 (transport (\lam (z : ExUpperReal) => z.U rho) ComplexBanach.norm-dist (hP Px Py).2))
+
+    \lemma lball-T {x : Set.Total U} (Px : P x) {w : Complex} (wb : LBall {ComplexBanach} (LowerReal.fromRat delta) x.1 w) : T w \elim wb
+      | inP (q', d, q'<delta) => (hP Px Px).1 (ExUpperReal.U-closed d q'<delta)
+
+    -- | The inclusion of `B(x,δ)` into the exhaustion space.
+    \func jx {x : Set.Total U} (Px : P x)
+      : CoverMap (OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)) (ExhaustionCoverSpace Ex) (\lam w => (w.1, Ex.member-sub ET (lball-T Px w.2)))
+      => ExhaustionCoverSpace.member-cover {ComplexBanach} {U} {E} {Ex} {OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)}
+          (OpenBallCoverSpace.func {ComplexBanach} {x.1} {LowerReal.fromRat delta}) ET (\lam w => lball-T Px w.2)
+
+    -- | `g_x(w) = q(x,w,1,w - x) = f(w) - f(x)`
+    \func gx {x : Set.Total U} (Px : P x) : CoverMap (OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)) ComplexBanach
+      => q CoverMap.∘ unitMap {OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)} {ExhaustionCoverSpace Ex} {ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}} (CoverMap.const {_} {ExhaustionCoverSpace Ex} x) (jx Px)
+
+    \lemma gx-eq {x : Set.Total U} (Px : P x) (w : OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)) : gx Px w = f (jx Px w) - f x
+      => inv ide-left *> qq (unitPt {ExhaustionCoverSpace Ex} {ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}} x (jx Px w))
+
+    \lemma gx-deriv {x : Set.Total U} (Px : P x)
+      : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenBallCoverSpace.func {ComplexBanach} {x.1} {LowerReal.fromRat delta}) (gx Px) (\lam w => f' (jx Px w))
+      => hasDerivFun-shift (f x) (gx-eq Px) (hasDerivFun-pullback {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {ExhaustionCoverSpace Ex}
+            {OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)} {ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}} {OpenBallCoverSpace.func {ComplexBanach} {x.1} {LowerReal.fromRat delta}}
+            (jx Px) (\lam _ => idp) df)
+
+    -- | The point {y} of `B(x,δ)`.
+    \func yin {x y : Set.Total U} (Px : P x) (Py : P y) : OpenBallCoverSpace {ComplexBanach} x.1 (LowerReal.fromRat delta)
+      => (y.1, inP (rho, (hP Px Py).2, rho<delta))
+
+    -- | `f'(y) = ∫_0^1 g_x(γ_x t) r e(t) (γ_x t - y)⁻² dt`
+    \lemma fy {x y : Set.Total U} (Px : P x) (Py : P y)
+      : f' y = bIntegral (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (gx Px CoverMap.∘ circleBall r>0 r<delta) (kernelDMap rho<r (xy-bound Px Py))) IntLeft IntRight
+      => pmap f' (ext idp) *> cauchy-deriv-normalized (gx Px) (gx-deriv Px) r>0 r<delta rho<r (yin Px Py) (xy-bound Px Py)
+
+    \func DS => DerivSpace {ComplexBanach} {RingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P)
+
+    \func PI => ProductCoverSpace DS (IntervalSpace 0 1)
+
+    -- | `s ↦ x`
+    \func xs : CoverMap DS (ExhaustionCoverSpace Ex) (\lam s => s.1.1.1)
+      => CoverTransfer-map {Set.Total P} {ExhaustionCoverSpace Ex} __.1 CoverMap.∘ DerivSpace.proj-x {ComplexBanach} {RingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P)
+
+    -- | `s ↦ y`
+    \func ys : CoverMap DS (ExhaustionCoverSpace Ex) (\lam s => s.1.2.1.1)
+      => CoverTransfer-map {Set.Total P} {ExhaustionCoverSpace Ex} __.1 CoverMap.∘ DerivSpace.proj-y {ComplexBanach} {RingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P)
+
+    \func xc : CoverMap DS ComplexBanach (\lam s => s.1.1.1.1)
+      => ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex} CoverMap.∘ xs
+
+    \func yc : CoverMap DS ComplexBanach (\lam s => s.1.2.1.1.1)
+      => ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex} CoverMap.∘ ys
+
+    \lemma circle-T (p : PI) : T (circlePt p.1.1.1.1.1 r p.2.1)
+      => (hP p.1.1.1.2 p.1.1.1.2).1 $ complex-dist {p.1.1.1.1.1} {circlePt p.1.1.1.1.1 r p.2.1} (=_<= (circlePt-dist (rat_real_<=.1 (<=-less r>0)))) r<delta
+
+    -- | `(s,t) ↦ γ_x t`
+    \func gammaS : CoverMap PI (ExhaustionCoverSpace Ex) (\lam p => (circlePt p.1.1.1.1.1 r p.2.1, Ex.member-sub ET (circle-T p)))
+      => ExhaustionCoverSpace.member-cover {ComplexBanach} {U} {E} {Ex} {PI}
+          (+-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (xc CoverMap.∘ ProductCoverSpace.proj1 {DS} {IntervalSpace 0 1}) (numMap r CoverMap.∘ ProductCoverSpace.proj2 {DS} {IntervalSpace 0 1}))
+          ET circle-T
+
+    -- | `(s,t) ↦ g_x(γ_x t)`
+    \func gq : CoverMap PI ComplexBanach
+      => q CoverMap.∘ unitMap {PI} {ExhaustionCoverSpace Ex} {ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}} (xs CoverMap.∘ ProductCoverSpace.proj1 {DS} {IntervalSpace 0 1}) gammaS
+
+    -- | `(s,t) ↦ g_x(γ_x t) r e(t) a_x a_y (a_x + a_y)`
+    \func G2 : CoverMap PI ComplexBanach
+      => \let | ax => invDenMap {DS} xc xc rho<r (\lam (s : DS) => xy-bound s.1.1.2 s.1.1.2)
+              | ay => invDenMap {DS} xc yc rho<r (\lam (s : DS) => xy-bound s.1.1.2 s.1.2.1.2)
+         \in ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple gq
+          (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple
+            (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (numMap r CoverMap.∘ ProductCoverSpace.proj2 {DS} {IntervalSpace 0 1}) ax) ay)
+            (+-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple ax ay))
+
+    -- | `F N a_y² = (y - x) F N a_x a_y (a_x + a_y) + F N a_x²` if `a_x (N - (x - c)) = 1` and `a_y (N - (y - c)) = 1`.
+    \lemma quot2-ring {R : CRing} {F N x y c ax ay : R} (hx : ax * (N - (x - c)) = 1) (hy : ay * (N - (y - c)) = 1)
+      : F * ((N * ay) * ay) = (y - x) * (F * (((N * ax) * ay) * (ax + ay))) + F * ((N * ax) * ax)
+      => inv $ (equation.cRing : (y - x) * (F * (((N * ax) * ay) * (ax + ay))) + F * ((N * ax) * ax)
+                                   = F * N * (ax + ay) * (ay * (ax * (N - (x - c))) - ax * (ay * (N - (y - c)))) + F * ((N * ax) * ax))
+          *> pmap2 (\lam p q => F * N * (ax + ay) * (ay * p - ax * q) + F * ((N * ax) * ax)) hx hy *> equation.cRing
+
+    \lemma ab-sub {A : AbGroup} {x y d : A} (p : y = x + d) : d = y - x
+      => rewrite p equation.abGroup
+
+    \lemma ab-solve {A : AbGroup} {a b c : A} (p : c = a + b) : a = c - b
+      => rewrite p equation.abGroup
+
+    \lemma quot-eq (s : Set.Total (DerivSet {ComplexBanach} {RingTopLModule ComplexBanach} (subInc {ComplexBanach} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) P)))
+      : s.1.2.2.1 * (s.1.2.2.2 * bIntegral (paramSection {DS} G2 s) IntLeft IntRight) = f' s.1.2.1.1 - f' s.1.1.1
+      => \let | x => s.1.1.1
+              | y => s.1.2.1.1
+              | Px => s.1.1.2
+              | Py => s.1.2.1.2
+              | h => s.1.2.2.1
+              | a => s.1.2.2.2
+              | Q => bIntegral (paramSection {DS} G2 s) IntLeft IntRight
+              | H : CoverMap (IntervalSpace 0 1) ComplexBanach => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) (paramSection {DS} G2 s)
+              | K {z : Set.Total U} (Pz : P z) => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (gx Px CoverMap.∘ circleBall r>0 r<delta) (kernelDMap rho<r (xy-bound Px Pz))
+              | p1 : h * (a * Q) = bIntegral H IntLeft IntRight
+                  => inv (*-assoc {ComplexField} {h} {a} {Q}) *> pmap (\lam w => w * Q) (ab-sub {ComplexField} {x.1} {y.1} {h * a} s.2)
+                      *> inv (bIntegral-mul-left {0} {1} {ComplexBanach} (y.1 - x.1) {paramSection {DS} G2 s} {H} (\lam t => idp))
+              | p2 : bIntegral (K Py) IntLeft IntRight = bIntegral H IntLeft IntRight + bIntegral (K Px) IntLeft IntRight
+                  => bIntegral_+ {0} {1} {ComplexBanach} {H} {K Px} {K Py} \lam t =>
+                      quot2-ring {ComplexField} {gx Px (circleBall r>0 r<delta t)} {Complex.fromReal r * circ t.1} {x.1} {y.1} {x.1} {_} {_}
+                        (kernelDen-inv rho<r (xy-bound Px Px) t.1).inv-left (kernelDen-inv rho<r (xy-bound Px Py) t.1).inv-left
+         \in p1 *> ab-solve p2 *> inv (pmap2 (-) (fy Px Py) (fy Px Px))
+  }
+
+-- | The derivative of a holomorphic function on an exhaustion space is holomorphic.
+\lemma holomorphic-deriv {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} {f f' : Set.Total U -> Complex}
+                         (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f f')
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f'
+  => \case df \with {
+    | inP (q, qq, _) => hasDeriv-glue-exhaustion {ComplexBanachTopField} {RingTopLModule ComplexBanachTopField} {HausdorffRingTopLModule ComplexBanachTopField} {U} {E} {Ex}
+        (exhaustion-derivDense {ComplexNearField} {RingTopLModule ComplexNearField} Ex) (derivFun-cover df) (exhaustion-pieces Ex) \lam {P} (inP (T, ET, delta, delta>0, hP)) => piece-deriv {U} {E} {Ex} q qq df ET delta>0 hP
+  }
+
+-- | Holomorphic functions on exhaustion spaces are smooth.
+\lemma holomorphic-smooth {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} {f : Set.Total U -> Complex}
+                          (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f)
+  : IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+  => hasDeriv-smooth (exhaustion-derivDense {ComplexNearField} {RingTopLModule ComplexNearField} Ex) (\lam d => holomorphic-deriv {U} {E} {Ex} d) df
+
+-- | The derivative of a holomorphic function on an open set is holomorphic.
+\lemma holomorphic-open-deriv {U : Set Complex} (Uo : ComplexBanach.isOpen U) {f f' : Set.Total U -> Complex}
+                              (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f f')
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f'
+  => hasDeriv-pullback {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {DistCoverSpace {ComplexBanach} Uo} {OpenCoverSpace {ComplexBanach} Uo}
+      {ExhaustionCoverSpace.func {ComplexBanach} {U} {_} {distExhaustion {ComplexBanach} Uo}} {OpenCoverSpace.func {ComplexBanach} {U} Uo} (DistCoverSpace.fromOpen {ComplexBanach} {U} {Uo}) (\lam _ => idp)
+      (holomorphic-deriv {_} {_} {distExhaustion {ComplexBanach} Uo} (hasDerivFun-pullback {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {OpenCoverSpace {ComplexBanach} Uo} {DistCoverSpace {ComplexBanach} Uo}
+                            {OpenCoverSpace.func {ComplexBanach} {U} Uo} {ExhaustionCoverSpace.func {ComplexBanach} {U} {_} {distExhaustion {ComplexBanach} Uo}} (DistCoverSpace.toOpen {ComplexBanach} {U} {Uo}) (\lam _ => idp) df))
+
+-- | Holomorphic functions on open sets are smooth.
+\lemma holomorphic-open-smooth {U : Set Complex} (Uo : ComplexBanach.isOpen U) {f : Set.Total U -> Complex}
+                               (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f)
+  : IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+  => isSmooth-pullback {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {DistCoverSpace {ComplexBanach} Uo} {OpenCoverSpace {ComplexBanach} Uo}
+      {ExhaustionCoverSpace.func {ComplexBanach} {U} {_} {distExhaustion {ComplexBanach} Uo}} {OpenCoverSpace.func {ComplexBanach} {U} Uo} (DistCoverSpace.fromOpen {ComplexBanach} {U} {Uo}) (\lam _ => idp)
+      (holomorphic-smooth {_} {_} {distExhaustion {ComplexBanach} Uo} (hasDeriv-pullback {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {OpenCoverSpace {ComplexBanach} Uo} {DistCoverSpace {ComplexBanach} Uo}
+                             {OpenCoverSpace.func {ComplexBanach} {U} Uo} {ExhaustionCoverSpace.func {ComplexBanach} {U} {_} {distExhaustion {ComplexBanach} Uo}} (DistCoverSpace.toOpen {ComplexBanach} {U} {Uo}) (\lam _ => idp) df))
+
+-- | A holomorphic function on a ball is smooth.
+\lemma holomorphic-ball-smooth {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                               (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+  : IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenBallCoverSpace.func {ComplexBanach} {c} {R}) f
+  => holomorphic-smooth {_} {_} {OpenBallCoverSpace.ballExhaustion c R} (hasDerivFun->hasDeriv df)

@@ -1,6 +1,6 @@
 \import Algebra.Meta
 \import Algebra.Monoid
-\import Algebra.Ordered
+\import Algebra.Ring
 \import Algebra.Ring.FormalSeries.Derivative
 \import Analysis.PowerSeries
 \import Analysis.Series
@@ -86,3 +86,16 @@
         }
       })
   \where \open ExUpperRealSemigroup
+
+-- | The {n}-th formal derivative.
+\func derivN {A : Ring} (n : Nat) (cs : Nat -> A) : Nat -> A \elim n
+  | 0 => cs
+  | suc n => deriv {A} (derivN n cs)
+
+-- | The iterated formal derivatives have the same radius of convergence.
+\lemma derivN-convRadius {A : RealPreBanachAlgebra} {n : Nat} {cs : Nat -> A} : convRadius (derivN {A} n cs) = convRadius cs \elim n
+  | 0 => idp
+  | suc n => derivative-convRadius {A} {derivN {A} n cs} *> derivN-convRadius {A} {n} {cs}
+
+\lemma derivN-convRadius<= {A : RealPreBanachAlgebra} {n : Nat} {cs : Nat -> A} : convRadius cs <= convRadius (derivN {A} n cs)
+  => \lam {q} qL => transportInv (LowerReal.L {__} q) (derivN-convRadius {A} {n} {cs}) qL

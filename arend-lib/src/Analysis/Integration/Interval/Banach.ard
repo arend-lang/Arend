@@ -230,6 +230,11 @@
                    {x y : Set.Total (ClosedInterval a b)} : bIntegral h x y = bIntegral g x y + bIntegral g' x y
   => bIntegral-def *> pmap ((y.1 - x.1) Y.*r) (bMean_+ p) *> Y.toRealModule.*c-ldistr *> inv (pmap2 (+) bIntegral-def bIntegral-def)
 
+-- | Integrals of pointwise equal functions agree.
+\lemma bIntegral-ext {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g t)
+                     {x y : Set.Total (ClosedInterval a b)} : bIntegral h x y = bIntegral g x y
+  => bIntegral_+ {a} {b} {Y} {g} {CoverMap.const 0} {h} (\lam t => p t *> inv zro-right) *> pmap (_ +) (bIntegral-zero (\lam _ => idp)) *> zro-right
+
 -- | Uniformly continuous additive maps commute with integrals.
 \lemma bIntegral-hom {a b : Real} {Y Z : RealBanachSpace} (T : UniformNormedAbGroupMap Y Z) {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) Z}
                      (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = T (g t)) {x y : Set.Total (ClosedInterval a b)} : T (bIntegral g x y) = bIntegral h x y

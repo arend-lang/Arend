@@ -40,6 +40,9 @@
 \lemma LBall_<=< {X : ExPseudoMetricSpace} {c : X} {r' : Rat} {r : LowerReal} (r'<r : r.L r') : OBall r' c <=< LBall r c
   => <=*_<=< (LBall_<=* r'<r)
 
+\lemma LBall-mono {X : ExPseudoMetricSpace} {c : X} {r r' : LowerReal} (r<=r' : r <= r') {x : X} (xb : LBall r c x) : LBall r' c x
+  => TruncP.map xb \lam t => (t.1, t.2, r<=r' t.3)
+
 \func OpenBallCoverSpace {X : ExPseudoMetricSpace} (c : X) (r : LowerReal) : CoverSpace (Total (LBall r c))
   => ExhaustionCoverSpace (ballExhaustion c r)
   \where {
@@ -97,6 +100,11 @@
         | inP (r',r'<r,rho<r') => ExhaustionCoverSpace.local-cover {_} {_} {_} {ballExhaustion c r} g (\lam s => bounded-elem rho<r (gb s)) cauchy-top
             \lam _ => inP (OBall r' c, SetIm-con r'<r, \lam {s} _ => gb s rho<r')
       }
+
+    -- | A ball is a subspace of a ball with a larger radius.
+    \lemma radius-mono {r' : LowerReal} (r<=r' : r <= r') : CoverMap (OpenBallCoverSpace c r) (OpenBallCoverSpace c r') (\lam x => (x.1, LBall-mono r<=r' x.2))
+      => ExhaustionCoverSpace.local-cover {_} {_} {_} {ballExhaustion c r'} func (\lam x => LBall-mono r<=r' x.2) makeBasicCover2
+          \lam {_} (inP (_, inP ((q,qL),idp), idp)) => inP (OBall q c, SetIm-con (r<=r' qL), \lam {y} Vy => Vy)
 
     -- | The comparison map into {OpenCoverSpace}.
     \lemma toOpen : CoverMap (OpenBallCoverSpace c r) (OpenCoverSpace (LBall-open {X} {r} {c})) (\lam s => s)

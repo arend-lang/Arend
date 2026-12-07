@@ -1,0 +1,111 @@
+{- | Holomorphic, analytic and smooth functions on subsets of `ℂ` coincide.
+
+  * On an exhaustion space (see {Topology.CoverSpace.Exhaustion.ExhaustionCoverSpace}), holomorphic functions are the smooth ones
+    ({exhaustion-holomorphic<->smooth}). If the exhaustion is centred (see {Topology.MetricSpace.GoodExhaustion.IsCentred}),
+    they are also the analytic ones ({exhaustion-holomorphic<->analytic}, {exhaustion-analytic<->smooth}).
+  * On an open set `U` with {OpenCoverSpace}, holomorphic functions are the smooth ones ({open-holomorphic<->smooth}),
+    and analytic functions are smooth ({Analysis.Analytic.analytic-open-smooth}).
+    If `U` is approximately decidable (see {Topology.MetricSpace.GoodExhaustion.ApproxDecidable}), they are also the analytic ones
+    ({open-holomorphic<->analytic}, {open-analytic<->smooth}).
+  * Special cases: balls of real radius ({ball-holomorphic<->analytic}, {ball-analytic<->smooth}) and annuli with rational inner
+    and real outer radius ({annulus-holomorphic<->analytic}, {annulus-analytic<->smooth}), complements of located sets such as
+    the slit plane ({locCompl-holomorphic<->analytic}, {locCompl-analytic<->smooth}); see {Arith.Complex.ApproxDecidable}.
+-}
+
+\import Analysis.Analytic
+\import Analysis.Complex.HolomorphicExhaustion
+\import Analysis.Complex.HolomorphicSmooth
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.GluingExhaustion
+\import Analysis.Derivative.Smooth
+\import Arith.Complex
+\import Arith.Complex.ApproxDecidable
+\import Arith.Complex.Banach
+\import Arith.Complex.Topology
+\import Arith.Rat
+\import Arith.Real
+\import Logic
+\import Set.Set
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace.Annulus
+\import Topology.MetricSpace.ApproxDecidable
+\import Topology.MetricSpace.GoodExhaustion
+\import Topology.MetricSpace.OpenBall
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | On an exhaustion space, holomorphic functions are the smooth ones.
+\lemma exhaustion-holomorphic<->smooth {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} {f : Set.Total U -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+  => (holomorphic-smooth {U} {E} {Ex}, isSmooth->hasDeriv)
+
+-- | On a centred exhaustion space, analytic functions are the smooth ones.
+\lemma exhaustion-analytic<->smooth {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} (C : IsCentred E) {f : Set.Total U -> Complex}
+  : IsAnalytic (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+  => (analytic-smooth-exhaustion {ComplexBanachTopField} {U} {E} {Ex} (exhaustion-derivDense {ComplexNearField} {RingTopLModule ComplexNearField} Ex),
+      \lam s => holomorphic-exhaustion {U} {E} {Ex} C (isSmooth->hasDeriv s))
+
+-- | On a centred exhaustion space, holomorphic functions are the analytic ones.
+\lemma exhaustion-holomorphic<->analytic {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} (C : IsCentred E) {f : Set.Total U -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+    <-> IsAnalytic (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+  => (holomorphic-exhaustion {U} {E} {Ex} C, \lam a => isSmooth->hasDeriv ((exhaustion-analytic<->smooth {U} {E} {Ex} C).1 a))
+
+-- | On an open set, holomorphic functions are the smooth ones.
+\lemma open-holomorphic<->smooth {U : Set Complex} (Uo : ComplexBanach.isOpen U) {f : Set.Total U -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+  => (holomorphic-open-smooth Uo, isSmooth->hasDeriv)
+
+-- | On an approximately decidable open set, analytic functions are the smooth ones.
+\lemma open-analytic<->smooth {U : Set Complex} (Uo : ComplexBanach.isOpen U) (ad : ApproxDecidable U) {f : Set.Total U -> Complex}
+  : IsAnalytic (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+  => (analytic-open-smooth {ComplexBanachTopField} {U} Uo {f}, \lam s => holomorphic-open-analytic Uo ad {f} (isSmooth->hasDeriv s))
+
+-- | On an approximately decidable open set, holomorphic functions are the analytic ones.
+\lemma open-holomorphic<->analytic {U : Set Complex} (Uo : ComplexBanach.isOpen U) (ad : ApproxDecidable U) {f : Set.Total U -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+    <-> IsAnalytic (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+  => (holomorphic-open-analytic Uo ad {f}, \lam a => isSmooth->hasDeriv (analytic-open-smooth {ComplexBanachTopField} {U} Uo {f} a))
+
+-- | On an open ball of real radius, holomorphic functions are the analytic ones.
+\lemma ball-holomorphic<->analytic (c : Complex) (R : Real) {f : Set.Total (LBall {ComplexBanach} R c) -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {LBall R c} (LBall-open {ComplexBanach} {R} {c})) f
+    <-> IsAnalytic (OpenCoverSpace.func {ComplexBanach} {LBall R c} (LBall-open {ComplexBanach} {R} {c})) f
+  => open-holomorphic<->analytic (LBall-open {ComplexBanach} {R} {c}) (approxDecidable-ball R c)
+
+-- | On an open ball of real radius, analytic functions are the smooth ones.
+\lemma ball-analytic<->smooth (c : Complex) (R : Real) {f : Set.Total (LBall {ComplexBanach} R c) -> Complex}
+  : IsAnalytic (OpenCoverSpace.func {ComplexBanach} {LBall R c} (LBall-open {ComplexBanach} {R} {c})) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {LBall R c} (LBall-open {ComplexBanach} {R} {c})) f
+  => open-analytic<->smooth (LBall-open {ComplexBanach} {R} {c}) (approxDecidable-ball R c)
+
+-- | On an annulus with rational inner and real outer radius, holomorphic functions are the analytic ones.
+\lemma annulus-holomorphic<->analytic (c : Complex) (rho : Rat) (R : Real) {f : Set.Total (Annulus {ComplexBanach} c rho R) -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach}
+             (OpenCoverSpace.func {ComplexBanach} {Annulus c rho R} (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) f
+    <-> IsAnalytic (OpenCoverSpace.func {ComplexBanach} {Annulus c rho R} (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) f
+  => open-holomorphic<->analytic (IsExhaustion.exhausted-open {annulusExhaustion c rho R}) (approxDecidable-annulus c rho R)
+
+-- | On an annulus with rational inner and real outer radius, analytic functions are the smooth ones.
+\lemma annulus-analytic<->smooth (c : Complex) (rho : Rat) (R : Real) {f : Set.Total (Annulus {ComplexBanach} c rho R) -> Complex}
+  : IsAnalytic (OpenCoverSpace.func {ComplexBanach} {Annulus c rho R} (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach}
+                 (OpenCoverSpace.func {ComplexBanach} {Annulus c rho R} (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) f
+  => open-analytic<->smooth (IsExhaustion.exhausted-open {annulusExhaustion c rho R}) (approxDecidable-annulus c rho R)
+
+-- | On the complement of a located set (for example, the slit plane or `ℂ` minus finitely many points), holomorphic functions are the analytic ones.
+\lemma locCompl-holomorphic<->analytic {K : Set Complex} (Kl : IsLocated {ComplexBanach} K) {f : Set.Total (LocCompl {ComplexBanach} K) -> Complex}
+  : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {LocCompl K} (locCompl-open {ComplexBanach} {K})) f
+    <-> IsAnalytic (OpenCoverSpace.func {ComplexBanach} {LocCompl K} (locCompl-open {ComplexBanach} {K})) f
+  => open-holomorphic<->analytic (locCompl-open {ComplexBanach} {K}) (approxDecidable-locCompl Kl)
+
+-- | On the complement of a located set, analytic functions are the smooth ones.
+\lemma locCompl-analytic<->smooth {K : Set Complex} (Kl : IsLocated {ComplexBanach} K) {f : Set.Total (LocCompl {ComplexBanach} K) -> Complex}
+  : IsAnalytic (OpenCoverSpace.func {ComplexBanach} {LocCompl K} (locCompl-open {ComplexBanach} {K})) f
+    <-> IsSmooth {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {LocCompl K} (locCompl-open {ComplexBanach} {K})) f
+  => open-analytic<->smooth (locCompl-open {ComplexBanach} {K}) (approxDecidable-locCompl Kl)

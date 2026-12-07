@@ -1,0 +1,141 @@
+{- | Centred exhaustions and the exhaustion by good balls.
+
+  * {IsCentred} `E`: every member of `E` is empty or has a {Centre}: a ball `OBall r c` containing it with `r < R`
+    such that all balls `OBall r' c` with `r' < R` lie in members of `E`.
+    Analytic functions are local power series on such exhaustions (see {Analysis.Complex.HolomorphicExhaustion}).
+  * {GoodBall} `U`: the balls `OBall r c` with `r ≤ 0` or `OBall R c ⊆ U` for some rational `R > r`.
+    They form a centred exhaustion of an open set `U` ({goodExhaustion}, {goodBall-centred}).
+  * {ApproxDecidable} `U`: for `0 < a < b`, either `OBall a c ⊆ U` or `OBall b c ⊄ U`.
+    Under this condition, the exhaustion by good balls gives the same structure as {OpenCoverSpace} ({goodExhaustion-open}).
+    Examples are in {Topology.MetricSpace.ApproxDecidable} and {Arith.Complex.ApproxDecidable}.
+  * {goodExhaustion-coarsest}: the structure given by good balls is coarser than that of every centred exhaustion;
+    in particular, than that of {OpenBallCoverSpace} ({goodExhaustion-fromBall}; for the converse in `ℂ`, see {Arith.Complex.GoodBall}).
+  * {goodExhaustion-mono}: for open `V ⊆ U`, the inclusion is a cover map between the exhaustion spaces of good balls.
+-}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.DistanceExhaustion
+\import Topology.MetricSpace.OpenBall
+\open Set
+
+-- | Centre data of a set {T}: a ball `OBall r c ⊇ T` with `r < R` such that all balls `OBall r' c` with `r' < R` lie in members of {E}.
+\type Centre {X : ExPseudoMetricSpace} (E : Set (Set X)) (T : Set X) : \Type
+  => \Sigma (c : X) (R : LowerReal) (r : Rat) (R.L r) (T ⊆ OBall r c) (\Pi {r' : Rat} -> R.L r' -> ∃ (T' : E) (OBall r' c ⊆ T'))
+
+-- | Every member of {E} is empty or has a centre.
+\type IsCentred {X : ExPseudoMetricSpace} (E : Set (Set X)) : \Prop
+  => \Pi {T : Set X} -> E T -> (\Pi {x : X} -> Not (T x)) || Centre E T
+
+-- | Balls of non-positive radius are empty.
+\lemma OBall-empty {X : ExPseudoMetricSpace} {r : Rat} (r<=0 : r <= 0) {c x : X} : Not (OBall r c x)
+  => \lam d => \have t : (0 : Rat) < r => dist>=0 d \in linarith
+
+-- | Empty sets are rather below any set.
+\lemma empty-<=< {X : CoverSpace} {V W : Set X} (e : \Pi {x : X} -> Not (V x)) : V <=< W
+  => cauchy-subset cauchy-top \lam {W'} _ (g : Given (V ∧ W')) => absurd (e g.2.1)
+
+-- | The balls of a set {U} centred at a point: balls of non-positive radius and balls with a larger ball in {U}.
+\func GoodBall {X : ExPseudoMetricSpace} (U : Set X) : Set (Set X)
+  => \lam T => ∃ (c : X) (r : Rat) (T = OBall r c) ((r <= 0) || ∃ (R : Rat) (r < R) (OBall R c ⊆ U))
+
+-- | An open set is exhausted by good balls.
+\lemma goodExhaustion {X : ExPseudoMetricSpace} {U : Set X} (Uo : X.isOpen U) : IsExhaustion U (GoodBall U) \cowith
+  | member-point {x} Ux => \case dist_open.1 Uo Ux \with {
+    | inP (eps, eps>0, h) => inP (OBall (eps * ratio 1 2) x, inP (x, eps * ratio 1 2, idp, byRight $ inP (eps, linarith, h)), OBall-center linarith)
+  }
+  | member-regular {_} (inP (c, r, idp, g)) => \case \elim g \with {
+    | byLeft r<=0 => inP (OBall r c, inP (c, r, idp, byLeft r<=0), empty-<=< (OBall-empty r<=0))
+    | byRight (inP (R, r<R, RU)) => inP (OBall (RatField.mid r R) c, inP (c, RatField.mid r R, idp, byRight $ inP (R, RatField.mid<right r<R, RU)), OBall_<=< (RatField.mid>left r<R))
+  }
+  | member-sub {_} (inP (c, r, idp, g)) => \lam {x} d => \case \elim g \with {
+    | byLeft r<=0 => absurd (OBall-empty r<=0 d)
+    | byRight (inP (R, r<R, RU)) => RU (ExUpperReal.U-closed d r<R)
+  }
+
+-- | The exhaustion by good balls is centred.
+\lemma goodBall-centred {X : ExPseudoMetricSpace} {U : Set X} : IsCentred (GoodBall U)
+  => \lam {_} (inP (c, r, idp, g)) => \case \elim g \with {
+    | byLeft r<=0 => byLeft (OBall-empty r<=0)
+    | byRight (inP (R, r<R, RU)) => byRight (c, LowerReal.fromRat R, r, r<R, \lam d => d,
+                                             \lam {r'} r'<R => inP (OBall r' c, inP (c, r', idp, byRight $ inP (R, r'<R, RU)), \lam d => d))
+  }
+
+-- | The exhaustion of a ball by smaller concentric balls is centred.
+\lemma ballExhaustion-centred {X : ExPseudoMetricSpace} {c : X} {R : LowerReal} : IsCentred (SetIm (OBall __ c) R.L)
+  => \lam {_} (inP ((r, r<R), idp)) => byRight (c, R, r, r<R, \lam d => d, \lam {r'} r'<R => inP (OBall r' c, SetIm-con r'<R, \lam d => d))
+
+-- | Approximate decidability of the distance to the complement of {U}.
+\type ApproxDecidable {X : ExPseudoMetricSpace} (U : Set X) : \Prop
+  => \Pi (c : X) {a b : Rat} -> (0 : Rat) < a -> a < b -> (OBall a c ⊆ U) || Not (OBall b c ⊆ U)
+
+-- | If {U} is approximately decidable, then the identity map from {OpenCoverSpace} to the exhaustion space of good balls is a cover map.
+\lemma goodExhaustion-open {X : ExPseudoMetricSpace} {U : Set X} (Uo : X.isOpen U) (ad : ApproxDecidable U)
+  : CoverMap (OpenCoverSpace Uo) (ExhaustionCoverSpace (goodExhaustion Uo)) (\lam s => s)
+  => distGood CoverMap.∘ DistCoverSpace.fromOpen {X} {U} {Uo}
+  \where {
+    \lemma piece {eps : Rat} (eps>0 : (0 : Rat) < eps) (c : X)
+      : ∃ (T : GoodBall U) ∀ {y : restrict {_} {U} (DistInterior eps U) ∧ restrict {_} {U} (OBall (eps * ratio 1 4) c)} (T y.1)
+      => \case ad c {eps * ratio 1 2} {eps * 3 * ratio 1 4} linarith linarith \with {
+        | byLeft sub => inP (OBall (eps * ratio 1 4) c, inP (c, eps * ratio 1 4, idp, byRight $ inP (eps * ratio 1 2, linarith, sub)), \lam {y} s => s.2)
+        | byRight nsub => inP (OBall 0 c, inP (c, 0, idp, byLeft <=-refl), \lam {y} (Dy, cy) => absurd $ nsub \lam {z} cz => Dy (X.halving-left cy cz linarith))
+      }
+
+    \lemma distGood : CoverMap (DistCoverSpace Uo) (ExhaustionCoverSpace (goodExhaustion Uo)) (\lam s => s)
+      => ExhaustionCoverSpace.local-cover {X} {U} {GoodBall U} {goodExhaustion Uo} {DistCoverSpace Uo} (ExhaustionCoverSpace.func {X} {U} {_} {distExhaustion Uo}) (\lam s => s.2)
+          {\lam V => ∃ (T : GoodBall U) ∀ {y : V} (T y.1)}
+          (cauchy-glue-refine {DistCoverSpace Uo} (ExhaustionCoverSpace.makeBasicCover2 {X} {U} {SetIm (DistInterior __ U) ((0 : Rat) <)}) \lam {_} (inP (_, inP ((eps, eps>0), idp), idp)) =>
+            cauchy-subset {DistCoverSpace Uo} (ExhaustionCoverSpace.makeBasicCover1 {X} {U} {SetIm (DistInterior __ U) ((0 : Rat) <)} (X.makeCauchy (X.metricUniform (linarith : (0 : Rat) < eps * ratio 1 4))))
+              \lam {_} (inP (B, inP (c, idp), idp)) => inP $ later (restrict (DistInterior eps U) ∧ restrict (OBall (eps * ratio 1 4) c), piece eps>0 c, \lam p => p))
+          (\lam h => h)
+  }
+
+-- | The exhaustion by good balls is the coarsest centred exhaustion: for every centred exhaustion {E} of {U}, the identity is a cover map into the exhaustion space of good balls.
+\lemma goodExhaustion-coarsest {X : ExPseudoMetricSpace} {U : Set X} (Uo : X.isOpen U) {E : Set (Set X)} {Ex : IsExhaustion U E} (C : IsCentred E)
+  : CoverMap (ExhaustionCoverSpace Ex) (ExhaustionCoverSpace (goodExhaustion Uo)) (\lam s => s)
+  => ExhaustionCoverSpace.local-cover {X} {U} {GoodBall U} {goodExhaustion Uo} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {X} {U} {E} {Ex}) (\lam s => s.2)
+      {\lam V => ∃ (T : GoodBall U) ∀ {y : V} (T y.1)}
+      (cauchy-glue-refine {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover2 {X} {U} {E}) \lam {_} (inP (T, ET, idp)) => \case C ET \with {
+        | byLeft e => cauchy-subset {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover1 {X} {U} {E} (X.makeCauchy (X.metricUniform {1} idp)))
+            \lam {_} (inP (_, inP (x, idp), idp)) => inP $ later (Set.restrict {_} {U} T ∧ Set.restrict {_} {U} (OBall 1 x), inP (OBall 0 x, inP (x, 0, idp, byLeft <=-refl), \lam {y} (s1, _) => absurd (e {y.1} s1)), \lam s => s)
+        | byRight (c, R, r, r<R, Tr, h) => \case R.L-rounded r<R \with {
+          | inP (r', r'<R, r<r') => cauchy-subset {ExhaustionCoverSpace Ex} cauchy-top \lam _ => inP $ later (Set.restrict T,
+              inP (OBall r c, inP (c, r, idp, byRight $ \case h r'<R \with {
+                | inP (T', ET', sub) => inP (r', r<r', \lam d => Ex.member-sub ET' (sub d))
+              }), \lam {y} Ty => Tr Ty), \lam s => s.1)
+        }
+      })
+      (\lam h => h)
+
+-- | The exhaustion spaces of good balls are monotone: for open `V ⊆ U`, the inclusion is a cover map.
+\lemma goodExhaustion-mono {X : ExPseudoMetricSpace} {V U : Set X} (Vo : X.isOpen V) (Uo : X.isOpen U) (VU : V ⊆ U)
+  : CoverMap (ExhaustionCoverSpace (goodExhaustion Vo)) (ExhaustionCoverSpace (goodExhaustion Uo)) (\lam s => (s.1, VU s.2))
+  => ExhaustionCoverSpace.local-cover {X} {U} {GoodBall U} {goodExhaustion Uo} {ExhaustionCoverSpace (goodExhaustion Vo)}
+      (ExhaustionCoverSpace.func {X} {V} {GoodBall V} {goodExhaustion Vo}) (\lam s => VU s.2)
+      {\lam W => ∃ (T : GoodBall V) (W = Set.restrict T)} (ExhaustionCoverSpace.makeBasicCover2 {X} {V} {GoodBall V})
+      \lam {_} (inP (T, inP (c, r, p, g), idp)) => inP (T, inP (c, r, p, \case \elim g \with {
+        | byLeft r<=0 => byLeft r<=0
+        | byRight (inP (R, r<R, RV)) => byRight $ inP (R, r<R, \lam d => VU (RV d))
+      }), \lam {y} Ty => Ty)
+
+-- | The identity from {OpenBallCoverSpace} to the exhaustion space of good balls of `LBall R c` is a cover map.
+\lemma goodExhaustion-fromBall {X : ExPseudoMetricSpace} (c : X) (R : LowerReal)
+  : CoverMap (OpenBallCoverSpace c R) (ExhaustionCoverSpace (goodExhaustion (LBall-open {X} {R} {c}))) (\lam s => s)
+  => goodExhaustion-coarsest {X} {LBall R c} LBall-open {_} {OpenBallCoverSpace.ballExhaustion c R} ballExhaustion-centred

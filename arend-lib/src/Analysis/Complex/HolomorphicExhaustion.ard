@@ -1,0 +1,112 @@
+{- | Holomorphic functions are analytic on centred exhaustions.
+
+  Let `E` be a centred exhaustion of a set `U ⊆ ℂ` (see {Topology.MetricSpace.GoodExhaustion.IsCentred}) and let `f` be holomorphic
+  on {ExhaustionCoverSpace} `E`.
+  * {holomorphic-exhaustion}: `f` is analytic. A member of `E` with a centre `c` gets the Taylor series of `f` at `c` as a chart
+    (see {Analysis.Complex.Holomorphic.holomorphic-ball}); empty members get any chart.
+  * {holomorphic-analytic}: holomorphic functions on balls are analytic.
+  * {holomorphic-good-analytic}: holomorphic functions on an open set are analytic over the exhaustion by good balls.
+  * {holomorphic-open-analytic}: holomorphic functions on an approximately decidable open set are analytic over {OpenCoverSpace}.
+-}
+
+\import Algebra.Pointed
+\import Analysis.Analytic
+\import Analysis.Complex.Holomorphic
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.GluingExhaustion
+\import Analysis.Derivative.Smooth
+\import Analysis.Series
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Topology
+\import Arith.Rat
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Data.Or
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.GoodExhaustion
+\import Topology.MetricSpace.OpenBall
+\import Topology.NormedAbGroup
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | A holomorphic function on an exhaustion space has a chart on every member of the exhaustion with a centre.
+\sfunc centreChart {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} {f : Set.Total U -> Complex}
+                   (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f)
+                   {T : Set Complex} (ct : Centre E T)
+  : Chart (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f (Set.restrict T) \elim ct
+  | (c, R, r, r<R, Tsub, Rsub) => \case LinearOrder.dec<_<= (0 : Rat) r \with {
+    | inl r>0 =>
+      \let | df' => hasDerivFun-pullback {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {ExhaustionCoverSpace Ex} {OpenBallCoverSpace {ComplexBanach} c R}
+                      {ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}} {OpenBallCoverSpace.func {ComplexBanach} {c} {R}} (ballInc Rsub) (\lam _ => idp)
+                      (hasDeriv->hasDerivFun (exhaustion-derivDense {ComplexNearField} {RingTopLModule ComplexNearField} Ex) df)
+      \in \new Chart {
+        | center => c
+        | coefs => holoCoef df' r>0 r<R
+        | radius => r
+        | radius<conv => holomorphic-convRadius df' r>0 r<R r<R
+        | chart-bound {x} Tx => transport (__ <= _) (ComplexBanach.norm-dist *> norm_-) (ExUpperReal.<_<= (Tsub Tx))
+        | chart-sum {x} Tx => transport (IsSeriesSum _) (pmap f (ext idp)) (holomorphic-ball df' r>0 r<R (x.1, inP (r, Tsub Tx, r<R)))
+      }
+    | inr r<=0 => Chart.empty {ComplexBanach} {ExhaustionCoverSpace Ex} \lam {x : Set.Total U} Tx => OBall-empty {ComplexBanach} r<=0 {c} {x.1} (Tsub Tx)
+  }
+  \where {
+    -- | The inclusion of the ball `B(c,R)` into the exhaustion space if all smaller balls lie in members of {E}.
+    \lemma ballInc {c : Complex} {R : LowerReal} (Rsub : \Pi {r' : Rat} -> R.L r' -> ∃ (T' : E) (OBall r' c ⊆ T'))
+      : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) (ExhaustionCoverSpace Ex) (\lam (y : OpenBallCoverSpace {ComplexBanach} c R) => (y.1, ballInc-sub Rsub y))
+      => ExhaustionCoverSpace.local-cover {ComplexBanach} {U} {E} {Ex} {OpenBallCoverSpace {ComplexBanach} c R} (OpenBallCoverSpace.func {ComplexBanach} {c} {R})
+          (ballInc-sub Rsub) (OpenBallCoverSpace.makeBasicCover2 {ComplexBanach} {c} {R})
+          \lam {_} (inP (_, inP ((r', r'R), idp), idp)) => \case Rsub r'R \with {
+            | inP (T', ET', sub) => inP (T', ET', \lam {y} d => sub d)
+          }
+
+    \lemma ballInc-sub {c : Complex} {R : LowerReal} (Rsub : \Pi {r' : Rat} -> R.L r' -> ∃ (T' : E) (OBall r' c ⊆ T')) (y : OpenBallCoverSpace {ComplexBanach} c R) : U y.1
+      => \case y.2 \with {
+        | inP (q, dq, qR) => \case Rsub qR \with {
+          | inP (T', ET', sub) => Ex.member-sub ET' (sub dq)
+        }
+      }
+  }
+
+-- | A holomorphic function on a centred exhaustion space is analytic.
+\lemma holomorphic-exhaustion {U : Set Complex} {E : Set (Set Complex)} {Ex : IsExhaustion {ComplexBanach} U E} (C : IsCentred E) {f : Set.Total U -> Complex}
+                              (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f)
+  : IsAnalytic (ExhaustionCoverSpace.func {ComplexBanach} {U} {E} {Ex}) f
+  => analytic-members {ComplexBanach} {U} {E} {Ex} \lam ET => \case C ET \with {
+    | byLeft e => inP (Chart.empty \lam Tx => e Tx)
+    | byRight ct => inP (centreChart {U} {E} {Ex} df ct)
+  }
+
+-- | A holomorphic function on a ball is analytic.
+\lemma holomorphic-analytic {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                            (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+  : IsAnalytic {ComplexBanach} {OpenBallCoverSpace {ComplexBanach} c R} OpenBallCoverSpace.func f
+  => holomorphic-exhaustion {_} {_} {OpenBallCoverSpace.ballExhaustion c R} ballExhaustion-centred (hasDerivFun->hasDeriv df)
+
+-- | A holomorphic function on an open set is analytic over the exhaustion by good balls.
+\lemma holomorphic-good-analytic {U : Set Complex} (Uo : ComplexBanach.isOpen U) {f : Set.Total U -> Complex}
+                                 (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f)
+  : IsAnalytic (ExhaustionCoverSpace.func {ComplexBanach} {U} {GoodBall U} {goodExhaustion {ComplexBanach} Uo}) f
+  => holomorphic-exhaustion {U} {GoodBall U} {goodExhaustion {ComplexBanach} Uo} (goodBall-centred {ComplexBanach} {U})
+      (hasDeriv-pullback {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {OpenCoverSpace {ComplexBanach} Uo} {ExhaustionCoverSpace (goodExhaustion {ComplexBanach} Uo)}
+        {OpenCoverSpace.func {ComplexBanach} {U} Uo} {ExhaustionCoverSpace.func {ComplexBanach} {U} {GoodBall U} {goodExhaustion {ComplexBanach} Uo}}
+        (ExhaustionCoverSpace.toOpen {ComplexBanach} {U} {GoodBall U} {goodExhaustion {ComplexBanach} Uo} {Uo}) (\lam _ => idp) df)
+
+-- | A holomorphic function on an approximately decidable open set is analytic.
+\lemma holomorphic-open-analytic {U : Set Complex} (Uo : ComplexBanach.isOpen U) (ad : ApproxDecidable U) {f : Set.Total U -> Complex}
+                                 (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f)
+  : IsAnalytic (OpenCoverSpace.func {ComplexBanach} {U} Uo) f
+  => analytic-pullback {ComplexBanach} {ExhaustionCoverSpace (goodExhaustion {ComplexBanach} Uo)} {OpenCoverSpace {ComplexBanach} Uo}
+      {ExhaustionCoverSpace.func {ComplexBanach} {U} {GoodBall U} {goodExhaustion {ComplexBanach} Uo}} {OpenCoverSpace.func {ComplexBanach} {U} Uo}
+      (goodExhaustion-open {ComplexBanach} Uo ad) (\lam _ => idp) (holomorphic-good-analytic Uo df)

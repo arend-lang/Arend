@@ -5,7 +5,8 @@
   converges on the square of the ball of convergence of `f` (see {quotSum}), satisfies `f y - f x = (y - x) Q(x,y)` (see {quotSum-incr}),
   and on the diagonal it is the sum of the formal derivative of `f` (see {quotSum-diag}).
   Consequently, the sum of a power series has a difference quotient (see {powerSeries-hasDeriv})
-  and its derivative is the sum of the formal derivative (see {powerSeries-deriv}).
+  and its derivative is the sum of the formal derivative (see {powerSeries-deriv}, {powerSeries-hasDerivFun});
+  it is smooth on its ball of convergence (see {powerSeries-smooth}).
   For everywhere convergent power series, see {powerSeriesTotal-hasDeriv} and {powerSeriesTotal-deriv}.
 -}
 
@@ -203,6 +204,24 @@
                          (d : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)) (s : S) (a : A)
   : deriv D (\lam s => powerSeriesSum cs (j s).1 (j s).2) d s a = a * powerSeriesSum (fderiv cs) (j s).1 (transportInv (_ <LU __) derivative-convRadius (j s).2)
   => deriv-char D d (powerSeries-quot-cover j) (powerSeries-isDerivQuot j ij) s a *> pmap (a *) (quotSum-diag (j s))
+
+-- | The sum of a power series has the sum of the formal derivative as its derivative function; the map {j} into the ball of convergence is `i - c`.
+\lemma powerSeries-hasDerivFun {A : RealBanachCAlgebra} {cs : Nat -> A} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (j : CoverMap S (ConvBall cs))
+                               {c : A} (ij : \Pi (s : S) -> (j s).1 = i s - c)
+  : HasDerivFun {A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)
+                (\lam s => powerSeriesSum (fderiv cs) (j s).1 (transportInv (_ <LU __) derivative-convRadius (j s).2))
+  => inP (powerSeries-quot-cover j,
+          \lam t => inv *-assoc *> pmap (* _) (inv $ pmap2 (-) (ij t.1.2.1) (ij t.1.1) *> pmap (\lam z => (z - c) - (i t.1.1 - c)) t.2 *> equation.cRing)
+                      *> inv (quotSum-incr (j t.1.1, j t.1.2.1)),
+          \lam s a => pmap (a *) (quotSum-diag (j s)))
+
+-- | The sum of a power series is smooth on its ball of convergence, its derivatives are the sums of the iterated formal derivatives; the map {j} into the ball is `i - c`.
+\lemma powerSeries-smooth {A : RealBanachCAlgebra} {cs : Nat -> A} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (j : CoverMap S (ConvBall cs))
+                          {c : A} (ij : \Pi (s : S) -> (j s).1 = i s - c)
+  : IsSmooth {A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum cs (j s).1 (j s).2)
+  => inP (\lam n s => powerSeriesSum (derivN n cs) (j s).1 (LBall-mono derivN-convRadius<= (j s).2), \lam s => idp,
+          \lam n => transport2 (HasDerivFun {A} {HausdorffRingTopLModule A} i) (ext \lam s => pmap (powerSeriesSum _ _) prop-pi) (ext \lam s => pmap (powerSeriesSum _ _) prop-pi) $
+                     powerSeries-hasDerivFun (OpenBallCoverSpace.radius-mono {A} {A.zro} {convRadius cs} {convRadius (derivN n cs)} derivN-convRadius<= CoverMap.∘ j) ij)
 
 -- | The formal derivative of an everywhere convergent power series converges everywhere.
 \lemma powerSeriesConv-fderiv {A : RealBanachCAlgebra} {cs : Nat -> A} (psc : IsPowerSeriesConv cs) : IsPowerSeriesConv (fderiv cs)

@@ -1,0 +1,124 @@
+{- | Uniqueness of power series coefficients.
+
+  * {powerSeries-unique}: over a commutative real Banach algebra, two power series with the same sums on the ball
+    `‖y‖ ≤ ρ`, `ρ > 0`, inside both balls of convergence have the same coefficients.
+    By induction: if the first `n` coefficients agree, then `yⁿ Σ_k c_{n+k} yᵏ = yⁿ Σ_k d_{n+k} yᵏ`;
+    cancelling `yⁿ` for `y = t ρ` with real `t > 0` and passing to `t = 0` by continuity gives `c_n = d_n`.
+    It uses {Analysis.Series.seriesSum-shift} and {Analysis.PowerSeries.convRadius-shift}.
+-}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Data.Or
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace.OpenBall
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedRing
+\import Topology.TopAbGroup.Product
+\open Monoid
+
+-- | A positive real multiple of a unit is a unit.
+\lemma scalar-Inv {A : RealBanachAlgebra} {s : Real} (s>0 : (0 : Real) < s) {x : A} (xi : Monoid.Inv x) : Monoid.Inv (s A.*r x) \cowith
+  | inv => RealField.pinv s s>0 A.*r xi.inv
+  | inv-left => inv A.*r-comm-left *> pmap (_ A.*r) (inv A.*r-comm-right *> pmap (_ A.*r) xi.inv-left) *> inv A.toRealModule.*c-assoc
+                  *> pmap (__ A.*r _) (RealField.pinv-left s>0) *> A.toRealModule.ide_*c
+  | inv-right => inv A.*r-comm-left *> pmap (_ A.*r) (inv A.*r-comm-right *> pmap (_ A.*r) xi.inv-right) *> inv A.toRealModule.*c-assoc
+                  *> pmap (__ A.*r _) (RealField.pinv-right s>0) *> A.toRealModule.ide_*c
+
+{- | Power series with the same sums on a ball have the same coefficients.
+ -   If `Σ_k c_k yᵏ` and `Σ_k d_k yᵏ` have a common sum for every `‖y‖ ≤ ρ`, where `ρ > 0` is below both radii of convergence, then `c = d`.
+ -}
+\lemma powerSeries-unique {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+                          (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
+                          (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
+                          (n : Nat) : cs n = ds n
+  => below rho>0 cr dr e (suc n) id<suc
+  \where \private {
+    -- | The point `t ρ` for `t ∈ [0,1]`.
+    \func pt {A : RealBanachCAlgebra} (rho : Rat) (t : Set.Total (ClosedInterval 0 1)) : A
+      => t.1 A.*r (Real.fromRat rho A.*r A.ide)
+
+    \func ptMap {A : RealBanachCAlgebra} (rho : Rat) : CoverMap (IntervalSpace 0 1) A (pt rho)
+      => A.*r-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1) (CoverMap.const (Real.fromRat rho A.*r A.ide))
+
+    \lemma pt-bound {A : RealBanachCAlgebra} {rho : Rat} (rho>0 : (0 : Rat) < rho) (t : Set.Total (ClosedInterval 0 1)) : norm (pt {A} rho t) <= rho
+      => \have | rho>=0 : (0 : Real) <= rho => rat_real_<=.1 (<=-less rho>0)
+               | r>=0 : ExUpperReal.fromRat 0 <= ExUpperReal.fromRat rho => ExUpperReal.<=-rat.1 (<=-less rho>0)
+         \in =_<= (A.norm_*r *> pmap (_ ExUpperReal.* __) A.norm_*r)
+              <=∘ ExUpperRealSemigroup.<=_* {_} {ExUpperReal.fromRat 1} ((Real.<=-upper {_} {1}).1 (=_<= (RealAbGroup.abs-ofPos t.2.1) <=∘ t.2.2))
+                    (ExUpperRealSemigroup.<=_* {_} {ExUpperReal.fromRat rho} ((Real.<=-upper {_} {rho}).1 (=_<= (RealAbGroup.abs-ofPos rho>=0))) norm_ide_<=)
+              <=∘ =_<= (pmap (_ ExUpperReal.* __) (ExUpperRealSemigroup.ide-right r>=0) *> ExUpperRealSemigroup.ide-left r>=0)
+
+    \lemma pt-zero {A : RealBanachCAlgebra} {rho : Rat} : pt {A} rho IntLeft = A.zro
+      => A.toRealModule.*c_zro-left
+
+    \lemma pt-Inv {A : RealBanachCAlgebra} {rho : Rat} (rho>0 : (0 : Rat) < rho) {t : Set.Total (ClosedInterval 0 1)} (t>0 : (0 : Real) < t.1) : Monoid.Inv (pt {A} rho t)
+      => scalar-Inv t>0 (scalar-Inv (rat_real_<.1 rho>0) Monoid.Inv.ide-isInv)
+
+    -- | The sum of a power series along {pt}.
+    \func G {A : RealBanachCAlgebra} {cs : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho) (cr : (convRadius cs).L rho)
+      : CoverMap (IntervalSpace 0 1) A (\lam t => powerSeriesSum cs (pt rho t) (OpenBallCoverSpace.bounded-elem cr (transport (__ <= _) norm_dist (pt-bound rho>0 t))))
+      => powerSeriesSum-cover CoverMap.∘ OpenBallCoverSpace.bounded-cover (ptMap rho) cr (\lam t => transport (__ <= _) norm_dist (pt-bound rho>0 t))
+
+    \lemma G-zero {A : RealBanachCAlgebra} {cs : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho) (cr : (convRadius cs).L rho) : G rho>0 cr IntLeft = cs 0
+      => A.limit-unique powerSeriesSum-isSum (transportInv (\lam y => IsSeriesSum (powerSeries cs y) (cs 0)) pt-zero powerSeries-zero-sum)
+
+    -- | If the first {m} coefficients agree, then so does the {m}-th.
+    \lemma step {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+                (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
+                (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
+                (m : Nat) (IH : \Pi {k : Nat} -> k < m -> cs k = ds k) : cs m = ds m
+      => \let | cr' => convRadius-shift m cr
+              | dr' => convRadius-shift m dr
+              | g => subtract-uniform {A} CoverMap.∘ ProductCoverSpace.tuple (G rho>0 cr') (G rho>0 dr')
+         \in inv (G-zero rho>0 cr') *> AddGroup.fromZero (interval-const-ext {A} {g} {A.zro} (\lam t t>0 => AddGroup.toZero (pos-eq rho>0 cr dr e m IH t t>0)) IntLeft) *> G-zero rho>0 dr'
+      \where {
+        \lemma term {A : RealBanachCAlgebra} {cs : Nat -> A} {y : A} {m k : Nat}
+          : powerSeries cs y (m + k) = powerSeries (\lam k => cs (m + k)) y k * pow y m
+          => pmap (_ *) (Monoid.pow_+ *> *-comm) *> inv *-assoc
+
+        \lemma pos-eq {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+                      (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
+                      (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
+                      (m : Nat) (IH : \Pi {k : Nat} -> k < m -> cs k = ds k) (t : Set.Total (ClosedInterval 0 1)) (t>0 : (0 : Real) < t.1)
+          : G rho>0 (convRadius-shift m cr) t = G rho>0 (convRadius-shift m dr) t
+          => \case e (pt-bound rho>0 t) \with {
+            | inP (v, sc, sd) =>
+              \let | y => pt rho t
+                   | P-eq : partialSum (powerSeries cs y) m = partialSum (powerSeries ds y) m => partialSum-ext-< \lam {k} k<m => pmap (__ * pow y k) (IH k<m)
+                   | s1 => transport (IsSeriesSum __ _) (ext \lam k => term {A} {cs}) (seriesSum-shift m sc)
+                   | s2 => transport (IsSeriesSum __ _) (ext \lam k => term {A} {ds}) (seriesSum-shift m sd)
+              \in Monoid.RInv.inv-cancel-right {Monoid.Inv.Inv_pow (pt-Inv {A} {rho} rho>0 t>0) {m}}
+                    (A.limit-unique (seriesSum-rmul powerSeriesSum-isSum _) s1 *> pmap (v -) P-eq *> inv (A.limit-unique (seriesSum-rmul powerSeriesSum-isSum _) s2))
+          }
+      }
+
+    \lemma below {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+                 (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
+                 (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
+                 (m : Nat) {k : Nat} (k<m : k < m) : cs k = ds k \elim m
+      | 0 => absurd (<-irreflexive (zero<=_ <∘r k<m))
+      | suc m => \case LinearOrder.<=-dec (<_suc_<= k<m) \with {
+        | inl k<m' => below rho>0 cr dr e m k<m'
+        | inr k=m => rewrite k=m (step rho>0 cr dr e m (below rho>0 cr dr e m))
+      }
+  }

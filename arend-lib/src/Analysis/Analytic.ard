@@ -2,14 +2,16 @@
 
   Let `A` be a commutative real Banach algebra, `S` a cover space and `i : S -> A` a cover map.
   * {Chart} `i f U`: on {U}, `f x = Σ_n c_n (i x - c)^n` with `‖i x - c‖ ≤ ρ` for some rational `ρ` below the radius of convergence.
-  * {IsAnalytic} `i f`: the sets carrying a chart form a Cauchy cover of `S`.
+  * {IsAnalytic} `i f`: the sets carrying a chart form a Cauchy cover of `S`; {analytic-members}: on exhaustion spaces, it suffices to have charts on the members;
+    {analytic-pullback}: analytic functions pull back along cover maps.
   * {Chart.recenter}, {analytic-centered}: charts can be re-centered, so an analytic function has a chart centered at every point;
     {powerSeriesSum-analytic}: a power series is analytic on its ball of convergence.
   * {powerSeriesAt-hasDerivFun}: the derivative function of a shifted power series is the sum of its formal derivative.
   * {analyticDeriv}: the derivative of an analytic function, defined by unique choice from the formal derivatives on chart interiors;
     it is analytic ({analyticDeriv-analytic}) and it is the derivative function if derivative functions glue ({analyticDeriv-hasDerivFun}).
   * {analytic-smooth}: if derivative functions glue along `i` (see {DerivFunGlues}), analytic functions are smooth.
-    Special cases: topological fields ({analytic-smooth-field}) and convex sets ({analytic-smooth-convex}).
+    Special cases: topological fields ({analytic-smooth-field}), convex sets ({analytic-smooth-convex}), exhaustion spaces ({analytic-smooth-exhaustion})
+    and open sets ({analytic-open-smooth}).
 -}
 
 \import Algebra.Group
@@ -20,6 +22,7 @@
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.CoverDerivativeSub
 \import Analysis.Derivative.Gluing
+\import Analysis.Derivative.GluingExhaustion
 \import Analysis.Derivative.Smooth
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.Derivative
@@ -44,9 +47,11 @@
 \import Topology.BanachAlgebra
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
 \import Topology.CoverSpace.Product
 \import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
+\import Topology.MetricSpace.DistanceExhaustion
 \import Topology.MetricSpace.OpenBall
 \import Topology.NormedAbGroup
 \import Topology.RatherBelow
@@ -74,6 +79,25 @@
       | radius<conv => ch.radius<conv
       | chart-bound Vx => ch.chart-bound (VU Vx)
       | chart-sum Vx => ch.chart-sum (VU Vx)
+
+    -- | A chart pulls back along a map over {A}.
+    \func pullback {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S A} {j : CoverMap T A} {f : S -> A} {U : Set S}
+                    (e : T -> S) (p : \Pi (t : T) -> j t = i (e t)) (ch : Chart i f U) : Chart j (\lam t => f (e t)) (\lam t => U (e t)) \cowith
+      | center => ch.center
+      | coefs => ch.coefs
+      | radius => ch.radius
+      | radius<conv => ch.radius<conv
+      | chart-bound {t} Ut => rewrite p (ch.chart-bound Ut)
+      | chart-sum {t} Ut => rewrite p (ch.chart-sum Ut)
+
+    -- | Any chart on an empty set.
+    \func empty {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (e : \Pi {x : S} -> Not (U x)) : Chart i f U \cowith
+      | center => A.zro
+      | coefs _ => A.zro
+      | radius => -1
+      | radius<conv => convRadius>=0 idp
+      | chart-bound Ux => absurd (e Ux)
+      | chart-sum Ux => absurd (e Ux)
 
     {- | Re-centering a chart at a point {a} with `‖a - c‖ ≤ ρ` and `ρ + σ` below the radius of convergence:
      -   a chart centered at {a} on the points of {U} whose image is within `σ` of {a}.
@@ -108,10 +132,36 @@
 \type IsAnalytic {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) : \Prop
   => isCauchy \lam U => ∃ (Chart i f U)
 
+-- | Analytic functions pull back along cover maps over {A}.
+\lemma analytic-pullback {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S A} {j : CoverMap T A} (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
+                         {f : S -> A} (a : IsAnalytic i f) : IsAnalytic j (\lam t => f (e t))
+  => cauchy-subset (e.func-cover a) \lam {_} (inP (V, inP ch, idp)) => inP (Chart.pullback e p ch)
+
+-- | A function on an exhaustion space with charts on all members of the exhaustion is analytic.
+\lemma analytic-members {A : RealBanachCAlgebra} {S : Set A} {E : Set (Set A)} {Ex : IsExhaustion S E} {f : Set.Total S -> A}
+                        (ch : \Pi {T : Set A} -> E T -> ∃ (Chart (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f (Set.restrict T)))
+  : IsAnalytic (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f
+  => cauchy-subset {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover2 {A} {S} {E}) \lam {_} (inP (T, ET, idp)) => ch ET
+
 -- | A point `y` with `‖y‖ ≤ ρ` lies in the ball of convergence if `ρ` is below the radius.
 \lemma ballElem {A : RealBanachCAlgebra} {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho) {y : A} (yb : norm y <= rho)
   : dist A.zro y <LU convRadius cs
   => OpenBallCoverSpace.bounded-elem {A} {A.zro} {convRadius cs} rho<r (transport (__ <= _) norm_dist yb)
+
+-- | The translation `z ↦ z - c` from the ball `B(c,R)` into the ball `B(0,R')` for `R ≤ R'`.
+\lemma ballShift {X : ExPseudoNormedAbGroup} {c : X} {R R' : LowerReal} (R<=R' : R <= R')
+  : CoverMap (OpenBallCoverSpace c R) (OpenBallCoverSpace {X} X.zro R') (\lam z => (z.1 - c, ballShift.elem R<=R' z.2))
+  => ExhaustionCoverSpace.local-cover {_} {_} {_} {OpenBallCoverSpace.ballExhaustion {X} X.zro R'}
+      (subtract-uniform {X} CoverMap.∘ ProductCoverSpace.tuple OpenBallCoverSpace.func (CoverMap.const c))
+      (\lam (z : OpenBallCoverSpace c R) => elem R<=R' z.2) (OpenBallCoverSpace.makeBasicCover2 {X} {c} {R})
+      \lam {_} (inP (_, inP ((q,qL),idp), idp)) => inP (OBall q X.zro, SetIm-con (R<=R' qL), \lam {y} Vy => transportInv (\lam (d : ExUpperReal) => d.U q) dist-shift Vy)
+  \where {
+    \lemma dist-shift {X : ExPseudoNormedAbGroup} {c y : X} : dist X.zro (y - c) = dist c y
+      => inv norm_dist *> norm_- *> inv norm-dist
+
+    \lemma elem {X : ExPseudoNormedAbGroup} {c : X} {R R' : LowerReal} (R<=R' : R <= R') {y : X} (yb : LBall R c y) : LBall R' X.zro (y - c)
+      => transportInv (__ <LU R') dist-shift (LBall-mono R<=R' yb)
+  }
 
 -- | The point `j t - c` of the ball of convergence.
 \func shiftPt {A : RealBanachCAlgebra} {T : \Set} (j : T -> A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
@@ -276,3 +326,18 @@
 \lemma analytic-smooth-convex {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (D : IsDerivDense {A} {RingTopLModule A} (ringSubInc K))
                               {f : Set.Total K -> A} (a : IsAnalytic (ringSubInc K) f) : IsSmooth {A} {HausdorffRingTopLModule A} (ringSubInc K) f
   => analytic-smooth {A} {CoverSub K} {ringSubInc K} D (derivFunGlues-convex Kc) a
+
+-- | Over a Banach algebra which is a topological field, analytic functions on exhaustion spaces with {IsDerivDense} are smooth.
+\lemma analytic-smooth-exhaustion {A : BanachTopField} {S : Set A} {E : Set (Set A)} {Ex : IsExhaustion S E}
+                                  (D : IsDerivDense {A} {RingTopLModule A} (ExhaustionCoverSpace.func {A} {S} {E} {Ex}))
+                                  {f : Set.Total S -> A} (a : IsAnalytic (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f)
+  : IsSmooth {A} {HausdorffRingTopLModule A} (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f
+  => analytic-smooth D (derivFunGlues-exhaustion {A} {HausdorffRingTopLModule A} {S} {E} {Ex} D) a
+
+-- | Over a Banach algebra which is a topological field, analytic functions on open sets are smooth.
+\lemma analytic-open-smooth {A : BanachTopField} {U : Set A} (Uo : A.isOpen U)
+                            {f : Set.Total U -> A} (a : IsAnalytic (OpenCoverSpace.func {A} {U} Uo) f)
+  : IsSmooth {A} {HausdorffRingTopLModule A} (OpenCoverSpace.func {A} {U} Uo) f
+  => isSmooth-pullback (DistCoverSpace.fromOpen {A} {U} {Uo}) (\lam _ => idp) $
+      analytic-smooth-exhaustion {A} {U} {_} {distExhaustion Uo} (exhaustion-derivDense {A} (distExhaustion Uo)) $
+        analytic-pullback {A} (DistCoverSpace.toOpen {A} {U} {Uo}) (\lam _ => idp) a

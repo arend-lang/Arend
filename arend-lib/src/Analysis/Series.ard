@@ -579,3 +579,18 @@
     | 1 => \lam p => absurd $ p $ NatOrder.suc<suc NatOrder.zero<suc
     | suc (suc j) => \lam _ => zro_*-left
   }
+
+-- | A limit of a sequence is a limit of its shifts.
+\lemma limit-shift {X : TopSpace} {f : Nat -> X} {l : X} (n : Nat) (fl : X.IsLimit f l) : X.IsLimit (\lam k => f (n + k)) l
+  => \lam Uo Ul => TruncP.map (fl Uo Ul) \lam (N,h) => (N, \lam N<=k => h (transport (__ <= _) NatSemiring.zro-left (<=_+ zero<=_ N<=k)))
+
+-- | Dropping the first {n} terms of a series subtracts their sum.
+\lemma seriesSum-shift {A : TopAbGroup} {S : Series A} {l : A} (n : Nat) (Sl : IsSeriesSum S l)
+  : IsSeriesSum (\lam k => S (n + k)) (l - partialSum S n)
+  => transport (A.IsLimit __ _) (ext \lam k => pmap (- _) (partialSum-split-shifted {A} {S} {n} {k}) *> equation.abGroup) $
+      cont-limit (limit-shift n Sl) (+-cont ContMap.∘ ProductTopSpace.tuple ContMap.id (ContMap.const (negative (partialSum S n))))
+
+-- | Multiplying the terms of a series on the right multiplies its sum.
+\lemma seriesSum-rmul {A : TopRing} {S : Series A} {l : A} (Sl : IsSeriesSum S l) (c : A)
+  : IsSeriesSum (\lam k => S k * c) (l * c)
+  => transport (A.IsLimit __ _) (ext \lam k => partialSum-rdistr) $ cont-limit Sl (*-cont ContMap.∘ ProductTopSpace.tuple ContMap.id (ContMap.const c))

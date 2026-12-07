@@ -1,0 +1,92 @@
+{- | The exhaustion space of good balls of a ball in `ℂ` (see {Topology.MetricSpace.GoodExhaustion.GoodBall}).
+
+  * {goodBall-ball}: a good ball of `LBall R c` lies in a concentric ball `OBall q c` with `R.L q`.
+    We move from the centre `c'` of the good ball away from `c` (see {Arith.Complex.ApproxDecidable.radial}),
+    or along `1` if `c'` is close to `c`.
+  * {goodExhaustion-toBall}: the identity from the exhaustion space of good balls of `LBall R c` to {OpenBallCoverSpace} `c R`
+    is a cover map. Together with {Topology.MetricSpace.GoodExhaustion.goodExhaustion-fromBall}, the two spaces have the same structure.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Arith.Complex
+\import Arith.Complex.ApproxDecidable
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.LowerReal
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.MetricSpace
+\import Topology.MetricSpace.GoodExhaustion
+\import Topology.MetricSpace.OpenBall
+
+-- | If a ball `OBall R' c'` with `r' < R'` lies in `LBall R c`, then `OBall r' c'` lies in a concentric ball `OBall q c` with `R.L q`.
+\lemma goodBall-ball {c c' : Complex} {R : LowerReal} {r' R' : Rat} (r'>0 : (0 : Rat) < r') (r'<R' : r' < R') (h : OBall {ComplexBanach} R' c' ⊆ LBall R c)
+  : ∃ (q : Rat) (R.L q) (OBall {ComplexBanach} r' c' ⊆ OBall q c)
+  => \have | eta>0 : (0 : Rat) < (R' - r') * ratio 1 4 => linarith
+           | ball {q : Rat} (dq : cabs (c' - c) + r' < q) : OBall {ComplexBanach} r' c' ⊆ OBall q c
+               => \lam {z} cz => (complex-dist-U {c} {z} {q}).2 $
+                    \have | t => cabs_-triang {c} {c'} {z}
+                          | e : cabs (c - c') = cabs (c' - c) => cabs_-comm
+                          | d => (complex-dist-U {c'} {z} {r'}).1 cz
+                    \in linarith
+     \in \case real-located {cabs (c' - c)} {0} {(R' - r') * ratio 1 4} (rat_real_<.1 eta>0) \with {
+       | byLeft d>0 =>
+         \let y => c' + Complex.fromReal (r' + (R' - r') * ratio 1 4) * radial c c' d>0
+         \in \case h {y} ((complex-dist-U {c'} {y} {R'}).2 $ transportInv (__ < (R' : Real))
+                        (cabs-shift {c'} {radial c c' d>0} (radial-unit d>0) *> RealField.abs-ofPos (rat_real_<=.1 (linarith : (0 : Rat) <= r' + (R' - r') * ratio 1 4)))
+                        (rat_real_<.1 (linarith : r' + (R' - r') * ratio 1 4 < R'))) \with {
+           | inP (q, cy<q, qR) => inP (q, qR, ball $
+               \have | t>0 : (0 : Real) < Real.fromRat (r' + (R' - r') * ratio 1 4) => rat_real_<.1 linarith
+                     | d>=0 => cabs>=0 {c' - c}
+                     | e : cabs (c - y) = cabs (c' - c) + Real.fromRat (r' + (R' - r') * ratio 1 4)
+                         => radial-shift {c} {c'} d>0 _ *> RealField.abs-ofPos linarith
+                     | l => (complex-dist-U {c} {y} {q}).1 cy<q
+                     | tr : (r' : Real) < (r' + (R' - r') * ratio 1 4 : Rat) => rat_real_<.1 linarith
+               \in linarith)
+         }
+       | byRight d<eta =>
+         \let y => c' + Complex.fromReal (r' + (R' - r') * 3 * ratio 1 4) * 1
+         \in \case h {y} ((complex-dist-U {c'} {y} {R'}).2 $ transportInv (__ < (R' : Real))
+                        (cabs-shift {c'} {1} cabs_ide *> RealField.abs-ofPos (rat_real_<=.1 (linarith : (0 : Rat) <= r' + (R' - r') * 3 * ratio 1 4)))
+                        (rat_real_<.1 (linarith : r' + (R' - r') * 3 * ratio 1 4 < R'))) \with {
+           | inP (q, cy<q, qR) => inP (q, qR, ball $
+               \have | e : cabs (c' - y) = Real.fromRat (r' + (R' - r') * 3 * ratio 1 4)
+                         => cabs-shift {c'} {1} cabs_ide *> RealField.abs-ofPos (rat_real_<=.1 (linarith : (0 : Rat) <= r' + (R' - r') * 3 * ratio 1 4))
+                     | tr => cabs_-triang {c'} {c} {y}
+                     | tt : Real.fromRat r' + Real.fromRat ((R' - r') * ratio 1 4) + Real.fromRat ((R' - r') * ratio 1 4) < Real.fromRat (r' + (R' - r') * 3 * ratio 1 4)
+                         => transportInv (`< _) (pmap (`+ _) RealAbGroup.+-rat *> RealAbGroup.+-rat) (rat_real_<.1 linarith)
+                     | l => (complex-dist-U {c} {y} {q}).1 cy<q
+               \in linarith)
+         }
+     }
+
+-- | The identity from the exhaustion space of good balls of `LBall R c` to {OpenBallCoverSpace} is a cover map.
+\lemma goodExhaustion-toBall (c : Complex) (R : LowerReal)
+  : CoverMap (ExhaustionCoverSpace (goodExhaustion {ComplexBanach} (LBall-open {ComplexBanach} {R} {c}))) (OpenBallCoverSpace {ComplexBanach} c R) (\lam s => s)
+  => ExhaustionCoverSpace.local-cover {ComplexBanach} {LBall R c} {SetIm (OBall __ c) R.L} {OpenBallCoverSpace.ballExhaustion c R}
+      {ExhaustionCoverSpace (goodExhaustion {ComplexBanach} (LBall-open {ComplexBanach} {R} {c}))}
+      (ExhaustionCoverSpace.func {ComplexBanach} {LBall R c} {GoodBall (LBall R c)} {goodExhaustion {ComplexBanach} (LBall-open {ComplexBanach} {R} {c})}) (\lam s => s.2)
+      {\lam W => ∃ (T : GoodBall {ComplexBanach} (LBall R c)) (W = Set.restrict T)} (ExhaustionCoverSpace.makeBasicCover2 {ComplexBanach} {LBall R c} {GoodBall (LBall R c)})
+      \lam {_} (inP (_, inP (c', r', idp, g), idp)) => \case LinearOrder.dec<_<= (0 : Rat) r' \with {
+        | inl r'>0 => \case \elim g \with {
+          | byLeft r'<=0 => absurd linarith
+          | byRight (inP (R', r'<R', sub)) => TruncP.map (goodBall-ball r'>0 r'<R' sub) \lam t => (OBall t.1 c, SetIm-con t.2, \lam {y} d => t.3 d)
+        }
+        | inr r'<=0 => \case R.L-inh \with {
+          | inP (q, qR) => inP (OBall q c, SetIm-con qR, \lam {y} d => absurd (OBall-empty {ComplexBanach} r'<=0 {c'} {y.1} d))
+        }
+      }

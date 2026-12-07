@@ -1,0 +1,65 @@
+{- | Gluing derivatives on exhaustion spaces.
+ -
+ -   Let {E} be an exhaustion of a subset `S` of a topological module {X} (see {Topology.CoverSpace.Exhaustion}).
+ -   * {exhaustion-derivDense}: chains with invertible increments are dense in {ExhaustionCoverSpace} over a {NearSkewField}.
+ -   * {exhaustion-nearFar}: the near/far sets of every Cauchy cover of {ExhaustionCoverSpace} are Cauchy.
+ -     Basic covers pulled back from {X} are handled by {nearFar-pullback};
+ -     for the cover by members `T` of {E}, pairs near `T` lie in `T₁` for `T <=< T₁ <=< T₂`, hence in the interior of `T₂`.
+ -   * {hasDeriv-glue-exhaustion}, {derivFunGlues-exhaustion}: derivatives on the elements of a Cauchy cover glue.
+ -}
+
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth
+\import Function.Meta
+\import Logic
+\import Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.RatherBelow
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | Chains with an invertible increment are dense in exhaustion spaces.
+\lemma exhaustion-derivDense {R : NearSkewField} {X : TopLModule R} {S : Set X} {E : Set (Set X)} (Ex : IsExhaustion S E)
+  : IsDerivDense (ExhaustionCoverSpace.func {X} {S} {E} {Ex})
+  => topSub-derivDense Ex.exhausted-open {ExhaustionCoverSpace Ex} ContMap.id (\lam _ => idp)
+
+-- | The near/far sets of Cauchy covers of an exhaustion space are Cauchy.
+\lemma exhaustion-nearFar {R : TopField} {X : TopLModule R} {S : Set X} {E : Set (Set X)} (Ex : IsExhaustion S E)
+  : NearFarCauchy (ExhaustionCoverSpace.func {X} {S} {E} {Ex})
+  => \lam Cc => nearFar-closure {R} {X} {ExhaustionCoverSpace Ex} {ExhaustionCoverSpace.func {X} {S} {E} {Ex}} {ExhaustionCoverSpace.isBasicCover {X} {S} {E}} basic (unfolds in Cc)
+  \where {
+    \lemma basic {C : Set (Set (Total S))} (Cb : ExhaustionCoverSpace.isBasicCover {X} {S} {E} C)
+      : isCauchy {DerivSpace (ExhaustionCoverSpace.func {X} {S} {E} {Ex})} (NearFar (ExhaustionCoverSpace.func {X} {S} {E} {Ex}) C) \elim Cb
+      | inP (D, byLeft Dc, idp) => nearFar-pullback {R} {X} {ExhaustionCoverSpace Ex} {ExhaustionCoverSpace.func {X} {S} {E} {Ex}} Dc \lam {V} DV => inP $ later (restrict V, inP (V, DV, idp), \lam s => s)
+      | inP (_, byRight idp, idp) => nearFar-local {R} {X} {ExhaustionCoverSpace Ex} {ExhaustionCoverSpace.func {X} {S} {E} {Ex}} (ExhaustionCoverSpace.makeBasicCover2 {X} {S} {E})
+          \lam {_} (inP (T, ET, idp)) => \case Ex.member-regular ET \with {
+            | inP (T1, ET1, T<=<T1) => \case Ex.member-regular ET1 \with {
+              | inP (T2, ET2, T1<=<T2) => inP (_, unfolds in T<=<T1, \lam {V} h {O} Oo OV =>
+                  inP (ExhaustionCoverSpace.func {X} {S} {E} {Ex} ^-1 X.Interior T2, (ExhaustionCoverSpace.func {X} {S} {E} {Ex}).func-cont X.interior,
+                       inP $ later (restrict T2, inP (T2, ET2, idp), \lam {s} z => X.Interior-sub z),
+                       \lam (s, (Ts, Os)) {t} Ot => <=<-right (single_<= (h (s.1, (Ts, OV Os)) (OV Ot))) T1<=<T2))
+            }
+          }
+  }
+
+-- | Gluing of derivatives on exhaustion spaces over a topological field.
+\lemma hasDeriv-glue-exhaustion {R : TopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : Set X} {E : Set (Set X)} {Ex : IsExhaustion S E}
+                                (D : IsDerivDense (ExhaustionCoverSpace.func {X} {S} {E} {Ex})) (f : CoverMap (ExhaustionCoverSpace Ex) Y)
+                                {C : Set (Set (Total S))} (Cc : isCauchy {ExhaustionCoverSpace Ex} C)
+                                (d : \Pi {U : Set (Total S)} -> C U -> HasDeriv (subInc {_} {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.func {X} {S} {E} {Ex}) U) (\lam x => f x.1))
+  : HasDeriv (ExhaustionCoverSpace.func {X} {S} {E} {Ex}) f
+  => hasDeriv-glue-nearFar (exhaustion-nearFar Ex) D f Cc d
+
+-- | Derivative functions glue on exhaustion spaces over a topological field.
+\lemma derivFunGlues-exhaustion {R : TopField} {Y : HausdorffTopLModule R} {S : Set R} {E : Set (Set R)} {Ex : IsExhaustion S E}
+                                (D : IsDerivDense {R} {RingTopLModule R} (ExhaustionCoverSpace.func {R} {S} {E} {Ex}))
+  : DerivFunGlues {R} {Y} (ExhaustionCoverSpace.func {R} {S} {E} {Ex})
+  => derivFunGlues-nearFar (exhaustion-nearFar {R} {RingTopLModule R} Ex) D

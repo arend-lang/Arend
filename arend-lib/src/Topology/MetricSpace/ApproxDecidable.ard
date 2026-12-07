@@ -1,0 +1,92 @@
+{- | Examples of approximately decidable sets (see {Topology.MetricSpace.GoodExhaustion.ApproxDecidable}).
+
+  * {approxDecidable-total}, {approxDecidable-empty}: the whole space and the empty set.
+  * {approxDecidable-meet}: approximately decidable sets are closed under binary intersections.
+  * {approxDecidable-real}: a set is approximately decidable if the supremum of radii of balls around `c` inside it
+    is given by a real function `ρ c`, that is, `a < ρ c` implies `OBall a c ⊆ U` and `OBall a c ⊆ U` implies `a ≤ ρ c`.
+  * {IsLocated} `K`: the distance to {K} can be approximated. The complement {LocCompl} `K` (points at a positive distance from `K`)
+    is open ({locCompl-open}) and approximately decidable ({approxDecidable-locCompl}).
+    Located sets are closed under finite unions ({isLocated-empty}, {isLocated-union}).
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set.Set
+\import Topology.MetricSpace
+\import Topology.MetricSpace.GoodExhaustion
+
+-- | The whole space is approximately decidable.
+\lemma approxDecidable-total {X : ExPseudoMetricSpace} : ApproxDecidable {X} top
+  => \lam c _ _ => byLeft \lam _ => ()
+
+-- | The empty set is approximately decidable.
+\lemma approxDecidable-empty {X : ExPseudoMetricSpace} : ApproxDecidable {X} empty
+  => \lam c a>0 a<b => byRight \lam h => h (OBall-center (a>0 <∘ a<b))
+
+-- | The intersection of two approximately decidable sets is approximately decidable.
+\lemma approxDecidable-meet {X : ExPseudoMetricSpace} {U V : Set X} (adU : ApproxDecidable U) (adV : ApproxDecidable V) : ApproxDecidable (U ∧ V)
+  => \lam c a>0 a<b => \case adU c a>0 a<b, adV c a>0 a<b \with {
+    | byLeft hU, byLeft hV => byLeft \lam d => (hU d, hV d)
+    | byRight nU, _ => byRight \lam h => nU \lam d => (h d).1
+    | _, byRight nV => byRight \lam h => nV \lam d => (h d).2
+  }
+
+-- | If the radii of balls around `c` inside {U} are determined by a real function {rho}, then {U} is approximately decidable.
+\lemma approxDecidable-real {X : ExPseudoMetricSpace} {U : Set X} (rho : X -> Real)
+                            (inside : \Pi {c : X} {a : Rat} -> (a : Real) < rho c -> OBall a c ⊆ U)
+                            (bound : \Pi {c : X} {a : Rat} -> (0 : Rat) < a -> OBall a c ⊆ U -> (a : Real) <= rho c)
+  : ApproxDecidable U
+  => \lam c {a} {b} a>0 a<b => \case real-located {rho c} (rat_real_<.1 a<b) \with {
+    | byLeft a<rho => byLeft (inside a<rho)
+    | byRight rho<b => byRight \lam h => bound (a>0 <∘ a<b) h rho<b
+  }
+
+-- | A located set: for all `x` and `p < q`, either some point of {K} is closer to `x` than `q`, or all points of {K} are at distance at least `p`.
+\type IsLocated {X : ExPseudoMetricSpace} (K : Set X) : \Prop
+  => \Pi (x : X) {p q : Rat} -> p < q -> ∃ (k : K) ((dist x k).U q) || ∀ {k : K} (Not ((dist x k).U p))
+
+-- | The open complement of {K}: the points at a positive distance from {K}.
+\func LocCompl {X : ExPseudoMetricSpace} (K : Set X) : Set X
+  => \lam x => ∃ (eps : Rat) ((0 : Rat) < eps) (\Pi {k : X} -> K k -> Not ((dist x k).U eps))
+
+-- | The open complement is open.
+\lemma locCompl-open {X : ExPseudoMetricSpace} {K : Set X} : X.isOpen (LocCompl K)
+  => dist_open.2 \lam {x} (xK : LocCompl K x) => \case \elim xK \with {
+    | inP (eps, eps>0, h) => inP (eps * ratio 1 2, linarith, \lam {y} xy => inP (eps * ratio 1 2, linarith,
+      \lam Kk yk => h Kk (X.halving xy yk linarith)))
+  }
+
+-- | The open complement of a located set is approximately decidable.
+\lemma approxDecidable-locCompl {X : ExPseudoMetricSpace} {K : Set X} (Kl : IsLocated K) : ApproxDecidable (LocCompl K)
+  => \lam c {a} {b} a>0 a<b => \case Kl c {a + (b - a) * ratio 1 3} {a + (b - a) * ratio 2 3} linarith \with {
+    | byLeft (inP (k, Kk, ck)) => byRight \lam sub => \case sub {k} (ExUpperReal.U_<= ck linarith) \with {
+      | inP (eps, eps>0, h) => h Kk (transportInv (ExUpperReal.U {__} eps) dist-refl eps>0)
+    }
+    | byRight h => byLeft \lam {y} cy => inP ((b - a) * ratio 1 3, linarith, \lam Kk yk => h Kk (X.halving cy yk linarith))
+  }
+
+-- | The empty set is located.
+\lemma isLocated-empty {X : ExPseudoMetricSpace} : IsLocated {X} empty
+  => \lam x _ => byRight \lam e => absurd e
+
+-- | The union of two located sets is located.
+\lemma isLocated-union {X : ExPseudoMetricSpace} {K L : Set X} (Kl : IsLocated K) (Ll : IsLocated L) : IsLocated (K ∪ L)
+  => \lam x p<q => \case Kl x p<q, Ll x p<q \with {
+    | byLeft (inP (k, Kk, xk)), _ => byLeft $ inP (k, byLeft Kk, xk)
+    | _, byLeft (inP (k, Lk, xk)) => byLeft $ inP (k, byRight Lk, xk)
+    | byRight hK, byRight hL => byRight \lam {k} => \case __ \with {
+      | byLeft Kk => hK Kk
+      | byRight Lk => hL Lk
+    }
+  }

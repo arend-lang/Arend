@@ -1,0 +1,184 @@
+{- | Holomorphic functions on discs are sums of their Taylor series.
+
+  Let `f` be a function on the open ball `B(c,R) ⊆ ℂ` with a complex derivative function `f'`, and let `0 < r₀ < R` be rational.
+  * {holoCoef}: the Cauchy coefficients `cs` of `f` at radius `r₀`; they do not depend on `r₀` ({holoCoef-indep}).
+  * {holomorphic-convRadius}: `R` is at most the radius of convergence of `cs`.
+  * {holomorphic-ball}: `f(z) = Σ_n cs_n (z - c)ⁿ` on the whole ball.
+  It follows that `f` is analytic and smooth on the ball
+  ({Analysis.Complex.HolomorphicExhaustion.holomorphic-analytic}, {Analysis.Complex.HolomorphicSmooth.holomorphic-ball-smooth}).
+  On an open set `U ⊆ ℂ`, for `f` with a derivative:
+  * {holomorphic-taylor}: if `B(z,R) ⊆ U`, then a power series centred at `z` with radius of convergence at least `R` converges to `f` on `B(z,R)`;
+  * {holomorphic-centered}: every point of `U` has a chart centred at it on a neighbourhood.
+
+  The coefficients at two radii agree by uniqueness of power series coefficients ({Analysis.PowerSeries.Unique.powerSeries-unique}),
+  since both expansions ({Analysis.Complex.CauchyFormula.cauchy-expansion}) hold on the smaller disc.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Analysis.Analytic
+\import Analysis.Complex.CauchyFormula
+\import Analysis.Complex.Contour
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth
+\import Analysis.PowerSeries
+\import Analysis.PowerSeries.Unique
+\import Analysis.Series
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Complex.Topology
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenBall
+\import Topology.MetricSpace.OpenCover
+\import Topology.NormedAbGroup
+\import Topology.RatherBelow
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopSpace
+
+-- | The centre of a ball of positive radius.
+\func ballCenter {c : Complex} {R : LowerReal} {r : Rat} (r>0 : (0 : Rat) < r) (r<R : R.L r) : OpenBallCoverSpace {ComplexBanach} c R
+  => (c, OpenBallCoverSpace.bounded-elem {ComplexBanach} {c} {R} r<R {c} (transportInv (__ <= _) (dist-refl {ComplexBanach} {c}) (ExUpperReal.<=-rat.1 (<=-less r>0))))
+
+-- | A function with a derivative function on a ball is a cover map.
+\lemma holoCover {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                 (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+                 (x0 : OpenBallCoverSpace {ComplexBanach} c R) : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach f
+  => hasDeriv-cover (hasDerivFun->hasDeriv df) x0
+
+-- | The Cauchy coefficients of a holomorphic function at radius {r0}.
+\func holoCoef {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+               (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+               {r0 : Rat} (r0>0 : (0 : Rat) < r0) (r0<R : R.L r0) (n : Nat) : Complex
+  => cauchyCoef (holoCover df (ballCenter r0>0 r0<R)) r0>0 r0<R n
+  \where {
+    \lemma ab-shift {A : AbGroup} {c y : A} : (c + y) - c = y
+      => equation.abGroup
+
+    -- | The point `c + y` of the ball for `|y| ≤ ρ < r`.
+    \func shiftPt {c : Complex} {R : LowerReal} {r : Rat} (r<R : R.L r) {y : Complex} (yb : cabs y <= r) : OpenBallCoverSpace {ComplexBanach} c R
+      => (c + y, OpenBallCoverSpace.bounded-elem {ComplexBanach} {c} {R} r<R {c + y} (complex-dist {c} {c + y} (=_<= (pmap cabs ab-shift) <=∘ yb)))
+
+    -- | The Cauchy coefficients of a cover map with a derivative function do not depend on the radius.
+    \lemma coef-indep {c : Complex} {R : LowerReal} (fc : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach) {f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                      (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func fc f')
+                      {r r' : Rat} (r>0 : (0 : Rat) < r) (r<R : R.L r) (r'>0 : (0 : Rat) < r') (r'<R : R.L r') (n : Nat)
+      : cauchyCoef fc r>0 r<R n = cauchyCoef fc r'>0 r'<R n
+      => \let | rho : Rat => (r ∧ r') * ratio 1 2
+              | m>0 : (0 : Rat) < r ∧ r' => RatField.<_meet-univ r>0 r'>0
+              | rho>0 : (0 : Rat) < rho => linarith
+              | rho<r : rho < r => linarith (RatField.meet-left {r} {r'})
+              | rho<r' : rho < r' => linarith (RatField.meet-right {r} {r'})
+              | exp {s : Rat} (s>0 : (0 : Rat) < s) (s<R : R.L s) (rho<s : rho < s) {y : Complex} (yb : cabs y <= rho)
+                  : IsSeriesSum (powerSeries (cauchyCoef fc s>0 s<R) y) (fc (shiftPt s<R (yb <=∘ <=-less (rat_real_<.1 rho<s))))
+                  => transport (\lam x => IsSeriesSum (powerSeries (cauchyCoef fc s>0 s<R) x) _) ab-shift $
+                       cauchy-expansion fc df s>0 s<R rho<s (shiftPt s<R (yb <=∘ <=-less (rat_real_<.1 rho<s))) (=_<= (pmap cabs ab-shift) <=∘ yb)
+         \in powerSeries-unique {ComplexBanach} {cauchyCoef fc r>0 r<R} {cauchyCoef fc r'>0 r'<R} rho>0 (cauchyCoef-convRadius fc r>0 r<R rho<r) (cauchyCoef-convRadius fc r'>0 r'<R rho<r')
+              (\lam {y} yb => \have yb' : cabs y <= rho => (Real.<=-upper {cabs y} {rho}).2 yb
+                              \in inP (_, exp r>0 r<R rho<r yb', transport (IsSeriesSum _) (pmap fc (ext idp)) (exp r'>0 r'<R rho<r' yb'))) n
+  }
+
+-- | The coefficients do not depend on the radius.
+\lemma holoCoef-indep {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                      (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+                      {r r' : Rat} (r>0 : (0 : Rat) < r) (r<R : R.L r) (r'>0 : (0 : Rat) < r') (r'<R : R.L r') (n : Nat)
+  : holoCoef df r>0 r<R n = holoCoef df r'>0 r'<R n
+  => holoCoef.coef-indep (holoCover df (ballCenter r>0 r<R)) df r>0 r<R r'>0 r'<R n
+      *> pmap {CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach f} (\lam g => cauchyCoef g r'>0 r'<R n)
+           {holoCover df (ballCenter r>0 r<R)} {holoCover df (ballCenter r'>0 r'<R)} prop-pi
+
+-- | The radius of convergence of the Taylor series of a holomorphic function on `B(c,R)` is at least `R`.
+\lemma holomorphic-convRadius {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                              (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+                              {r0 : Rat} (r0>0 : (0 : Rat) < r0) (r0<R : R.L r0) : R <= convRadius (holoCoef df r0>0 r0<R)
+  => \lam {a} aR => \case LinearOrder.dec<_<= a r0 \with {
+    | inl a<r0 => cauchyCoef-convRadius (holoCover df (ballCenter r0>0 r0<R)) r0>0 r0<R a<r0
+    | inr r0<=a => \case L-rounded aR \with {
+      | inP (r, rR, a<r) =>
+        \have r>0 : (0 : Rat) < r => r0>0 <∘ (r0<=a <∘r a<r)
+        \in transport (\lam (cs : Nat -> Complex) => (convRadius cs).L a) (ext (\lam n => holoCoef-indep df r>0 rR r0>0 r0<R n) : holoCoef df r>0 rR = holoCoef df r0>0 r0<R)
+              (cauchyCoef-convRadius (holoCover df (ballCenter r>0 rR)) r>0 rR a<r)
+    }
+  }
+
+-- | A holomorphic function on `B(c,R)` is the sum of its Taylor series on the whole ball.
+\lemma holomorphic-ball {c : Complex} {R : LowerReal} {f f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                        (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+                        {r0 : Rat} (r0>0 : (0 : Rat) < r0) (r0<R : R.L r0) (z : OpenBallCoverSpace {ComplexBanach} c R)
+  : IsSeriesSum (powerSeries (holoCoef df r0>0 r0<R) (z.1 - c)) (f z)
+  => \case z.2 \with {
+    | inP (q, dq, qR) => \case L-rounded qR \with {
+      | inP (r, rR, q<r) =>
+        \have | q>0 : (0 : Rat) < q => dist>=0 {ComplexBanach} {c} {z.1} dq
+              | r>0 : (0 : Rat) < r => q>0 <∘ q<r
+              | zc : cabs (z.1 - c) <= q => =_<= cabs_-comm <=∘ <=-less (real_<_U.2 (transport (\lam (x : ExUpperReal) => x.U q) ComplexBanach.norm-dist dq))
+        \in transport (\lam (cs : Nat -> Complex) => IsSeriesSum (powerSeries cs (z.1 - c)) (f z)) (ext (\lam n => holoCoef-indep df r>0 rR r0>0 r0<R n) : holoCoef df r>0 rR = holoCoef df r0>0 r0<R)
+              (cauchy-expansion (holoCover df (ballCenter r>0 rR)) df r>0 rR q<r z zc)
+    }
+  }
+
+-- | The inclusion of a ball `B(z,R) ⊆ U` into an open set {U}.
+\lemma ballToOpen {U : Set Complex} (Uo : isOpen {ComplexBanach} U) {z : Complex} {R : LowerReal} (RU : LBall {ComplexBanach} R z ⊆ U)
+  : CoverMap (OpenBallCoverSpace {ComplexBanach} z R) (OpenCoverSpace {ComplexBanach} {U} Uo) (\lam x => (x.1, RU x.2))
+  => openCover-local-lift {OpenBallCoverSpace {ComplexBanach} z R} {ComplexBanach} Uo OpenBallCoverSpace.func (\lam x => RU x.2) (OpenBallCoverSpace.makeBasicCover2 {ComplexBanach} {z} {R})
+      \lam {_} (inP (_, inP ((r,rR),idp), idp)) => inP (OBall r z, TruncP.map (LBall_<=* rR) (\lam t => (t.1, t.2, \lam s => RU (t.3 s))), \lam {x} d => d)
+
+{- | The Taylor expansion of a holomorphic function on an open set {U}:
+ -   if `B(z,R) ⊆ U` and `R > 0`, then a power series centred at {z} with radius of convergence at least {R} converges to {f} on `B(z,R)`.
+ -}
+\lemma holomorphic-taylor {U : Set Complex} (Uo : isOpen {ComplexBanach} U) {f : Set.Total U -> Complex}
+                          (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f)
+                          {z : Complex} {R : LowerReal} (R>0 : R.L 0) (RU : LBall {ComplexBanach} R z ⊆ U)
+  : ∃ (cs : Nat -> Complex) (R <= convRadius cs) (\Pi (y : Set.Total U) -> LBall {ComplexBanach} R z y.1 -> IsSeriesSum (powerSeries cs (y.1 - z)) (f y))
+  => \case L-rounded R>0 \with {
+    | inP (r0, r0<R, r0>0) =>
+      \have df' => hasDerivFun-pullback {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} {OpenCoverSpace {ComplexBanach} {U} Uo} {OpenBallCoverSpace {ComplexBanach} z R}
+                     {OpenCoverSpace.func {ComplexBanach} {U} Uo} {OpenBallCoverSpace.func} (ballToOpen Uo RU) (\lam _ => idp) (hasDeriv->hasDerivFun (open-derivDense {ComplexNearField} {RingTopLModule ComplexNearField} Uo) df)
+      \in inP (holoCoef df' r0>0 r0<R, holomorphic-convRadius df' r0>0 r0<R,
+               \lam y yb => transport (IsSeriesSum _) (pmap f (ext idp)) (holomorphic-ball df' r0>0 r0<R (y.1, yb)))
+  }
+
+-- | A holomorphic function on an open set {U} has a chart centred at every point of {U}, on a neighbourhood of that point.
+\lemma holomorphic-centered {U : Set Complex} (Uo : isOpen {ComplexBanach} U) {f : Set.Total U -> Complex}
+                            (df : HasDeriv {ComplexBanach} {RingTopLModule ComplexBanach} {HausdorffRingTopLModule ComplexBanach} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f)
+                            (x : Set.Total U)
+  : ∃ (V : Set (Set.Total U)) (single x <=< {OpenCoverSpace {ComplexBanach} {U} Uo} V) (ch : Chart {ComplexBanach} {OpenCoverSpace {ComplexBanach} {U} Uo} (OpenCoverSpace.func {ComplexBanach} {U} Uo) f V) (ch.center = x.1)
+  => \case (dist_open {ComplexBanach}).1 Uo x.2 \with {
+    | inP (eps, eps>0, h) =>
+      \have | e2>0 : (0 : Rat) < eps * ratio 1 2 => linarith
+             | RU : LBall {ComplexBanach} eps x.1 ⊆ U => \lam {y} (inP (q, dq, q<eps)) => h (ExUpperReal.U-closed dq q<eps)
+      \in \case holomorphic-taylor Uo df eps>0 RU \with {
+        | inP (cs, Rc, s) => inP (OpenCoverSpace.func {ComplexBanach} {U} Uo ^-1 OBall (eps * ratio 1 2) x.1,
+            RatherBelow.<=<-right {RegularRatherBelow {OpenCoverSpace {ComplexBanach} {U} Uo}} (\lam p => pmap (OpenCoverSpace.func {ComplexBanach} {U} Uo) p)
+              (<=<_^-1 {_} {_} {OpenCoverSpace.func {ComplexBanach} {U} Uo} (OBall-center_<=< {ComplexBanach} e2>0)),
+            \new Chart {
+              | center => x.1
+              | coefs => cs
+              | radius => eps * ratio 1 2
+              | radius<conv => Rc (linarith : eps * ratio 1 2 < eps)
+              | chart-bound {y} d => transport (__ <= _) (ComplexBanach.norm-dist *> norm_-) (ExUpperReal.<_<= d)
+              | chart-sum {y} d => s y (inP (eps * ratio 1 2, d, linarith))
+            }, idp)
+      }
+  }
