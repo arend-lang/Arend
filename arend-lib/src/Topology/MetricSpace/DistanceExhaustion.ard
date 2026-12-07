@@ -1,0 +1,52 @@
+{- | The exhaustion of an open subset of a metric space by distance levels.
+ -
+ -   An open set {U} is exhausted by the sets {DistInterior} `ε U` of points whose `ε`-balls lie in {U}, that is,
+ -   whose distance to the complement of {U} is at least `ε`. Unlike exhaustions by smaller balls, the resulting
+ -   {ExhaustionCoverSpace} always coincides with {OpenCoverSpace} (see {DistCoverSpace.toOpen} and {DistCoverSpace.fromOpen}),
+ -   since sets rather below {U} are locally uniformly rather below it (see {<=<-local-ball}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Logic
+\import Order.StrictOrder
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.UniformSpace
+\open Set
+
+-- | The set of points whose {eps}-balls lie in {U}.
+\func DistInterior {X : ExPseudoMetricSpace} (eps : Rat) (U : Set X) : Set X
+  => \lam y => OBall eps y ⊆ U
+
+\lemma DistInterior_<=* {X : ExPseudoMetricSpace} {eps : Rat} (eps>0 : 0 < eps) {U : Set X} : DistInterior eps U <=* DistInterior (eps * ratio 1 2) U
+  => ball-<=* {X} {DistInterior eps U} {DistInterior (eps * ratio 1 2) U} (linarith : 0 < eps * ratio 1 2) \lam {x} (h : OBall eps x ⊆ U) {y} xy {z} (yz : OBall (eps * ratio 1 2) y z) => h (X.halving xy yz linarith)
+
+-- | An open set is exhausted by its distance levels.
+\lemma distExhaustion {X : ExPseudoMetricSpace} {U : Set X} (Uo : X.isOpen U) : IsExhaustion U (SetIm (DistInterior __ U) (0 <)) \cowith
+  | member-point Ux => \case dist_open.1 Uo Ux \with {
+    | inP (eps,eps>0,h) => inP (_, SetIm-con eps>0, h)
+  }
+  | member-regular {_} (inP ((eps,eps>0),idp)) => inP (_, SetIm-con (linarith : 0 < eps * ratio 1 2), <=*_<=< (DistInterior_<=* eps>0))
+  | member-sub {_} (inP ((eps,eps>0),idp)) => \lam h => h (OBall-center eps>0)
+
+-- | The cover space on an open subset given by the exhaustion by distance levels; it is isomorphic to {OpenCoverSpace}.
+\func DistCoverSpace {X : ExPseudoMetricSpace} {U : Set X} (Uo : X.isOpen U) : CoverSpace (Total U)
+  => ExhaustionCoverSpace (distExhaustion Uo)
+  \where {
+    \lemma toOpen : CoverMap (DistCoverSpace Uo) (OpenCoverSpace Uo) (\lam s => s)
+      => ExhaustionCoverSpace.toOpen {_} {_} {_} {distExhaustion Uo} {Uo}
+
+    \lemma fromOpen : CoverMap (OpenCoverSpace Uo) (DistCoverSpace Uo) (\lam s => s)
+      => ExhaustionCoverSpace.fromOpen {_} {_} {_} {distExhaustion Uo} {Uo} \lam V<=<U => \case <=<-local-ball V<=<U \with {
+        | inP (D,Dc,h) => inP (D, Dc, \lam DW => \case h DW \with {
+          | inP (eps,eps>0,g) => inP (DistInterior eps U, SetIm-con eps>0, \lam s => g s)
+        })
+      }
+  }

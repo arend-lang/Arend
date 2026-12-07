@@ -145,6 +145,32 @@
 \lemma ball-<=* {X : ExPseudoMetricSpace} {T U : Set X} {r : Rat} (r>0 : 0 < r) (h : ∀ {x : T} (OBall r x ⊆ U)) : T <=* U
   => inP (_, metricUniform {_} {r * ratio 1 2} linarith, \lam {w} (inP (_, (inP (y,idp), (x,(Tx,yx))), yw)) => h Tx (X.halving1/2 yx yw))
 
+-- | The converse of {ball-<=*}.
+\lemma <=*-ball {X : ExPseudoMetricSpace} {T U : Set X} (p : T <=* U) : ∃ (r : Rat) (0 < r) ∀ {x : T} (OBall r x ⊆ U)
+  => \case dist-uniform.1 (<=*-char.1 p) \with {
+    | inP (eps,eps>0,h) => inP (eps, eps>0, \lam {x} Tx {y} xy => \case h x \with {
+      | inP (W,g,f) => g (x, (Tx, f (OBall-center eps>0))) (f xy)
+    })
+  }
+
+{- | A set rather below {S} is locally uniformly rather below {S}:
+ -   there is a Cauchy cover on each member of which the points of {V} have balls of a common radius inside {S}.
+ -}
+\lemma <=<-local-ball {X : ExPseudoMetricSpace} {V S : Set X} (V<=<S : V <=< S)
+  : ∃ (D : X.isCauchy) ∀ {W : D} ∃ (eps : Rat) (0 < eps) ∀ {y : V ∧ W} (OBall eps y ⊆ S)
+  => inP (_, X.<=*-cauchy-regular (unfolds in V<=<S), \lam {W} (inP (U,g,W<=*U)) => \case <=*-ball W<=*U \with {
+    | inP (eps,eps>0,h) => inP (eps, eps>0, \lam {y} (Vy,Wy) yz => g (y, (Vy, h Wy (OBall-center eps>0))) (h Wy yz))
+  })
+
+-- | In a metric space, {V} is rather below {S} if and only if it is locally uniformly rather below {S}.
+\lemma <=<-local-<=* {X : ExPseudoMetricSpace} {V S : Set X} : V <=< S <-> ∃ (D : X.isCauchy) ∀ {W : D} (V ∧ W <=* S)
+  => (\lam V<=<S => \case <=<-local-ball V<=<S \with {
+    | inP (D,Dc,h) => inP (D, Dc, \lam DW => \case h DW \with {
+      | inP (eps,eps>0,g) => ball-<=* eps>0 g
+    })
+  }, \lam (inP (D,Dc,h)) => cauchy-glue-refine Dc \lam {W} DW => cauchy-subset (X.makeCauchy (<=*-char.1 (h DW))) \lam {U} g =>
+      inP $ later (W ∧ U, \lam (y,(Vy,(Wy,Uy))) (Wz,Uz) => g (y, ((Vy,Wy),Uy)) Uz, <=-refl))
+
 \lemma OBall_<=< {X : ExPseudoMetricSpace} {x : X} {eps delta : Rat} (delta<eps : delta < eps) : OBall delta x <=< OBall eps x
   => <=*_<=< (OBall_<=* delta<eps)
 

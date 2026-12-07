@@ -1,9 +1,9 @@
 {- | Comparison of {OpenBallCoverSpace} and {AnnulusCoverSpace} with {OpenCoverSpace}.
  -
  -   The exhaustion structures are always finer than {OpenCoverSpace} (see {OpenBallCoverSpace.toOpen} and
- -   {AnnulusCoverSpace.toOpen}). In a real Banach space in which Cauchy covers are uniform on balls (such as `ℂ`),
- -   they coincide for positive real radii and for the infinite radius.
- -   It is open whether they coincide for radii that are only lower reals or without Cauchy-uniform balls.
+ -   {AnnulusCoverSpace.toOpen}). In a real Banach space, they coincide for positive real radii and for the infinite radius,
+ -   since sets rather below an open set are locally uniformly rather below it (see {<=<-local-ball}).
+ -   It is open whether they coincide for radii that are only lower reals.
  -}
 
 \import Algebra.Group
@@ -19,7 +19,6 @@
 \import Function.Meta
 \import Logic
 \import Logic.Meta
-\import Meta
 \import Order.Biordered
 \import Order.Lattice
 \import Order.LinearOrder
@@ -29,7 +28,6 @@
 \import Paths.Meta
 \import Set.Set
 \import Topology.BanachSpace
-\import Topology.Compact
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Exhaustion
@@ -38,54 +36,36 @@
 \import Topology.MetricSpace.Annulus
 \import Topology.MetricSpace.OpenBall
 \import Topology.NormedAbGroup
-\import Topology.RatherBelow
 \open QModule
 \open RealBanachSpace
 
--- | A set rather below {S} contained in a Cauchy-uniform set (up to a unit neighborhood) is uniformly rather below {S}.
-\lemma <=<-uniform {X : ExPseudoMetricSpace} {V S T : Set X} (Tc : IsCauchyUniformSet T) (VT : ∀ {v : V} (OBall 1 v ⊆ T)) (V<=<S : V <=< S)
-  : ∃ (eps : Rat) (0 < eps) ∀ {v : V} (OBall eps v ⊆ S)
-  => \case dist-uniform.1 (Tc (unfolds in V<=<S)) \with {
-    | inP (eps,eps>0,g) => inP (eps ∧ 1, <_meet-univ eps>0 RatField.zro<ide, \lam {v} Vv {y} vy => \case g v \with {
-      | inP (U, inP (W, h, TUW), Ug) =>
-        \have Wv => TUW (VT Vv (OBall-center RatField.zro<ide), Ug (OBall-center eps>0))
-        \in h (v, (Vv, Wv)) $ TUW (VT Vv (ExUpperReal.U_<= vy meet-right), Ug (ExUpperReal.U_<= vy meet-left))
-    })
-  }
-
--- | In a real Banach space with Cauchy-uniform balls, a set rather below a ball of positive real radius lies in a smaller ball.
-\lemma ball-member-real {X : RealBanachSpace} (Xb : BallsCauchyUniform X) {c : X} {r : Real} (r>0 : 0 < r) {V : Set X} (V<=<S : V <=< LBall r c)
+-- | In a real Banach space, a set uniformly inside a ball of positive real radius lies in a smaller ball.
+\lemma ball-member-real {X : RealBanachSpace} {c : X} {r : Real} (r>0 : 0 < r) {V : Set X} {eps : Rat} (eps>0 : 0 < eps) (h : ∀ {v : V} (OBall eps v ⊆ LBall r c))
   : ∃ (a : Rat) (r.L a) (V ⊆ OBall a c)
   => \case L-rounded (real_<_L.1 r>0), r.U-inh \with {
     | inP (p,pL,p>0), inP (s,sU) =>
       \have | ps : p < s => r.LU-less pL sU
-            | Vs {v : X} (Vv : V v) : (dist c v).U s => \case <=<_<= V<=<S Vv \with {
+            | Vs {v : X} (Vv : V v) : (dist c v).U s => \case h Vv (OBall-center eps>0) \with {
               | inP (t,cv<t,tL) => U-closed cv<t (r.LU-less tL sU)
             }
-      \in \case <=<-uniform (Xb c {s + 1} linarith) (\lam Vv vy => X.halving (Vs Vv) vy <=-refl) V<=<S \with {
-        | inP (eps,eps>0,h) =>
-          \let | s' => s + eps
-                | l => eps * RatField.finv s'
-          \in \have | s'>0 : 0 < s' => linarith
-                | ls' : l * s' = eps => *-assoc *> pmap (eps *) (RatField.finv-left (RatField.>_/= s'>0)) *> ide-right
-                | l>0 : 0 < l => RatField.<_*_positive_positive eps>0 (RatField.finv>0 s'>0)
-                | l<=1 : l <= 1 => \case RatField.trichotomy l 1 \with {
-                  | less l<1 => <=-less l<1
-                  | equals l=1 => =_<= l=1
-                  | greater l>1 => \have t => RatField.<_*_positive-left l>1 s'>0 \in absurd linarith
-                }
-                | lp<=p : l * p <= 1 * p => RatField.<=_*_positive-left l<=1 (<=-less p>0)
-                | delta>0 : 0 < l * p * ratio 1 2 => linarith (RatField.<_*_positive_positive l>0 p>0)
-          \in \case r.LU-focus (l * p * ratio 1 2) delta>0 \with {
-            | inP (a,aL,aU) =>
-              \have | pa : p < a + l * p * ratio 1 2 => r.LU-less pL aU
-                    | la : l * (p * ratio 1 2) <= l * a => RatField.<=_*_positive-right (<=-less l>0) (linarith : p * ratio 1 2 <= a)
-                    | e1 : l * (p * ratio 1 2) = l * p * ratio 1 2 => inv *-assoc
-                    | e2 : (1 + l) * a = a + l * a => RatField.rdistr *> pmap (`+ _) ide-left
-              \in inP (a, aL, \lam {v} Vv => ball-push l>0 (=_<= ls') (ExUpperReal.U_<= (Vs Vv) (linarith : s <= s')) (h Vv) \lam tL =>
-                    \have ta => r.LU-less tL aU \in linarith)
-          }
-      }
+      \in \let | s' => s + eps
+               | l => eps * RatField.finv s'
+      \in \have | s'>0 : 0 < s' => linarith
+            | ls' : l * s' = eps => *-assoc *> pmap (eps *) (RatField.finv-left (RatField.>_/= s'>0)) *> ide-right
+            | l>0 : 0 < l => RatField.<_*_positive_positive eps>0 (RatField.finv>0 s'>0)
+            | l<=1 : l <= 1 => \case RatField.trichotomy l 1 \with {
+              | less l<1 => <=-less l<1
+              | equals l=1 => =_<= l=1
+              | greater l>1 => \have t => RatField.<_*_positive-left l>1 s'>0 \in absurd linarith
+            }
+            | lp<=p : l * p <= 1 * p => RatField.<=_*_positive-left l<=1 (<=-less p>0)
+            | delta>0 : 0 < l * p * ratio 1 2 => linarith (RatField.<_*_positive_positive l>0 p>0)
+            | (inP (a,aL,aU)) => r.LU-focus (l * p * ratio 1 2) delta>0
+            | pa : p < a + l * p * ratio 1 2 => r.LU-less pL aU
+            | la : l * (p * ratio 1 2) <= l * a => RatField.<=_*_positive-right (<=-less l>0) (linarith : p * ratio 1 2 <= a)
+            | e1 : l * (p * ratio 1 2) = l * p * ratio 1 2 => inv *-assoc
+            | e2 : (1 + l) * a = a + l * a => RatField.rdistr *> pmap (+ _) ide-left
+          \in inP (a, aL, \lam {v} Vv => ball-push l>0 (=_<= ls') (ExUpperReal.U_<= (Vs Vv) linarith) (h Vv) \lam tL => linarith (r.LU-less tL aU))
   }
   \where {
     -- | Pushing {v} away from {c}: if the {eps}-ball around {v} lies in the ball of radius {r}, then `(1 + l) d(c,v) < r`.
@@ -109,24 +89,24 @@
   }
 
 -- | For positive real radii, {OpenCoverSpace} and {OpenBallCoverSpace} coincide in real Banach spaces with Cauchy-uniform balls.
-\func openBall-fromOpen-real {X : RealBanachSpace} (Xb : BallsCauchyUniform X) (c : X) {r : Real} (r>0 : 0 < r)
+\func openBall-fromOpen-real {X : RealBanachSpace} (c : X) {r : Real} (r>0 : 0 < r)
   : CoverMap (OpenCoverSpace (LBall-open {X} {r} {c})) (OpenBallCoverSpace c r) (\lam s => s)
-  => ExhaustionCoverSpace.fromOpen-global {_} {_} {_} {OpenBallCoverSpace.ballExhaustion c r} {LBall-open} \lam V<=<S => \case ball-member-real Xb r>0 V<=<S \with {
-    | inP (a,aL,Va) => inP (OBall a c, SetIm-con aL, Va)
+  => ExhaustionCoverSpace.fromOpen {_} {_} {_} {OpenBallCoverSpace.ballExhaustion c r} {LBall-open} \lam V<=<S => \case <=<-local-ball V<=<S \with {
+    | inP (D,Dc,h) => inP (D, Dc, \lam DW => \case h DW \with {
+      | inP (eps,eps>0,g) => \case ball-member-real r>0 eps>0 g \with {
+        | inP (a,aL,Va) => inP (OBall a c, SetIm-con aL, Va)
+      }
+    })
   }
 
--- | A bounded set rather below an annulus is uniformly away from its inner boundary.
-\lemma annulus-inner {X : RealBanachSpace} (Xb : BallsCauchyUniform X) {c : X} {rho : Rat} {R : LowerReal} {V : Set X} (V<=<S : V <=< Annulus c rho R)
-                     {B : Rat} (VB : ∀ {v : V} ((dist c v).U B))
+-- | A set uniformly inside an annulus is uniformly away from its inner boundary.
+\lemma annulus-inner {X : RealBanachSpace} {c : X} {rho : Rat} {R : LowerReal} {V : Set X} {eps : Rat} (eps>0 : 0 < eps)
+                     (h : ∀ {v : V} (OBall eps v ⊆ Annulus c rho R))
   : ∃ (rho' : Rat) (rho < rho') ∀ {v : V} (OExterior rho' c v)
-  => \have | B<=B' : B <= B ∨ 0 => join-left
-           | B'>=0 : 0 <= B ∨ 0 => join-right
-     \in \case <=<-uniform (Xb c {(B ∨ 0) + 1} linarith) (\lam Vv vy => X.halving (VB Vv) vy (linarith : B + 1 <= (B ∨ 0) + 1)) V<=<S \with {
-    | inP (eps,eps>0,h) => \case RatField.trichotomy rho 0 \with {
-      | less rho<0 => inP (rho * ratio 1 2, linarith, \lam _ => exterior-neg rho<0)
-      | equals rho=0 => inP (eps * ratio 1 4, linarith, \lam Vv => exterior-push-zero eps>0 \lam vy => transport (OExterior __ c _) rho=0 (h Vv vy).1)
-      | greater rho>0 => inP (rho + eps * ratio 1 4, linarith, \lam Vv => exterior-push-pos rho>0 eps>0 \lam vy => (h Vv vy).1)
-    }
+  => \case RatField.trichotomy rho 0 \with {
+    | less rho<0 => inP (rho * ratio 1 2, linarith, \lam _ => exterior-neg rho<0)
+    | equals rho=0 => inP (eps * ratio 1 4, linarith, \lam Vv => exterior-push-zero eps>0 \lam vy => transport (OExterior __ c _) rho=0 (h Vv vy).1)
+    | greater rho>0 => inP (rho + eps * ratio 1 4, linarith, \lam Vv => exterior-push-pos rho>0 eps>0 \lam vy => (h Vv vy).1)
   }
   \where {
     -- | The exterior of a negative radius is everything.
@@ -167,24 +147,30 @@
       }
   }
 
--- | For a positive real outer radius, {OpenCoverSpace} and {AnnulusCoverSpace} coincide in real Banach spaces with Cauchy-uniform balls.
-\func annulus-fromOpen-real {X : RealBanachSpace} (Xb : BallsCauchyUniform X) (c : X) (rho : Rat) {R : Real} (R>0 : 0 < R)
+-- | For a positive real outer radius, {OpenCoverSpace} and {AnnulusCoverSpace} coincide in real Banach spaces.
+\func annulus-fromOpen-real {X : RealBanachSpace} (c : X) (rho : Rat) {R : Real} (R>0 : 0 < R)
   : CoverMap (OpenCoverSpace (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) (AnnulusCoverSpace c rho R) (\lam s => s)
-  => ExhaustionCoverSpace.fromOpen-global {_} {_} {_} {annulusExhaustion c rho R} {IsExhaustion.exhausted-open {annulusExhaustion c rho R}} \lam V<=<S =>
-      \case ball-member-real Xb R>0 (<=<-left V<=<S \lam s => s.2) \with {
-        | inP (a,aL,Va) => \case annulus-inner Xb V<=<S (\lam Vv => Va Vv) \with {
-          | inP (rho',rho<rho',Vrho') => inP (SubAnnulus c rho' a, inP (rho', a, rho<rho', aL, idp), \lam Vv => (Vrho' Vv, Va Vv))
-        }
+  => ExhaustionCoverSpace.fromOpen {_} {_} {_} {annulusExhaustion c rho R} {IsExhaustion.exhausted-open {annulusExhaustion c rho R}} \lam V<=<S =>
+      \case <=<-local-ball V<=<S \with {
+        | inP (D,Dc,h) => inP (D, Dc, \lam DW => \case h DW \with {
+          | inP (eps,eps>0,g) => \case ball-member-real R>0 eps>0 (\lam Vv vy => (g Vv vy).2) \with {
+            | inP (a,aL,Va) => \case annulus-inner eps>0 g \with {
+              | inP (rho',rho<rho',Vrho') => inP (SubAnnulus c rho' a, inP (rho', a, rho<rho', aL, idp), \lam Vv => (Vrho' Vv, Va Vv))
+            }
+          }
+        })
       }
 
--- | For the infinite outer radius, {OpenCoverSpace} and {AnnulusCoverSpace} coincide in real Banach spaces with Cauchy-uniform balls.
-\func annulus-fromOpen-infinity {X : RealBanachSpace} (Xb : BallsCauchyUniform X) (c : X) (rho : Rat) {R : LowerReal} (R=inf : R = LowerReal.infinity)
+-- | For the infinite outer radius, {OpenCoverSpace} and {AnnulusCoverSpace} coincide in real Banach spaces.
+\func annulus-fromOpen-infinity {X : RealBanachSpace} (c : X) (rho : Rat) {R : LowerReal} (R=inf : R = LowerReal.infinity)
   : CoverMap (OpenCoverSpace (IsExhaustion.exhausted-open {annulusExhaustion c rho R})) (AnnulusCoverSpace c rho R) (\lam s => s)
   => ExhaustionCoverSpace.fromOpen {_} {_} {_} {annulusExhaustion c rho R} {IsExhaustion.exhausted-open {annulusExhaustion c rho R}} \lam {V} V<=<S =>
-      inP (_, X.makeCauchy (X.metricUniform {1} idp), \lam {_} (inP (z,idp)) => \case X.distBounded c z \with {
-        | inP (q,cz<q) =>
-          \have VWq {y : X} (s : (V ∧ OBall 1 z) y) : (dist c y).U (q + 1) => X.halving cz<q s.2 <=-refl
-          \in \case annulus-inner Xb (<=<-right meet-left V<=<S) VWq \with {
-            | inP (rho',rho<rho',Vrho') => inP (SubAnnulus c rho' (q + 1), inP (rho', q + 1, rho<rho', rewrite R=inf (), idp), \lam s => (Vrho' s, VWq s))
-          }
-      })
+      \case <=<-local-ball V<=<S \with {
+        | inP (D,Dc,h) => inP (_, cauchy-inter Dc (X.makeCauchy (X.metricUniform {1} idp)), \lam {_} (inP (W, _, DW, inP (z,idp), idp)) => \case h DW, X.distBounded c z \with {
+          | inP (eps,eps>0,g), inP (q,cz<q) =>
+            \have VWq {y : X} (s : (V ∧ (W ∧ OBall 1 z)) y) : (dist c y).U (q + 1) => X.halving cz<q s.2.2 <=-refl
+            \in \case annulus-inner {X} {c} {rho} {R} {V ∧ (W ∧ OBall 1 z)} eps>0 (\lam s => g (s.1, s.2.1)) \with {
+              | inP (rho',rho<rho',Vrho') => inP (SubAnnulus c rho' (q + 1), inP (rho', q + 1, rho<rho', rewrite R=inf (), idp), \lam s => (Vrho' s, VWq s))
+            }
+        })
+      }
