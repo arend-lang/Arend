@@ -27,6 +27,7 @@
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
+\import Paths.Meta
 \import Set.Fin
 \import Set.Set
 \import Topology.BanachSpace
@@ -177,4 +178,4 @@
 -- | Parametric integrals `p ↦ ∫_x^y G (p,-)` are cover maps.
 \lemma paramIntegral-cover {P : CoverSpace} {a b : Real} {Y : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) Y) (x y : Set.Total (ClosedInterval a b))
   : CoverMap P Y (\lam p => bIntegral (paramSection G p) x y)
-  => Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) (paramMean-cover G x y)
+  => transport (CoverMap P Y) (ext \lam p => inv (bIntegral-def {_} {_} {Y})) (Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) (paramMean-cover G x y))

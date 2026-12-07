@@ -219,24 +219,28 @@
       }
 
 -- | The integral `∫_x^y g` of {g} along the segment from {x} to {y}.
-\func bIntegral {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y : Set.Total (ClosedInterval a b)) : Y
+\sfunc bIntegral {a b : Real} {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x y : Set.Total (ClosedInterval a b)) : Y
   => (y.1 - x.1) Y.*r bMean g x y
+
+\lemma bIntegral-def {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x y : Set.Total (ClosedInterval a b)}
+  : bIntegral g x y = (y.1 - x.1) Y.*r bMean g x y
+  => \peval bIntegral g x y
 
 \lemma bIntegral_+ {a b : Real} {Y : RealBanachSpace} {g g' h : CoverMap (IntervalSpace a b) Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g t + g' t)
                    {x y : Set.Total (ClosedInterval a b)} : bIntegral h x y = bIntegral g x y + bIntegral g' x y
-  => pmap ((y.1 - x.1) Y.*r) (bMean_+ p) *> Y.toRealModule.*c-ldistr
+  => bIntegral-def *> pmap ((y.1 - x.1) Y.*r) (bMean_+ p) *> Y.toRealModule.*c-ldistr *> inv (pmap2 (+) bIntegral-def bIntegral-def)
 
 -- | Uniformly continuous additive maps commute with integrals.
 \lemma bIntegral-hom {a b : Real} {Y Z : RealBanachSpace} (T : UniformNormedAbGroupMap Y Z) {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) Z}
                      (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = T (g t)) {x y : Set.Total (ClosedInterval a b)} : T (bIntegral g x y) = bIntegral h x y
-  => func-*r T *> pmap ((y.1 - x.1) Z.*r) (bMean-hom T p)
+  => pmap T bIntegral-def *> func-*r T *> pmap ((y.1 - x.1) Z.*r) (bMean-hom T p) *> inv bIntegral-def
 
 \lemma bIntegral-const {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {c : Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> g t = c)
                        {x y : Set.Total (ClosedInterval a b)} : bIntegral g x y = (y.1 - x.1) Y.*r c
-  => pmap ((y.1 - x.1) Y.*r) (bMean-const p)
+  => bIntegral-def *> pmap ((y.1 - x.1) Y.*r) (bMean-const p)
 
 \lemma bIntegral-same {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x : Set.Total (ClosedInterval a b)} : bIntegral g x x = 0
-  => pmap (\lam r => r Y.*r bMean g x x) (negative-right {RealAbGroup} {x.1}) *> Y.toRealModule.*c_zro-left {bMean g x x}
+  => bIntegral-def *> pmap (\lam r => r Y.*r bMean g x x) (negative-right {RealAbGroup} {x.1}) *> Y.toRealModule.*c_zro-left {bMean g x x}
 
 -- | Multiplication by a real number as a bounded linear map.
 \func scaleMap {Y : RealBanachSpace} (c : Real) : BoundedLinearMap Y Y (c Y.*r) \cowith
@@ -270,13 +274,13 @@
 \lemma bIntegral-bound {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x y : Set.Total (ClosedInterval a b)} {M : Rat} (M>=0 : 0 <= M)
                        (h : \Pi (t : Set.Total (ClosedInterval a b)) -> RealAbGroup.abs (t.1 - x.1) <= RealAbGroup.abs (y.1 - x.1) -> norm (g t) <= M)
   : norm (bIntegral g x y) <= RealAbGroup.abs (y.1 - x.1) ExUpperReal.* ExUpperReal.fromRat M
-  => =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-bound M>=0 h)
+  => =_<= (pmap norm bIntegral-def *> Y.norm_*r) <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-bound M>=0 h)
 
 -- | The integral over `[0,1]` of a function bounded by {M} is bounded by {M}.
 \lemma bIntegral-unit-bound {Y : RealBanachSpace} {g : CoverMap (IntervalSpace 0 1) Y} {M : Rat} (M>=0 : 0 <= M)
                             (h : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (g t) <= M)
   : norm (bIntegral g IntLeft IntRight) <= M
-  => =_<= (pmap (\lam a => norm (a Y.*r bMean g IntLeft IntRight)) (equation.cRing : (1 : Real) - 0 = 1) *> pmap norm Y.toRealModule.ide_*c)
+  => =_<= (pmap norm bIntegral-def *> pmap (\lam a => norm (a Y.*r bMean g IntLeft IntRight)) (equation.cRing : (1 : Real) - 0 = 1) *> pmap norm Y.toRealModule.ide_*c)
       <=∘ bMean-bound M>=0 (\lam t _ => h t)
 
 -- | Means of uniformly close functions are close.
@@ -306,7 +310,7 @@
 \lemma bIntegral-close {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} {M : Rat} (M>=0 : 0 <= M)
                        (p : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t - h t) <= M) {x y : Set.Total (ClosedInterval a b)}
   : norm (bIntegral g x y - bIntegral h x y) <= RealAbGroup.abs (y.1 - x.1) ExUpperReal.* ExUpperReal.fromRat M
-  => =_<= (pmap norm (inv Y.toRealModule.*c-ldistr_-) *> Y.norm_*r) <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-close M>=0 p)
+  => =_<= (pmap norm (pmap2 (-) bIntegral-def bIntegral-def *> inv Y.toRealModule.*c-ldistr_-) *> Y.norm_*r) <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-close M>=0 p)
 
 -- | Means commute with uniform limits.
 \lemma bMean-uniform-limit {a b : Real} {Y : RealBanachSpace} {gs : Nat -> CoverMap (IntervalSpace a b) Y} {g : CoverMap (IntervalSpace a b) Y}
@@ -322,7 +326,8 @@
                                (u : \Pi {eps : Rat} -> 0 < eps -> ∃ (N : Nat) ∀ {n : Nat} (N <= n) ∀ t (norm (g t - gs n t) <= eps))
                                {x y : Set.Total (ClosedInterval a b)}
   : Y.IsLimit (\lam n => bIntegral (gs n) x y) (bIntegral g x y)
-  => cont-limit (bMean-uniform-limit u) (Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) CoverMap.id)
+  => transport2 Y.IsLimit (ext \lam n => inv bIntegral-def) (inv bIntegral-def)
+       (cont-limit (bMean-uniform-limit u) (Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y.1 - x.1)) CoverMap.id))
 
 -- | The integral of a finite sum is the sum of the integrals.
 \lemma bIntegral-partialSum {a b : Real} {Y : RealBanachSpace} {gs : Nat -> CoverMap (IntervalSpace a b) Y} {n : Nat} {h : CoverMap (IntervalSpace a b) Y}
@@ -360,7 +365,7 @@
                                             | B : norm ((y.1 - x.1) Y.*r (gridMean g n x y - bMean g x y)) <= ExUpperReal.fromRat z
                                                 => =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<_<= RK) (=_<= (inv norm-dist *> dist-symm) <=∘ h1 join-left)
                                                     <=∘ =_<= (ExUpperReal.*-rat (<=-less K>0) (<=-less eta>0) *> pmap ExUpperReal.fromRat Keta)
-                                        \in =_<= (pmap norm (grid-ident g fine)) <=∘ norm_+ <=∘ <=_+ (grid-bound g delta>0 e fine) B
+                                        \in =_<= (pmap (\lam z => norm (f y - f x - z)) bIntegral-def *> pmap norm (grid-ident g fine)) <=∘ norm_+ <=∘ <=_+ (grid-bound g delta>0 e fine) B
         }
   }
   \where {

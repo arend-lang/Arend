@@ -74,16 +74,21 @@
   | diff-path-deriv => circlePt-hasDerivFun c r
 
 -- | The circle integral `∮_{|w - c| = r} g(w) dw` of a cover map on the annulus `ρ < |w - c| < R`.
-\func circleIntegral {c : Complex} {rho : Rat} {R : LowerReal} {r : Rat} (r>0 : 0 < r) (rho<r : rho < r) (r<R : R.L r)
-                     (g : CoverMap (AnnulusCoverSpace {ComplexBanach} c rho R) ComplexBanach) : Complex
+\sfunc circleIntegral {c : Complex} {rho : Rat} {R : LowerReal} {r : Rat} (r>0 : 0 < r) (rho<r : rho < r) (r<R : R.L r)
+                      (g : CoverMap (AnnulusCoverSpace {ComplexBanach} c rho R) ComplexBanach) : Complex
   => pathIntegral (circlePath r>0 rho<r r<R) g
+
+\lemma circleIntegral-def {c : Complex} {rho : Rat} {R : LowerReal} {r : Rat} {r>0 : 0 < r} {rho<r : rho < r} {r<R : R.L r}
+                          {g : CoverMap (AnnulusCoverSpace {ComplexBanach} c rho R) ComplexBanach}
+  : circleIntegral r>0 rho<r r<R g = pathIntegral (circlePath r>0 rho<r r<R) g
+  => \peval circleIntegral r>0 rho<r r<R g
 
 -- | `∮ g = 2πi ∫_0^1 g(γ t) (γ t - c) dt`
 \lemma circleIntegral-normalized {c : Complex} {rho : Rat} {R : LowerReal} {r : Rat} (r>0 : 0 < r) (rho<r : rho < r) (r<R : R.L r)
                                  (g : CoverMap (AnnulusCoverSpace {ComplexBanach} c rho R) ComplexBanach) {h : CoverMap (IntervalSpace 0 1) ComplexBanach}
                                  (p : \Pi (t : Set.Total (ClosedInterval 0 1)) -> h t = g (DiffPath.diff-path {circlePath {c} {rho} {R} {r} r>0 rho<r r<R} t) * (Complex.fromReal r * circ t.1))
   : circleIntegral r>0 rho<r r<R g = twoPiI * bIntegral h IntLeft IntRight
-  => pathIntegral-char (circlePath r>0 rho<r r<R) g {ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const twoPiI) h} (\lam t => pmap (twoPiI *) (p t) *> cring-swap {ComplexField} {twoPiI} {g (DiffPath.diff-path {circlePath {c} {rho} {R} {r} r>0 rho<r r<R} t)} {Complex.fromReal r} {circ t.1})
+  => circleIntegral-def *> pathIntegral-char (circlePath r>0 rho<r r<R) g {ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const twoPiI) h} (\lam t => pmap (twoPiI *) (p t) *> cring-swap {ComplexField} {twoPiI} {g (DiffPath.diff-path {circlePath {c} {rho} {R} {r} r>0 rho<r r<R} t)} {Complex.fromReal r} {circ t.1})
       *> bIntegral-mul-left {0} {1} {ComplexBanach} twoPiI {h} (\lam t => idp)
   \where
     \lemma cring-swap {R : CRing} {T G r e : R} : T * (G * (r * e)) = G * (r * (T * e))
@@ -94,7 +99,7 @@
                             {F F' : AnnulusCoverSpace {ComplexBanach} c rho R -> Complex} (dF : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} AnnulusCoverSpace.func F F')
                             (g : CoverMap (AnnulusCoverSpace {ComplexBanach} c rho R) ComplexBanach) (gF : \Pi (w : AnnulusCoverSpace {ComplexBanach} c rho R) -> g w = F' w)
   : circleIntegral r>0 rho<r r<R g = 0
-  => pathIntegral-closed (circlePath r>0 rho<r r<R) (ext (pmap (\lam x => c + Complex.fromReal r * x) (circ_zro *> inv (circ-nat {1})))) {F} {F'} dF g gF
+  => circleIntegral-def *> pathIntegral-closed (circlePath r>0 rho<r r<R) (ext (pmap (\lam x => c + Complex.fromReal r * x) (circ_zro *> inv (circ-nat {1})))) {F} {F'} dF g gF
 
 -- | The map `w ↦ (w - z)⁻¹` on the annulus `ρ < |w - c| < R` for `|z - c| ≤ ρ`.
 \func annulusInv {c : Complex} {rho : Rat} {R : LowerReal} {z : Complex} (zc : cabs (z - c) <= rho)

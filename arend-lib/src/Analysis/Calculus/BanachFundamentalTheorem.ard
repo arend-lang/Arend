@@ -66,7 +66,7 @@
       \have e : bIntegral g x0 t - bIntegral g x0 s - (t.1 - s.1) Y.*r g s = (t.1 - s.1) Y.*r (bMean g s t - g s)
               => pmap (\lam z => z - bIntegral g x0 s - (t.1 - s.1) Y.*r g s) (bIntegral-additive g x0 s t)
                   *> (equation.abGroup : bIntegral g x0 s + bIntegral g s t - bIntegral g x0 s - (t.1 - s.1) Y.*r g s = bIntegral g s t - (t.1 - s.1) Y.*r g s)
-                  *> inv Y.toRealModule.*c-ldistr_-
+                  *> pmap (__ - _) bIntegral-def *> inv Y.toRealModule.*c-ldistr_-
       \in rewrite e $ =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-near-const (<=-less eps>0) \lam u hu => =_<= (inv norm-dist) <=∘ gm {u} {s} (hu <∘r ts))
             <=∘ =_<= {ExUpperRealAbMonoid} (inv (RealField.*-upper RealAbGroup.abs>=0 (rat_real_<=.1 (<=-less eps>0)))))
   }
@@ -80,7 +80,7 @@
 \lemma meanQuot-char {a b : Real} {a<=b : a <= b} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {f : Set.Total (ClosedInterval a b) -> Y} (u : UniformIncrEst f g)
   : IsDerivQuot {RealNearField} {RealTopLModule} {BanachTopLModule Y} (intervalInc a b) f (meanQuot a<=b g)
   => \lam s => \have hc : s.1.2.2.1 * s.1.2.2.2 = s.1.2.1.1 - s.1.1.1 => rewrite s.2 equation.cRing
-               \in inv Y.toRealModule.*c-assoc *> pmap (\lam r => r Y.*r bMean g s.1.1 s.1.2.1) hc *> inv (est-integral g u s.1.1 s.1.2.1)
+               \in inv Y.toRealModule.*c-assoc *> pmap (\lam r => r Y.*r bMean g s.1.1 s.1.2.1) hc *> inv bIntegral-def *> inv (est-integral g u s.1.1 s.1.2.1)
 
 -- | A function satisfying the estimate has a derivative.
 \lemma est-hasDeriv {a b : Real} (a<=b : a <= b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) {f : Set.Total (ClosedInterval a b) -> Y} (u : UniformIncrEst f g)
@@ -187,9 +187,9 @@
   => \have | D>=0 : 0 <= y.1 - x.1 => usingOnly xy linarith
            | bm : norm (bMean g x y) <= bMean {a} {b} {RealRealBanachAlgebra} h x y => bMean-dominated hg
            | m>=0 : 0 <= bMean {a} {b} {RealRealBanachAlgebra} h x y => Real.<=-upper.2 \lam {q} hq => norm>=0 (bm hq)
-     \in =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl bm
+     \in =_<= (pmap norm bIntegral-def *> Y.norm_*r) <=∘ ExUpperRealSemigroup.<=_* <=-refl bm
           <=∘ =_<= (pmap (ExUpperReal.* _) (pmap {Real} {ExUpperReal} (\lam z => z) (RealAbGroup.abs-ofPos D>=0)) *> inv (RealField.*-upper D>=0 m>=0)
-                    *> pmap {Real} {ExUpperReal} (\lam z => z) (inv RealBanachAlgebra_*r *> bIntegral-real h xy))
+                    *> pmap {Real} {ExUpperReal} (\lam z => z) (inv RealBanachAlgebra_*r *> inv bIntegral-def *> bIntegral-real h xy))
   \where {
     \lemma real-*q {q : Rat} {v : Real} : q RealRealBanachAlgebra.*q v = Real.fromRat q * v
       => inv RealRealBanachAlgebra.*r_*q *> RealBanachAlgebra_*r

@@ -18,7 +18,6 @@
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.UpperReal
-\import Function.Meta
 \import Order.PartialOrder
 \import Paths
 \import Set.Set
@@ -44,31 +43,36 @@
   => A.*-cover CoverMap.∘ ProductCoverSpace.tuple (g CoverMap.∘ gm.diff-path) (derivFun-cover gm.diff-path-deriv)
 
 -- | The path integral `∫_gm g = ∫_0^1 g(gm t) gm'(t) dt`.
-\func pathIntegral {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A) : A
+\sfunc pathIntegral {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A) : A
   => bIntegral (pathIntegrand gm g) IntLeft IntRight
+
+\lemma pathIntegral-def {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {gm : DiffPath i} {g : CoverMap S A}
+  : pathIntegral gm g = bIntegral (pathIntegrand gm g) IntLeft IntRight
+  => \peval pathIntegral gm g
 
 -- | `∫_gm g = ∫_0^1 h` for every {h} with `h t = g(gm t) gm'(t)`.
 \lemma pathIntegral-char {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (g : CoverMap S A)
                          {h : CoverMap (IntervalSpace 0 1) A} (p : \Pi (t : Set.Total (ClosedInterval 0 1)) -> h t = g (gm.diff-path t) * gm.diff-path' t)
   : pathIntegral gm g = bIntegral h IntLeft IntRight
-  => inv $ bIntegral_*r {0} {1} {A} {1} {pathIntegrand gm g} {h} (\lam t => p t *> inv A.toRealModule.ide_*c) *> A.toRealModule.ide_*c
+  => pathIntegral-def *> inv (bIntegral_*r {0} {1} {A} {1} {pathIntegrand gm g} {h} (\lam t => p t *> inv A.toRealModule.ide_*c) *> A.toRealModule.ide_*c)
 
 \lemma pathIntegral_+ {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) {g g' h : CoverMap S A}
                       (p : \Pi (s : S) -> h s = g s + g' s)
   : pathIntegral gm h = pathIntegral gm g + pathIntegral gm g'
-  => bIntegral_+ {0} {1} {A} {pathIntegrand gm g} {pathIntegrand gm g'} {pathIntegrand gm h} \lam t => pmap (* _) (p _) *> rdistr
+  => pathIntegral-def *> bIntegral_+ {0} {1} {A} {pathIntegrand gm g} {pathIntegrand gm g'} {pathIntegrand gm h} (\lam t => pmap (* _) (p _) *> rdistr)
+      *> inv (pmap2 (+) pathIntegral-def pathIntegral-def)
 
 -- | `∫_gm w g = w ∫_gm g`
 \lemma pathIntegral-mul-left {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (w : A) {g h : CoverMap S A}
                              (p : \Pi (s : S) -> h s = w * g s)
   : pathIntegral gm h = w * pathIntegral gm g
-  => bIntegral-mul-left {0} {1} {A} w {pathIntegrand gm g} {pathIntegrand gm h} \lam t => pmap (* _) (p _) *> *-assoc
+  => pathIntegral-def *> bIntegral-mul-left {0} {1} {A} w {pathIntegrand gm g} {pathIntegrand gm h} (\lam t => pmap (* _) (p _) *> *-assoc) *> inv (pmap (w *) pathIntegral-def)
 
 -- | The integral of an exact form: `∫_gm F' = F(gm 1) - F(gm 0)`.
 \lemma pathIntegral-exact {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i)
                           {F F' : S -> A} (dF : HasDerivFun {A} {HausdorffRingTopLModule A} i F F') (g : CoverMap S A) (gF : \Pi (s : S) -> g s = F' s)
   : pathIntegral gm g = F (gm.diff-path IntRight) - F (gm.diff-path IntLeft)
-  => bIntegral-realComp RealAbGroup.zro<ide dF gm.diff-path gm.diff-path-deriv (pathIntegrand gm g) (\lam t => pmap (* _) (gF _) *> *-comm) IntLeft IntRight
+  => pathIntegral-def *> bIntegral-realComp RealAbGroup.zro<ide dF gm.diff-path gm.diff-path-deriv (pathIntegrand gm g) (\lam t => pmap (* _) (gF _) *> *-comm) IntLeft IntRight
 
 -- | The integral of an exact form along a closed path vanishes.
 \lemma pathIntegral-closed {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (gm : DiffPath i) (cl : gm.diff-path IntLeft = gm.diff-path IntRight)
@@ -81,4 +85,4 @@
                           {M L : Rat} (M>=0 : 0 <= M) (L>=0 : 0 <= L)
                           (gb : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (g (gm.diff-path t)) <= M) (db : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (gm.diff-path' t) <= L)
   : norm (pathIntegral gm g) <= M * L
-  => bIntegral-unit-bound (RatField.<=_*-positive M>=0 L>=0) \lam t => A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (gb t) (db t) <=∘ =_<= (ExUpperReal.*-rat M>=0 L>=0)
+  => =_<= (pmap norm pathIntegral-def) <=∘ bIntegral-unit-bound (RatField.<=_*-positive M>=0 L>=0) \lam t => A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (gb t) (db t) <=∘ =_<= (ExUpperReal.*-rat M>=0 L>=0)
