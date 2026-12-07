@@ -14,6 +14,7 @@
 \import Analysis.Calculus.FundamentalTheorem
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.IntervalDerivative
+\import Analysis.Derivative.Smooth
 \import Analysis.Integration.Interval.Banach
 \import Analysis.Integration.Interval.Grid
 \import Analysis.Integration.Pointwise.IntervalIntegral
@@ -45,6 +46,7 @@
 \import Topology.TopAbGroup
 \import Topology.TopAbGroup.Product
 \import Topology.TopRing.Real
+\import Topology.TopSpace
 
 -- | The increments of {f} are uniformly approximated by {g}.
 \type UniformIncrEst {a b : Real} {Y : RealBanachSpace} (f g : Set.Total (ClosedInterval a b) -> Y) : \Prop
@@ -147,6 +149,27 @@
                          (x y : Set.Total (ClosedInterval a b)) : f x = f y
   => inv $ AddGroup.fromZero $ inv (bIntegral-deriv a<b d (CoverMap.const 0) z x y) *> bIntegral-const (\lam _ => idp) *> Y.toRealModule.*c_zro-right
 
+-- | The fundamental theorem of calculus for derivative functions: `∫_x^y g = f y - f x` if {g} is the derivative function of {f}.
+\lemma bIntegral-derivFun {a b : Real} (a<b : a < b) {Y : RealBanachSpace} {f : Set.Total (ClosedInterval a b) -> Y} (g : CoverMap (IntervalSpace a b) Y)
+                          (d : HasDerivFun {RealNearField} {BanachTopLModule Y} (intervalInc a b) f g) (x y : Set.Total (ClosedInterval a b))
+  : bIntegral g x y = f y - f x
+  => bIntegral-deriv a<b (hasDerivFun->hasDeriv d) g (\lam t => deriv-fun (interval-derivDense a<b) d _ t 1 *> Y.toRealModule.ide_*c) x y
+
+-- | A function whose derivative function is zero is constant.
+\lemma derivFun-zero-const {a b : Real} (a<b : a < b) {Y : RealBanachSpace} {f : Set.Total (ClosedInterval a b) -> Y}
+                           (d : HasDerivFun {RealNearField} {BanachTopLModule Y} (intervalInc a b) f (\lam _ => 0)) (x y : Set.Total (ClosedInterval a b))
+  : f x = f y
+  => inv $ AddGroup.fromZero $ inv (bIntegral-derivFun a<b (CoverMap.const 0) d x y) *> bIntegral-const (\lam _ => idp) *> Y.toRealModule.*c_zro-right
+
+-- | Constant factors in a Banach algebra can be taken out of integrals.
+\lemma bIntegral-mul-left {a b : Real} {A : RealBanachAlgebra} (w : A) {g h : CoverMap (IntervalSpace a b) A}
+                          (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = w * g t) {x y : Set.Total (ClosedInterval a b)}
+  : bIntegral h x y = w * bIntegral g x y
+  => inv $ bIntegral-hom (\new UniformNormedAbGroupMap A A (w *) {
+    | func-+ => A.ldistr
+    | func-cont => ContMap.func-cont {A.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const w) CoverMap.id}
+  }) p
+
 -- | For real-valued maps, the integral agrees with {segIntegral}.
 \lemma bIntegral-real {a b : Real} (g : CoverMap (IntervalSpace a b) RealNormed) {x y : Set.Total (ClosedInterval a b)} (xy : x.1 <= y.1)
   : bIntegral {a} {b} {RealRealBanachAlgebra} g x y = segIntegral g x y
@@ -168,18 +191,6 @@
           <=∘ =_<= (pmap (ExUpperReal.* _) (pmap {Real} {ExUpperReal} (\lam z => z) (RealAbGroup.abs-ofPos D>=0)) *> inv (RealField.*-upper D>=0 m>=0)
                     *> pmap {Real} {ExUpperReal} (\lam z => z) (inv RealBanachAlgebra_*r *> bIntegral-real h xy))
   \where {
-    \lemma norm-partialSum-le {Y : ExPseudoNormedAbGroup} {u : Nat -> Y} {w : Nat -> Real} (h : \Pi (k : Nat) -> norm (u k) <= w k) (n : Nat)
-      : norm (partialSum u n) <= partialSum w n \elim n
-      | 0 => =_<= (pmap norm partialSum-empty *> norm_zro *> inv real-upperReal.func-zro *> pmap {Real} {ExUpperReal} (\lam z => z) (inv partialSum-empty))
-      | suc n => =_<= (pmap norm partialSum_suc) <=∘ norm_+ <=∘ <=_+ (norm-partialSum-le h n) (h n)
-                  <=∘ =_<= (inv RealAbGroup.+-upper *> pmap {Real} {ExUpperReal} (\lam z => z) (inv partialSum_suc))
-
-    \lemma partialSum>=0 {w : Nat -> Real} (h : \Pi (k : Nat) -> 0 <= w k) (n : Nat) : 0 <= partialSum w n \elim n
-      | 0 => =_<= (inv partialSum-empty)
-      | suc n => \have | p1 => partialSum>=0 h n
-                       | p2 => h n
-                 \in transportInv (0 <=) partialSum_suc (usingOnly (p1,p2) linarith)
-
     \lemma real-*q {q : Rat} {v : Real} : q RealRealBanachAlgebra.*q v = Real.fromRat q * v
       => inv RealRealBanachAlgebra.*r_*q *> RealBanachAlgebra_*r
 

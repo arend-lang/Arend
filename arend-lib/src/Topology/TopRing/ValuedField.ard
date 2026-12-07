@@ -13,8 +13,10 @@
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
+\import Paths.Meta
 \import Set.Set
 \import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
 \import Topology.MetricSpace
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
@@ -100,3 +102,10 @@
   | inv-dense => RealNearField.inv-dense
   | norm-ext => RealValuedRing.norm-ext
   | norm>0-inv {x} p => Monoid.Inv.cfactor-left $ RealField.positive=>#0 $ RealField.>0_pos $ transport (0 <) (inv RealField.abs_* *> RealField.abs-ofPos RealField.square_>=0) (RealField.<_*_positive_positive p p)
+
+-- | Inversion is a cover map on values of norm bounded away from `0`.
+\lemma inv-apart-cover {F : ValuedField} {T : CoverSpace} (g : CoverMap T F) (gi : \Pi (t : T) -> Monoid.Inv (g t))
+                       {e : Rat} (e>0 : 0 < e) (ge : \Pi (t : T) -> Real.fromRat e < lnorm (g t))
+  : CoverMap T F (\lam t => Monoid.Inv.inv {gi t})
+  => transport (CoverMap T F) (ext \lam t => Monoid.Inv.inv-isUnique _ _ idp) $
+      piece-inv-cover (ValuedField.valued-piece F.norm>0-inv e>0) CoverMap.∘ CoverTransfer-univ {T} {F} (\lam t => ((g t, ge t) : Set.Total (\lam y => Real.fromRat e < lnorm y))) __.1 g

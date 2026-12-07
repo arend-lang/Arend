@@ -24,7 +24,6 @@
 \import Function.Meta
 \import Logic
 \import Logic.Meta
-\import Order.Biordered
 \import Paths
 \import Paths.Meta
 \import Set.Set
@@ -33,7 +32,6 @@
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
-\import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real
 \import Topology.NormedAbGroup.Real.Interval
 \import Topology.TopAbGroup.Product
@@ -41,7 +39,6 @@
 \import Topology.TopRing
 \import Topology.TopRing.Real
 \import Topology.TopRing.ValuedField
-\import Topology.TopSpace
 \open ProductCoverSpace
 
 -- | The inclusion of a subset of a topological ring.
@@ -72,30 +69,21 @@
   => inP (quot-cover, \lam s => inv *-assoc *> pmap (* _) (inv $ pmap (__ - s.1.1.1) s.2 *> equation.abGroup) *> inv (mean-value s.1.1 s.1.2.1),
           \lam x a => pmap (a *) (Q-diag x))
   \where \private {
-    \func I0 : Set.Total (ClosedInterval 0 1) => (0, (RealAbGroup.<=-refl, <=-less RealAbGroup.zro<ide))
-
-    \func I1 : Set.Total (ClosedInterval 0 1) => (1, (<=-less RealAbGroup.zro<ide, RealAbGroup.<=-refl))
-
     \func KK => ProductCoverSpace (CoverSub K) (CoverSub K)
 
     \func G : CoverMap (ProductCoverSpace KK (IntervalSpace 0 1)) A
       => f' CoverMap.∘ segment-cover Kc
 
     -- | `Q(x,y) = ∫_0^1 f'(x + t(y - x)) dt`
-    \func Q (x y : Set.Total K) : A => bIntegral (paramSection {KK} G (x,y)) I0 I1
+    \func Q (x y : Set.Total K) : A => bIntegral (paramSection {KK} G (x,y)) IntLeft IntRight
 
     \lemma quot-cover : CoverMap (DerivSpace (ringSubInc K)) (HausdorffRingTopLModule A) (\lam s => s.1.2.2.2 * Q s.1.1 s.1.2.1)
       => A.*-cover CoverMap.∘ tuple (DerivSpace.proj-a (ringSubInc K))
-          (paramIntegral-cover {KK} G I0 I1 CoverMap.∘ tuple (DerivSpace.proj-x (ringSubInc K)) (DerivSpace.proj-y (ringSubInc K)))
+          (paramIntegral-cover {KK} G IntLeft IntRight CoverMap.∘ tuple (DerivSpace.proj-x (ringSubInc K)) (DerivSpace.proj-y (ringSubInc K)))
 
     \lemma Q-diag (x : Set.Total K) : Q x x = f' x
       => bIntegral-const {0} {1} {A} {paramSection {KK} G (x,x)} {f' x} (\lam t => pmap f' $ ext $ pmap (x.1 +) (pmap (t.1 A.*r) AddGroup.negative-right *> A.toRealModule.*c_zro-right) *> zro-right)
           *> pmap (__ A.*r f' x) (pmap ((1 : Real) +) RealAbGroup.negative_zro *> RealAbGroup.zro-right) *> A.toRealModule.ide_*c
-
-    -- | Multiplication by {w} as a uniformly continuous additive map.
-    \func mulMap (w : A) : UniformNormedAbGroupMap A A (w *) \cowith
-      | func-+ => A.ldistr
-      | func-cont => ContMap.func-cont {A.*-cover CoverMap.∘ tuple (CoverMap.const w) CoverMap.id}
 
     \func sxy (x y : Set.Total K) : CoverMap (IntervalSpace 0 1) (CoverSub K) (segment Kc x y)
       => segment-cover Kc CoverMap.∘ tuple {KK} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {KK} (x,y)) CoverMap.id
@@ -106,8 +94,8 @@
                | dg => seg-deriv x y
                | D => interval-derivDense RealAbGroup.zro<ide
          \in pmap2 (-) (pmap f $ ext $ inv $ pmap (x.1 +) (A.toRealModule.ide_*c {y.1 - x.1}) *> equation.abGroup) (pmap f $ ext $ inv $ pmap (x.1 +) (A.toRealModule.*c_zro-left {y.1 - x.1}) *> zro-right)
-          *> inv (bIntegral-deriv RealAbGroup.zro<ide (hasDerivFun->hasDeriv dg) g' (\lam t => deriv-fun D dg _ t 1 *> A.toRealModule.ide_*c) I0 I1)
-          *> inv (bIntegral-hom {0} {1} {A} {A} (mulMap (y.1 - x.1)) {paramSection {KK} G (x,y)} {g'} (\lam t => idp) {I0} {I1})
+          *> inv (bIntegral-deriv RealAbGroup.zro<ide (hasDerivFun->hasDeriv dg) g' (\lam t => deriv-fun D dg _ t 1 *> A.toRealModule.ide_*c) IntLeft IntRight)
+          *> bIntegral-mul-left {0} {1} {A} (y.1 - x.1) {paramSection {KK} G (x,y)} {g'} (\lam t => idp) {IntLeft} {IntRight}
 
     -- | `t ↦ f (x + t(y - x))` has the derivative function `t ↦ (y - x) f'(x + t(y - x))`.
     \lemma seg-deriv (x y : Set.Total K)

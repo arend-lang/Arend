@@ -10,13 +10,16 @@
 \import Algebra.Module
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.CoverDerivativeSub
+\import Function.Meta
 \import Logic
 \import Logic.Meta
 \import Paths
 \import Paths.Meta
 \import Set.Set
+\import Algebra.Pointed
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
 \import Topology.TopModule
 \import Topology.TopRing
 
@@ -32,6 +35,14 @@
 \lemma hasDerivFun->hasDeriv {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {g g' : S -> Y}
                              (d : HasDerivFun i g g') : HasDeriv {R} {RingTopLModule R} {Y} i g \elim d
   | inP (q,qg,_) => inP (q,qg)
+
+-- | A derivative function is a cover map.
+\lemma derivFun-cover {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {g g' : S -> Y}
+                      (d : HasDerivFun i g g') : CoverMap S Y g' \elim d
+  | inP (q,_,qd) => transport (CoverMap S Y) (ext \lam x => qd x R.ide *> ide_*c) $ q CoverMap.∘
+      CoverTransfer-univ {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R (RingTopLModule R)))}
+        (\lam x => (((x,(x,(R.zro,R.ide))), deriv.zro-eq) : Set.Total (DerivSet {R} {RingTopLModule R} i))) __.1
+        (ProductCoverSpace.tuple CoverMap.id (ProductCoverSpace.tuple CoverMap.id (ProductCoverSpace.tuple (CoverMap.const R.zro) (CoverMap.const R.ide))))
 
 -- | Under density, the derivative along {a} is `a *c g' x`.
 \lemma deriv-fun {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i) {g g' : S -> Y}

@@ -64,6 +64,32 @@
 \lemma convRadius-absConv {X : ExPseudoNormedRing} (cs : Nat -> X) {x : X} (p : norm x <LU convRadius cs) : IsAbsConvSeries (powerSeries cs x) \elim p
   | inP (a, |x|<a, inP (b,a<b,cc)) => series_<= (\lam j => norm_*_<= <=∘ later (ExUpperRealSemigroup.<=_* <=-refl $ transport (_ <=) (ExUpperRealSemigroup.rat-pow $ <=-less $ norm>=0 |x|<a <∘ a<b) $ X.norm_<=_pow <=∘ ExUpperRealSemigroup.pow_<= (ExUpperReal.<_<= |x|<a <=∘ ExUpperReal.<=-rat.1 (<=-less a<b)))) cc
 
+-- | Coefficients bounded by `M r⁻ᵏ` have radius of convergence at least `r`.
+\lemma convRadius-of-bound {X : ExPseudoNormedRing} {cs : Nat -> X} {r M : Rat} (r>0 : 0 < r) (M>=0 : 0 <= M)
+                            (b : \Pi (k : Nat) -> norm (cs k) <= RatField.finv (pow r k) * M) {a : Rat} (a<r : a < r) : (convRadius cs).L a
+  => \case LinearOrder.dec<_<= a 0 \with {
+    | inl a<0 => convRadius>=0 a<0
+    | inr a>=0 => inP (RatField.mid a r, RatField.mid>left a<r,
+        series_<= (\lam k => geom_<= r>0 (a>=0 <=∘ <=-less (RatField.mid>left a<r)) M>=0 (b k) <=-refl)
+                  (geom-conv r>0 (a>=0 <=∘ <=-less (RatField.mid>left a<r)) (RatField.mid<right a<r)))
+  }
+  \where {
+    -- | A product of a bound `τ^{-k} M` and a bound `s^k` is a term of a geometric series.
+    \lemma geom_<= {tau s M : Rat} (tau>0 : (0 : Rat) < tau) (s>=0 : (0 : Rat) <= s) (M>=0 : (0 : Rat) <= M) {X Y : ExUpperReal} {k : Nat}
+                   (Xb : X <= RatField.finv (pow tau k) * M) (Yb : Y <= pow s k)
+      : X * Y <= ExUpperReal.fromRat M * ExUpperRealSemigroup.pow (s * RatField.finv tau) k
+      => \have q>=0 : (0 : Rat) <= s * RatField.finv tau => RatField.<=_*_positive_positive s>=0 (<=-less $ RatField.finv>0 tau>0)
+         \in ExUpperRealSemigroup.<=_* Xb Yb <=∘ =_<= (ExUpperReal.*-rat (RatField.<=_*_positive_positive (<=-less $ RatField.finv>0 $ RatField.pow>0 tau>0) M>=0) (RatField.pow>=0 s>=0)
+              *> pmap ExUpperReal.fromRat (pmap (\lam x => x * M * pow s k) RatField.finv_pow *> equation.cRing *> pmap (M *) (inv RatField.pow_*-comm))
+              *> inv (ExUpperReal.*-rat M>=0 (RatField.pow>=0 q>=0)) *> pmap (_ *) (inv $ ExUpperRealSemigroup.rat-pow q>=0))
+
+    -- | The geometric series of {geom_<=} converges for `s < τ`.
+    \lemma geom-conv {tau s M : Rat} (tau>0 : (0 : Rat) < tau) (s>=0 : (0 : Rat) <= s) (s<tau : s < tau)
+      : IsConvUpperSeries \lam k => ExUpperReal.fromRat M * ExUpperRealSemigroup.pow (s * RatField.finv tau) k
+      => upperSeries-ldistr (\lam _ => ExUpperRealSemigroup.pow_>=0) (geometric-upper-series-conv (ExUpperReal.<=-rat.1 $ RatField.<=_*_positive_positive s>=0 (<=-less $ RatField.finv>0 tau>0))
+          (transport (_ <) (RatField.finv-right $ RatField.>_/= tau>0) $ RatField.<_*_positive-left s<tau (RatField.finv>0 tau>0))) ExUpperReal.fromRat-bounded
+  }
+
 \lemma convRadius-div {X : ExPseudoValuedRing} (cs : Nat -> X) {x : X} (p : IsConvSeries (powerSeries cs x))
                       {a : Rat} (a<|x| : a ExUpperRealAbMonoid.< norm x) : (convRadius cs).L a
   => \case LinearOrder.dec<_<= a 0, \elim a<|x| \with {

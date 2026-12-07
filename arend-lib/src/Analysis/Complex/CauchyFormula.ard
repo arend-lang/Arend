@@ -1,0 +1,255 @@
+{- | The Cauchy integral formula and the Taylor expansion of holomorphic functions on discs.
+ -
+ -   Let `f` be a cover map on the open ball `B(c,R) ⊆ ℂ` with a complex derivative function `f'`, and let `0 < r < R` be rational.
+ -   With the normalized circle integrals of {Analysis.Complex.Contour}:
+ -   * {cauchy-formula}: `f(z) = ∫_0^1 f(γ t) K(z,t) dt` for `|z - c| < r`, where `γ t = c + r e(t)`;
+ -   * {cauchy-expansion}: `f(z) = Σ_n cs_n (z - c)^n` for `|z - c| < r`, where `cs = cauchyCoef` are the Cauchy coefficients;
+ -   * {cauchy-estimate}: `|cs_n| ≤ M r⁻ⁿ` if `|f| ≤ M` on the circle;
+ -   * {cauchyCoef-convRadius}: `r` is at most the radius of convergence of `cs`.
+ -
+ -   The formula is proved by the homotopy `P(s,θ) = z + s (γ θ - z)`: the function `g s = ∫_0^1 f(P(s,θ)) K(z,θ) dθ`
+ -   has derivative `g' s = ∫_0^1 f'(P(s,θ)) r e(θ) dθ` ({cauchy-formula.g-deriv}), and `s 2πi g' s` is the integral of
+ -   the exact form `f'(P(s,θ)) ∂_θ P(s,θ)` over a closed path, hence vanishes ({cauchy-formula.closed}).
+ -   Thus `g' = 0` and `f(z) = g 0 = g 1`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Complex.Contour
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.ParamIntegral
+\import Analysis.Derivative.RealComp
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Parametric
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Norm
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenBall
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.Real
+\open Monoid (pow)
+
+-- | A point at distance at most {q} from {c}.
+\lemma complex-dist {c w : Complex} {q : Rat} (p : cabs (w - c) <= q) : dist c w ExUpperRealAbMonoid.<= q
+  => =_<= ComplexBanach.norm-dist <=∘ (Real.<=-upper {cabs (c - w)} {q}).1 (=_<= cabs_-comm <=∘ p)
+
+-- | The circle `t ↦ c + r e(t)` as a map into the ball `B(c,R)`.
+\func circleBall {c : Complex} {R : LowerReal} {r : Rat} (r>0 : 0 < r) (r<R : R.L r)
+  : CoverMap (IntervalSpace 0 1) (OpenBallCoverSpace {ComplexBanach} c R)
+  => OpenBallCoverSpace.bounded-cover (circleMap c r) r<R \lam t => complex-dist {c} {circlePt c r t.1} $ =_<= $ circlePt-dist {c} {r} (rat_real_<=.1 (<=-less r>0)) {t.1}
+
+-- | The Cauchy integral formula: `f(z) = ∫_0^1 f(γ t) K(z,t) dt` for `|z - c| ≤ ρ < r`.
+\lemma cauchy-formula {c : Complex} {R : LowerReal} (f : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach) {f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                      (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+                      {r rho : Rat} (r>0 : 0 < r) (r<R : R.L r) (rho<r : rho < r) (z : OpenBallCoverSpace {ComplexBanach} c R) (zc : cabs (z.1 - c) <= rho)
+  : f z = bIntegral (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (f CoverMap.∘ circleBall r>0 r<R) (kernelMap rho<r zc)) IntLeft IntRight
+  => inv g0 *> derivFun-zero-const RealAbGroup.zro<ide (transport (HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j _) (ext g'-zero) g-deriv) IntLeft IntRight *> g1
+  \where \private {
+    -- | `P(s,θ) = z + s (γ θ - z)`
+    \func homPt (c z : Complex) (r : Real) (s t : Real) : Complex => z + s ComplexBanach.*r (circlePt c r t - z)
+
+    \func homCover (c z : Complex) (r : Real)
+      : CoverMap (ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)) ComplexBanach (\lam p => homPt c z r p.1.1 p.2.1)
+      => +-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const z)
+          (ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1 CoverMap.∘ ProductCoverSpace.proj1 {IntervalSpace 0 1} {IntervalSpace 0 1})
+            (subtract-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (circleMap c r CoverMap.∘ ProductCoverSpace.proj2 {IntervalSpace 0 1} {IntervalSpace 0 1}) (CoverMap.const z)))
+
+    \lemma homPt-bound {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (s : Set.Total (ClosedInterval 0 1)) (t : Real)
+      : cabs (homPt c z r s.1 t - c) <= r
+      => \have | rho>=0 : (0 : Real) <= rho => cabs>=0 {z - c} <=∘ zc
+               | r>=0 : (0 : Real) <= r => rho>=0 <=∘ rat_real_<=.1 (<=-less rho<r)
+               | s>=0 : 0 <= s.1 => s.2.1
+               | s'>=0 : 0 <= 1 - s.1 => linarith s.2.2
+               | e : homPt c z r s.1 t - c = Complex.fromReal (1 - s.1) * (z - c) + Complex.fromReal s.1 * (circlePt c r t - c)
+                   => pmap (\lam x => (z + x) - c) complex_*r *> ring-hom {ComplexField} {z} {c} {circlePt c r t} (Complex.fromReal_+ *> pmap (_ +) Complex.fromReal_negative)
+               | b1 : cabs (Complex.fromReal (1 - s.1) * (z - c)) <= (1 - s.1) * r
+                   => =_<= (cabs_* {Complex.fromReal (1 - s.1)} {z - c} *> pmap (`* _) (cabs_fromReal *> RealField.abs-ofPos s'>=0))
+                       <=∘ RealField.<=_*-monotone <=-refl (zc <=∘ rat_real_<=.1 (<=-less rho<r)) (cabs>=0 {z - c}) s'>=0
+               | b2 : cabs (Complex.fromReal s.1 * (circlePt c r t - c)) = s.1 * r
+                   => cabs_* {Complex.fromReal s.1} {circlePt c r t - c} *> pmap2 (*) (cabs_fromReal *> RealField.abs-ofPos s>=0) (circlePt-dist {c} {r} r>=0 {t})
+     \in =_<= (pmap cabs e) <=∘ cabs_+ {Complex.fromReal (1 - s.1) * (z - c)} {Complex.fromReal s.1 * (circlePt c r t - c)} <=∘ RealField.<=_+ b1 (=_<= b2) <=∘ =_<= (equation.cRing : (1 - s.1) * Real.fromRat r + s.1 * Real.fromRat r = Real.fromRat r)
+
+    \lemma ring-hom {R : CRing} {z c g S A : R} (a : A = 1 - S) : (z + S * (g - z)) - c = A * (z - c) + S * (g - c)
+      => rewrite a equation.cRing
+
+    -- | The homotopy as a map into the ball.
+    \func homBall {c : Complex} {R : LowerReal} {r rho : Rat} (r<R : R.L r) (rho<r : rho < r) (z : Complex) (zc : cabs (z - c) <= rho)
+      : CoverMap (ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)) (OpenBallCoverSpace {ComplexBanach} c R)
+      => OpenBallCoverSpace.bounded-cover (homCover c z r) r<R \lam p => complex-dist {c} {homPt c z r p.1.1 p.2.1} (homPt-bound rho<r zc p.1 p.2.1)
+
+    \func B => homBall r<R rho<r z.1 zc
+
+    \func j : CoverMap (IntervalSpace 0 1) RealNearField => intervalInc 0 1
+
+    -- | `(s,θ) ↦ f(P(s,θ)) K(z,θ)`
+    \func G : CoverMap (ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)) ComplexBanach
+      => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (f CoverMap.∘ B) (kernelMap rho<r zc CoverMap.∘ ProductCoverSpace.proj2 {IntervalSpace 0 1} {IntervalSpace 0 1})
+
+    -- | `(s,θ) ↦ f'(P(s,θ)) r e(θ)`
+    \func G' : CoverMap (ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)) ComplexBanach
+      => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (derivFun-cover df CoverMap.∘ B)
+          (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (Complex.fromReal r)) (circMap CoverMap.∘ intervalInc 0 1 CoverMap.∘ ProductCoverSpace.proj2 {IntervalSpace 0 1} {IntervalSpace 0 1}))
+
+    -- | `((s,s',h,a),θ) ↦ (P(s,θ), P(s',θ), h, a (γ θ - z))`
+    \func psi (sg : Set.Total (DerivSet {RealNearField} {RingTopLModule RealNearField} j)) (t : Set.Total (ClosedInterval 0 1))
+      : Set.Total (DerivSet {ComplexBanach} {RingTopLModule ComplexBanach} (OpenBallCoverSpace.func {ComplexBanach} {c} {R}))
+      => ((B (sg.1.1, t), (B (sg.1.2.1, t), (sg.1.2.2.1 ComplexBanach.*r 1, sg.1.2.2.2 ComplexBanach.*r (circlePt c r t.1 - z.1)))),
+          pmap (\lam x => z.1 + x ComplexBanach.*r (circlePt c r t.1 - z.1)) sg.2 *> pmap (z.1 +) ComplexBanach.toRealModule.*c-rdistr *> inv ComplexBanach.+-assoc
+            *> pmap (_ +) (ComplexBanach.toRealModule.*c-assoc *> pmap (sg.1.2.2.1 ComplexBanach.*r) (inv ide-left) *> ComplexBanach.*r-comm-left))
+
+    \lemma psi-cover : CoverMap (ProductCoverSpace (DerivSpace {RealNearField} {RingTopLModule RealNearField} j) (IntervalSpace 0 1))
+                                (DerivSpace {ComplexBanach} {RingTopLModule ComplexBanach} (OpenBallCoverSpace.func {ComplexBanach} {c} {R})) (\lam p => psi p.1 p.2)
+      => \let | D => DerivSpace {RealNearField} {RingTopLModule RealNearField} j
+              | S => OpenBallCoverSpace {ComplexBanach} c R
+              | p1 => ProductCoverSpace.proj1 {D} {IntervalSpace 0 1}
+              | p2 => ProductCoverSpace.proj2 {D} {IntervalSpace 0 1}
+         \in CoverTransfer-univ {ProductCoverSpace D (IntervalSpace 0 1)} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace ComplexBanach (RingTopLModule ComplexBanach)))} (\lam p => psi p.1 p.2) __.1
+              (ProductCoverSpace.tuple (B CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-x {RealNearField} {RingTopLModule RealNearField} j CoverMap.∘ p1) p2)
+                (ProductCoverSpace.tuple (B CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-y {RealNearField} {RingTopLModule RealNearField} j CoverMap.∘ p1) p2)
+                  (ProductCoverSpace.tuple (ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-h {RealNearField} {RingTopLModule RealNearField} j CoverMap.∘ p1) (CoverMap.const 1))
+                    (ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-a {RealNearField} {RingTopLModule RealNearField} j CoverMap.∘ p1)
+                      (subtract-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (circleMap c r CoverMap.∘ p2) (CoverMap.const z.1))))))
+
+    \func Q (qf : CoverMap (DerivSpace {ComplexBanach} {RingTopLModule ComplexBanach} (OpenBallCoverSpace.func {ComplexBanach} {c} {R})) ComplexBanach)
+      : CoverMap (ProductCoverSpace (DerivSpace {RealNearField} {RingTopLModule RealNearField} j) (IntervalSpace 0 1)) ComplexBanach
+      => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (qf CoverMap.∘ psi-cover) (kernelMap rho<r zc CoverMap.∘ ProductCoverSpace.proj2 {DerivSpace {RealNearField} {RingTopLModule RealNearField} j} {IntervalSpace 0 1})
+
+    -- | `(γ θ - z) K(z,θ) = r e(θ)`
+    \lemma wK (u : Set.Total (ClosedInterval 0 1)) : (circlePt c r u.1 - z.1) * kernel rho<r zc u = Complex.fromReal r * circ u.1
+      => wK-ring {ComplexField} (kernelDen-inv rho<r zc u.1).inv-left
+
+    \lemma wK-ring {R : CRing} {c z X Di : R} (u : Di * (X - (z - c)) = 1) : ((c + X) - z) * (X * Di) = X
+      => (equation.cRing : _ = X * (Di * (X - (z - c)))) *> pmap (X *) u *> ide-right
+
+    \lemma ab1 {A : AbGroup} {c z X : A} : (c - z) + X = (c + X) - z
+          => equation.abGroup
+
+    \lemma ab2 {A : AbGroup} {z X : A} : z + (X - z) = X
+      => equation.abGroup
+
+    \lemma cmon4 {R : CMonoid} {A F r e : R} : A * (F * (r * e)) = (r * (A * e)) * F
+      => equation.cMonoid
+
+    \lemma cancel {R : Ring} {w x : R} (wi : Monoid.Inv w) (p : w * x = 0) : x = 0
+      => inv ide-left *> pmap (`* x) (inv wi.inv-left) *> *-assoc *> pmap (wi.inv *) p *> zro_*-right
+
+        \lemma mon-swap {R : CMonoid} {w F K : R} : (w * F) * K = F * (w * K)
+      => equation.cMonoid
+
+    \lemma rdistr-minus {R : Ring} {a b k : R} : (a - b) * k = a * k - b * k
+      => equation
+
+    -- | The derivative of `s ↦ ∫_0^1 f(P(s,θ)) K(z,θ) dθ`.
+    \lemma g-deriv : HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j (\lam s => bIntegral (paramSection {IntervalSpace 0 1} G s) IntLeft IntRight) (\lam s => bIntegral (paramSection {IntervalSpace 0 1} G' s) IntLeft IntRight)
+      => \case df \with {
+        | inP (qf, qfd, qfdiag) => hasDerivFun-paramIntegral {IntervalSpace 0 1} {j} {0} {1} {ComplexBanach} G G' (Q qf)
+            (\lam sg t => ComplexBanach.*r-comm-left {sg.1.2.2.1} {qf (psi sg t)} {kernel rho<r zc t} *> pmap (`* kernel rho<r zc t) (pmap (sg.1.2.2.1 ComplexBanach.*r) (inv ide-left) *> ComplexBanach.*r-comm-left *> qfd (psi sg t)) *> rdistr-minus)
+            (\lam t cc u => pmap (`* kernel rho<r zc u) (pmap {Set.Total (DerivSet {ComplexBanach} {RingTopLModule ComplexBanach} (OpenBallCoverSpace.func {ComplexBanach} {c} {R}))} qf
+                                {_} {(B (t,u), (B (t,u), (ComplexBanach.zro, cc ComplexBanach.*r (circlePt c r u.1 - z.1)))), deriv.zro-eq}
+                                (ext (pmap (\lam h => (B (t,u), (B (t,u), (h, cc ComplexBanach.*r (circlePt c r u.1 - z.1))))) ComplexBanach.toRealModule.*c_zro-left))
+                              *> qfdiag (B (t,u)) (cc ComplexBanach.*r (circlePt c r u.1 - z.1)))
+                *> pmap (`* kernel rho<r zc u) (inv (ComplexBanach.*r-comm-left {cc} {circlePt c r u.1 - z.1} {f' (B (t,u))}))
+                *> inv (ComplexBanach.*r-comm-left {cc} {(circlePt c r u.1 - z.1) * f' (B (t,u))} {kernel rho<r zc u})
+                *> pmap (cc ComplexBanach.*r) (mon-swap *> pmap (f' (B (t,u)) *) (wK u))) IntLeft IntRight
+      }
+
+    -- | The path `θ ↦ P(s,θ)`.
+    \func path (s : Set.Total (ClosedInterval 0 1)) : CoverMap (IntervalSpace 0 1) (OpenBallCoverSpace {ComplexBanach} c R)
+      => B CoverMap.∘ ProductCoverSpace.tuple {IntervalSpace 0 1} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {IntervalSpace 0 1} s) CoverMap.id
+
+    \lemma path-deriv (s : Set.Total (ClosedInterval 0 1))
+      : HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j (\lam t => (path s t).1) (\lam t => (s.1 ComplexBanach.*r Complex.fromReal r) * (twoPiI * circ t.1))
+      => transport2 (HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j)
+          (ext \lam t => pmap2 (\lam x y => (z.1 + s.1 ComplexBanach.*r (c - z.1)) + x * circ y) idp ide-left *> pmap (_ +) (inv (ComplexBanach.*r-comm-left {s.1} {Complex.fromReal r} {circ t.1}))
+                         *> ComplexBanach.+-assoc *> pmap (z.1 +) (inv ComplexBanach.toRealModule.*c-ldistr *> pmap (s.1 ComplexBanach.*r) (ab1 {ComplexBanach} {c} {z.1} {Complex.fromReal r * circ t.1})))
+          (ext \lam t => pmap ((s.1 ComplexBanach.*r Complex.fromReal r) *) (pmap2 (*) ComplexBanach.toRealModule.ide_*c (pmap circ ide-left)))
+          (hasDerivFun-mul-left (z.1 + s.1 ComplexBanach.*r (c - z.1)) (s.1 ComplexBanach.*r Complex.fromReal r) (circ-hasDerivFun j 1))
+
+    -- | `s 2πi g'(s) = 0` since `θ ↦ P(s,θ)` is a closed path.
+    \lemma closed (s : Set.Total (ClosedInterval 0 1)) : (s.1 ComplexBanach.*r twoPiI) * bIntegral (paramSection {IntervalSpace 0 1} G' s) IntLeft IntRight = {Complex} 0
+      => \let h : CoverMap (IntervalSpace 0 1) ComplexBanach => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (s.1 ComplexBanach.*r twoPiI)) (paramSection {IntervalSpace 0 1} G' s)
+         \in inv (bIntegral-mul-left {0} {1} {ComplexBanach} (s.1 ComplexBanach.*r twoPiI) {paramSection {IntervalSpace 0 1} G' s} {h} (\lam t => idp))
+              *> bIntegral-realComp RealAbGroup.zro<ide df (path s) (path-deriv s) h (\lam t =>
+                    inv (ComplexBanach.*r-comm-left {s.1} {twoPiI} {f' (path s t) * (Complex.fromReal r * circ t.1)}) *> pmap (s.1 ComplexBanach.*r) (cmon4 {ComplexBanach} {twoPiI} {f' (path s t)} {Complex.fromReal r} {circ t.1})
+                    *> ComplexBanach.*r-comm-left {s.1} {Complex.fromReal r * (twoPiI * circ t.1)} {f' (path s t)}
+                    *> pmap (`* f' (path s t)) (ComplexBanach.*r-comm-left {s.1} {Complex.fromReal r} {twoPiI * circ t.1})) IntLeft IntRight
+              *> pmap (\lam x => x - f (path s IntLeft)) (pmap f (ext (pmap (\lam x => z.1 + s.1 ComplexBanach.*r ((c + Complex.fromReal r * x) - z.1)) (circ-nat {1} *> inv circ_zro))))
+              *> ComplexField.negative-right
+
+    \lemma g'-zero (s : Set.Total (ClosedInterval 0 1)) : bIntegral (paramSection {IntervalSpace 0 1} G' s) IntLeft IntRight = {Complex} 0
+      => interval-const-ext {ComplexBanach} {derivFun-cover g-deriv} {0}
+          (\lam t t>0 => cancel (twoPiI-inv {t.1} (transportInv (0 <) (RealAbGroup.abs-ofPos (<=-less t>0)) t>0)) (closed t)) s
+
+    \lemma g0 : bIntegral (paramSection {IntervalSpace 0 1} G IntLeft) IntLeft IntRight = f z
+      => bIntegral-mul-left {0} {1} {ComplexBanach} (f z) {kernelMap rho<r zc} {paramSection {IntervalSpace 0 1} G IntLeft}
+            (\lam t => pmap (`* kernel rho<r zc t) (pmap f (ext (pmap (z.1 +) ComplexBanach.toRealModule.*c_zro-left *> zro-right))))
+          *> pmap (f z *) (winding-number rho<r zc) *> ide-right
+
+    \lemma g1 : bIntegral (paramSection {IntervalSpace 0 1} G IntRight) IntLeft IntRight = bIntegral (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (f CoverMap.∘ circleBall r>0 r<R) (kernelMap rho<r zc)) IntLeft IntRight
+      => inv $ bIntegral-mul-left {0} {1} {ComplexBanach} 1 {paramSection {IntervalSpace 0 1} G IntRight}
+            (\lam t => pmap (`* kernel rho<r zc t) (pmap f (ext (inv (pmap (z.1 +) ComplexBanach.toRealModule.ide_*c *> ab2)))) *> inv ide-left) *> ide-left
+  }
+
+-- | The Cauchy coefficients `cs_n = r⁻ⁿ ∫_0^1 f(γ t) e(-nt) dt`, that is, `(2πi)⁻¹ ∮ f(w) (w - c)^{-(n+1)} dw`.
+\func cauchyCoef {c : Complex} {R : LowerReal} (f : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach) {r : Rat} (r>0 : 0 < r) (r<R : R.L r) (n : Nat) : Complex
+  => circCoef r (f CoverMap.∘ circleBall r>0 r<R) n
+
+-- | The Taylor expansion of a holomorphic function on a disc.
+\lemma cauchy-expansion {c : Complex} {R : LowerReal} (f : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach) {f' : OpenBallCoverSpace {ComplexBanach} c R -> Complex}
+                        (df : HasDerivFun {ComplexBanach} {HausdorffRingTopLModule ComplexBanach} OpenBallCoverSpace.func f f')
+                        {r rho : Rat} (r>0 : 0 < r) (r<R : R.L r) (rho<r : rho < r) (z : OpenBallCoverSpace {ComplexBanach} c R) (zc : cabs (z.1 - c) <= rho)
+  : IsSeriesSum (powerSeries (cauchyCoef f r>0 r<R) (z.1 - c)) (f z)
+  => transportInv (IsSeriesSum _) (cauchy-formula f df r>0 r<R rho<r z zc) (kernel-expansion rho<r zc (f CoverMap.∘ circleBall r>0 r<R))
+
+-- | The Cauchy estimate: `|cs_n| ≤ r⁻ⁿ M` if `|f| ≤ M` on the circle.
+\lemma cauchy-estimate {c : Complex} {R : LowerReal} (f : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach) {r : Rat} (r>0 : 0 < r) (r<R : R.L r)
+                       {M : Rat} (fb : \Pi (t : Set.Total (ClosedInterval 0 1)) -> cabs (f (circleBall r>0 r<R t)) <= M) (n : Nat)
+  : cabs (cauchyCoef f r>0 r<R n) <= RatField.finv (pow r n) * M
+  => \have | M>=0 : 0 <= M => rat_real_<=.2 (cabs>=0 {f (circleBall r>0 r<R IntLeft)} <=∘ fb IntLeft)
+           | fr>=0 : (0 : Real) <= Real.fromRat (RatField.finv r) => rat_real_<=.1 (<=-less (RatField.finv>0 r>0))
+           | ib : cabs (bIntegral (circMode (f CoverMap.∘ circleBall r>0 r<R) n) IntLeft IntRight) <= M
+               => (Real.<=-upper {cabs (bIntegral (circMode (f CoverMap.∘ circleBall r>0 r<R) n) IntLeft IntRight)} {Real.fromRat M}).2 $ bIntegral-unit-bound {ComplexBanach} {circMode (f CoverMap.∘ circleBall r>0 r<R) n} M>=0 \lam t =>
+                    (Real.<=-upper {_} {Real.fromRat M}).1 $ =_<= (cabs_* {f (circleBall r>0 r<R t)} {circ (RealAbGroup.negative n * t.1)} *> pmap (_ *) cabs_circ *> ide-right) <=∘ fb t
+           | pe : cabs (pow (Complex.fromReal (RatField.finv r)) n) = Real.fromRat (RatField.finv (pow r n))
+               => cabs_pow *> pmap (pow __ n) (cabs_fromReal *> RealField.abs-ofPos fr>=0) *> RealField.pow-rat *> pmap Real.fromRat (inv RatField.finv_pow)
+     \in =_<= (cabs_* *> pmap (`* _) pe) <=∘ RealField.<=_*-monotone <=-refl ib (cabs>=0 {bIntegral (circMode (f CoverMap.∘ circleBall r>0 r<R) n) IntLeft IntRight}) (rat_real_<=.1 (<=-less (RatField.finv>0 (RatField.pow>0 r>0))))
+          <=∘ =_<= RealField.*-rat
+
+-- | The radius of convergence of the Cauchy coefficients is at least `r`.
+\lemma cauchyCoef-convRadius {c : Complex} {R : LowerReal} (f : CoverMap (OpenBallCoverSpace {ComplexBanach} c R) ComplexBanach) {r : Rat} (r>0 : 0 < r) (r<R : R.L r)
+                             {a : Rat} (a<r : a < r) : (convRadius (cauchyCoef f r>0 r<R)).L a
+  => \case interval-norm-bounded (<=-less RealAbGroup.zro<ide) (f CoverMap.∘ circleBall r>0 r<R) \with {
+    | inP (M, hM) =>
+      \have fb (t : Set.Total (ClosedInterval 0 1)) : cabs (f (circleBall r>0 r<R t)) <= M => <=-less (real_<_U.2 (hM t))
+      \in convRadius-of-bound {ComplexBanach} {cauchyCoef f r>0 r<R} r>0 (rat_real_<=.2 (cabs>=0 {f (circleBall r>0 r<R IntLeft)} <=∘ fb IntLeft))
+            (\lam k => (Real.<=-upper {_} {Real.fromRat (RatField.finv (pow r k) * M)}).1 (cauchy-estimate f r>0 r<R fb k)) a<r
+  }

@@ -1,4 +1,7 @@
 \import Algebra.Group
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Arith.Nat
 \import Algebra.Meta
 \import Algebra.Monoid
 \import Algebra.Pointed
@@ -9,10 +12,13 @@
 \import Arith.Trig.ArcTan
 \import Arith.Trig.Real
 \import Function.Meta
+\import Logic
+\import Order.PartialOrder
 \import Meta
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
+\import Topology.NormedRing (RealValuedRing)
 
 \sfunc pi : Real
   => 16 * arctan (ratio 1 5) (ratio-norm-<1 3) - 4 * arctan (ratio 1 239) (ratio-norm-<1 237)
@@ -88,3 +94,56 @@
 -- | $\sin$ is $2\pi$-periodic.
 \lemma sin_period {x : Real} : sin (x + 2 * pi) = sin x
   => sin_+ *> rewrite (cos_two_pi, sin_two_pi) equation.cRing
+
+-- | `|arctan x - x| ≤ 2x²` for `0 ≤ x ≤ 1/2`.
+\lemma arctan-small {x : Real} (x>=0 : 0 <= x) (x<=1/2 : x <= ratio 1 2) (|x|<1 : RealAbGroup.abs x < 1)
+  : RealAbGroup.abs (arctan x |x|<1 - x) <= 2 * (x * x)
+  => \have | Ds : IsSeriesSum (D x) x => transport (IsSeriesSum (D x)) simplify (seriesSum-fin 2 \lam {j} => \case \elim j \with {
+              | 0 => \lam p => absurd (p NatOrder.zero<suc)
+              | 1 => \lam p => absurd (p (NatOrder.suc<suc NatOrder.zero<suc))
+              | suc (suc j) => \lam _ => idp
+            })
+           | Ts => IsSeriesSum_- (arctan-coef-powerSeries-IsSeriesSum |x|<1) Ds
+     \in Real.<=-upper.2 $ seriesSum_norm_<=-sums Ts \lam N => norm-partialSum-le {RealValuedRing} (\lam n => Real.<=-upper.1 (term-bound x>=0 n)) N <=∘ Real.<=-upper.1 (sum-bound x>=0 x<=1/2 N)
+  \where \private {
+    \func D (x : Real) (n : Nat) : Real \elim n
+      | 1 => x
+      | _ => 0
+
+    \func w (x : Real) (n : Nat) : Real \elim n
+      | 0 => 0
+      | 1 => 0
+      | suc (suc n) => Monoid.pow x (suc (suc n))
+
+    \lemma term-bound {x : Real} (x>=0 : 0 <= x) (n : Nat)
+      : RealAbGroup.abs (powerSeries arctan-coef x n - D x n) <= w x n \elim n
+      | 0 => =_<= $ pmap RealAbGroup.abs (pmap (\lam c => Real.fromRat c * _ - 0) (arctan-coef-Rat.even {0} {0} idp) *> simplify) *> RealAbGroup.abs_zro
+      | 1 => =_<= $ pmap RealAbGroup.abs (pmap (\lam c => Real.fromRat c * _ - x) (arctan-coef-Rat.odd {1} {0} idp *> ide-left) *> pmap (__ - x) (ide-left *> ide-left) *> negative-right) *> RealAbGroup.abs_zro
+      | suc (suc n) => =_<= (pmap RealAbGroup.abs simplify *> RealField.abs_* *> pmap (_ *) (RealAbGroup.abs-ofPos $ RealField.pow>=0 {_} {suc (suc n)} x>=0))
+          <=∘ RealField.<=_*_positive-left (transportInv (<= 1) RealAbGroup.abs-rat $ rat_real_<=.1 $ arctan-gen.arctan-coef-abs-<=1 _) (RealField.pow>=0 {_} {suc (suc n)} x>=0) <=∘ =_<= ide-left
+
+    \lemma sum-bound {x : Real} (x>=0 : 0 <= x) (x<=1/2 : x <= ratio 1 2) (N : Nat) : partialSum (w x) N <= 2 * (x * x) \elim N
+      | 0 => \have xx>=0 => RealField.<=_*_positive_positive x>=0 x>=0
+             \in transportInv (__ <= _) partialSum-empty linarith
+      | 1 => \have xx>=0 => RealField.<=_*_positive_positive x>=0 x>=0
+             \in transportInv (__ <= _) (partialSum_suc *> pmap (__ + 0) partialSum-empty *> zro-left) linarith
+      | suc (suc n) => \have | s => sum-bound' x>=0 x<=1/2 n
+                             | p>=0 => RealField.pow>=0 {_} {suc (suc n)} x>=0
+                       \in linarith
+
+    \lemma sum-bound' {x : Real} (x>=0 : 0 <= x) (x<=1/2 : x <= ratio 1 2) (n : Nat)
+      : partialSum (w x) (suc (suc n)) <= 2 * (x * x) - 2 * Monoid.pow x (suc (suc n)) \elim n
+      | 0 => =_<= (partialSum_suc *> pmap (__ + 0) (partialSum_suc *> pmap (__ + 0) partialSum-empty) *> equation.cRing)
+      | suc n => \have | s => sum-bound' x>=0 x<=1/2 n
+                       | p>=0 => RealField.pow>=0 {_} {suc (suc n)} x>=0
+                       | m : Monoid.pow x (suc (suc n)) * x <= Monoid.pow x (suc (suc n)) * ratio 1 2 => RealField.<=_*_positive-right p>=0 x<=1/2
+                 \in transportInv (__ <= _) partialSum_suc linarith
+  }
+
+-- | `π > 0`, from `|arctan x - x| ≤ 2x²` at `x = 1/5` and `x = 1/239`.
+\lemma pi>0 : 0 < pi
+  => \have | a1 => arctan-small {ratio 1 5} (rat_real_<=.1 $ RatField.<=-char linarith) (rat_real_<=.1 $ RatField.<=-char linarith) (pi.ratio-norm-<1 3)
+           | b1 => arctan-small {ratio 1 239} (rat_real_<=.1 $ RatField.<=-char linarith) (rat_real_<=.1 $ RatField.<=-char linarith) (pi.ratio-norm-<1 237)
+           | a2 => RealAbGroup.abs>=neg <=∘ a1
+           | b2 => RealAbGroup.abs>=id <=∘ b1
+     \in transportInv (0 <) (\peval pi) linarith

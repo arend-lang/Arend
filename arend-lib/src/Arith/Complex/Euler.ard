@@ -1,7 +1,6 @@
 \import Algebra.Meta
 \import Algebra.Pointed
 \import Algebra.Monoid
-\import Algebra.Ring
 \import Algebra.Semiring
 \import Arith.Complex
 \import Arith.Complex.Banach
@@ -10,12 +9,11 @@
 \import Arith.Real
 \import Arith.Real.Field
 \import Arith.Real.Pi
+\import Arith.Real.Root
 \import Function.Meta
-\import Logic
-\import Meta
 \import Arith.Trig.Real
+\import Order.StrictOrder
 \import Paths
-\import Paths.Meta
 \open Complex \using (iunit \as i)
 \open Monoid (pow)
 
@@ -57,3 +55,21 @@
 -- | Euler's identity $e^{i\pi} = -1$, from `cos_pi` and `sin_pi`.
 \lemma exp^i*_pi : exp^i* pi = ComplexField.negative 1
   => euler *> pmap2 (\lam c s => Complex.fromReal c + i * Complex.fromReal s) cos_pi sin_pi *> complex-ext
+
+-- | `|e^{ix}| = 1`.
+\lemma cabs_exp^i* {x : Real} : cabs (exp^i* x) = {Real} 1
+  => pmap sqrt (inv (pmap2 (\lam c s => c * c + s * s) (\peval cos x) (\peval sin x)) *> pythagoras) *> sqrt_ide
+
+-- | `2π`
+\func two-pi : Real => 2 * pi
+
+\lemma two-pi>0 : 0 < two-pi
+  => \have p => pi>0 \in linarith
+
+-- | `e^{2πi} = 1`.
+\lemma exp^i*_two_pi : exp^i* two-pi = 1
+  => pmap exp^i* linarith *> exp^i*_+ *> pmap2 (*) exp^i*_pi exp^i*_pi *> ComplexField.negative_* *> ide-left
+
+-- | `e^{2πik} = 1` for integers `k ≥ 0`.
+\lemma exp^i*_two_pi_nat {k : Nat} : exp^i* (k RealField.* two-pi) = 1
+  => inv pow_exp^i* *> pmap (pow __ k) exp^i*_two_pi *> Monoid.pow_ide

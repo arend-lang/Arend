@@ -18,6 +18,7 @@
 \import Algebra.Semiring
 \import Algebra.Ring.FormalSeries.Derivative \using (deriv \as fderiv)
 \import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth
 \import Analysis.FuncLimit
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.Derivative
@@ -225,6 +226,12 @@
   : deriv D (\lam s => powerSeriesSum-total cs psc (i s)) d s a = a * powerSeriesSum-total (fderiv cs) (powerSeriesConv-fderiv psc) (i s)
   => deriv-char D d (powerSeries-quot-cover (PowerSeriesTotal.toBall-cover psc CoverMap.∘ i)) (powerSeriesTotal-isDerivQuot psc) s a
       *> pmap (a *) (quotSum-diag (PowerSeriesTotal.toBall psc (i s)) *> pmap (powerSeriesSum (fderiv cs) (i s)) prop-pi *> inv (\peval powerSeriesSum-total (fderiv cs) (powerSeriesConv-fderiv psc) (i s)))
+
+-- | The sum of an everywhere convergent power series has the sum of the formal derivative as its derivative function.
+\lemma powerSeriesTotal-hasDerivFun {A : RealBanachCAlgebra} {cs : Nat -> A} (psc : IsPowerSeriesConv cs) {S : CoverSpace} (i : CoverMap S (RingTopLModule A))
+  : HasDerivFun {A} {HausdorffRingTopLModule A} i (\lam s => powerSeriesSum-total cs psc (i s)) (\lam s => powerSeriesSum-total (fderiv cs) (powerSeriesConv-fderiv psc) (i s))
+  => inP (powerSeries-quot-cover (PowerSeriesTotal.toBall-cover psc CoverMap.∘ i), powerSeriesTotal-isDerivQuot psc,
+          \lam s a => pmap (a *) (quotSum-diag (PowerSeriesTotal.toBall psc (i s)) *> pmap (powerSeriesSum (fderiv cs) (i s)) prop-pi *> inv (\peval powerSeriesSum-total (fderiv cs) (powerSeriesConv-fderiv psc) (i s))))
 
 \module PowerSeriesTotal \where {
   -- | The inclusion of {A} into the ball of convergence of an everywhere convergent power series.

@@ -472,15 +472,33 @@
 \lemma seriesSum_norm_<= {A : ExNormedAbGroup} {S : Series A} {l : A} (Sl : IsSeriesSum S l)
                          {B : ExUpperReal} (B-bound : \Pi (N : Nat) -> partialSum (\lam k => A.norm (S k)) N <= B)
   : A.norm l <= B
+  => seriesSum_norm_<=-sums Sl \lam N => partialSum_norm_<= <=∘ B-bound N
+
+-- | If all partial sums of a series are bounded by {B}, then so is its sum.
+\lemma seriesSum_norm_<=-sums {A : ExNormedAbGroup} {S : Series A} {l : A} (Sl : IsSeriesSum S l)
+                              {B : ExUpperReal} (B-bound : \Pi (N : Nat) -> A.norm (partialSum S N) <= B)
+  : A.norm l <= B
   => \lam {q} BUq =>
       \have | (inP (q', BUq', q'<q)) => U-rounded BUq
             | (inP (N, hN)) => limit-metric-char.1 Sl (linarith : 0 < q - q')
             | dist-bd : (A.dist l (partialSum S N)).U (q - q') => hN <=-refl
-            | norm-bd : norm (partialSum S N) <= B
-                      => partialSum_norm_<= <=∘ B-bound N
             | triangle : norm l <= A.dist l (partialSum S N) + B
-                       => norm_dist-left <=∘ <=_+ <=-refl norm-bd
+                       => norm_dist-left <=∘ <=_+ <=-refl (B-bound N)
       \in ExUpperReal.U_<= (ExUpperReal.<=_+-char triangle dist-bd BUq') linarith
+
+-- | `‖Σ_{k<n} u_k‖ ≤ Σ_{k<n} w_k` if `‖u_k‖ ≤ w_k`.
+\lemma norm-partialSum-le {Y : ExPseudoNormedAbGroup} {u : Nat -> Y} {w : Nat -> Real} (h : \Pi (k : Nat) -> norm (u k) <= w k) (n : Nat)
+  : norm (partialSum u n) <= partialSum w n \elim n
+  | 0 => =_<= (pmap norm partialSum-empty *> norm_zro *> inv real-upperReal.func-zro *> pmap {Real} {ExUpperReal} (\lam z => z) (inv partialSum-empty))
+  | suc n => =_<= (pmap norm partialSum_suc) <=∘ norm_+ <=∘ <=_+ (norm-partialSum-le h n) (h n)
+              <=∘ =_<= (inv RealAbGroup.+-upper *> pmap {Real} {ExUpperReal} (\lam z => z) (inv partialSum_suc))
+
+-- | Partial sums of nonnegative real series are nonnegative.
+\lemma partialSum>=0 {w : Nat -> Real} (h : \Pi (k : Nat) -> 0 <= w k) (n : Nat) : 0 <= partialSum w n \elim n
+  | 0 => =_<= (inv partialSum-empty)
+  | suc n => \have | p1 => partialSum>=0 h n
+                   | p2 => h n
+             \in transportInv (0 <=) partialSum_suc (usingOnly (p1,p2) linarith)
 
 -- | `Σ_{k<N} S_k * c = (Σ_{k<N} S_k) * c`.
 \lemma partialSum-rdistr {A : Semiring} {S : Series A} {c : A} {N : Nat} : partialSum S N * c = partialSum (\lam k => S k * c) N
@@ -500,7 +518,7 @@
   : partialSum S m = partialSum S n
   => transport (partialSum S __ = _) (<=_exists p) (aux z (m -' n))
   \where
-    \lemma aux {A : AddMonoid} {S : Series A} {n : Nat} (z : \Pi {j : Nat} -> n <= j -> S j = A.zro) (d : Nat) : partialSum S (n + d) = partialSum S n \elim d
+    \private \lemma aux {A : AddMonoid} {S : Series A} {n : Nat} (z : \Pi {j : Nat} -> n <= j -> S j = A.zro) (d : Nat) : partialSum S (n + d) = partialSum S n \elim d
       | 0 => idp
       | suc d => partialSum_suc *> pmap2 (+) (aux z d) (z {n + d} linarith) *> zro-right
 

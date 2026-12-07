@@ -56,6 +56,12 @@
 \func intervalInc (a b : Real) : CoverMap (IntervalSpace a b) RealTopLModule __.1
   => CoverTransfer-map __.1
 
+-- | The left end point of `[0,1]`.
+\func IntLeft : Set.Total (ClosedInterval 0 1) => (0, (RealAbGroup.<=-refl, <=-less RealAbGroup.zro<ide))
+
+-- | The right end point of `[0,1]`.
+\func IntRight : Set.Total (ClosedInterval 0 1) => (1, (<=-less RealAbGroup.zro<ide, RealAbGroup.<=-refl))
+
 -- | The square `[a,b]²`.
 \func SquareSpace (a b : Real) : CoverSpace (\Sigma (Set.Total (ClosedInterval a b)) (Set.Total (ClosedInterval a b)))
   => ProductCoverSpace (IntervalSpace a b) (IntervalSpace a b)
@@ -204,6 +210,26 @@
           \in real_<_U.1 (RealAbGroup.join-univ u1 u2 <∘r real_<_U.2 Ru)
         \in inP (d, d>0, \lam {x} {y} xy<d => transport2 (\lam p q => (dist (g p) (g q)).U eps) (clamp-in x.2) (clamp-in y.2) (h (ball x) (ball y) (real_<_U.1 xy<d)))
     }
+  }
+
+-- | A cover map from `[0,1]` to a metric space which is constant on `(0,1]` is constant.
+\lemma interval-const-ext {Y : ExMetricSpace} {g : CoverMap (IntervalSpace 0 1) Y} {c : Y}
+                          (z : \Pi (t : Set.Total (ClosedInterval 0 1)) -> 0 < t.1 -> g t = c) (t : Set.Total (ClosedInterval 0 1)) : g t = c
+  => metric-ext \lam {eps} eps>0 => \case interval-uniform-metric (<=-less RealAbGroup.zro<ide) g eps>0 \with {
+    | inP (d,d>0,h) =>
+      \have | d' : Real => Real.fromRat ((d ∧ 1) * ratio 1 2)
+             | d'>0 : 0 < d' => rat_real_<.1 $ RatField.<_*_positive_positive (RatField.<_meet-univ d>0 RatField.zro<ide) (linarith : (0 : Rat) < ratio 1 2)
+             | d'<d : d' < Real.fromRat d => rat_real_<.1 (linarith (RatField.meet-left {d} {1}) : (d ∧ 1) * ratio 1 2 < d)
+             | d'<=1 : d' <= 1 => rat_real_<=.1 (linarith (RatField.meet-right {d} {1}) : (d ∧ 1) * ratio 1 2 <= 1)
+             | t0 => t.2.1
+             | t1 => t.2.2
+             | s<=1 : t.1 ∨ d' <= 1 => RealAbGroup.join-univ t1 d'<=1
+             | s<= : t.1 ∨ d' <= t.1 + d' => RealAbGroup.join-univ (linarith : t.1 <= t.1 + d') (linarith : d' <= t.1 + d')
+             | s>=t : t.1 <= t.1 ∨ d' => RealAbGroup.join-left
+             | s>0 : 0 < t.1 ∨ d' => d'>0 <∘l RealAbGroup.join-right
+             | sd : RealAbGroup.abs (t.1 - (t.1 ∨ d')) < Real.fromRat d
+                 => transportInv (__ < _) (RealAbGroup.abs-ofNeg (linarith : t.1 - (t.1 ∨ d') <= 0)) (linarith : negative (t.1 - (t.1 ∨ d')) < Real.fromRat d)
+      \in transport (\lam v => (dist (g t) v).U eps) (z (t.1 ∨ d', (t0 <=∘ s>=t, s<=1)) s>0) (h {t} {t.1 ∨ d', (t0 <=∘ s>=t, s<=1)} sd)
   }
 
 -- | A cover map from `[a,b]` to a normed group is bounded.

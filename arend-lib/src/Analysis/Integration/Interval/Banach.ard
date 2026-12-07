@@ -272,6 +272,13 @@
   : norm (bIntegral g x y) <= RealAbGroup.abs (y.1 - x.1) ExUpperReal.* ExUpperReal.fromRat M
   => =_<= Y.norm_*r <=∘ ExUpperRealSemigroup.<=_* <=-refl (bMean-bound M>=0 h)
 
+-- | The integral over `[0,1]` of a function bounded by {M} is bounded by {M}.
+\lemma bIntegral-unit-bound {Y : RealBanachSpace} {g : CoverMap (IntervalSpace 0 1) Y} {M : Rat} (M>=0 : 0 <= M)
+                            (h : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (g t) <= M)
+  : norm (bIntegral g IntLeft IntRight) <= M
+  => =_<= (pmap (\lam a => norm (a Y.*r bMean g IntLeft IntRight)) (equation.cRing : (1 : Real) - 0 = 1) *> pmap norm Y.toRealModule.ide_*c)
+      <=∘ bMean-bound M>=0 (\lam t _ => h t)
+
 -- | Means of uniformly close functions are close.
 \lemma bMean-close {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} {M : Rat} (M>=0 : 0 <= M)
                    (p : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t - h t) <= M) {x y : Set.Total (ClosedInterval a b)}

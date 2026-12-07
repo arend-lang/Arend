@@ -1,0 +1,86 @@
+{- | Real derivatives of maps into a real Banach algebra.
+ -
+ -   {hasDerivFun-realComp} is the chain rule for a real path `γ` composed with a function {F} differentiable over a
+ -   commutative real Banach algebra `A`: `(F ∘ γ)' t = γ' t * F'(γ t)`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Arith.Real
+\import Function.Meta
+\import Logic
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.Real
+\open ProductCoverSpace
+
+-- | The chain rule for a real path {g} composed with a function {F} on a cover space over a commutative real Banach algebra.
+\lemma hasDerivFun-realComp {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S (RingTopLModule A)} {j : CoverMap T RealNearField}
+                            {F F' : S -> A} (dF : HasDerivFun {A} {HausdorffRingTopLModule A} i F F')
+                            (g : CoverMap T S) {g' : T -> A} (dg : HasDerivFun {RealNearField} {BanachTopLModule A} j (\lam t => i (g t)) g')
+  : HasDerivFun {RealNearField} {BanachTopLModule A} j (\lam t => F (g t)) (\lam t => g' t * F' (g t))
+  => \case \elim dF, \elim dg \with {
+    | inP (qF,qFd,qFdiag), inP (qg,qgd,qgdiag) => inP (qF CoverMap.∘ phi-cover qg qgd,
+        \lam s => pmap (s.1.2.2.1 A.*r) (inv ide-left) *> A.*r-comm-left *> qFd (phi qg qgd s),
+        \lam t a => pmap {Set.Total (DerivSet i)} qF {_} {(g t, (g t, (A.zro, a A.*r g' t))), deriv.zro-eq}
+                      (ext (pmap2 (\lam r b => (g t, (g t, (r, b)))) A.toRealModule.*c_zro-left (qgdiag t a)))
+                    *> qFdiag (g t) (a A.*r g' t) *> inv A.*r-comm-left)
+  }
+  \where {
+    -- | `(t,t',h,a) ↦ (g t, g t', h, q(t,t',h,a))`
+    \func phi {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S (RingTopLModule A)} {j : CoverMap T RealNearField} {g : CoverMap T S}
+               (qg : Set.Total (DerivSet {RealNearField} {RingTopLModule RealNearField} j) -> A) (qgd : IsDerivQuot {RealNearField} {RingTopLModule RealNearField} {BanachTopLModule A} j (\lam t => i (g t)) qg)
+               (s : Set.Total (DerivSet {RealNearField} {RingTopLModule RealNearField} j)) : Set.Total (DerivSet i)
+      => ((g s.1.1, (g s.1.2.1, (s.1.2.2.1 A.*r A.ide, qg s))),
+          inv $ pmap (_ +) (inv A.*r-comm-left *> pmap (_ A.*r) ide-left *> qgd s) *> equation.abGroup)
+
+    \lemma phi-cover {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S (RingTopLModule A)} {j : CoverMap T RealNearField} {g : CoverMap T S}
+                      (qg : CoverMap (DerivSpace {RealNearField} {RingTopLModule RealNearField} j) (BanachTopLModule A)) (qgd : IsDerivQuot {RealNearField} {RingTopLModule RealNearField} {BanachTopLModule A} j (\lam t => i (g t)) qg)
+      : CoverMap (DerivSpace {RealNearField} {RingTopLModule RealNearField} j) (DerivSpace i) (phi qg qgd)
+      => CoverTransfer-univ {DerivSpace j} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace A (RingTopLModule A)))} (phi qg qgd) __.1
+          (tuple (g CoverMap.∘ DerivSpace.proj-x j) (tuple (g CoverMap.∘ DerivSpace.proj-y j)
+            (tuple (A.*r-cover CoverMap.∘ tuple (DerivSpace.proj-h j) (CoverMap.const A.ide)) qg)))
+  }
+
+-- | The real path `t ↦ u + j t *r v` has the constant derivative function {v}.
+\lemma hasDerivFun-affine {Y : RealBanachSpace} {T : CoverSpace} (j : CoverMap T RealNearField) (u v : Y)
+  : HasDerivFun {RealNearField} {BanachTopLModule Y} j (\lam t => u + j t Y.*r v) (\lam _ => v)
+  => inP (Y.*r-cover CoverMap.∘ tuple (DerivSpace.proj-a {RealNearField} {RingTopLModule RealNearField} j) (CoverMap.const v),
+          \lam s => inv Y.toRealModule.*c-assoc *> inv (pmap (\lam p => (u + p Y.*r v) - (u + j s.1.1 Y.*r v)) s.2 *> pmap (\lam z => (u + z) - (u + j s.1.1 Y.*r v)) Y.toRealModule.*c-rdistr *> equation.abGroup),
+          \lam t c => idp)
+
+-- | If `g'` is the real derivative function of {g}, then `w * g'` is the one of `t ↦ u + w * g t`.
+\lemma hasDerivFun-mul-left {A : RealBanachCAlgebra} {T : CoverSpace} {j : CoverMap T RealNearField} {g g' : T -> A} (u w : A)
+                            (d : HasDerivFun {RealNearField} {BanachTopLModule A} j g g')
+  : HasDerivFun {RealNearField} {BanachTopLModule A} j (\lam t => u + w * g t) (\lam t => w * g' t) \elim d
+  | inP (q,qd,qdiag) => inP (A.*-cover CoverMap.∘ tuple (CoverMap.const w) q,
+      \lam s => A.*r-comm-right *> pmap (w *) (qd s) *> equation.cRing,
+      \lam t c => pmap (w *) (qdiag t c) *> inv A.*r-comm-right)
+
+{- | The integral of an exact form along a path: if {F'} is the derivative function of {F} and {g'} the real derivative function of `i ∘ g`,
+ -   then `∫_x^y g' (F' ∘ g) = F (g y) - F (g x)`.
+ -}
+\lemma bIntegral-realComp {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} {a b : Real} (a<b : a < b)
+                          {F F' : S -> A} (dF : HasDerivFun {A} {HausdorffRingTopLModule A} i F F')
+                          (g : CoverMap (IntervalSpace a b) S) {g' : Set.Total (ClosedInterval a b) -> A}
+                          (dg : HasDerivFun {RealNearField} {BanachTopLModule A} (intervalInc a b) (\lam t => i (g t)) g')
+                          (h : CoverMap (IntervalSpace a b) A) (hp : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = g' t * F' (g t))
+                          (x y : Set.Total (ClosedInterval a b))
+  : bIntegral h x y = F (g y) - F (g x)
+  => bIntegral-derivFun a<b h (transportInv (HasDerivFun (intervalInc a b) _) (ext hp) (hasDerivFun-realComp dF g dg)) x y

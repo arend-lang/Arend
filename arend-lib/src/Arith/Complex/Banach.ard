@@ -21,6 +21,8 @@
 \import Set.Filter
 \import Set.Set
 \import Topology.CoverSpace.Complete
+\import Topology.TopSpace
+\import Topology.CoverSpace.Product
 \import Topology.MetricSpace
 \import Topology.BanachAlgebra
 \import Topology.NormedAbGroup
@@ -125,3 +127,10 @@
 
 \lemma complexBanach-fromRat {r : Rat} : ComplexBanach.fromRat r = Complex.fromReal (Real.fromRat r)
   => inv (func-*q {_} {_} {fromRealMap}) *> pmap Complex.fromReal (RealBanachAlgebra_fromRat r)
+
+-- | On `ℂ`, multiplication by reals is multiplication by their images.
+\lemma complex_*r {r : Real} {z : Complex} : r ComplexBanach.*r z = Complex.fromReal r * z
+  => dense-lift-unique rat_real rat_real.dense-coverEmbedding.1
+      (ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const z))
+      (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple fromRealMap (CoverMap.const z))
+      (\lam (q : Rat) => ComplexBanach.*r_*q *> pmap (q ComplexBanach.*q) (inv ide-left) *> ComplexBanach.*q-comm-left *> pmap (* z) complexBanach-fromRat) r

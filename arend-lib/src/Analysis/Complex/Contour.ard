@@ -1,0 +1,303 @@
+{- | Integrals over circles.
+ -
+ -   The circle of radius `r` around `c` is parametrized by `[0,1]` as `γ t = c + r e(t)`, where `e(t) = e^{2πit}` ({circ}).
+ -   Integrals are normalized so that no factor `2πi` appears: for `|z - c| < r` the Cauchy kernel is
+ -   `K(z,t) = (γ t - c)/(γ t - z)`, that is, `∫_0^1 h(t) K(z,t) dt = (2πi)⁻¹ ∮ h(w)/(w - z) dw`.
+ -
+ -   Main results:
+ -   * {circ-integral}: `∫_0^1 e(-kt) dt = [k = 0]`;
+ -   * {kernel-expansion}: `∫_0^1 h(t) K(z,t) dt = Σ_k (z - c)^k r⁻ᵏ ∫_0^1 h(t) e(-kt) dt`;
+ -   * {winding-number}: `∫_0^1 K(z,t) dt = 1` for `|z - c| < r`.
+ -   The integral of an exact form along a path is {Analysis.Derivative.RealComp.bIntegral-realComp}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Derivative.RealComp
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Arith.Complex
+\import Arith.Complex.Banach
+\import Arith.Complex.Euler
+\import Arith.Complex.Norm
+\import Arith.Complex.Topology
+\import Arith.Exp
+\import Arith.Exp.Derivative
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\open Complex \using (iunit \as i)
+\open Monoid (pow)
+
+-- | `2πi`
+\func twoPiI : Complex => i * Complex.fromReal two-pi
+
+-- | The unit circle `e(t) = e^{2πit}`.
+\func circ (t : Real) : Complex => exp^i* (t * two-pi)
+
+-- | `e(t) = exp (t 2πi)`.
+\lemma circ-exp {t : Real} : circ t = exp (t ComplexBanach.*r twoPiI)
+  => pmap exp {i * Complex.fromReal (t * two-pi)} $ inv $ complex_*r *> complex-ext
+
+-- | `e(s + t) = e(s) e(t)`
+\lemma circ_+ {s t : Real} : circ (s + t) = circ s * circ t
+  => pmap exp^i* RealField.rdistr *> exp^i*_+
+
+-- | `e(0) = 1`
+\lemma circ_zro : circ 0 = 1
+  => pmap exp^i* RealField.zro_*-left *> exp^i*_zro
+
+-- | `e(k) = 1` for natural `k`.
+\lemma circ-nat {k : Nat} : circ k = 1
+  => exp^i*_two_pi_nat
+
+-- | `e(-t) e(t) = 1`
+\lemma circ-negative {t : Real} : circ (negative t) * circ t = 1
+  => inv circ_+ *> pmap circ RealAbGroup.negative-left *> circ_zro
+
+-- | `e(t)^k = e(kt)`
+\lemma circ-pow {t : Real} {k : Nat} : pow (circ t) k = circ (k RealField.* t)
+  => pow_exp^i* *> pmap exp^i* equation.cRing
+
+-- | `e(-k) = 1` for natural `k`.
+\lemma circ-negative-nat {k : Nat} : circ (RealAbGroup.negative k) = 1
+  => inv ide-right *> pmap (_ *) (inv circ-nat) *> circ-negative
+
+-- | `|e(t)| = 1`
+\lemma cabs_circ {t : Real} : cabs (circ t) = {Real} 1
+  => cabs_exp^i*
+
+-- | {circ} is a cover map.
+\lemma circMap : CoverMap RealNormed ComplexBanach circ
+  => transportInv (CoverMap RealNormed ComplexBanach) (ext \lam t => circ-exp) $ expMap CoverMap.∘ ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const twoPiI)
+
+-- | The real derivative function of `t ↦ e(a t)` is `t ↦ a 2πi e(a t)`.
+\lemma circ-hasDerivFun {T : CoverSpace} (j : CoverMap T RealNearField) (a : Real)
+  : HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j (\lam t => circ (a * j t)) (\lam t => (a ComplexBanach.*r twoPiI) * circ (a * j t))
+  => \let | v => a ComplexBanach.*r twoPiI
+          | g : CoverMap T ComplexBanach (\lam t => j t ComplexBanach.*r v) => ComplexBanach.*r-cover CoverMap.∘ ProductCoverSpace.tuple j (CoverMap.const v)
+          | e (t : T) : exp (j t ComplexBanach.*r v) = circ (a * j t) => pmap exp (inv ComplexBanach.toRealModule.*c-assoc *> pmap (\lam r => r ComplexBanach.*r twoPiI) (RealField.*-comm {j t} {a})) *> inv circ-exp
+     \in transport2 (HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j) (ext e) (ext \lam t => pmap (v *) (e t))
+           (hasDerivFun-realComp (exp-hasDerivFun CoverMap.id) g (transport (\lam f => HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} j f (\lam _ => v)) (ext \lam t => zro-left) (hasDerivFun-affine j 0 v)))
+
+-- | `t ↦ e(a t)` on `[0,1]`.
+\func circAt (a : Real) : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => circ (a * t.1))
+  => circMap CoverMap.∘ RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const a) (intervalInc 0 1)
+
+-- | `|2πi| = 2π`
+\lemma cabs-twoPiI : cabs twoPiI = two-pi
+  => cabs_i_* *> cabs_fromReal *> RealField.abs-ofPos (<=-less two-pi>0)
+
+-- | `a 2πi` is invertible for `a ≠ 0`.
+\lemma twoPiI-inv {a : Real} (a/=0 : 0 < RealAbGroup.abs a) : Monoid.Inv (a ComplexBanach.*r twoPiI)
+  => cabs>0_Inv.1 $ transportInv (0 <) (pmap cabs complex_*r *> cabs_* {Complex.fromReal a} {twoPiI} *> pmap2 (*) cabs_fromReal cabs-twoPiI) (RealField.<_*_positive_positive a/=0 two-pi>0)
+
+-- | `∫_0^1 e(-kt) dt = 0` for `k > 0`.
+\lemma circ-integral {n : Nat} : bIntegral (circAt (RealAbGroup.negative (suc n))) IntLeft IntRight = 0
+  => \let | a : Real => RealAbGroup.negative (suc n)
+          | w => a ComplexBanach.*r twoPiI
+          | wi : Monoid.Inv w => twoPiI-inv {a} $ rat_real_<.1 (fromInt_< (pos<pos NatOrder.zero<suc)) <∘l (=_<= (inv RealAbGroup.negative-isInv) <=∘ RealAbGroup.abs>=neg)
+          | e : w * bIntegral (circAt a) IntLeft IntRight = 0
+              => inv (bIntegral-mul-left w {circAt a} {ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const w) (circAt a)} (\lam t => idp))
+                  *> bIntegral-derivFun RealAbGroup.zro<ide _ (circ-hasDerivFun (intervalInc 0 1) a) IntLeft IntRight
+                  *> pmap2 (-) (pmap circ ide-right *> circ-negative-nat) (pmap circ zro_*-right *> circ_zro) *> negative-right
+     \in inv ide-left *> pmap (* _) (inv wi.inv-left) *> *-assoc *> pmap (wi.inv *) e *> zro_*-right
+
+-- | The point `c + r e(t)` of the circle of radius `r` around `c`.
+\func circlePt (c : Complex) (r : Real) (t : Real) : Complex => c + Complex.fromReal r * circ t
+
+-- | The circle as a cover map on `[0,1]`.
+\func circleMap (c : Complex) (r : Real) : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => circlePt c r t.1)
+  => +-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const c)
+      (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (Complex.fromReal r)) (circMap CoverMap.∘ intervalInc 0 1))
+
+-- | Points of the circle are at distance `r` from the center.
+\lemma circlePt-dist {c : Complex} {r : Real} (r>=0 : 0 <= r) {t : Real} : cabs (circlePt c r t - c) = r
+  => pmap cabs (+-minus {ComplexField} {c} {Complex.fromReal r * circ t}) *> cabs_* {Complex.fromReal r} {circ t} *> pmap2 (*) (cabs_fromReal *> RealField.abs-ofPos r>=0) (cabs_circ {t}) *> ide-right
+  \where
+    \lemma +-minus {A : AbGroup} {c x : A} : (c + x) - c = x => equation.abGroup
+
+-- | The real derivative function of `t ↦ c + r e(t)` is `t ↦ r 2πi e(t)`.
+\lemma circlePt-hasDerivFun (c : Complex) (r : Real)
+  : HasDerivFun {RealNearField} {BanachTopLModule ComplexBanach} (intervalInc 0 1) (\lam t => circlePt c r t.1) (\lam t => Complex.fromReal r * (twoPiI * circ t.1))
+  => transport2 (HasDerivFun (intervalInc 0 1)) (ext \lam t => pmap (\lam x => c + Complex.fromReal r * circ x) ide-left)
+                (ext \lam t => pmap (Complex.fromReal r *) (pmap2 (*) ComplexBanach.toRealModule.ide_*c (pmap circ ide-left)))
+                (hasDerivFun-mul-left c (Complex.fromReal r) (circ-hasDerivFun (intervalInc 0 1) 1))
+
+-- | `γ t - z = r e(t) - (z - c)`, the denominator of the Cauchy kernel.
+\func kernelDen (c z : Complex) (r : Rat) (t : Real) : Complex => Complex.fromReal r * circ t - (z - c)
+
+-- | `|γ t - z| > (r - ρ)/2` if `|z - c| ≤ ρ < r`.
+\lemma kernelDen-apart {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Real)
+  : Real.fromRat ((r - rho) * ratio 1 2) < cabs (kernelDen c z r t)
+  => \have | rr : Real.fromRat rho < Real.fromRat r => rat_real_<.1 rho<r
+           | c0 => cabs>=0 {z - c}
+           | cr : cabs (Complex.fromReal r * circ t) = Real.fromRat r
+               => cabs_* *> pmap2 (*) (cabs_fromReal *> RealField.abs-ofPos (linarith : 0 <= Real.fromRat r)) cabs_circ *> ide-right
+           | tri : cabs (Complex.fromReal r * circ t) - cabs (negative (z - c)) <= cabs (kernelDen c z r t) => cabs-rev-triang {Complex.fromReal r * circ t} {negative (z - c)}
+           | cn : cabs (negative (z - c)) = cabs (z - c) => cabs_negative {z - c}
+           | e1 : Real.fromRat ((r - rho) * ratio 1 2) = (Real.fromRat r - Real.fromRat rho) * ratio 1 2 => inv RealField.*-rat *> pmap (* _) (inv RealAbGroup.minus-rat)
+     \in linarith
+
+\lemma kernelDen-inv {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Real) : Monoid.Inv (kernelDen c z r t)
+  => cabs>0_Inv.1 $ rat_real_<.1 (RatField.<_*_positive_positive (linarith : 0 < r - rho) (linarith : (0 : Rat) < ratio 1 2)) <∘ kernelDen-apart rho<r zc t
+
+-- | The Cauchy kernel `K(z,t) = (γ t - c)/(γ t - z)`.
+\func kernel {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Set.Total (ClosedInterval 0 1)) : Complex
+  => (Complex.fromReal r * circ t.1) * Monoid.Inv.inv {kernelDen-inv rho<r zc t.1}
+
+-- | The Cauchy kernel is a cover map.
+\lemma kernelMap {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho)
+  : CoverMap (IntervalSpace 0 1) ComplexBanach (kernel rho<r zc)
+  => \let | num : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => Complex.fromReal r * circ t.1)
+               => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (Complex.fromReal r)) (circMap CoverMap.∘ intervalInc 0 1)
+          | den : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => kernelDen c z r t.1)
+               => subtract-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple num (CoverMap.const (z - c))
+     \in ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple num
+           (inv-apart-cover {ComplexValuedField} den (\lam t => kernelDen-inv rho<r zc t.1) (RatField.<_*_positive_positive (linarith : 0 < r - rho) (linarith : (0 : Rat) < ratio 1 2)) (\lam t => kernelDen-apart rho<r zc t.1))
+
+-- | The Cauchy coefficients `r⁻ᵏ ∫_0^1 h(t) e(-kt) dt` of a function {h} on the circle.
+\func circCoef (r : Rat) (h : CoverMap (IntervalSpace 0 1) ComplexBanach) (k : Nat) : Complex
+  => pow (Complex.fromReal (RatField.finv r)) k * bIntegral (circMode h k) IntLeft IntRight
+
+-- | `t ↦ h(t) e(-kt)`
+\func circMode (h : CoverMap (IntervalSpace 0 1) ComplexBanach) (k : Nat) : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam t => h t * circ (RealAbGroup.negative k * t.1))
+  => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple h (circAt (RealAbGroup.negative k))
+
+-- | The expansion of the Cauchy kernel: `∫_0^1 h(t) K(z,t) dt = Σ_k c_k (z - c)^k` where `c_k` are the Cauchy coefficients of {h}.
+\lemma kernel-expansion {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (h : CoverMap (IntervalSpace 0 1) ComplexBanach)
+  : IsSeriesSum (powerSeries (circCoef r h) (z - c)) (bIntegral (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple h (kernelMap rho<r zc)) IntLeft IntRight)
+  => \let | rinv => Complex.fromReal (RatField.finv r)
+          | gs (k : Nat) : CoverMap (IntervalSpace 0 1) ComplexBanach => ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (pow rinv k * pow (z - c) k)) (circMode h k)
+          | e (k : Nat) : bIntegral (gs k) IntLeft IntRight = powerSeries (circCoef r h) (z - c) k
+              => bIntegral-mul-left {0} {1} {ComplexBanach} (pow rinv k * pow (z - c) k) {circMode h k} {gs k} (\lam t => idp)
+                  *> *-assoc *> pmap (pow rinv k *) *-comm *> inv *-assoc
+     \in transport (IsSeriesSum __ _) (ext e)
+           (bIntegral-series {0} {1} {ComplexBanach} {gs} \lam {eps} eps>0 => \case interval-norm-bounded (<=-less RealAbGroup.zro<ide) h \with {
+          | inP (M, hM) =>
+            \have | r>0 : 0 < r => rat_real_<=.2 (cabs>=0 {z - c} <=∘ zc) <∘r rho<r
+                   | s>=0 : (0 : Real) <= Real.fromRat (rho * RatField.finv r) => cabs>=0 {qratio c z r 0} <=∘ qratio-bound rho<r zc 0
+                   | s<1 : Real.fromRat (rho * RatField.finv r) < (1 : Rat) => rat_real_<.1 (rho/r<1 r>0 rho<r)
+                   | B>=0 : (0 : Real) <= Real.fromRat (r * RatField.finv ((r - rho) * ratio 1 2)) => cabs>=0 {kernel rho<r zc IntLeft} <=∘ kernel-bound rho<r zc IntLeft
+                   | M>=0 : (0 : Real) <= M => cabs>=0 {h IntLeft} <=∘ <=-less (real_<_U.2 (hM IntLeft))
+            \in \case pow_<1-decay s>=0 s<1 (Real.fromRat (r * RatField.finv ((r - rho) * ratio 1 2)) * Real.fromRat M) (rat_real_<.1 eps>0) \with {
+              | inP (N, hN) => inP (N, \lam {n} N<=n t => (Real.<=-upper {_} {Real.fromRat eps}).1 $ <=-less $
+                  transportInv (`< _) (pmap cabs (err-eq rho<r zc h t n) *> cabs_* {pow (qratio c z r t.1) n * kernel rho<r zc t} {h t} *> pmap (`* _) (cabs_* {pow (qratio c z r t.1) n} {kernel rho<r zc t})) $
+                  RealField.<=_*-monotone (RealField.<=_*-monotone (=_<= (cabs_pow {qratio c z r t.1} {n}) <=∘ RealField.pow_<=-monotone (cabs>=0 {qratio c z r t.1}) (qratio-bound rho<r zc t.1) <=∘ RealField.pow_<=-degree s>=0 (<=-less s<1) N<=n)
+                                               (kernel-bound rho<r zc t) (cabs>=0 {kernel rho<r zc t}) (RealField.pow>=0 s>=0))
+                                (<=-less (real_<_U.2 (hM t))) (cabs>=0 {h t}) (RealField.<=_*_positive_positive (RealField.pow>=0 s>=0) B>=0)
+                  <∘r =_<= *-assoc <∘r hN)
+            }
+        })
+  \where {
+    \func qratio (c z : Complex) (r : Rat) (t : Real) : Complex => (z - c) * (Complex.fromReal (RatField.finv r) * circ (negative t))
+
+    \lemma rho/r<1 {r rho : Rat} (r>0 : 0 < r) (rho<r : rho < r) : rho * RatField.finv r < 1
+      => RatField.<_*_positive-cancel-right {_} {_} {r} (<=-less r>0) $ transport2 (<) (inv (*-assoc *> pmap (rho *) (RatField.finv-left {r} \lam r=0 => <-irreflexive (transport (0 <) r=0 r>0)) *> ide-right)) (inv ide-left) rho<r
+
+    \lemma err-eq {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (h : CoverMap (IntervalSpace 0 1) ComplexBanach) (t : Set.Total (ClosedInterval 0 1)) (n : Nat)
+      : h t * kernel rho<r zc t - partialSum (\lam k => (pow (Complex.fromReal (RatField.finv r)) k * pow (z - c) k) * (h t * circ (RealAbGroup.negative k * t.1))) n
+        = (pow (qratio c z r t.1) n * kernel rho<r zc t) * h t
+      => pmap (h t * kernel rho<r zc t -) (pmap (\lam (S : Nat -> Complex) => partialSum S n) (ext \lam k => term-eq {c} {z} {r} {h t} k t.1)
+                    *> inv (partialSum-rdistr {ComplexField} {pow (qratio c z r t.1)} {h t} {n}))
+          *> ring-err {ComplexField} {h t} {kernel rho<r zc t} (geom rho<r zc t n)
+
+    \lemma term-eq {c z : Complex} {r : Rat} {a : Complex} (k : Nat) (t : Real)
+      : (pow (Complex.fromReal (RatField.finv r)) k * pow (z - c) k) * (a * circ (RealAbGroup.negative k * t)) = pow (qratio c z r t) k * a
+      => inv $ pmap (`* a) (ComplexField.pow_*-comm *> pmap (_ *) (ComplexField.pow_*-comm *> pmap (_ *) (circ-pow *> pmap circ equation.cRing))) *> mon-term
+
+    \lemma kernel-one {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Set.Total (ClosedInterval 0 1))
+      : kernel rho<r zc t * (1 - qratio c z r t.1) = 1
+      => \have | r>0 : 0 < r => rat_real_<=.2 (cabs>=0 {z - c} <=∘ zc) <∘r rho<r
+               | u1 : Complex.fromReal r * Complex.fromReal (RatField.finv r) = 1
+                   => inv Complex.fromReal_* *> pmap Complex.fromReal (RealField.*-rat *> pmap Real.fromRat (RatField.finv-right {r} \lam r=0 => <-irreflexive (transport (0 <) r=0 r>0)))
+         \in ring-one {ComplexField} {Complex.fromReal r} {Complex.fromReal (RatField.finv r)} {circ t.1} {circ (negative t.1)} {z - c} {Monoid.Inv.inv {kernelDen-inv rho<r zc t.1}} {kernelDen c z r t.1} u1 circ-negative (kernelDen-inv rho<r zc t.1).inv-left idp
+
+    \lemma geom {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Set.Total (ClosedInterval 0 1)) (n : Nat)
+      : kernel rho<r zc t - partialSum (pow (qratio c z r t.1)) n = pow (qratio c z r t.1) n * kernel rho<r zc t
+      => ring-geom {ComplexField} {kernel rho<r zc t} {qratio c z r t.1} (kernel-one rho<r zc t) (pmap (_ *) (\peval partialSum (pow (qratio c z r t.1)) n) *> ComplexField.geometric-partial-sum)
+
+    \lemma qratio-bound {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Real)
+      : cabs (qratio c z r t) <= rho * RatField.finv r
+      => \have | r>0 : 0 < r => rat_real_<=.2 (cabs>=0 {z - c} <=∘ zc) <∘r rho<r
+           | fr>=0 : (0 : Real) <= Real.fromRat (RatField.finv r) => rat_real_<=.1 (<=-less (RatField.finv>0 r>0))
+     \in =_<= (cabs_* {z - c} {Complex.fromReal (RatField.finv r) * circ (negative t)} *> pmap (_ *) (cabs_* {Complex.fromReal (RatField.finv r)} {circ (negative t)} *> pmap2 (*) (cabs_fromReal *> RealField.abs-ofPos fr>=0) (cabs_circ {negative t}) *> ide-right))
+          <=∘ RealField.<=_*-monotone zc <=-refl fr>=0 (cabs>=0 {z - c} <=∘ zc) <=∘ =_<= RealField.*-rat
+
+    \lemma kernel-bound {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho) (t : Set.Total (ClosedInterval 0 1))
+      : cabs (kernel rho<r zc t) <= r * RatField.finv ((r - rho) * ratio 1 2)
+      => \let | Di => kernelDen-inv rho<r zc t.1
+          | D => kernelDen c z r t.1
+          | m => (r - rho) * ratio 1 2
+     \in \have | r>0 : 0 < r => rat_real_<=.2 (cabs>=0 {z - c} <=∘ zc) <∘r rho<r
+              | m>0 : 0 < m => RatField.<_*_positive_positive (linarith : 0 < r - rho) (linarith : (0 : Rat) < ratio 1 2)
+              | a>=0 => cabs>=0 {Di.inv}
+              | aD : cabs Di.inv * cabs D = 1 => inv (cabs_* {Di.inv} {D}) *> pmap cabs Di.inv-left *> cabs_ide
+              | am : cabs Di.inv * Real.fromRat m <= Real.fromRat (RatField.finv m) * Real.fromRat m
+                  => RealField.<=_*-monotone <=-refl (<=-less (kernelDen-apart rho<r zc t.1)) (rat_real_<=.1 (<=-less m>0)) a>=0
+                      <=∘ =_<= (aD *> inv (RealField.*-rat *> pmap Real.fromRat (RatField.finv-left {m} \lam m=0 => <-irreflexive (transport (0 <) m=0 m>0))))
+              | a<= : cabs Di.inv <= RatField.finv m => RealField.<=_*-cancel-right (rat_real_<.1 m>0) am
+     \in =_<= (cabs_* {Complex.fromReal r * circ t.1} {Di.inv} *> pmap (`* _) (cabs_* {Complex.fromReal r} {circ t.1} *> pmap2 (*) (cabs_fromReal *> RealField.abs-ofPos (rat_real_<=.1 (<=-less r>0))) (cabs_circ {t.1}) *> ide-right))
+          <=∘ RealField.<=_*-monotone <=-refl a<= a>=0 (rat_real_<=.1 (<=-less r>0)) <=∘ =_<= RealField.*-rat
+
+    \lemma mon-term {R : CMonoid} {PR PZ C a : R} : (PZ * (PR * C)) * a = (PR * PZ) * (a * C)
+      => equation.cMonoid
+
+    \lemma ring-one {R : CRing} {Rr ri e e' Z Di D : R} (u1 : Rr * ri = 1) (u2 : e' * e = 1) (u3 : Di * D = 1) (dD : D = Rr * e - Z)
+      : (Rr * e * Di) * (1 - Z * (ri * e')) = 1
+      => \have step : D * (ri * e') = 1 - Z * (ri * e') => pmap (`* _) dD *> equation.cRing *> pmap (\lam x => x * (e' * e) - Z * (ri * e')) u1 *> pmap (\lam x => 1 * x - Z * (ri * e')) u2 *> pmap (`- _) ide-left
+         \in pmap (_ *) (inv step) *> (equation.cRing : _ = (Rr * ri) * (e' * e) * (Di * D)) *> pmap2 (*) (pmap2 (*) u1 u2 *> ide-left) u3 *> ide-left
+
+    \lemma ring-geom {R : CRing} {K q P qn : R} (one : K * (1 - q) = 1) (gs : (1 - q) * P = 1 - qn) : K - P = qn * K
+      => pmap (K -) (inv ide-left *> pmap (`* P) (inv one) *> *-assoc *> pmap (K *) gs) *> equation.cRing
+
+    \lemma ring-err {R : CRing} {h K P qn : R} (g : K - P = qn * K) : h * K - P * h = (qn * K) * h
+      => equation.cRing *> pmap (`* h) g
+  }
+
+-- | The winding number of a circle around an interior point: `∫_0^1 K(z,t) dt = 1`.
+\lemma winding-number {c z : Complex} {r rho : Rat} (rho<r : rho < r) (zc : cabs (z - c) <= rho)
+  : bIntegral (kernelMap rho<r zc) IntLeft IntRight = 1
+  => inv ide-left *> inv (bIntegral-mul-left {0} {1} {ComplexBanach} 1 {kernelMap rho<r zc} (\lam t => idp))
+      *> ComplexBanach.limit-unique (kernel-expansion rho<r zc (CoverMap.const 1)) series1
+  \where {
+    \lemma coef-zero {r : Rat} (n : Nat) : circCoef r (CoverMap.const 1) (suc n) = {Complex} 0
+      => pmap (pow (Complex.fromReal (RatField.finv r)) (suc n) *) (bIntegral-mul-left {0} {1} {ComplexBanach} 1 {circAt (RealAbGroup.negative (suc n))} {circMode (CoverMap.const 1) (suc n)} (\lam t => idp)
+                      *> pmap ((1 : Complex) *) circ-integral *> ComplexField.zro_*-right {1}) *> ComplexField.zro_*-right {pow (Complex.fromReal (RatField.finv r)) (suc n)}
+
+    \lemma coef-one {r : Rat} : circCoef r (CoverMap.const 1) 0 = {Complex} 1
+      => ide-left *> bIntegral-const {0} {1} {ComplexBanach} {circMode (CoverMap.const 1) 0} {1} (\lam t => ide-left *> pmap circ (equation.cRing : RealAbGroup.negative (0 : Nat) * t.1 = 0) *> circ_zro)
+          *> pmap (\lam x => x ComplexBanach.*r (1 : Complex)) (equation.cRing : (1 : Real) - 0 = 1) *> ComplexBanach.toRealModule.ide_*c
+
+    \lemma series1 {c z : Complex} {r : Rat} : IsSeriesSum (powerSeries (circCoef r (CoverMap.const 1)) (z - c)) 1
+      => transport (IsSeriesSum _) (zro-right *> ide-right *> coef-one {r}) $ seriesSum-fin 1 \lam {j} le => \case \elim j, \elim le \with {
+        | 0, le => absurd (NatSemiring.<-irreflexive (NatOrder.zero<suc NatSemiring.<∘l le))
+        | suc n, _ => pmap (`* pow (z - c) (suc n)) (coef-zero n) *> ComplexField.zro_*-left {pow (z - c) (suc n)}
+      }
+  }

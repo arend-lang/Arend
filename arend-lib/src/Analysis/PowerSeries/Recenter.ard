@@ -116,20 +116,6 @@
         | inP (M,h) => inP (M, \lam N => ExUpperReal.<_<= (h N))
       }
 
-    -- | A product of a bound `τ^{-k} M` and a bound `s^k` is a term of a geometric series.
-    \lemma geom_<= {tau s M : Rat} (tau>0 : (0 : Rat) < tau) (s>=0 : (0 : Rat) <= s) (M>=0 : (0 : Rat) <= M) {X Y : ExUpperReal} {k : Nat}
-                   (Xb : X <= RatField.finv (pow tau k) * M) (Yb : Y <= pow s k)
-      : X * Y <= ExUpperReal.fromRat M * ExUpperRealSemigroup.pow (s * RatField.finv tau) k
-      => \have q>=0 : (0 : Rat) <= s * RatField.finv tau => RatField.<=_*_positive_positive s>=0 (<=-less $ RatField.finv>0 tau>0)
-         \in ExUpperRealSemigroup.<=_* Xb Yb <=∘ =_<= (ExUpperReal.*-rat (RatField.<=_*_positive_positive (<=-less $ RatField.finv>0 $ RatField.pow>0 tau>0) M>=0) (RatField.pow>=0 s>=0)
-              *> pmap ExUpperReal.fromRat (pmap (\lam x => x * M * pow s k) RatField.finv_pow *> equation.cRing *> pmap (M *) (inv RatField.pow_*-comm))
-              *> inv (ExUpperReal.*-rat M>=0 (RatField.pow>=0 q>=0)) *> pmap (_ *) (inv $ ExUpperRealSemigroup.rat-pow q>=0))
-
-    -- | The geometric series of {geom_<=} converges for `s < τ`.
-    \lemma geom-conv {tau s M : Rat} (tau>0 : (0 : Rat) < tau) (s>=0 : (0 : Rat) <= s) (s<tau : s < tau)
-      : IsConvUpperSeries \lam k => ExUpperReal.fromRat M * ExUpperRealSemigroup.pow (s * RatField.finv tau) k
-      => upperSeries-ldistr (\lam _ => ExUpperRealSemigroup.pow_>=0) (geometric-upper-series-conv (ExUpperReal.<=-rat.1 $ RatField.<=_*_positive_positive s>=0 (<=-less $ RatField.finv>0 tau>0))
-          (transport (_ <) (RatField.finv-right $ RatField.>_/= tau>0) $ RatField.<_*_positive-left s<tau (RatField.finv>0 tau>0))) ExUpperReal.fromRat-bounded
 
     -- | `Σ_n ‖c_n‖ b^n` written as `Σ_n ‖c_n‖ (ρ + τ)^n` with `τ = b - ρ`.
     \lemma recenter-data {A : ExPseudoNormedRing} {cs : Nat -> A} {rho b : Rat} (cc : IsConvUpperSeries \lam n => norm (cs n) * pow b n)
@@ -177,8 +163,8 @@
              | M>=0 : (0 : Rat) <= M => ExUpperReal.<=-rat.2 $ transport (<= _) partialSum-empty (Mb 0)
              | sigma<tau : sigma < b - rho => linarith
       \in inP (RatField.mid sigma (b - rho), RatField.mid>left sigma<tau,
-               series_<= (\lam k => recenterTerm.geom_<= tau>0 (sigma>=0 <=∘ <=-less (RatField.mid>left sigma<tau)) M>=0 (recenterCoefs.norm_<= {A} {cs} {a} {ac} rho>=0 tau>0 an Mb k) <=-refl)
-                         (recenterTerm.geom-conv tau>0 (sigma>=0 <=∘ <=-less (RatField.mid>left sigma<tau)) (RatField.mid<right sigma<tau)))
+               series_<= (\lam k => convRadius-of-bound.geom_<= tau>0 (sigma>=0 <=∘ <=-less (RatField.mid>left sigma<tau)) M>=0 (recenterCoefs.norm_<= {A} {cs} {a} {ac} rho>=0 tau>0 an Mb k) <=-refl)
+                         (convRadius-of-bound.geom-conv tau>0 (sigma>=0 <=∘ <=-less (RatField.mid>left sigma<tau)) (RatField.mid<right sigma<tau)))
   }
 
 {- | Re-centering a power series.
@@ -199,12 +185,12 @@
              | M>=0 : (0 : Rat) <= M => ExUpperReal.<=-rat.2 $ transport (<= _) partialSum-empty (Mb 0)
              | wk (k : Nat) : norm (pow w k) <= pow sigma k
                => A.norm_<=_pow <=∘ ExUpperRealSemigroup.pow_<= wn <=∘ =_<= (ExUpperRealSemigroup.rat-pow sigma>=0)
-             | D-conv => recenterTerm.geom-conv {b - rho} {sigma} {M} tau>0 sigma>=0 sigma<tau
+             | D-conv => convRadius-of-bound.geom-conv {b - rho} {sigma} {M} tau>0 sigma>=0 sigma<tau
              | L-abs : IsAbsConvSeries (powerSeries (recenterCoefs cs a ac) w)
-               => series_<= (\lam k => A.norm_*_<= <=∘ recenterTerm.geom_<= tau>0 sigma>=0 M>=0 (recenterCoefs.norm_<= rho>=0 tau>0 an Mb k) (wk k)) D-conv
+               => series_<= (\lam k => A.norm_*_<= <=∘ convRadius-of-bound.geom_<= tau>0 sigma>=0 M>=0 (recenterCoefs.norm_<= rho>=0 tau>0 an Mb k) (wk k)) D-conv
              | t => tannery-converges (\lam k N => partialSum (recenterTerm cs a k) N * pow w k) (powerSeries (recenterCoefs cs a ac) w)
                       (seriesConv-sum (absConv-isConv L-abs)) _ D-conv
-                      (\lam k N => A.norm_*_<= <=∘ recenterTerm.geom_<= tau>0 sigma>=0 M>=0 (partialSum_norm_<= <=∘ recenterTerm.partialSum-norm_<= rho>=0 tau>0 an Mb k N) (wk k))
+                      (\lam k N => A.norm_*_<= <=∘ convRadius-of-bound.geom_<= tau>0 sigma>=0 M>=0 (partialSum_norm_<= <=∘ recenterTerm.partialSum-norm_<= rho>=0 tau>0 an Mb k N) (wk k))
                       (\lam k => cont-limit recenterCoefs-isSum (A.*-cont ContMap.∘ ProductTopSpace.tuple ContMap.id (ContMap.const (pow w k))))
       \in transport (IsSeriesSum _) (A.limit-unique (transport (A.IsLimit __ _) (ext (recenterTerm.partialSum-expand wa)) t) vs) (seriesConv-sum _)
   }

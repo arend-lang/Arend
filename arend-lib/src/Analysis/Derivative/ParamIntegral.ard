@@ -1,0 +1,41 @@
+{- | Differentiation under the integral sign.
+ -
+ -   {hasDerivFun-paramIntegral}: if `G (t,θ)` has a difference quotient `Q (s,θ)` in `t`, jointly a cover map,
+ -   then `t ↦ ∫ G (t,θ) dθ` has the difference quotient `s ↦ ∫ Q (s,θ) dθ`.
+ -   This is only linearity of the integral, since {IsDerivQuot} is an algebraic identity.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Real
+\import Logic
+\import Paths
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing.Real
+
+-- | `t ↦ ∫_x^y G (t,θ) dθ` has the derivative function `t ↦ ∫_x^y G' (t,θ) dθ` if `G (-,θ)` has a jointly continuous difference quotient {Q} with diagonal {G'}.
+\lemma hasDerivFun-paramIntegral {T : CoverSpace} {j : CoverMap T RealNearField} {a b : Real} {Y : RealBanachSpace}
+                                 (G G' : CoverMap (ProductCoverSpace T (IntervalSpace a b)) Y)
+                                 (Q : CoverMap (ProductCoverSpace (DerivSpace {RealNearField} {RingTopLModule RealNearField} j) (IntervalSpace a b)) Y)
+                                 (Qd : \Pi (s : Set.Total (DerivSet {RealNearField} {RingTopLModule RealNearField} j)) (u : Set.Total (ClosedInterval a b))
+                                   -> s.1.2.2.1 Y.*r Q (s,u) = G (s.1.2.1, u) - G (s.1.1, u))
+                                 (Qdiag : \Pi (t : T) (c : Real) (u : Set.Total (ClosedInterval a b)) -> Q (((t,(t,(0,c))), deriv.zro-eq), u) = c Y.*r G' (t,u))
+                                 (x y : Set.Total (ClosedInterval a b))
+  : HasDerivFun {RealNearField} {BanachTopLModule Y} j (\lam t => bIntegral (paramSection {T} G t) x y) (\lam t => bIntegral (paramSection {T} G' t) x y)
+  => inP (paramIntegral-cover {DerivSpace {RealNearField} {RingTopLModule RealNearField} j} {_} {_} {Y} Q x y,
+          \lam s => \let hQ : CoverMap (IntervalSpace a b) Y (\lam u => s.1.2.2.1 Y.*r Q (s,u)) => Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const s.1.2.2.1) (paramSection {DerivSpace {RealNearField} {RingTopLModule RealNearField} j} Q s)
+                    \in inv (bIntegral_*r {_} {_} {Y} {s.1.2.2.1} {paramSection {DerivSpace {RealNearField} {RingTopLModule RealNearField} j} Q s} {hQ} (\lam u => idp))
+                         *> inv (pmap (__ - _) (bIntegral_+ {a} {b} {Y} {paramSection {T} G s.1.1} {hQ} {paramSection {T} G s.1.2.1} (\lam u => inv (pmap (_ +) (Qd s u) *> equation.abGroup))) *> equation.abGroup),
+          \lam t c => bIntegral_*r {a} {b} {Y} {c} {paramSection {T} G' t} {paramSection {DerivSpace {RealNearField} {RingTopLModule RealNearField} j} Q _} (\lam u => Qdiag t c u))

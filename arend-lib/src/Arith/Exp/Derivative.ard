@@ -8,6 +8,7 @@
 \import Algebra.Monoid
 \import Algebra.Ring.FormalSeries.Derivative \using (deriv \as fderiv)
 \import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.DerivQuot
 \import Arith.Exp
@@ -29,6 +30,12 @@
 \lemma exp-hasDeriv {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S (RingTopLModule A))
   : HasDeriv {A} {RingTopLModule A} {HausdorffRingTopLModule A} i (\lam s => exp (i s))
   => transportInv (HasDeriv i) (ext \lam s => \peval exp (i s)) (powerSeriesTotal-hasDeriv exp.ps-conv i)
+
+-- | {exp} is its own derivative function.
+\lemma exp-hasDerivFun {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S (RingTopLModule A))
+  : HasDerivFun {A} {HausdorffRingTopLModule A} i (\lam s => exp (i s)) (\lam s => exp (i s))
+  => transport2 (HasDerivFun i) (ext \lam s => inv (\peval exp (i s))) (ext \lam s => powerSeriesSum-total-ext (\lam n => exp-fderiv-coef) *> inv (\peval exp (i s)))
+      (powerSeriesTotal-hasDerivFun exp.ps-conv i)
 
 -- | The derivative of {exp} along {a} is `a exp x`.
 \lemma exp-deriv {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S (RingTopLModule A)} (D : IsDerivDense i)
