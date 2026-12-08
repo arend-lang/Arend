@@ -266,7 +266,7 @@ public final class SymbolPattern {
 
   /**
    * Catches plain patterns that can never match any Arend short name because
-   * they contain a character outside the {@code ID} rule in {@code Arend.g4}.
+   * they contain a character outside the {@code ID} rule of {@link org.arend.frontend.parser.ArendTokenizer}.
    * That covers both regex mistakes ({@code .*}, {@code (?:}) and
    * qualified-name mistakes ({@code Module.Foo}, {@code foo(bar)}) -- silent
    * zero-match is a worse user experience than a fix-it.

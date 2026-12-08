@@ -29,8 +29,11 @@ class ArendAtomFieldsAcc(node: ASTNode) : ArendExpr(node) {
 
     val isVariable: Boolean
         get() {
-            for (fieldAcc in fieldAccList) {
-                if (fieldAcc.refIdentifier == null) {
+            // A long name, possibly with level arguments at the end (`X.f.{u}`), is a variable; a projection (`x.1`)
+            // or a field accessed after level arguments (`X.{u}.f`) is not.
+            val fieldAccs = fieldAccList
+            for ((i, fieldAcc) in fieldAccs.withIndex()) {
+                if (fieldAcc.refIdentifier == null && (fieldAcc.levels.isEmpty() || i != fieldAccs.lastIndex)) {
                     return false
                 }
             }

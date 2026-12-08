@@ -5,8 +5,6 @@ import org.arend.ext.error.ListErrorReporter;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
 import org.arend.frontend.parser.ArendParser;
-import org.arend.frontend.parser.BuildVisitor;
-import org.arend.frontend.repl.CommonCliRepl;
 import org.arend.frontend.source.PreludeResourceSource;
 import org.arend.library.MemoryLibrary;
 import org.arend.naming.resolving.typing.GlobalTypingInfo;
@@ -52,8 +50,8 @@ public class ResolutionReuseTest {
   private void updateModule(String name, String text) {
     ModuleLocation module = moduleLoc(name);
     ListErrorReporter parseErrors = new ListErrorReporter();
-    ArendParser.StatementsContext tree = CommonCliRepl.createParser(text, module, parseErrors).statements();
-    ConcreteGroup group = parseErrors.getErrorList().isEmpty() ? new BuildVisitor(module, parseErrors).visitStatements(tree) : null;
+    ConcreteGroup parsed = ArendParser.parseModule(text, module, parseErrors);
+    ConcreteGroup group = parseErrors.getErrorList().isEmpty() ? parsed : null;
     assertNotNull("Failed to parse module " + name, group);
     server.updateModule(modStamp++, module, () -> group);
   }

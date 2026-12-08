@@ -11,8 +11,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link FileUtils#isCorrectDefinitionName} is a hand-written copy of the {@code ID} rule of
- * {@code Arend.g4}; {@link ArendNameCharSet} reads the same rule out of the generated lexer. The
+ * {@link FileUtils#isCorrectDefinitionName} is a hand-written copy of the {@code ID} rule of the
+ * lexer ({@link org.arend.frontend.parser.ArendTokenizer}); {@link ArendNameCharSet} reads the same rule out of the lexer. The
  * copy had lost the rule's mathematical-operator blocks, so every spec naming an operator such as
  * {@code ∪}, {@code ⊆} or {@code Big_∧} was rejected as an "invalid definition name" by
  * {@code -fu}/{@code -ch}/{@code -sc} even though the parser accepts it. Compare the two over
@@ -35,7 +35,7 @@ public class DefinitionNameGrammarTest {
         mismatches.add(String.format("U+%04X", i));
       }
     }
-    assertEquals("characters on which FileUtils and Arend.g4 disagree", List.of(), mismatches);
+    assertEquals("characters on which FileUtils and the lexer disagree", List.of(), mismatches);
   }
 
   @Test

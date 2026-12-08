@@ -2,15 +2,12 @@ package org.arend.frontend;
 
 import org.arend.core.definition.Definition;
 import org.arend.error.DummyErrorReporter;
-import org.arend.ext.error.GeneralError;
 import org.arend.ext.error.ListErrorReporter;
 import org.arend.ext.module.FullName;
 import org.arend.ext.module.LongName;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
 import org.arend.frontend.parser.ArendParser;
-import org.arend.frontend.parser.BuildVisitor;
-import org.arend.frontend.repl.CommonCliRepl;
 import org.arend.frontend.source.PreludeResourceSource;
 import org.arend.library.MemoryLibrary;
 import org.arend.naming.reference.TCDefReferable;
@@ -27,6 +24,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -63,8 +61,6 @@ public class PersistFilterTest {
 
   private ArendServer server;
   private long modStamp = 1;
-  private final List<GeneralError> errorList = new ArrayList<>();
-  private final ListErrorReporter errorReporter = new ListErrorReporter(errorList);
 
   @Before
   public void setUp() {
@@ -80,8 +76,8 @@ public class PersistFilterTest {
 
   private ConcreteGroup parseModule(String text, ModuleLocation module) {
     ListErrorReporter parseErrors = new ListErrorReporter();
-    ArendParser.StatementsContext tree = CommonCliRepl.createParser(text, module, parseErrors).statements();
-    return parseErrors.getErrorList().isEmpty() ? new BuildVisitor(module, parseErrors).visitStatements(tree) : null;
+    ConcreteGroup parsed = ArendParser.parseModule(text, module, parseErrors);
+    return parseErrors.getErrorList().isEmpty() ? parsed : null;
   }
 
   private void addModule(String name, String text) {
@@ -126,12 +122,12 @@ public class PersistFilterTest {
     assertFalse("a module with nothing typechecked has nothing to save", BinaryCacheFilter.hasSomethingToSave(group));
 
     typecheckDefinition("Resolved", "f");
-    assertNull("g is not typechecked yet", getDef(group, "g").getTypechecked());
+    assertNull("g is not typechecked yet", Objects.requireNonNull(getDef(group, "g")).getTypechecked());
     assertTrue("a module typechecked in part is worth saving", BinaryCacheFilter.hasSomethingToSave(group));
 
     addModule("Empty", "-- nothing to typecheck");
     server.getCheckerFor(List.of(moduleLoc("Empty"))).resolveAll(UnstoppableCancellationIndicator.INSTANCE, ProgressReporter.empty());
-    assertTrue("a module with nothing to typecheck loses nothing", BinaryCacheFilter.hasSomethingToSave(server.getRawGroup(moduleLoc("Empty"))));
+    assertTrue("a module with nothing to typecheck loses nothing", BinaryCacheFilter.hasSomethingToSave(Objects.requireNonNull(server.getRawGroup(moduleLoc("Empty")))));
   }
 
   /** Sanity baseline: a clean module reports no HAS_ERRORS defs. */
@@ -144,7 +140,7 @@ public class PersistFilterTest {
     assertNotNull(group);
     assertEquals("f should typecheck cleanly",
         Definition.TypeCheckingStatus.NO_ERRORS,
-        getDef(group, "f").getTypechecked().status());
+        Objects.requireNonNull(getDef(group, "f")).getTypechecked().status());
     assertFalse("predicate must report false on a clean module",
         BinaryCacheFilter.hasTypecheckingErrors(group));
   }
@@ -162,7 +158,7 @@ public class PersistFilterTest {
 
     ConcreteGroup group = server.getRawGroup(moduleLoc("Broken"));
     assertNotNull(group);
-    Definition fDef = getDef(group, "f").getTypechecked();
+    Definition fDef = Objects.requireNonNull(getDef(group, "f")).getTypechecked();
     assertNotNull("f should be typechecked (with errors)", fDef);
     assertEquals("f should be in HAS_ERRORS state",
         Definition.TypeCheckingStatus.HAS_ERRORS, fDef.status());
@@ -176,11 +172,12 @@ public class PersistFilterTest {
    */
   @Test
   public void moduleWithNestedTypeError_predicateReturnsTrue() {
-    addModule("Nested",
-        "\\func outer : Nat => inner\n" +
-        "  \\where {\n" +
-        "    \\func inner : Nat => \\Set0\n" +
-        "  }");
+    addModule("Nested", """
+      \\func outer : Nat => inner
+        \\where {
+          \\func inner : Nat => \\Set0
+        }
+      """);
     typecheck("Nested");
 
     ConcreteGroup group = server.getRawGroup(moduleLoc("Nested"));
@@ -217,8 +214,8 @@ public class PersistFilterTest {
 
     ConcreteGroup group = server.getRawGroup(moduleLoc("Partial"));
     assertNotNull(group);
-    assertNotNull("f should be typechecked", getDef(group, "f").getTypechecked());
-    assertNull("g should not be typechecked", getDef(group, "g").getTypechecked());
+    assertNotNull("f should be typechecked", Objects.requireNonNull(getDef(group, "f")).getTypechecked());
+    assertNull("g should not be typechecked", Objects.requireNonNull(getDef(group, "g")).getTypechecked());
     assertTrue("a module that has something checked and nothing wrong with it is cacheable",
         BinaryCacheFilter.isCacheable(group));
   }

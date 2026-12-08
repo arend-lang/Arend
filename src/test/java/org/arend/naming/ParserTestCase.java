@@ -5,8 +5,7 @@ import org.arend.ext.error.GeneralError;
 import org.arend.ext.error.ListErrorReporter;
 import org.arend.ext.module.ModulePath;
 import org.arend.ext.prettyprinting.doc.DocFactory;
-import org.arend.frontend.parser.*;
-import org.arend.frontend.repl.CommonCliRepl;
+import org.arend.frontend.parser.ArendParser;
 import org.arend.library.MemoryLibrary;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.naming.reference.FullModuleReferable;
@@ -27,15 +26,19 @@ public abstract class ParserTestCase extends ArendTestCase {
   protected final static ModuleLocation MODULE = new ModuleLocation(MemoryLibrary.INSTANCE.getLibraryName(), ModuleLocation.LocationKind.SOURCE, new ModulePath("$TestCase$"));
   protected static final LocatedReferable MODULE_REF = new FullModuleReferable(MODULE);
 
-  private ArendParser _parse(String text, ListErrorReporter errorReporter) {
-    return CommonCliRepl.createParser(text, MODULE, errorReporter);
+  /** The tree is dropped on syntax errors, but kept on warnings. */
+  private static boolean hasSyntaxErrors(ListErrorReporter errorReporter) {
+    for (GeneralError error : errorReporter.getErrorList()) {
+      if (error.level == GeneralError.Level.ERROR) return true;
+    }
+    return false;
   }
-
 
   public Concrete.Expression parseExpr(String text, int errors) {
     ListErrorReporter errorReporter = new ListErrorReporter();
-    ArendParser.ExprContext ctx = _parse(text, errorReporter).expr();
-    Concrete.Expression expr = errorReporter.getErrorList().isEmpty() ? new BuildVisitor(MODULE, errorReporter).visitExpr(ctx) : null;
+    ParserSnippetCapture.capture("expr", text);
+    Concrete.Expression expr = new ArendParser(text, MODULE, errorReporter).parseExpression();
+    if (hasSyntaxErrors(errorReporter)) expr = null;
     assertThat(errorReporter.getErrorList(), containsErrors(errors));
     return expr;
   }
@@ -46,10 +49,11 @@ public abstract class ParserTestCase extends ArendTestCase {
 
   ConcreteGroup parseDef(String text, int errors) {
     ListErrorReporter errorReporter = new ListErrorReporter();
-    ArendParser.DefinitionContext ctx = _parse(text, errorReporter).definition();
     List<ConcreteStatement> statements = new ArrayList<>(1);
     ConcreteGroup fileGroup = new ConcreteGroup(DocFactory.nullDoc(), new FullModuleReferable(MODULE), null, statements, Collections.emptyList(), Collections.emptyList());
-    ConcreteGroup definition = errorReporter.getErrorList().isEmpty() ? new BuildVisitor(MODULE, errorReporter).visitDefinition(AccessModifier.PUBLIC, ctx, fileGroup, null) : null;
+    ParserSnippetCapture.capture("def", text);
+    ConcreteGroup definition = new ArendParser(text, MODULE, errorReporter).parseDefinition(AccessModifier.PUBLIC, fileGroup, null);
+    if (hasSyntaxErrors(errorReporter)) definition = null;
     if (definition != null) {
       statements.add(new ConcreteStatement(definition, null));
     }
@@ -64,8 +68,9 @@ public abstract class ParserTestCase extends ArendTestCase {
   @SafeVarargs
   protected final ConcreteGroup parseModule(String text, int errors, Matcher<? super GeneralError>... matchers) {
     ListErrorReporter errorReporter = new ListErrorReporter();
-    ArendParser.StatementsContext tree = _parse(text, errorReporter).statements();
-    ConcreteGroup group = errorReporter.getErrorList().isEmpty() ? new BuildVisitor(MODULE, errorReporter).visitStatements(tree) : null;
+    ParserSnippetCapture.capture("module", text);
+    ConcreteGroup group = new ArendParser(text, MODULE, errorReporter).parseStatements();
+    if (hasSyntaxErrors(errorReporter)) group = null;
     assertThat(errorReporter.getErrorList(), containsErrors(errors));
     if (matchers.length > 0) {
       assertThat(errorReporter.getErrorList(), Matchers.contains(matchers));

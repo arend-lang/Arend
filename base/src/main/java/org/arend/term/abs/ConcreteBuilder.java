@@ -165,7 +165,9 @@ public class ConcreteBuilder implements AbstractDefinitionVisitor<Concrete.Resol
       def.enclosingClass = enclosingClass;
     }
 
-    return new ConcreteGroup(group.getDescription(), referable, concrete, statements, dynamicGroups, buildExternalParameters(parentDef));
+    // A \meta takes no external parameters from the definition whose \where it is in.
+    List<ParameterReferable> externalParameters = definition instanceof Abstract.MetaDefinition ? Collections.emptyList() : buildExternalParameters(parentDef);
+    return new ConcreteGroup(group.getDescription(), referable, concrete, statements, dynamicGroups, externalParameters);
   }
 
   private static ConcreteNamespaceCommand buildNamespaceCommand(Abstract.NamespaceCommand command) {

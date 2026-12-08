@@ -2,10 +2,10 @@ package org.arend.naming;
 
 import org.arend.ext.core.context.BindingVariance;
 import org.arend.ext.error.ListErrorReporter;
-import org.arend.frontend.parser.ArendLexer;
+import org.arend.frontend.parser.ArendParser;
+import org.arend.frontend.parser.ArendTokenizer;
 import org.arend.frontend.parser.ParserError;
 import org.arend.frontend.parser.Position;
-import org.arend.frontend.repl.CommonCliRepl;
 import org.arend.naming.reference.GlobalReferable;
 import org.arend.naming.reference.LocalReferable;
 import org.arend.naming.reference.Referable;
@@ -14,6 +14,7 @@ import org.arend.term.concrete.Concrete;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -189,6 +190,16 @@ public class ParserTest extends NameResolverTestCase {
   }
 
   @Test
+  public void letUnnamedParameters() {
+    Concrete.LetExpression let = (Concrete.LetExpression) parseExpr("\\let f (_ : Nat) {_ : Nat} _ => 0 \\in f");
+    List<Concrete.Parameter> parameters = let.getClauses().getFirst().getParameters();
+    assertEquals(3, parameters.size());
+    for (Concrete.Parameter parameter : parameters) {
+      assertEquals(Collections.singletonList(null), parameter.getReferableList());
+    }
+  }
+
+  @Test
   public void parserImplicit2() {
     resolveNamesDef("\\class X { | f : \\Pi {x : \\Type1} (_ : \\Type1) {y z : \\Type1} (A : \\Type1 -> \\Type1 -> \\Type1 -> \\Type0) (_ : A x y z) -> \\Type1 }");
     Concrete.ClassField def = (Concrete.ClassField) ((Concrete.ClassDefinition) Objects.requireNonNull(getConcrete("X"))).getElements().getFirst();
@@ -205,10 +216,10 @@ public class ParserTest extends NameResolverTestCase {
     LocalReferable z = ref("z");
     List<Concrete.TypeParameter> params = new ArrayList<>();
     params.add(cTele(false, cvars(x), cUniverse(1)));
-    params.add(cTele(cvars(ref(null)), cUniverse(1)));
+    params.add(cTypeArg(cUniverse(1)));
     params.add(cTele(false, cvars(y, z), cUniverse(1)));
     params.add(cTele(cvars(A), cPi(cUniverse(1), cPi(cUniverse(1), cPi(cUniverse(1), cUniverse(0))))));
-    params.add(cTele(cvars(ref(null)), cApps(cVar(A), cVar(x), cVar(y), cVar(z))));
+    params.add(cTypeArg(cApps(cVar(A), cVar(x), cVar(y), cVar(z))));
     assertTrue(compareAbstract(cPi(params, cUniverse(1)), pi));
   }
 
@@ -527,10 +538,10 @@ public class ParserTest extends NameResolverTestCase {
 
   private void unclosedComment(String text, int line, int column) {
     ListErrorReporter errorReporter = new ListErrorReporter();
-    CommonCliRepl.createParser(text, MODULE, errorReporter).statements();
+    ArendParser.parseModule(text, MODULE, errorReporter);
     assertEquals(1, errorReporter.getErrorList().size());
     ParserError error = (ParserError) errorReporter.getErrorList().getFirst();
-    assertEquals(ArendLexer.UNCLOSED_COMMENT_MESSAGE, error.message);
+    assertEquals(ArendTokenizer.UNCLOSED_COMMENT_MESSAGE, error.message);
     assertEquals(line, error.position.line);
     assertEquals(column, error.position.column);
   }
@@ -568,7 +579,7 @@ public class ParserTest extends NameResolverTestCase {
   @Test
   public void positionAfterComment() {
     ListErrorReporter errorReporter = new ListErrorReporter();
-    CommonCliRepl.createParser("{- a\n  {- b -}\n -} \\func f => )", MODULE, errorReporter).statements();
+    ArendParser.parseModule("{- a\n  {- b -}\n -} \\func f => )", MODULE, errorReporter);
     assertFalse(errorReporter.getErrorList().isEmpty());
     Position position = ((ParserError) errorReporter.getErrorList().getFirst()).position;
     assertEquals(3, position.line);

@@ -1,5 +1,4 @@
 dependencies {
-    val antlrVersion: String by rootProject.ext
     implementation("commons-cli:commons-cli:1.4")
 
     val jacksonVersion = "2.11.2"
@@ -12,9 +11,7 @@ dependencies {
     implementation("org.jline:jline-reader:$jlineVersion")
     // implementation("org.jline:jline-builtins:$jlineVersion")
 
-    implementation("org.antlr:antlr4-runtime:$antlrVersion")
     implementation(project(":base"))
-    implementation(project(":parser"))
 }
 
 // Prelude stuff

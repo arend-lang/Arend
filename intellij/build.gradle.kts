@@ -344,6 +344,26 @@ tasks.register<Test>("formatterStressTest") {
     filter { includeTestsMatching("org.arend.formatting.ArendLibReformatStressTest") }
 }
 
+// IntelliJ side of the parser cross-check (PARSER_PLAN.md): dumps the Concrete trees that PSI +
+// ConcreteBuilder produce for the parser corpus to build/parser-dumps/intellij, for comparison with the CLI dumps
+// of the root project's `parserGoldenDump`. Run with:
+//   ./gradlew :intellij:parserCrossCheck [-Darend.parser.dumps=dir]
+tasks.register<Test>("parserCrossCheck") {
+    val defaultTest = tasks.named<Test>("test").get()
+    group = "verification"
+    description = "Dumps the Concrete trees of the parser corpus built from PSI"
+    testClassesDirs = slowTest.output.classesDirs
+    classpath = defaultTest.classpath + slowTest.output
+    jvmArgumentProviders.addAll(defaultTest.jvmArgumentProviders)
+    systemProperties(defaultTest.systemProperties)
+    dependsOn(defaultTest.dependsOn)
+    systemProperty("java.awt.headless", true)
+    System.getProperty("arend.parser.dumps")?.let { systemProperty("arend.parser.dumps", it) }
+    maxHeapSize = "6g"
+    outputs.upToDateWhen { false }
+    filter { includeTestsMatching("org.arend.parser.ConcreteCrossCheckTest") }
+}
+
 tasks.register<Copy>("prelude") {
     from(rootProject.file("lib/Prelude.ard"))
     into("src/main/resources/lib")

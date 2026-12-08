@@ -292,4 +292,9 @@ public class TypeCheckingTest extends TypeCheckingTestCase {
     assertNotNull(((GoalError) error).expectedType);
     assertFalse(((GoalError) error).expectedType.getUnderlyingExpression() instanceof InferenceReferenceExpression);
   }
+
+  @Test
+  public void letUnnamedParameters() {
+    typeCheckModule("\\func test : Nat => \\let f (_ : Nat) {_ : Nat} => 0 \\in f 1 {2}");
+  }
 }

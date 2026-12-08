@@ -9,7 +9,6 @@ include(
     "base",
     "cli",
     "proto",
-    "parser",
     "intellij",
     "arend-lib:meta"
 )

@@ -8,8 +8,6 @@ import org.arend.ext.module.LongName;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
 import org.arend.frontend.parser.ArendParser;
-import org.arend.frontend.parser.BuildVisitor;
-import org.arend.frontend.repl.CommonCliRepl;
 import org.arend.frontend.source.PreludeResourceSource;
 import org.arend.library.MemoryLibrary;
 import org.arend.prelude.Prelude;
@@ -83,9 +81,8 @@ public class UnusedImportsTest {
     if (server == null) server = createServer(false);
     ModuleLocation module = moduleLoc(name);
     ListErrorReporter errorReporter = new ListErrorReporter();
-    ArendParser.StatementsContext tree = CommonCliRepl.createParser(text, module, errorReporter).statements();
+    ConcreteGroup group = ArendParser.parseModule(text, module, errorReporter);
     assertEquals("parse errors in " + name, List.of(), errorReporter.getErrorList());
-    ConcreteGroup group = new BuildVisitor(module, errorReporter).visitStatements(tree);
     assertNotNull("failed to parse " + name, group);
     server.updateModule(modStamp++, module, () -> group);
   }

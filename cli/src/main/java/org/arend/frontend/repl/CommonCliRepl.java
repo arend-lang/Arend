@@ -1,24 +1,16 @@
 package org.arend.frontend.repl;
 
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
-import org.antlr.v4.runtime.BaseErrorListener;
-import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.CommonTokenStream;
 import org.arend.frontend.ConsoleMain;
 import org.arend.frontend.query.ConsoleQueryTool;
 import org.arend.ext.core.ops.NormalizationMode;
-import org.arend.ext.error.ErrorReporter;
 import org.arend.ext.error.GeneralError;
 import org.arend.ext.error.ListErrorReporter;
 import org.arend.ext.module.ModulePath;
 import org.arend.ext.prettyprinting.PrettyPrinterFlag;
 import org.arend.ext.prettyprinting.doc.DocFactory;
 import org.arend.frontend.library.*;
-import org.arend.frontend.parser.ArendLexer;
 import org.arend.frontend.parser.ArendParser;
-import org.arend.frontend.parser.BuildVisitor;
-import org.arend.frontend.parser.PrivateDfaCache;
-import org.arend.frontend.parser.ReporterErrorListener;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.frontend.source.PreludeResourceSource;
 import org.arend.naming.reference.FullModuleReferable;
@@ -162,33 +154,6 @@ public abstract class CommonCliRepl extends Repl {
     }
   }
 
-  private @NotNull BuildVisitor buildVisitor() {
-    return new BuildVisitor(Repl.replModuleLocation, errorReporter);
-  }
-
-  public static @NotNull ArendParser createParser(@NotNull String text, @NotNull ModuleLocation moduleLocation, @NotNull ErrorReporter reporter) {
-    var errorListener = new ReporterErrorListener(reporter, moduleLocation);
-    var parser = PrivateDfaCache.install(new ArendParser(
-        new CommonTokenStream(createLexer(text, errorListener))));
-    parser.removeErrorListeners();
-    parser.addErrorListener(errorListener);
-    // parser.addErrorListener(new DiagnosticErrorListener());
-    // parser.getInterpreter().setPredictionMode(PredictionMode.LL_EXACT_AMBIG_DETECTION);
-    return parser;
-  }
-
-  public static @NotNull ArendLexer createLexer(@NotNull String text, BaseErrorListener errorListener) {
-    var input = CharStreams.fromString(text);
-    var lexer = new ArendLexer(input);
-    lexer.removeErrorListeners();
-    lexer.addErrorListener(errorListener);
-    return lexer;
-  }
-
-  private @NotNull ArendParser parse(String line) {
-    return createParser(line, Repl.replModuleLocation, errorReporter);
-  }
-
   @Override
   public @NotNull String prompt() {
     return prompt;
@@ -225,14 +190,14 @@ public abstract class CommonCliRepl extends Repl {
 
   @Override
   public final @Nullable ConcreteGroup parseStatements(@NotNull String line) {
-    ConcreteGroup fileGroup = buildVisitor().visitStatements(parse(line).statements());
+    ConcreteGroup fileGroup = new ArendParser(line, Repl.replModuleLocation, errorReporter).parseStatements();
     if (checkErrors()) return null;
     return fileGroup;
   }
 
   @Override
   protected final @Nullable Concrete.Expression parseExpr(@NotNull String text) {
-    return buildVisitor().visitExpr(parse(text).expr());
+    return new ArendParser(text, Repl.replModuleLocation, errorReporter).parseExpression();
   }
 
   @Override

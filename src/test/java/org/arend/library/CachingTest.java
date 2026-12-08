@@ -1,20 +1,15 @@
 package org.arend.library;
 
-import org.arend.ArendTestCase;
 import org.arend.core.definition.Definition;
 import org.arend.error.DummyErrorReporter;
 import org.arend.ext.error.GeneralError;
 import org.arend.ext.error.ListErrorReporter;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
-import org.arend.ext.prettyprinting.doc.DocFactory;
 import org.arend.frontend.parser.ArendParser;
-import org.arend.frontend.parser.BuildVisitor;
-import org.arend.frontend.repl.CommonCliRepl;
 import org.arend.frontend.source.PreludeResourceSource;
 import org.arend.module.error.CorruptBinaryCacheError;
 import org.arend.module.serialization.MissingDependencyException;
-import org.arend.naming.reference.FullModuleReferable;
 import org.arend.naming.reference.TCDefReferable;
 import org.arend.prelude.Prelude;
 import org.arend.server.ArendServer;
@@ -26,6 +21,7 @@ import org.arend.source.GZIPStreamBinarySource;
 import org.arend.term.group.ConcreteGroup;
 import org.arend.typechecking.computation.UnstoppableCancellationIndicator;
 import org.arend.util.FileUtils;
+import org.jetbrains.annotations.NotNull;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -66,13 +62,13 @@ public class CachingTest {
     if (tempDir != null && Files.exists(tempDir)) {
       Files.walkFileTree(tempDir, new SimpleFileVisitor<>() {
         @Override
-        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+        public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
           Files.delete(file);
           return FileVisitResult.CONTINUE;
         }
 
         @Override
-        public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+        public @NotNull FileVisitResult postVisitDirectory(@NotNull Path dir, IOException exc) throws IOException {
           Files.delete(dir);
           return FileVisitResult.CONTINUE;
         }
@@ -97,8 +93,8 @@ public class CachingTest {
 
   private ConcreteGroup parseModule(String text, ModuleLocation module) {
     ListErrorReporter parseErrors = new ListErrorReporter();
-    ArendParser.StatementsContext tree = CommonCliRepl.createParser(text, module, parseErrors).statements();
-    return parseErrors.getErrorList().isEmpty() ? new BuildVisitor(module, parseErrors).visitStatements(tree) : null;
+    ConcreteGroup parsed = ArendParser.parseModule(text, module, parseErrors);
+    return parseErrors.getErrorList().isEmpty() ? parsed : null;
   }
 
   private void addModule(String name, String text) {
@@ -159,9 +155,7 @@ public class CachingTest {
       ListErrorReporter loadErrors = new ListErrorReporter();
       ConcreteGroup loaded = source.load(srv2, loadErrors);
       if (loaded == null) {
-        for (GeneralError err : loadErrors.getErrorList()) {
-          errorList.add(err);
-        }
+        errorList.addAll(loadErrors.getErrorList());
       }
     }
     return srv2;
@@ -187,19 +181,19 @@ public class CachingTest {
 
     ConcreteGroup aGroup = server.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup);
-    assertThat(getDef(aGroup, "a").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
-    assertThat(getDef(aGroup, "b1").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.HAS_ERRORS)));
-    assertThat(getDef(aGroup, "b2").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "a")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "b1")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.HAS_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "b2")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
 
     // Load from binary into a fresh server
     ArendServer srv2 = loadFromBinary("A");
     ConcreteGroup aGroup2 = srv2.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup2);
 
-    assertThat(getDef(aGroup2, "a").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup2, "a")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
     // b1 had errors — it is still serialized but with HAS_ERRORS status
-    assertThat(getDef(aGroup2, "b1").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.HAS_ERRORS)));
-    assertThat(getDef(aGroup2, "b2").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup2, "b1")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.HAS_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup2, "b2")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   @Test
@@ -215,8 +209,8 @@ public class CachingTest {
     assertNotNull(bGroupOrig);
     // With circular deps, both modules need correct mutual resolution
     // If there are resolution errors, the circular dep test is about serialization, not resolution
-    Definition.TypeCheckingStatus aStatus = getDef(aGroupOrig, "a").getTypechecked().status();
-    Definition.TypeCheckingStatus bStatus = getDef(bGroupOrig, "b").getTypechecked().status();
+    Definition.TypeCheckingStatus aStatus = Objects.requireNonNull(getDef(aGroupOrig, "a")).getTypechecked().status();
+    Definition.TypeCheckingStatus bStatus = Objects.requireNonNull(getDef(bGroupOrig, "b")).getTypechecked().status();
     // Skip the test if initial typechecking itself fails due to resolution issues
     org.junit.Assume.assumeTrue("Circular dependencies not resolved correctly", aStatus == Definition.TypeCheckingStatus.NO_ERRORS);
     org.junit.Assume.assumeTrue("Circular dependencies not resolved correctly", bStatus == Definition.TypeCheckingStatus.NO_ERRORS);
@@ -231,8 +225,8 @@ public class CachingTest {
     ConcreteGroup bGroup = srv2.getRawGroup(moduleLoc("B"));
     assertNotNull(aGroup);
     assertNotNull(bGroup);
-    assertThat(getDef(aGroup, "a").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
-    assertThat(getDef(bGroup, "b").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "a")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(bGroup, "b")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   @Test
@@ -246,15 +240,15 @@ public class CachingTest {
     ConcreteGroup aGroup = server.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup);
     // a depends on b which has a goal, but a itself should be typed correctly
-    assertNotNull(getDef(aGroup, "a").getTypechecked());
-    assertNotNull(getDef(aGroup, "b").getTypechecked());
+    assertNotNull(Objects.requireNonNull(getDef(aGroup, "a")).getTypechecked());
+    assertNotNull(Objects.requireNonNull(getDef(aGroup, "b")).getTypechecked());
 
     // Load from binary and verify
     ArendServer srv2 = loadFromBinary("A");
     ConcreteGroup aGroup2 = srv2.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup2);
     // a should survive round-trip since it typechecked OK
-    assertNotNull(getDef(aGroup2, "a").getTypechecked());
+    assertNotNull(Objects.requireNonNull(getDef(aGroup2, "a")).getTypechecked());
     // b had a goal (which counts as having errors for serialization purposes)
     // It may or may not be typechecked depending on whether goals count as errors
   }
@@ -276,9 +270,9 @@ public class CachingTest {
     ConcreteGroup aGroup2 = srv2.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup2);
 
-    assertThat(getDef(aGroup2, "D").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup2, "D")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
     // a had errors — it is serialized with its error status
-    assertThat(getDef(aGroup2, "b").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup2, "b")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   @Test
@@ -293,8 +287,8 @@ public class CachingTest {
     ArendServer srv2 = loadFromBinary("A");
     ConcreteGroup aGroup = srv2.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup);
-    assertThat(getDef(aGroup, "f").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
-    assertThat(getDef(aGroup, "g").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "f")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "g")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   @Test
@@ -314,8 +308,8 @@ public class CachingTest {
     ConcreteGroup bGroup = srv2.getRawGroup(moduleLoc("B"));
     assertNotNull(aGroup);
     assertNotNull(bGroup);
-    assertThat(getDef(aGroup, "f").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
-    assertThat(getDef(bGroup, "g").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "f")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(bGroup, "g")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   @Test
@@ -330,7 +324,7 @@ public class CachingTest {
     ArendServer srv2 = loadFromBinary("A");
     ConcreteGroup aGroup = srv2.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup);
-    assertThat(getDef(aGroup, "D").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "D")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   @Test
@@ -345,7 +339,7 @@ public class CachingTest {
     ArendServer srv2 = loadFromBinary("A");
     ConcreteGroup aGroup = srv2.getRawGroup(moduleLoc("A"));
     assertNotNull(aGroup);
-    assertThat(getDef(aGroup, "C").getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
+    assertThat(Objects.requireNonNull(getDef(aGroup, "C")).getTypechecked().status(), is(equalTo(Definition.TypeCheckingStatus.NO_ERRORS)));
   }
 
   // ───────── unreadable and half-written .arc files ─────────
@@ -375,7 +369,7 @@ public class CachingTest {
 
   private void assertReportedAsRecoverable(String name) {
     assertThat(errorList, hasSize(1));
-    GeneralError error = errorList.get(0);
+    GeneralError error = errorList.getFirst();
     assertThat(error, is(instanceOf(CorruptBinaryCacheError.class)));
     assertThat("an unreadable cache must not fail the run", error.level, is(GeneralError.Level.WARNING));
     assertFalse("the unreadable cache must be dropped, not rediscovered by every later run",
@@ -418,7 +412,7 @@ public class CachingTest {
 
   private void assertKeptWithMissingDependency(String name, String message) {
     assertThat(errorList, hasSize(1));
-    GeneralError error = errorList.get(0);
+    GeneralError error = errorList.getFirst();
     assertThat(error, is(instanceOf(CorruptBinaryCacheError.class)));
     assertThat(error.level, is(GeneralError.Level.WARNING));
     Exception exception = ((CorruptBinaryCacheError) error).exception;
@@ -512,7 +506,7 @@ public class CachingTest {
         new UnreadableBinarySource(tempDir, moduleLoc("A")).parseProtobuf(errorReporter));
 
     assertThat(errorList, hasSize(1));
-    GeneralError error = errorList.get(0);
+    GeneralError error = errorList.getFirst();
     assertThat(error, is(instanceOf(CorruptBinaryCacheError.class)));
     assertThat("a failed read must not fail the run either", error.level, is(GeneralError.Level.WARNING));
     assertArrayEquals("a transient read failure must leave the cache alone",

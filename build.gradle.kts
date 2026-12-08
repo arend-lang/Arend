@@ -17,11 +17,9 @@ val pluginVersion by extra(arendVersion + pluginRevision?.let { ".$it" }.orEmpty
 
 var annotationsVersion: String by rootProject.ext
 var protobufVersion: String by rootProject.ext
-var antlrVersion: String by rootProject.ext
 
 annotationsVersion = "24.0.1"
 protobufVersion = "3.24.0"
-antlrVersion = "4.10"
 
 allprojects {
     group = "org.arend"
@@ -102,16 +100,14 @@ tasks.withType<Wrapper> {
 // separate source set makes the mapping unambiguous for the ~120 normal tests.
 val slowTest by sourceSets.creating
 
-// Mirrors the `test` source set, minus what these three tests do not use (antlr, hamcrest).
+// Mirrors the `test` source set, minus what these tests do not use (hamcrest).
 dependencies {
     testImplementation("org.jetbrains:annotations:$annotationsVersion")
-    testImplementation("org.antlr:antlr4-runtime:$antlrVersion")
     // :cli keeps this as `implementation`, so it is not on the test classpath by
     // inheritance; the CLI tests parse argv the way ConsoleMain does, which needs it.
     testImplementation("commons-cli:commons-cli:1.4")
 
     testImplementation(project(":base"))
-    testImplementation(project(":parser"))
     testImplementation(project(":cli"))
 
     testImplementation("junit:junit:4.13.1")
@@ -119,7 +115,6 @@ dependencies {
 
     "slowTestImplementation"("org.jetbrains:annotations:$annotationsVersion")
     "slowTestImplementation"(project(":base"))
-    "slowTestImplementation"(project(":parser"))
     "slowTestImplementation"(project(":cli"))
     // The round-trip test decodes .arc bytes to report how a re-serialized module differs.
     "slowTestImplementation"("com.google.protobuf:protobuf-java:$protobufVersion")
@@ -136,6 +131,8 @@ idea {
 
 tasks.test {
     maxHeapSize = "4g"
+    // Collects the texts the tests parse, for the parser cross-check (see ParserSnippetCapture).
+    System.getProperty("arend.parser.capture")?.let { systemProperty("arend.parser.capture", it) }
 }
 
 // The slow tests are too expensive for `check` to run, but they must still be *compiled* by it:
@@ -161,6 +158,37 @@ tasks.register<Test>("roundTripTest") {
     classpath = slowTest.runtimeClasspath
     include("**/ArendLibRoundTripTest.class")
     for (property in listOf("arend.roundtrip.modules", "arend.roundtrip.dump")) {
+        System.getProperty(property)?.let { systemProperty(property, it) }
+    }
+}
+
+// Golden dumps of the parser cross-check (PARSER_PLAN.md): the Concrete tree and token stream of every corpus
+// file, written to build/parser-dumps/cli for comparison with :intellij:parserCrossCheck. Run with:
+//   ./gradlew parserGoldenDump [-Darend.parser.dumps=dir] [-Darend.parser.snippets=dir]
+tasks.register<Test>("parserGoldenDump") {
+    description = "Writes Concrete and token dumps of the parser corpus with the CLI parser"
+    group = "verification"
+    maxHeapSize = "4g"
+    testClassesDirs = slowTest.output.classesDirs
+    classpath = slowTest.runtimeClasspath
+    include("**/ParserGoldenDumpTest.class")
+    outputs.upToDateWhen { false }
+    for (property in listOf("arend.parser.dumps", "arend.parser.snippets")) {
+        System.getProperty(property)?.let { systemProperty(property, it) }
+    }
+}
+
+// Robustness of the parser on randomly mutated corpus files (PARSER_PLAN.md). Run with:
+//   ./gradlew parserFuzz [-Darend.parser.fuzz.seed=n] [-Darend.parser.fuzz.mutants=n]
+tasks.register<Test>("parserFuzz") {
+    description = "Fuzzes the parser with token deletions and insertions"
+    group = "verification"
+    maxHeapSize = "4g"
+    testClassesDirs = slowTest.output.classesDirs
+    classpath = slowTest.runtimeClasspath
+    include("**/ParserFuzzTest.class")
+    outputs.upToDateWhen { false }
+    for (property in listOf("arend.parser.dumps", "arend.parser.snippets", "arend.parser.fuzz.seed", "arend.parser.fuzz.mutants")) {
         System.getProperty(property)?.let { systemProperty(property, it) }
     }
 }

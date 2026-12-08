@@ -39,7 +39,6 @@ on how to work with gradle projects in IntelliJ IDEA.
 
 You may also need the following plugins:
 + Gradle and Groovy -- bundled plugins, needed for building the project
-+ [ANTLR v4 grammar](https://plugins.jetbrains.com/plugin/7358) for editing the parser
 + [Protobuf](https://plugins.jetbrains.com/plugin/8277) for editing the serialized protobuf
 + [Kotlin](https://plugins.jetbrains.com/plugin/6954) for editing the build scripts
 + [Arend](https://plugins.jetbrains.com/plugin/11162) for editing Arend code
@@ -50,17 +49,18 @@ Arend is split into several subprojects:
 
 |Subproject|Description|
 |:---:|:---|
-|`buildSrc`|built before the project is built.<br/>This subproject runs the ANTLR parser generator.|
-|`parser`|the generated ANTLR parser (the generation is done in `buildSrc`)|
+|`buildSrc`|built before the project is built.<br/>It contains the Gradle tasks that build the prelude and generate the version class.|
 |`proto`|generated protobuf classes.|
 |`api`|open API for writing Arend extensions.|
 |`base`|the Arend typechecker.<br/>It depends on `api`, `proto`.|
-|`cli`|the CLI frontend of Arend with the ANTLR parser.<br/>It depends on `base`, `parser`, `api`, `proto`.|
+|`cli`|the CLI frontend of Arend with the parser.<br/>It depends on `base`, `api`, `proto`.|
 
-The purpose of `parser` is to avoid introducing the dependency of the ANTLR
-generator to other subprojects which only requires
-the generated parser along with a small ANTLR runtime
-(since it's a dependency of `buildSrc` instead of `parser`).
+The parser of `cli` (`org.arend.frontend.parser`) is hand-written:
+`ArendTokenizer` splits the text into tokens and `ArendParser`, a recursive-descent parser,
+builds `Concrete` trees directly. The IntelliJ plugin has its own parser
+(`intellij/src/main/grammars/ArendParser.bnf`); `./gradlew parserGoldenDump` and
+`./gradlew :intellij:parserCrossCheck` dump the trees of both for comparison, and
+`./gradlew parserFuzz` checks that the CLI parser terminates without exceptions on mutated sources.
 
 The root project contains all the tests,
 and it depends on project `cli`.

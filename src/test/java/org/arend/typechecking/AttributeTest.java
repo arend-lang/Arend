@@ -14,8 +14,7 @@ import org.arend.ext.typechecking.meta.Dependency;
 import org.arend.ext.typechecking.meta.DependencyMetaTypechecker;
 import org.arend.ext.typechecking.meta.TrivialMetaTypechecker;
 import org.arend.extImpl.ConcreteFactoryImpl;
-import org.arend.frontend.parser.BuildVisitor;
-import org.arend.frontend.repl.CommonCliRepl;
+import org.arend.frontend.parser.ArendParser;
 import org.arend.library.MemoryLibrary;
 import org.arend.naming.reference.FullModuleReferable;
 import org.arend.naming.reference.MetaReferable;
@@ -102,7 +101,7 @@ public class AttributeTest extends TypeCheckingTestCase {
   private void addModule(String name, String text) {
     ModuleLocation module = new ModuleLocation(MemoryLibrary.INSTANCE.getLibraryName(), ModuleLocation.LocationKind.SOURCE, new ModulePath(name));
     ListErrorReporter errorReporter = new ListErrorReporter();
-    ConcreteGroup group = new BuildVisitor(module, errorReporter).visitStatements(CommonCliRepl.createParser(text, module, errorReporter).statements());
+    ConcreteGroup group = ArendParser.parseModule(text, module, errorReporter);
     assertTrue(errorReporter.getErrorList().isEmpty());
     server.updateModule(modStamp++, module, () -> group);
   }

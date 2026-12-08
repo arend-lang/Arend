@@ -1,18 +1,15 @@
 package org.arend.frontend.repl.jline;
 
-import org.antlr.v4.runtime.BaseErrorListener;
-import org.antlr.v4.runtime.CommonTokenStream;
-import org.antlr.v4.runtime.Token;
-import org.arend.frontend.repl.CommonCliRepl;
+import org.arend.frontend.parser.ArendTokenizer;
 import org.jetbrains.annotations.NotNull;
 import org.jline.reader.CompletingParsedLine;
 import org.jline.reader.ParsedLine;
 import org.jline.reader.Parser;
 import org.jline.reader.SyntaxError;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class ArendReplParser implements Parser {
   public static final class ArendParsedLine implements CompletingParsedLine {
@@ -86,37 +83,24 @@ public class ArendReplParser implements Parser {
   @Override
   public ParsedLine parse(String line, int cursor, ParseContext context) throws SyntaxError {
     if (line.isBlank()) return simplest(line, cursor, 0, Collections.emptyList());
-    var tokensRaw = new CommonTokenStream(CommonCliRepl.createLexer(
-      line, new BaseErrorListener()));
-    tokensRaw.fill();
-    var tokens = tokensRaw.getTokens().stream()
-      // Drop the EOF
-      .limit(tokensRaw.size() - 1)
-      .filter(token -> token.getChannel() != Token.HIDDEN_CHANNEL)
-      .collect(Collectors.toList());
-    var wordOpt = tokens.stream().filter(token ->
-      token.getStartIndex() <= cursor && token.getStopIndex() + 1 >= cursor
-    ).findFirst();
-    // In case we're in a whitespace or at the end
-    if (wordOpt.isEmpty()) {
-      var tokenOpt = tokens.stream().filter(tok -> tok.getStartIndex() >= cursor).findFirst();
-      if (tokenOpt.isEmpty()) {
-        return simplest(line, cursor, tokens.size(), tokens.stream().map(Token::getText).collect(Collectors.toList()));
+    ArendTokenizer.Tokens tokens = ArendTokenizer.tokenize(line, (l, c, message) -> {});
+    // Drop the EOF
+    int size = tokens.size - 1;
+    List<String> words = new ArrayList<>(size);
+    for (int i = 0; i < size; i++) words.add(tokens.text(i));
+    // The token under the cursor
+    for (int i = 0; i < size; i++) {
+      if (tokens.start(i) <= cursor && tokens.end(i) >= cursor) {
+        return new ArendParsedLine(cursor - tokens.start(i), words, words.get(i), i, line, cursor);
       }
-      var token = tokenOpt.get();
-      var wordCursor = cursor - token.getStartIndex();
-      return new ArendParsedLine(
-        Math.max(wordCursor, 0), tokens.stream().map(Token::getText).collect(Collectors.toList()),
-        token.getText(), tokens.size() - 1, line, cursor
-      );
     }
-    var word = wordOpt.get();
-    var wordText = word.getText();
-    return new ArendParsedLine(
-      cursor - word.getStartIndex(),
-      tokens.stream().map(Token::getText).collect(Collectors.toList()),
-      wordText, tokens.indexOf(word), line, cursor
-    );
+    // In case we're in a whitespace or at the end
+    for (int i = 0; i < size; i++) {
+      if (tokens.start(i) >= cursor) {
+        return new ArendParsedLine(Math.max(cursor - tokens.start(i), 0), words, words.get(i), size - 1, line, cursor);
+      }
+    }
+    return simplest(line, cursor, size, words);
   }
 
   @NotNull private ArendParsedLine simplest(String line, int cursor, int wordIndex, List<@NotNull String> tokens) {

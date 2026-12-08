@@ -63,8 +63,6 @@ dependencies {
     String arendVersion = "master-SNAPSHOT"
     // Open API for writing Arend extensions
     implementation "com.github.arend-lang.Arend:api:$arendVersion"
-    // The generated ANTLR parser
-    implementation "com.github.arend-lang.Arend:parser:$arendVersion"
     // The generated protobuf classes
     implementation "com.github.arend-lang.Arend:proto:$arendVersion"
     // The main compiler
@@ -83,7 +81,6 @@ dependencies {
     // The version of Arend
     val arendVersion = "master-SNAPSHOT"
     implementation("com.github.arend-lang.Arend:api:$arendVersion")
-    implementation("com.github.arend-lang.Arend:parser:$arendVersion")
     implementation("com.github.arend-lang.Arend:proto:$arendVersion")
     implementation("com.github.arend-lang.Arend:base:$arendVersion")
 }

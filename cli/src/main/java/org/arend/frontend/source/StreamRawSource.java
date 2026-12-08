@@ -1,8 +1,7 @@
 package org.arend.frontend.source;
 
-import org.antlr.v4.runtime.*;
 import org.arend.ext.error.ErrorReporter;
-import org.arend.frontend.parser.*;
+import org.arend.frontend.parser.ArendParser;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.module.error.ExceptionError;
 import org.arend.source.Source;
@@ -12,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Represents a source that loads a raw module from an {@link InputStream}.
@@ -42,18 +42,9 @@ public abstract class StreamRawSource implements Source {
   @Override
   public @Nullable ConcreteGroup loadGroup(@NotNull ErrorReporter errorReporter) {
     try {
-      CharStream stream = CharStreams.fromStream(getInputStream());
-      ReporterErrorListener errorListener = new ReporterErrorListener(errorReporter, myModule);
-
-      ArendLexer lexer = new ArendLexer(stream);
-      lexer.removeErrorListeners();
-      lexer.addErrorListener(errorListener);
-
-      ArendParser parser = PrivateDfaCache.install(new ArendParser(new CommonTokenStream(lexer)));
-      parser.removeErrorListeners();
-      parser.addErrorListener(errorListener);
-
-      return new BuildVisitor(myModule, errorReporter).visitStatements(parser.statements());
+      try (InputStream input = getInputStream()) {
+        return ArendParser.parseModule(new String(input.readAllBytes(), StandardCharsets.UTF_8), myModule, errorReporter);
+      }
     } catch (IOException e) {
       errorReporter.report(new ExceptionError(e, "loading", myModule.getModulePath()));
       return null;
