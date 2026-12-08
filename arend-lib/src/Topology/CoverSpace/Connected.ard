@@ -1,0 +1,87 @@
+{- | Connected cover spaces.
+
+  * {IsConnected} `S`: every property which passes between any two points of a common member of a Cauchy cover is constant.
+    Equivalently, for every Cauchy cover, any two points are joined by a finite chain of members, each meeting the next.
+    Classically, on {OpenCoverSpace} (whose Cauchy covers include all open covers) this is ordinary connectedness.
+    Unlike the classical clopen formulation, it is useful constructively: one proves `P x -> P y` by showing that `P` is saturated.
+  * {connected-discrete}: `S` is connected if and only if every cover map into a discrete space is constant.
+    For maps into `Bool` this is only classically equivalent.
+  * Closure properties: images of connected spaces under cover maps ({connected-transfer}, {connected-surj}),
+    unions through a point ({connected-star}), spaces with a dense connected image ({connected-dense}) and products ({connected-product}).
+  * Examples: intervals and paths are in {Topology.NormedAbGroup.Real.Connected}; convex sets, open balls and open star-shaped sets
+    are in {Analysis.ConvexConnected}; annuli in `ℂ` are in {Analysis.Complex.AnnulusConnected}.
+-}
+
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+
+-- | {S} is connected: properties saturated with respect to a Cauchy cover are constant.
+\type IsConnected (S : PrecoverSpace) : \Prop
+  => \Pi {C : Set (Set S)} -> isCauchy C -> \Pi (P : S -> \Prop) -> IsSaturated C P -> \Pi {x y : S} -> P x -> P y
+
+-- | {P} passes between any two points of a common member of {C}.
+\type IsSaturated {X : \Set} (C : Set (Set X)) (P : X -> \Prop) : \Prop
+  => \Pi {U : Set X} -> C U -> \Pi {x y : X} -> U x -> U y -> P x -> P y
+
+-- | A saturated property on the target of a map from a connected space is constant on its image.
+\lemma connected-transfer {S T : PrecoverSpace} (Sc : IsConnected S) (f : PrecoverMap S T) {C : Set (Set T)} (Cc : isCauchy C)
+                          {P : T -> \Prop} (Ps : IsSaturated C P) {s s' : S} (p : P (f s)) : P (f s')
+  => Sc (f.func-cover Cc) (\lam s => P (f s)) (\lam {_} (inP (V,CV,q)) Us Us' => Ps CV (rewrite q in Us) (rewrite q in Us')) p
+
+-- | A space whose points are all equal is connected.
+\lemma connected-prop {S : PrecoverSpace} (p : \Pi (x y : S) -> x = y) : IsConnected S
+  => \lam _ P _ {x} {y} Px => transport P (p x y) Px
+
+-- | A connected space is characterized by the fact that cover maps into discrete spaces are constant.
+\lemma connected-discrete.{u} {S : PrecoverSpace.{u}}
+  : IsConnected S <-> (\Pi {X : \Set u} (f : PrecoverMap S (DiscreteCover X)) (x y : S) -> f x = f y)
+  => (\lam Sc {X} f x y => connected-transfer {S} {DiscreteCover X} Sc f {\lam V => ∃ (a : X) (V = single a)} (\lam a => inP (single a, inP (a, idp), idp))
+                             {\lam b => f x = b} (\lam {_} (inP (a,idp)) p q r => r *> inv p *> q) idp,
+      \lam h {C} Cc P Ps {x} {y} Px => transport (\lam (Q : \Prop) => Q) (h (propMap Cc Ps) x y) Px)
+  \where {
+    -- | The property {P}, saturated with respect to a Cauchy cover {C}, as a cover map into discrete `\Prop`.
+    \func propMap {S : PrecoverSpace} {C : Set (Set S)} (Cc : isCauchy C) {P : S -> \Prop} (Ps : IsSaturated C P)
+      : PrecoverMap S (DiscreteCover \Prop) P \cowith
+      | func-cover {D} Dc => cauchy-refine Cc \lam {U} CU => \case Dc (∃ (y : S) (U y) (P y)) \with {
+        | inP (V,DV,Vp) => inP (_, inP (V, DV, idp), \lam {z} Uz => transport V (propExt {∃ (y : S) (U y) (P y)} {P z} (\lam (inP (y,Uy,Py)) => Ps CU Uy Uz Py) (\lam Pz => inP (z, Uz, Pz))) Vp)
+      }
+  }
+
+-- | The image of a connected space under a surjective map is connected.
+\lemma connected-surj {S T : PrecoverSpace} (Sc : IsConnected S) (f : PrecoverMap S T) (fs : IsSurj f) : IsConnected T
+  => \lam {C} Cc P Ps {x} {y} Px => \case fs x, fs y \with {
+    | inP (s,p), inP (s',p') => transport P p' $ connected-transfer Sc f Cc Ps $ transportInv P p Px
+  }
+
+-- | A space is connected if every point lies together with a fixed point {t0} in the image of some connected space.
+\lemma connected-star.{u} {T : PrecoverSpace.{u}} (t0 : T)
+                      (h : \Pi (t : T) -> ∃ (S : PrecoverSpace.{u}) (IsConnected S) (f : PrecoverMap S T) (s0 s : S) (f s0 = t0) (f s = t))
+  : IsConnected T
+  => \lam {C} Cc P Ps {x} {y} Px => \case h x, h y \with {
+    | inP (S,Sc,f,s0,s,p0,p), inP (S',Sc',f',s0',s',p0',p') =>
+      transport P p' $ connected-transfer Sc' f' Cc Ps $ transportInv P p0' $ transport P p0 $ connected-transfer Sc f Cc Ps $ transportInv P p Px
+  }
+
+-- | A space with a dense connected image is connected; for example, the completion of a connected space.
+\lemma connected-dense {S : PrecoverSpace} {T : CoverSpace} (Sc : IsConnected S) (f : PrecoverMap S T) (fd : f.IsDense) : IsConnected T
+  => \lam {C} Cc P Ps {x} {y} Px => \case T.cauchy-regular-cover Cc x, T.cauchy-regular-cover Cc y \with {
+    | inP (U,CU,x<=<U), inP (U',CU',y<=<U') => \case dense-char.1 fd x<=<U, dense-char.1 fd y<=<U' \with {
+      | inP (s,Ufs), inP (s',U'fs') =>
+        Ps CU' U'fs' (<=<_<= y<=<U' idp) $ connected-transfer Sc f Cc Ps $ Ps CU (<=<_<= x<=<U idp) Ufs Px
+    }
+  }
+
+-- | The product of connected spaces is connected.
+\lemma connected-product {X Y : CoverSpace} (Xc : IsConnected X) (Yc : IsConnected Y) : IsConnected (ProductCoverSpace X Y)
+  => \lam {C} Cc P Ps {p} {q} Pp =>
+      \have Pq1 : P (q.1, p.2) => connected-transfer Xc (ProductCoverSpace.tuple CoverMap.id (CoverMap.const p.2)) Cc Ps {p.1} Pp
+      \in connected-transfer Yc (ProductCoverSpace.tuple (CoverMap.const q.1) CoverMap.id) Cc Ps {p.2} Pq1

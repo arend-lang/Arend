@@ -1,0 +1,218 @@
+{- | Connectedness of convex and star-shaped sets in a commutative real Banach algebra `A` (for example, `ℝ` and `ℂ`).
+
+  * {convex-pathConnected}, {convex-connected}: a convex set `K ⊆ A` with the subspace structure is path-connected, hence connected;
+    in particular, `A` itself is connected ({banach-connected}).
+  * {exhaustion-radial-connected}: an exhaustion space is connected if any two points are joined to a common point by segments,
+    each lying in a member of the exhaustion. Examples: open balls ({openBall-connected}) and convex open sets,
+    both with the exhaustion by distance levels ({distCover-convex-connected}) and with {OpenCoverSpace} ({openConvex-connected}).
+  * {star-segment-uniform}: in an open set `U` star-shaped around `c`, the segment from `c` to any `z ∈ U` lies uniformly inside `U`:
+    near `c` it is covered by a ball around `c`, and away from `c` by the cone from `c` over a ball around `z`.
+    Hence open star-shaped sets are connected ({distCover-star-connected}, {openStar-connected}).
+  * Annuli in `ℂ` are in {Analysis.Complex.AnnulusConnected}.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Convex
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.DistanceExhaustion
+\import Topology.MetricSpace.OpenBall
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Connected
+\import Topology.NormedAbGroup.Real.Interval
+\open Set
+
+-- | The segment from {x} to {y} in a convex set as a path.
+\func segmentPath {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (x y : Total K)
+  : CoverMap (IntervalSpace 0 1) (CoverSub K) (segment Kc x y)
+  => segment-cover Kc CoverMap.∘ ProductCoverSpace.tuple {ProductCoverSpace (CoverSub K) (CoverSub K)} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {ProductCoverSpace (CoverSub K) (CoverSub K)} (x,y)) CoverMap.id
+
+\lemma segment-left {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) {x y : Total K} : segment Kc x y IntLeft = x
+  => ext $ pmap (x.1 +) (LModule.*c_zro-left {A.toRealModule}) *> zro-right
+
+\lemma segment-right {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) {x y : Total K} : segment Kc x y IntRight = y
+  => ext $ pmap (x.1 +) (LModule.ide_*c {A.toRealModule}) *> equation.abGroup
+
+-- | Convex sets are path-connected.
+\lemma convex-pathConnected {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) : IsPathConnected (CoverSub K)
+  => \lam x y => inP (segmentPath Kc x y, segment-left Kc, segment-right Kc)
+
+-- | Convex sets are connected.
+\lemma convex-connected {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) : IsConnected (CoverSub K)
+  => pathConnected-connected (convex-pathConnected Kc)
+
+-- | A commutative real Banach algebra is connected; for example, `ℝ` and `ℂ`.
+\lemma banach-connected {A : RealBanachCAlgebra} : IsConnected A
+  => connected-surj (convex-connected {A} {top} \lam _ _ _ _ => ()) (ringSubInc top) \lam y => inP ((y, ()), idp)
+
+-- | The segment from {c} to {z} lies in {T}.
+\type SegmentIn {A : RealBanachCAlgebra} (T : Set A) (c z : A) : \Prop
+  => \Pi {t : Real} -> (0 : Real) <= t -> t <= (1 : Real) -> T (c + t A.*r (z - c))
+
+-- | {T} is star-shaped around {c}.
+\type IsStar {A : RealBanachCAlgebra} (T : Set A) (c : A) : \Prop
+  => \Pi {z : A} -> T z -> SegmentIn T c z
+
+-- | An exhaustion space is connected if any two points are joined to a common point by segments lying in members.
+\lemma exhaustion-radial-connected {A : RealBanachCAlgebra} {S : Set A} {E : Set (Set A)} (Ex : IsExhaustion S E)
+                                   (h : \Pi {x y : A} -> S x -> S y -> ∃ (c : A) (Tx : E) (SegmentIn Tx c x) (Ty : E) (SegmentIn Ty c y))
+  : IsConnected (ExhaustionCoverSpace Ex)
+  => \lam {C} Cc P Ps {x} {y} Px => \case h x.2 y.2 \with {
+    | inP (c,Tx,ETx,sx,Ty,ETy,sy) =>
+      \have | gx => ExhaustionCoverSpace.member-cover {_} {_} {_} {Ex} (radial c x.1) ETx \lam t => sx t.2.1 t.2.2
+             | gy => ExhaustionCoverSpace.member-cover {_} {_} {_} {Ex} (radial c y.1) ETy \lam t => sy t.2.1 t.2.2
+             | Pc : P (gx IntLeft) => connected-transfer interval-connected gx Cc Ps {IntRight} {IntLeft} $ transportInv P (ext radial-right) Px
+      \in transport P (ext radial-right) $ connected-transfer interval-connected gy Cc Ps {IntLeft} {IntRight} $ transport P (ext (radial-left *> inv radial-left)) Pc
+  }
+  \where {
+    -- | The segment from {c} to {z}.
+    \func radial {A : RealBanachCAlgebra} (c z : A) : CoverMap (IntervalSpace 0 1) A (\lam t => c + t.1 A.*r (z - c))
+      => CoverTransfer-map {Total {A} top} {A} __.1 CoverMap.∘ segmentPath {A} {top} (\lam _ _ _ _ => ()) (c, ()) (z, ())
+
+    \lemma radial-left {A : RealBanachCAlgebra} {c z : A} : c + IntLeft.1 A.*r (z - c) = c
+      => pmap __.1 (segment-left {A} {top} (\lam _ _ _ _ => ()) {c, ()} {z, ()})
+
+    \lemma radial-right {A : RealBanachCAlgebra} {c z : A} : c + IntRight.1 A.*r (z - c) = z
+      => pmap __.1 (segment-right {A} {top} (\lam _ _ _ _ => ()) {c, ()} {z, ()})
+  }
+
+-- | Open balls are connected.
+\lemma openBall-connected {A : RealBanachCAlgebra} (c : A) (r : LowerReal) : IsConnected (OpenBallCoverSpace c r)
+  => exhaustion-radial-connected (OpenBallCoverSpace.ballExhaustion c r) \lam {x} {y} (inP (r1,cx<r1,r1<r)) (inP (r2,cy<r2,r2<r)) =>
+      \have Tm : SetIm (OBall __ c) r.L (OBall (r1 ∨ r2) c) => SetIm-con {_} {_} {OBall __ c} {r.L} \case TotalOrder.join-isMax r1 r2 \with {
+        | byLeft p => rewrite p r1<r
+        | byRight p => rewrite p r2<r
+      }
+      \in inP (c, OBall (r1 ∨ r2) c, Tm, \lam t>=0 t<=1 => radial-dist t>=0 t<=1 (ExUpperReal.U_<= cx<r1 join-left),
+               OBall (r1 ∨ r2) c, Tm, \lam t>=0 t<=1 => radial-dist t>=0 t<=1 (ExUpperReal.U_<= cy<r2 join-right))
+  \where {
+    -- | Points of the segment from {c} to {z} are not farther from {c} than {z}.
+    \lemma radial-dist {A : RealBanachCAlgebra} {c z : A} {t : Real} (t>=0 : (0 : Real) <= t) (t<=1 : t <= (1 : Real)) : dist c (c + t A.*r (z - c)) <= dist c z
+      => \have t<=1' : RealAbGroup.abs t ExUpperReal.<= ExUpperReal.fromRat 1
+           => \lam {b} b>1 => real_<_U.1 (transportInv (\lam (u : Real) => u <= (1 : Real)) (RealAbGroup.abs-ofPos t>=0) t<=1 <∘r rat_real_<.1 b>1)
+         \in =_<= {ExUpperRealAbMonoid} (norm-dist *> pmap norm (equation.abGroup : c - (c + t A.*r (z - c)) = negative (t A.*r (z - c))) *> norm_negative *> A.norm_*r)
+             <=∘ ExUpperRealSemigroup.<=_* t<=1' <=-refl
+             <=∘ =_<= {ExUpperRealAbMonoid} (ExUpperRealSemigroup.ide-left norm>=0 *> norm_- *> inv norm-dist)
+  }
+
+-- | A convex open set with the exhaustion by distance levels is connected.
+\lemma distCover-convex-connected {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) (Uc : IsConvexSet {A.toRealModule} U)
+  : IsConnected (DistCoverSpace Uo)
+  => exhaustion-radial-connected (distExhaustion Uo) \lam {x} {y} Ux Uy => \case dist_open.1 Uo Ux, dist_open.1 Uo Uy \with {
+    | inP (e1,e1>0,h1), inP (e2,e2>0,h2) =>
+      \have | Tm : SetIm (DistInterior __ U) ((0 : Rat) <) (DistInterior (e1 ∧ e2) U) => SetIm-con (<_meet-univ e1>0 e2>0)
+             | Tx : DistInterior (e1 ∧ e2) U x => \lam d => h1 (ExUpperReal.U_<= d meet-left)
+      \in inP (x, DistInterior (e1 ∧ e2) U, Tm, star Uc Tx Tx, DistInterior (e1 ∧ e2) U, Tm, star Uc Tx \lam d => h2 (ExUpperReal.U_<= d meet-right))
+  }
+  \where {
+    -- | Distance levels of a convex set are star-shaped around each of their points.
+    \lemma star {A : RealBanachCAlgebra} {U : Set A} (Uc : IsConvexSet {A.toRealModule} U) {e : Rat} {x : A} (Tx : DistInterior e U x)
+      : IsStar (DistInterior e U) x
+      => \lam {z} Tz {t} t>=0 t<=1 {v} wv =>
+          \let | w => x + t A.*r (z - x)
+                | d => v - w
+          \in transport U (pmap (\lam u => x + d + t A.*r u) (equation.abGroup : z + d - (x + d) = z - x) *> equation.abGroup)
+                 (Uc (Tx (shift wv)) (Tz (shift wv)) t>=0 t<=1)
+
+    -- | Shifting {x} by `v - w` moves it as far as {w} is from {v}.
+    \lemma shift {A : RealBanachCAlgebra} {e : Rat} {x w v : A} (wv : (dist w v).U e) : (dist x (x + (v - w))).U e
+      => transportInv (\lam (u : ExUpperReal) => u.U e) (norm-dist *> pmap norm (equation.abGroup : x - (x + (v - w)) = w - v) *> inv norm-dist) wv
+  }
+
+-- | A convex open set is connected.
+\lemma openConvex-connected {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) (Uc : IsConvexSet {A.toRealModule} U)
+  : IsConnected (OpenCoverSpace Uo)
+  => connected-surj (distCover-convex-connected Uo Uc) (DistCoverSpace.toOpen {_} {_} {Uo}) \lam s => inP (s, idp)
+
+-- | An open set star-shaped around {c} contains the segment from {c} to any of its points uniformly.
+\lemma star-segment-uniform {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) {c : A} (st : IsStar U c) {z : A} (Uz : U z)
+  : ∃ (e : Rat) ((0 : Rat) < e) (SegmentIn (DistInterior e U) c z)
+  => \have Uc : U c => transport U (pmap (c +) (LModule.*c_zro-left {A.toRealModule}) *> zro-right) (st Uz {0} (rat_real_<=.1 <=-refl) (<=-less RealField.zro<ide))
+     \in \case dist_open.1 Uo Uc, dist_open.1 Uo Uz, A.norm-bounded (z - c) \with {
+       | inP (rho,rho>0,hc), inP (sig,sig>0,hz), inP (M0,zcM0) =>
+         \let | M => M0 ∨ 1
+              | k => rho * RatField.finv M
+         \in \have | M>0 : (0 : Rat) < M => RatField.zro<ide <∘l join-right
+                   | k>0 : (0 : Rat) < k => RatField.<_*_positive_positive rho>0 (RatField.finv>0 M>0)
+                   | kM : k * M = rho => *-assoc *> pmap (rho *) (RatField.finv-left (RatField.>_/= M>0)) *> ide-right
+                   | zcM : (norm (z - c)).U M => ExUpperReal.U_<= zcM0 join-left
+         \in inP ((rho * ratio 1 2) ∧ (k * ratio 1 4 * sig), <_meet-univ linarith (RatField.<_*_positive_positive (linarith : (0 : Rat) < k * ratio 1 4) sig>0),
+                  \lam {t} t>=0 t<=1 {q} pq => \case real-located {t} {k * ratio 1 4} {k * ratio 1 2} (rat_real_<.1 linarith) \with {
+                    | byLeft t>k/4 => far t>=0 t<=1 k>0 sig>0 st hz t>k/4 (ExUpperReal.U_<= pq meet-right)
+                    | byRight t<k/2 => hc $ A.halving (near t>=0 k>0 kM zcM t<k/2) (ExUpperReal.U_<= pq meet-left) linarith
+                  })
+     }
+  \where {
+    \lemma norm_*r_U {A : RealBanachCAlgebra} {s : Real} {v : A} {a b : Rat} (a>0 : (0 : Rat) < a) (b>0 : (0 : Rat) < b)
+                     (sa : (RealAbGroup.abs s).U a) (vb : (norm v).U b) : (norm (s A.*r v)).U (a * b)
+      => transportInv (\lam (x : ExUpperReal) => x.U (a * b)) A.norm_*r $ ExUpperReal.*_U_<=.2 $ inP (a, sa, a>0, b, vb, b>0, <=-refl)
+
+    -- | Points of the segment close to {c} are close to {c}.
+    \lemma near {A : RealBanachCAlgebra} {c z : A} {t : Real} (t>=0 : (0 : Real) <= t) {k M rho : Rat} (k>0 : (0 : Rat) < k) (kM : k * M = rho)
+                (zcM : (norm (z - c)).U M) (t<k/2 : t < Real.fromRat (k * ratio 1 2)) : (dist c (c + t A.*r (z - c))).U (rho * ratio 1 2)
+      => \have M>0 : (0 : Rat) < M => norm>=0 zcM
+         \in transportInv (\lam (x : ExUpperReal) => x.U (rho * ratio 1 2)) (norm-dist *> pmap norm (equation.abGroup : c - (c + t A.*r (z - c)) = negative (t A.*r (z - c))) *> norm_negative) $
+             transport (\lam e => (norm (t A.*r (z - c))).U e) ((equation.cRing : k * ratio 1 2 * M = k * M * ratio 1 2) *> pmap (* ratio 1 2) kM) $
+               norm_*r_U (linarith : (0 : Rat) < k * ratio 1 2) M>0 (rewrite (RealAbGroup.abs-ofPos t>=0) (real_<_U.1 t<k/2)) zcM
+
+    -- | Points of the segment far from {c} are inner points of the cone over a ball around {z}.
+    \lemma far {A : RealBanachCAlgebra} {U : Set A} {c z q : A} {t : Real} (t>=0 : (0 : Real) <= t) (t<=1 : t <= (1 : Real))
+                {k sig : Rat} (k>0 : (0 : Rat) < k) (sig>0 : (0 : Rat) < sig) (st : IsStar U c) (hz : OBall sig z ⊆ U) (t>k/4 : Real.fromRat (k * ratio 1 4) < t)
+                (pq : (dist (c + t A.*r (z - c)) q).U (k * ratio 1 4 * sig)) : U q
+      => \let | a => k * ratio 1 4
+              | a>0 : (0 : Rat) < a => linarith
+              | t>0 : (0 : Real) < t => rat_real_<.1 a>0 <∘ t>k/4
+              | it => RealField.pinv t t>0
+              | w => c + it A.*r (q - c)
+         \in \have | it<1/a : it < Real.fromRat (RatField.finv a) => RealField.pinv_< (rat_real_<.1 a>0) t>0 t>k/4 <∘l =_<= (RealField.pos-inv_rat (rat_real_<.1 a>0))
+                   | zw-eq : z - w = it A.*r ((c + t A.*r (z - c)) - q)
+                     => (equation.abGroup : z - w = (z - c) - it A.*r (q - c))
+                        *> pmap (__ - it A.*r (q - c)) (inv (inv A.toRealModule.*c-assoc *> pmap (A.*r (z - c)) (RealField.pinv-left t>0) *> A.toRealModule.ide_*c))
+                        *> inv A.toRealModule.*c-ldistr_- *> pmap (it A.*r) (equation.abGroup : t A.*r (z - c) - (q - c) = (c + t A.*r (z - c)) - q)
+                   | zw : (dist z w).U sig => transportInv (\lam (x : ExUpperReal) => x.U sig) (norm-dist *> pmap norm zw-eq) $
+                       ExUpperReal.U_<= (norm_*r_U (RatField.finv>0 a>0) (RatField.<_*_positive_positive a>0 sig>0)
+                                          (rewrite (RealAbGroup.abs-ofPos (<=-less (RealField.pinv>0 t>0))) (real_<_U.1 it<1/a))
+                                          (transport (\lam (x : ExUpperReal) => x.U (a * sig)) norm-dist pq))
+                         (=_<= (inv *-assoc *> pmap (* sig) (RatField.finv-left (RatField.>_/= a>0)) *> ide-left))
+         \in transport U (pmap (c +) (pmap (t A.*r) (equation.abGroup : w - c = it A.*r (q - c)) *> inv A.toRealModule.*c-assoc
+                                       *> pmap (A.*r (q - c)) (RealField.pinv-right t>0) *> A.toRealModule.ide_*c) *> equation.abGroup)
+                       (st (hz zw) t>=0 t<=1)
+  }
+
+-- | An open set star-shaped around {c} with the exhaustion by distance levels is connected.
+\lemma distCover-star-connected {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) {c : A} (st : IsStar U c)
+  : IsConnected (DistCoverSpace Uo)
+  => exhaustion-radial-connected (distExhaustion Uo) \lam {x} {y} Ux Uy => \case star-segment-uniform Uo st Ux, star-segment-uniform Uo st Uy \with {
+    | inP (e1,e1>0,s1), inP (e2,e2>0,s2) => inP (c, DistInterior e1 U, SetIm-con {_} {_} {DistInterior __ U} {(0 : Rat) <} e1>0, s1, DistInterior e2 U, SetIm-con {_} {_} {DistInterior __ U} {(0 : Rat) <} e2>0, s2)
+  }
+
+-- | An open set star-shaped around some point is connected.
+\lemma openStar-connected {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) {c : A} (st : IsStar U c)
+  : IsConnected (OpenCoverSpace Uo)
+  => connected-surj (distCover-star-connected Uo st) (DistCoverSpace.toOpen {_} {_} {Uo}) \lam s => inP (s, idp)

@@ -1,0 +1,163 @@
+{- | Connectedness of annuli `{w | ρ < |w - c| < R}` in `ℂ`.
+
+  * {annulus-connected}: the annulus with the exhaustion by sub-annuli ({AnnulusCoverSpace}) is connected for `0 ≤ ρ`.
+    A point `x = c + a e^{iθ}` is joined to `c + r e^{iθ}` by a radial segment, and two points of the circle `|w - c| = r`
+    are joined by an arc. All these paths keep a positive distance from both boundary circles.
+  * {openAnnulus-connected}: the same for the annulus with {OpenCoverSpace}.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Analysis.Complex.Circle
+\import Analysis.Complex.Contour
+\import Analysis.ConvexConnected
+\import Arith.Complex
+\import Arith.Complex.Arg
+\import Arith.Complex.Banach
+\import Arith.Complex.Euler
+\import Arith.Complex.Norm
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.Exhaustion
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace.Annulus
+\import Topology.NormedAbGroup.Real.Connected
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\open Set
+\open exhaustion-radial-connected
+
+-- | The annulus `{w | ρ < |w - c| < R}` in `ℂ` is connected for `0 ≤ ρ`.
+\lemma annulus-connected {c : Complex} {rho : Rat} {R : LowerReal} (rho>=0 : (0 : Rat) <= rho)
+  : IsConnected (AnnulusCoverSpace {ComplexBanach} c rho R)
+  => \lam {C} Cc P Ps {x} {y} Px => \case polar rho>=0 x, polar rho>=0 y \with {
+    | inP (qx,rx,rho<qx,rx<R,thx,qx<=ax,ax<rx,ex), inP (qy,ry,rho<qy,ry<R,thy,qy<=ay,ay<ry,ey) =>
+      \have | qx<rx : qx < rx => rat_real_<.2 (qx<=ax <∘r ax<rx)
+            | rho<r : rho < rx => rho<qx <∘ qx<rx
+            | r>=0 : (0 : Rat) <= rx => <=-less (rho>=0 <∘r rho<r)
+      \in \let | px : Total (Annulus {ComplexBanach} c rho R) => (c + Complex.fromReal rx * exp^i* thx, circle-elem cabs_exp^i* rho<r rx<R r>=0)
+               | py : Total (Annulus {ComplexBanach} c rho R) => (c + Complex.fromReal rx * exp^i* thy, circle-elem cabs_exp^i* rho<r rx<R r>=0)
+      \in \have | Ppx : P px => radial-transfer Cc Ps {x} {px} cabs_exp^i* ex add-sub (<=-less (rho>=0 <∘r rho<qx)) rho<qx rx<R
+                                  qx<=ax (<=-less ax<rx) (rat_real_<=.1 (<=-less qx<rx)) (rat_real_<=.1 <=-refl) Px
+                | Ppy : P py => arc-transfer Cc Ps rho<r rx<R r>=0 cabs_exp^i* {thy - thx} {px} {py} idp
+                                  (pmap (\lam e => c + Complex.fromReal rx * e) (pmap exp^i* (equation.abGroup : thy = thx + (thy - thx)) *> exp^i*_+)) Ppx
+      \in radial-transfer Cc Ps {py} {y} cabs_exp^i* add-sub ey (<=-less (rho>=0 <∘r <_meet-univ rho<qy rho<r)) (<_meet-univ rho<qy rho<r) (join-L ry<R rx<R)
+            (rat_real_<=.1 meet-right) (rat_real_<=.1 join-right) (rat_real_<=.1 meet-left <=∘ qy<=ay) (<=-less ay<ry <=∘ rat_real_<=.1 join-left) Ppy
+  }
+  \where {
+    -- | Polar coordinates of a point of the annulus, with rational bounds on its distance from the centre.
+    \lemma polar {c : Complex} {rho : Rat} {R : LowerReal} (rho>=0 : (0 : Rat) <= rho) (w : Total (Annulus {ComplexBanach} c rho R))
+      : ∃ (q r : Rat) (rho < q) (R.L r) (theta : Real) (Real.fromRat q <= cabs (w.1 - c)) (cabs (w.1 - c) < r)
+          (w.1 - c = Complex.fromReal (cabs (w.1 - c)) * exp^i* theta) \elim w
+      | (w, (inP (q,rho<q,nU), inP (r,wr,r<R))) =>
+        \have | q<= : Real.fromRat q <= cabs (w - c) => \lam (h : cabs (w - c) < q) =>
+                  nU $ transportInv (\lam (d : ExUpperReal) => d.U q) ComplexBanach.norm-dist (real_<_U.1 (transport (__ < _) cabs_-comm h))
+              | <r : cabs (w - c) < r => transport (__ < _) cabs_-comm (real_<_U.2 (transport (\lam (d : ExUpperReal) => d.U r) ComplexBanach.norm-dist wr))
+        \in \case complex-arg (rat_real_<.1 (rho>=0 <∘r rho<q) <∘l q<=) \with {
+          | inP (theta,e) => inP (q, r, rho<q, r<R, theta, q<=, <r, e)
+        }
+
+    \lemma add-sub {A : AbGroup} {c x : A} : c + x - c = x
+      => equation.abGroup
+
+    \lemma join-L {R : LowerReal} {a b : Rat} (a<R : R.L a) (b<R : R.L b) : R.L (a ∨ b)
+      => \case TotalOrder.join-isMax a b \with {
+        | byLeft p => rewrite p a<R
+        | byRight p => rewrite p b<R
+      }
+
+    -- | `|v u| = v` for `v ≥ 0` and `|u| = 1`.
+    \lemma cabs-ray {u : Complex} (u1 : cabs u = (1 : Real)) {v : Real} (v>=0 : (0 : Real) <= v) : cabs (Complex.fromReal v * u) = v
+      => cabs_* *> pmap2 (*) cabs_fromReal u1 *> ide-right *> RealAbGroup.abs-ofPos v>=0
+
+    -- | Points of the circle `|w - c| = r` lie in the annulus.
+    \lemma circle-elem {c u : Complex} (u1 : cabs u = (1 : Real)) {rho r : Rat} {R : LowerReal} (rho<r : rho < r) (r<R : R.L r) (r>=0 : (0 : Rat) <= r)
+      : Annulus {ComplexBanach} c rho R (c + Complex.fromReal r * u)
+      => \have e : cabs (c + Complex.fromReal r * u - c) = Real.fromRat r => pmap cabs (add-sub {ComplexField} {c} {Complex.fromReal r * u}) *> cabs-ray u1 (rat_real_<=.1 r>=0)
+         \in AnnulusCoverSpace.bounded-elem {ComplexBanach} {c} {rho} {R} rho<r r<R {c + Complex.fromReal r * u}
+               (complex-dist-lower {c} {c + Complex.fromReal r * u} (=_<= (inv e)), complex-dist {c} {c + Complex.fromReal r * u} (=_<= e))
+
+    -- | Convex combinations stay between common bounds.
+    \lemma convex-bound {s a b lo hi : Real} (s>=0 : (0 : Real) <= s) (s<=1 : s <= (1 : Real)) (lo<=a : lo <= a) (a<=hi : a <= hi) (lo<=b : lo <= b) (b<=hi : b <= hi)
+      : \Sigma (lo <= a + s * (b - a)) (a + s * (b - a) <= hi)
+      => \have | h1 => RealField.<=_*_positive_positive (linarith : (0 : Real) <= (1 : Real) - s) (linarith : (0 : Real) <= a - lo)
+               | h2 => RealField.<=_*_positive_positive s>=0 (linarith : (0 : Real) <= b - lo)
+               | h3 => RealField.<=_*_positive_positive (linarith : (0 : Real) <= (1 : Real) - s) (linarith : (0 : Real) <= hi - a)
+               | h4 => RealField.<=_*_positive_positive s>=0 (linarith : (0 : Real) <= hi - b)
+         \in (transport (_ <=) (equation.cRing : lo + ((1 : Real) - s) * (a - lo) + s * (b - lo) = a + s * (b - a)) (sum-lower h1 h2),
+             transport (_ <=) (equation.cRing : a + s * (b - a) + ((1 : Real) - s) * (hi - a) + s * (hi - b) = hi) (sum-lower h3 h4))
+      \where
+        \lemma sum-lower {x X Y : Real} (X>=0 : RealField.zro <= X) (Y>=0 : RealField.zro <= Y) : x <= x + X + Y
+          => linarith
+
+    -- | Points on a common ray from {c} at distances in `[lo,hi]` satisfy the same saturated properties.
+    \lemma radial-transfer {c : Complex} {rho : Rat} {R : LowerReal} {C : Set (Set (Total (Annulus {ComplexBanach} c rho R)))}
+                           (Cc : isCauchy {AnnulusCoverSpace {ComplexBanach} c rho R} C) {P : Total (Annulus {ComplexBanach} c rho R) -> \Prop} (Ps : IsSaturated C P)
+                           {w p : Total (Annulus {ComplexBanach} c rho R)} {a b : Real} {u : Complex} (u1 : cabs u = (1 : Real))
+                           (wa : w.1 - c = Complex.fromReal a * u) (pb : p.1 - c = Complex.fromReal b * u)
+                           {lo hi : Rat} (lo>=0 : (0 : Rat) <= lo) (rho<lo : rho < lo) (hi<R : R.L hi) (lo<=a : Real.fromRat lo <= a) (a<=hi : a <= Real.fromRat hi)
+                           (lo<=b : Real.fromRat lo <= b) (b<=hi : b <= Real.fromRat hi) (Pw : P w) : P p
+      => \let | bnd (s : Total (ClosedInterval 0 1)) => convex-bound s.2.1 s.2.2 lo<=a a<=hi lo<=b b<=hi
+              | val (s : Total (ClosedInterval 0 1)) : cabs (w.1 + s.1 ComplexBanach.*r (p.1 - w.1) - c) = a + s.1 * (b - a)
+                  => pmap cabs (segment-eq wa pb) *> cabs-ray u1 (rat_real_<=.1 lo>=0 <=∘ (bnd s).1)
+              | g => AnnulusCoverSpace.bounded-cover (radial {ComplexBanach} w.1 p.1) rho<lo hi<R
+                       \lam s => (complex-dist-lower {c} {w.1 + s.1 ComplexBanach.*r (p.1 - w.1)} ((bnd s).1 <=∘ =_<= (inv (val s))), complex-dist {c} {w.1 + s.1 ComplexBanach.*r (p.1 - w.1)} (=_<= (val s) <=∘ (bnd s).2))
+         \in transport P (ext radial-right) $ connected-transfer interval-connected g Cc Ps {IntLeft} {IntRight} $ transportInv P (ext radial-left) Pw
+      \where {
+        \lemma segment-eq {c w p u : Complex} {a b s : Real} (wa : w - c = Complex.fromReal a * u) (pb : p - c = Complex.fromReal b * u)
+          : w + s ComplexBanach.*r (p - w) - c = Complex.fromReal (a + s * (b - a)) * u
+          => pmap (\lam z => w + z - c) complex_*r *> ring-segment {ComplexField} wa pb
+             *> pmap (__ * u) (inv (fromRealRingHom.func-+ *> pmap (_ +) (fromRealRingHom.func-* *> pmap (_ *) fromRealRingHom.func-minus)))
+
+        \lemma ring-segment {K : CRing} {c w p u x y s : K} (wa : w - c = x * u) (pb : p - c = y * u) : w + s * (p - w) - c = (x + s * (y - x)) * u
+          => \have | w1 : w = c + x * u => (equation.abGroup : w = c + (w - c)) *> pmap (c +) wa
+                   | p1 : p = c + y * u => (equation.abGroup : p = c + (p - c)) *> pmap (c +) pb
+             \in rewrite (w1,p1) equation.cRing
+      }
+
+    -- | Points of the circle `|w - c| = r` satisfy the same saturated properties.
+    \lemma arc-transfer {c : Complex} {rho : Rat} {R : LowerReal} {C : Set (Set (Total (Annulus {ComplexBanach} c rho R)))}
+                        (Cc : isCauchy {AnnulusCoverSpace {ComplexBanach} c rho R} C) {P : Total (Annulus {ComplexBanach} c rho R) -> \Prop} (Ps : IsSaturated C P)
+                        {r : Rat} (rho<r : rho < r) (r<R : R.L r) (r>=0 : (0 : Rat) <= r) {u : Complex} (u1 : cabs u = (1 : Real)) {phi : Real}
+                        {w p : Total (Annulus {ComplexBanach} c rho R)} (wu : w.1 = c + Complex.fromReal r * u)
+                        (pu : p.1 = c + Complex.fromReal r * (u * exp^i* phi)) (Pw : P w) : P p
+      => \let | d => phi * RealField.pinv two-pi two-pi>0
+              | g0 : CoverMap (IntervalSpace 0 1) ComplexBanach (\lam s => c + (Complex.fromReal r * u) * circ (d * s.1))
+                  => +-uniform {ComplexBanach} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const c)
+                      (ComplexBanach.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (Complex.fromReal r * u)) (circAt d))
+              | val (s : Total (ClosedInterval 0 1)) : cabs (c + (Complex.fromReal r * u) * circ (d * s.1) - c) = Real.fromRat r
+                  => pmap cabs (add-sub {ComplexField} {c} {(Complex.fromReal r * u) * circ (d * s.1)})
+                     *> cabs_* {Complex.fromReal r * u} {circ (d * s.1)} *> pmap2 (*) (cabs-ray u1 (rat_real_<=.1 r>=0)) (cabs_circ {d * s.1}) *> ide-right
+              | g => AnnulusCoverSpace.bounded-cover g0 rho<r r<R \lam s => (complex-dist-lower {c} {c + (Complex.fromReal r * u) * circ (d * s.1)} (=_<= (inv (val s))), complex-dist {c} {c + (Complex.fromReal r * u) * circ (d * s.1)} (=_<= (val s)))
+              | left : c + (Complex.fromReal r * u) * circ (d * IntLeft.1) = w.1
+                  => pmap (\lam t => c + (Complex.fromReal r * u) * circ t) RealField.zro_*-right *> pmap (\lam z => c + (Complex.fromReal r * u) * z) circ_zro *> pmap (c +) (ComplexField.ide-right {Complex.fromReal r * u}) *> inv wu
+              | right : c + (Complex.fromReal r * u) * circ (d * IntRight.1) = p.1
+                  => pmap (\lam t => c + (Complex.fromReal r * u) * exp^i* t) (pmap (__ * two-pi) (RealField.ide-right {d}) *> *-assoc *> pmap (phi *) (RealField.pinv-left two-pi>0) *> ide-right)
+                     *> pmap (c +) *-assoc *> inv pu
+         \in transport P (ext right) $ connected-transfer interval-connected g Cc Ps {IntLeft} {IntRight} $ transportInv P (ext left) Pw
+  }
+
+-- | The annulus `{w | ρ < |w - c| < R}` in `ℂ` with {OpenCoverSpace} is connected for `0 ≤ ρ`.
+\lemma openAnnulus-connected {c : Complex} {rho : Rat} {R : LowerReal} (rho>=0 : (0 : Rat) <= rho)
+  : IsConnected (OpenCoverSpace (IsExhaustion.exhausted-open {annulusExhaustion {ComplexBanach} c rho R}))
+  => connected-surj (annulus-connected rho>=0) AnnulusCoverSpace.toOpen \lam s => inP (s, idp)

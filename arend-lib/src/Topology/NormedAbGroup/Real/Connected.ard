@@ -1,0 +1,77 @@
+{- | Connectedness of intervals and path-connected spaces.
+
+  * {interval-connected}: `[a,b]` is connected. Every Cauchy cover has a Lebesgue number on `[a,b]` (`[a,b]` is totally bounded),
+    and any two points are joined by the grid points `x + (k/(n+1)) (y - x)` with steps below this number.
+  * {IsPathConnected} spaces are connected ({pathConnected-connected}).
+-}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Analysis.Integration.Interval.Grid
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.Compact
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Connected
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopRing.Real
+\open Set
+
+-- | The interval `[a,b]` is connected.
+\lemma interval-connected {a b : Real} : IsConnected (IntervalSpace a b)
+  => \lam {C} Cc P Ps {x} {y} Px => \case lebesgue Cc \with {
+    | inP (eps,eps>0,h) => \case gridStep-small (RealAbGroup.abs (y.1 - x.1)) eps>0 \with {
+      | inP (n,nl) => transport P gridPt-last (chain Ps h Px nl (suc n) <=-refl)
+    }
+  }
+  \where {
+    -- | A Lebesgue number of a Cauchy cover of `[a,b]`.
+    \lemma lebesgue {a b : Real} {C : Set (Set (Total (ClosedInterval a b)))} (Cc : isCauchy {IntervalSpace a b} C)
+      : ∃ (eps : Rat) ((0 : Rat) < eps) ∀ (s t : Total (ClosedInterval a b)) (RealAbGroup.abs (s.1 - t.1) < Real.fromRat eps -> ∃ (U : C) (U s) (U t))
+      => \case totallyBounded-lebesgue {RealNormed} {ClosedInterval a b} intervalUniform-totallyBounded.interval-tb Cc \with {
+        | inP (D,Du,g) => \case Du \with {
+          | inP (eps,eps>0,hu) => inP (eps, eps>0, \lam s t st => \case g s.2 \with {
+            | inP (W, inP (U,CU,WU), gW) => \case hu s.1 \with {
+              | inP (V,DV,Vb) =>
+                \have VW => gW DV (Vb (rewrite RealNormed.dist-refl eps>0))
+                \in inP (U, CU, WU (VW (Vb (rewrite RealNormed.dist-refl eps>0))), WU (VW (Vb (real_<_U.1 st))))
+            }
+          })
+        }
+      }
+
+    -- | The grid points from {x} to {y} with steps below the Lebesgue number satisfy {P}.
+    \lemma chain {a b : Real} {C : Set (Set (Total (ClosedInterval a b)))} {P : Total (ClosedInterval a b) -> \Prop} (Ps : IsSaturated C P)
+                 {eps : Rat} (h : ∀ (s t : Total (ClosedInterval a b)) (RealAbGroup.abs (s.1 - t.1) < Real.fromRat eps -> ∃ (U : C) (U s) (U t)))
+                 {x y : Total (ClosedInterval a b)} (Px : P x) {n : Nat} (nl : RealAbGroup.abs (y.1 - x.1) * Real.fromRat (gridStep n) < Real.fromRat eps)
+                 (k : Nat) (k<=n : k <= suc n) : P (gridPt n k x y) \elim k
+      | 0 => transportInv P gridPt-zero Px
+      | suc k =>
+        \have d : RealAbGroup.abs ((gridPt n (suc k) x y).1 - (gridPt n k x y).1) < Real.fromRat eps
+          => rewrite (gridPt-diff k<=n, RealField.abs_*, RealAbGroup.abs-ofPos (rat_real_<=.1 (<=-less gridStep>0)), RealField.*-comm) nl
+        \in \case h _ _ d \with {
+          | inP (U,CU,U1,U2) => Ps CU U2 U1 (chain Ps h Px nl k (<=-less (suc_<=_< k<=n)))
+        }
+  }
+
+-- | {S} is path-connected: any two points are joined by a path.
+\type IsPathConnected (S : PrecoverSpace) : \Prop
+  => ∀ x y ∃ (g : PrecoverMap (IntervalSpace 0 1) S) (g IntLeft = x) (g IntRight = y)
+
+-- | Path-connected spaces are connected.
+\lemma pathConnected-connected {S : PrecoverSpace} (Sp : IsPathConnected S) : IsConnected S
+  => \lam {C} Cc P Ps {x} {y} Px => \case Sp x y \with {
+    | inP (g,p,q) => transport P q $ connected-transfer interval-connected g Cc Ps $ transportInv P p Px
+  }
