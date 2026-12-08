@@ -1,6 +1,6 @@
 {- | Uniqueness of analytic continuation (the identity theorem).
 
-  Let `A` be a commutative real Banach algebra, `S` a cover space and `i : S -> A` a cover map with {IsDerivDense}.
+  Let `A` be a complete normed commutative ring in which every `n > 0` is invertible with `‖1/n‖ ≤ n` ({HasBoundedNatInv}), `S` a cover space and `i : S -> A` a cover map with {IsDerivDense}.
   * {chart-coefs-unique}: the coefficients of a chart centered at `i y`, with `y` in the interior of its domain, are determined by the function near `y`
     (they are its iterated derivatives at `y` up to factorials).
   * {AgreeNear} `f g x`: `f` and `g` agree on a neighbourhood of `x`.
@@ -42,13 +42,13 @@
 \import Paths
 \import Paths.Meta
 \import Set.Set
-\import Topology.BanachAlgebra
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Connected
 \import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
 \import Topology.NormedAbGroup
+\import Topology.NormedRing
 \import Topology.RatherBelow
 \import Topology.TopModule
 \import Topology.TopRing.BanachTopField
@@ -56,15 +56,15 @@
 \open CoverSpace
 
 -- | Charts centered at `i y` with `y` in the interior of their domains have the same coefficients.
-\lemma chart-coefs-unique {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma chart-coefs-unique {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                           {f : S -> A} (a : IsAnalytic i f) {U1 U2 : Set S} (ch1 : Chart i f U1) (ch2 : Chart i f U2)
                           {y : S} (y1 : single y <=< U1) (y2 : single y <=< U2) (c1 : ch1.center = i y) (c2 : ch2.center = i y) (n : Nat)
   : ch1.coefs n = ch2.coefs n \elim n
   | 0 => chart-value ch1 (Interior-sub y1) c1 *> inv (chart-value ch2 (Interior-sub y2) c2)
-  | suc n => natCoef-cancel $ chart-coefs-unique D (analyticDeriv-analytic D a) (derivChart D a ch1) (derivChart D a ch2) (<=<-Interior y1) (<=<-Interior y2) c1 c2 n
+  | suc n => HasBoundedNatInv.cancel ni $ chart-coefs-unique ni D (analyticDeriv-analytic D a) (derivChart D a ch1) (derivChart D a ch2) (<=<-Interior y1) (<=<-Interior y2) c1 c2 n
   \where {
     -- | The constant coefficient of a chart centered at `i y` is the value at {y}.
-    \lemma chart-value {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
+    \lemma chart-value {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
                        {y : S} (Uy : U y) (c : ch.center = i y) : ch.coefs 0 = f y
       => A.limit-unique (powerSeries-zero-sum {A} {ch.coefs})
           (transport (\lam u => IsSeriesSum (powerSeries ch.coefs u) (f y)) (pmap (i y -) c *> negative-right) (ch.chart-sum Uy))
@@ -73,13 +73,10 @@
       => \case <=<-inter y<=<U \with {
         | inP (V,y<=<V,V<=<U) => <=<-left y<=<V \lam Vx => <=<-right (single_<= Vx) V<=<U
       }
-
-    \lemma natCoef-cancel {A : RealBanachCAlgebra} {n : Nat} {a b : A} (p : natCoef (suc n) * a = natCoef (suc n) * b) : a = b
-      => A.*q-cancel (RatField.>_/= (RatField.natCoef>0 NatOrder.zero<suc)) (A.*q_*n *> inv A.natCoef_*_*n *> p *> A.natCoef_*_*n *> inv A.*q_*n)
   }
 
 -- | Charts of functions {f} and {g} which agree near {y}, centered at `i y` with {y} in the interior of their domains, have the same coefficients.
-\lemma chart-coefs-unique-near {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma chart-coefs-unique-near {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                                {f g : S -> A} {U1 U2 V : Set S} (ch1 : Chart i f U1) (ch2 : Chart i g U2) {y : S}
                                (y1 : single y <=< U1) (y2 : single y <=< U2) (yV : single y <=< V) (e : \Pi {x : S} -> V x -> f x = g x)
                                (c1 : ch1.center = i y) (c2 : ch2.center = i y) (n : Nat)
@@ -89,7 +86,7 @@
           | ch1' : Chart (subInc i W) (\lam x => f x.1) top => Chart.restrict {A} {CoverSub W} {subInc i W} (\lam {x} _ => Interior-sub x.2.1) (Chart.pullback {A} {S} {CoverSub W} {i} {subInc i W} (\lam (x : Set.Total W) => x.1) (\lam _ => idp) ch1)
           | ch2' : Chart (subInc i W) (\lam x => f x.1) top => chart-congr {A} {CoverSub W} {subInc i W} (\lam {x} _ => e (Interior-sub x.2.2.2))
               (Chart.restrict {A} {CoverSub W} {subInc i W} (\lam {x} _ => Interior-sub x.2.2.1) (Chart.pullback {A} {S} {CoverSub W} {i} {subInc i W} (\lam (x : Set.Total W) => x.1) (\lam _ => idp) ch2))
-     \in chart-coefs-unique {A} {CoverSub W} {subInc i W} (derivDense-open D Wo)
+     \in chart-coefs-unique {A} ni {CoverSub W} {subInc i W} (derivDense-open D Wo)
            (top-cauchy {CoverSub W} {\lam U => ∃ (Chart (subInc i W) (\lam x => f x.1) U)} (inP ch1')) ch1' ch2'
            {y, (y1, (y2, yV))} <=<-top <=<-top c1 c2 n
   \where {
@@ -97,7 +94,7 @@
       => unfolds $ top-cauchy \lam _ => <=-refl
 
     -- | A chart of {g} is a chart of {f} if they agree on its domain.
-    \func chart-congr {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f g : S -> A} {U : Set S} (p : \Pi {x : S} -> U x -> f x = g x)
+    \func chart-congr {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f g : S -> A} {U : Set S} (p : \Pi {x : S} -> U x -> f x = g x)
                       (ch : Chart i g U) : Chart i f U \cowith
       | center => ch.center
       | coefs => ch.coefs
@@ -112,7 +109,7 @@
   => ∃ (V : Set S) (single x <=< V) (\Pi {y : S} -> V y -> f y = g y)
 
 -- | {AgreeNear} passes between any two points of an element of some Cauchy cover.
-\lemma agreeNear-cover {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma agreeNear-cover {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                        {f g : S -> A} (af : IsAnalytic i f) (ag : IsAnalytic i g)
   : isCauchy \lam U => \Pi {y z : S} -> U y -> U z -> AgreeNear f g y -> AgreeNear f g z
   => cauchy-glue-refine {S} {_} {\lam U => \Pi {y z : S} -> U y -> U z -> AgreeNear f g y -> AgreeNear f g z} (cauchy-inter (isRegular {S} {\lam U => ∃ (Chart i f U)} af) (isRegular {S} {\lam U => ∃ (Chart i g U)} ag)) \lam {_} (inP (V1, V2, inP (U1, inP ch1, V1<=<U1), inP (U2, inP ch2, V2<=<U2), idp)) =>
@@ -125,11 +122,11 @@
                | delta>0 : (0 : Rat) < sigma * ratio 1 3 => linarith
           \in cauchy-subset (i.func-cover (A.makeCauchy (A.metricUniform delta>0))) \lam {_} (inP (_, inP (c, idp), idp)) =>
               inP $ later ((V1 ∧ V2) ∧ (\lam x => (dist c (i x)).U (sigma * ratio 1 3)), \lam {y} {z} (Wy : \Sigma (\Sigma (V1 y) (V2 y)) ((dist c (i y)).U (sigma * ratio 1 3))) (Wz : \Sigma (\Sigma (V1 z) (V2 z)) ((dist c (i z)).U (sigma * ratio 1 3))) =>
-                    piece D ch1 ch2 V1<=<U1 V2<=<U2 sigma>0 (LowerReal.L_<= {convRadius ch1.coefs} Lq1 linarith) (LowerReal.L_<= {convRadius ch2.coefs} Lq2 linarith) Wy.1.1 Wy.1.2 Wz.1.1 Wz.1.2 Wy.2 Wz.2, \lam p => p)
+                    piece ni D ch1 ch2 V1<=<U1 V2<=<U2 sigma>0 (LowerReal.L_<= {convRadius ch1.coefs} Lq1 linarith) (LowerReal.L_<= {convRadius ch2.coefs} Lq2 linarith) Wy.1.1 Wy.1.2 Wz.1.1 Wz.1.2 Wy.2 Wz.2, \lam p => p)
       }
   \where {
     -- | If {f} and {g} agree near {y}, then they agree near every point {z} with `‖i z - i y‖ < 2σ/3` in the domains of both charts.
-    \lemma piece {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+    \lemma piece {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                  {f g : S -> A} {U1 U2 V1 V2 : Set S} (ch1 : Chart i f U1) (ch2 : Chart i g U2) (V1<=<U1 : V1 <=< U1) (V2<=<U2 : V2 <=< U2)
                  {sigma : Rat} (sigma>0 : (0 : Rat) < sigma) (L1 : (convRadius ch1.coefs).L (ch1.radius + sigma)) (L2 : (convRadius ch2.coefs).L (ch2.radius + sigma))
                  {c : A} {y z : S} (V1y : V1 y) (V2y : V2 y) (V1z : V1 z) (V2z : V2 z)
@@ -142,12 +139,12 @@
              | zB : single z <=< B => ball-nbhd (OBall-center_<=< (linarith : (0 : Rat) < sigma * ratio 1 3)) \lam d =>
                  ExUpperReal.U_<= (A.halving (A.halving-left cy cz <=-refl) d <=-refl) linarith
              | p n : R1.coefs n = R2.coefs n
-                 => chart-coefs-unique-near D R1 R2 (meet-nbhd (<=<-right (single_<= V1y) V1<=<U1) yB) (meet-nbhd (<=<-right (single_<= V2y) V2<=<U2) yB) y<=<V e idp idp n
+                 => chart-coefs-unique-near ni D R1 R2 (meet-nbhd (<=<-right (single_<= V1y) V1<=<U1) yB) (meet-nbhd (<=<-right (single_<= V2y) V2<=<U2) yB) y<=<V e idp idp n
         \in inP (_, meet-nbhd (meet-nbhd (<=<-right (single_<= V1z) V1<=<U1) zB) (meet-nbhd (<=<-right (single_<= V2z) V2<=<U2) zB),
                  \lam (N1,N2) => chart-agree R1 R2 idp p N1 N2)
       \where {
         -- | The preimage of a ball around `i y` inside a set `B` is a neighbourhood of a point {x}.
-        \lemma ball-nbhd {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {x y : S} {eps sigma : Rat}
+        \lemma ball-nbhd {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {x y : S} {eps sigma : Rat}
                          (b : single (i x) <=< OBall eps (i x)) (h : \Pi {w : S} -> (dist (i x) (i w)).U eps -> (dist (i y) (i w)).U sigma)
           : single x <=< (\lam w => norm (i w - i y) <= sigma)
           => <=<-left (<=<-right (\lam p => pmap i p) (<=<_^-1 {_} {_} {i} b))
@@ -159,30 +156,30 @@
   }
 
 -- | The identity theorem: on a connected space, analytic functions which agree near a point are equal.
-\lemma analytic-unique {A : RealBanachCAlgebra} {S : CoverSpace} (Sc : IsConnected S) {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma analytic-unique {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} (Sc : IsConnected S) {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                        {f g : S -> A} (af : IsAnalytic i f) (ag : IsAnalytic i g) {x0 : S} (e : AgreeNear f g x0) (x : S) : f x = g x
-  => \case Sc (agreeNear-cover D af ag) (AgreeNear f g) (\lam h => h) e \with {
+  => \case Sc (agreeNear-cover ni D af ag) (AgreeNear f g) (\lam h => h) e \with {
     | inP (V,x<=<V,h) => h (<=<_<= x<=<V idp)
   }
 
 -- | Two charts with the same center and coefficients give the same values on the intersection of their domains.
-\lemma chart-agree {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f g : S -> A} {U1 U2 : Set S} (ch1 : Chart i f U1) (ch2 : Chart i g U2)
+\lemma chart-agree {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f g : S -> A} {U1 U2 : Set S} (ch1 : Chart i f U1) (ch2 : Chart i g U2)
                    (c : ch1.center = ch2.center) (p : \Pi (n : Nat) -> ch1.coefs n = ch2.coefs n) {x : S} (U1x : U1 x) (U2x : U2 x) : f x = g x
   => A.limit-unique (ch1.chart-sum U1x) (transport2 (\lam cs a => IsSeriesSum (powerSeries cs (i x - a)) (g x)) (ext \lam n => inv (p n)) (inv c) (ch2.chart-sum U2x))
 
 -- | The identity theorem for derivatives: on a connected space, analytic functions whose iterated derivatives agree at a point are equal.
-\lemma analytic-unique-deriv {A : RealBanachCAlgebra} {S : CoverSpace} (Sc : IsConnected S) {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma analytic-unique-deriv {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} (Sc : IsConnected S) {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                              {f g : S -> A} (af : IsAnalytic i f) (ag : IsAnalytic i g) {x0 : S}
                              (d : \Pi (n : Nat) -> (analyticIter D af n).1 x0 = (analyticIter D ag n).1 x0) (x : S) : f x = g x
-  => analytic-unique Sc D af ag (deriv-agreeNear D af ag d) x
+  => analytic-unique ni Sc D af ag (deriv-agreeNear ni D af ag d) x
   \where {
     -- | Analytic functions whose iterated derivatives agree at {x0} agree near {x0}.
-    \lemma deriv-agreeNear {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+    \lemma deriv-agreeNear {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                            {f g : S -> A} (af : IsAnalytic i f) (ag : IsAnalytic i g) {x0 : S}
                            (d : \Pi (n : Nat) -> (analyticIter D af n).1 x0 = (analyticIter D ag n).1 x0) : AgreeNear f g x0
       => \case analytic-centered af x0, analytic-centered ag x0 \with {
         | inP (U1,x0U1,ch1,c1), inP (U2,x0U2,ch2,c2) =>
-          \have p (n : Nat) : ch1.coefs n = ch2.coefs n => coefs-from-iter (\lam m => inv (iter-value D af ch1 x0U1 c1 m) *> d m *> iter-value D ag ch2 x0U2 c2 m) n
+          \have p (n : Nat) : ch1.coefs n = ch2.coefs n => coefs-from-iter ni (\lam m => inv (iter-value D af ch1 x0U1 c1 m) *> d m *> iter-value D ag ch2 x0U2 c2 m) n
           \in inP (U1 ∧ U2, agreeNear-cover.piece.meet-nbhd x0U1 x0U2, \lam (U1x,U2x) => chart-agree ch1 ch2 (c1 *> inv c2) p U1x U2x)
       }
 
@@ -191,13 +188,13 @@
       | 0 => cs
       | suc n => fderivN n (fderiv cs)
 
-    \lemma iter-shift {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f) (n : Nat)
+    \lemma iter-shift {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f) (n : Nat)
       : analyticIter D a (suc n) = analyticIter D (analyticDeriv-analytic D a) n \elim n
       | 0 => idp
       | suc n => pmap (\lam (q : \Sigma (h : S -> A) (IsAnalytic i h)) => ((analyticDeriv D q.2, analyticDeriv-analytic D q.2) : \Sigma (h : S -> A) (IsAnalytic i h))) (iter-shift D a n)
 
     -- | The value of the {n}-th derivative at the center of a chart is the constant coefficient of the {n}-th formal derivative.
-    \lemma iter-value {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f)
+    \lemma iter-value {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f)
                       {U : Set S} (ch : Chart i f U) {y : S} (yU : single y <=< U) (c : ch.center = i y) (n : Nat)
       : (analyticIter D a n).1 y = fderivN n ch.coefs 0 \elim n
       | 0 => inv (chart-coefs-unique.chart-value ch (Interior-sub yU) c)
@@ -205,39 +202,39 @@
                    iter-value D (analyticDeriv-analytic D a) (derivChart D a ch) (chart-coefs-unique.<=<-Interior yU) c n
 
     -- | Coefficients are determined by the constant coefficients of the iterated formal derivatives.
-    \lemma coefs-from-iter {A : RealBanachCAlgebra} {c1 c2 : Nat -> A} (h : \Pi (n : Nat) -> fderivN n c1 0 = fderivN n c2 0) (n : Nat) : c1 n = c2 n \elim n
+    \lemma coefs-from-iter {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {c1 c2 : Nat -> A} (h : \Pi (n : Nat) -> fderivN n c1 0 = fderivN n c2 0) (n : Nat) : c1 n = c2 n \elim n
       | 0 => h 0
-      | suc n => chart-coefs-unique.natCoef-cancel (coefs-from-iter {A} {fderiv c1} {fderiv c2} (\lam m => h (suc m)) n)
+      | suc n => HasBoundedNatInv.cancel ni (coefs-from-iter ni {fderiv c1} {fderiv c2} (\lam m => h (suc m)) n)
   }
 
 -- | {F} is an analytic continuation of {f} along {e}: an analytic function on {T} which extends {f}.
-\type IsAnalyticContinuation {A : RealBanachCAlgebra} {S : \Set} {T : CoverSpace} (j : CoverMap T A) (e : S -> T) (f : S -> A) (F : T -> A) : \Prop
+\type IsAnalyticContinuation {A : CompleteExNormedCRing} {S : \Set} {T : CoverSpace} (j : CoverMap T A) (e : S -> T) (f : S -> A) (F : T -> A) : \Prop
   => \Sigma (IsAnalytic j F) (\Pi (s : S) -> F (e s) = f s)
 
 -- | Analytic continuations to a connected space are unique if the image of {e} contains a neighbourhood of a point.
-\lemma continuation-unique {A : RealBanachCAlgebra} {S : \Set} {T : CoverSpace} (Tc : IsConnected T) {j : CoverMap T A}
+\lemma continuation-unique {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : \Set} {T : CoverSpace} (Tc : IsConnected T) {j : CoverMap T A}
                            (D : IsDerivDense {A} {RingTopLModule A} j) {e : S -> T} {f : S -> A}
                            (eo : ∃ (t0 : T) (V : Set T) (single t0 <=< V) (\Pi {t : T} -> V t -> ∃ (s : S) (e s = t)))
                            {F G : T -> A} (cF : IsAnalyticContinuation j e f F) (cG : IsAnalyticContinuation j e f G) (t : T) : F t = G t
   => \case eo \with {
-    | inP (t0,V,t0V,Ve) => analytic-unique Tc D cF.1 cG.1 (inP (V, t0V, \lam Vt => \case Ve Vt \with {
+    | inP (t0,V,t0V,Ve) => analytic-unique ni Tc D cF.1 cG.1 (inP (V, t0V, \lam Vt => \case Ve Vt \with {
       | inP (s,p) => inv (pmap F p) *> cF.2 s *> inv (cG.2 s) *> pmap G p
     })) t
   }
 
 -- | The type of analytic continuations is a proposition.
-\lemma continuation-isProp {A : RealBanachCAlgebra} {S : \Set} {T : CoverSpace} (Tc : IsConnected T) {j : CoverMap T A}
+\lemma continuation-isProp {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : \Set} {T : CoverSpace} (Tc : IsConnected T) {j : CoverMap T A}
                            (D : IsDerivDense {A} {RingTopLModule A} j) {e : S -> T} {f : S -> A}
                            (eo : ∃ (t0 : T) (V : Set T) (single t0 <=< V) (\Pi {t : T} -> V t -> ∃ (s : S) (e s = t)))
   : isProp (\Sigma (F : T -> A) (IsAnalyticContinuation j e f F))
-  => \lam p q => ext (ext \lam t => continuation-unique Tc D eo p.2 q.2 t)
+  => \lam p q => ext (ext \lam t => continuation-unique ni Tc D eo p.2 q.2 t)
 
 -- | An analytic continuation which merely exists (by unique choice).
-\lemma continuation {A : RealBanachCAlgebra} {S : \Set} {T : CoverSpace} (Tc : IsConnected T) {j : CoverMap T A}
+\lemma continuation {A : CompleteExNormedCRing} (ni : HasBoundedNatInv A) {S : \Set} {T : CoverSpace} (Tc : IsConnected T) {j : CoverMap T A}
                     (D : IsDerivDense {A} {RingTopLModule A} j) {e : S -> T} {f : S -> A}
                     (eo : ∃ (t0 : T) (V : Set T) (single t0 <=< V) (\Pi {t : T} -> V t -> ∃ (s : S) (e s = t)))
                     (ex : ∃ (F : T -> A) (IsAnalyticContinuation j e f F)) : \Sigma (F : T -> A) (IsAnalyticContinuation j e f F)
-  \level continuation-isProp Tc D eo
+  \level continuation-isProp ni Tc D eo
   => \case ex \with {
     | inP r => r
   }
@@ -247,5 +244,5 @@
                                 (UW : U ⊆ W) {u0 : A} (Uu0 : U u0) {f : Set.Total U -> A} {F G : Set.Total W -> A}
                                 (cF : IsAnalyticContinuation (OpenCoverSpace.func Wo) (\lam (s : Set.Total U) => ((s.1, UW s.2) : Set.Total W)) f F)
                                 (cG : IsAnalyticContinuation (OpenCoverSpace.func Wo) (\lam (s : Set.Total U) => ((s.1, UW s.2) : Set.Total W)) f G) (t : Set.Total W) : F t = G t
-  => continuation-unique Wc (open-derivDense {A} {RingTopLModule A} Wo)
+  => continuation-unique A.boundedNatInv Wc (open-derivDense {A} {RingTopLModule A} Wo)
       (inP ((u0, UW Uu0), \lam t => U t.1, (OpenCoverSpace Wo).open-char.1 (TopSub-map.func-cont Uo) Uu0, \lam {t} Ut => inP (((t.1, Ut) : Set.Total U), idp))) cF cG t

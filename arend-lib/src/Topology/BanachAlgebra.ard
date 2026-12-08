@@ -10,6 +10,7 @@
 \import Algebra.QModule
 \import Analysis.FuncLimit
 \import Analysis.Limit
+\import Arith.Int
 \import Arith.Nat
 \import Arith.Rat
 \import Arith.Real
@@ -193,7 +194,24 @@
 }
 
 
-\class RealBanachCAlgebra \extends RealBanachAlgebra, HausdorffTopCRing
+\class RealBanachCAlgebra \extends RealBanachAlgebra, CompleteExNormedCRing {
+  -- | `‖1/n‖ ≤ 1/n ≤ n`.
+  \lemma boundedNatInv : HasBoundedNatInv \this
+    => \lam n => \have | n>0 : (0 : Rat) < suc n => fromInt_< (pos<pos NatOrder.zero<suc)
+                        | n>=1 : (1 : Rat) <= suc n => fromInt_<= (pos<=pos (suc<=suc zero<=_))
+                  \in inP (fromRat (RatField.finv (suc n)),
+                         inv (pmap (* _) fromRat_natCoef) *> fromRat_* *> pmap fromRat (RatField.finv-right $ RatField.>_/= n>0) *> fromRat_ide,
+                         norm_fromRat <=∘ ExUpperReal.<=-rat.1 (=_<= (RatField.abs-ofPos $ RatField.finv>=0 $ <=-less n>0)
+                           <=∘ RatField.finv_<= RatField.zro<ide n>=1 <=∘ =_<= RatField.finv_ide <=∘ n>=1))
+
+  -- | `1/2` is a unit of norm at most `1/2`.
+  \lemma smallUnit : HasSmallUnit \this
+    => inP (fromRat (ratio 1 2), \new Monoid.Inv {
+              | inv => fromRat 2
+              | inv-left => fromRat_* *> fromRat_ide
+              | inv-right => fromRat_* *> fromRat_ide
+            }, (norm_fromRat {_} {ratio 1 2} <=∘ ExUpperReal.<=-rat.1 (=_<= (RatField.abs-ofPos linarith))) (linarith : ratio 1 2 < 1))
+}
 
 \instance RealRealBanachAlgebra : RealBanachCAlgebra Real
   | CompleteExNormedAbGroup => RealValuedRing

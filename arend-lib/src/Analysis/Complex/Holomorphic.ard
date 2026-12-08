@@ -94,7 +94,7 @@
                   : IsSeriesSum (powerSeries (cauchyCoef fc s>0 s<R) y) (fc (shiftPt s<R (yb <=∘ <=-less (rat_real_<.1 rho<s))))
                   => transport (\lam x => IsSeriesSum (powerSeries (cauchyCoef fc s>0 s<R) x) _) ab-shift $
                        cauchy-expansion fc df s>0 s<R rho<s (shiftPt s<R (yb <=∘ <=-less (rat_real_<.1 rho<s))) (=_<= (pmap cabs ab-shift) <=∘ yb)
-         \in powerSeries-unique {ComplexBanach} {cauchyCoef fc r>0 r<R} {cauchyCoef fc r'>0 r'<R} rho>0 (cauchyCoef-convRadius fc r>0 r<R rho<r) (cauchyCoef-convRadius fc r'>0 r'<R rho<r')
+         \in powerSeries-unique {ComplexBanach} ComplexBanach.smallUnit {cauchyCoef fc r>0 r<R} {cauchyCoef fc r'>0 r'<R} rho>0 (cauchyCoef-convRadius fc r>0 r<R rho<r) (cauchyCoef-convRadius fc r'>0 r'<R rho<r')
               (\lam {y} yb => \have yb' : cabs y <= rho => (Real.<=-upper {cabs y} {rho}).2 yb
                               \in inP (_, exp r>0 r<R rho<r yb', transport (IsSeriesSum _) (pmap fc (ext idp)) (exp r'>0 r'<R rho<r' yb'))) n
   }

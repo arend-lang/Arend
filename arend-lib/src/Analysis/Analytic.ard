@@ -1,6 +1,6 @@
 {- | Analytic functions are smooth.
 
-  Let `A` be a commutative real Banach algebra, `S` a cover space and `i : S -> A` a cover map.
+  Let `A` be a complete normed commutative ring ({CompleteExNormedCRing}), `S` a cover space and `i : S -> A` a cover map.
   * {Chart} `i f U`: on {U}, `f x = Σ_n c_n (i x - c)^n` with `‖i x - c‖ ≤ ρ` for some rational `ρ` below the radius of convergence.
   * {IsAnalytic} `i f`: the sets carrying a chart form a Cauchy cover of `S`; {analytic-members}: on exhaustion spaces, it suffices to have charts on the members;
     {analytic-pullback}: analytic functions pull back along cover maps.
@@ -54,6 +54,7 @@
 \import Topology.MetricSpace.DistanceExhaustion
 \import Topology.MetricSpace.OpenBall
 \import Topology.NormedAbGroup
+\import Topology.NormedRing
 \import Topology.RatherBelow
 \import Topology.TopAbGroup.Product
 \import Topology.TopModule
@@ -63,7 +64,7 @@
 \open CoverSpace
 
 -- | A chart of {f} on {U}: `f x = Σ_n c_n (i x - c)^n` for `x ∈ U`, where `‖i x - c‖ ≤ ρ` and `ρ` is below the radius of convergence.
-\record Chart {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) (U : Set S)
+\record Chart {A : CompleteExNormedCRing} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) (U : Set S)
   | center : A
   | coefs : Nat -> A
   | radius : Rat
@@ -72,7 +73,7 @@
   | chart-sum {x : S} : U x -> IsSeriesSum (powerSeries coefs (i x - center)) (f x)
   \where {
     -- | A chart restricts to a smaller set.
-    \func restrict {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U V : Set S} (VU : V ⊆ U) (ch : Chart i f U) : Chart i f V \cowith
+    \func restrict {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U V : Set S} (VU : V ⊆ U) (ch : Chart i f U) : Chart i f V \cowith
       | center => ch.center
       | coefs => ch.coefs
       | radius => ch.radius
@@ -81,7 +82,7 @@
       | chart-sum Vx => ch.chart-sum (VU Vx)
 
     -- | A chart pulls back along a map over {A}.
-    \func pullback {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S A} {j : CoverMap T A} {f : S -> A} {U : Set S}
+    \func pullback {A : CompleteExNormedCRing} {S T : CoverSpace} {i : CoverMap S A} {j : CoverMap T A} {f : S -> A} {U : Set S}
                     (e : T -> S) (p : \Pi (t : T) -> j t = i (e t)) (ch : Chart i f U) : Chart j (\lam t => f (e t)) (\lam t => U (e t)) \cowith
       | center => ch.center
       | coefs => ch.coefs
@@ -91,7 +92,7 @@
       | chart-sum {t} Ut => rewrite p (ch.chart-sum Ut)
 
     -- | Any chart on an empty set.
-    \func empty {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (e : \Pi {x : S} -> Not (U x)) : Chart i f U \cowith
+    \func empty {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (e : \Pi {x : S} -> Not (U x)) : Chart i f U \cowith
       | center => A.zro
       | coefs _ => A.zro
       | radius => -1
@@ -102,7 +103,7 @@
     {- | Re-centering a chart at a point {a} with `‖a - c‖ ≤ ρ` and `ρ + σ` below the radius of convergence:
      -   a chart centered at {a} on the points of {U} whose image is within `σ` of {a}.
      -}
-    \func recenter {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {a : A} {rho sigma : Rat}
+    \func recenter {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {a : A} {rho sigma : Rat}
                    (ab : norm (a - ch.center) <= rho) (sigma>=0 : (0 : Rat) <= sigma) (rs : (convRadius ch.coefs).L (rho + sigma))
       : Chart i f (U ∧ \lam x => norm (i x - a) <= sigma) \cowith
       | center => a
@@ -113,38 +114,38 @@
       | chart-sum {x} s => powerSeries-recenter (recenter-elem ab sigma>=0 rs) ab s.2 rs *-comm $
           transport (\lam y => IsSeriesSum (powerSeries ch.coefs y) (f x)) equation.cRing (ch.chart-sum s.1)
       \where
-        \lemma recenter-elem {A : RealBanachCAlgebra} {cs : Nat -> A} {y : A} {rho sigma : Rat} (yb : norm y <= rho) (sigma>=0 : (0 : Rat) <= sigma)
+        \lemma recenter-elem {A : CompleteExNormedCRing} {cs : Nat -> A} {y : A} {rho sigma : Rat} (yb : norm y <= rho) (sigma>=0 : (0 : Rat) <= sigma)
                              (rs : (convRadius cs).L (rho + sigma)) : dist A.zro y <LU convRadius cs
           => \case LowerReal.L-rounded {convRadius cs} rs \with {
             | inP (q, Lq, s<q) => ballElem (LowerReal.L-closed {convRadius cs} Lq (linarith : rho < q)) yb
           }
 
     -- | The sum of the formal derivative on a chart.
-    \func derivSum {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {x : S} (Ux : U x) : A
-      => powerSeriesSum (fderiv ch.coefs) (i x - ch.center) (transportInv (_ <LU __) (derivative-convRadius {A} {ch.coefs}) (ballElem ch.radius<conv (ch.chart-bound Ux)))
+    \func derivSum {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {x : S} (Ux : U x) : A
+      => powerSeriesSum (fderiv ch.coefs) (i x - ch.center) (LBall-mono derivative-convRadius<= (ballElem ch.radius<conv (ch.chart-bound Ux)))
 
-    \lemma derivSum-isSum {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {x : S} (Ux : U x)
+    \lemma derivSum-isSum {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) {x : S} (Ux : U x)
       : IsSeriesSum (powerSeries (fderiv ch.coefs) (i x - ch.center)) (derivSum ch Ux)
       => powerSeriesSum-isSum {A} {fderiv ch.coefs} {i x - ch.center}
   }
 
 -- | {f} is analytic: the sets carrying a chart form a Cauchy cover.
-\type IsAnalytic {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) : \Prop
+\type IsAnalytic {A : CompleteExNormedCRing} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) : \Prop
   => isCauchy \lam U => ∃ (Chart i f U)
 
 -- | Analytic functions pull back along cover maps over {A}.
-\lemma analytic-pullback {A : RealBanachCAlgebra} {S T : CoverSpace} {i : CoverMap S A} {j : CoverMap T A} (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
+\lemma analytic-pullback {A : CompleteExNormedCRing} {S T : CoverSpace} {i : CoverMap S A} {j : CoverMap T A} (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
                          {f : S -> A} (a : IsAnalytic i f) : IsAnalytic j (\lam t => f (e t))
   => cauchy-subset (e.func-cover a) \lam {_} (inP (V, inP ch, idp)) => inP (Chart.pullback e p ch)
 
 -- | A function on an exhaustion space with charts on all members of the exhaustion is analytic.
-\lemma analytic-members {A : RealBanachCAlgebra} {S : Set A} {E : Set (Set A)} {Ex : IsExhaustion S E} {f : Set.Total S -> A}
+\lemma analytic-members {A : CompleteExNormedCRing} {S : Set A} {E : Set (Set A)} {Ex : IsExhaustion S E} {f : Set.Total S -> A}
                         (ch : \Pi {T : Set A} -> E T -> ∃ (Chart (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f (Set.restrict T)))
   : IsAnalytic (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f
   => cauchy-subset {ExhaustionCoverSpace Ex} (ExhaustionCoverSpace.makeBasicCover2 {A} {S} {E}) \lam {_} (inP (T, ET, idp)) => ch ET
 
 -- | A point `y` with `‖y‖ ≤ ρ` lies in the ball of convergence if `ρ` is below the radius.
-\lemma ballElem {A : RealBanachCAlgebra} {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho) {y : A} (yb : norm y <= rho)
+\lemma ballElem {A : CompleteExNormedCRing} {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho) {y : A} (yb : norm y <= rho)
   : dist A.zro y <LU convRadius cs
   => OpenBallCoverSpace.bounded-elem {A} {A.zro} {convRadius cs} rho<r (transport (__ <= _) norm_dist yb)
 
@@ -164,18 +165,18 @@
   }
 
 -- | The point `j t - c` of the ball of convergence.
-\func shiftPt {A : RealBanachCAlgebra} {T : \Set} (j : T -> A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
+\func shiftPt {A : CompleteExNormedCRing} {T : \Set} (j : T -> A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
               (b : \Pi (t : T) -> norm (j t - c) <= rho) (t : T) : ConvBall cs
   => (j t - c, ballElem rho<r (b t))
 
 -- | {shiftPt} is a cover map.
-\lemma shiftPt-cover {A : RealBanachCAlgebra} {T : CoverSpace} (j : CoverMap T A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
+\lemma shiftPt-cover {A : CompleteExNormedCRing} {T : CoverSpace} (j : CoverMap T A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
                      (b : \Pi (t : T) -> norm (j t - c) <= rho)
   : CoverMap T (ConvBall cs) (shiftPt j c rho<r b)
   => OpenBallCoverSpace.bounded-cover {A} {A.zro} {convRadius cs} (subtract-uniform {A} CoverMap.∘ ProductCoverSpace.tuple j (CoverMap.const c)) rho<r (\lam t => transport (__ <= _) norm_dist (b t))
 
 -- | A sum of the shifted power series is {powerSeriesSum} at {shiftPt}.
-\lemma shiftPt-sum {A : RealBanachCAlgebra} {T : \Set} (j : T -> A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
+\lemma shiftPt-sum {A : CompleteExNormedCRing} {T : \Set} (j : T -> A) (c : A) {cs : Nat -> A} {rho : Rat} (rho<r : (convRadius cs).L rho)
                    (b : \Pi (t : T) -> norm (j t - c) <= rho) {t : T} {v : A} (vs : IsSeriesSum (powerSeries cs (j t - c)) v)
   : v = powerSeriesSum cs (shiftPt j c rho<r b t).1 (shiftPt j c rho<r b t).2
   => A.limit-unique vs powerSeriesSum-isSum
@@ -184,7 +185,7 @@
  -   If `g t = Σ_n c_n (j t - c)^n` and `‖j t - c‖ ≤ ρ` for a rational `ρ` below the radius of convergence,
  -   then the derivative function of {g} is `g' t = Σ_n c'_n (j t - c)^n`, where `c'` is the formal derivative.
  -}
-\lemma powerSeriesAt-hasDerivFun {A : RealBanachCAlgebra} {T : CoverSpace} (j : CoverMap T A) {c : A} {cs : Nat -> A} {rho : Rat}
+\lemma powerSeriesAt-hasDerivFun {A : CompleteExNormedCRing} {T : CoverSpace} (j : CoverMap T A) {c : A} {cs : Nat -> A} {rho : Rat}
                                  (rho<r : (convRadius cs).L rho) (b : \Pi (t : T) -> norm (j t - c) <= rho) {g g' : T -> A}
                                  (gs : \Pi (t : T) -> IsSeriesSum (powerSeries cs (j t - c)) (g t))
                                  (gs' : \Pi (t : T) -> IsSeriesSum (powerSeries (fderiv cs) (j t - c)) (g' t))
@@ -196,23 +197,23 @@
           \lam t a => pmap (a *) (quotSum-diag (shiftPt j c rho<r b t) *> inv (A.limit-unique (gs' t) powerSeriesSum-isSum)))
 
 -- | The derivative function on a chart is the sum of the formal derivative.
-\lemma chart-hasDerivFun {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
+\lemma chart-hasDerivFun {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
                          {g' : Set.Total U -> A} (gs' : \Pi (x : Set.Total U) -> IsSeriesSum (powerSeries (fderiv ch.coefs) (i x.1 - ch.center)) (g' x))
   : HasDerivFun {A} {HausdorffRingTopLModule A} (subInc i U) (\lam x => f x.1) g'
   => powerSeriesAt-hasDerivFun (subInc i U) ch.radius<conv (\lam x => ch.chart-bound x.2) (\lam x => ch.chart-sum x.2) gs'
 
 -- | A function is a cover map on each of its charts.
-\lemma chart-cover {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
+\lemma chart-cover {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
   : CoverMap (CoverSub U) A (\lam x => f x.1)
   => transportInv (CoverMap _ A) (ext \lam x => shiftPt-sum (subInc i U) ch.center ch.radius<conv (\lam x => ch.chart-bound x.2) (ch.chart-sum x.2)) $
       powerSeriesSum-cover CoverMap.∘ shiftPt-cover (subInc i U) ch.center ch.radius<conv (\lam x => ch.chart-bound x.2)
 
 -- | Analytic functions are cover maps.
-\lemma analytic-cover {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} (a : IsAnalytic i f) : CoverMap S A f
+\lemma analytic-cover {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} (a : IsAnalytic i f) : CoverMap S A f
   => coverMap-local {_} {_} {_} {\lam U => ∃ (Chart i f U)} a \lam {U} (inP ch) => chart-cover ch
 
 -- | An analytic function has a chart centered at the image of every point, on a neighbourhood of that point.
-\lemma analytic-centered {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} (a : IsAnalytic i f) (x : S)
+\lemma analytic-centered {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} (a : IsAnalytic i f) (x : S)
   : ∃ (U : Set S) (single x <=< U) (ch : Chart i f U) (ch.center = i x)
   => \case S.cauchy-regular-cover a x \with {
     | inP (U, inP ch, x<=<U) => \case LowerReal.L-rounded {convRadius ch.coefs} ch.radius<conv \with {
@@ -226,7 +227,7 @@
   }
 
 -- | A power series is analytic on its ball of convergence (with charts centered at `0`); by {analytic-centered}, it has charts centered at every point.
-\lemma powerSeriesSum-analytic {A : RealBanachCAlgebra} (cs : Nat -> A)
+\lemma powerSeriesSum-analytic {A : CompleteExNormedCRing} (cs : Nat -> A)
   : IsAnalytic {A} {ConvBall cs} OpenBallCoverSpace.func (\lam x => powerSeriesSum cs x.1 x.2)
   => cauchy-subset {ConvBall cs} (OpenBallCoverSpace.makeBasicCover2 {A} {A.zro} {convRadius cs}) \lam {_} (inP (V, Vb, idp)) =>
       flip SetIm-elim Vb \lam {r} rL => inP $ later \new Chart {A} {ConvBall cs} OpenBallCoverSpace.func (\lam x => powerSeriesSum cs x.1 x.2) _ {
@@ -242,15 +243,15 @@
  -   Its value at `x` is the sum of the formal derivative on any chart whose interior contains `x`.
  -   Values on two charts agree since the derivative function is unique on open sets ({derivFun-unique}, {derivDense-open}).
  -}
-\func analyticDeriv {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+\func analyticDeriv {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                     (a : IsAnalytic i f) (x : S) : A
   => (derivTuple D a x).1
   \where {
     -- | {v} is the sum of the formal derivative at {x} on a chart whose interior contains {x}.
-    \func IsDerivValue {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) (x : S) (v : A) : \Prop
+    \func IsDerivValue {A : CompleteExNormedCRing} {S : CoverSpace} (i : CoverMap S A) (f : S -> A) (x : S) (v : A) : \Prop
       => ∃ (U : Set S) (single x <=< U) (ch : Chart i f U) (IsSeriesSum (powerSeries (fderiv ch.coefs) (i x - ch.center)) v)
 
-    \lemma derivValue-unique {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+    \lemma derivValue-unique {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                              {x : S} {v1 v2 : A} (d1 : IsDerivValue i f x v1) (d2 : IsDerivValue i f x v2) : v1 = v2 \elim d1, d2
       | inP (U1,x<=<U1,ch1,s1), inP (U2,x<=<U2,ch2,s2) =>
         \let | W => Interior U1 ∧ Interior U2
@@ -264,55 +265,55 @@
               *> derivFun-unique {A} {HausdorffRingTopLModule A} {CoverSub W} {subInc i W} (derivDense-open D Wo) e1 e2 x'
               *> inv (A.limit-unique s2 (Chart.derivSum-isSum ch2 (Interior-sub x'.2.2)))
 
-    \lemma derivTuple {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+    \lemma derivTuple {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                       (a : IsAnalytic i f) (x : S) : \Sigma (v : A) (IsDerivValue i f x v)
       \level \lam t1 t2 => ext (derivValue-unique D t1.2 t2.2)
       => \case S.cauchy-regular-cover a x \with {
         | inP (U, inP ch, x<=<U) => (Chart.derivSum ch (Interior-sub x<=<U), inP (U, x<=<U, ch, Chart.derivSum-isSum ch (Interior-sub x<=<U)))
       }
 
-    \lemma value-char {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+    \lemma value-char {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                       (a : IsAnalytic i f) {x : S} {v : A} (d : IsDerivValue i f x v) : analyticDeriv D a x = v
       => derivValue-unique D (derivTuple D a x).2 d
   }
 
 -- | On the interior of a chart, the derivative is the sum of the formal derivative.
-\lemma analyticDeriv-chart {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+\lemma analyticDeriv-chart {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                            (a : IsAnalytic i f) {U : Set S} (ch : Chart i f U) {x : S} (x<=<U : single x <=< U)
   : IsSeriesSum (powerSeries (fderiv ch.coefs) (i x - ch.center)) (analyticDeriv D a x)
   => transportInv (IsSeriesSum _) (analyticDeriv.value-char D a (inP (U, x<=<U, ch, Chart.derivSum-isSum ch (Interior-sub x<=<U)))) (Chart.derivSum-isSum ch (Interior-sub x<=<U))
 
 -- | The chart of the derivative on the interior of a chart.
-\func derivChart {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+\func derivChart {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                  (a : IsAnalytic i f) {U : Set S} (ch : Chart i f U) : Chart i (analyticDeriv D a) (Interior U) \cowith
   | center => ch.center
   | coefs => fderiv ch.coefs
   | radius => ch.radius
-  | radius<conv => transportInv (\lam (r : LowerReal) => r.L ch.radius) (derivative-convRadius {A} {ch.coefs}) ch.radius<conv
+  | radius<conv => derivative-convRadius<= ch.radius<conv
   | chart-bound x<=<U => ch.chart-bound (Interior-sub x<=<U)
   | chart-sum x<=<U => analyticDeriv-chart D a ch x<=<U
 
 -- | The derivative of an analytic function is analytic.
-\lemma analyticDeriv-analytic {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+\lemma analyticDeriv-analytic {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                               (a : IsAnalytic i f) : IsAnalytic i (analyticDeriv D a)
   => cauchy-subset (Interior-cauchy {_} {\lam U => ∃ (Chart i f U)} a) \lam {W} (inP (U, inP ch, p)) =>
       inP $ transportInv (Chart i (analyticDeriv D a)) p (derivChart D a ch)
 
 -- | If derivative functions glue, {analyticDeriv} is the derivative function.
-\lemma analyticDeriv-hasDerivFun {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma analyticDeriv-hasDerivFun {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                                  (G : DerivFunGlues {A} {HausdorffRingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f)
   : HasDerivFun {A} {HausdorffRingTopLModule A} i f (analyticDeriv D a)
   => G (analytic-cover a) (analytic-cover (analyticDeriv-analytic D a)) (Interior-cauchy {_} {\lam U => ∃ (Chart i f U)} a)
       \lam {W} (inP (U, inP ch, p)) => rewrite p $ chart-hasDerivFun (Chart.restrict Interior-sub ch) (\lam x => analyticDeriv-chart D a ch x.2)
 
 -- | The iterated derivatives of an analytic function.
-\func analyticIter {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
+\func analyticIter {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i) {f : S -> A}
                    (a : IsAnalytic i f) (n : Nat) : \Sigma (g : S -> A) (IsAnalytic i g) \elim n
   | 0 => (f, a)
   | suc n => (analyticDeriv D (analyticIter D a n).2, analyticDeriv-analytic D (analyticIter D a n).2)
 
 -- | If derivative functions glue along {i}, then analytic functions are smooth, and all their derivatives are analytic (see {analyticIter}).
-\lemma analytic-smooth {A : RealBanachCAlgebra} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
+\lemma analytic-smooth {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
                        (G : DerivFunGlues {A} {HausdorffRingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f)
   : IsSmooth {A} {HausdorffRingTopLModule A} i f
   => inP (\lam n => (analyticIter D a n).1, \lam _ => idp, \lam n => analyticDeriv-hasDerivFun D G (analyticIter D a n).2)

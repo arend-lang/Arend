@@ -10,6 +10,7 @@
 \import Logic
 \import Logic.Meta
 \import Meta
+\import Order.Directed
 \import Order.Lattice
 \import Order.PartialOrder
 \import Paths
@@ -127,6 +128,12 @@
     -- | The inclusion into {X}.
     \func func : CoverMap (ExhaustionCoverSpace Ex) X __.1 \cowith
       | func-cover Dc => makeBasicCover1 Dc
+
+    -- | A net in {ExhaustionCoverSpace} converges if its image in {X} does.
+    \lemma limit {I : DirectedSet} {f : I -> Total S} {l : Total S} (fl : X.IsLimit (\lam n => (f n).1) l.1) : TopSpace.IsLimit {ExhaustionCoverSpace Ex} f l
+      => \lam {U} Uo Ul => \case Uo \with {
+        | inP (V,Vo,p) => TruncP.map (fl Vo (rewrite p in Ul)) \lam (N,h) => (N, \lam q => rewrite p (h q))
+      }
 
     -- | A cover map into {X} with values in {S} which lie locally (on the elements of a Cauchy cover) in members of {E} factors through {ExhaustionCoverSpace}.
     \func local-cover {Y : CoverSpace} (g : CoverMap Y X) (gS : \Pi (y : Y) -> S (g y))

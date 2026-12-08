@@ -2,6 +2,7 @@
 \import Algebra.Monoid
 \import Algebra.Pointed
 \import Algebra.Ring
+\import Algebra.Semiring
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.Field
@@ -10,6 +11,7 @@
 \import Data.Or
 \import Function.Meta
 \import Logic
+\import Logic.Meta
 \import Meta
 \import Order.Biordered
 \import Order.LinearOrder
@@ -51,6 +53,26 @@
 }
 
 \class CompleteExNormedRing \extends ExPseudoNormedRing, CompleteExNormedAbGroup, HausdorffTopRing
+
+\class CompleteExNormedCRing \extends CompleteExNormedRing, HausdorffTopCRing
+
+{- | Every positive natural number `n` is invertible and `‖1/n‖ ≤ n`.
+ -   This holds in real Banach algebras and in `ℚ_p`, where `|1/n|_p = p^{v_p(n)} ≤ n`.
+ -}
+\func HasBoundedNatInv (A : ExPseudoNormedRing) : \Prop
+  => \Pi (n : Nat) -> ∃ (y : A) (natCoef (suc n) * y = 1) (norm y <= ExUpperReal.fromRat (suc n))
+  \where {
+    \lemma cancel {A : ExPseudoNormedRing} (h : HasBoundedNatInv A) {n : Nat} {a b : A} (p : natCoef (suc n) * a = natCoef (suc n) * b) : a = b
+      => \case h n \with {
+        | inP (y,ny=1,_) =>
+          \have yn=1 : y * natCoef (suc n) = 1 => A.natCoef_*_*n-right *> inv A.natCoef_*_*n *> ny=1
+          \in inv ide-left *> pmap (* a) (inv yn=1) *> *-assoc *> pmap (y *) p *> inv *-assoc *> pmap (* b) yn=1 *> ide-left
+      }
+  }
+
+-- | Some unit has norm less than 1, so units accumulate at 0.
+\type HasSmallUnit (A : ExPseudoNormedRing) : \Prop
+  => ∃ (u : A) (Monoid.Inv u) ((norm u).U 1)
 
 \class PseudoNormedRing \extends ExPseudoNormedRing, PseudoNormedPseudoRing
 

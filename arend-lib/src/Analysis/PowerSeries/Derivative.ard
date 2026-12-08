@@ -1,6 +1,7 @@
 \import Algebra.Meta
 \import Algebra.Monoid
 \import Algebra.Ring
+\import Algebra.Semiring
 \import Algebra.Ring.FormalSeries.Derivative
 \import Analysis.PowerSeries
 \import Analysis.Series
@@ -13,79 +14,121 @@
 \import Data.Or
 \import Function.Meta
 \import Logic
-\import Meta
+\import Logic.Meta
 \import Order.Biordered
 \import Order.LinearOrder
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
-\import Topology.BanachAlgebra
+\import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real
 \import Topology.NormedRing
 
-\lemma derivative-convRadius {A : RealPreBanachAlgebra} {cs : Nat -> A} : convRadius (deriv cs) = convRadius cs
-  => <=-antisymmetric
-      (\lam {q} (inP (r,q<r,psc)) => \case LinearOrder.dec<_<= q 0 \with {
-        | inl q<0 => convRadius>=0 q<0
-        | inr q>=0 => inP (r, q<r, upperSeries-shift-conv.unshift
-          \have | r>=0 => q>=0 <=∘ <=-less q<r
-                | step : IsConvUpperSeries (\lam n => A.norm (cs (suc n)) * Monoid.pow r n)
-                  => series_<= (\lam n => transportInv (_ <= __ * _) (pmap A.norm A.natCoef_*_*n *> A.norm_*n {suc n})
-                      (transport2 (<=) (ExUpperRealSemigroup.ide-left *_>=0) (inv *-assoc) $
-                        <=_* (ExUpperReal.<=-rat.1 $ fromInt_<= (pos<=pos $ suc<=suc zero<=_) <=∘ RatField.abs>=id{suc n}) <=-refl)) psc
-          \in transport IsConvUpperSeries (ext \lam n => *-assoc *> pmap (_ *) (ExUpperReal.*-rat (RatField.pow>=0 r>=0) r>=0)) $
-                upperSeries-rdistr (\lam n => *_>=0) step {r} ExUpperReal.fromRat-bounded)
-      })
-      (\lam {q} (inP (s,q<s,psc)) => \case LinearOrder.dec<_<= q 0 \with {
-        | inl q<0 => convRadius>=0 q<0
-        | inr q>=0 => \case RatDenseOrder.isDense q<s \with {
-          | inP (r,q<r,r<s) =>
-            \have | s>0 => q>=0 <∘r q<r <∘ r<s
-                  | r>=0 => q>=0 <=∘ <=-less q<r
-                  | s'>=0 => RatField.finv>=0 (<=-less s>0)
-                  | lem1 {n} : 0 RatField.<= RatField.finv s * RatField.pow (r * RatField.finv s) n
-                    => RatField.<=_*-positive s'>=0 (RatField.pow>=0 $ RatField.<=_*-positive r>=0 s'>=0)
-                  | lem2 {n} : 0 RatField.<= RatField.abs (suc n) * RatField.finv s
-                    => RatField.<=_*-positive fromNat_>=0 s'>=0
-                  | rs'>=0 : 0 RatField.<= r * RatField.finv s
-                    => RatField.<=_*-positive r>=0 s'>=0
-                  | lem3 {n} : 0 RatField.<= suc (suc n) RatField.* RatField.finv (suc n)
-                    => RatField.<=_*-positive {suc (suc n)} {RatField.finv (suc n)} fromNat_>=0 (RatField.finv>=0 {suc n} fromNat_>=0)
-                  | S n : ExUpperReal => RatField.abs (suc n) * (RatField.finv s * RatField.pow (r * RatField.finv s) n)
-            \in inP (r, q<r, series_<=
-              (\lam n => =_<= $ unfold deriv $ pmap (* _) (pmap A.norm A.natCoef_*_*n *> A.norm_*n {suc n}) *> *-assoc
-                *> pmap (_ *) (pmap (_ *) (pmap ExUpperReal.fromRat (inv
-                      (pmap (__ * _ * _) (RatField.finv-right (StrictPoset.>_/= s>0))
-                       *> pmap (* _) (ide-left *> RatField.pow_*-comm)
-                       *> *-assoc
-                       *> pmap (_ *) (pmap (* _) (inv RatField.finv_pow) *> RatField.finv-left (StrictPoset.>_/= $ RatField.pow>0 s>0))
-                       *> ide-right) *> pmap (* _) *-assoc *> *-comm *> inv *-assoc)
-                    *> inv (ExUpperReal.*-rat (<=-less $ RatField.pow>0 s>0 {suc n}) lem1))
-                  *> inv *-assoc *> *-comm)
-                *> inv *-assoc
-                *> pmap (* _) (ExUpperReal.*-rat fromNat_>=0 lem1))
-              (series_*-bounded {S}
-                (\lam n => *_>=0)
-                (convUpper-bounded {S}
-                  (\lam n => ExUpperReal.<=-rat.1 $ RatField.<=_*-positive fromNat_>=0 lem1)
-                  (\lam n => ExUpperReal.fromRat-bounded) $
-                  transport IsConvUpperSeries
-                    (ext \lam n => pmap (_ *) (ExUpperRealSemigroup.rat-pow $ RatField.<=_*-positive r>=0 s'>=0)
-                                   *> ExUpperReal.*-rat lem2 (RatField.pow>=0 rs'>=0) *> pmap ExUpperReal.fromRat *-assoc) $
-                    geometric-series-ratio {\lam n => RatField.abs (suc n) * RatField.finv s} (\lam n => ExUpperReal.<=-rat.1 lem2)
-                      ExUpperReal.fromRat-bounded (rat_real_<=.1 rs'>=0) (\lam n => suc (suc n) RatField.* RatField.finv (suc n))
-                      (\lam n => rat_real_<=.1 lem3)
-                      (\lam n => transportInv (_ ExUpperReal.<=) (ExUpperReal.*-rat lem2 lem3) $ ExUpperReal.<=-rat.1 $ =_<= $
-                        pmap (* _) (inv $ RatField.*-assoc {suc (suc n)} {RatField.finv (suc n)}
-                          *> pmap (_ *) (RatField.finv-left {suc n} $ RatField.>_/= $ fromInt_< $ pos<pos NatOrder.zero<suc) *> ide-right)
-                        *> *-assoc *> *-comm)
-                      (transportInv (< _) (ide-left *> pmap Real.fromRat *-comm) $ rat_real_<.1 $ RatField.<_rotate-left s>0 linarith)
-                      ratio-shift-one-limit)
-                ((upperSeries-shift-conv \lam n => *_>=0).1 psc)))
-        }
-      })
-  \where \open ExUpperRealSemigroup
+{- | The formal derivative has the same radius of convergence.
+ -   The inequality {derivative-convRadius<=} holds in every normed ring;
+ -   the converse needs `‖1/n‖ ≤ n` ({HasBoundedNatInv}).
+ -}
+\lemma derivative-convRadius {A : ExPseudoNormedRing} (h : HasBoundedNatInv A) {cs : Nat -> A} : convRadius (deriv cs) = convRadius cs
+  => <=-antisymmetric (derivative-convRadius>= h) derivative-convRadius<=
+
+-- | The formal derivative converges at least where the series does.
+\lemma derivative-convRadius<= {A : ExPseudoNormedRing} {cs : Nat -> A} : convRadius cs <= convRadius (deriv cs)
+  => \lam qL => TruncP.map (convRadius-weighted qL) \lam (r,q<r,c) => (r, q<r, series_<= (\lam n => ExUpperRealSemigroup.<=_* (deriv-bound {A} {cs} {n}) <=-refl) c)
+  \where
+    -- | `‖(n+1) c_{n+1}‖ ≤ (n+1) ‖c_{n+1}‖`.
+    \lemma deriv-bound {A : ExPseudoNormedRing} {cs : Nat -> A} {n : Nat} : A.norm (deriv cs n) <= ExUpperReal.fromRat (suc n) ExUpperReal.* A.norm (cs (suc n))
+      => =_<= (pmap A.norm A.natCoef_*_*n) <=∘ A.norm_*n_<= {suc n}
+
+{- | If {q} is below the radius of convergence of {cs}, then `Σ (n+1) ‖c_{n+1}‖ rⁿ` converges for some `r > q`.
+ -   This bounds the formal derivative from above without dividing by `n`.
+ -}
+\lemma convRadius-weighted {A : ExPseudoNormedRing} {cs : Nat -> A} {q : Rat} (qL : (convRadius cs).L q)
+  : ∃ (r : Rat) (q < r) (IsConvUpperSeries \lam n => ExUpperReal.fromRat (suc n) ExUpperReal.* A.norm (cs (suc n)) ExUpperReal.* Monoid.pow r n)
+  => \case LinearOrder.dec<_<= q 0, qL \with {
+    | inl q<0, _ => inP (0, q<0, zero-conv \lam n => ExUpperReal.*-bounded ExUpperReal.fromRat-bounded (norm-bounded _))
+    | inr q>=0, inP (s,q<s,psc) => \case RatDenseOrder.isDense q<s \with {
+      | inP (r,q<r,r<s) =>
+        \have | r>=0 => q>=0 <=∘ <=-less q<r
+              | s>0 : (0 : Rat) < s => r>=0 <∘r r<s
+              | s'>=0 => RatField.finv>=0 (<=-less s>0)
+              | shifted : IsConvUpperSeries (\lam n => A.norm (cs (suc n)) * Monoid.pow s n)
+                => transport IsConvUpperSeries (ext \lam n => *-assoc *> pmap (_ *) (ExUpperReal.*-rat (RatField.pow>=0 {_} {suc n} $ <=-less s>0) s'>=0
+                     *> pmap ExUpperReal.fromRat (RatField.*-assoc *> pmap (_ RatField.*) (RatField.finv-right $ RatField.>_/= s>0) *> RatField.ide-right))) $
+                     upperSeries-rdistr (\lam n => *_>=0) ((upperSeries-shift-conv \lam n => *_>=0).1 psc) {RatField.finv s} ExUpperReal.fromRat-bounded
+        \in inP (r, q<r, weighted-conv (\lam n => norm>=0) r>=0 r<s shifted)
+    }
+  }
+  \where {
+    \open ExUpperRealSemigroup
+
+    \lemma zero-conv {a : Series ExUpperReal} (ab : \Pi (n : Nat) -> (a n).IsBounded) : IsConvUpperSeries \lam n => a n ExUpperReal.* Monoid.pow (0 : Rat) n
+      => transportInv IsConvUpperSeries (ext \case \elim __ \with {
+        | 0 => idp
+        | suc n => pmap (_ * ExUpperReal.fromRat __) zro_*-right *> ExUpperRealSemigroup.zro_*-right (ab (suc n))
+      }) $ upper-constSeries-conv {a 0 * 1}
+  }
+
+-- | If `‖1/n‖ ≤ n`, then a series converges at least where its formal derivative does.
+\lemma derivative-convRadius>= {A : ExPseudoNormedRing} (h : HasBoundedNatInv A) {cs : Nat -> A} : convRadius (deriv cs) <= convRadius cs
+  => \lam {q} (inP (s,q<s,psc)) => \case LinearOrder.dec<_<= q 0 \with {
+    | inl q<0 => convRadius>=0 q<0
+    | inr q>=0 => \case RatDenseOrder.isDense q<s \with {
+      | inP (r,q<r,r<s) => inP (r, q<r, upperSeries-shift-conv.unshift
+        \have | r>=0 => q>=0 <=∘ <=-less q<r
+              | step : IsConvUpperSeries (\lam n => A.norm (cs (suc n)) * Monoid.pow r n)
+                => series_<= (\lam n => <=_* (bound h) <=-refl) (weighted-conv (\lam n => norm>=0) r>=0 r<s psc)
+        \in transport IsConvUpperSeries (ext \lam n => *-assoc *> pmap (_ *) (ExUpperReal.*-rat (RatField.pow>=0 r>=0) r>=0)) $
+              upperSeries-rdistr (\lam n => *_>=0) step {r} ExUpperReal.fromRat-bounded)
+    }
+  }
+  \where {
+    \open ExUpperRealSemigroup
+
+    -- | `‖c_{n+1}‖ ≤ ‖1/(n+1)‖ ‖(n+1) c_{n+1}‖ ≤ (n+1) ‖(n+1) c_{n+1}‖`.
+    \lemma bound {A : ExPseudoNormedRing} (h : HasBoundedNatInv A) {cs : Nat -> A} {n : Nat}
+      : A.norm (cs (suc n)) <= ExUpperReal.fromRat (suc n) * A.norm (deriv cs n)
+      => \case h n \with {
+        | inP (y,ny=1,y<=n) =>
+          \have yn=1 : y A.* natCoef (suc n) = A.ide => A.natCoef_*_*n-right *> inv A.natCoef_*_*n *> ny=1
+          \in =_<= (pmap A.norm (inv ide-left *> pmap (* _) (inv yn=1) *> *-assoc)) <=∘ norm_*_<= <=∘ <=_* y<=n <=-refl
+      }
+  }
+
+-- | If `Σ a_n sⁿ` converges and `0 ≤ r < s`, then `Σ (n+1) a_n rⁿ` converges.
+\lemma weighted-conv {a : Nat -> ExUpperReal} (a>=0 : \Pi (n : Nat) -> (0 : ExUpperReal) <= a n) {r s : Rat} (r>=0 : (0 : Rat) <= r) (r<s : r < s)
+                     (ac : IsConvUpperSeries \lam n => a n ExUpperReal.* Monoid.pow s n)
+  : IsConvUpperSeries \lam n => ExUpperReal.fromRat (suc n) ExUpperReal.* a n ExUpperReal.* Monoid.pow r n
+  => \have | s>0 => r>=0 <∘r r<s
+           | s'>=0 => RatField.finv>=0 (<=-less s>0)
+           | rs'>=0 : 0 RatField.<= r * RatField.finv s => RatField.<=_*-positive r>=0 s'>=0
+           | n>=0 {n : Nat} : 0 RatField.<= suc n => fromNat_>=0
+           | lem3 {n : Nat} : 0 RatField.<= suc (suc n) RatField.* RatField.finv (suc n)
+             => RatField.<=_*-positive {suc (suc n)} {RatField.finv (suc n)} fromNat_>=0 (RatField.finv>=0 {suc n} fromNat_>=0)
+           | S n : ExUpperReal => (suc n : Rat) * RatField.pow (r * RatField.finv s) n
+           | pow-eq {n : Nat} : RatField.pow (r * RatField.finv s) n * RatField.pow s n = RatField.pow r n
+             => inv RatField.pow_*-comm *> pmap (RatField.pow __ n) (RatField.*-assoc *> pmap (r RatField.*) (RatField.finv-left $ RatField.>_/= s>0) *> RatField.ide-right)
+     \in transport IsConvUpperSeries (ext \lam n =>
+            pmap (* _) (inv $ ExUpperReal.*-rat n>=0 (RatField.pow>=0 rs'>=0))
+            *> shuffle
+            *> pmap (_ *) (ExUpperReal.*-rat (RatField.pow>=0 rs'>=0) (RatField.pow>=0 $ <=-less s>0) *> pmap ExUpperReal.fromRat pow-eq)) $
+          series_*-bounded {S} (\lam n => *_>=0)
+            (convUpper-bounded {S} (\lam n => ExUpperReal.<=-rat.1 $ RatField.<=_*-positive n>=0 (RatField.pow>=0 rs'>=0)) (\lam n => ExUpperReal.fromRat-bounded) $
+              transport IsConvUpperSeries (ext \lam n => pmap (_ *) (rat-pow rs'>=0) *> ExUpperReal.*-rat n>=0 (RatField.pow>=0 rs'>=0)) $
+                geometric-series-ratio {\lam n => (suc n : Rat)} (\lam n => ExUpperReal.<=-rat.1 n>=0)
+                  ExUpperReal.fromRat-bounded (rat_real_<=.1 rs'>=0) (\lam n => suc (suc n) RatField.* RatField.finv (suc n))
+                  (\lam n => rat_real_<=.1 lem3)
+                  (\lam n => transportInv (_ ExUpperReal.<=) (ExUpperReal.*-rat n>=0 lem3) $ ExUpperReal.<=-rat.1 $ =_<= $
+                    inv (RatField.*-comm *> RatField.*-assoc {suc (suc n)} {RatField.finv (suc n)} {suc n} *> pmap (_ RatField.*) (RatField.finv-left {suc n} $ RatField.>_/= $ fromInt_< $ pos<pos NatOrder.zero<suc) *> RatField.ide-right))
+                  (transportInv (< _) (ide-left *> pmap Real.fromRat *-comm) $ rat_real_<.1 $ RatField.<_rotate-left s>0 linarith)
+                  ratio-shift-one-limit)
+            ac
+  \where {
+    \open ExUpperRealSemigroup
+
+    \lemma shuffle {x y z w : ExUpperReal} : x * y * (z * w) = x * z * (y * w)
+      => equation.cSemigroup
+  }
 
 -- | The {n}-th formal derivative.
 \func derivN {A : Ring} (n : Nat) (cs : Nat -> A) : Nat -> A \elim n
@@ -93,9 +136,11 @@
   | suc n => deriv {A} (derivN n cs)
 
 -- | The iterated formal derivatives have the same radius of convergence.
-\lemma derivN-convRadius {A : RealPreBanachAlgebra} {n : Nat} {cs : Nat -> A} : convRadius (derivN {A} n cs) = convRadius cs \elim n
+\lemma derivN-convRadius {A : ExPseudoNormedRing} (h : HasBoundedNatInv A) {n : Nat} {cs : Nat -> A} : convRadius (derivN {A} n cs) = convRadius cs \elim n
   | 0 => idp
-  | suc n => derivative-convRadius {A} {derivN {A} n cs} *> derivN-convRadius {A} {n} {cs}
+  | suc n => derivative-convRadius h {derivN {A} n cs} *> derivN-convRadius h {n} {cs}
 
-\lemma derivN-convRadius<= {A : RealPreBanachAlgebra} {n : Nat} {cs : Nat -> A} : convRadius cs <= convRadius (derivN {A} n cs)
-  => \lam {q} qL => transportInv (LowerReal.L {__} q) (derivN-convRadius {A} {n} {cs}) qL
+-- | The iterated formal derivatives converge at least where the series does.
+\lemma derivN-convRadius<= {A : ExPseudoNormedRing} {n : Nat} {cs : Nat -> A} : convRadius cs <= convRadius (derivN {A} n cs) \elim n
+  | 0 => \lam p => p
+  | suc n => derivN-convRadius<= {A} {n} {cs} <=∘ derivative-convRadius<=

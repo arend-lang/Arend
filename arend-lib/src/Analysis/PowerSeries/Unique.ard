@@ -1,22 +1,23 @@
 {- | Uniqueness of power series coefficients.
 
-  * {powerSeries-unique}: over a commutative real Banach algebra, two power series with the same sums on the ball
-    `‖y‖ ≤ ρ`, `ρ > 0`, inside both balls of convergence have the same coefficients.
+  * {powerSeries-unique}: over a complete normed commutative ring with a unit `u` of norm `‖u‖ < 1` ({HasSmallUnit}),
+    two power series with the same sums on the ball `‖y‖ ≤ ρ`, `ρ > 0`, inside both balls of convergence have the same coefficients.
     By induction: if the first `n` coefficients agree, then `yⁿ Σ_k c_{n+k} yᵏ = yⁿ Σ_k d_{n+k} yᵏ`;
-    cancelling `yⁿ` for `y = t ρ` with real `t > 0` and passing to `t = 0` by continuity gives `c_n = d_n`.
+    cancelling `yⁿ` for the units `y = uᵏ` and passing to `k → ∞` by continuity gives `c_n = d_n`.
     It uses {Analysis.Series.seriesSum-shift} and {Analysis.PowerSeries.convRadius-shift}.
 -}
 
 \import Algebra.Group
 \import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Limit
 \import Analysis.PowerSeries
 \import Analysis.Series
 \import Arith.Nat
 \import Arith.Rat
-\import Arith.Real
-\import Arith.Real.Field
 \import Arith.Real.UpperReal
 \import Data.Or
+\import Function.Meta
 \import Logic
 \import Logic.Meta
 \import Order.Biordered
@@ -25,100 +26,105 @@
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
-\import Set.Set
-\import Topology.BanachAlgebra
-\import Topology.CoverSpace.Complete
-\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Exhaustion
 \import Topology.MetricSpace.OpenBall
 \import Topology.NormedAbGroup
-\import Topology.NormedAbGroup.Real.Interval
 \import Topology.NormedRing
-\import Topology.TopAbGroup.Product
+\import Topology.TopSpace
 \open Monoid
 
--- | A positive real multiple of a unit is a unit.
-\lemma scalar-Inv {A : RealBanachAlgebra} {s : Real} (s>0 : (0 : Real) < s) {x : A} (xi : Monoid.Inv x) : Monoid.Inv (s A.*r x) \cowith
-  | inv => RealField.pinv s s>0 A.*r xi.inv
-  | inv-left => inv A.*r-comm-left *> pmap (_ A.*r) (inv A.*r-comm-right *> pmap (_ A.*r) xi.inv-left) *> inv A.toRealModule.*c-assoc
-                  *> pmap (__ A.*r _) (RealField.pinv-left s>0) *> A.toRealModule.ide_*c
-  | inv-right => inv A.*r-comm-left *> pmap (_ A.*r) (inv A.*r-comm-right *> pmap (_ A.*r) xi.inv-right) *> inv A.toRealModule.*c-assoc
-                  *> pmap (__ A.*r _) (RealField.pinv-right s>0) *> A.toRealModule.ide_*c
+-- | If `‖u‖ < q`, then `‖u^{n+1}‖ < q^m` for all `m ≤ n + 1` with `0 < q ≤ 1`.
+\lemma pow-norm-U {A : ExPseudoNormedRing} {u : A} {q : Rat} (q>0 : (0 : Rat) < q) (q<=1 : q <= 1) (uq : (norm u).U q) {m n : Nat} (m<=n : m <= suc n)
+  : (norm (pow u (suc n))).U (pow q m)
+  => U-closed-<= (aux q>0 uq) (RatField.pow_<=-degree (<=-less q>0) q<=1 m<=n)
+  \where {
+    \lemma U-closed-<= {x : ExUpperReal} {a b : Rat} (xa : x.U a) (a<=b : a <= b) : x.U b
+      => ExUpperReal.U_<= xa a<=b
+
+    \lemma aux {A : ExPseudoNormedRing} {u : A} {q : Rat} (q>0 : (0 : Rat) < q) (uq : (norm u).U q) {n : Nat} : (norm (pow u (suc n))).U (pow q (suc n)) \elim n
+      | 0 => transport2 (\lam z b => (norm z).U b) (inv ide-left) (inv RatField.ide-left) uq
+      | suc n => norm_*_<= $ ExUpperReal.*_U_<=.2 $ inP (pow q (suc n), aux q>0 uq, RatField.pow>0 q>0 {suc n}, q, uq, q>0, <=-refl)
+  }
+
+-- | The powers of an element of norm less than 1 tend to 0.
+\lemma pow-limit-zero {A : ExPseudoNormedRing} {u : A} (u<1 : (norm u).U 1) {K : Nat} : A.IsLimit (\lam k => pow u (suc (K + k))) (0 : A)
+  => \case U-rounded u<1 \with {
+    | inP (q,uq,q<1) => limit-metric-char.2 \lam {eps} eps>0 => \have R => rat_<1_pow-bound q<1 eps>0
+        \in inP (R.1, \lam {n} N<=n => transport (\lam (d : ExUpperReal) => d.U eps) norm_dist $
+              ExUpperReal.U_<= (pow-norm-U (norm>=0 uq) (<=-less q<1) uq (N<=n <=∘ transport (__ <= K + n) NatSemiring.zro-left (NatSemiring.<=_+ (zero<=_ {K}) (<=-refl {_} {n})) <=∘ id<=suc)) (<=-less R.2))
+  }
 
 {- | Power series with the same sums on a ball have the same coefficients.
  -   If `Σ_k c_k yᵏ` and `Σ_k d_k yᵏ` have a common sum for every `‖y‖ ≤ ρ`, where `ρ > 0` is below both radii of convergence, then `c = d`.
+ -   The ring needs a unit of norm less than 1 ({HasSmallUnit}).
  -}
-\lemma powerSeries-unique {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+\lemma powerSeries-unique {A : CompleteExNormedCRing} (su : HasSmallUnit A) {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
                           (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
                           (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
                           (n : Nat) : cs n = ds n
-  => below rho>0 cr dr e (suc n) id<suc
+  => below su rho>0 cr dr e (suc n) id<suc
   \where \private {
-    -- | The point `t ρ` for `t ∈ [0,1]`.
-    \func pt {A : RealBanachCAlgebra} (rho : Rat) (t : Set.Total (ClosedInterval 0 1)) : A
-      => t.1 A.*r (Real.fromRat rho A.*r A.ide)
+    -- | A point of the closed ball of radius {rho} as a point of the ball of convergence.
+    \func ballPt {A : CompleteExNormedCRing} {cs : Nat -> A} {rho : Rat} (cr : (convRadius cs).L rho) {y : A} (yb : norm y <= rho) : OpenBallCoverSpace 0 (convRadius cs)
+      => (y, OpenBallCoverSpace.bounded-elem cr (transport (__ <= _) norm_dist yb))
 
-    \func ptMap {A : RealBanachCAlgebra} (rho : Rat) : CoverMap (IntervalSpace 0 1) A (pt rho)
-      => A.*r-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1) (CoverMap.const (Real.fromRat rho A.*r A.ide))
+    -- | The sum of a power series at a point of the closed ball of radius {rho}.
+    \func G {A : CompleteExNormedCRing} {cs : Nat -> A} {rho : Rat} (cr : (convRadius cs).L rho) {y : A} (yb : norm y <= rho) : A
+      => powerSeriesSum cs y (ballPt cr yb).2
 
-    \lemma pt-bound {A : RealBanachCAlgebra} {rho : Rat} (rho>0 : (0 : Rat) < rho) (t : Set.Total (ClosedInterval 0 1)) : norm (pt {A} rho t) <= rho
-      => \have | rho>=0 : (0 : Real) <= rho => rat_real_<=.1 (<=-less rho>0)
-               | r>=0 : ExUpperReal.fromRat 0 <= ExUpperReal.fromRat rho => ExUpperReal.<=-rat.1 (<=-less rho>0)
-         \in =_<= (A.norm_*r *> pmap (_ ExUpperReal.* __) A.norm_*r)
-              <=∘ ExUpperRealSemigroup.<=_* {_} {ExUpperReal.fromRat 1} ((Real.<=-upper {_} {1}).1 (=_<= (RealAbGroup.abs-ofPos t.2.1) <=∘ t.2.2))
-                    (ExUpperRealSemigroup.<=_* {_} {ExUpperReal.fromRat rho} ((Real.<=-upper {_} {rho}).1 (=_<= (RealAbGroup.abs-ofPos rho>=0))) norm_ide_<=)
-              <=∘ =_<= (pmap (_ ExUpperReal.* __) (ExUpperRealSemigroup.ide-right r>=0) *> ExUpperRealSemigroup.ide-left r>=0)
-
-    \lemma pt-zero {A : RealBanachCAlgebra} {rho : Rat} : pt {A} rho IntLeft = A.zro
-      => A.toRealModule.*c_zro-left
-
-    \lemma pt-Inv {A : RealBanachCAlgebra} {rho : Rat} (rho>0 : (0 : Rat) < rho) {t : Set.Total (ClosedInterval 0 1)} (t>0 : (0 : Real) < t.1) : Monoid.Inv (pt {A} rho t)
-      => scalar-Inv t>0 (scalar-Inv (rat_real_<.1 rho>0) Monoid.Inv.ide-isInv)
-
-    -- | The sum of a power series along {pt}.
-    \func G {A : RealBanachCAlgebra} {cs : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho) (cr : (convRadius cs).L rho)
-      : CoverMap (IntervalSpace 0 1) A (\lam t => powerSeriesSum cs (pt rho t) (OpenBallCoverSpace.bounded-elem cr (transport (__ <= _) norm_dist (pt-bound rho>0 t))))
-      => powerSeriesSum-cover CoverMap.∘ OpenBallCoverSpace.bounded-cover (ptMap rho) cr (\lam t => transport (__ <= _) norm_dist (pt-bound rho>0 t))
-
-    \lemma G-zero {A : RealBanachCAlgebra} {cs : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho) (cr : (convRadius cs).L rho) : G rho>0 cr IntLeft = cs 0
-      => A.limit-unique powerSeriesSum-isSum (transportInv (\lam y => IsSeriesSum (powerSeries cs y) (cs 0)) pt-zero powerSeries-zero-sum)
+    -- | {G} along a sequence converging to 0 inside the ball tends to the constant coefficient.
+    \lemma G-limit {A : CompleteExNormedCRing} {cs : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho) (cr : (convRadius cs).L rho)
+                   {y : Nat -> A} (yb : \Pi (k : Nat) -> norm (y k) <= rho) (yl : A.IsLimit y (0 : A))
+      : A.IsLimit (\lam k => G cr (yb k)) (cs 0)
+      => transport (A.IsLimit _) (A.limit-unique powerSeriesSum-isSum powerSeries-zero-sum) $
+          cont-limit {_} {_} {_} {\lam k => ballPt cr (yb k)} {ballPt cr zero-bound}
+            (ExhaustionCoverSpace.limit {_} {_} {_} {OpenBallCoverSpace.ballExhaustion _ _} yl) powerSeriesSum-cover
+      \where
+        \lemma zero-bound : norm (0 : A) <= rho
+          => =_<= (norm_zro {A}) <=∘ ExUpperReal.<=-rat.1 (<=-less rho>0)
 
     -- | If the first {m} coefficients agree, then so does the {m}-th.
-    \lemma step {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+    \lemma step {A : CompleteExNormedCRing} (su : HasSmallUnit A) {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
                 (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
                 (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
-                (m : Nat) (IH : \Pi {k : Nat} -> k < m -> cs k = ds k) : cs m = ds m
-      => \let | cr' => convRadius-shift m cr
-              | dr' => convRadius-shift m dr
-              | g => subtract-uniform {A} CoverMap.∘ ProductCoverSpace.tuple (G rho>0 cr') (G rho>0 dr')
-         \in inv (G-zero rho>0 cr') *> AddGroup.fromZero (interval-const-ext {A} {g} {A.zro} (\lam t t>0 => AddGroup.toZero (pos-eq rho>0 cr dr e m IH t t>0)) IntLeft) *> G-zero rho>0 dr'
+                (m : Nat) (IH : \Pi {k : Nat} -> k < m -> cs k = ds k) : cs m = ds m \elim su
+      | inP (u,ui,u<1) => \case U-rounded u<1 \with {
+        | inP (q,uq,q<1) =>
+          \let | R => rat_<1_pow-bound q<1 rho>0
+               | y (k : Nat) => pow u (suc (R.1 + k))
+               | yb (k : Nat) : norm (y k) <= rho => ExUpperReal.<_<= $ ExUpperReal.U_<= (pow-norm-U (norm>=0 uq) (<=-less q<1) uq (NatSemiring.<=_+ <=-refl zero<=_ <=∘ id<=suc)) (<=-less R.2)
+               | yl : A.IsLimit y (0 : A) => pow-limit-zero u<1
+               | cr' => convRadius-shift m cr
+               | dr' => convRadius-shift m dr
+          \in A.limit-unique (G-limit rho>0 cr' yb yl) $ limit-transport (G-limit rho>0 dr' yb yl) \lam k => pos-eq cr dr e m IH (yb k) (Monoid.Inv.Inv_pow ui {suc (R.1 + k)})
+      }
       \where {
-        \lemma term {A : RealBanachCAlgebra} {cs : Nat -> A} {y : A} {m k : Nat}
+        \lemma term {A : CompleteExNormedCRing} {cs : Nat -> A} {y : A} {m k : Nat}
           : powerSeries cs y (m + k) = powerSeries (\lam k => cs (m + k)) y k * pow y m
           => pmap (_ *) (Monoid.pow_+ *> *-comm) *> inv *-assoc
 
-        \lemma pos-eq {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+        \lemma pos-eq {A : CompleteExNormedCRing} {cs ds : Nat -> A} {rho : Rat}
                       (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
                       (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
-                      (m : Nat) (IH : \Pi {k : Nat} -> k < m -> cs k = ds k) (t : Set.Total (ClosedInterval 0 1)) (t>0 : (0 : Real) < t.1)
-          : G rho>0 (convRadius-shift m cr) t = G rho>0 (convRadius-shift m dr) t
-          => \case e (pt-bound rho>0 t) \with {
+                      (m : Nat) (IH : \Pi {k : Nat} -> k < m -> cs k = ds k) {y : A} (yb : norm y <= rho) (yi : Monoid.Inv y)
+          : G (convRadius-shift m cr) yb = G (convRadius-shift m dr) yb
+          => \case e yb \with {
             | inP (v, sc, sd) =>
-              \let | y => pt rho t
-                   | P-eq : partialSum (powerSeries cs y) m = partialSum (powerSeries ds y) m => partialSum-ext-< \lam {k} k<m => pmap (__ * pow y k) (IH k<m)
+              \let | P-eq : partialSum (powerSeries cs y) m = partialSum (powerSeries ds y) m => partialSum-ext-< \lam {k} k<m => pmap (__ * pow y k) (IH k<m)
                    | s1 => transport (IsSeriesSum __ _) (ext \lam k => term {A} {cs}) (seriesSum-shift m sc)
                    | s2 => transport (IsSeriesSum __ _) (ext \lam k => term {A} {ds}) (seriesSum-shift m sd)
-              \in Monoid.RInv.inv-cancel-right {Monoid.Inv.Inv_pow (pt-Inv {A} {rho} rho>0 t>0) {m}}
+              \in Monoid.RInv.inv-cancel-right {Monoid.Inv.Inv_pow yi {m}}
                     (A.limit-unique (seriesSum-rmul powerSeriesSum-isSum _) s1 *> pmap (v -) P-eq *> inv (A.limit-unique (seriesSum-rmul powerSeriesSum-isSum _) s2))
           }
       }
 
-    \lemma below {A : RealBanachCAlgebra} {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
+    \lemma below {A : CompleteExNormedCRing} (su : HasSmallUnit A) {cs ds : Nat -> A} {rho : Rat} (rho>0 : (0 : Rat) < rho)
                  (cr : (convRadius cs).L rho) (dr : (convRadius ds).L rho)
                  (e : \Pi {y : A} -> norm y <= rho -> ∃ (v : A) (IsSeriesSum (powerSeries cs y) v) (IsSeriesSum (powerSeries ds y) v))
                  (m : Nat) {k : Nat} (k<m : k < m) : cs k = ds k \elim m
       | 0 => absurd (<-irreflexive (zero<=_ <∘r k<m))
       | suc m => \case LinearOrder.<=-dec (<_suc_<= k<m) \with {
-        | inl k<m' => below rho>0 cr dr e m k<m'
-        | inr k=m => rewrite k=m (step rho>0 cr dr e m (below rho>0 cr dr e m))
+        | inl k<m' => below su rho>0 cr dr e m k<m'
+        | inr k=m => rewrite k=m (step su rho>0 cr dr e m (below su rho>0 cr dr e m))
       }
   }
