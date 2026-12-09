@@ -1244,7 +1244,7 @@ public class DefinitionTypechecker extends BaseDefinitionTypechecker implements 
     List<ExtElimClause> clauses = null;
     Concrete.FunctionBody body = def.getBody();
     List<DependentLink> catParams = def.getResultTypeLevel() != null && def.isGroupoidalLevelProof() ? checkGroupoidalLevelProof(def, typedDef, kind) : null;
-    boolean checkLevelNow = catParams != null || (body instanceof Concrete.ElimFunctionBody || body.getTerm() instanceof Concrete.CaseExpression && def.getKind() != FunctionKind.LEVEL) && def.getKind() != FunctionKind.AXIOM && !checkResultTypeLater(def);
+    boolean checkLevelNow = catParams != null || (body instanceof Concrete.ElimFunctionBody || body.getTerm() instanceof Concrete.CaseExpression && def.getKind() != FunctionKind.LEVEL) && !isAbstractAxiom(def) && !checkResultTypeLater(def);
     BigInteger typeLevel = catParams != null ? ConstLevel.PROP.value() : checkLevelNow ? checkTypeLevel(def, typedDef, false) : null;
     if (typeLevel != null && typedDef.isSFunc()) {
       if (body instanceof Concrete.ElimFunctionBody) {
@@ -1270,7 +1270,7 @@ public class DefinitionTypechecker extends BaseDefinitionTypechecker implements 
           clauses = typechecker.withErrorReporter(countingErrorReporter, tc -> new PatternTypechecking(PatternTypechecking.Mode.FUNCTION, typechecker, true, null, elimParams).typecheckClauses(elimBody.getClauses(), def.getParameters(), typedDef.getParameters(), expectedType, typedDef));
         }
         SortExpression sort = expectedType.getSortExpressionOfType();
-        Body typedBody = clauses == null || def.getKind() == FunctionKind.AXIOM ? null : new ElimTypechecking(errorReporter, typechecker.getEquations(), expectedType, PatternTypechecking.Mode.FUNCTION, typeLevel, sort != null ? sort.withInfLevel().getHLevel() : ConstLevel.INFINITY, kind.isSFunc() && kind != FunctionKind.TYPE, elimBody.getClauses(), typedDef.getParametersOriginalDefinitions().size(), def).typecheckElim(clauses, typedDef.getParameters(), elimParams);
+        Body typedBody = clauses == null || isAbstractAxiom(def) ? null : new ElimTypechecking(errorReporter, typechecker.getEquations(), expectedType, PatternTypechecking.Mode.FUNCTION, typeLevel, sort != null ? sort.withInfLevel().getHLevel() : ConstLevel.INFINITY, kind.isSFunc() && kind != FunctionKind.TYPE, elimBody.getClauses(), typedDef.getParametersOriginalDefinitions().size(), def).typecheckElim(clauses, typedDef.getParameters(), elimParams);
         if (typedBody != null) {
           typedDef.setBody(typedBody);
           typedDef.addStatus(Definition.TypeCheckingStatus.NO_ERRORS);
@@ -1581,11 +1581,6 @@ public class DefinitionTypechecker extends BaseDefinitionTypechecker implements 
         }
         typedDef.setKind(CoreFunctionDefinition.Kind.SFUNC);
       }
-    } else if (kind == FunctionKind.AXIOM) {
-      if (!(body instanceof Concrete.ElimFunctionBody && body.getClauses().isEmpty() && body.getEliminatedReferences().isEmpty())) {
-        errorReporter.report(new CertainTypecheckingError(CertainTypecheckingError.Kind.AXIOM_WITH_BODY, def));
-        typedDef.setBody(null);
-      }
     } else if (def instanceof Concrete.CoClauseFunctionDefinition && def.getKind() == FunctionKind.CLASS_COCLAUSE) {
       Referable fieldRef = ((Concrete.CoClauseFunctionDefinition) def).getImplementedField();
       Definition fieldDef = fieldRef instanceof TCDefReferable ? ((TCDefReferable) fieldRef).getTypechecked() : null;
@@ -1621,9 +1616,18 @@ public class DefinitionTypechecker extends BaseDefinitionTypechecker implements 
     }
 
     typechecker.setStatus(def.getStatus().getTypecheckingStatus());
-    typedDef.addStatus(typechecker.getStatus().max(!bodyIsOK && typedDef.getActualBody() == null && def.getKind() != FunctionKind.AXIOM ? Definition.TypeCheckingStatus.HAS_ERRORS : Definition.TypeCheckingStatus.NO_ERRORS));
+    typedDef.addStatus(typechecker.getStatus().max(!bodyIsOK && typedDef.getActualBody() == null && !isAbstractAxiom(def) ? Definition.TypeCheckingStatus.HAS_ERRORS : Definition.TypeCheckingStatus.NO_ERRORS));
 
     return clauses;
+  }
+
+  /**
+   * @return true if {@code def} is an axiom without an implementation.
+   */
+  public static boolean isAbstractAxiom(Concrete.BaseFunctionDefinition def) {
+    if (def.getKind() != FunctionKind.AXIOM) return false;
+    Concrete.FunctionBody body = def.getBody();
+    return body instanceof Concrete.ElimFunctionBody && body.getClauses().isEmpty() && body.getEliminatedReferences().isEmpty();
   }
 
   private void typecheckDataHeader(DataDefinition dataDefinition, Concrete.DataDefinition def, LocalInstancePool localInstancePool) {

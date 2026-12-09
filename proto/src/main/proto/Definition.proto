@@ -145,6 +145,9 @@ message Definition {
         bool has_enclosing_class = 13;
         repeated bool strict_parameters = 15;
         int32 implemented_field = 20;
+        // for implemented axioms: the axioms the implementation depends on
+        bool axiom_implemented = 21;
+        repeated int32 axiom_implementation = 22;
 
         enum HiddenStatus {
             NOT_HIDDEN = 0;

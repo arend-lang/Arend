@@ -463,6 +463,9 @@ public class DefinitionDeserialization implements ArendDeserializer {
     if (implementedField != -1) {
       functionDef.setImplementedField(myCallTargetProvider.getTCRef(implementedField));
     }
+    if (functionProto.getAxiomImplemented()) {
+      functionDef.setAxiomImplementation(readDefinitions(functionProto.getAxiomImplementationList(), FunctionDefinition.class));
+    }
     if (functionProto.hasBody()) {
       functionDef.setBody(readBody(defDeserializer, functionProto.getBody(), DependentLink.Helper.size(functionDef.getParameters())));
     }

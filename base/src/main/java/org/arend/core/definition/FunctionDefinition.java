@@ -31,6 +31,7 @@ public class FunctionDefinition extends TopLevelDefinition implements Function, 
   private boolean myHasEnclosingClass;
   private List<Boolean> myStrictParameters = Collections.emptyList();
   private TCDefReferable myImplementedField; // for coclause functions
+  private Set<? extends FunctionDefinition> myAxiomImplementation; // for implemented axioms: the axioms the implementation depends on
 
   public enum HiddenStatus { NOT_HIDDEN, HIDDEN, REALLY_HIDDEN }
 
@@ -55,6 +56,7 @@ public class FunctionDefinition extends TopLevelDefinition implements Function, 
     this.myHasEnclosingClass = other.myHasEnclosingClass;
     this.myStrictParameters = other.myStrictParameters;
     this.myImplementedField = other.myImplementedField;
+    this.myAxiomImplementation = other.myAxiomImplementation;
     updateHasPropertyParameters();
   }
 
@@ -114,6 +116,17 @@ public class FunctionDefinition extends TopLevelDefinition implements Function, 
   @Override
   public boolean isAxiom() {
     return getAxioms().contains(this);
+  }
+
+  /**
+   * @return the axioms the implementation of this axiom depends on, or null if it is not an implemented axiom.
+   */
+  public Set<? extends FunctionDefinition> getAxiomImplementation() {
+    return myAxiomImplementation;
+  }
+
+  public void setAxiomImplementation(Set<? extends FunctionDefinition> axioms) {
+    myAxiomImplementation = axioms;
   }
 
   public void setRecursiveDefinitions(Set<TopLevelDefinition> recursiveDefinitions) {

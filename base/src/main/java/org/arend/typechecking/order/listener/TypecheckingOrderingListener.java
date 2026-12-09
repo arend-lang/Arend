@@ -41,6 +41,7 @@ import org.arend.typechecking.error.local.LocalErrorReporter;
 import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.typechecking.instance.pool.GlobalInstancePool;
 import org.arend.typechecking.instance.provider.InstanceScopeProvider;
+import org.arend.typechecking.order.AxiomSets;
 import org.arend.typechecking.order.Ordering;
 import org.arend.typechecking.order.PartialComparator;
 import org.arend.typechecking.order.dependency.DependencyListener;
@@ -628,9 +629,11 @@ public class TypecheckingOrderingListener extends BooleanComputationRunner imple
   }
 
   private void findAxiomsAndGoals(List<? extends Concrete.ResolvableDefinition> definitions, Set<Definition> newDefs) {
-    Set<FunctionDefinition> axioms = new HashSet<>();
+    Set<FunctionDefinition> groupAxioms = new HashSet<>();
     Set<Definition> goals = new HashSet<>();
-    VoidExpressionVisitor<Void> visitor = new VoidExpressionVisitor<>() {
+    class Visitor extends VoidExpressionVisitor<Void> {
+      Set<FunctionDefinition> axioms = groupAxioms;
+
       @Override
       public Void visitReference(ReferenceExpression expr, Void params) {
         if (expr.getBinding() instanceof PersistentEvaluatingBinding) {
@@ -641,8 +644,14 @@ public class TypecheckingOrderingListener extends BooleanComputationRunner imple
 
       @Override
       public Void visitDefCall(DefCallExpression expr, Void params) {
-        axioms.addAll(expr.getDefinition().getAxioms());
-        goals.addAll(expr.getDefinition().getGoals());
+        Definition definition = expr.getDefinition();
+        if (definition instanceof FunctionDefinition function && function.getAxiomImplementation() != null) {
+          // The dependencies of an implemented axiom are hidden behind it
+          axioms.add(function);
+        } else {
+          axioms.addAll(definition.getAxioms());
+        }
+        goals.addAll(definition.getGoals());
         return super.visitDefCall(expr, params);
       }
 
@@ -653,20 +662,58 @@ public class TypecheckingOrderingListener extends BooleanComputationRunner imple
         }
         return null;
       }
-    };
+    }
+    Visitor visitor = new Visitor();
 
+    // The axioms used in the bodies of implemented axioms
+    Map<FunctionDefinition, Set<FunctionDefinition>> implementations = new LinkedHashMap<>();
+    List<TopLevelDefinition> topDefs = new ArrayList<>();
     for (Concrete.ResolvableDefinition definition : definitions) {
       Definition def = definition.getData().getTypechecked();
       if (def == null) continue;
-      def.accept(visitor, null);
-      if (def instanceof TopLevelDefinition topDef && newDefs.contains(def)) {
-        if (definition instanceof Concrete.BaseFunctionDefinition && ((Concrete.BaseFunctionDefinition) definition).getKind() == FunctionKind.AXIOM) {
-          axioms.add((FunctionDefinition) def);
+      boolean isAxiom = definition instanceof Concrete.BaseFunctionDefinition funcDef && funcDef.getKind() == FunctionKind.AXIOM && def instanceof FunctionDefinition;
+      if (isAxiom && ((FunctionDefinition) def).getReallyActualBody() != null) {
+        FunctionDefinition function = (FunctionDefinition) def;
+        visitor.visitParameters(function.getParameters(), null);
+        function.getResultType().accept(visitor, null);
+        if (function.getResultTypeLevel() != null) function.getResultTypeLevel().accept(visitor, null);
+        Set<FunctionDefinition> bodyAxioms = new HashSet<>();
+        visitor.axioms = bodyAxioms;
+        visitor.visitBody(function.getReallyActualBody(), null);
+        visitor.axioms = groupAxioms;
+        if (newDefs.contains(def)) {
+          implementations.put(function, bodyAxioms);
         }
-        topDef.setAxioms(axioms);
-        goals.addAll(topDef.getGoals());
-        topDef.setGoals(goals);
+      } else {
+        if (def instanceof FunctionDefinition function && newDefs.contains(def)) {
+          function.setAxiomImplementation(null);
+        }
+        def.accept(visitor, null);
       }
+      if (def instanceof TopLevelDefinition topDef && newDefs.contains(def)) {
+        if (isAxiom) {
+          groupAxioms.add((FunctionDefinition) def);
+        }
+        topDefs.add(topDef);
+      }
+    }
+
+    for (Map.Entry<FunctionDefinition, Set<FunctionDefinition>> entry : implementations.entrySet()) {
+      Set<FunctionDefinition> implementation = entry.getValue();
+      implementation.addAll(groupAxioms);
+      implementation.remove(entry.getKey());
+      entry.getKey().setAxiomImplementation(implementation);
+    }
+    for (Map.Entry<FunctionDefinition, Set<FunctionDefinition>> entry : implementations.entrySet()) {
+      entry.getKey().setAxiomImplementation(AxiomSets.minimize(entry.getValue(), null));
+    }
+
+    for (TopLevelDefinition topDef : topDefs) {
+      topDef.setAxioms(AxiomSets.minimize(groupAxioms, topDef));
+      goals.addAll(topDef.getGoals());
+    }
+    for (TopLevelDefinition topDef : topDefs) {
+      topDef.setGoals(goals);
     }
   }
 

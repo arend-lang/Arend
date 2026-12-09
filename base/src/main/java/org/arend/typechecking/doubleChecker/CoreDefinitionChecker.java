@@ -24,7 +24,6 @@ import org.arend.ext.util.Pair;
 import org.arend.ext.util.StringUtils;
 import org.arend.prelude.Prelude;
 import org.arend.typechecking.UseTypechecking;
-import org.arend.typechecking.error.local.CertainTypecheckingError;
 import org.arend.typechecking.error.local.CoreErrorWrapper;
 import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.typechecking.patternmatching.PatternTypechecking;
@@ -133,13 +132,8 @@ public class CoreDefinitionChecker extends BaseDefinitionTypechecker {
       }
     }
 
-    if (definition.isAxiom()) {
-      if (body != null) {
-        errorReporter.report(new CertainTypecheckingError(CertainTypecheckingError.Kind.AXIOM_WITH_BODY, null));
-        return false;
-      } else {
-        return true;
-      }
+    if (definition.isAxiom() && body == null) {
+      return true;
     }
 
     if (catLevel != null) {

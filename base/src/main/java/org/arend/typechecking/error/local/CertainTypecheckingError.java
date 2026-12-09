@@ -19,7 +19,6 @@ public class CertainTypecheckingError extends TypecheckingError {
     TRUNCATED_WITHOUT_UNIVERSE(Level.WARNING, "The data type cannot be truncated since its universe is not specified"),
     CASE_RESULT_TYPE("Cannot infer the result type"),
     COULD_BE_LEMMA(Level.WARNING, "Function can be declared as a lemma"),
-    AXIOM_WITH_BODY(Level.WARNING, "An axiom should not have a body"),
     INSTANCE_TYPE("The type of an instance must be a class"),
     NO_CLASSIFYING_IGNORED(Level.WARNING_UNUSED, "\\noclassifying is ignored"),
     CONDITIONS_COVARIANT_CONTEXT("A data type with conditions cannot depend on a covariant context"),

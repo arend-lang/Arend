@@ -6,6 +6,8 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 
 ### Language
 
+- An `\axiom` can have an implementation, checked like a `\lemma`. Its users depend on the axiom itself, not on the axioms of its implementation, and the axioms of a definition are minimized: an implemented axiom is not listed if the other listed axioms imply it.
+
 ### Plugin
 
 - A `\meta` in the `\where` block of a definition with parameters no longer takes them as external parameters, as in the CLI.
@@ -16,6 +18,8 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 - `_` binders have no name: `(_ : T)` in `\data`, constructor, field, `\Pi` and `\Sigma` telescopes is a type parameter, and `_` parameters of a coclause written as `\lam` and of `\let` functions have no name.
 
 ### arend-lib
+
+- `alem` is implemented using `achoice`, and `markovPrinciple` is an axiom implemented using `alem`.
 
 ## 1.13.0 - 2026-11-28
 
