@@ -1,0 +1,193 @@
+{- | Conatural numbers ℕ∞, represented by the decidable monotone predicate {Conat.geq} "x ≥ n".
+ -   Public API: {Conat}, `n <=c x`, {fromNat}, {infty}, {conat-ext}, {trunc}, {ConatAbMonoid} (with {<=c+-char}, {trunc-+<=}, {trunc-+-or}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Nat
+\import Data.Bool
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Conat
+
+\record Conat (geq : Nat -> Bool)
+  | geq_0 : geq 0 = true
+  | geq-pred {n : Nat} : geq (suc n) = true -> geq n = true
+  \where {
+    \func fromNat (k : Nat) : Conat \cowith
+      | geq n => fromNat.geqNat n k
+      | geq_0 => idp
+      | geq-pred => fromNat.geqNat-pred
+      \where {
+        \func geqNat (n k : Nat) : Bool
+          | 0, _ => true
+          | suc n, 0 => false
+          | suc n, suc k => geqNat n k
+
+        \lemma geqNat-pred {n k : Nat} (p : geqNat (suc n) k = true) : geqNat n k = true \elim n, k, p
+          | 0, _, _ => idp
+          | suc n, suc k, p => geqNat-pred p
+
+        \lemma geqNat-char {n k : Nat} : geqNat n k = true <-> n <= k \elim n, k
+          | 0, _ => (\lam _ => zero<=_, \lam _ => idp)
+          | suc n, 0 => (\lam q => absurd (true/=false (inv q)), \lam p => absurd linarith)
+          | suc n, suc k => (\lam p => suc<=suc (geqNat-char.1 p), \lam p => geqNat-char.2 (suc<=suc.conv p))
+      }
+
+    \lemma fromNat-char {n k : Nat} : n <=c fromNat k <-> n <= k
+      => fromNat.geqNat-char
+
+    \func infty : Conat \cowith
+      | geq _ => true
+      | geq_0 => idp
+      | geq-pred _ => idp
+
+    \lemma infty-char {x : Conat} (p : \Pi (n : Nat) -> n <=c x) : x = infty
+      => conat-ext \lam n => (\lam _ => idp, \lam _ => p n)
+
+    \lemma fromNat-inj {k l : Nat} (p : fromNat k = fromNat l) : k = l
+      => <=-antisymmetric (fromNat-char.1 $ transport (k <=c) p $ fromNat-char.2 <=-refl)
+        (fromNat-char.1 $ transport (l <=c) (inv p) $ fromNat-char.2 <=-refl)
+
+    -- | `trunc x n = min(x, n)`
+    \func trunc (x : Conat) (n : Nat) : Nat \elim n
+      | 0 => 0
+      | suc n => trunc.step (x.geq (suc n)) (suc n) (trunc x n)
+      \where {
+        \protected \func step (b : Bool) (n t : Nat) : Nat \elim b
+          | true => n
+          | false => t
+      }
+
+    \lemma trunc<= {x : Conat} {n : Nat} : trunc x n <= n \elim n
+      | 0 => <=-refl
+      | suc n => cases (x.geq (suc n)) \with {
+        | true => <=-refl
+        | false => trunc<= <=∘ id<=suc
+      }
+
+    \lemma trunc<=c {x : Conat} {n : Nat} : trunc x n <=c x \elim n
+      | 0 => zero<=c
+      | suc n => cases (x.geq (suc n) arg addPath) \with {
+        | true, p => p
+        | false, _ => trunc<=c
+      }
+
+    \lemma <=trunc {x : Conat} {k n : Nat} (k<=n : k <= n) (k<=x : k <=c x) : k <= trunc x n \elim n
+      | 0 => k<=n
+      | suc n => cases (x.geq (suc n) arg addPath) \with {
+        | true, _ => k<=n
+        | false, p => \case LinearOrder.<=-dec k<=n \with {
+          | inl k<n => <=trunc (<_suc_<= k<n) k<=x
+          | inr k=n => absurd $ true/=false $ inv (transport (`<=c x) k=n k<=x) *> p
+        }
+      }
+
+    \lemma trunc-char {x : Conat} {k n : Nat} (k<=n : k <= n) : k <=c x <-> k <= trunc x n
+      => (<=trunc k<=n, \lam p => <=c-mono p trunc<=c)
+  }
+
+-- | `n <=c x` means x ≥ n
+\func \infix 4 <=c (n : Nat) (x : Conat) : \Prop
+  => x.geq n = true
+
+\lemma <=c-dec (n : Nat) (x : Conat) : Dec (n <=c x)
+  => cases (x.geq n arg addPath) \with {
+    | true, q => yes q
+    | false, q => no \lam r => true/=false (inv r *> q)
+  }
+
+\lemma <=c-mono {x : Conat} {m n : Nat} (m<=n : m <= n) (h : n <=c x) : m <=c x
+  => geq-down {x} {n -' m} {m} $ transportInv (`<=c x) (<=_exists m<=n) h
+  \where {
+    \lemma geq-down {x : Conat} {k m : Nat} (h : m Nat.+ k <=c x) : m <=c x \elim k
+      | 0 => h
+      | suc k => geq-down (x.geq-pred h)
+  }
+
+\lemma zero<=c {x : Conat} : 0 <=c x
+  => x.geq_0
+
+\lemma conat-ext {x y : Conat} (p : \Pi (n : Nat) -> n <=c x <-> n <=c y) : x = y
+  => exts \lam n => cases (x.geq n arg addPath, y.geq n arg addPath) \with {
+    | true, _, true, _ => idp
+    | false, _, false, _ => idp
+    | true, q, false, r => absurd $ true/=false (inv ((p n).1 q) *> r)
+    | false, q, true, r => absurd $ true/=false (inv ((p n).2 r) *> q)
+  }
+
+-- | If x ≥ n fails then x is finite and smaller than n
+\lemma not<=c {x : Conat} {n : Nat} (p : Not (n <=c x)) : x = fromNat (trunc x n)
+  => conat-ext \lam k => (\lam k<=x => fromNat-char.2 $ <=trunc (\case LinearOrder.dec<_<= n k \with {
+    | inl n<k => absurd $ p (<=c-mono (LinearOrder.<_<= n<k) k<=x)
+    | inr k<=n => k<=n
+  }) k<=x, \lam q => <=c-mono (fromNat-char.1 q) trunc<=c)
+
+-- | Addition: x + y ≥ n iff i + j = n for some i ≤ x and j ≤ y ({+-char})
+\instance ConatAbMonoid : AbMonoid Conat
+  | zro => fromNat 0
+  | + (x y : Conat) : Conat \cowith {
+    | geq n => fromNat.geqNat n (trunc x n Nat.+ trunc y n)
+    | geq_0 => idp
+    | geq-pred p => split-char.2 $ \case split-char.1 p \with {
+      | inP (0, j, q, _, j<=y) => inP (0, _, idp, zero<=c, y.geq-pred (rewrite q in j<=y))
+      | inP (suc i, j, q, i<=x, j<=y) => inP (i, j, pmap pred q, x.geq-pred i<=x, j<=y)
+    }
+  }
+  | zro-right {x} => conat-ext \lam n => (\lam p => \case +-char.1 p \with {
+    | inP (i, j, q, i<=x, j<=0) => \have j<= : j <= 0 => fromNat-char.1 j<=0 \in <=c-mono (linarith : n <= i) i<=x
+  }, \lam p => +-char.2 $ inP (n, 0, idp, p, zero<=c {fromNat 0}))
+  | +-assoc {x} {y} {z} => conat-ext \lam n => (\lam p => \case +-char.1 p \with {
+    | inP (k, l, q, k<=xy, l<=z) => \case +-char.1 k<=xy \with {
+      | inP (i, j, q', i<=x, j<=y) => +-char.2 $ inP (i, j Nat.+ l, linarith, i<=x, +-char.2 $ inP (j, l, idp, j<=y, l<=z))
+    }
+  }, \lam p => \case +-char.1 p \with {
+    | inP (i, k, q, i<=x, k<=yz) => \case +-char.1 k<=yz \with {
+      | inP (j, l, q', j<=y, l<=z) => +-char.2 $ inP (i Nat.+ j, l, linarith, +-char.2 $ inP (i, j, idp, i<=x, j<=y), l<=z)
+    }
+  })
+  | +-comm => conat-ext \lam n => (+-swap, +-swap)
+  \where {
+    \private \lemma split-char {x y : Conat} {n : Nat}
+      : fromNat.geqNat n (trunc x n Nat.+ trunc y n) = true <-> ∃ (i j : Nat) (i Nat.+ j = n) (i <=c x) (j <=c y)
+      => (\lam p => \have | n<= : n <= trunc x n Nat.+ trunc y n => fromNat.geqNat-char.1 p
+                          | e : trunc x n Nat.+ (n -' trunc x n) = n => <=_exists trunc<=
+                    \in inP (trunc x n, n -' trunc x n, e, trunc<=c, (trunc-char -'<=id).2 linarith),
+          \lam (inP (i, j, q, i<=x, j<=y)) => fromNat.geqNat-char.2 $
+              \have | i<= => <=trunc {x} {i} {n} linarith i<=x
+                    | j<= => <=trunc {y} {j} {n} linarith j<=y
+              \in linarith)
+
+    \lemma +-char {x y : Conat} {n : Nat} : n <=c x + y <-> ∃ (i j : Nat) (i Nat.+ j = n) (i <=c x) (j <=c y)
+      => split-char
+
+    \lemma +-swap {x y : Conat} {n : Nat} (p : n <=c x + y) : n <=c y + x
+      => \case +-char.1 p \with {
+        | inP (i, j, q, i<=x, j<=y) => +-char.2 $ inP (j, i, linarith, j<=y, i<=x)
+      }
+  }
+
+\lemma trunc-+<= {x y : Conat} {n : Nat} : trunc (x + y) n <= trunc x n Nat.+ trunc y n
+  => \case ConatAbMonoid.+-char.1 (trunc<=c {x + y} {n}) \with {
+    | inP (i, j, p, i<=x, j<=y) =>
+      \have | t : trunc (x + y) n <= n => trunc<=
+            | i<= => <=trunc {x} {i} {n} linarith i<=x
+            | j<= => <=trunc {y} {j} {n} linarith j<=y
+      \in linarith
+  }
+
+-- | `trunc (x + y) n` is `trunc x n + trunc y n` unless it is `n`
+\func trunc-+-or {x y : Conat} {n : Nat} : Or (trunc x n Nat.+ trunc y n <= trunc (x + y) n) (trunc (x + y) n = n)
+  => \case LinearOrder.dec<_<= n (trunc x n Nat.+ trunc y n) \with {
+    | inl n< => inr $ <=-antisymmetric trunc<= $ <=trunc <=-refl $ fromNat.geqNat-char.2 (LinearOrder.<_<= n<)
+    | inr <=n => inl $ <=trunc <=n $ ConatAbMonoid.+-char.2 $ inP (trunc x n, trunc y n, idp, trunc<=c, trunc<=c)
+  }

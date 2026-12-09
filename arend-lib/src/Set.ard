@@ -31,6 +31,10 @@
   | yes _ => true
   | no _ => false
 
+\lemma decToBool-char {E : \Prop} {d : Dec E} : decToBool d = true <-> E \elim d
+  | yes e => (\lam _ => e, \lam _ => idp)
+  | no q => (\lam p => absurd (transport So (inv p) ()), \lam e => absurd (q e))
+
 \class Decide (E : \Prop)
   | decide : Dec E
 

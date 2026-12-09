@@ -1,0 +1,66 @@
+{- | Comparison of π-adic DVRs with discrete DVRs.
+ -   Public API:
+ -   * {apart->discreteDVR}: a discrete π-adic DVR in which every non-zero element is apart from zero is a discrete DVR;
+ -   * {weaklyNoetherian->discreteDVR}, {noetherian->discreteDVR} (Theorem 4.8, ⇐);
+ -   * {discreteAdic-TFAE}.
+ -}
+
+\import Algebra.Domain.DVR (DiscreteDVR, IsDiscreteDVR)
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Noetherian
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.TFAE
+\import Paths
+\import Set
+\open Monoid
+
+-- | A discrete π-adic DVR in which every non-zero element is apart from zero is a discrete DVR
+\func apart->discreteDVR (R : AdicDVR) (dec : \Pi (x y : R) -> Dec (x = y)) (nza : \Pi {x : R} -> x /= 0 -> R.apart0 x)
+  : DiscreteDVR { | CRing => R | uniformizer => R.uniformizer } \cowith
+  | decideEq => dec
+  | zro#ide p => R.zro/=ide (inv p)
+  | #0-* {x} {y} x/=0 y/=0 xy=0 => y/=0 $ R.apart-cancel (nza x/=0) xy=0
+  | unif/=0 p => R.zro/=ide $ R.unif-regular $ zro_*-right *> inv p *> inv ide-right
+  | unif-notInv => R.unif-notInv
+  | unif-factor x x/=0 => R.apart-factor (nza x/=0)
+
+\lemma weaklyNoetherian-apart {R : AdicDVR} (wn : IsWeaklyNoetherian R) {x : R} (x/=0 : x /= 0) : R.apart0 x
+  => \have W => \new WeaklyNoetherianCRing { | CRing => R | isWeaklyNoetherian => wn }
+     \in \case division-terminates W.sequence-pauses R.unif-regular
+          (\lam r => \case R.sum1=>eitherInv {1 - r * R.uniformizer} {r * R.uniformizer} simplify \with {
+            | byLeft u => u
+            | byRight u => absurd $ (R.nonUnits (r * R.uniformizer)).2 (inP $ LDiv.make r *-comm) u
+          })
+          (\lam y => \case R.divPow-dec 1 y \with {
+            | yes d => yes $ TruncP.map d $ transport (LDiv __ y) ide-left
+            | no nd => no \lam d => nd $ TruncP.map d $ transportInv (LDiv __ y) ide-left
+          }) x/=0 \with {
+       | inP (k, _, nd) => inP (suc k, nd)
+     }
+
+\func weaklyNoetherian->discreteDVR (R : AdicDVR) (dec : \Pi (x y : R) -> Dec (x = y)) (wn : IsWeaklyNoetherian R)
+  : DiscreteDVR { | CRing => R | uniformizer => R.uniformizer }
+  => apart->discreteDVR R dec (weaklyNoetherian-apart wn)
+
+\func noetherian->discreteDVR (R : AdicDVR) (dec : \Pi (x y : R) -> Dec (x = y)) (bn : IsNoetherian R)
+  : DiscreteDVR { | CRing => R | uniformizer => R.uniformizer }
+  => weaklyNoetherian->discreteDVR R dec (\new NoetherianCRing { | CRing => R | isNoetherian => bn }).isWeaklyNoetherian
+
+\lemma discreteAdic-TFAE (R : AdicDVR) (dec : \Pi (x y : R) -> Dec (x = y)) : TFAE (
+    IsNoetherian R,
+    IsWeaklyNoetherian R,
+    IsDiscreteDVR R.uniformizer
+  ) => TFAE.cycle (
+    \lam h => (\new NoetherianCRing { | CRing => R | isNoetherian => h }).isWeaklyNoetherian,
+    \lam h => (weaklyNoetherian->discreteDVR R dec h).isDiscreteDVR,
+    \lam h => DiscreteDVR.isNoetherian {apart->discreteDVR R dec (\lam {x} x/=0 => \case h.3 x x/=0 \with {
+                | inP (u, ui, k, e) => transportInv R.apart0 e (R.factor-apart ui)
+              })}
+  )

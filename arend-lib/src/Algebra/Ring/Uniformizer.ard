@@ -1,0 +1,222 @@
+{- | Elementary facts about a regular non-unit element `p` of a commutative ring (a "uniformizer").
+ -   Public API:
+ -   * {UniformizerCRing}: a non-zero commutative ring with a regular non-unit `π`;
+ -   * predicates {NonUnitsPrincipal}, {IsResiduallyDiscrete}, {IsValuationRing}, {IsWeaklyNoetherian};
+ -   * {pow-regular}, {regular-ldiv} (quotients by `p` are unique);
+ -   * {unit-pow-unique}: `u * p^n = w * p^m` with units `u, w` implies `n = m`;
+ -   * {division-terminates} (Lemma 3.3);
+ -   * {valuation-residuallyDiscrete} (Lemma 3.4);
+ -   * {localBezout-valuation} (Remark 3.6);
+ -   * {factorization-noetherian}: if every element is 0 or a unit times a power of `p`, the ring is bar-Noetherian.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Local
+\import Algebra.Semiring
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Order.PartialOrder
+\import Algebra.Ring.Noetherian
+\import Data.Or
+\import Logic.Bar
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+\open CMonoid (IsRegularElem)
+
+-- | The non-units of `R` are exactly the multiples of `p`
+\type NonUnitsPrincipal {R : CRing} (p : R) : \Prop
+  => \Pi (x : R) -> Not (Inv x) <-> TruncP (LDiv p x)
+
+-- | Every element is a unit or a non-unit
+\type IsResiduallyDiscrete (R : CRing) : \Prop
+  => \Pi (x : R) -> Dec (Inv x)
+
+-- | Divisibility is total
+\type IsValuationRing (R : CRing) : \Prop
+  => \Pi (a b : R) -> LDiv a b || LDiv b a
+
+-- | The ascending chain condition for finitely generated ideals, cf. {WeaklyNoetherianCRing}
+\type IsWeaklyNoetherian (R : CRing) : \Prop
+  => \Pi (I : Nat -> Ideal R) -> (\Pi (n : Nat) -> (I n).IsFinitelyGenerated) -> Ideal.ChainCondition I
+
+\lemma pow-regular {R : CMonoid} {p : R} (reg : IsRegularElem p) {n : Nat} : IsRegularElem (pow p n) \elim n
+  | 0 => \lam q => inv ide-left *> q *> ide-left
+  | suc n => \lam q => reg $ pow-regular reg $ inv *-assoc *> q *> *-assoc
+
+-- | Divisibility by a regular element is a proposition
+\lemma regular-ldiv-isProp {R : CMonoid} {p : R} (reg : IsRegularElem p) {y : R} : isProp (LDiv p y)
+  => \lam d d' => \have e => reg (d.inv-right *> inv d'.inv-right)
+                  \in path \lam i => \new LDiv p y (e i) (prop-dpi (p * e __ = y) d.inv-right d'.inv-right i)
+
+-- | A non-zero commutative ring with a regular non-unit `π`
+\class UniformizerCRing \extends NonZeroCRing {
+  | uniformizer : E
+  | unif-regular : IsRegularElem uniformizer
+  | unif-notInv : Not (Inv uniformizer)
+
+  | zro/=ide p => unif-notInv $ Inv.lmake 0 $ zro_*-left *> p
+
+  \lemma pow-isProp {n : Nat} {x : E} : isProp (LDiv (pow uniformizer n) x)
+    => regular-ldiv-isProp (pow-regular unif-regular)
+}
+
+-- | The unique quotient by a regular element
+\lemma regular-ldiv {R : CMonoid} {p : R} (\property reg : IsRegularElem p) {y : R} (\property d : TruncP (LDiv p y)) : LDiv p y
+  \level regular-ldiv-isProp reg
+  => TruncP.remove (regular-ldiv-isProp reg) d
+
+\lemma unit-pow-unique {R : CRing} {p : R} (reg : IsRegularElem p) (np : Not (Inv p)) {u w : R} (ui : Inv u) (wi : Inv w)
+                       {n m : Nat} (q : u * pow p n = w * pow p m) : n = m \elim n, m
+  | 0, 0 => idp
+  | suc n, suc m => pmap suc $ unit-pow-unique reg np ui wi $ reg {u * pow p n} {w * pow p m} $ equation.cRing {q}
+  | 0, suc m => absurd $ np $ Inv.Inv_LDiv ui $ LDiv.make (w * pow p m) $ equation.cRing {inv q}
+  | suc n, 0 => absurd $ np $ Inv.Inv_LDiv wi $ LDiv.make (u * pow p n) $ equation.cRing {q}
+
+\lemma unit-pow-unique-unit {R : CRing} {p : R} (reg : IsRegularElem p) (np : Not (Inv p)) {u w : R} (ui : Inv u) (wi : Inv w)
+                            {n m : Nat} (q : u * pow p n = w * pow p m) : u = w
+  => pow-regular reg {n} $ *-comm *> q *> rewrite (inv (unit-pow-unique reg np ui wi q)) *-comm
+
+-- | In a valuation ring whose non-units are the multiples of a regular `p`, every element is a unit or a non-unit
+\lemma valuation-residuallyDiscrete {R : CRing} {p : R} (reg : IsRegularElem p) (nu : NonUnitsPrincipal p) (val : IsValuationRing R)
+  : IsResiduallyDiscrete R
+  => \lam y => \case val p y \with {
+    | byLeft d => no \lam yi => (nu y).2 (inP d) yi
+    | byRight (d : LDiv y p) => \case val y d.inv \with {
+      | byLeft e => yes $ aux (inv d.inv-right) e
+      | byRight e => no \lam yi => \have zi => aux (inv d.inv-right *> *-comm) e
+                                    \in (nu y).2 (inP $ LDiv.make zi.inv $ equation.cRing {inv d.inv-right, zi.inv-right}) yi
+    }
+  }
+  \where {
+    \private \lemma aux {y z : R} (pyz : p = y * z) (yz : LDiv y z) : Inv y
+      => \have nz : Not (Inv z) => \lam zi => (nu z).2 (inP $ LDiv.make (zi.inv * yz.inv) $ equation.cRing {pyz, zi.inv-right, yz.inv-right}) zi
+         \in \case (nu z).1 nz \with {
+           | inP (t : LDiv) => Inv.rmake t.inv $ reg $ equation.cRing {t.inv-right, pyz}
+         }
+  }
+
+-- | A local Bézout ring is a valuation ring
+\lemma localBezout-valuation {R : LocalCRing} (bez : R.IsBezout) : IsValuationRing R
+  => \lam a b => \case bez a b \with {
+    | inP (s, t, da : LDiv, db : LDiv) => aux idp da.inv-right db.inv-right
+  }
+  \where {
+    \lemma aux {D A B a b s t : R} (hD : s * a + t * b = D) (ha : D * A = a) (hb : D * B = b) : LDiv a b || LDiv b a
+      => \case R.sum1=>eitherInv {s * A + t * B} {1 - (s * A + t * B)} simplify \with {
+        | byLeft c => \case R.sumInv=>eitherInv c \with {
+          | byLeft (c : Inv) => byLeft $ LDiv.make (c.inv * s * B) $ equation.cRing {inv ha, c.inv-right, hb}
+          | byRight (c : Inv) => byRight $ LDiv.make (c.inv * t * A) $ equation.cRing {inv hb, c.inv-right, ha}
+        }
+        | byRight (c : Inv) =>
+          \have | e : D * (1 - (s * A + t * B)) = 0 => equation.cRing {ha, hb, inv hD}
+                | D=0 : D = 0 => inv ide-right *> pmap (D *) (inv c.inv-right) *> inv *-assoc *> pmap (`* _) e *> zro_*-left
+          \in byLeft $ LDiv.make 0 $ zro_*-right *> inv (inv hb *> pmap (`* B) D=0 *> zro_*-left)
+      }
+  }
+
+{- | If sequences pause, `p` is regular, `1 - r p` is invertible and divisibility by `p` is decidable,
+ -   then every non-zero element has a maximal power of `p` dividing it
+ -}
+\lemma division-terminates {R : CRing} (pauses : \Pi (s : Nat -> R) -> ∃ (j : Nat) (Ideal.closure {R} {Fin j} (\lam i => s i) (s j)))
+  {p : R} (reg : IsRegularElem p) (loc : \Pi (r : R) -> Inv (1 - r * p)) (dec : \Pi (y : R) -> Dec (TruncP (LDiv p y)))
+  {x : R} (x/=0 : x /= 0) : ∃ (k : Nat) (LDiv (pow p k) x) (Not (LDiv (pow p (suc k)) x))
+  => \case pauses (\lam i => (seq i).2) \with {
+    | inP (0, c) => absurd $ x/=0 $ \case Ideal.closure1-lem.1 (Ideal.closure-univ {R} {Fin 0} {\lam i => (seq i).2} {Ideal.closure1 0} (\case __ \with {}) c) \with {
+      | inP (r, e) => e *> zro_*-left
+    }
+    | inP (suc j, c) => \case Ideal.closure1-lem.1 $ Ideal.closure-univ {R} {Fin (suc j)} {\lam i => (seq i).2} {Ideal.closure1 (seq j).2}
+                                                        (\lam i => Ideal.closure1_LDiv.2 $ inP $ desc $ <_suc_<= $ fin_< i) c \with {
+      | inP (r, e) => \case dec (seq j).2 \with {
+        | yes d => \have | h : p * (seq (suc j)).2 * r = (seq (suc j)).2 => pmap (`* r) (inv $ step-yes d) *> inv e
+                         | z0 : (seq (suc j)).2 * (1 - r * p) = 0 => equation.cRing {h}
+                         | z=0 : (seq (suc j)).2 = 0 => inv ide-right *> pmap (_ *) (inv (loc r).inv-right) *> inv *-assoc *> pmap (`* _) z0 *> zro_*-left
+                   \in absurd $ x/=0 $ (seq (suc j)).3 *> pmap (_ *) z=0 *> zro_*-right
+        | no nd => inP ((seq j).1, LDiv.make (seq j).2 (inv (seq j).3), \lam (f : LDiv) => nd $ inP $ LDiv.make f.inv $ inv $
+                     pow-regular reg {(seq j).1} $ inv (seq j).3 *> inv f.inv-right *> *-assoc)
+      }
+    }
+  }
+  \where \private {
+    \func State => \Sigma (k : Nat) (z : R) (x = pow p k * z)
+
+    \func step (t : State) : State => stepD t (dec t.2)
+
+    \func stepD (t : State) (dd : Dec (TruncP (LDiv p t.2))) : State \elim dd
+      | yes d => (suc t.1, (regular-ldiv reg d).inv, t.3 *> pmap (_ *) (inv (regular-ldiv reg d).inv-right) *> inv *-assoc)
+      | no _ => t
+
+    \func seq (n : Nat) : State \elim n
+      | 0 => (0, x, inv ide-left)
+      | suc n => step (seq n)
+
+    \lemma step-yes {t : State} (d : TruncP (LDiv p t.2)) : t.2 = p * (step t).2
+      => \case dec t.2 \as dd \return t.2 = p * (stepD t dd).2 \with {
+        | yes d' => inv (regular-ldiv reg d').inv-right
+        | no nd => absurd (nd d)
+      }
+
+    \func step-div {t : State} : LDiv (step t).2 t.2
+      => \case dec t.2 \as dd \return LDiv (stepD t dd).2 t.2 \with {
+        | yes d => LDiv.make p $ *-comm *> (regular-ldiv reg d).inv-right
+        | no _ => LDiv.id-div
+      }
+
+    \func desc {i n : Nat} (i<=n : i <= n) : LDiv (seq n).2 (seq i).2
+      => transport (\lam m => LDiv (seq m).2 (seq i).2) (<=_exists i<=n) (aux (n -' i))
+      \where
+        \func aux (k : Nat) : LDiv (seq (i Nat.+ k)).2 (seq i).2 \elim k
+          | 0 => LDiv.id-div
+          | suc k => LDiv.trans step-div (aux k)
+  }
+
+\sfunc factor-ldiv {R : CRing} {p u w : R} (ui : Inv u) {n m : Nat} (n<=m : n <= m) : LDiv (u * pow p n) (w * pow p m)
+  => transport (\lam k => LDiv (u * pow p n) (w * pow p k)) (<=_exists n<=m) $
+      LDiv.make (ui.inv * w * pow p (m -' n)) $ rewrite pow_+ $ equation.cRing {ui.inv-right}
+
+-- | A ring in which every element is zero or a unit times a power of `p` is bar-Noetherian
+\lemma factorization-noetherian {R : CRing} {p : R} (fac : \Pi (a : R) -> (a = 0) || ∃ (u : R) (Inv u) (k : Nat) (a = u * pow p k))
+  : IsNoetherian R
+  => bar-ask \lam a => \case fac a \with {
+    | byLeft a=0 => bar-stop $ pauses-here $ rewrite a=0 (Ideal.contains_zro {Ideal.lclosure {R} nil})
+    | byRight (inP (u, ui, n, e)) => bar-entry n (inP (0, u, ui, n, <=-refl, e))
+  }
+  \where {
+    \lemma bar-entry (m : Nat) {l : Array R}
+      (h : ∃ (i : Fin l.len) (u : R) (Inv u) (k : Nat) (k <= m) (l i = u * pow p k)) : Bar (PausesElem {R}) l \elim m
+      | 0 => bar-step h \lam _ j<k k<=0 _ => absurd linarith
+      | suc m => bar-step h \lam {a} {w} {j} wi j<k k<=m ae => bar-entry m (inP (0, w, wi, j, <_suc_<= (j<k <∘l k<=m), ae))
+
+    \lemma bar-step {m : Nat} {l : Array R} (h : ∃ (i : Fin l.len) (u : R) (Inv u) (k : Nat) (k <= m) (l i = u * pow p k))
+                    (rec : \Pi {a w : R} {j k : Nat} -> Inv w -> j < k -> k <= m -> a = w * pow p j -> Bar (PausesElem {R}) (a :: l))
+      : Bar (PausesElem {R}) l
+      => bar-ask \lam a => \case fac a, h \with {
+        | byLeft a=0, _ => bar-stop $ pauses-here $ rewrite a=0 (Ideal.contains_zro {Ideal.lclosure l})
+        | byRight (inP (w, wi, j, ae)), inP (i, u, ui, k, k<=m, le) => \case LinearOrder.dec<_<= j k \with {
+          | inr k<=j => bar-stop $ pauses-here $ Ideal.ldiv {Ideal.lclosure l} (transport2 LDiv (inv le) (inv ae) $ factor-ldiv {R} {_} {u} {w} ui k<=j) (Ideal.lclosure-superset i)
+          | inl j<k => rec wi j<k k<=m ae
+        }
+      }
+  }
+
+\lemma ldiv-scale {R : CRing} {a x : R} (b : R) (d : TruncP (Monoid.LDiv a x)) : TruncP (Monoid.LDiv (a * b) (b * x))
+  => \case \elim d \with {
+    | inP e => inP $ Monoid.LDiv.make e.inv $ equation.cRing {e.inv-right}
+  }
+
+\lemma ldiv-cancel {R : CRing} {a b x : R} (reg : CMonoid.IsRegularElem b) (d : TruncP (Monoid.LDiv (a * b) (b * x))) : TruncP (Monoid.LDiv a x)
+  => \case \elim d \with {
+    | inP e => inP $ Monoid.LDiv.make e.inv $ reg $ equation.cRing {e.inv-right}
+  }

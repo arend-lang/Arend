@@ -1,0 +1,35 @@
+{- | Classical results on π-adic DVRs.
+ -   Public API:
+ -   * {adicDVR-apart0}: under Markov's principle a discrete π-adic DVR is a discrete DVR;
+ -   * {classical-discreteDVR}: under excluded middle every π-adic DVR is a discrete DVR
+ -     (the converse holds by definition: {DiscreteDVR} extends {AdicDVR}).
+ -}
+
+\import Algebra.Domain.DVR
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.Comparison
+\import Function.Meta
+\import Logic
+\import Logic.Classical
+\import Set
+\open Monoid
+
+-- | Under Markov's principle every non-zero element is apart from zero.
+\lemma adicDVR-apart0 {R : AdicDVR} {x : R} (x/=0 : x /= 0) : R.apart0 x
+  => \case markovPrinciple.dec {\lam n => Not (TruncP (LDiv (pow R.uniformizer n) x))}
+      (\lam n => \case R.divPow-dec n x \with {
+        | yes d => no \lam nd => nd d
+        | no nd => yes nd
+      })
+      (\lam h => x/=0 $ R.unif-separated \lam n => \case R.divPow-dec n x \with {
+        | yes d => d
+        | no nd => absurd (h n nd)
+      }) \with {
+    | inP (n, nd) => inP (n, \lam d => nd (inP d))
+  }
+
+-- | Under excluded middle, a π-adic DVR is a discrete DVR.
+\func classical-discreteDVR (R : AdicDVR) : DiscreteDVR { | CRing => R | uniformizer => R.uniformizer }
+  => apart->discreteDVR R (\lam x y => alem (x = y)) adicDVR-apart0

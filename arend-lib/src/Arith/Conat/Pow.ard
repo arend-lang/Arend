@@ -1,0 +1,254 @@
+{- | Real powers `ρ^ν` of a rational `0 < ρ < 1` with exponent `ν ∈ ℕ∞` (constructive-dvr, proof of Theorem 4.6(2)).
+ -   Public API: {PowBase}, {cpow}, and its properties
+ -   * {cpow-fromNat}, {cpow-infty}, {cpow>=0}, {cpow<=1}: values at finite and infinite exponents;
+ -   * {cpow-+}: `ρ^(ν+μ) = ρ^ν ρ^μ`;
+ -   * {cpow-ultra}, {cpow-anti}: `ρ^η <= c` if `ρ^ν, ρ^μ <= c` and `η >= min(ν,μ)`;
+ -   * {cpow<=-geq}, {cpow<-geq}, {cpow>0-finite}: recovering the exponent from the value.
+ -   `ρ^ν` is the limit of the rationals `ρ^min(ν,n)` ({cpow.approx}); everything follows from the bounds
+ -   {cpow.cpow<=approx} and {cpow.approx<=cpow}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Arith.Conat
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Complete
+\import Topology.NormedAbGroup.Real
+\open Monoid
+\open Conat
+
+-- | A rational base `0 < base < 1`
+\record PowBase (base : Rat) (base>0 : 0 < base) (base<1 : base < 1)
+
+-- | `ρ^ν`
+\sfunc cpow (r : PowBase) (x : Conat) : Real
+  => family-limit {RealNormed} (cpow.family r x) cpow.family-inh cpow.family-close
+  \where {
+    -- | The approximation `ρ^min(ν,n)`
+    \func approx (r : PowBase) (x : Conat) (n : Nat) : Rat
+      => pow r.base (trunc x n)
+
+    \func family (r : PowBase) (x : Conat) (a : Rat) (z : Real) : \Prop
+      => ∃ (n : Nat) (pow r.base n <= a) (z = Real.fromRat (approx r x n))
+
+    \lemma base>=0 {r : PowBase} : 0 <= r.base
+      => LinearOrder.<_<= r.base>0
+
+    \lemma pow-anti {r : PowBase} {m n : Nat} (m<=n : m <= n) : pow r.base n <= pow r.base m
+      => RatField.pow_<=-degree (base>=0 {r}) (LinearOrder.<_<= r.base<1) m<=n
+
+    \lemma pow>=0 {r : PowBase} {n : Nat} : 0 <= pow r.base n
+      => RatField.pow>=0 (base>=0 {r})
+
+    \lemma pow<1 {r : PowBase} {n : Nat} : pow r.base (suc n) < 1
+      => \have t : pow r.base (suc n) <= r.base => <=_*_positive-left (RatField.pow<=1 (base>=0 {r}) (LinearOrder.<_<= r.base<1) {n}) (base>=0 {r}) <=∘ =_<= ide-left
+         \in linarith r.base<1
+
+    \lemma pow-strict {r : PowBase} {j k : Nat} (j<k : j < k) : pow r.base k < pow r.base j
+      => \have | t : k = j Nat.+ suc (k -' suc j) => \have e => <=_exists (suc_<_<= j<k) \in linarith
+               | e : pow r.base k = pow r.base j * pow r.base (suc (k -' suc j)) => pmap (pow r.base) t *> RatField.pow_+ {r.base} {j} {suc (k -' suc j)}
+         \in transportInv (`< _) e $ transport (_ <) ide-right $ RatField.<_*_positive-right (RatField.pow>0 r.base>0) pow<1
+
+    -- | Some power of the base is below a given positive rational, at any index from `n` on
+    \func small {r : PowBase} (n : Nat) {d : Rat} (d>0 : 0 < d) : \Sigma (m : Nat) (n <= m) (pow r.base m < d)
+      => \have b => rat_<1_pow-bound r.base<1 d>0
+         \in (n Nat.+ b.1, LinearOrder.<=-refl {NatSemiring} <=∘ NatSemiring.<=_+ <=-refl zero<=_, pow-anti (\have t : b.1 <= n Nat.+ b.1 => linarith \in t) <∘r b.2)
+
+    \lemma trunc-mono {x : Conat} {m n : Nat} (m<=n : m <= n) : trunc x m <= trunc x n
+      => <=trunc (trunc<= <=∘ m<=n) trunc<=c
+
+    \lemma approx-anti {r : PowBase} {x : Conat} {m n : Nat} (m<=n : m <= n) : approx r x n <= approx r x m
+      => pow-anti {r} (trunc-mono m<=n)
+
+    \lemma approx>=0 {r : PowBase} {x : Conat} {n : Nat} : 0 <= approx r x n
+      => pow>=0 {r}
+
+    \lemma approx<=1 {r : PowBase} {x : Conat} {n : Nat} : approx r x n <= 1
+      => RatField.pow<=1 (base>=0 {r}) (LinearOrder.<_<= r.base<1)
+
+    -- | Truncations stabilize once they fall below the index
+    \lemma trunc-stable {x : Conat} {m n : Nat} (n<=m : n <= m) (p : Not (n <=c x)) : trunc x m = trunc x n
+      => <=-antisymmetric (<=trunc (\case LinearOrder.dec<_<= (trunc x m) n \with {
+           | inl t<n => LinearOrder.<_<= t<n
+           | inr n<=t => absurd $ p (<=c-mono n<=t trunc<=c)
+         }) trunc<=c) (trunc-mono n<=m)
+
+    \lemma trunc-geq {x : Conat} {n : Nat} (p : n <=c x) : trunc x n = n
+      => <=-antisymmetric trunc<= (<=trunc <=-refl p)
+
+    \lemma approx-close {r : PowBase} {x : Conat} {n m : Nat} (n<=m : n <= m) : approx r x n <= approx r x m + pow r.base n
+      => \case <=c-dec n x \with {
+        | yes p => unfold approx $ rewrite (trunc-geq p) $ transport (`<= _) zro-left (<=_+ (approx>=0 {r} {x} {m}) <=-refl)
+        | no q => unfold approx $ rewrite (trunc-stable n<=m q) $ transport (`<= _) zro-right (<=_+ <=-refl (pow>=0 {r} {n}))
+      }
+
+    \lemma family-inh {r : PowBase} {x : Conat} {a : Rat} (a>0 : 0 < a) : ∃ (z : Real) (family r x a z)
+      => \have b => rat_<1_pow-bound r.base<1 a>0
+         \in inP (Real.fromRat (approx r x b.1), inP (b.1, LinearOrder.<_<= b.2, idp))
+
+    \lemma rat-close {r : PowBase} {x : Conat} {n m : Nat} : RatField.abs (approx r x n - approx r x m) <= pow r.base n + pow r.base m
+      => \case LinearOrder.dec<_<= m n \with {
+        | inl m<n => \have | t1 => approx-anti {r} {x} (LinearOrder.<_<= m<n) | t2 => approx-close {r} {x} (LinearOrder.<_<= m<n) | t3 : 0 <= pow r.base n => pow>=0
+                     \in join-univ (later linarith) (later linarith)
+        | inr n<=m => \have | t1 => approx-anti {r} {x} n<=m | t2 => approx-close {r} {x} n<=m | t3 : 0 <= pow r.base m => pow>=0
+                      \in join-univ (later linarith) (later linarith)
+      }
+
+    \lemma family-close {r : PowBase} {x : Conat} {a b : Rat} {z w : Real} (a>0 : 0 < a) (b>0 : 0 < b) (fz : family r x a z) (fw : family r x b w) : dist {RealNormed} z w ExUpperReal.<= ExUpperReal.fromRat (a RatField.+ b) \elim fz, fw
+      | inP (n, na, idp), inP (m, mb, idp) => Real.<=-upper.1 $ =_<= RealAbGroup.dist-rat <=∘ rat_real_<=.1 (rat-close {r} {x} {n} {m} <=∘ <=_+ na mb)
+  }
+
+\lemma cpow-limit {r : PowBase} {x : Conat} {n : Nat} : RealAbGroup.abs (cpow r x - Real.fromRat (cpow.approx r x n)) <= Real.fromRat (pow r.base n)
+  => rewrite (\peval cpow r x) $ (Real.<=-upper {_} {Real.fromRat (pow r.base n)}).2 $ family-limit.char {RealNormed} {cpow.family r x} {cpow.family-inh} {cpow.family-close} {pow r.base n} {Real.fromRat (cpow.approx r x n)} (RatField.pow>0 r.base>0) (inP (n, <=-refl, idp))
+
+-- | `ρ^ν <= ρ^min(ν,n)`
+\lemma cpow<=approx {r : PowBase} {x : Conat} {n : Nat} : cpow r x <= Real.fromRat (cpow.approx r x n)
+  => real_<=-eps \lam {d} d>0 => \case cpow.small {r} n d>0 \with {
+    | (m, n<=m, md) =>
+      \have | t1 => RealAbGroup.abs>=id {cpow r x - Real.fromRat (cpow.approx r x m)} <=∘ cpow-limit {r} {x} {m}
+            | t2 => rat_real_<=.1 (cpow.approx-anti {r} {x} n<=m)
+            | t3 => rat_real_<.1 md
+      \in linarith
+  }
+
+-- | `ρ^min(ν,n) <= ρ^ν + ρ^n`
+\lemma approx<=cpow {r : PowBase} {x : Conat} {n : Nat} : Real.fromRat (cpow.approx r x n) <= cpow r x + Real.fromRat (pow r.base n)
+  => \have t => RealAbGroup.abs>=neg {cpow r x - Real.fromRat (cpow.approx r x n)} <=∘ cpow-limit {r} {x} {n}
+     \in linarith
+
+\lemma cpow>=0 {r : PowBase} {x : Conat} : 0 <= cpow r x
+  => real_<=-eps \lam {d} d>0 => \case cpow.small {r} 0 d>0 \with {
+    | (m, _, md) => \have | t1 => approx<=cpow {r} {x} {m} | t2 => rat_real_<.1 md | t3 => rat_real_<=.1 (cpow.approx>=0 {r} {x} {m})
+                    \in linarith
+  }
+
+\lemma cpow<=1 {r : PowBase} {x : Conat} : cpow r x <= 1
+  => cpow<=approx {r} {x} {0} <=∘ rat_real_<=.1 (cpow.approx<=1 {r} {x} {0})
+
+-- | If the approximations are eventually constant, then so is `ρ^ν`
+\lemma cpow-eventually {r : PowBase} {x : Conat} {k : Nat} {q : Rat} (h : \Pi (m : Nat) -> k <= m -> cpow.approx r x m = q) : cpow r x = Real.fromRat q
+  => <=-antisymmetric (cpow<=approx <=∘ =_<= (pmap Real.fromRat (h k <=-refl))) $ real_<=-eps \lam {d} d>0 => \case cpow.small {r} k d>0 \with {
+    | (m, k<=m, md) => \have | t1 => transport (`<= _) (pmap Real.fromRat (h m k<=m)) (approx<=cpow {r} {x} {m}) | t2 => rat_real_<.1 md
+                       \in linarith
+  }
+
+-- | `ρ^k` for finite `k` is the usual power
+\lemma cpow-fromNat {r : PowBase} {k : Nat} : cpow r (fromNat k) = Real.fromRat (pow r.base k)
+  => cpow-eventually {r} {fromNat k} {k} \lam m k<=m => pmap (pow r.base) $ <=-antisymmetric (fromNat-char.1 trunc<=c) (<=trunc k<=m (fromNat-char.2 <=-refl))
+
+\lemma cpow-infty {r : PowBase} : cpow r infty = 0
+  => <=-antisymmetric (real_<=-eps \lam {d} d>0 => \case cpow.small {r} 0 d>0 \with {
+    | (m, _, md) => \have | t1 => cpow<=approx {r} {infty} {m} <=∘ =_<= (pmap (\lam t => Real.fromRat (pow r.base t)) (cpow.trunc-geq {infty} {m} idp)) | t2 => rat_real_<.1 md
+                    \in linarith
+  }) cpow>=0
+
+-- | `ρ^(ν+μ) = ρ^ν ρ^μ`
+\lemma cpow-+ {r : PowBase} {x y : Conat} : cpow r (x + y) = cpow r x * cpow r y
+  => \let | A => cpow r x
+          | B => cpow r y
+          | C => cpow r (x + y)
+     \in \have rat-le (n : Nat) : cpow.approx r x n * cpow.approx r y n <= cpow.approx r (x + y) n => =_<= (inv RatField.pow_+) <=∘ cpow.pow-anti {r} trunc-+<=
+               | rat-ge (n : Nat) : cpow.approx r (x + y) n <= cpow.approx r x n * cpow.approx r y n + pow r.base n => \case trunc-+-or {x} {y} {n} \with {
+                 | inl le => cpow.pow-anti le <=∘ =_<= RatField.pow_+ <=∘ transport (`<= _) zro-right (<=_+ <=-refl cpow.pow>=0)
+                 | inr e => unfold cpow.approx $ rewrite e $ transport (`<= _) zro-left (<=_+ (RatField.<=_*_positive_positive cpow.approx>=0 cpow.approx>=0) <=-refl)
+               }
+               | A>=0 : 0 <= A => cpow>=0
+               | B>=0 : 0 <= B => cpow>=0
+               | A<=1 : A <= 1 => cpow<=1
+     \in <=-antisymmetric (real_<=-eps \lam {d} d>0 => \case cpow.small {r} 0 (linarith : 0 < d * ratio 1 3) \with {
+       | (n, _, nd) =>
+         \let | Q => Real.fromRat (pow r.base n)
+              | Sa => Real.fromRat (cpow.approx r x n)
+              | Sb => Real.fromRat (cpow.approx r y n)
+         \in \have | Q>=0 : 0 <= Q => rat_real_<=.1 cpow.pow>=0
+                   | Sb>=0 : 0 <= Sb => rat_real_<=.1 cpow.approx>=0
+                   | t0 : C <= Sa * Sb + Q => cpow<=approx <=∘ rat_real_<=.1 (rat-ge n) <=∘ =_<= (inv RealAbGroup.+-rat *> pmap (`+ Q) (inv RealField.*-rat))
+                   | p1 : Sa * Sb <= (A + Q) * Sb => RealField.<=_*_positive-left approx<=cpow Sb>=0
+                   | p2 : Q * Sb <= Q => RealField.<=_*_positive-right Q>=0 (rat_real_<=.1 (cpow.approx<=1 {r} {y} {n})) <=∘ =_<= ide-right
+                   | p3 : A * Sb <= A * (B + Q) => RealField.<=_*_positive-right A>=0 approx<=cpow
+                   | p4 : A * Q <= Q => RealField.<=_*_positive-left A<=1 Q>=0 <=∘ =_<= ide-left
+                   | e1 : (A + Q) * Sb = A * Sb + Q * Sb => rdistr
+                   | e2 : A * (B + Q) = A * B + A * Q => ldistr
+                   | t5 : Q + Q + Q < Real.fromRat d => transport (`< _) (inv RealAbGroup.+-rat *> pmap (`+ Q) (inv RealAbGroup.+-rat)) (rat_real_<.1 (linarith : pow r.base n + pow r.base n + pow r.base n < d))
+         \in linarith
+     }) (real_<=-eps \lam {d} d>0 => \case cpow.small {r} 0 d>0 \with {
+       | (n, _, nd) => \have | t1 : A * B <= Real.fromRat (cpow.approx r x n) * Real.fromRat (cpow.approx r y n) => RealField.<=_*-monotone cpow<=approx cpow<=approx B>=0 (rat_real_<=.1 cpow.approx>=0)
+                             | t2 : Real.fromRat (cpow.approx r x n) * Real.fromRat (cpow.approx r y n) <= C + Real.fromRat (pow r.base n) => =_<= RealField.*-rat <=∘ rat_real_<=.1 (rat-le n) <=∘ approx<=cpow
+                             | t3 => rat_real_<.1 nd
+                       \in linarith
+     })
+
+-- | `ρ^η <= c` whenever `ρ^ν <= c`, `ρ^μ <= c` and `η >= min(ν,μ)`
+\lemma cpow-ultra {r : PowBase} {x y z : Conat} (h : \Pi (k : Nat) -> k <=c x -> k <=c y -> k <=c z) {c : Real} (xc : cpow r x <= c) (yc : cpow r y <= c) : cpow r z <= c
+  => real_<=-eps \lam {d} d>0 => \case cpow.small {r} 0 d>0 \with {
+    | (n, _, nd) =>
+      \have | t0 => cpow<=approx {r} {z} {n}
+            | t1 => approx<=cpow {r} {x} {n}
+            | t2 => approx<=cpow {r} {y} {n}
+            | t3 => rat_real_<.1 nd
+      \in \case LinearOrder.dec<_<= (trunc y n) (trunc x n) \with {
+        | inl yx => \have t4 : Real.fromRat (cpow.approx r z n) <= Real.fromRat (cpow.approx r y n)
+                       => rat_real_<=.1 $ cpow.pow-anti $ <=trunc trunc<= $ h _ (<=c-mono (LinearOrder.<_<= yx) trunc<=c) trunc<=c
+                    \in linarith
+        | inr xy => \have t4 : Real.fromRat (cpow.approx r z n) <= Real.fromRat (cpow.approx r x n)
+                       => rat_real_<=.1 $ cpow.pow-anti $ <=trunc trunc<= $ h _ trunc<=c (<=c-mono xy trunc<=c)
+                    \in linarith
+      }
+  }
+
+\lemma cpow-anti {r : PowBase} {x y : Conat} (h : \Pi (k : Nat) -> k <=c x -> k <=c y) : cpow r y <= cpow r x
+  => cpow-ultra (\lam k p _ => h k p) <=-refl <=-refl
+
+-- | `ρ^ν <= ρ^k` implies `ν >= k`
+\lemma cpow<=-geq {r : PowBase} {x : Conat} {k : Nat} (p : cpow r x <= Real.fromRat (pow r.base k)) : k <=c x
+  => \case <=c-dec k x \with {
+    | yes q => q
+    | no q => \have | j<k : trunc x k < k => LinearOrder.<=_/= trunc<= \lam e => q (transport (`<=c x) e trunc<=c)
+                    | e : cpow r x = Real.fromRat (pow r.base (trunc x k)) => pmap (cpow r) (not<=c q) *> cpow-fromNat
+              \in absurd $ <-irreflexive $ rat_real_<.1 (cpow.pow-strict j<k) <∘l transport (`<= _) e p
+  }
+
+-- | `ρ^ν < ρ^k` implies `ν >= k + 1`
+\lemma cpow<-geq {r : PowBase} {x : Conat} {k : Nat} (p : cpow r x < Real.fromRat (pow r.base k)) : suc k <=c x
+  => \case <=c-dec (suc k) x \with {
+    | yes q => q
+    | no q => \have | j<=k : trunc x (suc k) <= k => <_suc_<= $ LinearOrder.<=_/= trunc<= \lam e => q (transport (`<=c x) e (trunc<=c {x} {suc k}))
+                    | e : cpow r x = Real.fromRat (pow r.base (trunc x (suc k))) => pmap (cpow r) (not<=c q) *> cpow-fromNat
+              \in absurd $ <-irreflexive $ rat_real_<=.1 (cpow.pow-anti j<=k) <∘r transport (`< _) e p
+  }
+
+-- | `ρ^ν > 0` implies that `ν` is finite
+\lemma cpow>0-finite {r : PowBase} {x : Conat} (p : 0 < cpow r x) : ∃ (k : Nat) (x = fromNat k)
+  => \case real_<-rat-char.1 p \with {
+    | inP (c, c0, cx) =>
+      \have | c>0 : 0 < c => rat_real_<.2 (real_<_U.2 c0)
+            | t => cpow.small {r} 0 c>0
+      \in inP (trunc x t.1, not<=c \lam q =>
+        \have | t1 => real_<_L.2 cx
+              | t2 => cpow<=approx {r} {x} {t.1}
+              | t3 : Real.fromRat (cpow.approx r x t.1) = Real.fromRat (pow r.base t.1) => pmap (\lam j => Real.fromRat (pow r.base j)) (cpow.trunc-geq q)
+              | t4 => rat_real_<.1 t.3
+        \in linarith)
+  }

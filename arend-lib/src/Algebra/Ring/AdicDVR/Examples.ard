@@ -1,0 +1,112 @@
+{- | Examples of π-adic DVRs (constructive-dvr Example 4.7); `k[[t]]` is in {Algebra.Ring.FormalSeries.Adic}.
+ -   Public API:
+ -   * {polyLocalDVR}: `k[t]_(t)` is a discrete DVR, hence a `t`-adic DVR ({DiscreteDVR} extends {AdicDVR});
+ -   * {intLocalDVR}: `ℤ_(p)` is a discrete DVR for a prime `p`.
+ -}
+
+\import Algebra.Domain.DVR
+\import Algebra.Domain.DVR.Localization
+\import Algebra.Domain.Euclidean
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring.Poly
+\import Algebra.Semiring
+\import Algebra.Field
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Nat.Factorization
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+
+-- | `k[t]_(t)` is a discrete DVR
+\func polyLocalDVR (k : DiscreteField) : DiscreteDVR
+  => primeLocalization {PolyDecIntegralDomain k} X X/=0 X-notInv X-ndiv-* X-factor
+  \where \private {
+    \func X {k : DiscreteField} : Poly k => padd 1 0
+
+    \func ev0 {k : DiscreteField} (f : Poly k) : k => polyEval f 0
+
+    \lemma ev0-* {k : DiscreteField} {f g : Poly k} : ev0 (f * g) = ev0 f * ev0 g
+      => (polyEvalRingHom {k} 0).func-*
+
+    \lemma ev0-X {k : DiscreteField} {g : Poly k} : ev0 (X * g) = 0
+      => ev0-* {k} {X} {g} *> pmap (`* _) (zro-right *> k.zro_*-right) *> k.zro_*-left
+
+    \lemma ev0-padd {k : DiscreteField} {q : Poly k} {c : k} : ev0 (padd q c) = c
+      => pmap (`+ c) zro_*-right *> zro-left
+
+    \lemma ldiv0 {k : DiscreteField} {f : Poly k} (e : ev0 f = 0) : TruncP (LDiv {PolyDecIntegralDomain k} X f) \elim f
+      | pzero => inP (LDiv.make 0 ((PolyDecIntegralDomain k).zro_*-right {X}))
+      | padd q a => inP $ LDiv.make q $ *-comm *> PolyRing.padd0_*-comm *> pmap2 padd ide-right (inv (inv ev0-padd *> e))
+
+    \lemma ndiv-char {k : DiscreteField} {f : Poly k} : NDiv {PolyDecIntegralDomain k} X f <-> ev0 f /= 0
+      => (\lam Nf e => \case ldiv0 e \with {
+            | inP d => Nf d
+          }, \lam ne d => ne (pmap ev0 (inv d.inv-right) *> ev0-X))
+
+    \lemma X/=0 {k : DiscreteField} : X {k} /= 0
+      => \lam e => k.zro/=ide $ inv $ inv (zro-right *> ide-right *> (polyEvalRingHom {k} 1).func-ide) *> pmap (polyEval __ 1) e
+
+    \lemma X-notInv {k : DiscreteField} : Not (Inv {PolyDecIntegralDomain k} X)
+      => \lam i => k.zro/=ide $ inv ev0-X *> pmap ev0 i.inv-right *> (polyEvalRingHom {k} 0).func-ide
+
+    \lemma X-ndiv-* {k : DiscreteField} {f g : Poly k} (Nf : NDiv {PolyDecIntegralDomain k} X f) (Ng : NDiv {PolyDecIntegralDomain k} X g) : NDiv {PolyDecIntegralDomain k} X (f * g)
+      => ndiv-char.2 \lam e => \case k.zeroProduct (inv ev0-* *> e) \with {
+        | byLeft q => ndiv-char.1 Nf q
+        | byRight q => ndiv-char.1 Ng q
+      }
+
+    \lemma X-factor {k : DiscreteField} (a : Poly k) (a/=0 : a /= 0) : ∃ (n : Nat) (m : Poly k) (NDiv {PolyDecIntegralDomain k} X m) (a = pow {PolyDecIntegralDomain k} X n * m) \elim a
+      | pzero => absurd (a/=0 idp)
+      | padd q c => \case k.decideEq c 0 \with {
+        | no c/=0 => inP (0, padd q c, ndiv-char.2 \lam e => c/=0 (inv ev0-padd *> e), inv ide-left)
+        | yes c=0 => \case X-factor q (\lam q=0 => a/=0 (pmap2 padd q=0 c=0 *> path peq)) \with {
+          | inP (n, m, Nm, e) => inP (suc n, m, Nm, pmap (padd q) c=0 *> pmap (padd __ 0) (inv ide-right) *> inv PolyRing.padd0_*-comm *> pmap (`* X) e *> equation.cRing)
+        }
+      }
+  }
+
+-- | `ℤ_(p)` is a discrete DVR
+\func intLocalDVR (P : Prime {NatSemiring}) : DiscreteDVR
+  => primeLocalization {IntDomain} (pos P) p/=0 (\lam i => P.notInv (inv_int_nat i)) ndiv-* factor
+  \where \private {
+    \lemma p>1 {P : Prime {NatSemiring}} : 1 < P.e
+      => aux (\lam q => P.notIdemp (q *> inv (pmap (\lam x => x Nat.* x) q))) (\lam q => P.notInv (rewrite q (Inv.lmake {NatSemiring} 1 idp)))
+      \where
+        \private \lemma aux {e : Nat} (e/=0 : e /= 0) (e/=1 : e /= 1) : 1 < e \elim e
+          | 0 => absurd (e/=0 idp)
+          | 1 => absurd (e/=1 idp)
+          | suc (suc n) => NatOrder.suc<suc NatOrder.zero<suc
+
+    \lemma p/=0 {P : Prime {NatSemiring}} : pos P /= 0
+      => \lam q => P.notIdemp (pmap iabs q *> inv (pmap (\lam x => iabs x Nat.* iabs x) q))
+
+    \lemma iabs-pow {p k : Nat} : iabs (pow (pos p) k) = pow p k \elim k
+      | 0 => idp
+      | suc k => iabs_* *> pmap (Nat.`* p) iabs-pow
+
+    \lemma iabs=0 {a : Int} (q : iabs a = 0) : a = 0 \elim a
+      | pos 0 => idp
+      | pos (suc n) => absurd (suc/=0 q)
+      | neg (suc n) => absurd (suc/=0 q)
+
+    \lemma ndiv-* {P : Prime {NatSemiring}} {x y : Int} (Nx : NDiv (pos P) x) (Ny : NDiv (pos P) y) : NDiv (pos P) (x * y)
+      => \lam d => \case P.isPrime (transport (LDiv P) iabs_* (ldiv_iabs d)) \with {
+        | byLeft e => Nx (iabs_ldiv e)
+        | byRight e => Ny (iabs_ldiv e)
+      }
+
+    \lemma factor {P : Prime {NatSemiring}} (a : Int) (a/=0 : a /= 0) : ∃ (n : Nat) (m : Int) (NDiv (pos P) m) (a = pow (pos P) n * m)
+      => \let | k => nat-multiplicity P (iabs a)
+              | sp => multiplicity-spec p>1 (\lam q => a/=0 (iabs=0 q))
+              | d : LDiv (pow (pos P) k) a => iabs_ldiv (transportInv (LDiv __ (iabs a)) iabs-pow sp.1)
+         \in inP (k, d.inv, \lam e => sp.2 $ transport (LDiv __ (iabs a)) (iabs-pow {P} {suc k}) $ ldiv_iabs $ LDiv.make e.inv $ *-assoc *> pmap (_ *) e.inv-right *> d.inv-right, inv d.inv-right)
+  }

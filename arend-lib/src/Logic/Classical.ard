@@ -1,50 +1,67 @@
 \import Data.Bool
-\import Homotopy.Fibration
+\import Function.Meta
 \import Logic
 \import Logic.Meta
 \import Paths
 \import Relation.Equivalence
 \import Set
 
-\axiom alem (P : \Prop) : Dec P
-
 \axiom achoice {A : \Set} (B : A -> \Set) : (\Pi (x : A) -> TruncP (B x)) -> TruncP (\Pi (x : A) -> B x)
-  \where {
-    \lemma lemFromChoice (P : \Prop) : Dec P
-      => \let | R (x y : Bool) : \Prop => \case x, y \with {
-                                       | true, true => \Sigma
-                                       | true, false => P
-                                       | false, true => P
-                                       | false, false => \Sigma
-                                     }
-              | E => \new Equivalence Bool {
-                | ~ => R
-                | ~-reflexive {b} => \case \elim b \with {
-                  | true => ()
-                  | false => ()
-                }
-                | ~-symmetric {a} {b} p => \case \elim a, \elim b, p \with {
-                  | true, true, _ => ()
-                  | true, false, p => p
-                  | false, true, p => p
-                  | false, false, _ => ()
-                }
-                | ~-transitive {a} {b} {c} p q => \case \elim a, \elim b, \elim c, p, q \with {
-                  | true, _, true, _, _ => ()
-                  | false, _, false, _, _ => ()
-                  | true, true, false, p, q => q
-                  | true, false, false, p, q => p
-                  | false, true, true, p, q => p
-                  | false, false, true, p, q => q
-                }
-              }
-         \in \case achoice (\lam q => \Sigma (x : Bool) (in~ x = q)) (\lam (in~ x) => inP (x,idp)) \with {
-               | inP f =>
-                 \case (f (in~ true)).1 \as x, idp : (f (in~ true)).1 = x, (f (in~ false)).1 \as y, idp : (f (in~ false)).1 = y \with {
-                   | true, p, true, q => yes (Quotient.equalityEquiv E (pmap in~ (inv q) *> (f (in~ false)).2))
-                   | true, p, false, q => no (\lam a => true/=false (inv p *> path (\lam i => (f (~-equiv true false a i)).1) *> q))
-                   | false, p, true, q => no (\lam a => true/=false (inv q *> path (\lam i => (f (~-equiv false true a i)).1) *> p))
-                   | false, p, false, q => yes (Quotient.equalityEquiv E (inv (f (in~ true)).2 *> pmap in~ p))
-                 }
+
+\axiom alem (P : \Prop) : Dec P
+  => \let | R (x y : Bool) : \Prop => \case x, y \with {
+                                   | true, true => \Sigma
+                                   | true, false => P
+                                   | false, true => P
+                                   | false, false => \Sigma
+                                 }
+          | E => \new Equivalence Bool {
+            | ~ => R
+            | ~-reflexive {b} => \case \elim b \with {
+              | true => ()
+              | false => ()
+            }
+            | ~-symmetric {a} {b} p => \case \elim a, \elim b, p \with {
+              | true, true, _ => ()
+              | true, false, p => p
+              | false, true, p => p
+              | false, false, _ => ()
+            }
+            | ~-transitive {a} {b} {c} p q => \case \elim a, \elim b, \elim c, p, q \with {
+              | true, _, true, _, _ => ()
+              | false, _, false, _, _ => ()
+              | true, true, false, p, q => q
+              | true, false, false, p, q => p
+              | false, true, true, p, q => p
+              | false, false, true, p, q => q
+            }
+          }
+     \in \case achoice (\lam q => \Sigma (x : Bool) (in~ x = q)) (\lam (in~ x) => inP (x,idp)) \with {
+           | inP f =>
+             \case (f (in~ true)).1 \as x, idp : (f (in~ true)).1 = x, (f (in~ false)).1 \as y, idp : (f (in~ false)).1 = y \with {
+               | true, p, true, q => yes (Quotient.equalityEquiv E (pmap in~ (inv q) *> (f (in~ false)).2))
+               | true, p, false, q => no (\lam a => true/=false (inv p *> path (\lam i => (f (~-equiv true false a i)).1) *> q))
+               | false, p, true, q => no (\lam a => true/=false (inv q *> path (\lam i => (f (~-equiv false true a i)).1) *> p))
+               | false, p, false, q => yes (Quotient.equalityEquiv E (inv (f (in~ true)).2 *> pmap in~ p))
              }
+         }
+
+-- | Markov's principle: if a binary sequence is not identically false, then it takes the value true.
+\type MarkovPrinciple : \Prop
+  => \Pi (a : Nat -> Bool) -> Not (\Pi (n : Nat) -> a n = false) -> ∃ (n : Nat) (a n = true)
+
+-- | Markov's principle; it follows from the excluded middle
+\axiom markovPrinciple : MarkovPrinciple
+  => \lam a na => \case alem (∃ (n : Nat) (a n = true)) \with {
+    | yes e => e
+    | no ne => absurd $ na \lam n => \case a n \as b, idp : a n = b \with {
+      | true, p => absurd $ ne $ inP (n, p)
+      | false, p => p
+    }
+  } \where {
+    -- | Markov's principle for decidable predicates
+    \protected \lemma dec {P : Nat -> \Prop} (d : \Pi (n : Nat) -> Dec (P n)) (p : Not (\Pi (n : Nat) -> Not (P n))) : ∃ (n : Nat) (P n)
+      => \case markovPrinciple (\lam n => decToBool (d n)) (\lam q => p \lam n Pn => true/=false $ inv (decToBool-char.2 Pn) *> q n) \with {
+        | inP (n, an) => inP (n, decToBool-char.1 an)
+      }
   }

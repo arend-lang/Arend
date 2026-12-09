@@ -1,0 +1,139 @@
+{- | The ℕ∞-valued form of π-adic DVRs.
+ -   Public API:
+ -   * {ConatValuation}: a non-trivial ring with a valuation `v : R -> ℕ∞`;
+ -   * {valuation}: the valuation of a π-adic DVR, with {valuation.valFun-char} (`v x ≥ n` iff `π^n | x`);
+ -   * {ConatValuation.adicDVR}: the π-adic DVR of a valuation, with {ConatValuation.val-char};
+ -   * the constructions are mutually inverse: {valuation-adicDVR}, {adicDVR-valuation}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Arith.Conat
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+\open Conat
+
+-- | An ℕ∞-valuation with uniformizer
+\class ConatValuation \extends UniformizerCRing {
+  | val : E -> Conat
+  | val_* {x y : E} : val (x * y) = val x ConatAbMonoid.+ val y
+  | val_+ {x y : E} {n : Nat} : n <=c val x -> n <=c val y -> n <=c val (x + y)
+  | val-infty {x : E} : val x = infty <-> x = 0
+  | val-zero {x : E} : val x = fromNat 0 <-> Inv x
+  | val-unif : val uniformizer = fromNat 1
+  | val-div {n : Nat} {x : E} : n <=c val x -> TruncP (LDiv (pow uniformizer n) x)
+
+  | unif-regular {x} {y} p => fromZero $ val-infty.1 $ infty-char \lam n =>
+      \have h : suc n <=c val uniformizer ConatAbMonoid.+ val (x - y) => transport (suc n <=c) val_* $ transportInv (suc n <=c) (pmap val (ldistr_- *> toZero p) *> val-infty.2 idp) idp
+      \in <=c-one+ $ transport (\lam z => suc n <=c z ConatAbMonoid.+ val (x - y)) val-unif h
+  | unif-notInv ui => suc/=0 $ fromNat-inj (inv val-unif *> val-zero.2 ui)
+
+  \lemma val-pow {n : Nat} : n <=c val (pow uniformizer n) \elim n
+    | 0 => zero<=c
+    | suc n => transportInv (suc n <=c) val_* $ ConatAbMonoid.+-char.2 $ inP (n, 1, idp, val-pow, transportInv (1 <=c) val-unif ((fromNat-char {1} {1}).2 <=-refl))
+
+  \lemma div-val {n : Nat} {x : E} (d : TruncP (LDiv (pow uniformizer n) x)) : n <=c val x \elim d
+    | inP d => rewriteI d.inv-right $ transportInv (n <=c) val_* $ ConatAbMonoid.+-char.2 $ inP (n, 0, idp, val-pow, zero<=c)
+
+  \lemma val-char {n : Nat} {x : E} : n <=c val x <-> TruncP (LDiv (pow uniformizer n) x)
+    => (val-div, div-val)
+
+  \lemma unif-regular-zro {x : E} (p : uniformizer * x = 0) : x = 0
+    => unif-regular $ p *> inv zro_*-right
+
+  -- | constructive-dvr Theorem 4.4, (⇐)
+  \func adicDVR : AdicDVR \cowith
+    | UniformizerCRing => \this
+    | unif-residue x => \case <=c-dec 1 (val x) \with {
+      | yes d => \case val-div d \with {
+        | inP d => byLeft $ transport (LDiv __ x) ide-left d
+      }
+      | no nd => byRight $ val-zero.1 $ conat-ext \lam n => (\lam p => fromNat-char.2 \case \elim n, p \with {
+        | 0, _ => <=-refl
+        | suc n, p => absurd $ nd $ <=c-mono (suc<=suc zero<=_) p
+      }, \lam p => <=c-mono (fromNat-char.1 p) zero<=c)
+    }
+    | unif-separated d => val-infty.1 $ infty-char \lam n => div-val (d n)
+} \where {
+  -- | `1 + ν ≥ n + 1` implies `ν ≥ n`
+  \lemma <=c-one+ {x : Conat} {n : Nat} (p : suc n <=c fromNat 1 ConatAbMonoid.+ x) : n <=c x
+    => \case ConatAbMonoid.+-char.1 p \with {
+      | inP (i, j, q, i<=1, j<=x) => <=c-mono (\have i<= : i <= 1 => fromNat-char.1 i<=1 \in linarith) j<=x
+    }
+}
+
+\func valuation (R : AdicDVR) : ConatValuation \cowith
+  | UniformizerCRing => R
+  | val => valFun R
+  | val_* {x} {y} => conat-ext \lam n => (\lam d => \case R.approx x n \with {
+    | byLeft dx => ConatAbMonoid.+-char.2 $ inP (n, 0, idp, valFun-char.2 dx, zero<=c {valFun R y})
+    | byRight (inP (k, k<n, u, ui, xe)) => \case valFun-char.1 d \with {
+      | inP (e : LDiv) =>
+        \have | m=n : k Nat.+ (n -' k) = n => <=_exists (LinearOrder.<_<= k<n)
+              | h : pow R.uniformizer k * (u * y) = pow R.uniformizer k * (pow R.uniformizer (n -' k) * e.inv)
+                  => equation.cRing *> pmap (`* y) (inv xe) *> inv e.inv-right *> pmap (\lam m => pow R.uniformizer m * e.inv) (inv m=n) *> pmap (`* e.inv) pow_+ *> *-assoc
+              | g => pow-regular R.unif-regular h
+        \in ConatAbMonoid.+-char.2 $ inP (k, n -' k, m=n,
+          valFun-char.2 $ inP $ transport (LDiv _) (inv xe) $ LDiv.make u *-comm,
+          valFun-char.2 $ inP $ LDiv.make (ui.inv * e.inv) $ equation.cRing {inv g, ui.inv-left})
+    }
+  }, \lam d => \case ConatAbMonoid.+-char.1 d \with {
+    | inP (i, j, q, di, dj) => \case valFun-char.1 di, valFun-char.1 dj \with {
+      | inP (a : LDiv), inP (b : LDiv) => valFun-char.2 $ inP $ transport (\lam m => LDiv (pow R.uniformizer m) (x * y)) q $
+          LDiv.make (a.inv * b.inv) $ pmap (`* _) pow_+ *> equation.cRing {a.inv-right, b.inv-right}
+    }
+  })
+  | val_+ dx dy => \case valFun-char.1 dx, valFun-char.1 dy \with {
+    | inP (a : LDiv), inP (b : LDiv) => valFun-char.2 $ inP $ LDiv.make (a.inv + b.inv) $ ldistr *> pmap2 (+) a.inv-right b.inv-right
+  }
+  | val-infty {x} => (\lam p => R.unif-separated \lam n => valFun-char.1 $ transportInv (n <=c) p idp,
+                  \lam x=0 => infty-char \lam n => valFun-char.2 $ inP $ LDiv.make 0 $ zro_*-right *> inv x=0)
+  | val-zero {x} => (\lam p => \case R.residue-or x \with {
+    | inl d => absurd $ \have t => fromNat-char.1 $ transport (1 <=c) p (valFun-char.2 $ inP $ transport (LDiv __ x) (inv ide-left) d) \in linarith
+    | inr xi => xi
+  }, \lam xi => conat-ext \lam n => (\lam d => fromNat-char.2 \case \elim n, d \with {
+    | 0, _ => <=-refl
+    | suc n, d => absurd $ \case valFun-char.1 d \with {
+      | inP (d : LDiv) => R.unif-notInv $ Inv.Inv_LDiv xi $ LDiv.make (pow R.uniformizer n * d.inv) $ equation.cRing {d.inv-right}
+    }
+  }, \lam p => <=c-mono {valFun R x} (fromNat-char.1 p) zero<=c))
+  | val-unif => conat-ext \lam n => (\lam d => fromNat-char.2 \case \elim n, d \with {
+    | 0, _ => zero<=_
+    | 1, _ => <=-refl
+    | suc (suc n), d => absurd $ \case valFun-char.1 (<=c-mono (suc<=suc (suc<=suc zero<=_)) d) \with {
+      | inP d => R.notDiv-unit {ide} Inv.ide-isInv {1} $ transportInv (LDiv _) (ide-left *> ide-left) d
+    }
+  }, \lam p => <=c-mono (fromNat-char.1 p) $ valFun-char.2 $ inP $ LDiv.make ide $ ide-right *> ide-left)
+  | val-div => valFun-char.1
+
+  \where {
+    \func valFun (R : AdicDVR) (x : R) : Conat \cowith
+      | geq n => decToBool (R.divPow-dec n x)
+      | geq_0 => decToBool-char.2 $ inP $ LDiv.make x ide-left
+      | geq-pred d => decToBool-char.2 $ \case decToBool-char.1 d \with {
+        | inP (e : LDiv) => inP $ LDiv.make (R.uniformizer * e.inv) $ inv *-assoc *> e.inv-right
+      }
+
+    \lemma valFun-char {R : AdicDVR} {n : Nat} {x : R} : n <=c valFun R x <-> TruncP (LDiv (pow R.uniformizer n) x)
+      => decToBool-char
+  }
+
+-- | The two constructions of Theorem 4.4 are mutually inverse
+\lemma valuation-adicDVR {V : ConatValuation} {x : V} : valuation.valFun V.adicDVR x = V.val x
+  => conat-ext \lam n => (\lam d => V.div-val (valuation.valFun-char.1 d), \lam d => valuation.valFun-char.2 (V.val-div d))
+
+\lemma adicDVR-valuation {R : AdicDVR} : ConatValuation.adicDVR {valuation R} = {AdicDVR { | CRing => R | uniformizer => R.uniformizer }} R
+  => prop-pi

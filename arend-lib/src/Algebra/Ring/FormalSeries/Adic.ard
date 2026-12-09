@@ -1,0 +1,155 @@
+{- | The variable `t` of formal power series and divisibility by its powers.
+ -   Public API:
+ -   * {fvar}: the series `t`; multiplication by `tⁿ` shifts coefficients ({fvar-*}, {fvar-pow-*});
+ -   * {fvar-pow-ldiv} and {fvar-pow-ldiv-coef}: `tⁿ | x` if and only if the first `n` coefficients of `x` vanish;
+ -   * {fseries-*-prefix}: `(a * c)ₙ` depends only on `c₀, …, cₙ`;
+ -   * {fseries-inv}: a series with an invertible constant term is invertible
+ -     (the inverse of `1 - b` with `b₀ = 0` is the coefficientwise finite sum `∑ bᵏ`);
+ -   * {powerSeriesDVR.powerSeriesAdicDVR}: `k[[t]]` is a `t`-adic DVR for a discrete field `k`;
+ -   * {powerSeriesDVR}: it is complete (constructive-dvr Example 4.7). The coefficient `xⱼ` of the limit of a compatible
+ -     sequence `(aₙ)` is the common `j`-th coefficient of the representatives of `a_{j+1}` ({powerSeriesDVR.coef}, by unique choice).
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Factor
+\import Algebra.Ring.FormalSeries
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.SeqLimit
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+\open AdicDVR
+
+-- | The series `t`
+\func fvar {R : Ring} (n : Nat) : R \elim n
+  | 0 => 0
+  | suc n => FSeriesRing.coef 1 n
+
+-- | Multiplication by `t`: shift the coefficients
+\func fshift {R : AddPointed} (x : FSeries R) : FSeries R
+  => \case \elim __ \with {
+    | 0 => 0
+    | suc n => x n
+  }
+
+-- | Multiplication by `tⁿ`
+\func fshiftN {R : AddPointed} (n : Nat) (x : FSeries R) : FSeries R \elim n
+  | 0 => x
+  | suc n => fshift (fshiftN n x)
+
+\lemma fshiftN-low {R : AddPointed} {n k : Nat} {x : FSeries R} (k<n : k < n) : fshiftN n x k = 0 \elim n, k
+  | suc n, 0 => idp
+  | suc n, suc k => fshiftN-low {R} {n} {k} {x} linarith
+
+\lemma fshiftN-high {R : AddPointed} {n k : Nat} {x : FSeries R} : fshiftN n x (k Nat.+ n) = x k \elim n
+  | 0 => idp
+  | suc n => fshiftN-high
+
+\lemma fvar-* {R : Ring} {x : FSeries R} : (FSeriesRing R).* fvar x = fshift x
+  => ext \case \elim __ \with {
+    | 0 => FSeriesRing.Pairs_zero *> R.zro_*-left
+    | suc n => FSeriesRing.Pairs_suc-left *> pmap2 (+) R.zro_*-left (fseries-apply (FSeriesRing R).ide-left) *> zro-left
+  }
+
+\lemma fvar-pow-* {R : CRing} {n : Nat} {x : FSeries R} : pow {FSeriesAlgebra R} fvar n * x = fshiftN n x \elim n
+  | 0 => ide-left
+  | suc n => pmap (`* x) (*-comm {FSeriesAlgebra R} {pow {FSeriesAlgebra R} (fvar {R}) n} {fvar {R}}) *> *-assoc {FSeriesAlgebra R} {fvar {R}} {pow {FSeriesAlgebra R} (fvar {R}) n} {x} *> fvar-* {R} {pow {FSeriesAlgebra R} fvar n * x} *> pmap fshift (fvar-pow-* {R} {n} {x})
+
+-- | The first `n` coefficients of a multiple of `tⁿ` vanish
+\lemma fvar-pow-ldiv-coef {R : CRing} {n : Nat} {x : FSeries R} (d : LDiv (pow {FSeriesAlgebra R} fvar n) x) {k : Nat} (k<n : k < n) : x k = 0
+  => inv (fseries-apply d.inv-right) *> fseries-apply fvar-pow-* *> fshiftN-low k<n
+
+-- | A series whose first `n` coefficients vanish is divisible by `tⁿ`
+\func fvar-pow-ldiv {R : CRing} {n : Nat} {x : FSeries R} (h : \Pi (k : Nat) -> k < n -> x k = 0) : LDiv (pow {FSeriesAlgebra R} fvar n) x \cowith
+  | inv k => x (k Nat.+ n)
+  | inv-right => fvar-pow-* {R} {n} {\lam k => x (k Nat.+ n)} *> ext \lam k => \case LinearOrder.dec<_<= k n \with {
+    | inl k<n => fshiftN-low k<n *> inv (h k k<n)
+    | inr n<=k => \have e : k -' n Nat.+ n = k => NatSemiring.+-comm *> <=_exists n<=k
+                  \in pmap (fshiftN n _) (inv e) *> fshiftN-high *> pmap x e
+  }
+
+-- | `(a * c)ₙ` depends only on the coefficients `cₖ` with `k <= n`
+\lemma fseries-*-prefix {R : Ring} {a c c' : FSeries R} {n : Nat} (h : \Pi (k : Nat) -> k <= n -> c k = c' k)
+  : (FSeriesRing R).* a c n = (FSeriesRing R).* a c' n
+  => R.FinSum-ext \lam (s : FSeriesRing.PairsFinSet n) => pmap (a s.1 *) $ h s.2 $ =_<= (inv NatSemiring.zro-left) <=∘ NatSemiring.<=_+ zero<=_ <=-refl <=∘ =_<= s.3
+
+-- | A series with an invertible constant term is invertible
+\lemma fseries-inv {R : CRing} {x : FSeries R} (x0 : Inv (x 0)) : Inv {FSeriesAlgebra R} x
+  => \let y : FSeries R => (FSeriesRing R).* (FSeriesRing.coef x0.inv) x
+     \in Inv.cfactor-right {FSeriesAlgebra R} {FSeriesRing.coef x0.inv} $ transport (Inv {FSeriesAlgebra R}) (sub-sub {FSeriesAlgebra R} {1} {y}) $
+       fseries-inv1 {R} {1 - y} $ pmap (1 -) (FSeriesRing.Pairs_zero *> x0.inv-left) *> negative-right
+  \where {
+    \lemma sub-sub {A : Ring} {a b : A} : a - (a - b) = b
+      => equation
+
+    \func gsum {R : Ring} (b : FSeries R) (m : Nat) : FSeries R
+      => AddMonoid.BigSum (\new Array (FSeries R) m (pow {FSeriesRing R} b __))
+
+    \lemma gsum-stable {R : Ring} {b : FSeries R} (b_0 : b 0 = 0) {k d : Nat} : gsum b (suc (k Nat.+ d)) k = gsum b (suc k) k \elim d
+      | 0 => idp
+      | suc d => fseries-apply (AddMonoid.BigSum_suc-nat {FSeriesRing R} {suc (k Nat.+ d)} {pow {FSeriesRing R} b}) {k} *>
+                   pmap2 (+) (gsum-stable {R} {b} b_0 {k} {d}) (pow-conv-zero-below {R} {b} b_0 {suc (k Nat.+ d)} {k} linarith) *> zro-right
+
+    -- | `1 - b` is invertible if `b₀ = 0`
+    \lemma fseries-inv1 {R : CRing} {b : FSeries R} (b_0 : b 0 = 0) : Inv {FSeriesAlgebra R} (1 - b)
+      => Inv.rmake {FSeriesAlgebra R} (\lam n => gsum b (suc n) n) $ ext \lam n =>
+          fseries-*-prefix {R} {1 - b} {\lam n => gsum b (suc n) n} {gsum b (suc n)} {n} (\lam k k<=n => inv (gsum-stable b_0) *> pmap (\lam m => gsum b (suc m) k) (<=_exists k<=n)) *>
+          fseries-apply (Ring.geometric-partial-sum {FSeriesRing R} {suc n} {b}) {n} *> pmap ((FSeriesRing R).ide n +) (pmap negative (pow-conv-zero-below {R} {b} b_0 {suc n} {n} id<suc) *> AddGroup.negative_zro) *> zro-right
+  }
+
+-- | `k[[t]]` is a complete `t`-adic DVR
+\func powerSeriesDVR (k : DiscreteField) : CompleteAdicDVR \cowith
+  | AdicDVR => powerSeriesAdicDVR k
+  | isDVRComplete s => inP (\lam j => (powerSeriesDVR.coef s j).1, RingSeqLimit.ext \lam n => \case quot-surj (s.seq n) \with {
+    | inP (y, ye) => quot-eq.2 (inP $ fvar-pow-ldiv \lam j j<n => \case (powerSeriesDVR.coef s j).2 \with {
+      | inP (y', y'e, y'r) => pmap (`- y j) (inv y'r *> powerSeriesDVR.coef-eq id<suc (y'e *> inv (tower-down {_} {s} {suc j} {n -' suc j} (transportInv (\lam m => FactorRing.inF y = s.seq m) (<=_exists (suc_<_<= j<n)) ye)))) *> negative-right
+    }) *> ye
+  })
+  \where {
+    \func powerSeriesAdicDVR (k : DiscreteField) : AdicDVR \cowith
+      | CRing => FSeriesAlgebra k
+      | uniformizer => fvar
+      | unif-regular {x} {y} p => ext \lam n => fseries-apply {k} {fshift x} {fshift y} (inv (fvar-* {k} {x}) *> p *> fvar-* {k} {y}) {suc n}
+      | unif-notInv (i : Inv) => k.zro/=ide $ fseries-apply (inv fvar-* *> i.inv-right) {0}
+      | unif-residue x => \case k.eitherZeroOrInv (x 0) \with {
+        | byLeft x0 => byLeft $ LDiv.make (\lam n => x (suc n)) $ fvar-* {k} {\lam n => x (suc n)} *> ext (\case \elim __ \with {
+          | 0 => inv x0
+          | suc n => idp
+        })
+        | byRight xi => byRight (fseries-inv xi)
+      }
+      | unif-separated h => ext \lam j => \case h (suc j) \with {
+        | inP d => fvar-pow-ldiv-coef d id<suc
+      }
+
+    -- | Representatives of the same class of `R/πⁿ` have the same first `n` coefficients
+    \lemma coef-eq {k : DiscreteField} {n j : Nat} (j<n : j < n) {y y' : powerSeriesAdicDVR k} (p : FactorRing.inF {Ideal.closure1 (pow (powerSeriesAdicDVR k).uniformizer n)} y = FactorRing.inF y') : y j = y' j
+      => \case quot-eq.1 p \with {
+        | inP d => AddGroup.fromZero (fvar-pow-ldiv-coef d j<n)
+      }
+
+    \func CoefSpec {k : DiscreteField} (s : SeqLimElem (powerSeriesAdicDVR k).tower) (j : Nat)
+      => Given (r : k) ∃ (y : powerSeriesAdicDVR k) (FactorRing.inF y = s.seq (suc j)) (y j = r)
+
+    -- | The `j`-th coefficient of the limit
+    \lemma coef {k : DiscreteField} (s : SeqLimElem (powerSeriesAdicDVR k).tower) (j : Nat) : CoefSpec s j
+      => TruncP.remove {CoefSpec s j} (\lam a b => ext \case a.2, b.2 \with {
+        | inP (y, ye, yr), inP (y', y'e, y'r) => inv yr *> coef-eq id<suc (ye *> inv y'e) *> y'r
+      }) $ \case quot-surj {powerSeriesAdicDVR k} {suc j} (s.seq (suc j)) \with {
+        | inP (y, ye) => inP (y j, inP (y, ye, idp {k} {y j}))
+      }
+  }

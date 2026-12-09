@@ -1,0 +1,84 @@
+{- | ℤ-valued fields.
+ -   Public API:
+ -   * {IntValuedField}: a discrete field with an ultrametric valuation `K^× → ℤ` and a uniformizer of valuation `1`,
+ -     with {IntValuedField.ival-surj}, {IntValuedField.ival-cong}, {IntValuedField.ival-ide}, {IntValuedField.ival-inv},
+ -     {IntValuedField.ival-pow}, {IntValuedField.ival-negative} and {IntValuedField.ival-ultra-bound}.
+ -}
+
+\import Algebra.Field
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Algebra.Group
+\import Arith.Int
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\open Monoid
+
+-- | A discrete field with an ultrametric valuation `K^× → ℤ` and a uniformizer of valuation `1`
+\class IntValuedField \extends DiscreteField {
+  | ival (z : E) : z /= 0 -> Int
+  | ival_* {z w : E} (p : z /= 0) (q : w /= 0) (pq : z * w /= 0) : ival (z * w) pq = ival z p IntRing.+ ival w q
+  | ivalUnif : E
+  | ivalUnif/=0 : ivalUnif /= 0
+  | ival-unif : ival ivalUnif ivalUnif/=0 = pos 1
+  | ival-ultra {z w : E} (p : z /= 0) (q : w /= 0) (pq : z + w /= 0) : ival z p IntRing.<= ival w q -> ival z p IntRing.<= ival (z + w) pq
+
+  \lemma ival-cong {z z' : E} (e : z = z') {p : z /= 0} {p' : z' /= 0} : ival z p = ival z' p' \elim e
+    | idp => pmap (ival z) prop-pi
+
+  \lemma ival-ide {p : (1 : E) /= 0} : ival 1 p = (0 : Int)
+    => \have | pq : (1 : E) * 1 /= 0 => transportInv (__ /= 0) ide-left p
+             | t : ival (1 * 1) pq = ival 1 p IntRing.+ ival 1 p => ival_* p p pq
+             | t' : ival (1 * 1) pq = ival 1 p => ival-cong ide-left
+       \in usingOnly (t, t') linarith
+
+  -- | The valuation of an inverse
+  \lemma ival-inv {z w : E} (zp : z /= 0) (wp : w /= 0) (zw : z * w = 1) : ival z zp IntRing.+ ival w wp = (0 : Int)
+    => \have zwp : z * w /= 0 => \lam q => zro/=ide (inv q *> zw)
+       \in inv (ival_* zp wp zwp) *> ival-cong zw {zwp} {\lam q => zro/=ide (inv q)} *> ival-ide
+
+  \lemma ival-pow {t : E} (tp : t /= 0) (k : Nat) {pp : pow t k /= 0} : ival (pow t k) pp = pos k IntRing.* ival t tp \elim k
+    | 0 => ival-ide *> inv IntRing.zro_*-left
+    | suc k => \have kp : pow t k /= 0 => \lam q => pp $ pmap (`* t) q *> zro_*-left
+               \in ival_* kp tp pp *> pmap2 (IntRing.+) (ival-pow tp k {kp}) (inv IntRing.ide-left) *> inv IntRing.rdistr
+
+  -- | `ival (-z) = ival z`
+  \lemma ival-negative {z : E} (p : z /= 0) {p' : negative z /= 0} : ival (negative z) p' = ival z p
+    => \have | o : (1 : E) /= 0 => \lam q => zro/=ide (inv q)
+             | mp : negative (1 : E) /= 0 => \lam q => o $ inv negative-isInv *> pmap negative q *> negative_zro
+             | mm : negative (1 : E) * negative 1 = 1 => equation.cRing
+             | t : ival (negative 1) mp IntRing.+ ival (negative 1) mp = (0 : Int) => ival-inv mp mp mm
+             | mpz : negative (1 : E) * z /= 0 => \lam q => p' $ inv (negative_*-left *> pmap negative ide-left) *> q
+       \in ival-cong (inv (negative_*-left *> pmap negative ide-left)) {p'} {mpz} *> ival_* mp p mpz *> (usingOnly t linarith : ival (negative 1) mp IntRing.+ ival z p = ival z p)
+
+  -- | A lower bound for the valuations of `z` and `w` is a lower bound for the valuation of `z + w`
+  \lemma ival-ultra-bound {z w : E} (p : z /= 0) (q : w /= 0) (pq : z + w /= 0) {c : Int}
+                          (cz : c IntRing.<= ival z p) (cw : c IntRing.<= ival w q) : c IntRing.<= ival (z + w) pq
+    => \case LinearOrder.dec<_<= {IntRing} (ival w q) (ival z p) \with {
+      | inl wz => cw <=∘ ival-ultra q p (transport (__ /= 0) +-comm pq) (LinearOrder.<_<= wz) <=∘ =_<= (ival-cong +-comm)
+      | inr zw => cz <=∘ ival-ultra p q pq zw
+    }
+
+  \lemma pow-unif/=0 {k : Nat} : pow ivalUnif k /= 0
+    => inv-nonZero (Inv.Inv_pow (nonZero-Inv ivalUnif/=0))
+
+  \lemma ival-pow-unif {k : Nat} : ival (pow ivalUnif k) pow-unif/=0 = pos k
+    => ival-pow ivalUnif/=0 k *> pmap (pos k IntRing.*) ival-unif *> IntRing.ide-right
+
+  -- | The valuation is surjective
+  \lemma ival-surj (n : Int) : ∃ (z : E) (p : z /= 0) (ival z p = n) \elim n
+    | pos k => inP (pow ivalUnif k, pow-unif/=0, ival-pow-unif)
+    | neg k =>
+      \have | tp : finv ivalUnif /= 0 => finv/=0 ivalUnif/=0
+            | vt : ival (finv ivalUnif) tp = neg 1 => \have | t => ival-inv ivalUnif/=0 tp (finv-right ivalUnif/=0) | u => ival-unif \in usingOnly (t, u) linarith
+            | pp : pow (finv ivalUnif) k /= 0 => inv-nonZero (Inv.Inv_pow (nonZero-Inv tp))
+      \in inP (pow (finv ivalUnif) k, pp, ival-pow tp k *> pmap (pos k IntRing.*) vt *> (linarith : pos k IntRing.* neg 1 = neg k))
+}

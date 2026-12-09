@@ -1,0 +1,224 @@
+{- | Discrete DVRs and valuations on the field of fractions.
+ -   Public API:
+ -   * {IsDiscreteDVRRing}, {HasFracValuation}: conditions (D1) and (D2) on a discrete integral domain;
+ -     (D2) is an {IntValuedField} structure on the field of fractions whose non-negative part is `R`;
+ -   * {discreteDVR-fracValuation}: the valuation `K^× → ℤ` of a discrete DVR, defined by uniqueness via {fracVal};
+ -   * {fracValuation->discreteDVR} and {discreteDVR<->fracValuation}.
+ -   The valuation of `z /= 0` is the unique `n` with {ValAt} `z n`: `z π^m = u π^k` for a unit `u` and `n = k - m`;
+ -   it is extracted by unique choice ({fracVal}), so no lifting through the quotient defining `K` is needed.
+ -}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR
+\import Algebra.Field
+\import Algebra.Field.IntValuation
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open Monoid
+
+-- | (D1) for a discrete integral domain
+\type IsDiscreteDVRRing (R : IntegralDomain.Dec) : \Prop
+  => ∃ (p : R) (IsDiscreteDVR p)
+
+-- | (D2): the field of fractions carries a surjective ultrametric valuation `K^× → ℤ` whose non-negative part is `R`
+\type HasFracValuation (R : IntegralDomain.Dec) : \Prop
+  => ∃ (V : IntValuedField { | DiscreteField => FieldOfQuotients R })
+       (\Pi {z : FieldOfQuotients R} (p : z /= 0) -> (0 <= V.ival z p) <-> ∃ (x : R) (z = frac x))
+
+-- | The embedding of a discrete integral domain into its field of fractions
+\sfunc frac {R : IntegralDomain.Dec} : RingHom R (FieldOfQuotients R)
+  => \new RingHom {
+    | func => locR {R} {R.subMonoid}
+    | func-+ => locR.func-+
+    | func-ide => locR.func-ide
+    | func-* => locR.func-*
+  }
+  \where {
+    \lemma def {R : IntegralDomain.Dec} {x : R} : frac x = inl~ (x, 1, R.subMonoid.contains_ide)
+      => pmap (\lam (f : RingHom R (FieldOfQuotients R)) => f x) (\peval frac {R})
+
+    \lemma inj {R : IntegralDomain.Dec} {x y : R} (p : frac x = frac y) : x = y
+      => inv ide-right *> loc_unequals_domain R.subMonoid (\lam _ => R.apartNonZero) (inv def *> p *> def) *> ide-right
+
+    \lemma nonZero {R : IntegralDomain.Dec} {x : R} (x/=0 : x /= 0) : frac x /= 0
+      => \lam q => x/=0 $ inj (q *> inv frac.func-zro)
+
+    \lemma nonZero' {R : IntegralDomain.Dec} {x : R} (q : frac x /= 0) : x /= 0
+      => \lam x=0 => q $ pmap frac x=0 *> frac.func-zro
+
+    -- | Every element of the field of fractions is a fraction
+    \lemma surj {R : IntegralDomain.Dec} (z : FieldOfQuotients R) : ∃ (a s : R) (s /= 0) (z * frac s = frac a) \elim z
+      | in~ (a, s, s#0) => inP (a, s, R.apartNonZero s#0, pmap (_ *) (def {R} {s}) *> ~-lequiv1 equation.cRing *> inv (def {R} {a}))
+  }
+
+\lemma pos<=pos-conv {n m : Nat} (p : pos n <= pos m) : n <= m
+  => \case LinearOrder.dec<_<= m n \with {
+    | inl m<n => absurd $ LinearOrder.notLess p (pos<pos m<n)
+    | inr q => q
+  }
+
+\lemma field-inv-nonZero {K : DiscreteField} {x : K} (i : Inv x) : x /= 0
+  => \lam x=0 => K.zro/=ide $ inv $ inv i.inv-left *> pmap (i.inv *) x=0 *> zro_*-right
+
+\lemma field-nonZero-inv {K : DiscreteField} {x : K} (x/=0 : x /= 0) : Inv x
+  => Inv.rmake (K.finv x) (K.finv-right x/=0)
+
+-- | `z π^m = u π^k` for a unit `u`, with `n = k - m`
+\type ValAt {R : DiscreteDVR} (z : FieldOfQuotients R) (n : Int) : \Prop
+  => ∃ (u : R) (Inv u) (k m : Nat) (n = pos k - pos m) (z * frac (pow R.uniformizer m) = frac (u * pow R.uniformizer k))
+
+\lemma valAt-nonZero {R : DiscreteDVR} {z : FieldOfQuotients R} {n : Int} (h : ValAt z n) : z /= 0 \elim h
+  | inP (u, ui, k, m, _, q) => \lam z=0 => unit-pow-nonZero ui $ frac.inj $ inv q *> pmap (`* _) z=0 *> zro_*-left *> inv frac.func-zro
+  \where
+    \lemma unit-pow-nonZero {R : DiscreteDVR} {u : R} (ui : Inv u) {k : Nat} (p : u * pow R.uniformizer k = 0) : Empty
+      => R.zro/=ide $ inv $ pow-regular R.unif-regular {k} $ ide-right *> inv ide-left *> pmap (`* _) (inv ui.inv-left) *> *-assoc *> pmap (ui.inv *) p *> zro_*-right *> inv zro_*-right
+
+\lemma valAt-unique {R : DiscreteDVR} {z : FieldOfQuotients R} {n n' : Int} (h : ValAt z n) (h' : ValAt z n') : n = n' \elim h, h'
+  | inP (u, ui, k, m, e, q), inP (u', ui', k', m', e', q') =>
+    \have | s : frac (u * pow R.uniformizer k * pow R.uniformizer m') = frac (u' * pow R.uniformizer k' * pow R.uniformizer m)
+              => frac.func-* *> pmap (`* _) (inv q) *> equation.cRing *> pmap (`* _) q' *> inv frac.func-*
+          | t : k Nat.+ m' = k' Nat.+ m => unit-pow-unique R.unif-regular R.unif-notInv ui ui' $ pmap (u *) pow_+ *> inv *-assoc *> frac.inj s *> *-assoc *> pmap (u' *) (inv pow_+)
+          | t' : pos k + pos m' = pos k' + pos m => pmap pos t
+    \in rewrite (e, e') linarith
+
+\lemma valAt-exists {R : DiscreteDVR} {z : FieldOfQuotients R} (z/=0 : z /= 0) : ∃ (n : Int) (ValAt z n)
+  => \case frac.surj z \with {
+    | inP (a, s, s/=0, h) =>
+      \have a/=0 : a /= 0 => \lam a=0 => z/=0 $ IntegralDomain.nonZero-right {FieldOfQuotients R} (frac.nonZero s/=0) $ h *> pmap frac a=0 *> frac.func-zro
+      \in \case R.unif-factor a a/=0, R.unif-factor s s/=0 \with {
+        | inP (u, ui, k, ea), inP (w, wi, m, es) =>
+          \have | fw : frac wi.inv * frac w = 1 => inv frac.func-* *> pmap frac wi.inv-left *> frac.func-ide
+                | h' : z * (frac w * frac (pow R.uniformizer m)) = frac u * frac (pow R.uniformizer k) => pmap (z *) (inv frac.func-* *> inv (pmap frac es)) *> h *> pmap frac ea *> frac.func-*
+          \in inP (pos k - pos m, inP (wi.inv * u, Inv.product (Inv.rmake w wi.inv-left) ui, k, m, idp,
+                inv ide-left *> pmap (`* _) (inv fw) *> equation.cRing {h'} *> inv (frac.func-* *> pmap (`* _) frac.func-*)))
+      }
+  }
+
+-- | The valuation of a non-zero element of the field of fractions, by unique choice
+\lemma fracVal {R : DiscreteDVR} (z : FieldOfQuotients R) (z/=0 : z /= 0) : \Sigma (n : Int) (ValAt z n)
+  => TruncP.remove (\lam s t => ext (valAt-unique s.2 t.2)) (valAt-exists z/=0)
+
+\lemma fracVal-char {R : DiscreteDVR} {z : FieldOfQuotients R} {z/=0 : z /= 0} {n : Int} (h : ValAt z n) : (fracVal z z/=0).1 = n
+  => valAt-unique (fracVal z z/=0).2 h
+
+\lemma valAt-* {R : DiscreteDVR} {z w : FieldOfQuotients R} {n n' : Int} (h : ValAt z n) (h' : ValAt w n') : ValAt (z * w) (n + n') \elim h, h'
+  | inP (u, ui, k, m, e, q), inP (u', ui', k', m', e', q') =>
+    \have | fm : frac (pow R.uniformizer (m Nat.+ m')) = frac (pow R.uniformizer m) * frac (pow R.uniformizer m') => pmap frac pow_+ *> frac.func-*
+          | fk : frac (u * u' * pow R.uniformizer (k Nat.+ k')) = frac (u * pow R.uniformizer k) * frac (u' * pow R.uniformizer k')
+              => pmap frac (pmap (_ *) pow_+ *> equation.cRing) *> frac.func-*
+          | pk : pos (k Nat.+ k') = pos k + pos k' => idp
+          | pm : pos (m Nat.+ m') = pos m + pos m' => idp
+    \in inP (u * u', Inv.product ui ui', k Nat.+ k', m Nat.+ m', rewrite (e, e', pk, pm) linarith,
+             pmap (_ *) fm *> equation.cRing {q, q'} *> inv fk)
+
+\lemma valAt-frac {R : DiscreteDVR} {u : R} (ui : Inv u) (k : Nat) : ValAt (frac (u * pow R.uniformizer k)) (pos k)
+  => inP (u, ui, k, 0, idp, pmap (_ *) frac.func-ide *> ide-right)
+
+\lemma valAt-+ {R : DiscreteDVR} {z w : FieldOfQuotients R} {n n' : Int} (h : ValAt z n) (h' : ValAt w n') (zw/=0 : z + w /= 0) (n<=n' : n <= n')
+  : ∃ (N : Int) (ValAt (z + w) N) (n <= N) \elim h, h'
+  | inP (u, ui, k, m, e, q), inP (u', ui', k', m', e', q') =>
+    \have | le : k Nat.+ m' <= k' Nat.+ m => pos<=pos-conv $ rewrite (e, e') at n<=n' $ linarith
+          | dd : k Nat.+ m' Nat.+ (k' Nat.+ m -' (k Nat.+ m')) = k' Nat.+ m => <=_exists le
+          | fm : frac (pow R.uniformizer (m Nat.+ m')) = frac (pow R.uniformizer m) * frac (pow R.uniformizer m') => pmap frac pow_+ *> frac.func-*
+          | fa : frac (u * pow R.uniformizer (k Nat.+ m')) = frac (u * pow R.uniformizer k) * frac (pow R.uniformizer m') => pmap frac (pmap (u *) pow_+ *> inv *-assoc) *> frac.func-*
+          | fb : frac (u' * pow R.uniformizer (k' Nat.+ m)) = frac (u' * pow R.uniformizer k') * frac (pow R.uniformizer m) => pmap frac (pmap (u' *) pow_+ *> inv *-assoc) *> frac.func-*
+          | sq : (z + w) * frac (pow R.uniformizer (m Nat.+ m')) = frac (u * pow R.uniformizer (k Nat.+ m') + u' * pow R.uniformizer (k' Nat.+ m))
+              => pmap (_ *) fm *> equation.cRing {q, q'} *> inv (pmap2 (+) fa fb) *> inv frac.func-+
+          | sy : u * pow R.uniformizer (k Nat.+ m') + u' * pow R.uniformizer (k' Nat.+ m) = pow R.uniformizer (k Nat.+ m') * (u + u' * pow R.uniformizer (k' Nat.+ m -' (k Nat.+ m')))
+              => pmap (\lam t => u * pow R.uniformizer (k Nat.+ m') + u' * pow R.uniformizer t) (inv dd) *> pmap (\lam t => u * pow R.uniformizer (k Nat.+ m') + u' * t) pow_+ *> equation.cRing
+          | y/=0 : u + u' * pow R.uniformizer (k' Nat.+ m -' (k Nat.+ m')) /= 0 => \lam y=0 => zw/=0 $ IntegralDomain.nonZero-right {FieldOfQuotients R} (frac.nonZero (pow-nonZero {R} {m Nat.+ m'})) $
+              sq *> pmap frac (sy *> pmap (_ *) y=0 *> zro_*-right) *> frac.func-zro
+    \in \case R.unif-factor _ y/=0 \with {
+      | inP (u'', ui'', j, ey) =>
+        \have | pk : pos (k Nat.+ m' Nat.+ j) = pos k + pos m' + pos j => idp
+              | pm : pos (m Nat.+ m') = pos m + pos m' => idp
+              | pj : 0 <= pos j => IntRing.pos>=0
+        \in inP (pos (k Nat.+ m' Nat.+ j) - pos (m Nat.+ m'), inP (u'', ui'', k Nat.+ m' Nat.+ j, m Nat.+ m', idp,
+                  sq *> pmap frac (sy *> pmap (_ *) ey *> equation.cRing *> pmap (u'' *) (inv pow_+))), rewrite (e, pk, pm) linarith)
+    }
+
+\lemma pow-nonZero {R : DiscreteDVR} {k : Nat} : pow R.uniformizer k /= 0
+  => \lam p => valAt-nonZero.unit-pow-nonZero Inv.ide-isInv (ide-left *> p)
+
+\lemma discreteDVR-fracValuation (R : DiscreteDVR) : HasFracValuation R
+  => inP (\new IntValuedField {
+            | DiscreteField => FieldOfQuotients R
+            | ival z p => (fracVal z p).1
+            | ival_* p q pq => fracVal-char (valAt-* (fracVal _ p).2 (fracVal _ q).2)
+            | ivalUnif => frac R.uniformizer
+            | ivalUnif/=0 => frac.nonZero R.unif/=0
+            | ival-unif => fracVal-char $ transport (ValAt __ (pos 1)) (pmap frac (ide-left *> ide-left)) (valAt-frac Inv.ide-isInv 1)
+            | ival-ultra {z} {w} p q pq le => \case valAt-+ (fracVal z p).2 (fracVal w q).2 pq le \with {
+              | inP (N, h, n<=N) => transportInv ((fracVal z p).1 <=) (fracVal-char h) n<=N
+            }
+          },
+          \lam {z} p => (\lam le => \case (fracVal z p).2 \with {
+            | inP (u, ui, k, m, e, q) =>
+              \have | mk : m <= k => pos<=pos-conv $ rewrite e at le $ linarith
+                    | dd : m Nat.+ (k -' m) = k => <=_exists mk
+              \in inP (u * pow R.uniformizer (k -' m), IntegralDomain.nonZero-cancel-right {FieldOfQuotients R} (frac.nonZero pow-nonZero) $
+                    q *> pmap (\lam t => frac (u * pow R.uniformizer t)) (inv dd) *> pmap frac (pmap (u *) pow_+ *> equation.cRing) *> frac.func-*)
+          }, \lam (inP (x, z=fx)) =>
+            \have x/=0 : x /= 0 => frac.nonZero' $ transport (__ /= 0) z=fx p
+            \in \case R.unif-factor x x/=0 \with {
+              | inP (u, ui, k, ex) => transportInv (0 <=) (fracVal-char (transportInv (ValAt __ (pos k)) (z=fx *> pmap frac ex) (valAt-frac ui k))) IntRing.pos>=0
+            }))
+
+\lemma fracValuation->discreteDVR {R : IntegralDomain.Dec} (d : HasFracValuation R) : IsDiscreteDVRRing R \elim d
+  | inP (V, vR) => \case V.ival-surj (pos 1) \with {
+    | inP (z, zp, vz) => \case (vR zp).1 (rewrite vz $ IntRing.pos>=0) \with {
+      | inP (p, z=fp) =>
+        \have | p/=0 : p /= 0 => frac.nonZero' $ transport (__ /= 0) z=fp zp
+              | tp : finv z /= 0 => V.finv/=0 zp
+              | vt : V.ival (finv z) tp = neg 1 => \have t => V.ival-inv zp tp (finv-right zp) \in rewrite vz at t $ linarith
+        \in inP (p, (p/=0, \lam (pi : Inv p) =>
+            \have | fq : frac pi.inv * z = 1 => pmap (_ *) z=fp *> inv frac.func-* *> pmap frac pi.inv-left *> frac.func-ide
+                  | fqp : frac pi.inv /= 0 => field-inv-nonZero (Inv.rmake z fq)
+                  | t => V.ival-inv fqp zp fq
+                  | t' => (vR fqp).2 (inP (pi.inv, idp))
+            \in rewrite vz at t $ linarith,
+          \lam x x/=0 =>
+            \have | fxp : frac x /= 0 => frac.nonZero x/=0
+                  | (k, vx) => nonneg-pos $ (vR fxp).2 (inP (x, idp))
+                  | pti : Inv (pow (finv z) k) => Inv.Inv_pow (Inv.lmake z (finv-right zp))
+                  | ptp : pow (finv z) k /= 0 => field-inv-nonZero pti
+                  | vp : V.ival (pow (finv z) k) ptp = pos k IntRing.* neg 1 => V.ival-pow tp k *> pmap (pos k IntRing.*) vt
+                  | yp : frac x * pow (finv z) k /= 0 => IntegralDomain.nonZero_* fxp ptp
+                  | vy : V.ival (frac x * pow (finv z) k) yp = 0 => V.ival_* fxp ptp yp *> rewrite (vx, vp) linarith
+                  | y'p : finv (frac x * pow (finv z) k) /= 0 => V.finv/=0 yp
+                  | vy' : V.ival (finv (frac x * pow (finv z) k)) y'p = 0 => \have t => V.ival-inv yp y'p (finv-right yp) \in rewrite vy at t $ linarith
+            \in \case (vR yp).1 (transportInv (0 <=) vy <=-refl), (vR y'p).1 (transportInv (0 <=) vy' <=-refl) \with {
+              | inP (u, ey), inP (u', ey') => inP (u, Inv.rmake u' $ frac.inj $ frac.func-* *> inv (pmap2 (*) ey ey') *> finv-right yp *> inv frac.func-ide, k,
+                  \have pz : pow (finv z) k * pow z k = 1 => inv CMonoid.pow_*-comm *> pmap (pow __ k) (*-comm *> finv-right zp) *> pow_ide
+                  \in frac.inj $ inv ide-right *> pmap (_ *) (inv pz) *> inv *-assoc *> pmap2 (*) ey (pmap (pow __ k) z=fp *> inv frac.func-pow) *> inv frac.func-*)
+            })
+        )
+    }
+  }
+  \where
+    \func nonneg-pos {n : Int} (le : 0 <= n) : \Sigma (k : Nat) (n = pos k) \elim n
+      | pos k => (k, idp)
+      | neg (suc k) => absurd $ \case pos/<=neg le
+
+\lemma discreteDVR<->fracValuation {R : IntegralDomain.Dec} : IsDiscreteDVRRing R <-> HasFracValuation R
+  => (\lam (inP (p, (p/=0, np, pf))) => discreteDVR-fracValuation (\new DiscreteDVR { | IntegralDomain.Dec => R | uniformizer => p | unif/=0 => p/=0 | unif-notInv => np | unif-factor => pf }),
+      fracValuation->discreteDVR)

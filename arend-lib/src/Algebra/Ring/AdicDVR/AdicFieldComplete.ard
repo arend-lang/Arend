@@ -1,0 +1,209 @@
+{- | Completeness of `R[1/π]` and of `R`.
+ -   Public API:
+ -   * {adicField-complete}: a π-adic DVR `R` is complete if and only if `K = R[1/π]` is Cauchy-complete;
+ -   * {adicValuedRing-complete}: `R` is complete if and only if it is Cauchy-complete as a valued ring {adicValuedRing};
+ -   * {adicField-locR-closed}: `R` is closed in `K`.
+ -   The proof is a cycle of implications: DVR-complete ⇒ `K` complete ⇒ `R` complete ⇒ DVR-complete.
+ -   (DVR ⇒ `K`) A Cauchy filter contains a unique ball `z₀ + aₙ + πⁿR` of each radius `ρⁿ` ({adicField-complete.complete->.ballElem});
+ -   the classes `aₙ ∈ R/πⁿ` are compatible, so they come from some `a : R`, and the filter converges to `z₀ + a`.
+ -   (`K` ⇒ `R`) {adicValuedRing-complete-of-field}: `R → K` is an isometry with closed image.
+ -   (`R` ⇒ DVR) {adicValuedRing-complete-dvr}: a compatible sequence of cosets `Aₙ ⊆ R` generates a Cauchy filter
+ -   ({adicValuedRing-complete-dvr.cosetFilter}); its limit reduces to the given classes.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.Field
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.SeqLimit
+\import Arith.Conat.Pow
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Filter
+\import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Complete
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopSpace
+\open Monoid
+\open AdicDVR
+
+\private \module Helpers \where {
+  \func K (R : AdicDVR) (r : PowBase) : DiscretelyValuedField
+    => adicField (valuation R) r
+
+  -- | The embedding `R → K`
+  \func locK {R : AdicDVR} {r : PowBase} (x : R) : K R r => locR {valuation R} {SubMonoid.powers (valuation R).uniformizer} x
+
+  -- | The class of `x` in `R/πⁿ`
+  \func q {R : AdicDVR} (n : Nat) (x : R) : quot n => FactorRing.inF {Ideal.closure1 (pow R.uniformizer n)} x
+
+  -- | The closed ball `|z - w| <= ρⁿ`
+  \func Cl {R : AdicDVR} (r : PowBase) (n : Nat) (z : K R r) : Set (K R r)
+    => \lam w => lnorm {K R r} (z - w) <= Real.fromRat (pow r.base n)
+
+  \lemma Cl-trans {R : AdicDVR} {r : PowBase} {n : Nat} {z w u : K R r} (zw : Cl r n z w) (wu : Cl r n w u) : Cl r n z u
+    => (K R r).norm-ultra-trans zw wu
+
+  \lemma Cl-symm {R : AdicDVR} {r : PowBase} {n : Nat} {z w : K R r} (zw : Cl r n z w) : Cl r n w z
+    => =_<= (lnorm_- {K R r}) <=∘ zw
+
+  \lemma Cl-shift {R : AdicDVR} {r : PowBase} {n : Nat} {a b c : K R r} (h : Cl r n b c) : Cl r n (a + b) (a + c)
+    => transportInv (\lam t => lnorm {K R r} t <= _) diff-shift h
+
+  \lemma Cl-unshift {R : AdicDVR} {r : PowBase} {n : Nat} {a b c : K R r} (h : Cl r n (a + b) (a + c)) : Cl r n b c
+    => transport (\lam t => lnorm {K R r} t <= _) diff-shift h
+
+  \lemma diff-shift {A : CRing} {a b c : A} : (a + b) - (a + c) = b - c
+    => equation.cRing
+
+  \lemma sub-eq {A : CRing} {a b c : A} (p : a - b = c) : a = b + c
+    => equation.cRing {p}
+
+  \lemma Cl-mono {R : AdicDVR} {r : PowBase} {n : Nat} {z w : K R r} (zw : Cl r (suc n) z w) : Cl r n z w
+    => zw <=∘ rat_real_<=.1 (RatField.pow_<=-degree (LinearOrder.<_<= r.base>0) (LinearOrder.<_<= r.base<1) id<=suc)
+
+  -- | `|x - x'| <= ρⁿ` in `K` if and only if `x ≡ x' (mod πⁿ)`
+  \lemma close-char {R : AdicDVR} {r : PowBase} {n : Nat} {x x' : R} : Cl r n (locK {R} {r} x) (locK {R} {r} x') <-> q n x = q n x'
+    => (\lam c => \case (adicField-ball-char {valuation R} {r} {n} {locK {R} {r} x - locK {R} {r} x'}).1 c \with {
+          | inP (t, e) => quot-eq.2 $ inP $ LDiv.make t $ inv $ adicField-locR-inj {valuation R} (locR.func-minus *> e)
+        },
+        \lam e => \case quot-eq.1 e \with {
+          | inP (d : LDiv) => (adicField-ball-char {valuation R} {r} {n} {locK {R} {r} x - locK {R} {r} x'}).2 $ inP (d.inv, inv locR.func-minus *> pmap locR (inv d.inv-right))
+        })
+
+  \lemma OBall-Cl {R : AdicDVR} {r : PowBase} {n : Nat} {z w : K R r} (d : OBall {K R r} (pow r.base n) z w) : Cl r n z w
+    => LinearOrder.<_<= (transport (`< _) (lnorm-ldist {K R r}) (real_<_U.2 d))
+
+  \lemma Cl-OBall {R : AdicDVR} {r : PowBase} {n : Nat} {eps : Rat} (n<eps : pow r.base n < eps) {z w : K R r} (c : Cl r n z w) : OBall {K R r} eps z w
+    => real_<_U.1 $ transportInv (`< _) (lnorm-ldist {K R r}) (c <∘r rat_real_<.1 n<eps)
+
+  -- | `R` with the norm `|x| = ρ^v(x)`
+  \func A (R : AdicDVR) (r : PowBase) : PseudoValuedRing
+    => adicValuedRing (valuation R) r
+
+  -- | Balls of `R` are balls of `K`
+  \lemma ball-locK {R : AdicDVR} {r : PowBase} {eps : Rat} {x x' : R} : OBall {A R r} eps x x' <-> OBall {K R r} eps (locK {R} {r} x) (locK {R} {r} x')
+    => (transport (\lam d => ExUpperReal.U {d} eps) (inv (func-isometry {adicValuedRing-locR-map (valuation R) r})),
+        transport (\lam d => ExUpperReal.U {d} eps) (func-isometry {adicValuedRing-locR-map (valuation R) r}))
+}
+\open Helpers
+
+-- | `R` is closed in `R[1/π]`
+\lemma adicField-locR-closed {R : AdicDVR} {r : PowBase} : TopSpace.IsClosed {K R r} \lam z => ∃ (x : R) (locK {R} {r} x = z)
+  => \lam {z} zl => \case zl (OBall-open {K R r} {1} {z}) (OBall-center {K R r} RatField.zro<ide {z}) \with {
+    | inP (_, inP (x, idp), d) => \case (adicField-ball-char {valuation R} {r} {0} {z - locK {R} {r} x}).1 (OBall-Cl {R} {r} {0} {z} {locK {R} {r} x} d) \with {
+      | inP (t, e) => inP (x + t, inv $ sub-eq {K R r} {z} {locK {R} {r} x} e *> pmap (locK {R} {r} x +) (pmap locR ide-left) *> inv locR.func-+)
+    }
+  }
+
+-- | If `R[1/π]` is complete, then so is `R` with the norm `|x| = ρ^v(x)`
+\lemma adicValuedRing-complete-of-field {R : AdicDVR} {r : PowBase} (Kc : IsCompleteCoverSpace (adicField (valuation R) r))
+  : IsCompleteCoverSpace (adicValuedRing (valuation R) r)
+  => isometric-closed-complete {_} {completeK {valuation R} {r} Kc} (adicValuedRing-locR-map (valuation R) r) adicField-locR-closed
+  \where
+    \func completeK {V : ConatValuation} {r : PowBase} (Kc : IsCompleteCoverSpace (adicField V r)) : CompleteMetricSpace \cowith
+      | MetricSpace => adicField V r
+      | isStronglyComplete => metric-stronglyComplete Kc
+
+-- | If `R` is complete with respect to the norm `|x| = ρ^v(x)`, then it is a complete DVR
+\lemma adicValuedRing-complete-dvr {R : AdicDVR} {r : PowBase} (Rc : IsCompleteCoverSpace (adicValuedRing (valuation R) r)) : R.IsDVRComplete
+  => \lam s => \case IsCompleteCoverSpace.cauchyFilterToPoint Rc (cosetFilter s) \with {
+    | inP (y, yF) => inP (y, RingSeqLimit.ext \lam n => \case yF (OBall-center_<=< (RatField.pow>0 r.base>0 {n})) \with {
+      | inP (m, hm) => \case quot-surj (s.seq (m Nat.+ n)) \with {
+        | inP (x', x'e) => (close-char {R} {r} {n}).1 (OBall-Cl {R} {r} {n} {locK {R} {r} y} {locK {R} {r} x'} $ (ball-locK {R} {r}).1 $ hm x' (tower-down x'e))
+                            *> tower-down (transport (\lam j => q j x' = s.seq j) NatSemiring.+-comm x'e)
+      }
+    })
+  }
+  \where {
+    -- | The filter generated by the cosets `Aₙ = {x | x ≡ sₙ (mod πⁿ)}`
+    \func cosetSetFilter {R : AdicDVR} {r : PowBase} (s : SeqLimElem R.tower) : SetFilter (A R r) \cowith
+      | F U => ∃ (n : Nat) (\Pi (x : R) -> q n x = s.seq n -> U x)
+      | filter-mono (inP (n, h)) p => inP (n, \lam x e => p (h x e))
+      | filter-top => inP (0, \lam _ _ => ())
+      | filter-meet (inP (n, h)) (inP (m, h')) => inP (n Nat.+ m, \lam x e => (h x (tower-down e), h' x (tower-down (transport (\lam j => q j x = s.seq j) NatSemiring.+-comm e))))
+
+    \func cosetFilter {R : AdicDVR} {r : PowBase} (s : SeqLimElem R.tower) : CauchyFilter (A R r) \cowith
+      | SetFilter => cosetSetFilter {R} {r} s
+      | isProper (inP (n, h)) => \case quot-surj (s.seq n) \with {
+        | inP (x, e) => inP (x, h x e)
+      }
+      | isCauchyFilter => (cauchyFilter-metric-char {A R r} {cosetSetFilter {R} {r} s}).2 \lam {eps} eps>0 => \have b => rat_<1_pow-bound r.base<1 eps>0 \in \case quot-surj (s.seq b.1) \with {
+        | inP (x0, e0) => inP (x0, inP (b.1, \lam (x : R) e => (ball-locK {R} {r}).2 $ Cl-OBall {R} {r} {b.1} b.2 {locK {R} {r} x0} {locK {R} {r} x} $ (close-char {R} {r} {b.1}).2 (e0 *> inv e)))
+      }
+  }
+
+\lemma adicField-complete {R : AdicDVR} {r : PowBase} : R.IsDVRComplete <-> IsCompleteCoverSpace (adicField (valuation R) r)
+  => (\lam c F => complete-> {R} {r} c F, \lam Kc => adicValuedRing-complete-dvr {R} {r} (adicValuedRing-complete-of-field {R} {r} Kc))
+  \where \private {
+    \lemma complete-> {R : AdicDVR} {r : PowBase} (c : R.IsDVRComplete) (F : RegularCauchyFilter (K R r)) : ∃ (z : K R r) (pointCF {K R r} z ⊆ F)
+      => \case ball-exists {R} {r} F 0 \with {
+        | inP (z0, Fz0) =>
+          \let | a (n : Nat) => (ballElem F z0 Fz0 n).1
+               | s : SeqLimElem R.tower => \new SeqLimElem {
+                 | seq => a
+                 | seq-compat n => \case (ballElem F z0 Fz0 (suc n)).2 \with {
+                   | inP (x, xa, Fx) => inv (pmap (R.quotMap n) xa) *> ballElem-unique {R} {r} F z0 (inP (x, idp, filter-mono Fx \lam w => Cl-mono w)) (ballElem F z0 Fz0 n).2
+                 }
+               }
+          \in \case c s \with {
+            | inP (y, ys) => inP (z0 + locK {R} {r} y, \lam {U} zU => \case <=<-ball zU \with {
+              | inP (eps, eps>0, h) => \have b => rat_<1_pow-bound r.base<1 eps>0 \in \case (ballElem F z0 Fz0 b.1).2 \with {
+                | inP (x, xa, Fx) =>
+                  \have xy : Cl r b.1 (locK {R} {r} y) (locK {R} {r} x) => (close-char {R} {r} {b.1}).2 (pmap (RingSeqLimit.proj b.1) ys *> inv xa)
+                  \in filter-mono Fx \lam {w} wc => h $ Cl-OBall b.2 $ Cl-trans (Cl-shift {R} {r} {b.1} {z0} xy) wc
+              }
+            })
+          }
+      }
+      \where {
+        \lemma ball-exists {R : AdicDVR} {r : PowBase} (F : CauchyFilter (K R r)) (n : Nat) : ∃ (z : K R r) (F (Cl r n z))
+          => \case (cauchyFilter-metric-char {K R r} {F}).1 F.isCauchyFilter {pow r.base n} (RatField.pow>0 r.base>0) \with {
+            | inP (z, Fz) => inP (z, filter-mono Fz \lam d => OBall-Cl d)
+          }
+
+        \func P {R : AdicDVR} {r : PowBase} (F : CauchyFilter (K R r)) (z0 : K R r) (n : Nat) (a : R.quot n) : \Prop
+          => ∃ (x : R) (q n x = a) (F (Cl r n (z0 + locK {R} {r} x)))
+
+        \lemma ballElem-unique {R : AdicDVR} {r : PowBase} (F : CauchyFilter (K R r)) (z0 : K R r) {n : Nat} {a b : R.quot n} (pa : P {R} {r} F z0 n a) (pb : P {R} {r} F z0 n b) : a = b \elim pa, pb
+          | inP (x, idp, Fx), inP (x', idp, Fx') => \case F.isProper (filter-meet Fx Fx') \with {
+            | inP (w, (wx, wx')) => (close-char {R} {r} {n}).1 $ Cl-unshift {R} {r} {n} {z0} $ Cl-trans wx (Cl-symm {R} {r} {n} wx')
+          }
+
+        \lemma ballElem {R : AdicDVR} {r : PowBase} (F : CauchyFilter (K R r)) (z0 : K R r) (Fz0 : F (Cl r 0 z0)) (n : Nat) : \Sigma (a : quot n) (P F z0 n a)
+          => TruncP.remove {\Sigma (a : quot n) (P F z0 n a)} (\lam s t => ext (ballElem-unique {R} {r} F z0 s.2 t.2)) $ \case ball-exists F n \with {
+            | inP (z, Fz) => \case F.isProper (filter-meet Fz Fz0) \with {
+              | inP (w, (zw, z0w)) => \case (adicField-ball-char {valuation R} {r} {0} {w - z0}).1 (Cl-symm {R} {r} {0} z0w) \with {
+                | inP (x, e) => \have we : w = z0 + locK {R} {r} x => sub-eq e *> pmap (z0 +) (pmap locR ide-left)
+                                \in inP (q n x, inP (x, idp, filter-mono Fz \lam {u} zu => transport (Cl r n __ u) we $ Cl-trans (Cl-symm {R} {r} {n} zw) zu))
+              }
+            }
+          }
+      }
+  }
+
+-- | `R` is a complete DVR if and only if it is complete with respect to the norm `|x| = ρ^v(x)`
+\lemma adicValuedRing-complete {R : AdicDVR} {r : PowBase} : R.IsDVRComplete <-> IsCompleteCoverSpace (adicValuedRing (valuation R) r)
+  => (\lam c => adicValuedRing-complete-of-field {R} {r} ((adicField-complete {R} {r}).1 c), adicValuedRing-complete-dvr {R} {r})

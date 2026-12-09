@@ -11,12 +11,9 @@
 \import Algebra.Pointed.SubPointed
 \import Algebra.Ring
 \import Algebra.Ring.Ideal
-\import Algebra.Ring.Local
 \import Algebra.Ring.RingHom
-\import Equiv
 \import Function.Meta
 \import Logic.Meta
-\import Logic.Unique
 \import Logic
 \import Meta
 \import Paths
@@ -127,6 +124,21 @@
   => (\case ~-unlequiv __ \with {
     | inP (c,Sc,p) => inP (c, Sc, simplify in p)
   }, \lam (inP (c,Sc,p)) => ~-lequiv c Sc (simplify p))
+
+-- | The localization of a discrete integral domain at a submonoid of nonzero elements is a discrete integral domain
+\func LocDecDomain {D : IntegralDomain.Dec} (S : SubMonoid D) (nz : \Pi (x : D) -> S x -> x /= 0) : IntegralDomain.Dec \cowith
+  | CRing => LocRing S
+  | zro/=ide p => D.zro/=ide $ simplify in loc_unequals_domain S nz p
+  | decideEq => \case \elim __, \elim __ \with {
+    | in~ a, in~ b => \case D.decideEq (a.1 * b.2) (b.1 * a.2) \with {
+      | yes e => yes (~-lequiv1 e)
+      | no q => no \lam e => q (loc_unequals_domain S nz e)
+    }
+  }
+  | zeroProduct {in~ a} {in~ b} p => \case D.zeroProduct (simplify in loc_unequals_domain S nz p) \with {
+    | byLeft q => byLeft $ ~-lequiv1 $ simplify q
+    | byRight q => byRight $ ~-lequiv1 $ simplify q
+  }
 
 \instance FieldOfQuotients (D : IntegralDomain.Dec) : DiscreteField \cowith
   | CRing => LocRing D.subMonoid

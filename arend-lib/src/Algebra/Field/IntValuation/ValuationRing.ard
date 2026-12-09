@@ -1,0 +1,83 @@
+{- | The valuation ring of a ℤ-valued field.
+ -   Public API:
+ -   * {intBall}: the subring of elements `z` with `ival z >= 0` (or `z = 0`) of an {IntValuedField};
+ -   * {intValuationRing}: it is a discrete DVR with uniformizer {IntValuedField.ivalUnif};
+ -     composing with {valuation} gives its ℕ∞-valuation.
+ -}
+
+\import Algebra.Domain.DVR
+\import Algebra.Field
+\import Algebra.Field.IntValuation
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Int
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+
+-- | The elements of non-negative valuation
+\func intBall (K : IntValuedField) : SubRing K \cowith
+  | contains z => \Pi (p : z /= 0) -> 0 <= K.ival z p
+  | contains_zro p => absurd (p idp)
+  | contains_+ {z} {w} cz cw pq => \case decideEq z 0, decideEq w 0 \with {
+    | yes z=0, _ => \have w/=0 : w /= 0 => \lam w=0 => pq $ pmap2 (+) z=0 w=0 *> zro-left
+                    \in cw w/=0 <=∘ =_<= (K.ival-cong $ inv $ pmap (`+ w) z=0 *> zro-left)
+    | _, yes w=0 => \have z/=0 : z /= 0 => \lam z=0 => pq $ pmap2 (+) z=0 w=0 *> zro-left
+                    \in cz z/=0 <=∘ =_<= (K.ival-cong $ inv $ pmap (z +) w=0 *> zro-right)
+    | no z/=0, no w/=0 => K.ival-ultra-bound z/=0 w/=0 pq (cz z/=0) (cw w/=0)
+  }
+  | contains_negative {z} cz p => \have zp : z /= 0 => \lam z=0 => p $ pmap negative z=0 *> AddGroup.negative_zro
+                                  \in cz zp <=∘ =_<= (inv (K.ival-negative zp))
+  | contains_ide p => =_<= (inv K.ival-ide)
+  | contains_* {z} {w} cz cw p =>
+    \have | zp : z /= 0 => \lam z=0 => p $ pmap (`* w) z=0 *> zro_*-left
+          | wp : w /= 0 => \lam w=0 => p $ pmap (z *) w=0 *> zro_*-right
+          | a => cz zp
+          | b => cw wp
+          | e => K.ival_* zp wp p
+    \in linarith
+
+-- | The valuation ring of a ℤ-valued field is a discrete DVR
+\func intValuationRing (K : IntValuedField) : DiscreteDVR \cowith
+  | CRing => ICRing (intBall K)
+  | zro/=ide p => K.zro/=ide (pmap __.1 p)
+  | decideEq x y => \case K.decideEq x.1 y.1 \with {
+    | yes e => yes (ext e)
+    | no q => no \lam e => q (pmap __.1 e)
+  }
+  | zeroProduct p => \case K.zeroProduct (pmap __.1 p) \with {
+    | byLeft q => byLeft (ext q)
+    | byRight q => byRight (ext q)
+  }
+  | uniformizer => (K.ivalUnif, \lam p => transportInv (0 <=) (K.ival-cong idp *> K.ival-unif) IntRing.pos>=0)
+  | unif/=0 q => K.ivalUnif/=0 (pmap __.1 q)
+  | unif-notInv (i : Inv) =>
+    \have | e : i.inv.1 * K.ivalUnif = 1 => pmap __.1 i.inv-left
+          | wp : i.inv.1 /= 0 => \lam w=0 => K.zro/=ide $ inv zro_*-left *> pmap (`* _) (inv w=0) *> e
+          | t => K.ival-inv wp K.ivalUnif/=0 e
+          | u => K.ival-unif
+          | c => i.inv.2 wp
+    \in linarith
+  | unif-factor x x/=0 =>
+    \have x1p : x.1 /= 0 => \lam e => x/=0 (ext e) \in
+    \let k => iabs (K.ival x.1 x1p) \in
+    \have | vk : K.ival x.1 x1p = pos k => inv (iabs.ofPos (x.2 x1p))
+          | pk : pow K.ivalUnif k /= 0 => K.pow-unif/=0
+          | fp : finv (pow K.ivalUnif k) /= 0 => K.finv/=0 pk
+          | t => K.ival-inv pk fp (finv-right pk)
+          | t' => K.ival-pow-unif {k}
+          | up : x.1 * finv (pow K.ivalUnif k) /= 0 => K.nonZero_* x1p fp
+          | vu : K.ival (x.1 * finv (pow K.ivalUnif k)) up = 0 => K.ival_* x1p fp up *> rewrite vk (usingOnly (t, t') linarith)
+          | vu' : K.ival (finv (x.1 * finv (pow K.ivalUnif k))) (K.finv/=0 up) = 0 => \have s => K.ival-inv up (K.finv/=0 up) (finv-right up) \in usingOnly (s, vu) linarith
+    \in \let u : ICRing (intBall K) => (x.1 * finv (pow K.ivalUnif k), \lam p => =_<= (inv vu *> K.ival-cong idp))
+        \in inP (u, Inv.lmake {ICRing (intBall K)} {u} (finv u.1, \lam p => =_<= (inv vu' *> K.ival-cong idp)) (ext (K.finv-left up)), k,
+                 ext $ inv $ pmap (u.1 *) (intBall K).sub-pow *> *-assoc *> pmap (x.1 *) (K.finv-left pk) *> ide-right)

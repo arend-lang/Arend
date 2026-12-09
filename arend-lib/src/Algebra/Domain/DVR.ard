@@ -1,0 +1,149 @@
+{- | Discrete valuation rings with decidable equality.
+ -   Public API:
+ -   * conditions {IsDiscreteDVR} (D1), {IsValuationDVR}, {IsBezoutDVR}, {IsResiduallyDiscreteDVR} on an element of a commutative ring;
+ -   * the class {DiscreteDVR} (a discrete integral domain satisfying (D1)); it extends {AdicDVR},
+ -     so {AdicDVR.nonUnits} and {AdicDVR.residuallyDiscrete} apply; with
+ -     {DiscreteDVR.factor}, {DiscreteDVR.isValuation}, {DiscreteDVR.isNoetherian} (bar-Noetherian),
+ -     {DiscreteDVR.valuationRing} and {DiscreteDVR.noetherianCRing};
+ -   * {discreteDVR-TFAE}: (D1), (D3), (D4), (D5) are equivalent for a discrete integral domain (Theorem 3.5).
+ -}
+
+\import Algebra.Domain
+\import Algebra.Domain.Valuation
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Local
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Noetherian
+\import Algebra.Ring.Uniformizer
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.TFAE
+\import Meta
+\import Order.LinearOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+
+-- | (D1): `p` is a non-zero non-unit and every non-zero element is a unit times a power of `p`
+\type IsDiscreteDVR {R : CRing} (p : R) : \Prop
+  => \Sigma (p /= 0) (Not (Inv p)) (\Pi (x : R) -> x /= 0 -> ∃ (u : R) (Inv u) (n : Nat) (x = u * pow p n))
+
+-- | (D3): a weakly Noetherian valuation ring whose non-units are the multiples of `p /= 0`
+\type IsValuationDVR {R : CRing} (p : R) : \Prop
+  => \Sigma (IsValuationRing R) (IsWeaklyNoetherian R) (NonUnitsPrincipal p) (p /= 0)
+
+-- | (D4): a weakly Noetherian local Bézout ring whose non-units are the multiples of `p /= 0`
+\type IsBezoutDVR {R : CRing} (p : R) : \Prop
+  => \Sigma R.IsLocal R.IsBezout (IsWeaklyNoetherian R) (NonUnitsPrincipal p) (p /= 0)
+
+-- | (D5): a residually discrete weakly Noetherian local ring whose non-units are the multiples of `p /= 0`
+\type IsResiduallyDiscreteDVR {R : CRing} (p : R) : \Prop
+  => \Sigma R.IsLocal (IsResiduallyDiscrete R) (IsWeaklyNoetherian R) (NonUnitsPrincipal p) (p /= 0)
+
+-- | A discrete DVR: a discrete integral domain satisfying (D1)
+\class DiscreteDVR \extends IntegralDomain.Dec, AdicDVR {
+  | unif/=0 : uniformizer /= 0
+  | unif-factor (x : E) : x /= 0 -> ∃ (u : E) (Inv u) (n : Nat) (x = u * pow uniformizer n)
+  | unif-regular => IsRegular_/=0.2 unif/=0
+  | unif-residue x => \case decideEq x 0 \with {
+    | yes x=0 => byLeft $ LDiv.make 0 $ zro_*-right *> inv x=0
+    | no x/=0 => \case unif-factor x x/=0 \with {
+      | inP (u, ui, 0, e) => byRight $ transportInv Inv (e *> ide-right) ui
+      | inP (u, ui, suc n, e) => byLeft $ LDiv.make (u * pow uniformizer n) $ equation.cRing {inv e}
+    }
+  }
+  | unif-separated {x} d => \case decideEq x 0 \with {
+    | yes x=0 => x=0
+    | no x/=0 => \case unif-factor x x/=0, d \with {
+      | inP (u, ui, k, e), _ => \case d (suc k) \with {
+        | inP (f : LDiv) => absurd $ unif-notInv $ Inv.Inv_LDiv ui $ LDiv.make f.inv $ pow-regular unif-regular {k} $ equation.cRing {inv e, f.inv-right}
+      }
+    }
+  }
+
+  \lemma isDiscreteDVR : IsDiscreteDVR uniformizer
+    => (unif/=0, unif-notInv, unif-factor)
+
+  -- | The factorization of a non-zero element is unique
+  \lemma factor (x : E) (x/=0 : x /= 0) : \Sigma (u : E) (Inv u) (n : Nat) (x = u * pow uniformizer n)
+    => TruncP.remove (\lam s t => \have q => inv s.4 *> t.4
+                                  \in ext (unit-pow-unique-unit unif-regular unif-notInv s.2 t.2 q, unit-pow-unique unif-regular unif-notInv s.2 t.2 q))
+                     (unif-factor x x/=0)
+
+  \lemma isValuation : IsValuationRing \this
+    => \lam a b => \case decideEq a 0, decideEq b 0 \with {
+      | yes a=0, _ => byRight $ LDiv.make 0 $ zro_*-right *> inv a=0
+      | _, yes b=0 => byLeft $ LDiv.make 0 $ zro_*-right *> inv b=0
+      | no a/=0, no b/=0 => \case unif-factor a a/=0, unif-factor b b/=0 \with {
+        | inP (u, ui, n, ae), inP (w, wi, m, be) => \case LinearOrder.dec<_<= m n \with {
+          | inl m<n => byRight $ transport2 LDiv (inv be) (inv ae) $ factor-ldiv {_} {_} {w} {u} wi (LinearOrder.<_<= m<n)
+          | inr n<=m => byLeft $ transport2 LDiv (inv ae) (inv be) $ factor-ldiv {_} {_} {u} {w} ui n<=m
+        }
+      }
+    }
+
+  \lemma isNoetherian : IsNoetherian \this
+    => factorization-noetherian \lam a => \case decideEq a 0 \with {
+      | yes a=0 => byLeft a=0
+      | no a/=0 => byRight (unif-factor a a/=0)
+    }
+
+  \func valuationRing : ValuationRing \cowith
+    | IntegralDomain => \this
+    | isValuationRing => isValuation
+
+  \func noetherianCRing : NoetherianCRing \cowith
+    | CRing => \this
+    | isNoetherian => isNoetherian
+}
+
+\lemma discreteDVR-TFAE {R : IntegralDomain.Dec} (p : R) : TFAE (IsDiscreteDVR p, IsValuationDVR p, IsBezoutDVR p, IsResiduallyDiscreteDVR p)
+  => TFAE.cycle (discrete=>valuation, valuation=>bezout, bezout=>residuallyDiscrete, residuallyDiscrete=>discrete)
+  \where {
+    \lemma discrete=>valuation (h : IsDiscreteDVR p) : IsValuationDVR p
+      => \let D => \new DiscreteDVR { | IntegralDomain.Dec => R | uniformizer => p | unif/=0 => h.1 | unif-notInv => h.2 | unif-factor => h.3 }
+         \in (D.isValuation, D.noetherianCRing.isWeaklyNoetherian, D.nonUnits, h.1)
+
+    \lemma valuation=>bezout (h : IsValuationDVR p) : IsBezoutDVR p
+      => (\lam a => \case h.1 a (a + 1) \with {
+            | byLeft (r : LDiv) => byLeft $ Inv.lmake (r.inv - 1) $ equation {usingOnly r.inv-right}
+            | byRight (r : LDiv) => byRight $ Inv.lmake (1 - r.inv) $ equation {usingOnly r.inv-right}
+          },
+          \lam a b => \have e {x y : R} : 1 * x + 0 * y = x => simplify
+                      \in \case h.1 a b \with {
+                        | byLeft d => inP (1, 0, transportInv (LDiv __ a) e LDiv.id-div, transportInv (LDiv __ b) e d)
+                        | byRight d => inP (0, 1, transportInv (LDiv __ a) (+-comm *> e) d, transportInv (LDiv __ b) (+-comm *> e) LDiv.id-div)
+                      },
+          h.2, h.3, h.4)
+
+    \lemma bezout=>residuallyDiscrete (h : IsBezoutDVR p) : IsResiduallyDiscreteDVR p
+      => (h.1, valuation-residuallyDiscrete (R.IsRegular_/=0.2 h.5) h.4 $ localBezout-valuation {\new LocalCRing { | NonZeroCRing => R | locality => h.1 }} h.2, h.3, h.4, h.5)
+
+    \lemma residuallyDiscrete=>discrete (h : IsResiduallyDiscreteDVR p) : IsDiscreteDVR p
+      => \let | L => \new LocalCRing { | NonZeroCRing => R | locality => h.1 }
+              | W => \new WeaklyNoetherianCRing { | CRing => R | isWeaklyNoetherian => h.3 }
+              | np : Not (Inv p) => (h.4 p).2 (inP LDiv.id-div)
+         \in (h.5, np, \lam x x/=0 => \case division-terminates W.sequence-pauses (R.IsRegular_/=0.2 h.5)
+                (\lam r => \case L.sum1=>eitherInv {1 - r * p} {r * p} simplify \with {
+                  | byLeft u => u
+                  | byRight u => absurd $ (h.4 (r * p)).2 (inP $ LDiv.make r *-comm) u
+                })
+                (\lam y => \case h.2 y \with {
+                  | yes yi => no \lam d => (h.4 y).2 d yi
+                  | no ny => yes $ (h.4 y).1 ny
+                }) x/=0 \with {
+           | inP (k, d, nd) => \case h.2 d.inv \with {
+             | yes xi => inP (d.inv, xi, k, inv d.inv-right *> *-comm)
+             | no nx => \case (h.4 d.inv).1 nx \with {
+               | inP e => absurd $ nd $ LDiv.make e.inv $ *-assoc *> pmap (_ *) e.inv-right *> d.inv-right
+             }
+           }
+         })
+  }

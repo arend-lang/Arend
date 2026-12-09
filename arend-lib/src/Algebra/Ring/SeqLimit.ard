@@ -1,0 +1,66 @@
+{- | Sequential limits of commutative rings: the limit of a tower `… → A 2 → A 1 → A 0`.
+ -   Public API: {RingTower}, the limit ring {RingSeqLimit} of compatible families {SeqLimElem}, its projections {RingSeqLimit.proj},
+ -   the induced map {RingSeqLimit.lift} of a compatible family of homomorphisms, and {RingSeqLimit.inv-char}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed.PointedHom
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Logic
+\import Paths
+\import Paths.Meta
+
+-- | A tower of commutative rings with transition maps `map n : A (suc n) → A n`
+\record RingTower (A : Nat -> CRing) (map : \Pi (n : Nat) -> RingHom (A (suc n)) (A n))
+
+-- | A compatible family, i.e. an element of the limit
+\record SeqLimElem (T : RingTower) (seq : \Pi (n : Nat) -> T.A n) (seq-compat : \Pi (n : Nat) -> T.map n (seq (suc n)) = seq n)
+
+\instance RingSeqLimit (T : RingTower) : CRing (SeqLimElem T)
+  | zro => \new SeqLimElem T (\lam _ => 0) (\lam n => func-zro)
+  | + a b => \new SeqLimElem T (\lam n => a.seq n + b.seq n) (\lam n => func-+ *> pmap2 (+) (a.seq-compat n) (b.seq-compat n))
+  | zro-left => exts \lam n => zro-left
+  | +-assoc => exts \lam n => +-assoc
+  | +-comm => exts \lam n => +-comm
+  | negative a => \new SeqLimElem T (\lam n => negative (a.seq n)) (\lam n => AddGroupHom.func-negative *> pmap negative (a.seq-compat n))
+  | negative-left => exts \lam n => negative-left
+  | ide => \new SeqLimElem T (\lam _ => 1) (\lam n => func-ide)
+  | * a b => \new SeqLimElem T (\lam n => a.seq n * b.seq n) (\lam n => func-* *> pmap2 (*) (a.seq-compat n) (b.seq-compat n))
+  | ide-left => exts \lam n => ide-left
+  | *-assoc => exts \lam n => *-assoc
+  | ldistr => exts \lam n => ldistr
+  | *-comm => exts \lam n => *-comm
+  \where {
+    \protected \func proj {T : RingTower} (n : Nat) : RingHom (RingSeqLimit T) (T.A n) \cowith
+      | func a => a.seq n
+      | func-+ => idp
+      | func-ide => idp
+      | func-* => idp
+
+    \lemma proj-map {T : RingTower} {n : Nat} (a : RingSeqLimit T) : T.map n (proj (suc n) a) = proj n a
+      => a.seq-compat n
+
+    -- | Elements of the limit are equal if all their projections are
+    \protected \lemma ext {T : RingTower} {a b : RingSeqLimit T} (p : \Pi (n : Nat) -> proj n a = proj n b) : a = b
+      => exts p
+
+    \func lift {T : RingTower} {R : CRing} (f : \Pi (n : Nat) -> RingHom R (T.A n)) (c : \Pi (n : Nat) (x : R) -> T.map n (f (suc n) x) = f n x)
+      : RingHom R (RingSeqLimit T) \cowith
+      | func x => \new SeqLimElem T (\lam n => f n x) (\lam n => c n x)
+      | func-+ => exts \lam n => func-+
+      | func-ide => exts \lam n => func-ide
+      | func-* => exts \lam n => func-*
+
+    \lemma inv-char {T : RingTower} {a : RingSeqLimit T} : Monoid.Inv a <-> (\Pi (n : Nat) -> Monoid.Inv (proj n a))
+      => (\lam ai n => (proj n).func-Inv ai, \lam ai => \new Monoid.Inv {
+        | inv => \new SeqLimElem T (\lam n => (ai n).inv) (\lam n => (T.map n).func-InvElem (ai (suc n)) (ai n) (a.seq-compat n))
+        | inv-left => exts \lam n => (ai n).inv-left
+        | inv-right => exts \lam n => (ai n).inv-right
+      })
+  }

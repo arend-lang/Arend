@@ -1,0 +1,198 @@
+{- | The norm `|z| = ρ^(ival z)` of a ℤ-valued field.
+ -   Public API:
+ -   * {ratIPow}: integer powers `ρ^n` of a rational base `0 < ρ < 1`, with {ratIPow-+}, {ratIPow>0}, {ratIPow-anti} and {ratIPow<=1};
+ -   * {discretelyValued}: an {IntValuedField} with the norm `|z| = ρ^(ival z)` is a discretely valued field;
+ -   * {discretelyValued-norm}: `|z| = ρ^(ival z)` for `z /= 0`;
+ -   * {discretelyValued-unitBall}: the closed unit ball is the valuation ring {intBall}.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.IntValuation
+\import Algebra.Field.IntValuation.ValuationRing
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR.Field
+\import Algebra.Semiring
+\import Arith.Conat.Pow
+\import Arith.Int
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.NormedAbGroup
+\open Monoid
+
+-- | `ρ^n` for `n : ℤ`
+\func ratIPow (r : PowBase) (n : Int) : Rat
+  => (Group.ipow {PosRat} (r.base, r.base>0) n).1
+  \where {
+    -- | The multiplicative group of positive rationals
+    \func PosRat : CGroup (\Sigma (q : Rat) (0 < q)) \cowith
+      | ide => (1, RatField.zro<ide)
+      | * a b => (a.1 * b.1, RatField.<_*_positive_positive a.2 b.2)
+      | ide-left => ext ide-left
+      | ide-right => ext ide-right
+      | *-assoc => ext *-assoc
+      | *-comm => ext *-comm
+      | inverse a => (finv a.1, RatField.finv>0 a.2)
+      | inverse-left {a} => ext (RatField.finv-left \lam q => <-irreflexive (transport (0 <) q a.2))
+  }
+
+\lemma ratIPow-+ {r : PowBase} {n m : Int} : ratIPow r (n IntRing.+ m) = ratIPow r n * ratIPow r m
+  => pmap __.1 (Group.ipow_+ {ratIPow.PosRat})
+
+\lemma ratIPow>0 {r : PowBase} {n : Int} : 0 < ratIPow r n
+  => (Group.ipow {ratIPow.PosRat} (r.base, r.base>0) n).2
+
+\lemma ratIPow-pos {r : PowBase} {k : Nat} : ratIPow r (pos k) = pow r.base k \elim k
+  | 0 => idp
+  | suc k => pmap (`* r.base) (ratIPow-pos {r} {k})
+
+\lemma ratIPow-one {r : PowBase} : ratIPow r (pos 1) = r.base
+  => ratIPow-pos {r} {1} *> ide-left
+
+-- | `ρ^n` is antitone in `n`
+\lemma ratIPow-anti {r : PowBase} {n m : Int} (n<=m : n IntRing.<= m) : ratIPow r m <= ratIPow r n
+  => \have | d : 0 <= m - n => linarith
+           | e : m = n + pos (iabs (m - n)) => rewrite (iabs.ofPos d) equation.cRing
+     \in rewrite e $ =_<= ratIPow-+ <=∘ <=_*_positive-right (LinearOrder.<_<= ratIPow>0)
+           (=_<= ratIPow-pos <=∘ RatField.pow<=1 (LinearOrder.<_<= r.base>0) (LinearOrder.<_<= r.base<1)) <=∘ =_<= ide-right
+
+\lemma one<=pos {n : Int} (n>0 : 0 < n) : pos 1 <= n \elim n
+  | pos 0 => absurd (<-irreflexive n>0)
+  | pos (suc k) => \have t : 0 <= pos k => IntRing.pos>=0 \in (linarith : pos 1 <= pos (suc k))
+  | neg (suc k) => absurd $ <-irreflexive (n>0 <∘l IntRing.neg<=0)
+
+-- | `ρ^n <= 1` if and only if `n >= 0`
+\lemma ratIPow<=1 {r : PowBase} {n : Int} : ratIPow r n <= 1 <-> 0 <= n
+  => (\lam le => \case LinearOrder.dec<_<= {IntRing} n 0 \with {
+    | inl n<0 => \have | m>=1 : pos 1 <= negative n => one<=pos (transport (`< _) (inv IntRing.negative_zro) (IntRing.negative_< n<0))
+                       | s : ratIPow r n * ratIPow r (negative n) = 1 => inv ratIPow-+ *> pmap (ratIPow r) negative-right
+                       | t : ratIPow r (negative n) <= r.base => ratIPow-anti m>=1 <=∘ =_<= ratIPow-one
+                       | u : ratIPow r n * ratIPow r (negative n) <= ratIPow r (negative n)
+                           => <=_*_positive-left le (LinearOrder.<_<= ratIPow>0) <=∘ =_<= ide-left
+       \in absurd $ <-irreflexive $ (=_<= (inv s) <=∘ u <=∘ t) <∘r r.base<1
+    | inr n>=0 => n>=0
+  }, \lam n>=0 => ratIPow-anti n>=0)
+
+-- | The rational norm `ρ^(ival z)`, `0` at `z = 0`
+\func qnorm {K : IntValuedField} (r : PowBase) (z : K) : Rat
+  => aux r z (K.decideEq z 0)
+  \where
+    \func aux {K : IntValuedField} (r : PowBase) (z : K) (d : Dec (z = 0)) : Rat \elim d
+      | yes _ => 0
+      | no p => ratIPow r (K.ival z p)
+
+\lemma qnorm-zro {K : IntValuedField} {r : PowBase} {z : K} (z=0 : z = 0) : qnorm r z = 0
+  => aux {K} {r} {z} {z=0} (K.decideEq z 0)
+  \where
+    \lemma aux {K : IntValuedField} {r : PowBase} {z : K} {z=0 : z = 0} (d : Dec (z = 0)) : qnorm.aux r z d = 0 \elim d
+      | yes _ => idp
+      | no p => absurd (p z=0)
+
+\lemma qnorm-nonzero {K : IntValuedField} {r : PowBase} {z : K} (p : z /= 0) : qnorm r z = ratIPow r (K.ival z p)
+  => aux {K} {r} {z} {p} (K.decideEq z 0)
+  \where
+    \lemma aux {K : IntValuedField} {r : PowBase} {z : K} {p : z /= 0} (d : Dec (z = 0)) : qnorm.aux r z d = ratIPow r (K.ival z p) \elim d
+      | yes e => absurd (p e)
+      | no q => pmap (ratIPow r) (K.ival-cong idp)
+
+\lemma qnorm>=0 {K : IntValuedField} {r : PowBase} {z : K} : 0 <= qnorm r z
+  => \case K.decideEq z 0 \with {
+    | yes e => =_<= (inv (qnorm-zro e))
+    | no p => LinearOrder.<_<= ratIPow>0 <=∘ =_<= (inv (qnorm-nonzero p))
+  }
+
+\lemma qnorm>0 {K : IntValuedField} {r : PowBase} {z : K} (p : 0 < qnorm r z) : z /= 0
+  => \lam z=0 => <-irreflexive (p <∘l =_<= (qnorm-zro z=0))
+
+\lemma qnorm-* {K : IntValuedField} {r : PowBase} {z w : K} : qnorm r (z * w) = qnorm r z * qnorm r w
+  => \case K.decideEq z 0, K.decideEq w 0 \with {
+    | yes z=0, _ => qnorm-zro (pmap (`* w) z=0 *> zro_*-left) *> inv (pmap (`* _) (qnorm-zro z=0) *> zro_*-left)
+    | _, yes w=0 => qnorm-zro (pmap (z *) w=0 *> zro_*-right) *> inv (pmap (_ *) (qnorm-zro w=0) *> zro_*-right)
+    | no z/=0, no w/=0 => \have zw : z * w /= 0 => K.nonZero_* z/=0 w/=0
+                          \in qnorm-nonzero zw *> pmap (ratIPow r) (K.ival_* z/=0 w/=0 zw) *> ratIPow-+ *> inv (pmap2 (*) (qnorm-nonzero z/=0) (qnorm-nonzero w/=0))
+  }
+
+\lemma qnorm-negative {K : IntValuedField} {r : PowBase} {z : K} : qnorm r (negative z) = qnorm r z
+  => \case K.decideEq z 0 \with {
+    | yes z=0 => qnorm-zro (pmap negative z=0 *> AddGroup.negative_zro) *> inv (qnorm-zro z=0)
+    | no z/=0 => \have nz : negative z /= 0 => \lam q => z/=0 (inv AddGroup.negative-isInv *> pmap negative q *> AddGroup.negative_zro)
+                 \in qnorm-nonzero nz *> pmap (ratIPow r) (K.ival-negative z/=0) *> inv (qnorm-nonzero z/=0)
+  }
+
+\lemma qnorm-ide {K : IntValuedField} {r : PowBase} : qnorm r (1 : K) = 1
+  => qnorm-nonzero (\lam q => K.zro/=ide (inv q)) *> pmap (ratIPow r) K.ival-ide
+
+\lemma qnorm-unif {K : IntValuedField} {r : PowBase} : qnorm r K.ivalUnif = r.base
+  => qnorm-nonzero K.ivalUnif/=0 *> pmap (ratIPow r) K.ival-unif *> ratIPow-one
+
+\lemma qnorm-ultra {K : IntValuedField} {r : PowBase} {z w : K} : (qnorm r (z + w) <= qnorm r z) || (qnorm r (z + w) <= qnorm r w)
+  => \case K.decideEq z 0, K.decideEq w 0, K.decideEq (z + w) 0 \with {
+    | yes z=0, _, _ => byRight $ =_<= (pmap (qnorm r) (pmap (`+ w) z=0 *> zro-left))
+    | _, yes w=0, _ => byLeft $ =_<= (pmap (qnorm r) (pmap (z +) w=0 *> zro-right))
+    | _, _, yes s=0 => byLeft $ =_<= (qnorm-zro s=0) <=∘ qnorm>=0
+    | no z/=0, no w/=0, no s/=0 => \case LinearOrder.dec<_<= {IntRing} (K.ival w w/=0) (K.ival z z/=0) \with {
+      | inl wz => byRight $ =_<= (qnorm-nonzero s/=0) <=∘ ratIPow-anti (K.ival-ultra w/=0 z/=0 (transport (__ /= 0) +-comm s/=0) (LinearOrder.<_<= wz) <=∘ =_<= (K.ival-cong +-comm)) <=∘ =_<= (inv (qnorm-nonzero w/=0))
+      | inr zw => byLeft $ =_<= (qnorm-nonzero s/=0) <=∘ ratIPow-anti (K.ival-ultra z/=0 w/=0 s/=0 zw) <=∘ =_<= (inv (qnorm-nonzero z/=0))
+    }
+  }
+
+\lemma qnorm<=1 {K : IntValuedField} {r : PowBase} {z : K} : qnorm r z <= 1 <-> intBall K z
+  => (\lam le p => ratIPow<=1.1 (=_<= (inv (qnorm-nonzero p)) <=∘ le),
+      \lam c => \case K.decideEq z 0 \with {
+        | yes z=0 => =_<= (qnorm-zro z=0) <=∘ LinearOrder.<_<= RatField.zro<ide
+        | no z/=0 => =_<= (qnorm-nonzero z/=0) <=∘ ratIPow<=1.2 (c z/=0)
+      })
+
+\lemma qnorm-discrete {K : IntValuedField} {r : PowBase} {z : K} (q : qnorm r z < 1) : qnorm r z <= r.base
+  => \case K.decideEq z 0 \with {
+    | yes z=0 => =_<= (qnorm-zro z=0) <=∘ LinearOrder.<_<= r.base>0
+    | no z/=0 => \case LinearOrder.dec<_<= {IntRing} 0 (K.ival z z/=0) \with {
+      | inl v>0 => =_<= (qnorm-nonzero z/=0) <=∘ ratIPow-anti (one<=pos v>0) <=∘ =_<= ratIPow-one
+      | inr v<=0 => \have t : 1 <= qnorm r z => ratIPow-anti v<=0 <=∘ =_<= (inv (qnorm-nonzero z/=0))
+                    \in absurd $ <-irreflexive (q <∘l t)
+    }
+  }
+
+-- | A ℤ-valued field with `|z| = ρ^(ival z)` is a discretely valued field
+\func discretelyValued (K : IntValuedField) (r : PowBase) : DiscretelyValuedField K \cowith
+  | CRing => K
+  | norm z => Real.fromRat (qnorm r z)
+  | norm_zro => Real.=-upper.1 (pmap Real.fromRat (qnorm-zro idp))
+  | norm_negative => Real.=-upper.1 (pmap Real.fromRat qnorm-negative)
+  | norm_* => Real.=-upper.1 (pmap Real.fromRat qnorm-* *> inv RealField.*-rat) *> RealField.*-upper (rat_real_nonneg qnorm>=0) (rat_real_nonneg qnorm>=0)
+  | norm_ide => Real.=-upper.1 (pmap Real.fromRat qnorm-ide)
+  | norm-ext {z} p => \case K.decideEq z 0 \with {
+    | yes e => e
+    | no q => absurd $ <-irreflexive $ transport (0 <) (Real.fromRat-inj ((Real.=-upper {_} {0}).2 p)) (transportInv (0 <) (qnorm-nonzero q) ratIPow>0)
+  }
+  | norm>0-inv q => K.nonZero-Inv (qnorm>0 (rat_real_<.2 q))
+  | norm-ultra {x} {y} => \case qnorm-ultra {K} {r} {x} {y} \with {
+    | byLeft h => rat_real_<=.1 h <=∘ join-left {RealAbGroup}
+    | byRight h => rat_real_<=.1 h <=∘ join-right {RealAbGroup}
+  }
+  | dvfUnif => K.ivalUnif
+  | dvfUnif>0 => rat_real_<.1 (transportInv (0 <) (qnorm-unif {K} {r}) r.base>0)
+  | dvfUnif<1 => rat_real_<.1 (transportInv (`< 1) (qnorm-unif {K} {r}) r.base<1)
+  | norm-discrete h => rat_real_<=.1 (qnorm-discrete (rat_real_<.2 h) <=∘ =_<= (inv (qnorm-unif {K} {r})))
+
+\lemma discretelyValued-norm {K : IntValuedField} {r : PowBase} {z : K} (p : z /= 0) : lnorm {discretelyValued K r} z = Real.fromRat (ratIPow r (K.ival z p))
+  => pmap Real.fromRat (qnorm-nonzero p)
+
+-- | The closed unit ball of {discretelyValued} is {intBall}
+\lemma discretelyValued-unitBall {K : IntValuedField} {r : PowBase} {z : K} : unitBall (discretelyValued K r) z <-> intBall K z
+  => (\lam b => qnorm<=1.1 (rat_real_<=.2 b), \lam c => rat_real_<=.1 (qnorm<=1.2 c))

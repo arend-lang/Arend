@@ -1,0 +1,149 @@
+{- | The π-adic completion of a π-adic DVR.
+ -   Public API:
+ -   * {adicCompletion}: `R̂ = lim R/π^n` is a complete π-adic DVR;
+ -   * {completionQuot}, {completionQuot-equiv}: `R̂/π^n ≅ R/π^n`.
+ -   The key fact is (∗) {adicCompletionDVR.mulU}: multiplication by `π` is an injective map `R/π^n → R/π^(n+1)`
+ -   ({adicCompletionDVR.mulU-inj}); it gives division by `π̂` of elements with zero first component
+ -   ({adicCompletionDVR.divUnif}) and the kernel of `R̂ → R/π^n` ({adicCompletionDVR.kernel-char}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\open Monoid
+\open AdicDVR
+
+-- | The π-adic completion `R̂ = lim R/π^n` of a π-adic DVR is a π-adic DVR
+\func adicCompletionDVR (R : AdicDVR) : AdicDVR \cowith
+  | CRing => RingSeqLimit tower
+  | uniformizer => unifHat R
+  | unif-regular p => AddGroup.fromZero $ hat-zero-div {R} $ PseudoRing.ldistr_- *> AddGroup.toZero p
+  | unif-notInv i => notInv-quot {R} {0} $ (RingSeqLimit.proj {tower} 1).func-Inv i
+  | unif-residue a => \case quot-dec {R} {1} (a.seq 1) 0 \with {
+    | yes a1 => byLeft \case divUnif a1 \with {
+      | (b, p) => LDiv.make b p
+    }
+    | no ne => byRight $ (RingSeqLimit.inv-char {tower}).2 \lam n => transport Inv (a.seq-compat n) $ (quotMap n).func-Inv (unit-suc ne n)
+  }
+  | unif-separated d => RingSeqLimit.ext {tower} \lam n => kernel-char.1 (d n)
+  \where {
+    \func unifHat (R : AdicDVR) : RingSeqLimit R.tower
+      => toDVRCompletion R.uniformizer
+
+    \lemma quot-zero {R : AdicDVR} {n : Nat} {x : R} : (FactorRing.inF {Ideal.closure1 (pow R.uniformizer n)} x = 0) <-> TruncP (LDiv (pow R.uniformizer n) x)
+      => \have q : x - 0 = x => pmap (x +) AddGroup.negative_zro *> zro-right
+         \in (\lam p => transport (\lam y => TruncP (LDiv _ y)) q (quot-eq.1 p), \lam d => quot-eq.2 (transportInv (\lam y => TruncP (LDiv _ y)) q d))
+
+    -- | (∗) multiplication by `π` as a map `R/π^n → R/π^(n+1)`
+    \func mulU {R : AdicDVR} {n : Nat} (c : R.quot n) : R.quot (suc n) \elim c
+      | in~ x => FactorRing.inF (R.uniformizer * x)
+      | ~-equiv x y r => FactorRing.fequiv $ Ideal.closure1_LDiv.2 $ transport (\lam z => TruncP (LDiv _ z)) PseudoRing.ldistr_- $ ldiv-scale R.uniformizer (Ideal.closure1_LDiv.1 r)
+
+    \lemma mulU-inj {R : AdicDVR} {n : Nat} {c c' : R.quot n} (p : mulU c = mulU c') : c = c' \elim c, c'
+      | in~ x, in~ y => (quot-eq {R} {n} {x} {y}).2 $ ldiv-cancel R.unif-regular $ transportInv (\lam z => TruncP (LDiv _ z)) PseudoRing.ldistr_- $ (quot-eq {R} {suc n} {R.uniformizer * x} {R.uniformizer * y}).1 p
+
+    \lemma mulU-zro {R : AdicDVR} {n : Nat} : mulU {R} {n} 0 = 0
+      => pmap FactorRing.inF zro_*-right
+
+    \lemma quotMap-mulU {R : AdicDVR} {n : Nat} (c : R.quot n) : R.quotMap n (mulU c) = FactorRing.inF R.uniformizer * c \elim c
+      | in~ x => idp
+
+    \lemma mulU-quotMap {R : AdicDVR} {n : Nat} (c : R.quot (suc n)) : mulU (R.quotMap n c) = FactorRing.inF R.uniformizer * c \elim c
+      | in~ x => idp
+
+    -- | If the component at `n + 1` is represented by `x`, then so is the component at `1`
+    \lemma lim-reduce {R : AdicDVR} {a : RingSeqLimit R.tower} {n : Nat} {x : R} (p : a.seq (suc n) = FactorRing.inF x) : a.seq 1 = FactorRing.inF x \elim n
+      | 0 => p
+      | suc n => lim-reduce $ inv (a.seq-compat (suc n)) *> pmap (quotMap (suc n)) p
+
+    \lemma notInv-quot {R : AdicDVR} {n : Nat} (i : Inv {R.quot (suc n)} (FactorRing.inF R.uniformizer)) : Empty
+      => \case \elim i \with {
+        | (in~ y, _, q) => \case (quot-eq {R} {suc n} {R.uniformizer * y} {1}).1 q \with {
+          | inP (e : LDiv) => R.unif-notInv $ Inv.lmake (y - pow R.uniformizer n * e.inv) $ equation.cRing {e.inv-right}
+        }
+      }
+
+    \lemma hat-zero-div {R : AdicDVR} {a : RingSeqLimit R.tower} (p : unifHat R * a = 0) : a = 0
+      => RingSeqLimit.ext {tower} \lam n => inv (a.seq-compat n) *> mulU-inj (mulU-quotMap (a.seq (suc n)) *> pmap (RingSeqLimit.proj {tower} (suc n)) p *> inv mulU-zro)
+
+    -- | Division by `π̂` of an element whose first component vanishes
+    \lemma divUnif {R : AdicDVR} {a : RingSeqLimit R.tower} (a1 : a.seq 1 = 0) : \Sigma (b : RingSeqLimit R.tower) (unifHat R * b = a)
+      \level \lam s t => ext (AddGroup.fromZero $ hat-zero-div {R} $ PseudoRing.ldistr_- *> AddGroup.toZero (s.2 *> inv t.2))
+      => \let b : RingSeqLimit tower => \new SeqLimElem tower (\lam n => (step n).1) (\lam n => mulU-inj $ mulU-quotMap _ *> inv (quotMap-mulU _) *> pmap (quotMap (suc n)) (step (suc n)).2 *> a.seq-compat (suc n) *> inv (step n).2)
+         \in (b, RingSeqLimit.ext {tower} \lam n => inv (quotMap-mulU _) *> pmap (quotMap n) (step n).2 *> a.seq-compat n)
+      \where
+        \lemma step (n : Nat) : \Sigma (c : R.quot n) (mulU c = a.seq (suc n))
+          => TruncP.remove {\Sigma (c : quot n) (mulU c = a.seq (suc n))} (\lam s t => ext (mulU-inj (s.2 *> inv t.2))) $ cases (a.seq (suc n) arg addPath) \with {
+            | in~ x, p => \case (quot-zero {R} {1} {x}).1 (inv (lim-reduce {R} {a} {n} {x} p) *> a1) \with {
+              | inP (e : LDiv) => inP (FactorRing.inF e.inv, pmap (FactorRing.inF {Ideal.closure1 (pow R.uniformizer (suc n))}) (pmap (`* e.inv) (inv ide-left) *> e.inv-right))
+            }
+          }
+
+    -- | `π̂^n | a` iff the `n`-th component of `a` vanishes
+    \lemma kernel-char {R : AdicDVR} {n : Nat} {a : RingSeqLimit R.tower} : TruncP (LDiv (pow (unifHat R) n) a) <-> a.seq n = 0
+      => (\lam (inP (d : LDiv)) => inv (pmap (RingSeqLimit.proj {tower} n) d.inv-right) *> pmap (* d.inv.seq n) (unifHat-pow n) *> zro_*-left, kernel-inv)
+      \where
+        \lemma unifHat-pow (n : Nat) : RingSeqLimit.proj {R.tower} n (pow (unifHat R) n) = 0
+          => (RingSeqLimit.proj {tower} n).func-pow *> inv (factorHom {Ideal.closure1 (pow R.uniformizer n)}).func-pow *> (quot-zero {R} {n}).2 (inP (LDiv.make 1 ide-right))
+
+        \lemma kernel-inv {R : AdicDVR} {n : Nat} {a : RingSeqLimit R.tower} (p : a.seq n = 0) : TruncP (LDiv (pow (unifHat R) n) a) \elim n
+          | 0 => inP (LDiv.make a ide-left)
+          | suc n => \case divUnif (lim-reduce p) \with {
+            | (b, q) => \case kernel-inv {R} {n} {b} (mulU-inj $ pmap mulU (inv (b.seq-compat n)) *> mulU-quotMap (b.seq (suc n)) *> pmap (RingSeqLimit.proj {tower} (suc n)) q *> p *> inv mulU-zro) \with {
+              | inP (d : LDiv) => \let | H => RingSeqLimit tower
+                                       | P => pow (unifHat R) n
+                                   \in inP $ LDiv.make d.inv $ Monoid.*-assoc {H} {P} {unifHat R} {d.inv} *> pmap (P *) (CMonoid.*-comm {H} {unifHat R} {d.inv}) *>
+                                         inv (Monoid.*-assoc {H} {P} {d.inv} {unifHat R}) *> pmap (`* unifHat R) d.inv-right *> CMonoid.*-comm {H} {b} {unifHat R} *> q
+            }
+          }
+
+    \lemma unit-suc {R : AdicDVR} {a : RingSeqLimit R.tower} (ne : Not (a.seq 1 = 0)) (n : Nat) : Inv (a.seq (suc n))
+      => cases (a.seq (suc n) arg addPath) \with {
+        | in~ x, p => \case R.unif-residue x \with {
+          | byLeft d => absurd $ ne $ lim-reduce {R} {a} {n} {x} p *> (quot-zero {R} {1} {x}).2 (inP (transportInv (LDiv __ x) ide-left d))
+          | byRight xi => (factorHom {Ideal.closure1 (pow R.uniformizer (suc n))}).func-Inv xi
+        }
+      }
+  }
+
+-- | The isomorphism `R̂/π̂^n ≅ R/π^n`
+\func completionQuot (R : AdicDVR) (n : Nat) : RingHom ((adicCompletionDVR R).quot n) (R.quot n)
+  => factor-lift (RingSeqLimit.proj {tower} n) \lam d => adicCompletionDVR.kernel-char.1 (Ideal.closure1_LDiv.1 d)
+
+\lemma completionQuot-inj {R : AdicDVR} {n : Nat} : IsInj (completionQuot R n)
+  => \lam {z} {z'} => \case \elim z, \elim z' \with {
+    | in~ a, in~ b => \lam p => quot-eq.2 $ adicCompletionDVR.kernel-char.2 $ AddGroup.toZero p
+  }
+
+\lemma completionQuot-equiv {R : AdicDVR} {n : Nat} : IsEquiv (completionQuot R n)
+  => IsEquiv.fromInjSurj completionQuot-inj \case \elim __ \with {
+    | in~ x => inP (FactorRing.inF (R.toDVRCompletion x), idp)
+  }
+
+-- | The π-adic completion is complete
+\func adicCompletion (R : AdicDVR) : CompleteAdicDVR \cowith
+  | AdicDVR => adicCompletionDVR R
+  | isDVRComplete c => inP (\new SeqLimElem tower (\lam n => completionQuot R n (c.seq n)) (\lam n => natural (c.seq (suc n)) *> pmap (completionQuot R n) (c.seq-compat n)),
+                         RingSeqLimit.ext \lam n => completionQuot-inj {R} {n} idp)
+  \where
+    \lemma natural {n : Nat} (z : (adicCompletionDVR R).quot (suc n)) : R.quotMap n (completionQuot R (suc n) z) = completionQuot R n (quotMap n z) \elim z
+      | in~ b => b.seq-compat n

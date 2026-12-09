@@ -1,0 +1,245 @@
+{- | The field of fractions `R[1/π]` of an ℕ∞-valuation ring as a discretely valued field.
+ -   Public API:
+ -   * {adicField}: `K = R[1/π]` with `|x/πᵐ| = ρ^(v(x)-m)` is a discretely valued field;
+ -   * {adicField-norm-locR}: `|x| = ρ^v(x)` for `x : R`;
+ -   * {adicField-ball-char}: `|z| <= ρⁿ` if and only if `z ∈ πⁿR`;
+ -   * {adicField-locR-inj}: `R → K` is injective;
+ -   * {adicField-unitBall} and {adicField-unitBall-equiv}: `R` is isomorphic to the valuation ring of `K`;
+ -   * {adicValuedRing}: `R` itself with `|x| = ρ^v(x)` as a valued ring, which is definite ({adicValuedRing-ext}),
+ -     ultrametric ({adicValuedRing-ultra}) and preserved by `R → K` ({adicValuedRing-locR}), so `R → K` is an isometry
+ -     ({adicValuedRing-locR-map}).
+ -   The norm of `x/s` is `ρ^v(x) / ρ^v(s)` ({adicField.normFun}); its properties reduce to those of {cpow}
+ -   via the valuation laws ({adicField.cp-*}, {adicField.cp-ultra}, {adicField.cp>0-factor}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR.Field
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Conat
+\import Arith.Conat.Pow
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\open Monoid
+\open Conat
+\open SubMonoid (powers)
+
+-- | `R[1/π]` is a discretely valued field
+\func adicField (V : ConatValuation) (r : PowBase) : DiscretelyValuedField (LocType (powers V.uniformizer)) \cowith
+  | CRing => LocRing (powers V.uniformizer)
+  | norm => adicField.normFun {V} {r}
+  | norm_zro => Real.=-upper.1 adicField.norm-zro
+  | norm_negative => Real.=-upper.1 adicField.norm-neg
+  | norm_* => Real.=-upper.1 adicField.norm-* *> RealField.*-upper adicField.norm>=0 adicField.norm>=0
+  | norm_ide => Real.=-upper.1 adicField.norm-ide
+  | norm-ext p => adicField.norm-ext' ((Real.=-upper {_} {0}).2 p)
+  | norm>0-inv => adicField.norm>0-inv'
+  | norm-ultra => adicField.norm-ultra join-left join-right
+  | dvfUnif => inl~ (V.uniformizer, 1, (powers V.uniformizer).contains_ide)
+  | dvfUnif>0 => rat_real_<.1 r.base>0 <∘l =_<= (inv (adicField.norm-unif {V} {r}))
+  | dvfUnif<1 => =_<= (adicField.norm-unif {V} {r}) <∘r rat_real_<.1 r.base<1
+  | norm-discrete => adicField.norm-discrete'
+  \where {
+    -- | `ρ^v(x)`
+    \func cp {V : ConatValuation} {r : PowBase} (x : V) : Real
+      => cpow r (V.val x)
+
+    \lemma cp-* {V : ConatValuation} {r : PowBase} {x y : V} : cp {V} {r} (x * y) = cp {V} {r} x * cp {V} {r} y
+      => pmap (cpow r) V.val_* *> cpow-+
+
+    \lemma cp-unit {V : ConatValuation} {r : PowBase} {u : V} (ui : Inv u) : cp {V} {r} u = 1
+      => pmap (cpow r) (V.val-zero.2 ui) *> cpow-fromNat
+
+    \lemma cp-unif {V : ConatValuation} {r : PowBase} : cp {V} {r} V.uniformizer = Real.fromRat r.base
+      => pmap (cpow r) V.val-unif *> cpow-fromNat *> pmap Real.fromRat ide-left
+
+    \lemma cp-pow {V : ConatValuation} {r : PowBase} {n : Nat} : cp {V} {r} (pow V.uniformizer n) = Real.fromRat (pow r.base n) \elim n
+      | 0 => cp-unit (Inv.ide-isInv {V})
+      | suc n => cp-* *> pmap2 (*) cp-pow cp-unif *> RealField.*-rat
+
+    \lemma cp-S {V : ConatValuation} {r : PowBase} {s : V} (Ss : powers V.uniformizer s) : 0 < cp {V} {r} s \elim Ss
+      | inP (n, idp) => rat_real_<.1 (RatField.pow>0 r.base>0) <∘l =_<= (inv cp-pow)
+
+    \lemma cp-zero {V : ConatValuation} {r : PowBase} : cp {V} {r} 0 = 0
+      => pmap (cpow r) (V.val-infty.2 idp) *> cpow-infty
+
+    \lemma cp-neg {V : ConatValuation} {r : PowBase} {x : V} : cp {V} {r} (negative x) = cp {V} {r} x
+      => pmap cp (inv V.negative_ide-left) *> cp-* *> pmap (`* _) (cp-unit (Inv.lmake (negative 1) equation.cRing)) *> ide-left
+
+    \lemma cp>=0 {V : ConatValuation} {r : PowBase} {x : V} : 0 <= cp {V} {r} x
+      => cpow>=0
+
+    \lemma cp-ultra {V : ConatValuation} {r : PowBase} {x y : V} {c : Real} (xc : cp {V} {r} x <= c) (yc : cp {V} {r} y <= c) : cp {V} {r} (x + y) <= c
+      => cpow-ultra (\lam k p q => V.val_+ p q) xc yc
+
+    \lemma cp=0 {V : ConatValuation} {r : PowBase} {x : V} (p : cp {V} {r} x = 0) : x = 0
+      => V.val-infty.1 $ infty-char \lam n => cpow<=-geq $ =_<= p <=∘ rat_real_<=.1 (RatField.pow>=0 (LinearOrder.<_<= r.base>0))
+
+    \lemma cp>0-factor {V : ConatValuation} {r : PowBase} {x : V} (p : 0 < cp {V} {r} x) : ∃ (u : V) (Inv u) (k : Nat) (x = u * pow V.uniformizer k)
+      => \case cpow>0-finite p \with {
+        | inP (k, vx) => \case V.adicDVR.approx x (suc k) \with {
+          | byLeft d => absurd $ \have t => fromNat-char.1 (transport (suc k <=c) vx (V.div-val d)) \in linarith
+          | byRight (inP (j, _, u, ui, xe)) => inP (u, ui, j, xe)
+        }
+      }
+
+    \lemma pinv-eq {a s z : Real} (s>0 : 0 < s) (h : z * s = a) : a * RealField.pinv s s>0 = z
+      => equation.cRing {inv h, RealField.pinv-right s>0}
+
+    \lemma pinv-eq2 {a s b t : Real} (s>0 : 0 < s) (t>0 : 0 < t) (h : a * t = b * s) : a * RealField.pinv s s>0 = b * RealField.pinv t t>0
+      => pinv-eq s>0 $ equation.cRing {inv h, RealField.pinv-right t>0}
+
+    \lemma pinv-le {a s c : Real} (s>0 : 0 < s) (h : a <= c * s) : a * RealField.pinv s s>0 <= c
+      => RealField.<=_*_positive-left h (LinearOrder.<_<= (RealField.pinv>0 s>0)) <=∘ =_<= (equation.cRing {RealField.pinv-right s>0})
+
+    \lemma pinv-le-conv {a s c : Real} (s>0 : 0 < s) (h : a * RealField.pinv s s>0 <= c) : a <= c * s
+      => =_<= (equation.cRing {RealField.pinv-left s>0}) <=∘ RealField.<=_*_positive-left h (LinearOrder.<_<= s>0)
+
+    \lemma pinv-lt-conv {a s c : Real} (s>0 : 0 < s) (h : a * RealField.pinv s s>0 < c) : a < c * s
+      => =_<= (equation.cRing {RealField.pinv-left s>0}) <∘r RealField.<_*_positive-left h s>0
+
+    -- | `|x/s| = ρ^v(x) / ρ^v(s)`
+    \func nm {V : ConatValuation} {r : PowBase} (x s : V) (Ss : powers V.uniformizer s) : Real
+      => cp {V} {r} x * RealField.pinv (cp {V} {r} s) (cp-S Ss)
+
+    \lemma nm-equiv {V : ConatValuation} {r : PowBase} {a b : \Sigma (x y : V) (powers V.uniformizer y)} (p : a.1 * b.2 = b.1 * a.2) : nm {V} {r} a.1 a.2 a.3 = nm {V} {r} b.1 b.2 b.3
+      => pinv-eq2 (cp-S a.3) (cp-S b.3) (inv cp-* *> pmap cp p *> cp-*)
+
+    \func normFun {V : ConatValuation} {r : PowBase} (z : LocRing (powers V.uniformizer)) : Real \elim z
+      | in~ (x, s, Ss) => nm {V} {r} x s Ss
+      | ~-equiv a b p => nm-equiv p
+
+    \lemma norm>=0 {V : ConatValuation} {r : PowBase} {z : LocRing (powers V.uniformizer)} : 0 <= normFun {V} {r} z \elim z
+      | in~ (x, s, Ss) => RealField.<=_*_positive_positive cp>=0 (LinearOrder.<_<= (RealField.pinv>0 (cp-S Ss)))
+
+    \lemma norm-locR {V : ConatValuation} {r : PowBase} {x : V} : normFun {V} {r} (inl~ (x, 1, (powers V.uniformizer).contains_ide)) = cp {V} {r} x
+      => pinv-eq (cp-S (powers V.uniformizer).contains_ide) $ pmap (_ *) (cp-unit (Inv.ide-isInv {V})) *> ide-right
+
+    \lemma norm-unif {V : ConatValuation} {r : PowBase} : normFun {V} {r} (inl~ (V.uniformizer, 1, (powers V.uniformizer).contains_ide)) = Real.fromRat r.base
+      => norm-locR {V} {r} *> cp-unif {V} {r}
+
+    \lemma norm-zro {V : ConatValuation} {r : PowBase} : normFun {V} {r} 0 = 0
+      => pmap (`* _) (cp-zero {V} {r}) *> RealField.zro_*-left
+
+    \lemma norm-neg {V : ConatValuation} {r : PowBase} {z : LocRing (powers V.uniformizer)} : normFun {V} {r} (negative z) = normFun {V} {r} z \elim z
+      | in~ (x, s, Ss) => pmap (`* _) cp-neg
+
+    \lemma norm-ide {V : ConatValuation} {r : PowBase} : normFun {V} {r} 1 = 1
+      => RealField.pinv-right (cp-S {V} {r} (powers V.uniformizer).contains_ide)
+
+    \lemma norm-* {V : ConatValuation} {r : PowBase} {z w : LocRing (powers V.uniformizer)} : normFun {V} {r} (z * w) = normFun {V} {r} z * normFun {V} {r} w \elim z, w
+      | in~ (x, s, Ss), in~ (y, t, St) => pinv-eq (cp-S ((powers V.uniformizer).contains_* Ss St)) $ equation.cRing {cp-* {V} {r} {s} {t}, cp-* {V} {r} {x} {y}, RealField.pinv-right (cp-S {V} {r} Ss), RealField.pinv-right (cp-S {V} {r} St)}
+
+    -- | The ultrametric inequality in the form `|z|, |w| <= c ⇒ |z + w| <= c`
+    \lemma norm-ultra {V : ConatValuation} {r : PowBase} {z w : LocRing (powers V.uniformizer)} {c : Real} (zc : normFun {V} {r} z <= c) (wc : normFun {V} {r} w <= c) : normFun {V} {r} (z + w) <= c \elim z, w
+      | in~ (x, s, Ss), in~ (y, t, St) => pinv-le (cp-S ((powers V.uniformizer).contains_* Ss St)) $ cp-ultra
+          (=_<= cp-* <=∘ RealField.<=_*_positive-left (pinv-le-conv (cp-S Ss) zc) cp>=0 <=∘ =_<= (*-assoc *> pmap (c *) (inv cp-*)))
+          (=_<= cp-* <=∘ RealField.<=_*_positive-left (pinv-le-conv (cp-S St) wc) cp>=0 <=∘ =_<= (*-assoc *> pmap (c *) (inv cp-* *> pmap cp *-comm)))
+
+    \lemma norm-ext' {V : ConatValuation} {r : PowBase} {z : LocRing (powers V.uniformizer)} (p : normFun {V} {r} z = 0) : z = 0 \elim z
+      | in~ (x, s, Ss) => rewrite (cp=0 $ <=-antisymmetric (pinv-le-conv (cp-S Ss) (=_<= p) <=∘ =_<= RealField.zro_*-left) cp>=0) $ ~-lequiv1 (zro_*-left *> inv zro_*-left)
+
+    \lemma norm>0-inv' {V : ConatValuation} {r : PowBase} {z : LocRing (powers V.uniformizer)} (p : 0 < normFun {V} {r} z) : Inv z \elim z
+      | in~ (x, s, Ss) => \case cp>0-factor {V} {r} {x} (transport (0 <) (equation.cRing {RealField.pinv-left (cp-S {V} {r} Ss)}) (RealField.<_*_positive_positive p (cp-S Ss))) \with {
+        | inP (u, ui, k, xe) => Inv.rmake (inl~ {_} {powers V.uniformizer} (s * ui.inv, pow V.uniformizer k, inP (k, idp))) $ ~-lequiv1 {_} {powers V.uniformizer} $ equation.cRing {xe, ui.inv-right}
+      }
+
+    \lemma norm-discrete' {V : ConatValuation} {r : PowBase} {z : LocRing (powers V.uniformizer)} (p : normFun {V} {r} z < 1) : normFun {V} {r} z <= normFun {V} {r} (inl~ (V.uniformizer, 1, (powers V.uniformizer).contains_ide)) \elim z
+      | in~ (x, s, inP (m, idp)) =>
+        \have | lt : cp {V} {r} x < cpow r (fromNat m) => pinv-lt-conv (cp-S (inP (m, idp))) p <∘l =_<= (ide-left *> cp-pow *> inv cpow-fromNat)
+              | ge : suc m <=c V.val x => cpow<-geq (lt <∘l =_<= cpow-fromNat)
+              | le : cp {V} {r} x <= Real.fromRat (pow r.base (suc m)) => cpow-anti (\lam k q => <=c-mono (fromNat-char.1 q) ge) <=∘ =_<= cpow-fromNat
+        \in pinv-le (cp-S (inP (m, idp))) $ le <=∘ =_<= (inv RealField.*-rat *> *-comm *> inv (pmap2 (*) norm-unif cp-pow))
+  }
+
+-- | `R` with the norm `|x| = ρ^v(x)`
+\func adicValuedRing (V : ConatValuation) (r : PowBase) : PseudoValuedRing V \cowith
+  | Ring => V
+  | norm x => adicField.cp {V} {r} x
+  | norm_zro => Real.=-upper.1 adicField.cp-zero
+  | norm_negative => Real.=-upper.1 adicField.cp-neg
+  | norm_+ => transport (_ ExUpperRealAbMonoid.<=) RealAbGroup.+-upper $ Real.<=-upper.1 $
+                adicField.cp-ultra (transport (`<= _) zro-right (<=_+ <=-refl adicField.cp>=0)) (transport (`<= _) zro-left (<=_+ adicField.cp>=0 <=-refl))
+  | norm_* => Real.=-upper.1 adicField.cp-* *> RealField.*-upper adicField.cp>=0 adicField.cp>=0
+  | norm_ide => Real.=-upper.1 (adicField.cp-unit (Inv.ide-isInv {V}))
+
+-- | The norm of {adicValuedRing} is definite
+\lemma adicValuedRing-ext {V : ConatValuation} {r : PowBase} {x : V} (p : lnorm {adicValuedRing V r} x = 0) : x = 0
+  => adicField.cp=0 p
+
+-- | The norm of {adicValuedRing} is ultrametric
+\lemma adicValuedRing-ultra {V : ConatValuation} {r : PowBase} {x y : V} {c : Real}
+                            (xc : lnorm {adicValuedRing V r} x <= c) (yc : lnorm {adicValuedRing V r} y <= c) : lnorm {adicValuedRing V r} (x + y) <= c
+  => adicField.cp-ultra xc yc
+
+-- | `R → R[1/π]` preserves norms
+\lemma adicValuedRing-locR {V : ConatValuation} {r : PowBase} {x : V} : lnorm {adicField V r} (locR x) = lnorm {adicValuedRing V r} x
+  => adicField.norm-locR
+
+-- | `R → R[1/π]` as an isometry {adicValuedRing} → {adicField}
+\func adicValuedRing-locR-map (V : ConatValuation) (r : PowBase) : NormedIsometricMap (adicValuedRing V r) (adicField V r) (locR {V} {powers V.uniformizer}) \cowith
+  | func-+ => locR.func-+
+  | func-norm-isometry => Real.=-upper.1 adicValuedRing-locR
+
+-- | `|x| = ρ^v(x)` for `x : R`
+\lemma adicField-norm-locR {V : ConatValuation} {r : PowBase} {x : V} : lnorm {adicField V r} (locR x) = cpow r (V.val x)
+  => adicField.norm-locR
+
+-- | `|z| <= ρⁿ` if and only if `z ∈ πⁿR`
+\lemma adicField-ball-char {V : ConatValuation} {r : PowBase} {n : Nat} {z : adicField V r}
+  : lnorm {adicField V r} z <= Real.fromRat (pow r.base n) <-> ∃ (x : V) (z = locR (pow V.uniformizer n * x))
+  => (adicField-ball-char.ball-le, \lam (inP (x, p)) => rewrite p $ =_<= (adicField.norm-locR *> adicField.cp-*) <=∘
+        RealField.<=_*_positive-right adicField.cp>=0 cpow<=1 <=∘ =_<= (pmap (`* _) adicField.cp-pow *> ide-right))
+  \where
+    \lemma ball-le {V : ConatValuation} {r : PowBase} {n : Nat} {z : adicField V r} (h : lnorm {adicField V r} z <= Real.fromRat (pow r.base n)) : ∃ (x : V) (z = locR (pow V.uniformizer n * x)) \elim z
+      | in~ (x, s, inP (m, idp)) =>
+        \have | le : adicField.cp {V} {r} x <= Real.fromRat (pow r.base (n Nat.+ m)) => adicField.pinv-le-conv (adicField.cp-S {V} {r} {pow V.uniformizer m} (inP (m, idp))) h <=∘ =_<= (pmap (_ *) (adicField.cp-pow {V} {r}) *> RealField.*-rat *> pmap Real.fromRat (inv pow_+))
+              | ge : n Nat.+ m <=c V.val x => cpow<=-geq le
+        \in \case V.val-div ge \with {
+          | inP (d : LDiv) => \have e : x = pow V.uniformizer n * pow V.uniformizer m * d.inv => inv d.inv-right *> pmap (`* _) pow_+
+                              \in inP (d.inv, ~-lequiv1 (equation.cRing {e}))
+        }
+
+-- | `R → R[1/π]` is injective
+\lemma adicField-locR-inj {V : ConatValuation} {x y : V} (p : locR {V} {powers V.uniformizer} x = locR y) : x = y
+  => \case ~-unlequiv p \with {
+    | inP (c, inP (k, idp), q) => V.fromZero $ pow-regular-zro {V} {k} (equation.cRing {q})
+  }
+  \where
+    \lemma pow-regular-zro {V : ConatValuation} {k : Nat} {w : V} (p : pow V.uniformizer k * w = 0) : w = 0 \elim k
+      | 0 => inv ide-left *> p
+      | suc k => pow-regular-zro $ V.unif-regular-zro (equation.cRing {p})
+
+-- | `R` is the valuation ring of `R[1/π]`
+\func adicField-unitBall (V : ConatValuation) (r : PowBase) : RingHom V (ICRing (unitBall (adicField V r)))
+  => ICRing.corestrict {_} {unitBall (adicField V r)} locR \lam x => (adicField-ball-char {V} {r} {0}).2 (inP (x, pmap locR (inv ide-left)))
+
+\lemma adicField-unitBall-equiv {V : ConatValuation} {r : PowBase} : IsEquiv (adicField-unitBall V r)
+  => IsEquiv.fromInjSurj (\lam p => adicField-locR-inj (pmap __.1 p)) \lam z => \case (adicField-ball-char {V} {r} {0}).1 z.2 \with {
+    | inP (x, p) => inP (x, ext (inv (p *> pmap locR ide-left)))
+  }

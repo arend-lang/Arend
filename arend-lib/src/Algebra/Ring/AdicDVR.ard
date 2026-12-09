@@ -1,0 +1,204 @@
+{- | π-adic DVRs: a ring with a regular non-unit `π` such that `R/π` is a discrete field and `R` is `π`-adically separated.
+ -   Public API:
+ -   * {AdicDVR}, a {LocalCRing} with maximal ideal `(π)`;
+ -   * {AdicDVR.divPow-dec}, {AdicDVR.divPow}, {AdicDVR.approx},
+ -     the apartness {AdicDVR.apart0} with {AdicDVR.apart-factor}, the integral domain {AdicDVR.integralDomain},
+ -     and the truncations `R/π^n` = {AdicDVR.quot} with {AdicDVR.quot-dec}, {AdicDVR.quot-factor}, {AdicDVR.quot-noetherian}.
+ -}
+
+\import Algebra.Domain
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Equiv
+\import Function
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Local
+\import Algebra.Ring.Noetherian
+\import Algebra.Ring.Uniformizer
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.StrictOrder
+\import Paths
+\import Relation.Equivalence
+\import Paths.Meta
+\import Set
+\open Monoid
+
+\class AdicDVR \extends LocalCRing, UniformizerCRing {
+  -- | `R/π` is a discrete field
+  | unif-residue (x : E) : LDiv uniformizer x || Inv x
+  -- | `R` is `π`-adically separated
+  | unif-separated {x : E} : (\Pi (n : Nat) -> TruncP (LDiv (pow uniformizer n) x)) -> x = 0
+
+  | locality a => \case unif-residue a \with {
+    | byRight ai => byLeft ai
+    | byLeft d => byRight \case unif-residue (a + 1) \with {
+      | byRight r => r
+      | byLeft e => absurd $ unif-notInv $ Inv.rmake (e.inv - d.inv) $ equation.cRing {e.inv-right, d.inv-right}
+    }
+  }
+
+  -- | The residue alternative as an {Or}
+  \lemma residue-or (x : E) : Or (LDiv uniformizer x) (Inv x)
+    => TruncP.remove (\lam s t => \case \elim s, \elim t \with {
+      | inl s, inl t => pmap inl (regular-ldiv-isProp unif-regular s t)
+      | inr s, inr t => pmap inr (Inv.levelProp s t)
+      | inl s, inr t => absurd $ unif-notInv (Inv.Inv_LDiv t s)
+      | inr s, inl t => absurd $ unif-notInv (Inv.Inv_LDiv s t)
+    }) (||.toOr (unif-residue x))
+
+  \protected \lemma nonUnits : NonUnitsPrincipal uniformizer
+    => \lam x => (\lam nx => \case residue-or x \with {
+      | inl d => inP d
+      | inr xi => absurd (nx xi)
+    }, \lam (inP d) xi => unif-notInv (Inv.Inv_LDiv xi d))
+
+  \protected \lemma residuallyDiscrete : IsResiduallyDiscrete \this
+    => \lam x => \case residue-or x \with {
+      | inl d => no \lam xi => unif-notInv (Inv.Inv_LDiv xi d)
+      | inr xi => yes xi
+    }
+
+  -- | divisibility by `π^n` is decidable
+  \lemma divPow-dec (n : Nat) (x : E) : Dec (TruncP (LDiv (pow uniformizer n) x)) \elim n
+    | 0 => yes $ inP $ LDiv.make x ide-left
+    | suc n => \case residue-or x \with {
+      | inr xi => no \lam (inP (d : LDiv)) => unif-notInv $ Inv.Inv_LDiv xi $ LDiv.make (pow uniformizer n * d.inv) $ equation.cRing {d.inv-right}
+      | inl (d : LDiv) => \case divPow-dec n d.inv \with {
+        | yes (inP e) => yes $ inP $ LDiv.make e.inv $ equation.cRing {e.inv-right, d.inv-right}
+        | no ne => no \lam (inP (e : LDiv)) => ne $ inP $ LDiv.make e.inv $ unif-regular $ equation.cRing {d.inv-right, e.inv-right}
+      }
+    }
+
+  -- | The unique quotient by `π^n`
+  \func divPow {n : Nat} {x : E} (d : TruncP (LDiv (pow uniformizer n) x)) : LDiv (pow uniformizer n) x
+    => TruncP.remove pow-isProp d
+
+  -- | `π^(k+1)` does not divide `u π^k` for a unit `u`
+  \lemma notDiv-unit {u : E} (ui : Inv u) {k : Nat} : Not (LDiv (pow uniformizer (suc k)) (u * pow uniformizer k))
+    => \lam (d : LDiv) => unif-notInv $ Inv.Inv_LDiv ui $ LDiv.make d.inv $ pow-regular unif-regular {k} $ equation.cRing {d.inv-right}
+
+  -- | Approximate valuation: `π^n | x`, or `x = u π^k` with `k < n` and `u` a unit
+  \lemma approx (x : E) (n : Nat) : TruncP (LDiv (pow uniformizer n) x) || ∃ (k : Nat) (k < n) (u : E) (Inv u) (x = u * pow uniformizer k) \elim n
+    | 0 => byLeft $ inP $ LDiv.make x ide-left
+    | suc n => \case residue-or x \with {
+      | inr xi => byRight $ inP (0, linarith, x, xi, inv ide-right)
+      | inl (d : LDiv) => \case approx d.inv n \with {
+        | byLeft (inP e) => byLeft $ inP $ LDiv.make e.inv $ equation.cRing {e.inv-right, d.inv-right}
+        | byRight (inP (k, k<n, u, ui, e)) => byRight $ inP (suc k, linarith, u, ui, equation.cRing {inv d.inv-right, e})
+      }
+    }
+
+  -- | `x` is apart from 0 if some power of `π` does not divide it
+  \type apart0 (x : E) : \Prop
+    => ∃ (n : Nat) (Not (LDiv (pow uniformizer n) x))
+
+  \lemma apart-factor {x : E} (x#0 : apart0 x) : ∃ (u : E) (Inv u) (k : Nat) (x = u * pow uniformizer k)
+    => \case x#0 \with {
+      | inP (n, nd) => \case approx x n \with {
+        | byLeft (inP d) => absurd (nd d)
+        | byRight (inP (k, _, u, ui, e)) => inP (u, ui, k, e)
+      }
+    }
+
+  \lemma factor-apart {u : E} (ui : Inv u) {k : Nat} : apart0 (u * pow uniformizer k)
+    => inP (suc k, notDiv-unit ui)
+
+  -- | `R` is an integral domain with respect to the apartness `#0`
+  \func integralDomain : IntegralDomain \cowith
+    | CRing => \this
+    | #0 => apart0
+    | #0-zro (inP (n, nd)) => nd $ LDiv.make 0 zro_*-right
+    | #0-+ {x} {y} (inP (n, nd)) => \case divPow-dec n x, divPow-dec n y \with {
+      | yes (inP dx), yes (inP dy) => absurd $ nd $ LDiv.make (dx.inv + dy.inv) $ ldistr *> pmap2 (+) dx.inv-right dy.inv-right
+      | no ndx, _ => byLeft $ inP (n, \lam d => ndx (inP d))
+      | _, no ndy => byRight $ inP (n, \lam d => ndy (inP d))
+    }
+    | #0-tight {x} nx => unif-separated \lam n => \case divPow-dec n x \with {
+      | yes d => d
+      | no nd => absurd $ nx $ inP (n, \lam d => nd (inP d))
+    }
+    | #0-*-left {x} {y} (inP (n, nd)) => inP (n, \lam (d : LDiv) => nd $ LDiv.make (d.inv * y) $ inv *-assoc *> pmap (`* y) d.inv-right)
+    | zro#ide => inP (1, \lam (d : LDiv) => unif-notInv $ Inv.rmake d.inv $ pmap (`* _) (inv ide-left) *> d.inv-right)
+    | #0-* x#0 y#0 => \case apart-factor x#0, apart-factor y#0 \with {
+      | inP (u, ui, k, xe), inP (w, wi, l, ye) => transportInv apart0 (pmap2 (*) xe ye *> pow-lem) (factor-apart (Inv.product ui wi))
+    }
+    \where {
+      \lemma pow-lem {u w : E} {k l : Nat} : u * pow uniformizer k * (w * pow uniformizer l) = u * w * pow uniformizer (k Nat.+ l)
+        => rewrite pow_+ equation.cRing
+    }
+
+  -- | `xy = 0` and `x # 0` imply `y = 0`
+  \lemma apart-cancel {x y : E} (x#0 : apart0 x) (p : x * y = 0) : y = 0
+    => \case apart-factor x#0 \with {
+      | inP (u, ui, k, xe) => \have q : u * (pow uniformizer k * y) = u * (pow uniformizer k * 0) => equation.cRing {inv xe, p}
+                              \in pow-regular unif-regular {k} (ui.inv-cancel-left q)
+    }
+
+  -- | The truncation `R/π^n`
+  \func quot (n : Nat)
+    => FactorRing (Ideal.closure1 (pow uniformizer n))
+
+  \lemma quot-eq {n : Nat} {a b : E} : (FactorRing.inF {Ideal.closure1 (pow uniformizer n)} a = FactorRing.inF b) <-> TruncP (LDiv (pow uniformizer n) (a - b))
+    => (\lam p => Ideal.closure1_LDiv.1 (FactorRing.unfequiv p), \lam d => FactorRing.fequiv (Ideal.closure1_LDiv.2 d))
+
+  \lemma quot-surj {n : Nat} (a : quot n) : ∃ (x : E) (FactorRing.inF x = a) \elim a
+    | in~ x => inP (x, idp)
+
+  -- | `R/π^n` is discrete
+  \lemma quot-dec {n : Nat} (a b : quot n) : Dec (a = b) \elim a, b
+    | in~ x, in~ y => \case divPow-dec n (x - y) \with {
+      | yes d => yes (quot-eq.2 d)
+      | no nd => no \lam p => nd (quot-eq.1 p)
+    }
+
+  -- | Every element of `R/π^n` is zero or a unit times a power of `π`
+  \lemma quot-factor {n : Nat} (a : quot n) : (a = (quot n).zro) || ∃ (u : quot n) (Inv {quot n} u) (k : Nat) (a = u * {quot n} pow {quot n} (FactorRing.inF uniformizer) k) \elim a
+    | in~ x => \case approx x n \with {
+      | byLeft d => byLeft $ quot-eq.2 $ transportInv (\lam y => TruncP (LDiv (pow uniformizer n) y)) (pmap (x +) AddGroup.negative_zro *> zro-right) d
+      | byRight (inP (k, _, u, ui, e)) => byRight $ inP (FactorRing.inF u, Inv.lmake {quot n} {FactorRing.inF u} (FactorRing.inF ui.inv) (pmap (FactorRing.inF {Ideal.closure1 (pow uniformizer n)}) ui.inv-left),
+                                                         k, pmap FactorRing.inF e *> pmap (FactorRing.inF u * {quot n}) (factorHom {Ideal.closure1 (pow uniformizer n)}).func-pow)
+    }
+
+  -- | `R/π^n` is bar-Noetherian
+  \lemma quot-noetherian {n : Nat} : IsNoetherian (quot n)
+    => factorization-noetherian {quot n} {FactorRing.inF uniformizer} quot-factor
+
+  -- | The reduction map `R/π^(n+1) → R/π^n`
+  \func quotMap (n : Nat) : RingHom (quot (suc n)) (quot n)
+    => factor-lift {Ideal.closure1 (pow uniformizer (suc n))} (factorHom {Ideal.closure1 (pow uniformizer n)}) \lam {a} d => FactorRing.fequiv0 {Ideal.closure1 (pow uniformizer n)} $ Ideal.closure1_LDiv.2 $
+         TruncP.map (Ideal.closure1_LDiv.1 d) \lam (e : LDiv (pow uniformizer (suc n)) a) => LDiv.make (uniformizer * e.inv) (inv *-assoc *> e.inv-right)
+
+  \lemma tower : RingTower quot quotMap \cowith
+
+  -- | An element of `lim R/πⁿ` is determined by its later components
+  \lemma tower-down {s : SeqLimElem tower} {n k : Nat} {x : E} (p : FactorRing.inF x = s.seq (n Nat.+ k)) : FactorRing.inF x = s.seq n \elim k
+    | 0 => p
+    | suc k => tower-down (pmap (quotMap (n Nat.+ k)) p *> s.seq-compat (n Nat.+ k))
+
+  -- | The canonical map `R → lim R/π^n`
+  \func toDVRCompletion : RingHom \this (RingSeqLimit tower)
+    => RingSeqLimit.lift {tower} (\lam n => factorHom {Ideal.closure1 (pow uniformizer n)}) (\lam n x => idp)
+
+  \lemma toDVRCompletion-inj : IsInj toDVRCompletion
+    => \lam {x} {y} p => AddGroup.fromZero $ unif-separated \lam n => quot-eq.1 $ pmap (RingSeqLimit.proj {tower} n) p
+
+  -- | `R` is complete if the canonical map `R → lim R/π^n` is a bijection; it is always injective
+  \type IsDVRComplete : \Prop
+    => IsSurj toDVRCompletion
+
+  \lemma isDVRComplete-equiv (c : IsDVRComplete) : IsEquiv toDVRCompletion
+    => IsEquiv.fromInjSurj toDVRCompletion-inj c
+}
+
+\class CompleteAdicDVR \extends AdicDVR
+  | isDVRComplete : IsDVRComplete

@@ -183,7 +183,7 @@
 \lemma lnorm_-_abs {X : PseudoNormedAbGroup} {x y : X} : RealAbGroup.abs (lnorm x - lnorm y) <= lnorm (x - y)
   => join-univ lnorm_-left (simplify lnorm_-right)
 
-\class NormedAbGroup \extends PseudoNormedAbGroup, ExNormedAbGroup
+\class NormedAbGroup \extends PseudoNormedAbGroup, ExNormedAbGroup, MetricSpace
 
 \record UniformNormedAbGroupMap \extends UniformMetricMap, TopAbGroupMap {
   \override Dom : ExPseudoNormedAbGroup

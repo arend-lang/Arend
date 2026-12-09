@@ -1,0 +1,284 @@
+{- | Discrete DVRs via Krull dimension.
+ -   Public API:
+ -   * {IsIntegrallyClosedDVR}, {IsOneDimensionalDVR}: the conditions (C6′) and (C7′);
+ -   * {dimension-TFAE}: (D1), (C6′), (C7′) are equivalent for a discrete integral domain;
+ -   * {det-trick}: `w` is integral if `w g = A g` for a faithful vector `g` and a matrix `A` over the base ring;
+ -   * {nonUnit-pow-div}: in a local ring of dimension at most 1, a non-zero element divides a power of every non-unit.
+ -   The direction (C6′) ⇒ (C7′) ({integrallyClosed->oneDimensional}) is a downward induction on the degree of monomials in the generators
+ -   of the maximal ideal ({integrallyClosed->oneDimensional.step}), whose step decides with residual discreteness whether `p/x` maps the
+ -   maximal ideal into itself (then `x | p` by {det-trick}) or onto the ring (then the maximal ideal is principal).
+ -}
+
+\import Algebra.Domain
+\import Algebra.Domain.Bezout
+\import Algebra.Domain.DVR
+\import Algebra.Domain.DVR.FractionField (IsDiscreteDVRRing)
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.CharPoly
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.TFAE
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Set.Fin.KFin
+\import Set.Fin.Pi
+\open Monoid
+\open CMonoid (IsRegularElem)
+
+-- | (C7′): a residually discrete local ring of Krull dimension at most 1 whose non-units are the multiples of `p /= 0`
+\type IsOneDimensionalDVR {R : CRing} (p : R) : \Prop
+  => \Sigma R.IsLocal (IsResiduallyDiscrete R) (R.Dim<= 1) (NonUnitsPrincipal p) (p /= 0)
+
+-- | The non-units are the linear combinations of `g`
+\type NonUnitsGenerated {R : CRing} {r : Nat} (g : Array R r) : \Prop
+  => \Pi (y : R) -> Not (Inv y) <-> ∃ (c : Array R r) (y = R.BigSum (\lam j => c j * g j))
+
+{- | (C6′): a residually discrete integrally closed local ring of Krull dimension at most 1 with a non-zero non-unit,
+ - | whose non-units form a finitely generated ideal
+ -}
+\type IsIntegrallyClosedDVR (R : IntegralDomain.Dec) : \Prop
+  => \Sigma R.IsLocal (IsResiduallyDiscrete R) (isIntegrallyClosed (locR {R} {R.subMonoid})) (R.Dim<= 1)
+            (∃ (r : Nat) (g : Array R r) (NonUnitsGenerated g)) (∃ (x : R) (x /= 0) (Not (Inv x)))
+
+-- | The determinant trick: if `w * g = A g` for a matrix `A` over `R` and `g` is faithful, then `w` is integral
+\lemma det-trick {R E : CRing} (f : RingHom R E) {r : Nat} (g : Array E r) (gf : \Pi (x : E) -> (\Pi (j : Fin r) -> x * g j = 0) -> x = 0)
+                 (A : Matrix R r r) {w : E} (e : \Pi (i : Fin r) -> w * g i = E.BigSum (\lam j => f (A i j) * g j)) : isIntegral f w
+  => inP (charPoly A, inP (r, charPoly-degree A, charPoly-monic A), pmap (polyEval __ w) (charPoly_map f A) *> eigen-root (matrix-map f A)
+       (inP (mkColumn g, \lam x p => gf x \lam j => pmap (__ j 0) p, matrixExt \lam i _ => e i)))
+
+-- | In a local ring of Krull dimension at most 1, every non-zero element divides a power of every non-unit
+\lemma nonUnit-pow-div {R : IntegralDomain.Dec} {y x : R} (loc : R.IsLocal) (dim : R.Dim<= 1) (ny : Not (Inv y)) (x/=0 : x /= 0) : ∃ (n : Nat) (LDiv x (pow y n))
+  => \case R.oneDimensional-char.1 dim x y x/=0 \with {
+    | inP (v, n, d : LDiv) => \case loc (negative (y * v)) \with {
+      | byLeft i => absurd $ ny $ Inv.cfactor-left $ Ring.Inv_negative i
+      | byRight i => inP (n, LDiv.make (d.inv * i.inv) $ inv *-assoc *> pmap (`* _) d.inv-right *> *-assoc *> pmap (_ *) (pmap (`* i.inv) +-comm *> i.inv-right) *> ide-right)
+    }
+  }
+
+\lemma discreteDVR->oneDimensional (D : DiscreteDVR) : IsOneDimensionalDVR D.uniformizer
+  => (D.valuationRing.locality, D.residuallyDiscrete, D.oneDimensional-char.2 \lam a u a/=0 => \case D.residuallyDiscrete u \with {
+       | yes ui => inP (ui.inv, 0, LDiv.make 0 $ zro_*-right *> inv (ide-left *> pmap (1 +) (pmap negative ui.inv-right) *> negative-right))
+       | no nu => \case (D.nonUnits u).1 nu, D.unif-factor a a/=0 \with {
+         | inP (d : LDiv), inP (w, wi, n, ae) => inP (0, n, LDiv.make (wi.inv * pow d.inv n) $
+             pmap (`* _) ae *> equation.cRing {wi.inv-right} *> inv CMonoid.pow_*-comm *> pmap (pow __ n) d.inv-right *> equation.cRing)
+       }
+     }, D.nonUnits, D.unif/=0)
+
+\lemma oneDimensional->discreteDVR {R : IntegralDomain.Dec} {p : R} (c : IsOneDimensionalDVR p) : IsDiscreteDVR p \elim c
+  | (loc, rd, dim, nup, p/=0) =>
+    \have | np : Not (Inv p) => (nup p).2 (inP (LDiv.make 1 ide-right))
+          | reg : IsRegularElem p => R.IsRegular_/=0.2 p/=0
+    \in (p/=0, np, \lam x x/=0 => \case nonUnit-pow-div loc dim np x/=0 \with {
+      | inP (n, d) => aux rd nup reg n d
+    })
+  \where
+    \lemma aux {R : CRing} {p : R} (rd : IsResiduallyDiscrete R) (nup : NonUnitsPrincipal p) (reg : IsRegularElem p) (k : Nat) {x : R} (d : LDiv x (pow p k))
+      : ∃ (u : R) (Inv u) (j : Nat) (x = u * pow p j) \elim k
+      | 0 => inP (x, Inv.lmake d.inv (*-comm *> d.inv-right), 0, inv ide-right)
+      | suc k => \case rd x \with {
+        | yes xi => inP (x, xi, 0, inv ide-right)
+        | no nx => \case (nup x).1 nx \with {
+          | inP (e : LDiv) => \case aux rd nup reg k (LDiv.make d.inv $ reg $ equation.cRing {e.inv-right, d.inv-right}) \with {
+            | inP (u, ui, j, x1e) => inP (u, ui, suc j, inv e.inv-right *> pmap (p *) x1e *> equation.cRing)
+          }
+        }
+      }
+
+\lemma discreteDVR->integrallyClosed (D : DiscreteDVR) : IsIntegrallyClosedDVR D
+  => \have c => discreteDVR->oneDimensional D
+     \in (c.1, c.2, (\new BezoutDomain.Dec { | IntegralDomain.Dec => D | isBezout => D.valuationRing.isBezout }).isIntegrallyClosedDomain, c.3,
+          inP (1, D.uniformizer :: nil, \lam y => (\lam ny => \case (D.nonUnits y).1 ny \with {
+            | inP (d : LDiv) => inP (d.inv :: nil, inv d.inv-right *> *-comm *> inv zro-right)
+          }, \lam (inP (c, ye)) => (D.nonUnits y).2 $ inP $ LDiv.make (c 0) $ *-comm *> inv zro-right *> inv ye)),
+          inP (D.uniformizer, D.unif/=0, D.unif-notInv))
+
+\lemma integrallyClosed->oneDimensional {R : IntegralDomain.Dec} (c : IsIntegrallyClosedDVR R) : ∃ (p : R) (IsOneDimensionalDVR p) \elim c
+  | (loc, rd, ic, dim, inP (r, g, gen), inP (x, x/=0, nx)) => \case base loc dim gen x/=0 nx \with {
+    | inP (N, sN) => \case down rd ic gen x/=0 nx N sN {0} {N} zro-left \with {
+      | byLeft (inP (z, nup, z/=0)) => inP (z, (loc, rd, dim, nup, z/=0))
+      | byRight s0 => \case s0 (\lam _ => 0) (AddMonoid.BigSum_zro \lam _ => idp) \with {
+        | inP (d : LDiv) => absurd $ nx $ Inv.rmake d.inv $ d.inv-right *> R.BigProd_ide \lam _ => idp
+      }
+    }
+  }
+  \where \private {
+    -- | The monomial `∏ g_j^(e_j)`
+    \func mono {R : CRing} {r : Nat} (g : Array R r) (e : Fin r -> Nat) : R
+      => R.BigProd (\lam j => pow (g j) (e j))
+
+    \func deg {r : Nat} (e : Fin r -> Nat) : Nat
+      => AddMonoid.BigSum {NatSemiring} (\lam j => e j)
+
+    \func delta {r : Nat} (i j : Fin r) : Nat
+      => \case decideEq i j \with {
+        | yes _ => 1
+        | no _ => 0
+      }
+
+    \func rdelta {R : Semiring} {r : Nat} (i j : Fin r) : R
+      => \case decideEq i j \with {
+        | yes _ => 1
+        | no _ => 0
+      }
+
+    \lemma delta<=1 {r : Nat} {i j : Fin r} : delta i j <= 1
+      => unfold delta $ cases (decideEq i j) \with {
+        | yes _ => <=-refl
+        | no _ => zero<=_
+      }
+
+    \lemma delta-other {r : Nat} {i j : Fin r} (q : i /= j) : delta i j = 0
+      => unfold delta $ rewrite (decideEq/=_reduce q) idp
+
+    \lemma delta-self {r : Nat} {i : Fin r} : delta i i = 1
+      => unfold delta $ rewrite (decideEq=_reduce idp) idp
+
+    \lemma mono-step {R : CRing} {r : Nat} (g : Array R r) (e : Fin r -> Nat) (i : Fin r) : mono g (\lam j => e j Nat.+ delta i j) = mono g e * g i
+      => R.BigProd-ext {r} {\lam j => pow (g j) (e j Nat.+ delta i j)} {\lam j => pow (g j) (e j) * pow (g j) (delta i j)} (\lam j => pow_+) *>
+         R.BigProd_* {r} {\lam j => pow (g j) (e j)} {\lam j => pow (g j) (delta i j)} *>
+         pmap (_ *) (R.BigProd-unique {\lam j => pow (g j) (delta i j)} i (\lam j q => rewrite (delta-other q) idp) *> rewrite delta-self ide-left)
+
+    \lemma deg-step {r : Nat} (e : Fin r -> Nat) (i : Fin r) : deg (\lam j => e j Nat.+ delta i j) = suc (deg e)
+      => AbMonoid.BigSum_+ {NatSemiring} {r} {\lam j => e j} {\lam j => delta i j} *> pmap (deg e Nat.+) (AddMonoid.BigSum-unique {NatSemiring} {\lam j => delta i j} i (\lam j q => delta-other q) *> delta-self {r} {i})
+
+    -- | Every monomial of degree `k` is divisible by `x`
+    \func S {R : CRing} {r : Nat} (g : Array R r) (x : R) (k : Nat) : \Prop
+      => \Pi (e : Fin r -> Fin (suc k)) -> deg (\lam j => e j) = k -> TruncP (LDiv x (mono g (\lam j => e j)))
+
+    -- | The maximal ideal is principal with a non-zero generator
+    \func Principal (R : CRing) : \Prop
+      => ∃ (z : R) (NonUnitsPrincipal z) (z /= 0)
+
+    \lemma gen-nonUnit {R : CRing} {r : Nat} {g : Array R r} (gen : NonUnitsGenerated g) (i : Fin r) : Not (Inv (g i))
+      => (gen (g i)).2 $ inP (rdelta i, inv $ R.BigSum-unique i (\lam j q => unfold rdelta $ rewrite (decideEq/=_reduce q) zro_*-left) *>
+                                         unfold rdelta (rewrite (decideEq=_reduce idp) ide-left))
+
+    \lemma locR-inj {R : IntegralDomain.Dec} {a b : R} (q : locR {R} {R.subMonoid} a = locR b) : a = b
+      => Algebra.Domain.DVR.FractionField.frac.inj (Algebra.Domain.DVR.FractionField.frac.def *> q *> inv Algebra.Domain.DVR.FractionField.frac.def)
+
+    \lemma locR-nonZero {R : IntegralDomain.Dec} {a : R} (a/=0 : a /= 0) : locR {R} {R.subMonoid} a /= 0
+      => \lam q => a/=0 $ locR-inj $ q *> inv locR.func-zro
+
+    -- | `x` divides some power of every non-unit
+    \lemma base {R : IntegralDomain.Dec} {r : Nat} {g : Array R r} {x : R} (loc : R.IsLocal) (dim : R.Dim<= 1) (gen : NonUnitsGenerated g)
+                (x/=0 : x /= 0) (nx : Not (Inv x)) : ∃ (N : Nat) (S g x N)
+      => \case FinSet.finiteAC (\lam j => nonUnit-pow-div loc dim (gen-nonUnit gen j) x/=0) \with {
+        | inP md => inP (deg (\lam j => (md j).1), \lam e de => \case FinSet.searchFin (\lam j => (md j).1 <= e j) (\lam j => nat-le-dec) \with {
+          | inl (j, le, _) => inP $ LDiv.trans (md j).2 $ LDiv.trans (pow-ldiv le) (CMonoid.LDiv_BigProd {R} {\lam j => pow (g j) (e j)} j)
+          | inr all => absurd \case (gen x).1 nx \with {
+            | inP (c, xe) => x/=0 $ xe *> R.BigSum_zro \lam j => absurd $ \have | t : deg (\lam j => suc (e j)) <= deg (\lam j => (md j).1)
+                                                                                   => PosetAddMonoid.BigSum_<= {NatSemiring} \lam j => \case LinearOrder.dec<_<= (e j) (md j).1 \with {
+                                                                                     | inl l => suc_<_<= l
+                                                                                     | inr l => absurd (all j l)
+                                                                                   }
+                                                                                | t' : deg (\lam j => suc (e j)) = deg (\lam j => e j) Nat.+ r
+                                                                                   => AbMonoid.BigSum_+ {NatSemiring} {_} {\lam j => e j} {\lam _ => 1} *> pmap (_ Nat.+) const-sum
+                                                                                | jr => fin_< j
+                                                                           \in linarith
+          }
+        })
+      }
+      \where {
+        \lemma const-sum {r : Nat} : AddMonoid.BigSum {NatSemiring} (\new Array Nat r (\lam _ => 1)) = r \elim r
+          | 0 => idp
+          | suc r => pmap suc const-sum
+
+        \func nat-le-dec {a b : Nat} : Dec (a <= b)
+          => \case LinearOrder.dec<_<= b a \with {
+            | inl b<a => no \lam a<=b => LinearOrder.notLess a<=b b<a
+            | inr a<=b => yes a<=b
+          }
+      }
+
+    -- | The induction step: from monomials of degree `k + 1` to monomials of degree `k`
+    \lemma step {R : IntegralDomain.Dec} {r : Nat} {g : Array R r} {x : R} (rd : IsResiduallyDiscrete R) (ic : isIntegrallyClosed (locR {R} {R.subMonoid}))
+                (gen : NonUnitsGenerated g) (x/=0 : x /= 0) (nx : Not (Inv x)) {k : Nat} (h : S g x (suc k)) : Principal R || S g x k
+      => KFinSet.||-search {FunFin (FinFin r) (FinFin (suc k))} \lam e => \case decideEq (deg (\lam j => e j)) k \with {
+        | no q => byRight \lam d => absurd (q d)
+        | yes dk => \case core rd ic gen x/=0 nx (\lam i =>
+            \let | e' : Fin r -> Fin (suc (suc k)) => \lam j => toFin (e j Nat.+ delta i j) (\have | t => fin_< (e j) | t' : delta i j <= 1 => delta<=1 \in linarith)
+                  | ee => path (\lam t (j : Fin r) => (toFin=id : e' j = {Nat} e j Nat.+ delta i j) @ t)
+            \in transport (\lam f => TruncP (LDiv x f)) (pmap (mono g) ee *> mono-step g (\lam j => e j) i) $ h e' (pmap deg ee *> deg-step (\lam j => e j) i *> pmap suc dk)) \with {
+          | byLeft a => byLeft a
+          | byRight d => byRight \lam _ => d
+        }
+      }
+
+    -- | If `x | p g_i` for all `i`, then either `x | p` or the maximal ideal is principal
+    \lemma core {R : IntegralDomain.Dec} {r : Nat} {g : Array R r} {x p : R} (rd : IsResiduallyDiscrete R) (ic : isIntegrallyClosed (locR {R} {R.subMonoid}))
+                (gen : NonUnitsGenerated g) (x/=0 : x /= 0) (nx : Not (Inv x)) (hp : \Pi (i : Fin r) -> TruncP (LDiv x (p * g i))) : Principal R || TruncP (LDiv x p)
+      => \case FinSet.finiteAC hp \with {
+        | inP b => \case FinSet.searchFin (\lam i => Inv (b i).inv) (\lam i => rd _) \with {
+          | inl (i, bi, _) =>
+            \have | hx : x = p * (g i * bi.inv) => inv ide-right *> pmap (x *) (inv bi.inv-right) *> inv *-assoc *> pmap (`* bi.inv) (b i).inv-right *> equation.cRing
+                  | p/=0 : p /= 0 => \lam p=0 => x/=0 $ hx *> pmap (`* _) p=0 *> zro_*-left
+            \in byLeft $ inP (g i * bi.inv, \lam y => (\lam ny => \case (gen y).1 ny \with {
+              | inP (c, ye) =>
+                \have s : x * R.BigSum (\lam j => c j * (b j).inv) = p * y
+                  => R.BigSum-ldistr *> R.BigSum-ext {r} {\lam j => x * (c j * (b j).inv)} {\lam j => p * (c j * g j)} (\lam j => equation.cRing {LDiv.inv-right {b j}}) *> inv (R.BigSum-ldistr {p} {\lam j => c j * g j}) *> pmap (p *) (inv ye)
+                \in inP $ LDiv.make (R.BigSum (\lam j => c j * (b j).inv)) $ R.nonZero-cancel-left p/=0 $ inv *-assoc *> pmap (`* _) (inv hx) *> s
+            }, \lam (inP (d : LDiv)) yi => gen-nonUnit gen i $ Inv.cfactor-left $ Inv.cfactor-left $ transportInv Inv d.inv-right yi),
+              \lam z=0 => x/=0 $ hx *> pmap (p *) z=0 *> zro_*-right)
+          | inr nb => byRight \case FinSet.finiteAC (\lam i => (gen (b i).inv).1 (nb i)), (gen x).1 nx \with {
+            | inP a, inP (cx, xe) =>
+              \let | F => locR {R} {R.subMonoid}
+                   | w : FieldOfQuotients R => F p * finv (F x)
+              \in \case ic w (det-trick F (\lam j => F (g j))
+                    (\lam X h => IntegralDomain.nonZero-right {FieldOfQuotients R} (locR-nonZero x/=0) $ pmap (X *) (pmap F xe *> func-lincomb F) *> lincomb-zero {_} {_} {\lam j => F (g j)} {\lam j => F (cx j)} h)
+                    (mkMatrix \lam i j => (a i).1 j)
+                    (\lam i => e-aux {_} {F p} {F x} {F (g i)} {F (b i).inv} (locR-nonZero x/=0) (inv F.func-* *> pmap F (b i).inv-right *> F.func-*) *> pmap F (a i).2 *> func-lincomb F)) \with {
+                | inP (cc, fc) => inP $ LDiv.make cc $ locR-inj $ F.func-* *> pmap (_ *) fc *> finv-aux (locR-nonZero x/=0)
+              }
+          }
+        }
+      }
+      \where {
+        \lemma e-aux {K : DiscreteField} {fp fx fg fb : K} (fx/=0 : fx /= 0) (h : fx * fb = fp * fg) : fp * finv fx * fg = fb
+          => equation.cRing {inv h, finv-right fx/=0}
+
+        \lemma finv-aux {K : DiscreteField} {fp fx : K} (fx/=0 : fx /= 0) : fx * (fp * finv fx) = fp
+          => equation.cRing {finv-right fx/=0}
+
+        \lemma lincomb-zero {E : CRing} {r : Nat} {g c : Array E r} {X : E} (h : \Pi (j : Fin r) -> X * g j = 0) : X * E.BigSum (\lam j => c j * g j) = 0
+          => E.BigSum-ldistr *> E.BigSum_zro (\lam j => equation.cRing {h j})
+
+        \lemma func-lincomb {R E : CRing} (f : RingHom R E) {r : Nat} {c g : Array R r} : f (R.BigSum (\lam j => c j * g j)) = E.BigSum (\lam j => f (c j) * f (g j))
+          => f.func-BigSum *> E.BigSum-ext (\lam j => f.func-*)
+      }
+
+    \lemma down {R : IntegralDomain.Dec} {r : Nat} {g : Array R r} {x : R} (rd : IsResiduallyDiscrete R) (ic : isIntegrallyClosed (locR {R} {R.subMonoid}))
+                (gen : NonUnitsGenerated g) (x/=0 : x /= 0) (nx : Not (Inv x)) (N : Nat) (sN : S g x N) {k d : Nat} (kd : k Nat.+ d = N) : Principal R || S g x k \elim d
+      | 0 => byRight (transportInv (S g x) kd sN)
+      | suc d => \case down rd ic gen x/=0 nx N sN {suc k} {d} (\have t : k Nat.+ suc d = N => kd \in linarith) \with {
+        | byLeft a => byLeft a
+        | byRight s => step rd ic gen x/=0 nx s
+      }
+  }
+
+\lemma dimension-TFAE {R : IntegralDomain.Dec} : TFAE (IsDiscreteDVRRing R, IsIntegrallyClosedDVR R, ∃ (p : R) (IsOneDimensionalDVR p))
+  => TFAE.cycle (
+    \lam (inP (p, (p/=0, np, pf))) => discreteDVR->integrallyClosed (\new DiscreteDVR { | IntegralDomain.Dec => R | uniformizer => p | unif/=0 => p/=0 | unif-notInv => np | unif-factor => pf }),
+    integrallyClosed->oneDimensional,
+    \lam (inP (p, c)) => inP (p, oneDimensional->discreteDVR c)
+  )

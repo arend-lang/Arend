@@ -1,0 +1,60 @@
+{- | Localizations at prime elements as discrete DVRs.
+ -   Public API:
+ -   * {NDiv}: `p ∤ x`;
+ -   * {primeLocalization}: if `p` is a nonzero non-unit of a discrete integral domain `D`, `p ∤ x` and `p ∤ y` imply
+ -     `p ∤ xy`, and every nonzero element is `pⁿm` with `p ∤ m`, then `D_(p) = {p ∤ s}⁻¹D` is a discrete DVR.
+ -}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Relation.Equivalence
+\open Monoid
+
+-- | `p` does not divide `x`
+\func NDiv {D : CMonoid} (p x : D) : \Prop
+  => Not (LDiv p x)
+
+-- | The localization of `D` at the elements not divisible by `p`
+\func primeLocalization {D : IntegralDomain.Dec} (p : D) (p/=0 : p /= 0) (notInv : Not (Inv p))
+                        (ndiv-* : \Pi {x y : D} -> NDiv p x -> NDiv p y -> NDiv p (x * y))
+                        (factor : \Pi (a : D) -> a /= 0 -> ∃ (n : Nat) (m : D) (NDiv p m) (a = pow p n * m)) : DiscreteDVR \cowith
+  | IntegralDomain.Dec => LocDecDomain (S p notInv ndiv-*) nz
+  | uniformizer => locR p
+  | unif/=0 => isDVR.1
+  | unif-notInv => isDVR.2
+  | unif-factor => isDVR.3
+  \where \private {
+    \func S {D : IntegralDomain.Dec} (p : D) (notInv : Not (Inv p)) (ndiv-* : \Pi {x y : D} -> NDiv p x -> NDiv p y -> NDiv p (x * y)) : SubMonoid D \cowith
+      | contains => NDiv p
+      | contains_ide d => notInv (Inv.rmake d.inv d.inv-right)
+      | contains_* => ndiv-*
+
+    \lemma nz {D : IntegralDomain.Dec} {p : D} (x : D) (Nx : NDiv p x) : x /= 0
+      => \lam x=0 => Nx $ LDiv.make 0 (zro_*-right *> inv x=0)
+
+    \lemma isDVR : IsDiscreteDVR {LocDecDomain (S p notInv ndiv-*) nz} (locR p)
+      => (\lam q => p/=0 $ simplify in loc_unequals_domain (S p notInv ndiv-*) nz q,
+          \lam (i : Inv) => \case i.inv \as v, i.inv-right : locR p * v = 1 \with {
+            | in~ (a, s, Ss), q => Ss $ LDiv.make a $ simplify in loc_unequals_domain (S p notInv ndiv-*) nz q
+          },
+          \case \elim __ \with {
+            | in~ (a, s, Ss) => \lam x/=0 => \case factor a (\lam a=0 => x/=0 $ ~-lequiv1 $ simplify a=0) \with {
+              | inP (n, m, Nm, e) => inP (inl~ (m, s, Ss), Inv.lmake {LocRing (S p notInv ndiv-*)} {inl~ (m, s, Ss)} (inl~ (s, m, Nm)) (~-lequiv1 {D} {S p notInv ndiv-*} equation.cRing), n,
+                                          ~-lequiv1 {D} {S p notInv ndiv-*} {a, s, Ss} {m * pow p n, s * 1, (S p notInv ndiv-*).contains_* Ss (S p notInv ndiv-*).contains_ide} (equation.cRing {e}) *>
+                                          pmap (inl~ (m, s, Ss) *) (RingHom.func-pow {locR {D} {S p notInv ndiv-*}}))
+            }
+          })
+  }
