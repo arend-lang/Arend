@@ -38,6 +38,21 @@
           | ret_f c' => exts \lam j => eta_epsilon-equiv.ret_f _
           | f_sec c' => exts \lam j => eta_epsilon-equiv.f_ret _
         }
+
+  -- | Right adjoints preserve pullbacks.
+  \func preservesPullback {x y z : D} {f : Hom x z} {g : Hom y z} (P : Pullback f g) : Pullback (RAdj.Func f) (RAdj.Func g) (RAdj P) \cowith
+    | pbProj1 => RAdj.Func P.pbProj1
+    | pbProj2 => RAdj.Func P.pbProj2
+    | pbCoh => inv RAdj.Func-o *> pmap RAdj.Func P.pbCoh *> RAdj.Func-o
+    | pbMap h k p => eta_epsilon-equiv $ P.pbMap (eta_epsilon-equiv.ret h) (eta_epsilon-equiv.ret k) $ inv (ret-natural f h) *> pmap eta_epsilon-equiv.ret p *> ret-natural g k
+    | pbBeta1 {_} {h} {_} {_} => inv o-assoc *> pmap (∘ _) (inv RAdj.Func-o *> pmap RAdj.Func P.pbBeta1) *> eta_epsilon-equiv.f_sec h
+    | pbBeta2 {_} {_} {k} {_} => inv o-assoc *> pmap (∘ _) (inv RAdj.Func-o *> pmap RAdj.Func P.pbBeta2) *> eta_epsilon-equiv.f_sec k
+    | pbEta {_} {h1} {h2} p q => inv (eta_epsilon-equiv.f_sec h1) *> pmap eta_epsilon-equiv (P.pbEta
+        (inv (ret-natural P.pbProj1 h1) *> pmap eta_epsilon-equiv.ret p *> ret-natural P.pbProj1 h2)
+        (inv (ret-natural P.pbProj2 h1) *> pmap eta_epsilon-equiv.ret q *> ret-natural P.pbProj2 h2)) *> eta_epsilon-equiv.f_sec h2
+    \where
+      \lemma ret-natural {X : C} {Y Z : D} (f : Hom Y Z) (h : Hom X (RAdj Y)) : eta_epsilon-equiv.ret (RAdj.Func f ∘ h) = f ∘ eta_epsilon-equiv.ret h
+        => pmap (_ ∘) LAdj.Func-o *> inv o-assoc *> pmap (∘ _) (epsilon.natural f) *> o-assoc
 } \where {
     \func comp {C D E : Precat} (A1 : Adjunction C D) (A2 : Adjunction D E) : Adjunction C E \cowith
       | LAdj => Comp A2.LAdj A1.LAdj

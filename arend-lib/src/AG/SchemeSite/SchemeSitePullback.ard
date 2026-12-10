@@ -1,0 +1,348 @@
+{- | Fibre products of scheme sites.
+ -   The fibre product of `f : X -> Z` and `g : Y -> Z` is {PullbackSite}.
+ -   Its elements are triples `(b,c,a)` such that `b` maps into `a` under `f` and `c` maps into `a` under `g`.
+ -   Its universal property is {pullbackSite-isPullback}.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category.Functor
+\import Category.Limit
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Localization
+\open Cover
+
+\func PullbackSite.{u} {X Y Z : SchemeSite.{u}} (f : SchemeSiteHom X Z) (g : SchemeSiteHom Y Z) : SchemeSite.{u} \cowith
+  | P : Preorder.{u} \cowith {
+    | E => \Sigma (b : X) (c : Y) (a : Z) (b f.<=f* a) (c g.<=f* a)
+    | <= s t => \Sigma (s.1 <= t.1) (s.2 <= t.2) (s.3 <= t.3)
+    | <=-refl => (<=-refl, <=-refl, <=-refl)
+    | <=-transitive p q => (p.1 <=∘ q.1, p.2 <=∘ q.2, p.3 <=∘ q.3)
+  }
+  | R : Functor P.op CRingCat.{u} \cowith {
+    | F e => RingPushout (f.f# e.4) (g.f# e.5)
+    | Func {e} {e'} (p : \Sigma (e'.1 <= e.1) (e'.2 <= e.2) (e'.3 <= e.3)) => restrict p
+    | Func-id {e} => exts \lam x => ringPushout-unique {_} {_} {_} {_} {f.f# e.4} {g.f# e.5} {restrict {_} {_} {_} {f} {g} (<=-refl, <=-refl, <=-refl)} {RingHom.id}
+        (\lam b => ringPushoutMap-left *> pmap ringPushoutLeft (path \lam i => X.R.Func-id i b))
+        (\lam c => ringPushoutMap-right *> pmap ringPushoutRight (path \lam i => Y.R.Func-id i c))
+    | Func-o {e} {e'} {e''} {q} {p} => exts \lam x =>
+        ringPushout-unique {_} {_} {_} {_} {f.f# e.4} {g.f# e.5} {restrict {_} {_} {_} {f} {g} {e} {e''} (q.1 <=∘ p.1, q.2 <=∘ p.2, q.3 <=∘ p.3)}
+          {restrict {_} {_} {_} {f} {g} {e'} {e''} q RingHom.∘ restrict {_} {_} {_} {f} {g} {e} {e'} p}
+        (\lam b => ringPushoutMap-left *> pmap ringPushoutLeft (path \lam i => X.R.Func-o {_} {_} {_} {q.1} {p.1} i b) *> inv (pmap (restrict {_} {_} {_} {f} {g} q) ringPushoutMap-left *> ringPushoutMap-left))
+        (\lam c => ringPushoutMap-right *> pmap ringPushoutRight (path \lam i => Y.R.Func-o {_} {_} {_} {q.2} {p.2} i c) *> inv (pmap (restrict {_} {_} {_} {f} {g} q) ringPushoutMap-right *> ringPushoutMap-right))
+  }
+  | loc-stable {e'} {e} {d} (r : \Sigma (e'.1 <= e.1) (e'.2 <= e.2) (e'.3 <= e.3)) (p : \Sigma (d.1 <= e.1) (d.2 <= e.2) (d.3 <= e.3)) => \case X.loc-stable r.1 p.1, Y.loc-stable r.2 p.2, Z.loc-stable r.3 p.3 \with {
+    | inP (b,be',bd,x,xl,xl'), inP (c,ce',cd,y,yl,yl'), inP (a,ae',ad,z,zl,zl') =>
+      inP ((b, c, a, f.<=f*-inter r.3 p.3 ae' zl zl' (<=f*-left be' e'.4) (<=f*-left bd d.4), g.<=f*-inter r.3 p.3 ae' zl zl' (<=f*-left ce' e'.5) (<=f*-left cd d.5)),
+           (be',ce',ae'), (bd,cd,ad), ringPushoutLeft x * ringPushoutRight y, ringPushout-loc zl xl yl _ _,
+           transportInv (\lam w => Localization (powers w) _ _) (func-* *> pmap2 (*) ringPushoutMap-left ringPushoutMap-right) $ ringPushout-loc zl' xl' yl' _ _)
+  }
+  \where {
+    \func restrict.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z}
+                   {e e' : \Sigma (b : X) (c : Y) (a : Z) (b f.<=f* a) (c g.<=f* a)} (p : \Sigma (e'.1 <= e.1) (e'.2 <= e.2) (e'.3 <= e.3))
+      : RingHom (RingPushout (f.f# e.4) (g.f# e.5)) (RingPushout (f.f# e'.4) (g.f# e'.5))
+      => ringPushoutMap {_} {_} {_} {_} {_} {_} {_} {_} {_} {_} {Z.R.Func p.3} (X.R.Func p.1) (Y.R.Func p.2) (\lam x => f.f#-natural p.1 p.3) (\lam x => g.f#-natural p.2 p.3)
+
+    \func left.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} (e : PullbackSite f g) : RingHom (X.R e.1) (SchemeSite.R {PullbackSite f g} e)
+      => ringPushoutLeft {_} {_} {_} {f.f# e.4} {g.f# e.5}
+
+    \func right.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} (e : PullbackSite f g) : RingHom (Y.R e.2) (SchemeSite.R {PullbackSite f g} e)
+      => ringPushoutRight {_} {_} {_} {f.f# e.4} {g.f# e.5}
+
+    \lemma agree.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e : PullbackSite f g} {z : Z.R e.3}
+      : left e (f.f# e.4 z) = right e (g.f# e.5 z)
+      => ringPushout-agree z
+
+    \lemma restrict-left.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e e' : PullbackSite f g}
+                         (p : e' Preorder.<= {(PullbackSite f g).P} e) {x : X.R e.1}
+      : (PullbackSite f g).R.Func p (left e x) = left e' (X.R.Func p.1 x)
+      => ringPushoutMap-left
+
+    \lemma restrict-right.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e e' : PullbackSite f g}
+                          (p : e' Preorder.<= {(PullbackSite f g).P} e) {y : Y.R e.2}
+      : (PullbackSite f g).R.Func p (right e y) = right e' (Y.R.Func p.2 y)
+      => ringPushoutMap-right
+
+    \lemma loc.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e e' : PullbackSite f g}
+               (p : e' Preorder.<= {(PullbackSite f g).P} e) {x : X.R e.1} (xl : X.IsLocalizationAt p.1 x) {y : Y.R e.2} (yl : Y.IsLocalizationAt p.2 y)
+      : SchemeSite.IsLocalizationAt {PullbackSite f g} p (left e x * right e y)
+      => \case Z.loc-restrict p.3 \with {
+        | inP (z,zl) => ringPushout-loc zl xl yl _ _
+      }
+
+    \lemma id-loc.{u} {X : SchemeSite.{u}} {a : X} : X.IsLocalizationAt (<=-refl {_} {a}) 1
+      => transportInv (Localization _ _) X.R.Func-id Localization.id1
+
+    \lemma loc-left.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e : PullbackSite f g}
+                    {b : X} (be : b <= e.1) {x : X.R e.1} (xl : X.IsLocalizationAt be x)
+      : SchemeSite.IsLocalizationAt {PullbackSite f g} {e} {b, e.2, e.3, f.<=f*-left be e.4, e.5} (be,<=-refl,<=-refl) (left e x)
+      => transport (\lam w => Localization (powers w) _ _) (pmap (left e x *) (right e).func-ide *> ide-right) $
+          loc {_} {_} {_} {f} {g} {e} {b, e.2, e.3, f.<=f*-left be e.4, e.5} (be,<=-refl,<=-refl) xl (id-loc {Y} {e.2})
+
+    \lemma loc-right.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e : PullbackSite f g}
+                     {c : Y} (ce : c <= e.2) {y : Y.R e.2} (yl : Y.IsLocalizationAt ce y)
+      : SchemeSite.IsLocalizationAt {PullbackSite f g} {e} {e.1, c, e.3, e.4, g.<=f*-left ce e.5} (<=-refl,ce,<=-refl) (right e y)
+      => transport (\lam w => Localization (powers w) _ _) (pmap (* right e y) (left e).func-ide *> ide-left) $
+          loc {_} {_} {_} {f} {g} {e} {e.1, c, e.3, e.4, g.<=f*-left ce e.5} (<=-refl,ce,<=-refl) (id-loc {X} {e.1}) yl
+
+    \func preProj1.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} : SchemeSitePrehom (PullbackSite f g) X \cowith
+      | <=f* e b => e.1 <= b
+      | <=f*-left p q => p.1 <=∘ q
+      | <=f*-right => <=∘
+      | f# {_} {e} p => left e RingHom.∘ X.R.Func p
+      | f#-left {_} {e} {e'} p q r {_} => restrict-left {X} {Y} {Z} {f} {g} {e} {e'} p *> pmap (left e') (SchemeSitePrehom.f#-left {SchemeSitePrehom.id} p.1 q r)
+      | f#-right aa' {e} p q {_} => pmap (left e) (SchemeSitePrehom.f#-right {SchemeSitePrehom.id} aa' p q)
+      | <=f*-top {e} => cover-refl $ inP (e.1, <=-refl)
+      | <=f*-meet {_} {_} {e} p q => cover-refl $ inP (e.1, p, q, <=-refl)
+      | <=f*-loc a'a {e} p => \case X.loc-stable p a'a \with {
+        | inP (b,be,ba',x,al,bl) => cover-refl (p, inP ((b, e.2, e.3, f.<=f*-left be e.4, e.5), (be,<=-refl,<=-refl), ba', x, al, loc-left be bl))
+      }
+
+    \func preProj2.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} : SchemeSitePrehom (PullbackSite f g) Y \cowith
+      | <=f* e c => e.2 <= c
+      | <=f*-left p q => p.2 <=∘ q
+      | <=f*-right => <=∘
+      | f# {_} {e} p => right e RingHom.∘ Y.R.Func p
+      | f#-left {_} {e} {e'} p q r {_} => restrict-right {X} {Y} {Z} {f} {g} {e} {e'} p *> pmap (right e') (SchemeSitePrehom.f#-left {SchemeSitePrehom.id} p.2 q r)
+      | f#-right aa' {e} p q {_} => pmap (right e) (SchemeSitePrehom.f#-right {SchemeSitePrehom.id} aa' p q)
+      | <=f*-top {e} => cover-refl $ inP (e.2, <=-refl)
+      | <=f*-meet {_} {_} {e} p q => cover-refl $ inP (e.2, p, q, <=-refl)
+      | <=f*-loc a'a {e} p => \case Y.loc-stable p a'a \with {
+        | inP (c,ce,ca',y,al,cl) => cover-refl (p, inP ((e.1, c, e.3, e.4, g.<=f*-left ce e.5), (<=-refl,ce,<=-refl), ca', y, al, loc-right ce cl))
+      }
+
+    -- | If `e' <= e` and the localization elements of its first two components are invertible on `e`, then `e'` covers `e`.
+    \lemma inv-cover.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e e' : PullbackSite f g}
+                     (p : e' Preorder.<= {(PullbackSite f g).P} e) {x : X.R e.1} (xl : X.IsLocalizationAt p.1 x) {y : Y.R e.2} (yl : Y.IsLocalizationAt p.2 y)
+                     (xi : Inv (left e x)) (yi : Inv (right e y)) : Cover1 {(PullbackSite f g).toSite} e e'
+      => SchemeSite.equiv-cover {PullbackSite f g} p $ inP $ Localization.localization1-inv-equiv (Inv.Inv_* xi yi) (loc p xl yl)
+
+    -- | If the first component of `e` maps into `a`, then `e` is covered by elements over `a`.
+    \lemma base-cover-left.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e : PullbackSite f g} {a : Z} (ea : e.1 f.<=f* a)
+      : Cover {(PullbackSite f g).toSite} e \lam e' => \Sigma (e' Preorder.<= {(PullbackSite f g).P} e) (e'.3 <= a)
+      => cover-trans* (cover-down $ SchemeSitePrehom.<=f*_Cover {preProj1 {X} {Y} {Z} {f} {g}} {e} {e.1} <=-refl $ f.<=f*-meet e.4 ea)
+          \lam {e1} (inP (_, inP (y, inP (z,ze,za,yz), e1y), e1e1', e1e)) => \case Z.loc-stable e1e.3 ze \with {
+            | inP (z1,z1e1,z1z,w,zl,z1l) =>
+              \have b1z1 : e1.1 f.<=f* z1 => f.<=f*-inter e1e.3 ze z1e1 zl z1l e1.4 (f.<=f*-left (e1e1'.1 <=∘ e1y) yz)
+              \in cover-trans* (cover-down $ SchemeSitePrehom.<=f*_Cover {preProj2 {X} {Y} {Z} {f} {g}} {e1} {e1.2} <=-refl $ g.<=f*-loc-forall z1e1 e1.5 z1l)
+                \lam {e2} (inP (_, inP (c0, (c0e1, inP (c',c'c0,c'z1,cl)), e2'c0), e2e2', e2e1)) =>
+                  \case Y.loc-stable-forall (e2e2'.2 <=∘ e2'c0) c'c0 cl, Z.loc-stable-forall e2e1.3 z1e1 z1l \with {
+                    | inP (c,ce2,cc',cl'), inP (z2,z2e2,z2z1,z2l) =>
+                      \let | e3 : PullbackSite f g => (e2.1, c, z2, f.<=f*-inter e2e1.3 z1e1 z2e2 z1l z2l e2.4 (f.<=f*-left e2e1.1 b1z1), g.<=f*-inter e2e1.3 z1e1 z2e2 z1l z2l (g.<=f*-left ce2 e2.5) (g.<=f*-left cc' c'z1))
+                           | b2z1 => f.<=f*-left e2e1.1 b1z1
+                      \in cover-trans1 {(PullbackSite f g).toSite} {e2} {e3} (inv-cover {X} {Y} {Z} {f} {g} {e2} {e3} (<=-refl, ce2, z2e2) (id-loc {X} {e2.1}) cl' ((left e2).func-Inv Inv.ide-isInv) $
+                            transportInv Inv (pmap (right e2) (g.f#-natural (e2e2'.2 <=∘ e2'c0) e2e1.3) *> inv (agree {X} {Y} {Z} {f} {g} {e2})) $ (left e2).func-Inv $
+                              transport Inv (f.f#_f*-right {_} {_} {z1e1} {_} {b2z1} *> pmap (f.f# __ _) prop-pi *> inv (f.f#_f*-right {_} {_} {e2e1.3} {_} {e2.4})) $
+                              (f.f# b2z1).func-Inv $ z1l.localization-inv powers-id) $
+                          cover-refl ((e2e1.1 <=∘ e1e.1, ce2 <=∘ e2e1.2 <=∘ e1e.2, z2e2 <=∘ e2e1.3 <=∘ e1e.3), z2z1 <=∘ z1z <=∘ za)
+                  }
+          }
+
+    -- | If the second component of `e` maps into `a`, then `e` is covered by elements over `a`.
+    \lemma base-cover-right.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e : PullbackSite f g} {a : Z} (ea : e.2 g.<=f* a)
+      : Cover {(PullbackSite f g).toSite} e \lam e' => \Sigma (e' Preorder.<= {(PullbackSite f g).P} e) (e'.3 <= a)
+      => cover-trans* (cover-down $ SchemeSitePrehom.<=f*_Cover {preProj2 {X} {Y} {Z} {f} {g}} {e} {e.2} <=-refl $ g.<=f*-meet e.5 ea)
+          \lam {e1} (inP (_, inP (y, inP (z,ze,za,yz), e1y), e1e1', e1e)) => \case Z.loc-stable e1e.3 ze \with {
+            | inP (z1,z1e1,z1z,w,zl,z1l) =>
+              \have c1z1 : e1.2 g.<=f* z1 => g.<=f*-inter e1e.3 ze z1e1 zl z1l e1.5 (g.<=f*-left (e1e1'.2 <=∘ e1y) yz)
+              \in cover-trans* (cover-down $ SchemeSitePrehom.<=f*_Cover {preProj1 {X} {Y} {Z} {f} {g}} {e1} {e1.1} <=-refl $ f.<=f*-loc-forall z1e1 e1.4 z1l)
+                \lam {e2} (inP (_, inP (b0, (b0e1, inP (b',b'b0,b'z1,bl)), e2'b0), e2e2', e2e1)) =>
+                  \case X.loc-stable-forall (e2e2'.1 <=∘ e2'b0) b'b0 bl, Z.loc-stable-forall e2e1.3 z1e1 z1l \with {
+                    | inP (b,be2,bb',bl'), inP (z2,z2e2,z2z1,z2l) =>
+                      \let | e3 : PullbackSite f g => (b, e2.2, z2, f.<=f*-inter e2e1.3 z1e1 z2e2 z1l z2l (f.<=f*-left be2 e2.4) (f.<=f*-left bb' b'z1), g.<=f*-inter e2e1.3 z1e1 z2e2 z1l z2l e2.5 (g.<=f*-left e2e1.2 c1z1))
+                           | c2z1 => g.<=f*-left e2e1.2 c1z1
+                      \in cover-trans1 {(PullbackSite f g).toSite} {e2} {e3} (inv-cover {X} {Y} {Z} {f} {g} {e2} {e3} (be2, <=-refl, z2e2) bl' (id-loc {Y} {e2.2})
+                            (transportInv Inv (pmap (left e2) (f.f#-natural (e2e2'.1 <=∘ e2'b0) e2e1.3) *> agree {X} {Y} {Z} {f} {g} {e2}) $ (right e2).func-Inv $
+                              transport Inv (g.f#_f*-right {_} {_} {z1e1} {_} {c2z1} *> pmap (g.f# __ _) prop-pi *> inv (g.f#_f*-right {_} {_} {e2e1.3} {_} {e2.5})) $
+                              (g.f# c2z1).func-Inv $ z1l.localization-inv powers-id) ((right e2).func-Inv Inv.ide-isInv)) $
+                          cover-refl ((be2 <=∘ e2e1.1 <=∘ e1e.1, e2e1.2 <=∘ e1e.2, z2e2 <=∘ e2e1.3 <=∘ e1e.3), z2z1 <=∘ z1z <=∘ za)
+                  }
+          }
+  }
+
+-- | The first projection from the fibre product.
+\func pullbackProj1.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} : SchemeSiteHom (PullbackSite f g) X
+  => satPrehom PullbackSite.preProj1
+
+-- | The second projection from the fibre product.
+\func pullbackProj2.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} : SchemeSiteHom (PullbackSite f g) Y
+  => satPrehom PullbackSite.preProj2
+
+\lemma pullback-square.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z}
+  : f SchemeSiteHom.∘ pullbackProj1 {X} {Y} {Z} {f} {g} = g SchemeSiteHom.∘ pullbackProj2
+  => SchemeSiteHom.satPrehom_o-right {_} {_} {_} {f} {preProj1} *> SchemeSiteHom.satPrehom-equals {PullbackSite f g} {Z} {f SchemeSitePrehom.∘ preProj1} {g SchemeSitePrehom.∘ preProj2}
+      (\lam {e} {a} (inP (b,eb,ba)) => cover-sub (base-cover-left $ <=f*-left eb ba) \lam {e'} s => inP (e'.2, <=-refl, <=f*-right e'.5 s.2))
+      (\lam {e} {a} (inP (c,ec,ca)) => cover-sub (base-cover-right $ <=f*-left ec ca) \lam {e'} s => inP (e'.1, <=-refl, <=f*-right e'.4 s.2))
+      (\lam {e} {a} (inP (b,eb,ba)) (inP (c,ec,ca)) {x} => SchemeSitePrehom.compose.f#-eval *> pmap (left e) f.f#_f*-left *>
+          coh {X} {Y} {Z} {f} {g} {e} *> inv (pmap (right e) g.f#_f*-left) *> inv SchemeSitePrehom.compose.f#-eval)
+    *> inv (SchemeSiteHom.satPrehom_o-right {_} {_} {_} {g} {preProj2})
+  \where {
+    \open PullbackSite
+
+    \lemma coh.{u} {X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {e : PullbackSite f g} {a : Z}
+               {ba : e.1 f.<=f* a} {ca : e.2 g.<=f* a} {x : Z.R a} : left e (f.f# ba x) = right e (g.f# ca x)
+      => (PullbackSite f g).toRLSite.R-equals (base-cover-left ba) \lam {e1} {e2} (e2e,e2a) e1e e1e2 =>
+          \have e1a : e1.3 <= a => e1e2.3 <=∘ e2a
+          \in restrict-left {X} {Y} {Z} {f} {g} {e} {e1} e1e *> pmap (left e1) (f.f#-natural e1e.1 e1a) *> agree {X} {Y} {Z} {f} {g} {e1}
+                *> inv (restrict-right {X} {Y} {Z} {f} {g} {e} {e1} e1e *> pmap (right e1) (g.f#-natural e1e.2 e1a))
+  }
+
+-- | The map into the fibre product determined by a commutative square.
+\func pullbackLift.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} (h : SchemeSiteHom T X) (k : SchemeSiteHom T Y)
+                   (p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k) : SchemeSiteHom T (PullbackSite f g) \cowith
+  | <=f* t e => \Sigma (t h.<=f* e.1) (t k.<=f* e.2)
+  | <=f*-cover-left c => (h.<=f*-cover-left $ cover-sub c \lam s => s.1, k.<=f*-cover-left $ cover-sub c \lam s => s.2)
+  | <=f*-right s q => (<=f*-right s.1 q.1, <=f*-right s.2 q.2)
+  | f# {e} {t} s => map p s
+  | f#-left {e} {t} {t'} t't s s' {x} => ringPushout-unique {_} {_} {_} {_} {f.f# e.4} {g.f# e.5} {T.R.Func t't RingHom.∘ map p s} {map p s'}
+      (\lam b => pmap (T.R.Func t't) map-left *> h.f#-left t't s.1 s'.1 *> inv map-left)
+      (\lam c => pmap (T.R.Func t't) map-right *> k.f#-left t't s.2 s'.2 *> inv map-right)
+  | f#-right {e} {e'} q {t} s s' {x} => ringPushout-unique {_} {_} {_} {_} {f.f# e'.4} {g.f# e'.5} {map p s RingHom.∘ (PullbackSite f g).R.Func {e'} {e} q} {map p s'}
+      (\lam b => pmap (map p s) (restrict-left {X} {Y} {Z} {f} {g} {e'} {e} q) *> map-left *> h.f#-right q.1 s.1 s'.1 *> inv map-left)
+      (\lam c => pmap (map p s) (restrict-right {X} {Y} {Z} {f} {g} {e'} {e} q) *> map-right *> k.f#-right q.2 s.2 s'.2 *> inv map-right)
+  | <=f*-top {t} => cover-trans* h.<=f*-top \lam {t1} (inP (b,t1b)) => cover-sub (cover-over p t1b) \lam (inP (e,s,_)) => inP (e,s)
+  | <=f*-meet {e1} {e2} {t} s1 s2 => cover-trans* (cover-inter (h.<=f*-meet s1.1 s2.1) (k.<=f*-meet s1.2 s2.2))
+      \lam {t1} (inP (u, inP (b,be1,be2,ub), v, inP (c,ce1,ce2,vc), t1u, t1v)) =>
+        \have | t1b => h.<=f*-left t1u ub
+              | t1c => k.<=f*-left t1v vc
+              | ta {i : PullbackSite f g} (bi : b <= i.1) : t1 <=f* {f SchemeSiteHom.∘ h} i.3 => cover-refl $ inP (i.1, <=f*-right t1b bi, i.4)
+        \in cover-trans* (cover-down $ SchemeSitePrehom.<=f*-meet {f SchemeSiteHom.∘ h} (ta be1) (ta be2)) \lam {t2} (inP (t2', inP (a,ae1,ae2,t2'a), t2t2', t2t1)) =>
+            \have t2a : t2 <=f* {f SchemeSiteHom.∘ h} a => <=f*-left t2t2' t2'a
+            \in cover-trans* (cover-inter (star (<=f*-left t2t1 t1b) t2a) (star (<=f*-left t2t1 t1c) $ ((SchemeSiteHom.unequals {_} {_} {f SchemeSiteHom.∘ h} p).1 _ _).1 t2a))
+                  \lam {t3} (inP (u, inP (b',b'b,b'a,ub'), v, inP (c',c'c,c'a,vc'), t3u, t3v)) => cover-refl $ inP
+                    ((b',c',a,b'a,c'a), (b'b <=∘ be1, c'c <=∘ ce1, ae1), (b'b <=∘ be2, c'c <=∘ ce2, ae2), (<=f*-left t3u ub', <=f*-left t3v vc'))
+  | <=f*-loc {e} {e'} e'e {t} s => \case X.loc-restrict e'e.1, Y.loc-restrict e'e.2 \with {
+    | inP (x,xl), inP (y,yl) => cover-down-sub (cover-inter (h.<=f*-loc-forall e'e.1 s.1 xl) (k.<=f*-loc-forall e'e.2 s.2 yl))
+      \lam {r} (inP (u, (ue, inP (u',u'u,u'e',ul)), v, (ve, inP (v',v'v,v'e',vl)), zu, zv)) rz rt =>
+        \have | ru => rz <=∘ zu
+              | rv => rz <=∘ zv
+              | re : \Sigma (r h.<=f* e.1) (r k.<=f* e.2) => (<=f*-left rt s.1, <=f*-left rt s.2)
+        \in \case T.loc-stable-forall ru u'u ul \with {
+              | inP (r1,r1r,r1u',r1l) => \case T.loc-stable-forall (r1r <=∘ rv) v'v vl \with {
+                | inP (r2,r2r1,r2v',r2l) => (re, inP (r2, r2r1 <=∘ r1r, (<=f*-left (r2r1 <=∘ r1u') u'e', <=f*-left r2v' v'e'), left e x * right e y,
+                    loc {X} {Y} {Z} {f} {g} {e} {e'} e'e xl yl,
+                    transport2 (\lam a w => Localization (powers a) _ w)
+                      (inv $ (map {T} {X} {Y} {Z} {f} {g} {h} {k} p {r} {e} re).func-* *> pmap2 (*) (map-left *> inv (h.f#-left ru ue re.1)) (map-right *> inv (k.f#-left rv ve re.2)))
+                      (inv T.R.Func-o) (comp1 r1l $ transport (\lam w => Localization (powers w) _ _) (path \lam i => T.R.Func-o {_} {_} {_} {r1r} {rv} i _) r2l)))
+              }
+            }
+  }
+  \where {
+    \open PullbackSite
+
+    \func map.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+              (p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k) {t : T} {e : PullbackSite f g} (s : \Sigma (t h.<=f* e.1) (t k.<=f* e.2))
+      : RingHom (SchemeSite.R {PullbackSite f g} e) (T.R t)
+      => ringPushoutRec (h.f# s.1) (k.f# s.2) \lam x => SchemeSiteHom.unequals_square p s.1 e.4 s.2 e.5
+
+    \lemma map-left.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+                    {p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k} {t : T} {e : PullbackSite f g} {s : \Sigma (t h.<=f* e.1) (t k.<=f* e.2)} {x : X.R e.1}
+      : map p {t} {e} s (left e x) = h.f# s.1 x
+      => ringPushoutRec-left
+
+    \lemma map-right.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+                     {p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k} {t : T} {e : PullbackSite f g} {s : \Sigma (t h.<=f* e.1) (t k.<=f* e.2)} {y : Y.R e.2}
+      : map p {t} {e} s (right e y) = k.f# s.2 y
+      => ringPushoutRec-right
+
+    \lemma cover-over.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+                      (p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k) {t : T} {b : X} (tb : t h.<=f* b)
+      : Cover {T.toSite} t \lam t' => ∃ (e : PullbackSite f g) (\Sigma (t' h.<=f* e.1) (t' k.<=f* e.2)) (e.1 <= b)
+      => cover-trans* (h.<=f*_Cover tb $ cover-down f.<=f*-top) \lam {t1} (inP (b', inP (b0, inP (a,b0a), b'b0, b'b), t1b')) =>
+          \have b'a => f.<=f*-left b'b0 b0a
+          \in cover-down-sub (SchemeSiteHom.cover_square p t1b' b'a) \lam (inP (c,tc,ca)) t2t t2t1 =>
+                inP ((b', c, a, b'a, ca), (<=f*-left t2t1 t1b', <=f*-left t2t tc), b'b)
+
+    \lemma star.{u} {T X Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {h : SchemeSiteHom T X} {t : T} {b : X} (tb : t h.<=f* b) {a : Z} (ta : t <=f* {f SchemeSiteHom.∘ h} a)
+      : Cover {T.toSite} t \lam t' => ∃ (b' : X) (b' <= b) (b' f.<=f* a) (t' h.<=f* b')
+      => cover-trans* (cover-down ta) \lam {t1} (inP (t1', inP (b1,t1'b1,b1a), t1t1', t1t)) =>
+          cover-sub (h.<=f*-meet (<=f*-left t1t tb) (<=f*-left t1t1' t1'b1)) \lam (inP (b',b'b,b'b1,tb')) => inP (b', b'b, f.<=f*-left b'b1 b1a, tb')
+  }
+
+-- | {PullbackSite} is the fibre product in the category of scheme sites.
+\func pullbackSite-isPullback.{u} {X Y Z : SchemeSite.{u}} (f : SchemeSiteHom X Z) (g : SchemeSiteHom Y Z) : Pullback {SchemeSitePrecat.{u}} f g (PullbackSite f g) \cowith
+  | pbProj1 => pullbackProj1
+  | pbProj2 => pullbackProj2
+  | pbCoh => pullback-square
+  | pbMap h k p => pullbackLift h k p
+  | pbBeta1 {T} {h} {k} {p} => proj1-lift p
+  | pbBeta2 {T} {h} {k} {p} => proj2-lift p
+  | pbEta p q => unique p q
+  \where {
+    \open PullbackSite
+    \open pullbackLift
+
+    \lemma proj1-lift.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+                      (p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k) : pullbackProj1 SchemeSiteHom.∘ pullbackLift h k p = h
+      => SchemeSiteHom.satPrehom_o-left {_} {_} {_} {preProj1} {pullbackLift h k p} *> SchemeSiteHom.satPrehom-equals {_} {_} {preProj1 SchemeSitePrehom.∘ pullbackLift h k p} {h}
+          (\lam (inP (e,te,eb)) => cover-refl $ h.<=f*-right te.1 eb)
+          (\lam tb => cover-sub (cover-over p tb) \lam c => c)
+          (\lam (inP (e,te,eb)) tb {x} => SchemeSitePrehom.compose.f#-eval *> map-left *> h.f#-right eb te.1 tb) *> satPrehom.isIdempotent
+
+    \lemma proj2-lift.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+                      (p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k) : pullbackProj2 SchemeSiteHom.∘ pullbackLift h k p = k
+      => SchemeSiteHom.satPrehom_o-left {_} {_} {_} {preProj2} {pullbackLift h k p} *> SchemeSiteHom.satPrehom-equals {_} {_} {preProj2 SchemeSitePrehom.∘ pullbackLift h k p} {k}
+          (\lam (inP (e,te,ec)) => cover-refl $ k.<=f*-right te.2 ec)
+          (\lam tc => cover-sub (cover-over (inv p) tc) \lam (inP (e,s,ec)) => inP ((e.2, e.1, e.3, e.5, e.4), (s.2,s.1), ec))
+          (\lam (inP (e,te,ec)) tc {x} => SchemeSitePrehom.compose.f#-eval *> map-right *> k.f#-right ec te.2 tc) *> satPrehom.isIdempotent
+
+    \lemma unique.{u} {T X Y Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {v w : SchemeSiteHom T (PullbackSite f g)}
+                  (p : pullbackProj1 SchemeSiteHom.∘ v = pullbackProj1 SchemeSiteHom.∘ w) (q : pullbackProj2 SchemeSiteHom.∘ v = pullbackProj2 SchemeSiteHom.∘ w) : v = w
+      => \have | lem {v w : SchemeSiteHom T (PullbackSite f g)}
+                   (p : pullbackProj1 SchemeSiteHom.∘ v = pullbackProj1 SchemeSiteHom.∘ w) (q : pullbackProj2 SchemeSiteHom.∘ v = pullbackProj2 SchemeSiteHom.∘ w)
+                   {t : T} {e : PullbackSite f g} (te : t v.<=f* e) : t w.<=f* e
+               => w.<=f*-cover-left $ cover-trans* (cover-inter (SchemeSiteHom.cover_square p te $ cover-refl <=-refl) (SchemeSiteHom.cover_square q te $ cover-refl <=-refl))
+                    \lam {t1} (inP (u, inP (e1,ue1,e1e), u', inP (e2,u'e2,e2e), t1u, t1u')) =>
+                      cover-trans* (cover-inter (w.<=f*_Cover (<=f*-left t1u ue1) e1e) (w.<=f*_Cover (<=f*-left t1u' u'e2) e2e))
+                        \lam {t2} (inP (r1, inP (a1,a1e,r1a1), r2, inP (a2,a2e,r2a2), t2r1, t2r2)) =>
+                          cover-trans* (w.<=f*-meet (<=f*-left t2r1 r1a1) (<=f*-left t2r2 r2a2)) \lam {t3} (inP (e3,e3a1,e3a2,t3e3)) =>
+                            cover-sub (w.<=f*_Cover t3e3 $ base-cover-left {X} {Y} {Z} {f} {g} {e3} $ f.<=f*-left (e3a1.1 <=∘ a1e) e.4)
+                              \lam (inP (e4,(e4e3,e4z),t4e4)) => <=f*-right t4e4 (e4e3.1 <=∘ e3a1.1 <=∘ a1e, e4e3.2 <=∘ e3a2.2 <=∘ a2e, e4z)
+              | eval1 {e : PullbackSite f g} {x : X.R e.1} : pullbackProj1.f# {e.1} {e} (cover-refl <=-refl) x = left e x
+                => SchemeSitePrehom.f#-cover_f# {preProj1 {X} {Y} {Z} {f} {g}} {e} {e.1} <=-refl *> pmap (left e) (path \lam i => X.R.Func-id i x)
+              | eval2 {e : PullbackSite f g} {y : Y.R e.2} : pullbackProj2.f# {e.2} {e} (cover-refl <=-refl) y = right e y
+                => SchemeSitePrehom.f#-cover_f# {preProj2 {X} {Y} {Z} {f} {g}} {e} {e.2} <=-refl *> pmap (right e) (path \lam i => Y.R.Func-id i y)
+         \in SchemeSiteHom.equals (\lam t e => (lem p q, lem (inv p) (inv q))) \lam e t tv tw x =>
+              ringPushout-unique {_} {_} {_} {_} {f.f# e.4} {g.f# e.5} {v.f# tv} {w.f# tw}
+                (\lam b => pmap (v.f# tv) (inv eval1) *> SchemeSiteHom.unequals_square p tv (cover-refl <=-refl) tw (cover-refl <=-refl) *> pmap (w.f# tw) eval1)
+                (\lam c => pmap (v.f# tv) (inv eval2) *> SchemeSiteHom.unequals_square q tv (cover-refl <=-refl) tw (cover-refl <=-refl) *> pmap (w.f# tw) eval2)
+  }
+
+\instance SchemeSiteWithPullbacks.{u} : PrecatWithPullbacks SchemeSite.{u}
+  | Precat => SchemeSitePrecat
+  | pullback f g => pullbackSite-isPullback f g
+
+-- | The saturation of a fibre product is the fibre product of saturations.
+\func satPullback.{u} {X Y Z : SchemeSite.{u}} (f : SchemeSiteHom X Z) (g : SchemeSiteHom Y Z)
+  : Pullback {SatSchemeSitePrecat.{u}} {SatSite X} {SatSite Y} {SatSite Z} (satFunc f) (satFunc g) (SatSite (PullbackSite f g))
+  => satAdjunction.preservesPullback (pullbackSite-isPullback f g)
+
+\instance SatSchemeSiteWithPullbacks.{u} : PrecatWithPullbacks SatSchemeSite.{u}
+  | Precat => SatSchemeSitePrecat
+  | pullback {X} {Y} {Z} (f : SchemeSiteHom X Z) (g : SchemeSiteHom Y Z) => \new Pullback {SatSchemeSitePrecat} {X} {Y} {Z} f g (SatSite (PullbackSite f g)) {
+    | pbProj1 => pullbackProj1 SchemeSiteHom.∘ satCounit
+    | pbProj2 => pullbackProj2 SchemeSiteHom.∘ satCounit
+    | pbCoh => inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satCounit) pullback-square *> SchemeSitePrecat.o-assoc
+    | pbMap {T} h k p => satLift {T} (pullbackLift h k p)
+    | pbBeta1 {T} {h} {k} {p} => SchemeSitePrecat.o-assoc *> pmap (pullbackProj1 SchemeSiteHom.∘) (satCounit_satLift {T}) *> Pullback.pbBeta1 {pullbackSite-isPullback f g}
+    | pbBeta2 {T} {h} {k} {p} => SchemeSitePrecat.o-assoc *> pmap (pullbackProj2 SchemeSiteHom.∘) (satCounit_satLift {T}) *> Pullback.pbBeta2 {pullbackSite-isPullback f g}
+    | pbEta {T} {v} {w} p q => satCounit.isMono {T} {PullbackSite f g} {v} {w} $ Pullback.pbEta {pullbackSite-isPullback f g} {T} {satCounit SchemeSiteHom.∘ v} {satCounit SchemeSiteHom.∘ w}
+        (inv SchemeSitePrecat.o-assoc *> p *> SchemeSitePrecat.o-assoc) (inv SchemeSitePrecat.o-assoc *> q *> SchemeSitePrecat.o-assoc)
+  }

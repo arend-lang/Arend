@@ -6,7 +6,6 @@
 \import Algebra.Monoid.SubMonoid
 \import Algebra.Pointed
 \import Algebra.Pointed.PointedHom
-\import Algebra.Ring.Ideal
 \import Algebra.Ring.Localization
 \import Algebra.Ring.RingHom
 \import Category.Topos.Sheaf
@@ -21,7 +20,6 @@
 \import Order.PartialOrder
 \import Paths
 \import Paths.Meta
-\import Relation.Equivalence
 \import Set.Fin
 \import Set.Set
 \import Topology.Locale.PreorderSite
@@ -47,6 +45,10 @@
 
   \lemma f#_f*-right {a a' : Cod} {a<=a' : a <= a'} {b : Dom} {b<=a : b <=f* a} {x : Cod.R a'} : f# b<=a (Cod.R.Func a<=a' x) = f# (<=f*-right b<=a a<=a') x
     => f#-right a<=a' b<=a _
+
+  \lemma f#-natural {a a' : Cod} {b b' : Dom} (b'<=b : b' <= b) (a'<=a : a' <= a) {b<=a : b <=f* a} {b'<=a' : b' <=f* a'} {x : Cod.R a}
+    : Dom.R.Func b'<=b (f# b<=a x) = f# b'<=a' (Cod.R.Func a'<=a x)
+    => f#-left b'<=b b<=a (<=f*-right b'<=a' a'<=a) *> inv f#_f*-right
 
   \sfunc f#-cover {a : Cod} {b : Dom} (b<=a : Cover {Dom.toSite} b (<=f* a))
     : Given (h : RingHom (Cod.R a) (Dom.R b))
@@ -175,6 +177,12 @@
             transport Inv (f#_f*-left *> pmap (f# __ x) prop-pi *> inv f#_f*-left) $ (Dom.R.Func b1b).func-Inv xi) (cover-refl b0'a')
     )
 
+  -- | If `a3` is the intersection of `a1` and `a2` inside `a`, then everything that maps into `a1` and `a2` maps into `a3`.
+  \lemma <=f*-inter {b : Dom} {a a1 a2 a3 : Cod} (a1a : a1 <= a) (a2a : a2 <= a) (a3a1 : a3 <= a1) {x : Cod.R a}
+                    (a2l : Cod.IsLocalizationAt a2a x) (a3l : Cod.IsLocalizationAt a3a1 (Cod.R.Func a1a x)) (ba1 : b <=f* a1) (ba2 : b <=f* a2) : b <=f* a3
+    => (<=f*-restrict a3a1).2 (ba1, inP (_, a3l, transport Inv (f#_f*-right *> pmap (f# __ x) prop-pi *> inv f#_f*-right) $
+        (f# ba2).func-Inv $ a2l.localization-inv powers-id))
+
   \lemma topElement (a0 : Cod) (a0t : ∀ a (a <= a0)) {b : Dom} : b <=f* a0
     => <=f*-cover-left $ cover-trans* <=f*-top \lam {b'} (inP (a',b'<=ha')) => cover-refl $ <=f*-right b'<=ha' (a0t a')
 } \where {
@@ -200,11 +208,30 @@
       \elim p
       | idp => (\lam b a => <->refl, \lam a b b<=fa b<=ga x => pmap (f.f# __ x) prop-pi)
 
+    \lemma unequals_square.{u} {T S S' U : SchemeSite.{u}} {f : SchemeSitePrehom S U} {h : SchemeSitePrehom T S} {g : SchemeSitePrehom S' U} {k : SchemeSitePrehom T S'}
+      (p : f ∘ h = g ∘ k) {a : U} {c : T} {b : S} {b' : S'} (cb : c h.<=f* b) (ba : b f.<=f* a) (cb' : c k.<=f* b') (b'a : b' g.<=f* a) {x : U.R a}
+      : h.f# cb (f.f# ba x) = k.f# cb' (g.f# b'a x)
+      => inv (SchemeSitePrehom.f#-cover_f# (inP $ later (b,cb,ba)) *> SchemeSitePrehom.compose.f#-eval)
+          *> (unequals {_} {_} {f ∘ h} p).2 a c (cover-refl $ inP (b,cb,ba)) (cover-refl $ inP (b',cb',b'a)) x
+          *> SchemeSitePrehom.f#-cover_f# (inP $ later (b',cb',b'a)) *> SchemeSitePrehom.compose.f#-eval
+
     \lemma unequals_compose.{u} {T S U : SchemeSite.{u}} {f g : SchemeSiteHom T S} {h : SchemeSiteHom S U} (p : h ∘ f = h ∘ g)
       (a : U) (c : T) {b : S} (cfb : c f.<=f* b) (cgb : c g.<=f* b) (ba : b h.<=f* a) {x : U.R a} : f.f# cfb (h.f# ba x) = g.f# cgb (h.f# ba x)
-      => inv (SchemeSitePrehom.f#-cover_f# (inP $ later (b,cfb,ba)) *> SchemeSitePrehom.compose.f#-eval)
-          *> (unequals {_} {_} {h ∘ f} p).2 a c (cover-refl $ inP (b,cfb,ba)) (cover-refl $ inP (b,cgb,ba)) x
-          *> SchemeSitePrehom.f#-cover_f# (inP $ later (b,cgb,ba)) *> SchemeSitePrehom.compose.f#-eval
+      => unequals_square p cfb ba cgb ba
+
+    \lemma cover_square.{u} {T S S' U : SchemeSite.{u}} {f : SchemeSitePrehom S U} {h : SchemeSitePrehom T S} {g : SchemeSitePrehom S' U} {k : SchemeSitePrehom T S'}
+      (p : f ∘ h = g ∘ k) {a : U} {c : T} {b : S} (cb : c h.<=f* b) (ba : b f.<=f* a)
+      : Cover {T.toSite} c \lam d => ∃ (b' : S') (d k.<=f* b') (b' g.<=f* a)
+      => ((unequals {_} {_} {f ∘ h} p).1 c a).1 $ cover-refl $ inP (b,cb,ba)
+
+    \lemma satPrehom-equals.{u} {S T : SchemeSite.{u}} {f g : SchemeSitePrehom S T}
+      (p : \Pi {b : S} {a : T} -> b f.<=f* a -> Cover {S.toSite} b (g.<=f* a))
+      (q : \Pi {b : S} {a : T} -> b g.<=f* a -> Cover {S.toSite} b (f.<=f* a))
+      (r : \Pi {b : S} {a : T} (bfa : b f.<=f* a) (bga : b g.<=f* a) {x : T.R a} -> f.f# bfa x = g.f# bga x) : satPrehom f = satPrehom g
+      => equals {S} {T} (\lam b a => (cover-trans* __ \lam t => p t, cover-trans* __ \lam t => q t)) \lam a b bfa bga x =>
+          S.toRLSite.R-equals (cover-inter bfa bga) \lam {c} {d} (inP (u,ua,v,va,du,dv)) cb cd =>
+            path (\lam i => (f.f#-cover bfa).2 ua cb (cd <=∘ du) i x) *> f.f#_f*-left *> r _ _ *> inv g.f#_f*-left *>
+            inv (path (\lam i => (g.f#-cover bga).2 va cb (cd <=∘ dv) i x))
 
     \lemma <=f*-loc-forall-sat.{u} {X : SatSchemeSite.{u}} {Y : SchemeSite.{u}} {f : SchemeSiteHom X Y} {a a' : Y} (a'<=a : a' <= a) {b : X} (b<=a : b f.<=f* a) {x : Y.R a} (xl : Y.IsLocalizationAt a'<=a x)
       : ∃ (b' : X) (b'<=b : b' <= b) (b'<=a' : b' f.<=f* a') (X.IsLocalizationAt b'<=b (f# b<=a x))

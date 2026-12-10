@@ -1,0 +1,233 @@
+{- | The pushout of ring homomorphisms $f : A \to B$ and $g : A \to C$ in the category of commutative rings,
+ -   that is, the tensor product $B \otimes_A C$.
+ -   Its universal property is given by {ringPushoutRec}, {ringPushoutRec-left}, {ringPushoutRec-right}, and {ringPushout-unique}.
+ -}
+
+\import Algebra.Algebra
+\import Algebra.Algebra.TensorProduct
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Meta
+\import Paths
+\import Paths.Meta
+\open Monoid
+\open SubMonoid
+
+-- | The definition is hidden; only the universal property is available.
+\sfunc RingPushout.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) : CRing.{u}
+  => Tensor f g
+  \where {
+    \func Tensor.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) : CRing.{u}
+      => TensorProductCAlgebra {A} (homAlgebra f) (homAlgebra g)
+
+    \func pure.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) (b : B) (c : C) : Tensor f g
+      => tensor {A} {homAlgebra f} {homAlgebra g} b c
+
+    \lemma pure-mult.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) {b b' : B} {c c' : C}
+      : pure f g b c * {Tensor f g} pure f g b' c' = pure f g (b * b') (c * c')
+      => tensorLift_tensor {A} {homAlgebra f} {homAlgebra g} {_} {tensorLift {A} {homAlgebra f} {homAlgebra g} (TensorProductAAlgebra.*-bilinear {A} {homAlgebra f} {homAlgebra g}) (pure f g b c)} {b'} {c'} *>
+          pmap (\lam (t : BilinearMap (homAlgebra f) (homAlgebra g) (TensorProductModule (homAlgebra f) (homAlgebra g))) => t b' c')
+            (tensorLift_tensor {A} {homAlgebra f} {homAlgebra g} {_} {TensorProductAAlgebra.*-bilinear {A} {homAlgebra f} {homAlgebra g}} {b} {c})
+
+    \lemma sum-induction.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) (P : Tensor f g -> \Prop) (Pz : P (zro {Tensor f g}))
+                         (P+ : \Pi (b : B) (c : C) (x : Tensor f g) -> P x -> P (pure f g b c + {Tensor f g} x)) (x : Tensor f g) : P x \elim x
+      | tensorSum l => aux f g P Pz P+ l
+      \where {
+        \private \lemma aux.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) (P : Tensor f g -> \Prop) (Pz : P (zro {Tensor f g}))
+                                (P+ : \Pi (b : B) (c : C) (x : Tensor f g) -> P x -> P (pure f g b c + {Tensor f g} x)) (l : Array (\Sigma B C))
+          : P (tensorSum {A} {homAlgebra f} {homAlgebra g} l) \elim l
+          | nil => Pz
+          | s :: l => P+ s.1 s.2 _ (aux f g P Pz P+ l)
+      }
+
+    \func left.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) : RingHom B (Tensor f g) \cowith
+      | func b => pure f g b 1
+      | func-+ => tensor_+-left {A} {homAlgebra f} {homAlgebra g}
+      | func-ide => idp
+      | func-* => inv $ pure-mult f g *> pmap (pure f g _) ide-left
+
+    \func right.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) : RingHom C (Tensor f g) \cowith
+      | func c => pure f g 1 c
+      | func-+ => tensor_+-right {A} {homAlgebra f} {homAlgebra g}
+      | func-ide => idp
+      | func-* => inv $ pure-mult f g *> pmap (pure f g __ _) ide-left
+
+    \lemma agree.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C) (a : A) : left f g (f a) = right f g (g a)
+      => pmap (pure f g __ _) (inv ide-right) *> path (tensorSum-scalar {A} {homAlgebra f} {homAlgebra g} {a} {1} {1} {nil}) *> pmap (pure f g _) ide-right
+
+    \func lift.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} (h : RingHom B D) (k : RingHom C D) (p : \Pi (a : A) -> h (f a) = k (g a))
+      : LinearMap (TensorProductModule (homAlgebra f) (homAlgebra g)) (homLModule (h RingHom.∘ f))
+      => tensorLift {A} {homAlgebra f} {homAlgebra g} {homLModule (h RingHom.∘ f)} \new BilinearMap {
+        | func (b : B) (c : C) => h b * k c
+        | linear-left => \new LinearMap {
+          | func-+ => pmap (* _) h.func-+ *> rdistr
+          | func-*c => pmap (* _) h.func-* *> *-assoc
+        }
+        | linear-right => \new LinearMap {
+          | func-+ => pmap (_ *) k.func-+ *> ldistr
+          | func-*c {r} {x} => pmap (_ *) (k.func-* *> pmap (* _) (inv (p r))) *> equation.cMonoid
+        }
+      }
+
+    \lemma lift-pure.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D} {p : \Pi (a : A) -> h (f a) = k (g a)}
+                       {b : B} {c : C} : lift h k p (pure f g b c) = h b * k c
+      => zro-right
+
+    \lemma lift_*-left.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D} {p : \Pi (a : A) -> h (f a) = k (g a)}
+                       {b : B} {c : C} {y : Tensor f g} : lift h k p (pure f g b c * {Tensor f g} y) = h b * k c * lift h k p y
+      => sum-induction f g (\lam y => lift h k p (pure f g b c * {Tensor f g} y) = h b * k c * lift h k p y)
+          (pmap (lift h k p) (zro_*-right {Tensor f g} {pure f g b c}) *> inv zro_*-right)
+          (\lam b' c' y q => pmap (lift h k p) (ldistr {Tensor f g} {pure f g b c} {pure f g b' c'} {y}) *> (lift h k p).func-+ {pure f g b c * {Tensor f g} pure f g b' c'} {pure f g b c * {Tensor f g} y} *>
+            pmap2 (+) (pmap (lift h k p) (pure-mult f g {b} {b'} {c} {c'}) *> lift-pure {_} {_} {_} {_} {f} {g} {h} {k} {p} *> pmap2 (*) h.func-* k.func-* *> equation.cMonoid *> pmap (h b * k c *) (inv $ lift-pure {_} {_} {_} {_} {f} {g} {h} {k} {p} {b'} {c'})) q *>
+            inv ldistr *> pmap (_ *) (inv $ (lift h k p).func-+ {pure f g b' c'} {y})) y
+
+    \protected \func rec.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} (h : RingHom B D) (k : RingHom C D)
+                             (p : \Pi (a : A) -> h (f a) = k (g a)) : RingHom (Tensor f g) D \cowith
+      | func => lift h k p
+      | func-+ {x} {y} => (lift h k p).func-+ {x} {y}
+      | func-ide => lift-pure {_} {_} {_} {_} {f} {g} {h} {k} {p} *> pmap2 (*) h.func-ide k.func-ide *> ide-left
+      | func-* {x} {y} => sum-induction f g (\lam x => lift h k p (x * {Tensor f g} y) = lift h k p x * lift h k p y)
+          (pmap (lift h k p) (zro_*-left {Tensor f g} {y}) *> inv zro_*-left)
+          (\lam b c x q => pmap (lift h k p) (rdistr {Tensor f g} {pure f g b c} {x} {y}) *> (lift h k p).func-+ {pure f g b c * {Tensor f g} y} {x * {Tensor f g} y} *>
+            pmap2 (+) (lift_*-left {_} {_} {_} {_} {f} {g} {h} {k} {p} *> pmap (* _) (inv $ lift-pure {_} {_} {_} {_} {f} {g} {h} {k} {p})) q *> inv rdistr *> pmap (* _) (inv $ (lift h k p).func-+ {pure f g b c} {x})) x
+
+    \protected \lemma unique.{u} {A B C D : CRing.{u}} (f : RingHom A B) (g : RingHom A C) (h k : RingHom (Tensor f g) D)
+                                 (pl : \Pi (b : B) -> h (left f g b) = k (left f g b))
+                                 (pr : \Pi (c : C) -> h (right f g c) = k (right f g c))
+                                 (x : Tensor f g) : h x = k x
+      => \have split (b : B) (c : C) : pure f g b c = left f g b * {Tensor f g} right f g c
+               => inv $ pure-mult f g *> pmap2 (pure f g) ide-right ide-left
+         \in sum-induction f g (\lam x => h x = k x) (h.func-zro *> inv k.func-zro)
+              (\lam b c x q => h.func-+ *> pmap2 (+) (pmap h (split b c) *> h.func-* *> pmap2 (*) (pl _) (pr _) *> inv k.func-* *> inv (pmap k (split b c))) q *> inv k.func-+) x
+
+    \func fromPath.{u} {R S : CRing.{u}} (p : R = S) : RingHom R S \elim p
+      | idp => RingHom.id
+
+    \lemma fromPath-inv.{u} {R S : CRing.{u}} (p : R = S) {x : S} : fromPath p (fromPath (inv p) x) = x \elim p
+      | idp => idp
+
+    \protected \func to.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} : RingHom (RingPushout f g) (Tensor f g)
+      => fromPath (\peval RingPushout f g)
+
+    \protected \func from.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} : RingHom (Tensor f g) (RingPushout f g)
+      => fromPath (inv (\peval RingPushout f g))
+
+    \protected \lemma to_from.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {x : Tensor f g} : to (from x) = x
+      => fromPath-inv (\peval RingPushout f g)
+
+    \protected \lemma from_to.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {x : RingPushout f g} : from (to x) = x
+      => \have aux {R S : CRing.{u}} (p : R = S) (x : R) : fromPath (inv p) (fromPath p x) = x => \case \elim S, \elim p \with { | _, idp => idp }
+         \in aux (\peval RingPushout f g) x
+  }
+
+\sfunc ringPushoutLeft.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} : RingHom B (RingPushout f g)
+  => RingPushout.from RingHom.∘ RingPushout.left f g
+
+\sfunc ringPushoutRight.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} : RingHom C (RingPushout f g)
+  => RingPushout.from RingHom.∘ RingPushout.right f g
+
+\lemma ringPushout-agree.{u} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} (a : A)
+  : ringPushoutLeft {_} {_} {_} {f} {g} (f a) = ringPushoutRight (g a)
+  => rewrite (\peval ringPushoutLeft {_} {_} {_} {f} {g}, \peval ringPushoutRight {_} {_} {_} {f} {g}) $ pmap RingPushout.from (RingPushout.agree f g a)
+
+\sfunc ringPushoutRec.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} (h : RingHom B D) (k : RingHom C D)
+                     (p : \Pi (a : A) -> h (f a) = k (g a)) : RingHom (RingPushout f g) D
+  => RingPushout.rec h k p RingHom.∘ RingPushout.to
+
+\lemma ringPushoutRec-left.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D}
+                           {p : \Pi (a : A) -> h (f a) = k (g a)} {b : B}
+  : ringPushoutRec h k p (ringPushoutLeft b) = h b
+  => rewrite (\peval ringPushoutLeft {_} {_} {_} {f} {g}, \peval ringPushoutRec {_} {_} {_} {_} {f} {g} h k p) $ pmap (RingPushout.rec h k p) RingPushout.to_from *> RingPushout.lift-pure {_} {_} {_} {_} {f} {g} {h} {k} {p} *> pmap (_ *) k.func-ide *> ide-right
+
+\lemma ringPushoutRec-right.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D}
+                            {p : \Pi (a : A) -> h (f a) = k (g a)} {c : C}
+  : ringPushoutRec h k p (ringPushoutRight c) = k c
+  => rewrite (\peval ringPushoutRight {_} {_} {_} {f} {g}, \peval ringPushoutRec {_} {_} {_} {_} {f} {g} h k p) $ pmap (RingPushout.rec h k p) RingPushout.to_from *> RingPushout.lift-pure {_} {_} {_} {_} {f} {g} {h} {k} {p} *> pmap (* _) h.func-ide *> ide-left
+
+\lemma ringPushout-unique.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h k : RingHom (RingPushout f g) D}
+                          (pl : \Pi (b : B) -> h (ringPushoutLeft b) = k (ringPushoutLeft b))
+                          (pr : \Pi (c : C) -> h (ringPushoutRight c) = k (ringPushoutRight c))
+                          {x : RingPushout f g} : h x = k x
+  => inv (pmap h RingPushout.from_to) *> RingPushout.unique f g (h RingHom.∘ RingPushout.from) (k RingHom.∘ RingPushout.from) (rewrite (\peval ringPushoutLeft {_} {_} {_} {f} {g}) in pl) (rewrite (\peval ringPushoutRight {_} {_} {_} {f} {g}) in pr) (RingPushout.to x) *> pmap k RingPushout.from_to
+
+-- | The map between pushouts induced by a map of spans.
+\func ringPushoutMap.{u} {A B C A' B' C' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {f' : RingHom A' B'} {g' : RingHom A' C'}
+                     {a : RingHom A A'} (b : RingHom B B') (c : RingHom C C')
+                     (p : \Pi (x : A) -> b (f x) = f' (a x)) (q : \Pi (x : A) -> c (g x) = g' (a x))
+  : RingHom (RingPushout f g) (RingPushout f' g')
+  => ringPushoutRec (ringPushoutLeft RingHom.∘ b) (ringPushoutRight RingHom.∘ c)
+      \lam x => pmap (ringPushoutLeft {_} {_} {_} {f'} {g'}) (p x) *> ringPushout-agree (a x) *> pmap ringPushoutRight (inv (q x))
+
+\lemma ringPushoutMap-left.{u} {A B C A' B' C' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {f' : RingHom A' B'} {g' : RingHom A' C'}
+                           {a : RingHom A A'} {b : RingHom B B'} {c : RingHom C C'}
+                           {p : \Pi (x : A) -> b (f x) = f' (a x)} {q : \Pi (x : A) -> c (g x) = g' (a x)} {x : B}
+  : ringPushoutMap b c p q (ringPushoutLeft x) = ringPushoutLeft (b x)
+  => ringPushoutRec-left {A} {B} {C} {RingPushout f' g'} {f} {g} {ringPushoutLeft RingHom.∘ b} {ringPushoutRight RingHom.∘ c}
+
+\lemma ringPushoutMap-right.{u} {A B C A' B' C' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {f' : RingHom A' B'} {g' : RingHom A' C'}
+                            {a : RingHom A A'} {b : RingHom B B'} {c : RingHom C C'}
+                            {p : \Pi (x : A) -> b (f x) = f' (a x)} {q : \Pi (x : A) -> c (g x) = g' (a x)} {x : C}
+  : ringPushoutMap b c p q (ringPushoutRight x) = ringPushoutRight (c x)
+  => ringPushoutRec-right {A} {B} {C} {RingPushout f' g'} {f} {g} {ringPushoutLeft RingHom.∘ b} {ringPushoutRight RingHom.∘ c}
+
+-- | The pushout of localizations is a localization.
+\lemma ringPushout-loc.{u} {A B C A' B' C' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {f' : RingHom A' B'} {g' : RingHom A' C'}
+                       {a : RingHom A A'} {b : RingHom B B'} {c : RingHom C C'}
+                       {z : A} (al : Localization (powers z) A' a)
+                       {x : B} (bl : Localization (powers x) B' b)
+                       {y : C} (cl : Localization (powers y) C' c)
+                       (p : \Pi (x : A) -> b (f x) = f' (a x)) (q : \Pi (x : A) -> c (g x) = g' (a x))
+  : Localization (powers (ringPushoutLeft x * ringPushoutRight y)) (RingPushout f' g') (ringPushoutMap b c p q)
+  => aux {A} {B} {C} {A'} {B'} {C'} {f} {g} {f'} {g'} al bl cl p q {LocRing (powers (ringPushoutLeft x * ringPushoutRight y))} LocRing.isLocalization
+  \where {
+    \private \lemma aux.{u} {A B C A' B' C' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {f' : RingHom A' B'} {g' : RingHom A' C'}
+                            {a : RingHom A A'} {b : RingHom B B'} {c : RingHom C C'}
+                            {z : A} (al : Localization (powers z) A' a)
+                            {x : B} (bl : Localization (powers x) B' b)
+                            {y : C} (cl : Localization (powers y) C' c)
+                            (p : \Pi (x : A) -> b (f x) = f' (a x)) (q : \Pi (x : A) -> c (g x) = g' (a x))
+                            {L : CRing.{u}} {l : RingHom (RingPushout f g) L}
+                            (lL : Localization (powers (ringPushoutLeft {_} {_} {_} {f} {g} x * ringPushoutRight y)) L l)
+      : Localization (powers (ringPushoutLeft x * ringPushoutRight y)) (RingPushout f' g') (ringPushoutMap b c p q)
+      => \let | li : Inv (l (ringPushoutLeft x * ringPushoutRight y)) => lL.localization-inv powers-id
+              | bL : RingHom B' L => RingLocalization.liftHom1 bl (l RingHom.∘ ringPushoutLeft {A} {B} {C} {f} {g}) $ Inv.Inv_LDiv li $ l.func-LDiv $ LDiv.make _ idp
+              | cL : RingHom C' L => RingLocalization.liftHom1 cl (l RingHom.∘ ringPushoutRight {A} {B} {C} {f} {g}) $ Inv.Inv_LDiv li $ l.func-LDiv $ LDiv.make _ *-comm
+              | bc : \Pi (s : A') -> bL (f' s) = cL (g' s)
+                => \lam s => al.isEpi (bL RingHom.∘ f') (cL RingHom.∘ g') \lam t =>
+                    pmap bL (inv (p t)) *> bl.lift_inL *> pmap l (ringPushout-agree {A} {B} {C} {f} {g} t) *> inv (cl.lift_inL {L} {l RingHom.∘ ringPushoutRight {A} {B} {C} {f} {g}}) *> pmap cL (q t)
+              | to : RingHom (RingPushout f' g') L => ringPushoutRec bL cL bc
+              | m : RingHom (RingPushout f g) (RingPushout f' g') => ringPushoutMap b c p q
+              | m-left (r : B) : m (ringPushoutLeft r) = ringPushoutLeft (b r) => ringPushoutMap-left {A} {B} {C} {A'} {B'} {C'} {f} {g} {f'} {g'} {a} {b} {c} {p} {q}
+              | m-right (r : C) : m (ringPushoutRight r) = ringPushoutRight (c r) => ringPushoutMap-right {A} {B} {C} {A'} {B'} {C'} {f} {g} {f'} {g'} {a} {b} {c} {p} {q}
+              | to-left (r : B') : to (ringPushoutLeft r) = bL r => ringPushoutRec-left {A'} {B'} {C'} {L} {f'} {g'} {bL} {cL} {bc}
+              | to-right (r : C') : to (ringPushoutRight r) = cL r => ringPushoutRec-right {A'} {B'} {C'} {L} {f'} {g'} {bL} {cL} {bc}
+              | from : RingHom L (RingPushout f' g') => RingLocalization.liftHom1 lL m $
+                  transportInv Inv (m.func-* *> pmap2 (*) (m-left x) (m-right y)) $
+                  Inv.Inv_* (ringPushoutLeft.func-Inv $ bl.localization-inv powers-id) (ringPushoutRight.func-Inv $ cl.localization-inv powers-id)
+         \in Localization.equiv-transport1 lL RingHom.id (inP idEquiv) from (inP \new QEquiv {
+              | ret => to
+              | ret_f s => lL.isEpi (to RingHom.∘ from) RingHom.id \lam t => pmap to lL.lift_inL *>
+                  ringPushout-unique {_} {_} {_} {_} {f} {g} {to RingHom.∘ m} {l}
+                    (\lam r => pmap to (m-left r) *> to-left (b r) *> bl.lift_inL)
+                    (\lam r => pmap to (m-right r) *> to-right (c r) *> cl.lift_inL)
+              | f_sec s => ringPushout-unique {_} {_} {_} {_} {f'} {g'} {from RingHom.∘ to} {RingHom.id}
+                  (\lam r => pmap from (to-left r) *> bl.isEpi (from RingHom.∘ bL) ringPushoutLeft
+                    (\lam t => pmap from bl.lift_inL *> lL.lift_inL *> m-left t))
+                  (\lam r => pmap from (to-right r) *> cl.isEpi (from RingHom.∘ cL) ringPushoutRight
+                    (\lam t => pmap from cl.lift_inL *> lL.lift_inL *> m-right t))
+            }) \lam s => inv lL.lift_inL
+  }

@@ -1,11 +1,13 @@
 \import AG.SchemeSite
 \import AG.SchemeSite.SchemeSiteHom
 \import Category
+\import Category.Adjoint
+\import Category.Functor
 \import Category.Subcat
+\import Function.Meta
 \import Logic
 \import Order.PartialOrder
 \import Paths
-\import Relation.Equivalence
 \open SchemeSitePrehom
 
 \func SchemeSitePrehomPrecat.{u} : Precat SchemeSite.{u} \cowith
@@ -33,3 +35,28 @@
 
 \instance SatSchemeSitePrecat.{u} : Precat SatSchemeSite.{u}
   => subPrecat {SchemeSitePrecat} \lam X => X
+
+-- | The functor that maps a scheme site to its saturation.
+\func SatFunctor.{u} : Functor SchemeSitePrecat.{u} SatSchemeSitePrecat.{u} \cowith
+  | F => SatSite
+  | Func => satFunc
+  | Func-id => satCounit.isMono $ satCounit_satFunc *> SchemeSitePrecat.id-left *> inv SchemeSitePrecat.id-right
+  | Func-o => satCounit.isMono $ satCounit_satFunc *> SchemeSitePrecat.o-assoc *> pmap (_ SchemeSiteHom.∘) (inv satCounit_satFunc)
+      *> inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) (inv satCounit_satFunc) *> SchemeSitePrecat.o-assoc
+
+-- | The saturation is right adjoint to the inclusion of saturated scheme sites.
+\func satAdjunction.{u} : Adjunction SatSchemeSitePrecat.{u} SchemeSitePrecat.{u} \cowith
+  | LAdj => subPrecat.embedding {SchemeSitePrecat} \lam X => X
+  | RAdj => SatFunctor
+  | eta {
+    | trans X => satLift {X} SchemeSiteHom.id
+    | natural {X} {Y} f => satCounit.isMono $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ f) (satCounit_satLift {Y}) *> SchemeSitePrecat.id-left
+        *> inv (inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) satCounit_satFunc *> SchemeSitePrecat.o-assoc *> pmap (f SchemeSiteHom.∘) (satCounit_satLift {X}) *> SchemeSitePrecat.id-right)
+  }
+  | epsilon {
+    | trans X => satCounit
+    | natural f => satCounit_satFunc
+  }
+  | eta_epsilon-left {Y} => satCounit.isMono $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) satCounit_satFunc *> SchemeSitePrecat.o-assoc
+      *> pmap (satCounit SchemeSiteHom.∘) (satCounit_satLift {SatSite Y})
+  | eta_epsilon-right {X} => satCounit_satLift {X}

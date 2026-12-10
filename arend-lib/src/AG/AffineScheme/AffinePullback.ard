@@ -1,0 +1,81 @@
+{- | Fibre products of affine schemes.
+ -   {spec-isPullback} says that the fibre product of spectra is the spectrum of the pushout of rings.
+ -   {spec-satPullback} is the analogous statement for the corresponding saturated scheme sites.
+ -}
+
+\import AG.AffineScheme
+\import AG.AffineScheme.SpecFunctor
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Meta
+\import Algebra.Ring
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingHom
+\import Category.Limit
+\import Function.Meta
+\import Logic
+\import Paths
+\import Paths.Meta
+\import Order.PartialOrder
+\import Topology.Locale.PreorderSite
+\open Cover
+\open SubMonoid
+\open SpecFunctor
+
+-- | The fibre product of affine scheme sites is the affine scheme site of the pushout of rings.
+\func spec-isPullback.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C)
+  : Pullback {SchemeSitePrecat.{u}} (siteHom f) (siteHom g) (Spec.site (RingPushout f g)) \cowith
+  | pbProj1 => siteHom ringPushoutLeft
+  | pbProj2 => siteHom ringPushoutRight
+  | pbCoh => inv siteHom_compose *> pmap siteHom (exts ringPushout-agree) *> siteHom_compose
+  | pbMap => specLift
+  | pbBeta1 {T} {h} {k} {p} => SchemeSiteHom.equals {T} {Spec.site B} {siteHom ringPushoutLeft SchemeSiteHom.∘ specLift h k p} {h}
+      (\lam _ _ => (\lam _ => h.topElement () \lam _ => (), \lam _ => cover-refl $ inP ((),(),())))
+      \lam _ t _ _ x => SchemeSitePrehom.f#-cover_f# {siteHom ringPushoutLeft SchemeSitePrehom.∘ specLift h k p} {t} {()} (inP $ later ((),(),())) *> SchemeSitePrehom.compose.f#-eval *>
+        specLift.map-left p *> pmap (h.f# __ x) prop-pi
+  | pbBeta2 {T} {h} {k} {p} => SchemeSiteHom.equals {T} {Spec.site C} {siteHom ringPushoutRight SchemeSiteHom.∘ specLift h k p} {k}
+      (\lam _ _ => (\lam _ => k.topElement () \lam _ => (), \lam _ => cover-refl $ inP ((),(),())))
+      \lam _ t _ _ x => SchemeSitePrehom.f#-cover_f# {siteHom ringPushoutRight SchemeSitePrehom.∘ specLift h k p} {t} {()} (inP $ later ((),(),())) *> SchemeSitePrehom.compose.f#-eval *>
+        specLift.map-right p *> pmap (k.f# __ x) prop-pi
+  | pbEta {T} {v} {w} p q => SchemeSiteHom.equals {T} {Spec.site (RingPushout f g)} {v} {w} (\lam _ _ => (\lam _ => w.topElement () \lam _ => (), \lam _ => v.topElement () \lam _ => ()))
+      \lam _ _ tv tw x => ringPushout-unique {_} {_} {_} {_} {f} {g} {v.f# tv} {w.f# tw}
+        (\lam b => SchemeSiteHom.unequals_square p tv () tw ()) (\lam c => SchemeSiteHom.unequals_square q tv () tw ())
+  \where {
+    \func specLift.{u} {T : SchemeSite.{u}} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} (h : SchemeSiteHom T (Spec.site B)) (k : SchemeSiteHom T (Spec.site C))
+                       (p : siteHom f SchemeSiteHom.∘ h = siteHom g SchemeSiteHom.∘ k) : SchemeSiteHom T (Spec.site (RingPushout f g)) \cowith
+      | <=f* _ _ => \Sigma
+      | <=f*-cover-left _ => ()
+      | <=f*-right _ _ => ()
+      | f# {_} {t} _ => map p
+      | f#-left t't _ _ {x} => ringPushout-unique {_} {_} {_} {_} {f} {g} {T.R.Func t't RingHom.∘ map p} {map p}
+          (\lam b => pmap (T.R.Func t't) (map-left p) *> h.f#-left t't _ _ *> inv (map-left p))
+          (\lam c => pmap (T.R.Func t't) (map-right p) *> k.f#-left t't _ _ *> inv (map-right p))
+      | f#-right _ _ _ {_} => idp
+      | <=f*-top => cover-refl $ inP ((), ())
+      | <=f*-meet _ _ => cover-refl $ inP ((), (), (), ())
+      | <=f*-loc _ {t} _ => cover-refl ((), inP (t, <=-refl, (), 1, Localization.id1,
+          transport2 (\lam x y => Localization (powers x) _ y) (inv (map p).func-ide) (inv T.R.Func-id) Localization.id1))
+      \where {
+        \protected \func map.{u} {T : SchemeSite.{u}} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : SchemeSiteHom T (Spec.site B)} {k : SchemeSiteHom T (Spec.site C)}
+                                 (p : siteHom f SchemeSiteHom.∘ h = siteHom g SchemeSiteHom.∘ k) {t : T} : RingHom (RingPushout f g) (T.R t)
+          => ringPushoutRec (h.f# (h.topElement () \lam _ => ())) (k.f# (k.topElement () \lam _ => ()))
+              \lam x => SchemeSiteHom.unequals_square {T} {Spec.site B} {Spec.site C} {Spec.site A} {siteHom f} {h} {siteHom g} {k} p (h.topElement () \lam _ => ()) () (k.topElement () \lam _ => ()) ()
+
+        \lemma map-left.{u} {T : SchemeSite.{u}} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : SchemeSiteHom T (Spec.site B)} {k : SchemeSiteHom T (Spec.site C)}
+                        (p : siteHom f SchemeSiteHom.∘ h = siteHom g SchemeSiteHom.∘ k) {t : T} {x : B} : map p {t} (ringPushoutLeft x) = h.f# (h.topElement () \lam _ => ()) x
+          => ringPushoutRec-left {A} {B} {C} {T.R t} {f} {g} {h.f# (h.topElement () \lam _ => ())} {k.f# (k.topElement () \lam _ => ())}
+
+        \lemma map-right.{u} {T : SchemeSite.{u}} {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : SchemeSiteHom T (Spec.site B)} {k : SchemeSiteHom T (Spec.site C)}
+                        (p : siteHom f SchemeSiteHom.∘ h = siteHom g SchemeSiteHom.∘ k) {t : T} {x : C} : map p {t} (ringPushoutRight x) = k.f# (k.topElement () \lam _ => ()) x
+          => ringPushoutRec-right {A} {B} {C} {T.R t} {f} {g} {h.f# (h.topElement () \lam _ => ())} {k.f# (k.topElement () \lam _ => ())}
+      }
+  }
+
+-- | {SpecFunctor} maps pushouts of rings to fibre products of saturated scheme sites.
+\func spec-satPullback.{u} {A B C : CRing.{u}} (f : RingHom A B) (g : RingHom A C)
+  : Pullback {SatSchemeSitePrecat.{u}} {Spec.satSite B} {Spec.satSite C} {Spec.satSite A} (SpecFunctor.Func f) (SpecFunctor.Func g) (Spec.satSite (RingPushout f g))
+  => satAdjunction.preservesPullback {Spec.site B} {Spec.site C} {Spec.site A} {siteHom f} {siteHom g} (spec-isPullback f g)
