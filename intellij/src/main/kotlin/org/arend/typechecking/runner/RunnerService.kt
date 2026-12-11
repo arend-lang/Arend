@@ -1,12 +1,14 @@
 package org.arend.typechecking.runner
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.platform.ide.progress.withBackgroundProgress
@@ -96,6 +98,14 @@ class RunnerService(private val project: Project, private val coroutineScope: Co
                     if (!ApplicationManager.getApplication().isUnitTestMode) {
                         if (module?.locationKind != ModuleLocation.LocationKind.GENERATED) {
                           DaemonCodeAnalyzer.getInstance(project).restart()
+                          // The restart alone does not rerun inlay hints (axioms, goals, parameters):
+                          // the declarative inlay pass is skipped while the PSI modification count is
+                          // unchanged, and typechecking does not change it.
+                          for (editor in EditorFactory.getInstance().allEditors) {
+                              if (editor.project == project) {
+                                  DeclarativeInlayHintsPassFactory.scheduleRecompute(editor, project)
+                              }
+                          }
                         }
                     }
                     withContext(Dispatchers.EDT) {
