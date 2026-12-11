@@ -39,7 +39,11 @@ class RedundantParensInspection : ArendInspectionBase() {
                 if (element is ArendTypeTele && !(element.isExplicit && element.referableList == listOf(null))) return
                 if (element is ArendTuple && element.tupleExprList.size > 1 &&
                         withAncestors(ArendAtom::class.java, ArendAtomFieldsAcc::class.java, ArendArgumentAppExpr::class.java, ArendNewExpr::class.java, ArendTupleExpr::class.java, ArendImplicitArgument::class.java).accepts(element) &&
-                        element.parentOfType<ArendArgumentAppExpr>()?.children?.size == 1) {
+                        element.parentOfType<ArendArgumentAppExpr>()?.children?.size == 1 &&
+                        // Excludes cases like `f {(1, 2), 3}` and `f {(1, 2) : T}`
+                        (element.parentOfType<ArendTupleExpr>())?.let { tupleExpr ->
+                            tupleExpr.colon == null && (tupleExpr.parent as? ArendImplicitArgument)?.tupleExprList?.size == 1
+                        } == true) {
                     registerFix(element)
                     return
                 }
@@ -89,8 +93,13 @@ private fun isAtomic(argumentAppExpr: ArendArgumentAppExpr): Boolean =
     argumentAppExpr.argumentList.isEmpty()
 
 private fun isBinOp(atomFieldsAcc: ArendAtomFieldsAcc): Boolean {
-    if (atomFieldsAcc.fieldAccList.isNotEmpty()) {
-        return false
+    // A trailing infix name, as in ``Nat.`+` ``
+    atomFieldsAcc.ipName?.let { return isBinOp(it) }
+    // A long name, as in `Nat.+`, possibly followed by level arguments
+    val fieldAccs = atomFieldsAcc.fieldAccList.dropLastWhile { it.refIdentifier == null && it.number == null && it.levels.isNotEmpty() }
+    if (fieldAccs.isNotEmpty()) {
+        if (atomFieldsAcc.atom.literal?.refIdentifier == null) return false
+        return fieldAccs.all { it.refIdentifier != null } && isBinOp(fieldAccs.last().refIdentifier)
     }
     val literal = atomFieldsAcc.atom.literal ?: return false
     return isBinOp(literal.refIdentifier) || isBinOp(literal.ipName)

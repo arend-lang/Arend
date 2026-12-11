@@ -405,6 +405,22 @@ class RedundantParensInspectionTest : QuickFixTestBase() {
         \func g => apply ${rp("(f)")}
     """)
 
+    fun `test parens around a long name of an infix function`() = doWeakWarningsCheck(myFixture,"""
+        \func app {A : \Type} (f : A -> A -> A) {a b : A} => f a b
+
+        \func g => app (Nat.+) {1} {2}
+    """)
+
+    fun `test a tuple in an implicit argument with several components`() = doWeakWarningsCheck(myFixture,"""
+        \func foo {p : \Sigma (\Sigma Nat Nat) Nat} => 0
+
+        \func g => foo {(1, 2), 3}
+
+        \func h {p : \Sigma Nat Nat} => 0
+
+        \func k => h {${rp("(1, 2)")}}
+    """)
+
     private fun doTypedQuickFixTest(before: String, after: String) =
             typedQuickFixTest(ArendBundle.message("arend.unwrap.parentheses.fix"), before, after)
 
