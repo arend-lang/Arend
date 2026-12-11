@@ -1,0 +1,71 @@
+{- | `k[[t]]` is the `t`-adic completion of `k[t]_(t)`.
+ -   Public API:
+ -   * {polySeriesLocal}: the inclusion `k[t]_(t) → k[[t]]`, preserving `t`;
+ -   * {polySeriesLocal-quot-equiv}: it induces `k[t]_(t)/tⁿ ≅ k[[t]]/tⁿ`;
+ -   * {powerSeries-completion-equiv}: hence `k[t]_(t)^ ≅ lim k[[t]]/tⁿ ≅ k[[t]]`.
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR.Examples
+\import Algebra.Ring.AdicDVR.Transport
+\import Algebra.Ring.Factor
+\import Algebra.Ring.FormalSeries
+\import Algebra.Ring.FormalSeries.Adic
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | Polynomials as power series
+\func polySeries (k : CRing) : RingHom (PolyRing k) (FSeriesAlgebra k) \cowith
+  | func p => polyCoef p
+  | func-+ => poly-FSeries.func-+
+  | func-ide => poly-FSeries.func-ide
+  | func-* => poly-FSeries.func-*
+
+-- | The inclusion `k[t]_(t) → k[[t]]`
+\func polySeriesLocal (k : DiscreteField) : RingHom (polyLocalDVR k) (powerSeriesDVR k)
+  => LocRing.isLocalization.liftHom (polySeries k) \lam {x} Nx => fseries-inv {k} {polyCoef x} $ k.nonZero-Inv \lam c => polyLocalDVR.ndiv-char.1 Nx (inv (coef0 x) *> c)
+
+\lemma polySeriesLocal-unif {k : DiscreteField} : polySeriesLocal k (polyLocalDVR k).uniformizer = (powerSeriesDVR k).uniformizer
+  => LocRing.isLocalization.lift_inL *> ext (\case \elim __ \with {
+    | 0 => idp
+    | suc 0 => idp
+    | suc (suc n) => idp
+  })
+
+\lemma polySeriesLocal-inL {k : DiscreteField} {p : Poly k} : polySeriesLocal k (locR p) = polySeries k p
+  => LocRing.isLocalization.lift_inL
+
+-- | The constant coefficient is the value at `0`
+\lemma coef0 {k : DiscreteField} (p : Poly k) : polyCoef p 0 = polyLocalDVR.ev0 p \elim p
+  | pzero => idp
+  | padd q c => inv polyLocalDVR.ev0-padd
+
+-- | `k[t]_(t)/tⁿ ≅ k[[t]]/tⁿ`
+\lemma polySeriesLocal-quot-equiv {k : DiscreteField} {n : Nat} : IsEquiv (quotHom (polySeriesLocal k) polySeriesLocal-unif n)
+  => IsEquiv.fromInjSurj (quotHom-inj' {polyLocalDVR k} {powerSeriesDVR k} {polySeriesLocal k} {polySeriesLocal-unif} \lam {m} {a} => reflect-discrete {polyLocalDVR k} {powerSeriesDVR k} (polySeriesLocal k) polySeriesLocal-unif {m} {a})
+      \lam y => \case residue-lift-quot (polySeriesLocal k) polySeriesLocal-unif residue y \with {
+        | inP (a, q) => inP (FactorRing.inF a, q)
+      }
+  \where
+    \lemma residue (y : powerSeriesDVR k) : ∃ (a : polyLocalDVR k) (LDiv (powerSeriesDVR k).uniformizer (y - polySeriesLocal k a))
+      => inP (locR (padd pzero (y 0)), LDiv.make (\lam n => (y - polySeriesLocal k (locR (padd pzero (y 0)))) (suc n)) $
+               fvar-* {k} {\lam n => (y - polySeriesLocal k (locR (padd pzero (y 0)))) (suc n)} *> ext (\case \elim __ \with {
+                 | 0 => inv (pmap (\lam (w : FSeriesAlgebra k) => (y - w) 0) polySeriesLocal-inL *> negative-right {k} {y 0})
+                 | suc n => idp
+               }))
+
+-- | `k[t]_(t)^ ≅ lim k[[t]]/tⁿ`; composed with `AdicDVR.isDVRComplete-equiv` for `k[[t]]`, this gives `k[t]_(t)^ ≅ k[[t]]`
+\lemma powerSeries-completion-equiv {k : DiscreteField} : IsEquiv (completionMap (polySeriesLocal k) polySeriesLocal-unif)
+  => completion-recognition (polySeriesLocal k) polySeriesLocal-unif \lam n => polySeriesLocal-quot-equiv

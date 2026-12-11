@@ -5,8 +5,8 @@
  -   * {adicField-ball-char}: `|z| <= ρⁿ` if and only if `z ∈ πⁿR`;
  -   * {adicField-locR-inj}: `R → K` is injective;
  -   * {adicField-unitBall} and {adicField-unitBall-equiv}: `R` is isomorphic to the valuation ring of `K`;
- -   * {adicValuedRing}: `R` itself with `|x| = ρ^v(x)` as a valued ring, which is definite ({adicValuedRing-ext}),
- -     ultrametric ({adicValuedRing-ultra}) and preserved by `R → K` ({adicValuedRing-locR}), so `R → K` is an isometry
+ -   * {adicValuedRing}: `R` itself with `|x| = ρ^v(x)` as an ultrametric valued ring, which is definite ({adicValuedRing-ext}),
+ -     and preserved by `R → K` ({adicValuedRing-locR}), so `R → K` is an isometry
  -     ({adicValuedRing-locR-map}).
  -   The norm of `x/s` is `ρ^v(x) / ρ^v(s)` ({adicField.normFun}); its properties reduce to those of {cpow}
  -   via the valuation laws ({adicField.cp-*}, {adicField.cp-ultra}, {adicField.cp>0-factor}).
@@ -17,7 +17,6 @@
 \import Algebra.Monoid
 \import Algebra.Monoid.Localization
 \import Algebra.Monoid.SubMonoid
-\import Algebra.Ordered
 \import Algebra.Pointed
 \import Algebra.Ring.AdicDVR.Field
 \import Algebra.Ring.AdicDVR.Valuation
@@ -30,7 +29,6 @@
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.Field
-\import Arith.Real.UpperReal
 \import Equiv
 \import Function.Meta
 \import Logic
@@ -45,9 +43,10 @@
 \import Relation.Equivalence
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
 \open Monoid
 \open Conat
-\open SubMonoid (powers)
+\open SubMonoid
 
 -- | `R[1/π]` is a discretely valued field
 \func adicField (V : ConatValuation) (r : PowBase) : DiscretelyValuedField (LocType (powers V.uniformizer)) \cowith
@@ -59,7 +58,7 @@
   | norm_ide => Real.=-upper.1 adicField.norm-ide
   | norm-ext p => adicField.norm-ext' ((Real.=-upper {_} {0}).2 p)
   | norm>0-inv => adicField.norm>0-inv'
-  | norm-ultra => adicField.norm-ultra join-left join-right
+  | norm-ultra => <=_join-upper.1 (adicField.norm-ultra join-left join-right)
   | dvfUnif => inl~ (V.uniformizer, 1, (powers V.uniformizer).contains_ide)
   | dvfUnif>0 => rat_real_<.1 r.base>0 <∘l =_<= (inv (adicField.norm-unif {V} {r}))
   | dvfUnif<1 => =_<= (adicField.norm-unif {V} {r}) <∘r rat_real_<.1 r.base<1
@@ -178,24 +177,18 @@
   }
 
 -- | `R` with the norm `|x| = ρ^v(x)`
-\func adicValuedRing (V : ConatValuation) (r : PowBase) : PseudoValuedRing V \cowith
+\func adicValuedRing (V : ConatValuation) (r : PowBase) : UltrametricValuedRing V \cowith
   | Ring => V
   | norm x => adicField.cp {V} {r} x
   | norm_zro => Real.=-upper.1 adicField.cp-zero
   | norm_negative => Real.=-upper.1 adicField.cp-neg
-  | norm_+ => transport (_ ExUpperRealAbMonoid.<=) RealAbGroup.+-upper $ Real.<=-upper.1 $
-                adicField.cp-ultra (transport (`<= _) zro-right (<=_+ <=-refl adicField.cp>=0)) (transport (`<= _) zro-left (<=_+ adicField.cp>=0 <=-refl))
+  | norm-ultra => <=_join-upper.1 (adicField.cp-ultra join-left join-right)
   | norm_* => Real.=-upper.1 adicField.cp-* *> RealField.*-upper adicField.cp>=0 adicField.cp>=0
   | norm_ide => Real.=-upper.1 (adicField.cp-unit (Inv.ide-isInv {V}))
 
 -- | The norm of {adicValuedRing} is definite
 \lemma adicValuedRing-ext {V : ConatValuation} {r : PowBase} {x : V} (p : lnorm {adicValuedRing V r} x = 0) : x = 0
   => adicField.cp=0 p
-
--- | The norm of {adicValuedRing} is ultrametric
-\lemma adicValuedRing-ultra {V : ConatValuation} {r : PowBase} {x y : V} {c : Real}
-                            (xc : lnorm {adicValuedRing V r} x <= c) (yc : lnorm {adicValuedRing V r} y <= c) : lnorm {adicValuedRing V r} (x + y) <= c
-  => adicField.cp-ultra xc yc
 
 -- | `R → R[1/π]` preserves norms
 \lemma adicValuedRing-locR {V : ConatValuation} {r : PowBase} {x : V} : lnorm {adicField V r} (locR x) = lnorm {adicValuedRing V r} x

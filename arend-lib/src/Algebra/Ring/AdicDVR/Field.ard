@@ -1,7 +1,7 @@
 {- | Discretely valued fields.
  -   Public API:
  -   * {DiscretelyValuedField}: a valued field with an ultrametric norm and a uniformizer;
- -     the triangle inequality follows from the ultrametric one and the density of units from the uniformizer;
+ -     the density of units follows from the uniformizer;
  -   * {unitBall}: its closed unit ball, the valuation ring;
  -   * {valuationRing}: the closed unit ball is a π-adic DVR.
  -}
@@ -15,7 +15,6 @@
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.Field
-\import Arith.Real.UpperReal
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -30,25 +29,19 @@
 \import Topology.TopSpace
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
 \import Topology.TopRing.ValuedField
 \open Monoid
 
 {- | A valued field with an ultrametric norm and an element `π` with `0 < |π| < 1` such that `|x| < 1` implies `|x| <= |π|`.
- -   The fields `norm_+` and `inv-dense` are implemented.
+ -   The field `inv-dense` is implemented.
  -}
-\class DiscretelyValuedField \extends ValuedField {
-  | norm-ultra {x y : E} : norm (x + y) <= norm x ∨ norm y
+\class DiscretelyValuedField \extends ValuedField, UltrametricValuedRing {
   | dvfUnif : E
   | dvfUnif>0 : 0 < norm dvfUnif
   | dvfUnif<1 : norm dvfUnif < 1
   | norm-discrete {x : E} : norm x < 1 -> norm x <= norm dvfUnif
 
-  | norm_+ {x} {y} => transport (_ ExUpperRealAbMonoid.<=) (RealAbGroup.+-upper {norm x} {norm y}) $ Real.<=-upper.1 $
-      \have | nn {z : E} : (0 : Real) <= norm z => =_<= (inv ((Real.=-upper {_} {0}).2 norm_zro) *> pmap norm (inv negative-right)) <=∘
-                                                 norm-ultra <=∘ join-univ <=-refl (=_<= (Real.=-upper.2 norm_negative))
-             | nx : (0 : Real) <= norm x => nn
-             | ny : (0 : Real) <= norm y => nn
-      \in norm-ultra <=∘ join-univ (linarith : norm x <= norm x RealAbGroup.+ norm y) (linarith : norm y <= norm x RealAbGroup.+ norm y)
   | inv-dense Uo Ux => inv-dense-crit {\this} (\lam {eps} eps>0 => \case real_<-rat-char.1 dvfUnif<1 \with {
       | inP (c, pc, c1) =>
         \have | p<c : norm dvfUnif < c => real_<_U.2 pc
@@ -61,14 +54,6 @@
 
   \lemma unif-inv : Inv dvfUnif
     => norm>0-inv dvfUnif>0
-
-  -- | `|a| <= c` and `|b| <= c` imply `|a - b| <= c`
-  \lemma norm-ultra-sub {a b : E} {c : Real} (ha : norm a <= c) (hb : norm b <= c) : norm (a - b) <= c
-    => norm-ultra <=∘ join-univ ha (=_<= (Real.=-upper.2 norm_negative) <=∘ hb)
-
-  -- | Closed balls of an ultrametric norm are equivalence classes
-  \lemma norm-ultra-trans {z w u : E} {c : Real} (zw : norm (z - w) <= c) (wu : norm (w - u) <= c) : norm (z - u) <= c
-    => rewrite (equation.cRing : z - u = (z - w) - (u - w)) $ norm-ultra-sub zw (=_<= lnorm_- <=∘ wu)
 
   -- | `|x| <= |π|^n` for all `n` implies `x = 0`
   \lemma norm-separated {x : E} (p : \Pi (n : Nat) -> norm x <= RealField.pow (norm dvfUnif) n) : x = 0
@@ -103,7 +88,7 @@
 \func unitBall (K : DiscretelyValuedField) : SubRing K \cowith
   | contains x => lnorm x <= 1
   | contains_zro => =_<= lnorm_zro <=∘ LinearOrder.<_<= RealAbGroup.zro<ide
-  | contains_+ p q => K.norm-ultra <=∘ join-univ p q
+  | contains_+ p q => K.lnorm-ultra <=∘ join-univ p q
   | contains_negative p => =_<= (Real.=-upper.2 K.norm_negative) <=∘ p
   | contains_ide => =_<= lnorm_ide
   | contains_* p q => =_<= lnorm_* <=∘ RealField.<=_*-monotone p q lnorm>=0 (LinearOrder.<_<= RealAbGroup.zro<ide) <=∘ =_<= ide-left

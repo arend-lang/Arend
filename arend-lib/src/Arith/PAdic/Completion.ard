@@ -1,0 +1,234 @@
+{- | `ℚ_p` is the completion of `(ℚ, |·|_p)`.
+ -   Public API:
+ -   * {padicInt-dense}: `ℤ` is dense in `ℤ_p`; {padicRat-approx}, {padicRat-dense}: `ℚ` is dense in `ℚ_p`,
+ -     so `ℚ → ℚ_p` is a dense embedding ({padicRat-denseEmbedding}) and maps out of `ℚ_p` are determined by their values on
+ -     `ℚ` ({padicRat-unique});
+ -   * {padicCompletion}: the isometric equivalence ({padicCompletion-equiv}) between {NormedAbGroupCompletion} of
+ -     {ratPAdicNorm} and `ℚ_p`, compatible with the embeddings ({padicCompletion-char});
+ -   * {padicExtend}: every cover (uniformly continuous) map from `(ℚ, |·|_p)` to a complete space extends uniquely
+ -     ({padicExtend-char}, {padicExtend-unique});
+ -   * {padicExtendHom}: every isometric ring homomorphism from `(ℚ, |·|_p)` to a complete valued ring (for instance,
+ -     a complete ultrametric valued field, see {completeValuedField}) extends uniquely to an isometric ring
+ -     homomorphism from `ℚ_p` ({padicExtendHom-char}, {padicExtendHom-norm}, {padicExtendHom-unique});
+ -   * {padic-+-unique}, {padic-*-unique}: the field operations of `ℚ_p` are the unique continuous extensions of those of `ℚ`.
+ -   Density: write `z = x/pᵐ` with `x ∈ ℤ_p`, approximate `x` modulo `pⁿ⁺ᵐ` by an integer `a`; then `|z - a/pᵐ| <= p^{ -n}`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.Prime
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.QModule.NatInv
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Conat.Pow
+\import Arith.Nat
+\import Arith.PAdic.Field
+\import Arith.PAdic.Int
+\import Arith.PAdic.RatValuation
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Relation.Equivalence
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Completion
+\import Topology.NormedAbGroup.ExCompletion
+\import Topology.NormedAbGroup.Real.Functions
+\import Topology.NormedRing
+\import Topology.TopAbGroup
+\import Topology.TopRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Monoid
+
+-- | `ℤ` is dense in `ℤ_p`
+\lemma padicInt-dense {P : Prime {NatSemiring}} : IsDenseSet {PAdicIntNorm P} (\lam x => ∃ (a : Int) (intMap {PAdicIntDVR P} a = x))
+  => \lam {x} {U} Uo Ux => \case (dist_open {PAdicIntNorm P}).1 Uo Ux \with {
+    | inP (eps, eps>0, h) =>
+      \have b => rat_<1_pow-bound (padicBase P).base<1 eps>0
+      \in inP (intMap {PAdicIntDVR P} (pos (PAdicInt.proj {P} b.1 x)), inP (pos (PAdicInt.proj {P} b.1 x), idp), h $ real_<_U.1 $ transportInv (< _) (lnorm-ldist {PAdicIntNorm P}) (padicInt-norm-ldiv (int-approx x b.1) <∘r rat_real_<.1 b.2))
+  }
+  \where
+    -- | `x ≡ a (mod pⁿ)` for the integer `a = proj n x`
+    \lemma int-approx {P : Prime {NatSemiring}} (x : PAdicIntDVR P) (n : Nat)
+      : TruncP (LDiv {PAdicIntDVR P} (pow {PAdicIntDVR P} (PAdicIntDVR P).uniformizer n) (x - {PAdicIntDVR P} intMap {PAdicIntDVR P} (pos (PAdicInt.proj {P} n x))))
+      => PAdicIntDVR.proj-zero.2 $ (PAdicInt.proj {P} n).func-minus *> pmap ((-) {ZModPow P n} (PAdicInt.proj {P} n x)) (PAdicInt.density x n) *> AddGroup.negative-right {ZModPow P n} {PAdicInt.proj {P} n x}
+
+-- | Every `z ∈ ℚ_p` is `p^{ -n}`-close to a rational number
+\lemma padicRat-approx {P : Prime {NatSemiring}} (z : PAdic P) (n : Nat)
+  : ∃ (q : Rat) (lnorm {PAdic P} (z - padicRat P q) <= Real.fromRat (pow (padicBase P).base n)) \elim z
+  | in~ (x, s, inP (m, idp)) =>
+    \let | a => pos (PAdicInt.proj {P} (n Nat.+ m) x)
+         | c : Rat => natCoef (pow P m)
+    \in inP (RatField.finv c * a, approx-lem {_} {padicBase P} {_} {_} {m} {n} {inl~ {_} {SubMonoid.powers (valuation (PAdicIntDVR P)).uniformizer} (x, pow (valuation (PAdicIntDVR P)).uniformizer m, inP (m, idp))} loc-mul (pmap (* padicRat P (RatField.finv c * a)) unif-pow-eq *> inv (padicRat P).func-* *> pmap (padicRat P) (inv *-assoc *> pmap (* _) (RatField.finv-right (natRat/=0 c/=0)) *> ide-left) *>
+                                               ratHom-int (padicRat P) a *> inv (RingHom.func-intMap {locR} a))
+                                             (padicInt-dense.int-approx x (n Nat.+ m)))
+  \where {
+    \lemma c/=0 {P : Prime {NatSemiring}} {m : Nat} : pow P.e m /= 0
+      => padicValNat-*.powNonZero prime/=0
+
+    -- | `pᵐ` in `ℤ_p` is `pᵐ` in `ℚ`
+    \lemma unif-pow-eq {P : Prime {NatSemiring}} {m : Nat}
+      : locR {valuation (PAdicIntDVR P)} {SubMonoid.powers (PAdicIntDVR P).uniformizer} (pow (PAdicIntDVR P).uniformizer m) = padicRat P (natCoef (pow P m))
+      => RingHom.func-pow {locR} *> pmap (pow __ m) (RingHom.func-intMap {locR} (pos P)) *> inv (intMap {PAdic P}).func-pow *> pmap (intMap {PAdic P}) (inv pos-pow) *> inv (padicRat P).func-natCoef
+
+    \lemma loc-mul {V : ConatValuation} {x : V} {m : Nat}
+      : locR {V} {SubMonoid.powers V.uniformizer} (pow V.uniformizer m) * inl~ {_} {SubMonoid.powers V.uniformizer} (x, pow V.uniformizer m, inP (m, idp)) = locR x
+      => ~-lequiv1 equation.cRing
+
+    -- | If `πᵐ z = x`, `πᵐ w = y` and `x ≡ y (mod πⁿ⁺ᵐ)`, then `|z - w| <= ρⁿ`
+    \lemma approx-lem {V : ConatValuation} {r : PowBase} {x y : V} {m n : Nat} {z w : adicField V r}
+                      (zx : locR (pow V.uniformizer m) * z = locR x) (wy : locR (pow V.uniformizer m) * w = locR y)
+                      (d : TruncP (LDiv (pow V.uniformizer (n Nat.+ m)) (x - y)))
+      : lnorm {adicField V r} (z - w) <= Real.fromRat (pow r.base n)
+      => \have | e : lnorm {adicField V r} (locR (pow V.uniformizer m)) * lnorm {adicField V r} (z - w) = lnorm {adicField V r} (locR (x - y))
+                    => inv (lnorm_* {adicField V r}) *> pmap (lnorm {adicField V r}) (Ring.ldistr_- {adicField V r} *> pmap2 ((-) {adicField V r}) zx wy *> inv locR.func-minus)
+                | b : lnorm {adicField V r} (locR (x - y)) <= Real.fromRat (pow r.base (n Nat.+ m))
+                    => (adicField-ball-char {V} {r} {n Nat.+ m} {locR (x - y)}).2 (TruncP.map d \lam (f : LDiv (pow V.uniformizer (n Nat.+ m)) (x - y)) => (f.inv, pmap locR (inv f.inv-right)))
+                | pm : lnorm {adicField V r} (locR (pow V.uniformizer m)) = Real.fromRat (pow r.base m)
+                    => adicField.norm-locR *> adicField.cp-pow
+                | pnm : Real.fromRat (pow r.base (n Nat.+ m)) = Real.fromRat (pow r.base n) * Real.fromRat (pow r.base m)
+                    => pmap Real.fromRat pow_+ *> inv RealField.*-rat
+         \in RealField.<=_*-cancel-right (rat_real_<.1 (RatField.pow>0 r.base>0)) $ =_<= (*-comm *> pmap (* _) (inv pm) *> e) <=∘ b <=∘ =_<= pnm
+  }
+
+-- | `ℚ` is dense in `ℚ_p`
+\lemma padicRat-dense {P : Prime {NatSemiring}} : ContMap.IsDense {padicRatMap P}
+  => \lam {z} {U} Uo Uz => \case (dist_open {PAdic P}).1 Uo Uz \with {
+    | inP (eps, eps>0, h) => \have b => rat_<1_pow-bound (padicBase P).base<1 eps>0 \in \case padicRat-approx z b.1 \with {
+      | inP (q, c) => inP (padicRat P q, inP (q, idp), h $ real_<_U.1 $ transportInv (< _) (lnorm-ldist {PAdic P}) (c <∘r rat_real_<.1 b.2))
+    }
+  }
+
+\lemma padicRat-denseEmbedding {P : Prime {NatSemiring}} : PrecoverMap.IsDenseEmbedding {padicRatMap P}
+  => (padicRat-dense, (padicRatMap P).embedding->coverEmbedding ((padicRatMap P).dense->uniformEmbedding padicRat-dense).2)
+
+-- | Continuous maps out of `ℚ_p` are determined by their values on `ℚ`
+\lemma padicRat-unique {P : Prime {NatSemiring}} {Z : HausdorffTopSpace} (g h : ContMap (PAdic P) Z) (p : \Pi (q : Rat) -> g (padicRat P q) = h (padicRat P q)) (z : PAdic P) : g z = h z
+  => dense-lift-unique (padicRatMap P) padicRat-dense g h p z
+
+
+-- # ℚ_p is the completion of ℚ
+
+-- | The isometry from the completion of `(ℚ, |·|_p)` to `ℚ_p` extending `ℚ → ℚ_p`
+\func padicCompletion (P : Prime {NatSemiring}) : NormedIsometricMap (NormedAbGroupCompletion (ratPAdicNorm P)) (PAdicComplete P) \cowith
+  | func => padicCompletion.toPAdic P
+  | func-+ => (padicCompletion.toPAdic P).func-+
+  | func-norm-isometry {F} => <=-antisymmetric (padicCompletion.toPAdic P).func-norm $
+      transport (norm __ <= _) (padicCompletion.inv-left F) (padicCompletion.fromPAdic P).func-norm
+  \where {
+    \lemma completion-dense {X : PseudoNormedAbGroup} : ContMap.IsDense {normedCompletion {X}}
+      => completion.isDenseEmbedding.1
+
+    \func toPAdic (P : Prime {NatSemiring}) : NormedAbGroupMap (NormedAbGroupCompletion (ratPAdicNorm P)) (PAdicComplete P)
+      => dense-normed-lift normedCompletion completion-dense (padicRatMap P)
+
+    -- | The inverse map
+    \func fromPAdic (P : Prime {NatSemiring}) : NormedAbGroupMap (PAdic P) (NormedAbGroupCompletion (ratPAdicNorm P))
+      => dense-normed-lift (padicRatMap P) padicRat-dense normedCompletion
+
+    \lemma inv-left {P : Prime {NatSemiring}} (F : NormedAbGroupCompletion (ratPAdicNorm P)) : fromPAdic P (toPAdic P F) = F
+      => dense-lift-unique normedCompletion completion-dense (fromPAdic P ContMap.∘ toPAdic P) ContMap.id
+          (\lam q => pmap (fromPAdic P) (dense-normed-lift.char normedCompletion completion-dense (padicRatMap P)) *> dense-normed-lift.char (padicRatMap P) padicRat-dense normedCompletion) F
+
+    \lemma inv-right {P : Prime {NatSemiring}} (z : PAdic P) : toPAdic P (fromPAdic P z) = z
+      => dense-lift-unique (padicRatMap P) padicRat-dense (toPAdic P ContMap.∘ fromPAdic P) ContMap.id
+          (\lam q => pmap (toPAdic P) (dense-normed-lift.char (padicRatMap P) padicRat-dense normedCompletion) *> dense-normed-lift.char normedCompletion completion-dense (padicRatMap P)) z
+  }
+
+-- | The completion of `(ℚ, |·|_p)` is `ℚ_p`, compatibly with the embeddings
+\lemma padicCompletion-char {P : Prime {NatSemiring}} {q : Rat} : padicCompletion P (normedCompletion {ratPAdicNorm P} q) = padicRat P q
+  => dense-normed-lift.char {ratPAdicNorm P} {NormedAbGroupCompletion (ratPAdicNorm P)} {PAdicComplete P} normedCompletion padicCompletion.completion-dense (padicRatMap P)
+
+\func padicCompletion-equiv (P : Prime {NatSemiring}) : QEquiv (padicCompletion P) (padicCompletion.fromPAdic P) \cowith
+  | ret_f => padicCompletion.inv-left
+  | f_sec => padicCompletion.inv-right
+
+-- # Universal property
+
+-- | The extension of a cover map from `(ℚ, |·|_p)` to a complete space
+\func padicExtend {P : Prime {NatSemiring}} {Z : CompleteCoverSpace} (g : CoverMap (ratPAdicNorm P) Z) : CoverMap (PAdic P) Z
+  => dense-lift (padicRatMap P) padicRat-denseEmbedding g
+
+\lemma padicExtend-char {P : Prime {NatSemiring}} {Z : CompleteCoverSpace} {g : CoverMap (ratPAdicNorm P) Z} (q : Rat) : padicExtend g (padicRat P q) = g q
+  => dense-lift-char padicRat-denseEmbedding q
+
+-- | {padicExtend} is the unique continuous extension
+\lemma padicExtend-unique {P : Prime {NatSemiring}} {Z : CompleteCoverSpace} {g : CoverMap (ratPAdicNorm P) Z} (h : ContMap (PAdic P) Z)
+                         (p : \Pi (q : Rat) -> h (padicRat P q) = g q) (z : PAdic P) : h z = padicExtend g z
+  => padicRat-unique h (padicExtend g) (\lam q => p q *> inv (padicExtend-char q)) z
+
+-- | The extension of an isometric ring homomorphism from `(ℚ, |·|_p)` to a complete valued ring
+\func padicExtendHom {P : Prime {NatSemiring}} {L : CompleteValuedRing} (f : RingHom RatField L)
+                     (fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)) : RingHom (PAdic P) L \cowith
+  | func => padicExtendHom.ext f fi
+  | func-+ => (padicExtendHom.ext f fi).func-+
+  | func-ide => pmap (padicExtendHom.ext f fi) (inv (padicRat P).func-ide) *> padicExtendHom.ext-char f fi 1 *> f.func-ide
+  | func-* {x} {y} => dense-lift-unique (ProductTopSpace.prod (padicRatMap P) (padicRatMap P)) (ProductTopSpace.prod.isDense padicRat-dense padicRat-dense)
+      (padicExtendHom.ext f fi ContMap.∘ (PAdic P).*-cont) (L.*-cont ContMap.∘ ProductTopSpace.prod (padicExtendHom.ext f fi) (padicExtendHom.ext f fi))
+      (\lam s => pmap (padicExtendHom.ext f fi) (inv (padicRat P).func-*) *> padicExtendHom.ext-char f fi _ *> f.func-* *>
+                   inv (pmap2 (*) (padicExtendHom.ext-char f fi s.1) (padicExtendHom.ext-char f fi s.2))) (x, y)
+  \where {
+    \func ratMap {P : Prime {NatSemiring}} {L : CompleteValuedRing} (f : RingHom RatField L)
+                 (fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)) : NormedIsometricMap (ratPAdicNorm P) L f \cowith
+      | func-+ => f.func-+
+      | func-norm-isometry => Real.=-upper.1 (fi _)
+
+    \func ext {P : Prime {NatSemiring}} {L : CompleteValuedRing} (f : RingHom RatField L)
+              (fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)) : NormedAbGroupMap (PAdic P) L
+      => dense-normed-lift (padicRatMap P) padicRat-dense (ratMap f fi)
+
+    \lemma ext-char {P : Prime {NatSemiring}} {L : CompleteValuedRing} (f : RingHom RatField L)
+                   (fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)) (q : Rat) : ext f fi (padicRat P q) = f q
+      => dense-normed-lift.char (padicRatMap P) padicRat-dense (ratMap f fi)
+  }
+
+\lemma padicExtendHom-char {P : Prime {NatSemiring}} {L : CompleteValuedRing} {f : RingHom RatField L}
+                          {fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)} (q : Rat) : padicExtendHom f fi (padicRat P q) = f q
+  => padicExtendHom.ext-char f fi q
+
+-- | The extension is isometric
+\lemma padicExtendHom-norm {P : Prime {NatSemiring}} {L : CompleteValuedRing} {f : RingHom RatField L}
+                           {fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)} (z : PAdic P) : lnorm (padicExtendHom f fi z) = lnorm {PAdic P} z
+  => padicRat-unique (lnorm-metric ContMap.∘ padicExtendHom.ext f fi) lnorm-metric
+      (\lam q => pmap lnorm (padicExtendHom.ext-char f fi q) *> fi q *> inv padicRat-norm) z
+
+-- | Every isometric ring homomorphism `ℚ_p → L` is {padicExtendHom}
+\lemma padicExtendHom-unique {P : Prime {NatSemiring}} {L : CompleteValuedRing} {f : RingHom RatField L}
+                            {fi : \Pi (q : Rat) -> lnorm (f q) = Real.fromRat (padicAbs P q)}
+                            (h : RingHom (PAdic P) L) (hi : \Pi (z : PAdic P) -> lnorm (h z) = lnorm {PAdic P} z) (z : PAdic P) : h z = padicExtendHom f fi z
+  => padicRat-unique (\new NormedIsometricMap (PAdic P) L h { | func-+ => h.func-+ | func-norm-isometry => Real.=-upper.1 (hi _) }) (padicExtendHom.ext f fi)
+      (\lam q => ratHom-unique (h RingHom.∘ padicRat P) f q *> inv (padicExtendHom.ext-char f fi q)) z
+
+-- | Multiplication of `ℚ_p` is the unique continuous extension of multiplication of `ℚ`
+\lemma padic-*-unique {P : Prime {NatSemiring}} (m : ContMap (ProductTopSpace (PAdic P) (PAdic P)) (PAdic P))
+                     (p : \Pi (q r : Rat) -> m (padicRat P q, padicRat P r) = padicRat P (q * r)) {z w : PAdic P} : m (z, w) = z * w
+  => dense-lift-unique (ProductTopSpace.prod (padicRatMap P) (padicRatMap P)) (ProductTopSpace.prod.isDense padicRat-dense padicRat-dense)
+      m (PAdic P).*-cont (\lam s => p s.1 s.2 *> (padicRat P).func-*) (z, w)
+
+-- | Addition of `ℚ_p` is the unique continuous extension of addition of `ℚ`
+\lemma padic-+-unique {P : Prime {NatSemiring}} (m : ContMap (ProductTopSpace (PAdic P) (PAdic P)) (PAdic P))
+                     (p : \Pi (q r : Rat) -> m (padicRat P q, padicRat P r) = padicRat P (q + r)) {z w : PAdic P} : m (z, w) = z + w
+  => dense-lift-unique (ProductTopSpace.prod (padicRatMap P) (padicRatMap P)) (ProductTopSpace.prod.isDense padicRat-dense padicRat-dense)
+      m (PAdic P).+-cont (\lam s => p s.1 s.2 *> (padicRat P).func-+) (z, w)

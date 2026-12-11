@@ -8,10 +8,7 @@
 \import Algebra.Monoid.GCD
 \import Algebra.Monoid.SubMonoid
 \import Algebra.Pointed
-\import Algebra.Ring.Factor
-\import Algebra.Ring.Ideal
 \import Algebra.Ring.RingHom
-\import Algebra.Semiring
 \import Arith.Fin
 \import Arith.Int
 \import Arith.Nat
@@ -22,7 +19,6 @@
 \import Meta
 \import Paths
 \import Paths.Meta
-\import Relation.Equivalence
 \import Set
 \import Set.Fin
 \import Set.Fin.Instances
@@ -89,18 +85,6 @@
 
   }
 
-\lemma Z/nZ=FinRing {n : Nat}
-  : IsEquiv {FactorRing (Ideal.closure1 (pos (suc n)))} {FinRing {n}} (factor-lift FinRing.intHom factor-lem)
-  => IsEquiv.fromInjSurj (\lam {x} {y} => \case \elim x, \elim y \with {
-    | in~ x, in~ y => \lam p => FactorRing.fequiv $ Ideal.closure1_LDiv.2 $ inP $ later $ equal-mod_LDiv {_} {_} {suc n} (\case __) (inv FinRing.mod-mod *> p *> FinRing.mod-mod)
-  }) \lam y => inP (in~ y, fin_nat-inj $ FinRing.mod-mod *> natMod=mod y _ *> fin_mod_id y)
-  \where {
-    \func factor-lem {x : Int} (c : Ideal.closure1 (pos (suc n)) x) : FinRing.intHom {n} x = 0
-      => \case Ideal.closure1-lem.1 c \with {
-        | inP (d,p) => inv (FinRing.intCoef-char n x) *> pmap intMap p *> intMap.func-* *> pmap (* _) (fin_nat-inj $ id_mod {suc n}) *> (FinRing {n}).zro_*-left
-      }
-  }
-
 \func EulerTotient (n : Nat) : Nat => (coPrimes n).card
 
 -- | The group of units of `ℤ/(n+1)`; it has `EulerTotient n` elements.
@@ -110,7 +94,7 @@
 
 -- | Euler's theorem: `x^φ(n+1) = 1` for every unit `x` of `ℤ/(n+1)`.
 \lemma euler {n : Nat} (n>0 : 0 NatOrder.< n) {x : FinRing {n}} (xi : Inv x) : (FinRing {n}).pow x (EulerTotient n) = (FinRing {n}).ide
-  => inv (SubMonoid.sub-pow {InvSubMonoid (FinRing {n})} {(x,xi)}) *> pmap __.1 (pow_card {UnitsFinGroup n n>0} (x,xi))
+  => inv (SubMonoid.sub-pow {InvSubMonoid (FinRing {n})} {x,xi}) *> pmap __.1 (pow_card {UnitsFinGroup n n>0} (x,xi))
 
 -- | `φ(p) = p - 1` for a prime `p`.
 \lemma totient-prime {n : Nat} (p : Prime (suc n)) : EulerTotient n = n

@@ -1,0 +1,247 @@
+{- | The ring of `p`-adic integers `ℤ_p = lim ℤ/pⁿ`.
+ -   Public API:
+ -   * {ZModPow}: `ℤ/pⁿ` as {FinRing}, with the reduction maps {reduce} and the tower {PAdicTower};
+ -   * {PAdicInt}: the ring `ℤ_p` (for every `p`, no primality needed), its projections {PAdicInt.proj} and the
+ -     embedding of `ℤ` ({PAdicInt.proj-intMap}, {PAdicInt.intMap-inj} for `1 < p`);
+ -   * {PAdicInt.density}: every `x` agrees modulo `pⁿ` with an integer;
+ -   * {padicLocal}, {padicLocal-equiv}: `ℤ/pⁿ ≅ ℤ_(p)/pⁿ`, hence {padicCompletionMap}, {padicCompletion-equiv}:
+ -     `ℤ_p ≅` {adicCompletion} `ℤ_(p)` (constructive-dvr Example 4.7(1));
+ -   * {PAdicIntDVR}: `ℤ_p` is a complete `p`-adic DVR with uniformizer `p`, and {PAdicIntDVR.proj-zero}:
+ -     `proj n x = 0 ⟺ pⁿ | x`;
+ -   * auxiliary: {local-reflect} (`pⁿ | x` in `ℤ_(p)` implies it in `ℤ`), {local-residue}, {int-prime-coprime}.
+ -}
+
+\import Algebra.Domain.Euclidean
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.Completion
+\import Algebra.Ring.AdicDVR.Examples
+\import Algebra.Ring.AdicDVR.Transport
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Arith.Fin
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Prime
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Relation.Equivalence
+\import Set
+\open Monoid
+\open FinRing
+
+-- | `ℤ/pⁿ = Fin (level p n + 1)`; `level p n + 1 = pⁿ` for `p > 0` ({level-pow})
+\func level (p n : Nat) : Nat => pred (Monoid.pow p n)
+
+\lemma level-pow {p n : Nat} (p>0 : 0 < p) : suc (level p n) = Monoid.pow p n
+  => suc_pred (\lam q => <-irreflexive (transport (0 <) q (pow>0 p>0)))
+  \where
+    \lemma pow>0 {p n : Nat} (p>0 : 0 < p) : 0 < Monoid.pow p n
+      => positivity
+
+-- | `ℤ/pⁿ`
+\func ZModPow (p n : Nat) : CRing.Dec => FinRing {level p n}
+
+\func level-ldiv (p n : Nat) : LDiv (suc (level p n)) (suc (level p (suc n))) \elim p
+  | 0 => \case \elim n \with {
+    | 0 => LDiv.make 1 idp
+    | suc n => LDiv.make 1 idp
+  }
+  | suc q => transport2 LDiv (inv (level-pow {suc q} {n} (NatOrder.zero<suc {q}))) (inv (level-pow {suc q} {suc n} (NatOrder.zero<suc {q}))) (LDiv.make (suc q) idp)
+
+-- | The reduction `ℤ/p^(n+1) → ℤ/pⁿ`
+\func reduce (p n : Nat) : RingHom (ZModPow p (suc n)) (ZModPow p n)
+  => finLift FinRing.intHom (reduce-zero p n)
+  \where
+    \lemma reduce-zero (p n : Nat) : FinRing.intHom {level p n} (pos (suc (level p (suc n)))) = 0
+      => intHom-zero.2 $ inP $ ldiv_nat_int (level-ldiv p n)
+
+\lemma reduce-intHom {p n : Nat} (x : Int) : reduce p n (FinRing.intHom x) = FinRing.intHom x
+  => finLift-intHom {_} {_} {_} {reduce.reduce-zero p n} x
+
+-- | The tower `… → ℤ/p² → ℤ/p`
+\func PAdicTower (p : Nat) : RingTower (ZModPow p) (reduce p) \cowith
+
+-- | The ring `ℤ_p` of `p`-adic integers
+\func PAdicInt (p : Nat) : CRing => RingSeqLimit (PAdicTower p)
+  \where {
+    \func proj {p : Nat} (n : Nat) : RingHom (PAdicInt p) (ZModPow p n) => RingSeqLimit.proj {PAdicTower p} n
+
+    \lemma ext {p : Nat} {x y : PAdicInt p} (q : \Pi (n : Nat) -> proj n x = proj n y) : x = y
+      => RingSeqLimit.ext q
+
+    -- | The image of an integer in `ℤ/pⁿ` is its residue
+    \lemma proj-intMap {p : Nat} {n : Nat} (x : Int) : proj n (intMap {PAdicInt p} x) = FinRing.intHom x
+      => RingHom.func-intMap {proj n} x *> FinRing.intCoef-char _ x
+
+    -- | `ℤ` is dense: `x` agrees modulo `pⁿ` with the integer `proj n x`
+    \lemma density {p : Nat} (x : PAdicInt p) (n : Nat) : proj n (intMap {PAdicInt p} (pos (proj n x))) = proj n x
+      => proj-intMap _ *> intHom-pos _
+
+    -- | `ℤ → ℤ_p` is injective for `1 < p`
+    \lemma intMap-inj {p : Nat} (p>1 : 1 < p) : IsInj (intMap {PAdicInt p})
+      => \lam {x} {y} q => AddGroup.fromZero $ int-ldiv-all p>1 \lam n => transport (\lam z => TruncP (LDiv z (x - y))) (pmap pos (level-pow (NatOrder.zero<suc <∘ p>1))) $
+           intHom-zero.1 $ inv (proj-intMap (x - y)) *> pmap (proj n) (intMap.func-+ *> pmap (_ +) intMap.func-negative *> pmap (_ - __) (inv q) *> negative-right) *> (proj n).func-zro
+  }
+
+-- | `pⁿ | x` for all `n` implies `x = 0` when `1 < p`
+\lemma int-ldiv-all {p : Nat} (p>1 : 1 < p) {x : Int} (d : \Pi (n : Nat) -> TruncP (LDiv (pos (Monoid.pow p n)) x)) : x = 0
+  => \case NatSemiring.decideEq (iabs x) 0 \with {
+    | yes e => iabs=0 e
+    | no ne => \case d (iabs x) \with {
+      | inP dx => absurd $ <-irreflexive $ id<pow p>1 <∘l ldiv_<= ne (ldiv_iabs dx)
+    }
+  }
+  \where {
+    \lemma iabs=0 {a : Int} (q : iabs a = 0) : a = 0 \elim a
+      | pos 0 => idp
+      | pos (suc n) => absurd (suc/=0 q)
+      | neg (suc n) => absurd (suc/=0 q)
+
+    \lemma id<pow {p : Nat} (p>1 : 1 < p) {n : Nat} : n < Monoid.pow p n \elim n
+      | 0 => NatOrder.zero<suc
+      | suc n => \have | ih : n < Monoid.pow p n => id<pow p>1
+                        | p>=2 : 2 <= p => suc_<_<= p>1
+                        | ih' : suc n <= Monoid.pow p n => suc_<_<= ih
+                        | t : Monoid.pow p n * 2 <= Monoid.pow p n * p => <=_* <=-refl p>=2
+                        | t' : Monoid.pow p n Nat.+ Monoid.pow p n <= Monoid.pow p n * p => transport (`<= _) (NatSemiring.ldistr {Monoid.pow p n} {1} {1} *> pmap2 (Nat.+) ide-right ide-right) t
+                 \in suc_<=_< (linarith : suc (suc n) <= Monoid.pow p n * p)
+  }
+
+-- | `pos (pⁿ) = (pos p)ⁿ`
+\lemma pos-pow {p n : Nat} : pos (Monoid.pow p n) = Monoid.pow (pos p) n \elim n
+  | 0 => idp
+  | suc n => pmap (`* pos p) pos-pow
+
+-- | `ℤ/pⁿ → ℤ_(p)/pⁿ`, induced by `ℤ → ℤ_(p)`
+\func padicLocal (P : Prime {NatSemiring}) (n : Nat) : RingHom (ZModPow P n) ((intLocalDVR P).quot n)
+  => finLift intMap kill
+  \where {
+    \lemma p>0 {P : Prime {NatSemiring}} : 0 < P.e
+      => NatOrder.zero<suc <∘ prime>1 P
+
+    \lemma intMap-unif {P : Prime {NatSemiring}} : intMap {intLocalDVR P} (pos P) = (intLocalDVR P).uniformizer
+      => idp
+
+    \lemma intMap-quot {P : Prime {NatSemiring}} {n : Nat} (x : Int) : intMap {(intLocalDVR P).quot n} x = FactorRing.inF (intMap {intLocalDVR P} x)
+      => inv (RingHom.func-intMap {factorHom {Ideal.closure1 (pow (intLocalDVR P).uniformizer n)}} x)
+
+    \lemma kill {P : Prime {NatSemiring}} {n : Nat} : intMap {(intLocalDVR P).quot n} (pos (suc (level P n))) = 0
+      => pmap (\lam k => intMap {(intLocalDVR P).quot n} (pos k)) (level-pow p>0) *> intMap-quot {P} {n} (pos (Monoid.pow P n)) *>
+         pmap FactorRing.inF (pmap intMap pos-pow *> intMap.func-pow *> pmap (pow __ n) intMap-unif) *>
+         FactorRing.fequiv0 (Ideal.closure1_LDiv.2 (inP (LDiv.make 1 ide-right)))
+  }
+
+\lemma padicLocal-intHom {P : Prime {NatSemiring}} {n : Nat} (x : Int) : padicLocal P n (FinRing.intHom x) = FactorRing.inF (intMap {intLocalDVR P} x)
+  => finLift-intHom {_} {_} {_} {padicLocal.kill} x *> padicLocal.intMap-quot x
+
+\lemma padicLocal-natural {P : Prime {NatSemiring}} {n : Nat} (a : ZModPow P (suc n))
+  : (intLocalDVR P).quotMap n (padicLocal P (suc n) a) = padicLocal P n (reduce P n a)
+  => finLift-unique {_} {_} {(intLocalDVR P).quotMap n RingHom.∘ padicLocal P (suc n)} {padicLocal P n RingHom.∘ reduce P n}
+      (\lam x => pmap ((intLocalDVR P).quotMap n) (padicLocal-intHom {P} {suc n} x) *> inv (padicLocal-intHom {P} {n} x) *> pmap (padicLocal P n) (inv (reduce-intHom x))) a
+
+-- | A prime `p` is coprime to every integer it does not divide
+\lemma int-prime-coprime (P : Prime {NatSemiring}) {s : Int} (Ns : Not (LDiv (pos P) s)) : IsCoprime {IntDomain} (pos P) s
+  => \lam z (z|p : LDiv z (pos P)) (z|s : LDiv z s) => \case prime-div.dir P (ldiv_iabs z|p) \with {
+    | byLeft e => absurd $ Ns $ iabs_ldiv $ transport (LDiv __ (iabs s)) e (ldiv_iabs z|s)
+    | byRight e => iabs1-inv e
+  }
+  \where
+    \lemma iabs1-inv {z : Int} (e : iabs z = 1) : Inv z \elim z
+      | pos n => transportInv (\lam k => Inv (pos k)) e Inv.ide-isInv
+      | neg n => transportInv (\lam k => Inv (neg k)) e (Inv.lmake (neg 1) idp)
+
+-- | Divisibility of integers by `pⁿ` in `ℤ_(p)` is reflected in `ℤ`
+\lemma local-reflect {P : Prime {NatSemiring}} {n : Nat} {x : Int}
+                     (d : TruncP (LDiv (Monoid.pow {intLocalDVR P} (intLocalDVR P).uniformizer n) (intMap {intLocalDVR P} x))) : TruncP (LDiv (pos (Monoid.pow P n)) x)
+  => \case \elim d \with {
+    | inP e => \case e.inv \as v, e.inv-right : Monoid.pow {intLocalDVR P} (intLocalDVR P).uniformizer n * v = intMap x \with {
+      | in~ (b, s, Ss), q =>
+        \let | q' => loc_unequals_domain _ (\lam y (Ny : Not (LDiv (pos P) y)) y=0 => Ny (LDiv.make 0 (zro_*-right {IntDomain} {pos P} *> inv y=0)))
+                       (inv (inv (q *> inv (RingHom.func-intMap {locR} x) *> pmap locR (intMap-id x)) *> inv (pmap (`* in~ (b, s, Ss)) (RingHom.func-pow {locR} {pos P} {n}))))
+        \in IntDomain.coprime_*_div {_} {s} {x} (LDiv.make b (pmap (`* b) pos-pow *> inv ide-right *> q' *> pmap (x *) ide-left *> *-comm)) (IsCoprime_pow-left' (int-prime-coprime P Ss))
+    }
+  }
+  \where {
+    \lemma intMap-id (x : Int) : intMap {IntDomain} x = x \elim x
+      | pos n => idp
+      | neg (suc n) => idp
+
+    \lemma IsCoprime_pow-left' {P : Prime {NatSemiring}} {n : Nat} {s : Int} (c : IsCoprime {IntDomain} (pos P) s) : IsCoprime {IntDomain} (pos (Monoid.pow P n)) s
+      => transportInv (IsCoprime __ s) pos-pow (IntDomain.IsCoprime_pow-left c)
+  }
+
+-- | Every element of `ℤ_(p)` is congruent to an integer modulo `p`
+\lemma local-residue {P : Prime {NatSemiring}} (y : intLocalDVR P) : ∃ (a : Int) (LDiv (intLocalDVR P).uniformizer (y - intMap a)) \elim y
+  | in~ (b, s, Ss) => \case IntDomain.gcd_bezout (IsCoprime.=>gcd (int-prime-coprime P Ss)) \with {
+    | inP (u, t, e) => inP (b * t, LDiv.make (in~ (b * u, s, Ss)) $ ~-lequiv1 (eq e) *>
+                                  pmap (\lam (z : intLocalDVR P) => (in~ (b, s, Ss) : intLocalDVR P) - z) (inv (inv (RingHom.func-intMap {locR} (b * t)) *> pmap locR (local-reflect.intMap-id (b * t)))))
+  }
+    \where {
+      \lemma eq {p b s u t : Int} (e : u * p + t * s = 1) : p * (b * u) * (s * 1) = (b * 1 + negative (b * t) * s) * (1 * s)
+        => (equation.cRing : p * (b * u) * (s * 1) = b * s * (u * p)) *> pmap (b * s *) e' *> equation.cRing
+        \where
+          \lemma e' : u * p = 1 - t * s
+            => (equation.cRing : u * p = (u * p + t * s) - t * s) *> pmap (`- t * s) e
+    }
+
+-- | `ℤ/pⁿ ≅ ℤ_(p)/pⁿ`
+\lemma padicLocal-equiv {P : Prime {NatSemiring}} {n : Nat} : IsEquiv (padicLocal P n)
+  => IsEquiv.fromInjSurj inj
+      \lam y => \case residue-lift-quot {_} {_} (intMap {intLocalDVR P}) {pos P} padicLocal.intMap-unif local-residue y \with {
+        | inP (a, q) => inP (FinRing.intHom a, padicLocal-intHom a *> q)
+      }
+  \where {
+    \func neg' (a : Nat) : Int => negative (pos a)
+
+    \lemma inj {P : Prime {NatSemiring}} {n : Nat} : IsInj (padicLocal P n)
+      => \lam {a} {a'} q =>
+        \let | d : TruncP (LDiv (pos (Monoid.pow P n)) (pos a - pos a')) => local-reflect $ transport (\lam z => TruncP (LDiv _ z)) (pmap (_ +) (inv (AddGroupHom.func-negative {intMap {intLocalDVR P}} {pos a'})) *> inv (AddMonoidHom.func-+ {intMap {intLocalDVR P}} {pos a} {neg' a'})) $
+                    (intLocalDVR P).quot-eq.1 (inv (padicLocal-intHom (pos a)) *> pmap (padicLocal P n) (intHom-pos a) *> q *> pmap (padicLocal P n) (inv (intHom-pos a')) *> padicLocal-intHom (pos a'))
+              | z : FinRing.intHom {level P n} (pos a - pos a') = 0 => intHom-zero.2 (TruncP.map d \lam d' => transport (LDiv __ _) (pmap pos (inv (level-pow padicLocal.p>0))) d')
+        \in AddGroup.fromZero {ZModPow P n} $ pmap2 (\lam (x y : ZModPow P n) => x - y) (inv (intHom-pos a)) (inv (intHom-pos a')) *>
+               inv (FinRing.intHom.func-+ *> pmap (_ +) FinRing.intHom.func-negative) *> z
+  }
+
+-- | The isomorphism `ℤ_p ≅ ℤ̂_(p)`
+\func padicCompletionMap (P : Prime {NatSemiring}) : RingHom (PAdicInt P) (RingSeqLimit (intLocalDVR P).tower)
+  => RingSeqLimit.map {PAdicTower P} {(intLocalDVR P).tower} (padicLocal P) (\lam n => padicLocal-natural {P} {n})
+
+\lemma padicCompletion-equiv {P : Prime {NatSemiring}} : IsEquiv (padicCompletionMap P)
+  => RingSeqLimit.map-equiv {_} {_} {padicLocal P} {\lam n => padicLocal-natural {P} {n}} \lam n => padicLocal-equiv
+
+-- | `ℤ_p` is a complete `p`-adic DVR
+\lemma PAdicIntDVR (P : Prime {NatSemiring}) : CompleteAdicDVR { | CRing => PAdicInt P | uniformizer => intMap (pos P) }
+  => transportCompleteAdicDVR (adicCompletion (intLocalDVR P)) (padicCompletionMap P) padicCompletion-equiv (intMap (pos P))
+      (RingSeqLimit.ext \lam n => pmap (padicLocal P n) (PAdicInt.proj-intMap (pos P)) *> padicLocal-intHom (pos P))
+  \where {
+    \lemma unif-map {P : Prime {NatSemiring}} : padicCompletionMap P (intMap (pos P)) = (adicCompletion (intLocalDVR P)).uniformizer
+      => RingSeqLimit.ext \lam n => pmap (padicLocal P n) (PAdicInt.proj-intMap (pos P)) *> padicLocal-intHom (pos P)
+
+    -- | `pⁿ | x` iff `x` vanishes in `ℤ/pⁿ`
+    \lemma proj-zero {P : Prime {NatSemiring}} {n : Nat} {x : PAdicInt P}
+      : TruncP (LDiv (Monoid.pow {PAdicIntDVR P} (intMap (pos P)) n) x) <-> PAdicInt.proj n x = 0
+      => (\lam d => padicLocal-equiv.inj $ adicCompletionDVR.kernel-char.1 (TruncP.map d (quotHom.push-ldiv {PAdicIntDVR P} {adicCompletion (intLocalDVR P)} (padicCompletionMap P) unif-map)) *> inv (padicLocal P n).func-zro,
+          \lam p => reflect-ldiv {PAdicIntDVR P} {adicCompletion (intLocalDVR P)} (padicCompletionMap P) padicCompletion-equiv unif-map $
+                      adicCompletionDVR.kernel-char.2 (pmap (padicLocal P n) p *> (padicLocal P n).func-zro))
+  }

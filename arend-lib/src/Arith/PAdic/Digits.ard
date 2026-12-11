@@ -1,0 +1,102 @@
+{- | Digits of `p`-adic integers and compactness of `ℤ_p`.
+ -   Public API:
+ -   * {padicResidueSection}: the digits `d ∈ Fin p ↦ d ∈ ℤ_p` form a residue section of {PAdicIntDVR};
+ -   * {padicDigits}, {padicFromDigits}, {padicDigitEquiv}: `ℤ_p ≃ (ℕ → Fin p)` (every `x` is `∑ dₖ pᵏ` with unique digits `dₖ < p`);
+ -   * {natPSum}: the partial sum `∑_{k<n} dₖ pᵏ ∈ ℕ`, and {proj-padicFromDigits}: `padicFromDigits d ≡ ∑_{k<n} dₖ pᵏ (mod pⁿ)`;
+ -   * {PAdicInt-totallyBounded}, {PAdicInt-compact}: `ℤ_p` with `|x|_p = p^{ -v(x)}` is totally bounded and compact.
+ -   Everything is an instance of the general theory of π-adic expansions in {Algebra.Ring.AdicDVR.Expansion}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR.Expansion
+\import Algebra.Ring.RingHom
+\import Arith.Fin
+\import Arith.Nat
+\import Arith.PAdic.Int
+\import Arith.PAdic.RatValuation
+\import Algebra.Domain.Euclidean
+\import Equiv (IsEquiv, QEquiv)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Topology.Compact
+
+-- | The digits `Fin p → ℤ_p` form a residue section: `Fin p → ℤ_p/p` is a bijection
+\func padicResidueSection (P : Prime {NatSemiring}) : ResidueSection (PAdicIntDVR P) \cowith
+  | S => Fin P
+  | sec d => intMap {PAdicIntDVR P} (pos d)
+  | sec-bij => IsEquiv.fromInjSurj (\lam {a} {b} => inj {P} {a} {b}) surj
+  \where {
+    -- | `ℤ/p¹ = Fin p`
+    \lemma level1 {P : Prime {NatSemiring}} : suc (level P 1) = P
+      => level-pow {P} {1} (padicLocal.p>0 {P}) *> ide-left
+
+    \lemma lt {P : Prime {NatSemiring}} (a : Fin P) : a < suc (level P 1)
+      => transportInv (a <) level1 (fin_< a)
+
+    -- | The class of `a < m + 1` in `ℤ/(m+1)` is `a`
+    \lemma intHom-nat {m a : Nat} (a<m : a < suc m) : FinRing.intHom {m} (pos a) = {Nat} a
+      => pmap (\lam k => k Nat.mod suc m) (IntEuclidean.natMod=mod a (suc m)) *> mod_< (mod<right {a} suc/=0) *> mod_< a<m
+
+    \lemma inj {P : Prime {NatSemiring}} {a b : Fin P}
+               (q : residue {PAdicIntDVR P} (intMap {PAdicIntDVR P} (pos a)) = residue {PAdicIntDVR P} (intMap {PAdicIntDVR P} (pos b))) : a = b
+      => fin_nat-inj $ inv (intHom-nat (lt a)) *> pmap (\lam (z : ZModPow P 1) => (z : Nat))
+           (inv (PAdicInt.proj-intMap {P} {1} (pos a)) *> AddGroup.fromZero (inv (PAdicInt.proj 1).func-minus *> (PAdicIntDVR.proj-zero {P}).1 (((PAdicIntDVR P).quot-eq {1}).1 q)) *> PAdicInt.proj-intMap {P} {1} (pos b))
+           *> intHom-nat (lt b)
+
+    \lemma surj {P : Prime {NatSemiring}} (y : (PAdicIntDVR P).quot 1) : ∃ (a : Fin P) (residue {PAdicIntDVR P} (intMap {PAdicIntDVR P} (pos a)) = y)
+      => \case (PAdicIntDVR P).quot-surj {1} y \with {
+        | inP (x, xe) => \let a : Fin P => toFin (PAdicInt.proj 1 x) (transport (_ <) level1 (fin_< (PAdicInt.proj 1 x)))
+                         \in inP (a, ((PAdicIntDVR P).quot-eq {1}).2 ((PAdicIntDVR.proj-zero {P}).2 $ (PAdicInt.proj 1).func-minus *>
+                                   AddGroup.toZero (PAdicInt.proj-intMap (pos a) *> pmap (\lam k => FinRing.intHom (pos k)) toFin=id *> FinRing.intHom-pos _)) *> xe)
+      }
+  }
+
+-- | The `p`-adic digits of `x`: `x = ∑ dₖ pᵏ` with `dₖ < p`
+\func padicDigits {P : Prime {NatSemiring}} (x : PAdicInt P) (k : Nat) : Fin P
+  => (padicResidueSection P).digits x k
+
+-- | The `p`-adic integer `∑ dₖ pᵏ` with given digits
+\func padicFromDigits {P : Prime {NatSemiring}} (d : Nat -> Fin P) : PAdicInt P
+  => fromDigits (padicResidueSection P) d
+
+-- | `ℤ_p ≃ (ℕ → Fin p)`
+\func padicDigitEquiv (P : Prime {NatSemiring}) : QEquiv {PAdicInt P} {Nat -> Fin P} padicDigits padicFromDigits \cowith
+  | ret_f => (expansionEquiv (padicResidueSection P)).ret_f
+  | f_sec => (expansionEquiv (padicResidueSection P)).f_sec
+
+-- | The partial sum `∑_{k<n} dₖ pᵏ` as a natural number
+\func natPSum {p : Nat} (d : Nat -> Fin p) (n : Nat) : Nat \elim n
+  | 0 => 0
+  | suc n => d 0 Nat.+ p Nat.* natPSum (\lam k => d (suc k)) n
+
+-- | `padicFromDigits d ≡ ∑_{k<n} dₖ pᵏ (mod pⁿ)`
+\lemma proj-padicFromDigits {P : Prime {NatSemiring}} (d : Nat -> Fin P) (n : Nat)
+  : PAdicInt.proj n (padicFromDigits d) = FinRing.intHom (pos (natPSum d n))
+  => AddGroup.fromZero (inv (PAdicInt.proj n).func-minus *> (PAdicIntDVR.proj-zero {P}).1 (fromDigits-expansion (padicResidueSection P) d n)) *>
+     pmap (PAdicInt.proj n) (psum-nat d n) *> PAdicInt.proj-intMap _
+  \where {
+    \lemma psum-nat {P : Prime {NatSemiring}} (d : Nat -> Fin P) (n : Nat)
+      : ResidueSection.psum {padicResidueSection P} d n = intMap {PAdicIntDVR P} (pos (natPSum d n)) \elim n
+      | 0 => inv (intMap {PAdicIntDVR P}).func-zro
+      | suc n => intMap-step {PAdicIntDVR P} {d 0} {P} (psum-nat (\lam k => d (suc k)) n)
+
+    \lemma intMap-step {R : Ring} {a b c : Nat} {t : R} (q : t = intMap (pos c)) : intMap (pos a) + intMap (pos b) * t = intMap (pos (a Nat.+ b Nat.* c))
+      => rewrite q $ inv ((intMap {R}).func-+ {pos a} {pos (b Nat.* c)} *> pmap (_ +) ((intMap {R}).func-* {pos b} {pos c}))
+  }
+
+-- | `ℤ_p` is totally bounded
+\lemma PAdicInt-totallyBounded (P : Prime {NatSemiring}) : IsTotallyBounded (adicMetric (PAdicIntDVR P) (padicBase P))
+  => adic-totallyBounded (padicResidueSection P) (FinFin P) (padicBase P)
+
+-- | `ℤ_p` is compact
+\lemma PAdicInt-compact (P : Prime {NatSemiring}) : IsCompact (adicCompleteSpace (PAdicIntDVR P) (padicBase P))
+  => adic-compact (padicResidueSection P) (FinFin P) (padicBase P)

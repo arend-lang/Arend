@@ -1,0 +1,159 @@
+{- | The field `ℚ_p` of `p`-adic numbers.
+ -   Public API:
+ -   * {PAdic}: `ℚ_p = ℤ_p[1/p]` as a discretely valued field with `|p| = 1/p` (always use this name: elements of
+ -     {adicField} do not determine the base of the norm); {PAdic-complete}: it is complete; {PAdicComplete}: the same as
+ -     a {CompleteValuedCRing};
+ -   * {PAdicIntNorm}: `ℤ_p` with the norm `|x| = p^{ -v(x)}`; {padicIntEmbed}: the isometry `ℤ_p → ℚ_p`;
+ -     {padicInt-unitBall-equiv}: `ℤ_p` is the closed unit ball of `ℚ_p`;
+ -   * {padicInt-intMap-ldiv}: `pⁿ | a` in `ℤ_p` iff `pⁿ | a` in `ℤ`, so `v(a) = v_p(a)` ({padicInt-val-int}) and
+ -     `|a|_{ℤ_p} = |a|_p` ({padicInt-norm-int}), `|a|_{ℚ_p} = |a|_p` ({PAdic-norm-int}) for integers `a`;
+ -   * {PAdic-natCoef-inv}: every `n + 1` is invertible in `ℚ_p`, so `ℚ_p` is a ℚ-algebra ({PAdicQAlgebra}) and
+ -     {PAdic-boundedNatInv} holds;
+ -   * {padicRat}: the embedding `ℚ → ℚ_p` (= {QAlgebra.fromRat}), injective ({padicRat-inj}) and isometric
+ -     ({padicRat-norm}: `|q|_{ℚ_p} = |q|_p`), packaged as {padicRatMap}.
+ -}
+
+\import Algebra.Field.IntValuation.Norm
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Algebra.QModule.NatInv
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.AdicFieldComplete
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Conat
+\import Arith.Conat.Pow
+\import Arith.Fin
+\import Arith.Int
+\import Arith.Nat
+\import Arith.PAdic.Int
+\import Arith.PAdic.RatValuation
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.CoverSpace.Complete
+\import Topology.MetricSpace.Complete
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing.ValuedField
+\open Monoid
+\open Conat
+
+-- | The field `ℚ_p = ℤ_p[1/p]` with `|x| = p^{ -v(x)}`
+\func PAdic (P : Prime {NatSemiring})
+  => adicField (valuation (PAdicIntDVR P)) (padicBase P)
+
+-- | `ℤ_p` with the norm `|x| = p^{ -v(x)}`
+\func PAdicIntNorm (P : Prime {NatSemiring})
+  => adicValuedRing (valuation (PAdicIntDVR P)) (padicBase P)
+
+-- | `ℚ_p` is complete
+\lemma PAdic-complete {P : Prime {NatSemiring}} : IsCompleteCoverSpace (PAdic P)
+  => (adicField-complete {PAdicIntDVR P} {padicBase P}).1 (PAdicIntDVR P).isDVRComplete
+
+-- | A complete valued field as a {CompleteValuedCRing}
+\func completeValuedField (K : ValuedField) (Kc : IsCompleteCoverSpace K) : CompleteValuedCRing \cowith
+  | PseudoValuedRing => K
+  | CRing => K
+  | norm-ext => K.norm-ext
+  | dist-ext => K.dist-ext
+  | isSeparatedCoverSpace => K.isSeparatedCoverSpace
+  | isStronglyComplete => metric-stronglyComplete {K} Kc
+
+-- | `ℚ_p` as a complete valued commutative ring
+\func PAdicComplete (P : Prime {NatSemiring}) : CompleteValuedCRing
+  => completeValuedField (PAdic P) PAdic-complete
+
+-- | The isometric embedding `ℤ_p → ℚ_p`
+\func padicIntEmbed (P : Prime {NatSemiring}) : NormedIsometricMap (PAdicIntNorm P) (PAdic P) locR
+  => adicValuedRing-locR-map (valuation (PAdicIntDVR P)) (padicBase P)
+
+-- | `ℤ_p` is the closed unit ball of `ℚ_p`
+\lemma padicInt-unitBall-equiv {P : Prime {NatSemiring}} : IsEquiv (adicField-unitBall (valuation (PAdicIntDVR P)) (padicBase P))
+  => adicField-unitBall-equiv
+
+-- | `pⁿ | a` in `ℤ_p` if and only if `pⁿ | a` in `ℤ`
+\lemma padicInt-intMap-ldiv {P : Prime {NatSemiring}} {n : Nat} {a : Int}
+  : TruncP (LDiv (pow {PAdicIntDVR P} (PAdicIntDVR P).uniformizer n) (intMap {PAdicIntDVR P} a)) <-> TruncP (LDiv (pos (pow P n)) a)
+  => (\lam d => transport (\lam z => TruncP (LDiv z a)) (pmap pos (level-pow padicLocal.p>0)) $ FinRing.intHom-zero.1 $ inv (PAdicInt.proj-intMap a) *> PAdicIntDVR.proj-zero.1 d,
+      \lam d => PAdicIntDVR.proj-zero.2 $ PAdicInt.proj-intMap a *> FinRing.intHom-zero.2 (transport (\lam z => TruncP (LDiv z a)) (pmap pos (inv (level-pow padicLocal.p>0))) d))
+
+-- | `v(a) = v_p(a)` for integers `a /= 0`
+\lemma padicInt-val-int {P : Prime {NatSemiring}} {a : Int} (a/=0 : a /= 0) : (valuation (PAdicIntDVR P)).val (intMap {PAdicIntDVR P} a) = fromNat (padicValInt P a)
+  => conat-ext \lam n => (\lam c => fromNat-char.2 \case padicInt-intMap-ldiv.1 (ConatValuation.val-div {valuation (PAdicIntDVR P)} c) \with {
+                            | inP d => padicValNat-ldiv (iabs/=0 a/=0) (ldiv_iabs d)
+                          },
+                          \lam c => ConatValuation.div-val {valuation (PAdicIntDVR P)} $ padicInt-intMap-ldiv.2 $ inP $ iabs_ldiv $ padicValNat-ldiv-conv (iabs/=0 a/=0) (fromNat-char.1 c))
+
+-- | `|a|_p` is `(1/p)^{v_p(a)}` for integers `a /= 0`
+\lemma padicAbs-int-pow {P : Prime {NatSemiring}} {a : Int} (a/=0 : a /= 0) : padicAbs P a = pow (padicBase P).base (padicValInt P a)
+  => padicAbs-int a/=0 *> pmap RatField.finv ratNatCoef-pow *> inv ratFinv-pow
+
+-- | `|a|_{ℤ_p} = |a|_p` for integers `a`
+\lemma padicInt-norm-int {P : Prime {NatSemiring}} {a : Int} : lnorm {PAdicIntNorm P} (intMap {PAdicIntDVR P} a) = Real.fromRat (padicAbs P a)
+  => \case decideEq a 0 \with {
+    | yes a=0 => rewrite a=0 $ pmap (adicField.cp {valuation (PAdicIntDVR P)} {padicBase P}) (intMap {PAdicIntDVR P}).func-zro *> adicField.cp-zero *> pmap Real.fromRat (inv (padicAbs-zro {P}))
+    | no a/=0 => pmap (cpow (padicBase P)) (padicInt-val-int a/=0) *> cpow-fromNat *> pmap Real.fromRat (inv (padicAbs-int-pow a/=0))
+  }
+
+-- | `|a|_{ℚ_p} = |a|_p` for integers `a`
+\lemma PAdic-norm-int {P : Prime {NatSemiring}} {a : Int} : lnorm {PAdic P} (intMap a) = Real.fromRat (padicAbs P a)
+  => pmap (lnorm {PAdic P}) (inv (RingHom.func-intMap {locR {valuation (PAdicIntDVR P)} {SubMonoid.powers (valuation (PAdicIntDVR P)).uniformizer}} a)) *> adicValuedRing-locR *> padicInt-norm-int
+
+-- | `|x|_p > 0` for `x /= 0`
+\lemma padicAbs>0 {P : Prime {NatSemiring}} {x : Rat} (x/=0 : x /= 0) : 0 < padicAbs P x
+  => transportInv (0 <) (padicAbs-nonzero x/=0) ratIPow>0
+
+-- | Every `n + 1` is invertible in `ℚ_p`
+\lemma PAdic-natCoef-inv {P : Prime {NatSemiring}} (n : Nat) : Inv (natCoef {PAdic P} (suc n))
+  => (PAdic P).norm>0-inv $ transportInv (0 <) (PAdic-norm-int {P} {pos (suc n)}) $ rat_real_<.1 $ padicAbs>0 (natRat/=0 suc/=0)
+
+-- | `ℚ_p` is a ℚ-algebra
+\func PAdicQAlgebra (P : Prime {NatSemiring}) : QAlgebra { | Ring => PAdic P }
+  => natInvQAlgebra (PAdic P) PAdic-natCoef-inv
+
+-- | The embedding `ℚ → ℚ_p`
+\func padicRat (P : Prime {NatSemiring}) : RingHom RatField (PAdic P)
+  => fromRatHom (PAdicQAlgebra P)
+
+\lemma padicRat-inj {P : Prime {NatSemiring}} : IsInj (padicRat P)
+  => ratHom-inj (padicRat P) (PAdic P).zro/=ide
+
+-- | `|q|_{ℚ_p} = |q|_p`
+\lemma padicRat-norm {P : Prime {NatSemiring}} {q : Rat} : lnorm {PAdic P} (padicRat P q) = Real.fromRat (padicAbs P q)
+  => \have | d>0 : 0 < Real.fromRat (padicAbs P (natCoef (ratDenom q))) => rat_real_<.1 $ padicAbs>0 (natRat/=0 ratDenom/=0)
+           | e1 : lnorm {PAdic P} (padicRat P q) * Real.fromRat (padicAbs P (natCoef (ratDenom q))) = Real.fromRat (padicAbs P (ratNom q))
+               => *-comm *> pmap (* _) (inv (PAdic-norm-int {P} {pos (ratDenom q)})) *> inv (lnorm_* {PAdic P}) *> pmap (lnorm {PAdic P}) (ratHom-denom (padicRat P) q) *> PAdic-norm-int
+           | e2 : Real.fromRat (padicAbs P q) * Real.fromRat (padicAbs P (natCoef (ratDenom q))) = Real.fromRat (padicAbs P (ratNom q))
+               => RealField.*-rat *> pmap Real.fromRat (*-comm *> inv padicAbs-* *> pmap (padicAbs P) (rat*denom-left {q}))
+     \in <=-antisymmetric (RealField.<=_*-cancel-right d>0 (=_<= (e1 *> inv e2))) (RealField.<=_*-cancel-right d>0 (=_<= (e2 *> inv e1)))
+
+-- | `ℚ → ℚ_p` as an isometry from `(ℚ, |·|_p)`
+\func padicRatMap (P : Prime {NatSemiring}) : NormedIsometricMap (ratPAdicNorm P) (PAdic P) (padicRat P) \cowith
+  | func-+ => (padicRat P).func-+
+  | func-norm-isometry => Real.=-upper.1 padicRat-norm
+
+-- | Every `n + 1` is invertible in `ℚ_p` and `|1/(n+1)| <= n + 1`
+\lemma PAdic-boundedNatInv {P : Prime {NatSemiring}} : HasBoundedNatInv (PAdic P)
+  => \lam n => inP (padicRat P (RatField.finv (natCoef (suc n))),
+                    pmap (* _) (inv (padicRat P).func-natCoef) *> inv (padicRat P).func-* *> pmap (padicRat P) (RatField.finv-right (natRat/=0 suc/=0)) *> (padicRat P).func-ide,
+                    Real.<=-upper.1 $ =_<= padicRat-norm <=∘ rat_real_<=.1 (padicAbs-inv-nat<= suc/=0))
+
+-- | `pⁿ | x` implies `|x| <= p^{ -n}` in `ℤ_p`
+\lemma padicInt-norm-ldiv {P : Prime {NatSemiring}} {n : Nat} {x : PAdicIntDVR P} (d : TruncP (LDiv {PAdicIntDVR P} (pow {PAdicIntDVR P} (PAdicIntDVR P).uniformizer n) x))
+  : lnorm {PAdicIntNorm P} x <= Real.fromRat (pow (padicBase P).base n)
+  => cpow-anti (\lam k kn => <=c-mono {(valuation (PAdicIntDVR P)).val x} (fromNat-char.1 kn) (ConatValuation.div-val {valuation (PAdicIntDVR P)} d)) <=∘ =_<= cpow-fromNat

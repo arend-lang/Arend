@@ -158,7 +158,7 @@
   }
 
   -- | A ring with decidable equality.
-  \class Dec \extends AddGroup.Dec, With#
+  \protected \class Dec \extends AddGroup.Dec, With#
     | #0-*-left {x} {y} x*y#0 => \case decideEq x zro \with {
       | yes x=0 => absurd (#0-zro (transport #0 (pmap (* y) x=0 *> zro_*-left) x*y#0))
       | no x/=0 => nonZeroApart x/=0

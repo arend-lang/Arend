@@ -1,0 +1,57 @@
+{- | `ℚ_p` and `ℤ_p` as normed rings for the power-series library.
+ -   Public API:
+ -   * {PAdicIntComplete}: `ℤ_p` with `|x| = p^{ -v(x)}` is a {CompleteExNormedCRing} (not a ℚ-algebra);
+ -   * {PAdicBanach}: `ℚ_p` is a commutative ultrametric Banach algebra over `(ℚ, |·|_p)`;
+ -   * {PAdic-smallUnit}, {PAdic-boundedNatInv'}: the hypotheses {HasSmallUnit} and {HasBoundedNatInv} of the
+ -     power-series library hold for `ℚ_p`.
+ -}
+
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.Expansion
+\import Algebra.Ring.AdicDVR.Field(DiscretelyValuedField)
+\import Algebra.Ring.AdicDVR.Valuation
+\import Arith.Nat
+\import Arith.PAdic.Int
+\import Arith.PAdic.Field
+\import Arith.PAdic.RatValuation
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\import Topology.NormedRing.Ultrametric
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+
+-- | `ℤ_p` as a complete normed commutative ring
+\func PAdicIntComplete (P : Prime {NatSemiring}) : CompleteExNormedCRing \cowith
+  | ExPseudoNormedRing => PAdicIntNorm P
+  | CRing => PAdicIntDVR P
+  | norm-ext {x} p => adicValuedRing-ext {valuation (PAdicIntDVR P)} {padicBase P} ((Real.=-upper {lnorm {PAdicIntNorm P} x} {0}).2 p)
+  | isComplete => (adicCompleteSpace (PAdicIntDVR P) (padicBase P)).isComplete
+  | isCompleteMetric => (adicCompleteSpace (PAdicIntDVR P) (padicBase P)).isCompleteMetric
+
+-- | `ℚ_p` as a Banach algebra over `(ℚ, |·|_p)`
+\func PAdicBanach (P : Prime {NatSemiring}) : UltrametricBanachCAlgebra \cowith
+  | CompleteExNormedRing => PAdicComplete P
+  | CRing => PAdic P
+  | QAlgebra => PAdicQAlgebra P
+  | A => ratPAdicValue P
+  | norm_*n {n} {x} => pmap (norm {PAdic P}) (inv (PAdic P).natCoef_*_*n) *> (PAdic P).norm_* *> pmap (ExUpperReal.* _) (Real.=-upper.1 (PAdic-norm-int {P} {pos n}))
+  | norm-ultra => (PAdic P).norm-ultra
+
+-- | `1/(n+1)` exists in `ℚ_p` and `|1/(n+1)|_p = p^{v_p(n+1)} <= n + 1`
+\lemma PAdic-boundedNatInv' {P : Prime {NatSemiring}} : HasBoundedNatInv (PAdicBanach P)
+  => \lam n => inP ((PAdicBanach P).fromRat (RatField.finv (suc n)),
+                    pmap (`* {PAdicBanach P} _) (inv ((PAdicBanach P).fromRat_natCoef {suc n})) *> (PAdicBanach P).fromRat_*
+                      *> pmap (PAdicBanach P).fromRat (RatField.finv-right (natRat/=0 suc/=0)) *> (PAdicBanach P).fromRat_ide,
+                    (PAdicBanach P).norm_fromRat <=∘ Real.<=-upper.1 (rat_real_<=.1 (padicAbs-inv-nat<= suc/=0)))
+
+-- | `ℚ_p` has a unit of norm `< 1`, namely `p`
+\lemma PAdic-smallUnit {P : Prime {NatSemiring}} : HasSmallUnit (PAdicBanach P)
+  => inP ((PAdic P).dvfUnif, DiscretelyValuedField.unif-inv {PAdic P}, real_<_U.1 (PAdic P).dvfUnif<1)

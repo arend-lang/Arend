@@ -1,0 +1,114 @@
+{- | The product formula `|x|_∞ · ∏_p |x|_p = 1` for `x ∈ ℚ`, `x /= 0`.
+ -   Public API:
+ -   * {padicFactor}: `|x|_p` if `p` is prime and `1` otherwise;
+ -   * {productFormula}: `|x| · ∏_{p <= N} padicFactor x p = 1` for every `N >= |num x| · den x`.
+ -   Proof: `F_N(x) = |x| · ∏_{p <= N} padicFactor x p` is multiplicative ({productFormula.F-*}) and invariant under
+ -   negation; `F_N(q) = 1` for a prime `q <= N`, hence `F_N(n) = 1` for `1 <= n <= N` by factoring out the least prime
+ -   divisor; finally `F_N(x) · F_N(den x) = F_N(num x)`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Arith.PAdic.RatValuation
+\import Arith.Prime
+\import Arith.Rat
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid(pow,LDiv,BigProd)
+
+-- | `|x|_p` if `p` is prime, `1` otherwise
+\func padicFactor (x : Rat) (p : Nat) : Rat
+  => fromDec x p prime-isDec
+  \where
+    \protected \func fromDec (x : Rat) (p : Nat) (d : Dec (Prime p)) : Rat \elim d
+      | yes P => padicAbs P x
+      | no _ => 1
+
+-- | The product formula: `|x| · ∏_{p <= N, p prime} |x|_p = 1` for `x /= 0` and `|num x| · den x <= N`
+\lemma productFormula {x : Rat} (x/=0 : x /= 0) {N : Nat} (N>= : iabs (ratNom x) * ratDenom x <= N)
+  : RatField.abs x * BigProd (\lam (p : Fin (suc N)) => padicFactor x p) = 1
+  => \have | a/=0 : iabs (ratNom x) /= 0 => iabs/=0 (ratNom/=0 x/=0)
+           | a<=N : iabs (ratNom x) <= N => <=-transitive (=_<= (inv NatSemiring.ide-right) <=∘ <=_* <=-refl (suc_<_<= (nonZero>0 ratDenom/=0))) N>=
+           | d<=N : ratDenom x <= N => <=-transitive (=_<= (inv NatSemiring.ide-left) <=∘ <=_* (suc_<_<= (nonZero>0 a/=0)) <=-refl) N>=
+           | e : F x N * F (natCoef (ratDenom x)) N = F (natCoef (iabs (ratNom x))) N
+               => inv F-* *> pmap (F __ N) rat*denom-right *> F-int
+     \in inv RatField.ide-right *> pmap (F x N *) (inv (F-nat (nonZero>0 ratDenom/=0) d<=N)) *> e *> F-nat (nonZero>0 a/=0) a<=N
+  \where \private {
+    \func F (x : Rat) (N : Nat) : Rat => RatField.abs x * BigProd (\lam (p : Fin (suc N)) => padicFactor x p)
+
+    \lemma aux-* {x y : Rat} {p : Nat} (d : Dec (Prime p)) : padicFactor.fromDec (x * y) p d = padicFactor.fromDec x p d * padicFactor.fromDec y p d \elim d
+      | yes P => padicAbs-* {P}
+      | no _ => inv ide-left
+
+    \lemma aux-negative {x : Rat} {p : Nat} (d : Dec (Prime p)) : padicFactor.fromDec (negative x) p d = padicFactor.fromDec x p d \elim d
+      | yes P => padicAbs-negative {P}
+      | no _ => idp
+
+    \lemma F-* {x y : Rat} {N : Nat} : F (x * y) N = F x N * F y N
+      => pmap2 (*) RatField.abs_* (CMonoid.BigProd-ext {_} {suc N} {\lam p => padicFactor (x * y) p} {\lam p => padicFactor.fromDec x p prime-isDec * padicFactor.fromDec y p prime-isDec} (\lam p => aux-* prime-isDec) *> CMonoid.BigProd_* {_} {suc N} {\lam p => padicFactor x p} {\lam p => padicFactor y p}) *> equation.cMonoid
+
+    \lemma F-negative {x : Rat} {N : Nat} : F (negative x) N = F x N
+      => pmap2 (*) RatField.abs_negative (CMonoid.BigProd-ext {_} {suc N} {\lam p => padicFactor (negative x) p} {\lam p => padicFactor x p} \lam p => aux-negative prime-isDec)
+
+    \lemma F-int {a : Int} {N : Nat} : F a N = F (natCoef (iabs a)) N \elim a
+      | pos n => idp
+      | neg (suc n) => F-negative {natCoef (suc n)}
+
+    \lemma F-prime {q : Nat} (Q : Prime q) {N : Nat} (q<=N : q <= N) : F (natCoef q) N = 1
+      => \have | q/=0 : natCoef {RatField} q /= 0 => natRat/=0 (prime/=0 {Q})
+               | prod : BigProd (\lam (p : Fin (suc N)) => padicFactor (natCoef q) p) = RatField.finv (natCoef q)
+                   => CMonoid.BigProd-unique {_} {\lam (p : Fin (suc N)) => padicFactor (natCoef q) p} (toFin q (<=_<_suc q<=N))
+                        (\lam p p/=q => factor-other Q (\lam e => p/=q (fin_nat-inj (toFin=id *> inv e)))) *> pmap (padicFactor _) toFin=id *> factor-self Q prime-isDec
+         \in pmap2 (*) (RatField.abs-ofPos RatField.natCoef>=0) prod *> RatField.finv-right q/=0
+      \where {
+        \lemma factor-self {q : Nat} (Q : Prime q) (d : Dec (Prime q)) : padicFactor.fromDec (natCoef q) q d = RatField.finv (natCoef q) \elim d
+          | yes P => padicAbs-prime {P}
+          | no n => absurd (n Q)
+
+        \lemma factor-other {q p : Nat} (Q : Prime q) (p/=q : p /= q) : padicFactor (natCoef q) p = 1
+          => aux Q p/=q prime-isDec
+
+        \lemma aux {q p : Nat} (Q : Prime q) (p/=q : p /= q) (d : Dec (Prime p)) : padicFactor.fromDec (natCoef q) p d = 1 \elim d
+          | yes P => \have v=0 : padicValNat P q = 0 => (padicValNat=0 {P} (prime/=0 {Q})).2 \lam (pq : LDiv) => \case prime-div.dir Q pq \with {
+                       | byLeft p=q => p/=q p=q
+                       | byRight p=1 => <-irreflexive $ transport (1 <) p=1 (prime>1 P)
+                     }
+                     \in padicAbs-nat {P} (prime/=0 {Q}) *> pmap (\lam k => RatField.finv (natCoef (pow p k))) v=0 *> RatField.finv_ide
+          | no _ => idp
+      }
+
+    -- | `F_N(n) = 1` for `1 <= n <= N`
+    \lemma F-nat {n N : Nat} (n>0 : 0 < n) (n<=N : n <= N) : F (natCoef n) N = 1
+      => fueled n>0 n<=N <=-refl
+      \where
+        \lemma fueled {n N fuel : Nat} (n>0 : 0 < n) (n<=N : n <= N) (n<=fuel : n <= fuel) : F (natCoef n) N = 1 \elim fuel
+          | 0 => absurd (n<=fuel n>0)
+          | suc fuel => \case NatSemiring.decideEq n 1 \with {
+            | yes n=1 => rewrite n=1 $ pmap2 (*) (RatField.abs-ofPos RatField.zro<=ide) (CMonoid.BigProd_ide {_} {\lam (p : Fin (suc N)) => padicFactor 1 p} \lam p => ide-factor {p} prime-isDec) *> ide-left
+            | no n/=1 =>
+              \have | Q => minFac-prime n/=1
+                    | d : LDiv (nat-minFac n) n => minFac-ldiv
+                    | q>1 : 1 < nat-minFac n => prime>1 Q
+                    | m/=0 : d.inv /= 0 => \lam m=0 => <-irreflexive $ transport (0 <) (inv d.inv-right *> pmap (_ *) m=0) n>0
+                    | m<n : d.inv < n => transport (_ <) d.inv-right $ transport (`< _) NatSemiring.ide-left (NatSemiring.<_*_positive-left q>1 (nonZero>0 m/=0))
+                    | q<=n : nat-minFac n <= n => minFac<= (\lam n=0 => <-irreflexive (transport (0 <) n=0 n>0))
+              \in pmap (F __ N) (pmap natCoef (inv d.inv-right) *> RatField.natCoef_*) *> F-* *>
+                  pmap2 (*) (F-prime Q (q<=n <=∘ n<=N)) (fueled (nonZero>0 m/=0) (<=-less m<n <=∘ n<=N) (<_suc_<= (m<n <∘l n<=fuel))) *> ide-left
+          }
+
+        \lemma ide-factor {p : Nat} (d : Dec (Prime p)) : padicFactor.fromDec 1 p d = 1 \elim d
+          | yes P => padicAbs-ide {P}
+          | no _ => idp
+  }

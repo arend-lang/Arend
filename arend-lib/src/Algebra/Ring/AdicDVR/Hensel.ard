@@ -1,0 +1,173 @@
+{- | Hensel's lemma for π-adic DVRs.
+ -   Public API (for `f : Poly R`, `f'(a) = u πᵏ` with a unit `u`):
+ -   * {eval-unit-shift}: if `g(a) = uπᵏ` and `π^(k+1) | b - a`, then `g(b) = wπᵏ` with a unit `w`;
+ -     in particular {hensel-deriv}: `f'(b) = wπᵏ`;
+ -   * {hensel-diff}: `f(b) - f(a) = wπᵏ(b - a)` with a unit `w` if `π^(k+1) | b - a`;
+ -   * {hensel-unique}: there is at most one root `b` of `f` with `π^(k+1) | b - a` (no completeness needed);
+ -   * {adic-limit}: limits of π-adically convergent sequences in a complete π-adic DVR;
+ -   * {hensel} (strong form): if `π^(2k+1) | f(a)`, then `f` has a root `b` with `π^(k+1) | b - a`; it satisfies
+ -     {hensel-root} (`f(a) = f'(a)(a - b)w` with a unit `w`) and {hensel-root-div} (`π^(n+k) | f(a) ⇔ π^n | b - a`);
+ -   * {hensel-simple}, {hensel-simple-unique}: the simple-root form (`π | f(a)`, `f'(a)` a unit);
+ -   * the norm form is in {Algebra.Ring.AdicDVR.Hensel.Norm}.
+ -   The root is the limit of the Newton iteration `a_(n+1) = a_n - f(a_n)/f'(a_n)` ({hensel.newton}); the quotients are
+ -   exact since `f'(a_n)` is a unit times `πᵏ` ({hensel.delta}), and `π^(2k+1+n) | f(a_n)` by the Taylor formula
+ -   {polyTaylor2} ({hensel.next}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.Hensel.Divisibility
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Derivative
+\import Algebra.Ring.SeqLimit
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | If `g(a) = uπᵏ` and `π^(k+1) | b - a`, then `g(b) = wπᵏ` with a unit `w`
+\lemma eval-unit-shift {R : AdicDVR} (g : Poly R) {a b u : R} (ui : Inv u) {k : Nat} (ga : polyEval g a = u * pow R.uniformizer k)
+                       (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a)))
+  : ∃ (w : R) (Inv w) (polyEval g b = w * pow R.uniformizer k)
+  => \case unit-pow-shift ui (tdiv-*-left (polyEval (deflate g a) b) d) \with {
+    | inP (w, wi, e) => inP (w, wi, polyEval_deflate g a b *> +-comm *> pmap (+ _) ga *> e)
+  }
+
+-- | `f'(b) = wπᵏ` with a unit `w`
+\lemma hensel-deriv {R : AdicDVR} (f : Poly R) {a b u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+                    (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a)))
+  : ∃ (w : R) (Inv w) (polyEval (polyDeriv f) b = w * pow R.uniformizer k)
+  => eval-unit-shift (polyDeriv f) ui fa' d
+
+-- | `f(b) - f(a) = wπᵏ(b - a)` with a unit `w`
+\lemma hensel-diff {R : AdicDVR} (f : Poly R) {a b u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+                   (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a)))
+  : ∃ (w : R) (Inv w) (polyEval f b - polyEval f a = w * pow R.uniformizer k * (b - a))
+  => \case eval-unit-shift (deflate f a) ui (polyEval_deflate-diag f a *> fa') d \with {
+    | inP (w, wi, e) => inP (w, wi, polyEval_deflate-diff f a b *> pmap (* _) e)
+  }
+
+-- | Uniqueness in Hensel's lemma
+\lemma hensel-unique {R : AdicDVR} (f : Poly R) {a u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+                     {b b' : R} (fb : polyEval f b = 0) (fb' : polyEval f b' = 0)
+                     (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a))) (d' : TruncP (LDiv (pow R.uniformizer (suc k)) (b' - a))) : b = b'
+  => \have d'' : TruncP (LDiv (pow R.uniformizer (suc k)) (b' - b)) => transport (\lam z => TruncP (LDiv _ z)) equation.cRing (tdiv-sub d' d)
+     \in \case hensel-deriv f ui fa' d \with {
+       | inP (w, wi, fbd) => \case hensel-diff f wi fbd d'' \with {
+         | inP (v, vi, e) => inv $ AddGroup.fromZero $ unit-pow-regular vi $ inv e *> pmap2 (-) fb' fb *> negative-right *> inv zro_*-right
+       }
+     }
+
+-- | Limits of π-adically convergent sequences
+\lemma adic-limit {R : CompleteAdicDVR} (s : Nat -> R) (c : \Pi (n : Nat) -> TruncP (LDiv (pow R.uniformizer n) (s (suc n) - s n)))
+  : ∃ (x : R) (\Pi (n : Nat) -> TruncP (LDiv (pow R.uniformizer n) (x - s n)))
+  => \case R.isDVRComplete (\new SeqLimElem R.tower (\lam n => FactorRing.inF (s n)) (\lam n => AdicDVR.quot-eq.2 (c n))) \with {
+    | inP (x, p) => inP (x, \lam n => AdicDVR.quot-eq.1 $ pmap (RingSeqLimit.proj {R.tower} n) p)
+  }
+
+-- | Hensel's lemma, strong form: if `f'(a) = uπᵏ` and `π^(2k+1) | f(a)`, then `f` has a root `b` with `π^(k+1) | b - a`
+\lemma hensel {R : CompleteAdicDVR} (f : Poly R) {a u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+              (fa : TruncP (LDiv (pow R.uniformizer (suc (k Nat.+ k))) (polyEval f a)))
+  : \Sigma (b : R) (polyEval f b = 0) (TruncP (LDiv (pow R.uniformizer (suc k)) (b - a)))
+  \level \lam s t => ext (hensel-unique f ui fa' s.2 t.2 s.3 t.3)
+  => \case adic-limit (\lam n => (newton n).1) cauchy \with {
+    | inP (b, lim) => (b, R.unif-separated \lam n => transport (\lam z => TruncP (LDiv _ z)) (equation.cRing : polyEval f b - polyEval f (newton n).1 + polyEval f (newton n).1 = polyEval f b) $
+                            tdiv-+ (transportInv (\lam z => TruncP (LDiv _ z)) (polyEval_deflate-diff f (newton n).1 b) (tdiv-*-left _ (lim n)))
+                                   (mono n (suc (k Nat.+ k) Nat.+ n) linarith (newton n).3),
+                       transport (\lam z => TruncP (LDiv _ z)) equation.cRing (tdiv-+ (lim (suc k)) (newton (suc k)).2))
+  }
+  \where {
+    \lemma mono (m n : Nat) (m<=n : m <= n) {x : R} (d : TruncP (LDiv (pow R.uniformizer n) x)) : TruncP (LDiv (pow R.uniformizer m) x)
+      => tdiv-pow-mono m<=n d
+
+    \func State (n : Nat) => \Sigma (b : R) (TruncP (LDiv (pow R.uniformizer (suc k)) (b - a))) (TruncP (LDiv (pow R.uniformizer (suc (k Nat.+ k) Nat.+ n)) (polyEval f b)))
+
+    -- | The Newton iteration
+    \func newton (n : Nat) : State n \elim n
+      | 0 => (a, transportInv (\lam z => TruncP (LDiv _ z)) negative-right tdiv-zro, fa)
+      | suc n => next (newton n)
+
+    -- | The Newton correction `δ = f(b)/f'(b)`
+    \func delta {n : Nat} (s : State n) : R
+      => (regular-ldiv {R} {polyEval (polyDeriv f) s.1} delta-regular delta-div).inv
+      \where {
+        \lemma delta-regular {n : Nat} {s : State n} : CMonoid.IsRegularElem (polyEval (polyDeriv f) s.1)
+          => \case hensel-deriv f ui fa' s.2 \with {
+            | inP (w, wi, e) => transportInv CMonoid.IsRegularElem e (unit-pow-regular wi)
+          }
+
+        \lemma delta-div {n : Nat} {s : State n} : TruncP (LDiv (polyEval (polyDeriv f) s.1) (polyEval f s.1))
+          => \case hensel-deriv f ui fa' s.2 \with {
+            | inP (w, wi, e) => transportInv (\lam z => TruncP (LDiv z _)) e $ tdiv-unit-pow wi {k} {suc (k Nat.+ n)} $ mono (k Nat.+ suc (k Nat.+ n)) (suc (k Nat.+ k) Nat.+ n) linarith s.3
+          }
+      }
+
+    \lemma delta-eq {n : Nat} (s : State n) : polyEval (polyDeriv f) s.1 * delta s = polyEval f s.1
+      => LDiv.inv-right {regular-ldiv {R} {polyEval (polyDeriv f) s.1} delta.delta-regular delta.delta-div}
+
+    \lemma delta-small {n : Nat} (s : State n) : TruncP (LDiv (pow R.uniformizer (suc (k Nat.+ n))) (delta s))
+      => \case hensel-deriv f ui fa' s.2 \with {
+        | inP (w, wi, e) => tdiv-unit-cancel wi {k} {suc (k Nat.+ n)} $ transport (\lam z => TruncP (LDiv _ z)) (inv (delta-eq s) *> pmap (* _) e) $ mono (k Nat.+ suc (k Nat.+ n)) (suc (k Nat.+ k) Nat.+ n) linarith s.3
+      }
+
+    -- | One Newton step
+    \func next {n : Nat} (s : State n) : State (suc n)
+      => (s.1 - delta s,
+          transport (\lam z => TruncP (LDiv _ z)) equation.cRing $ tdiv-sub s.2 (mono (suc k) (suc (k Nat.+ n)) linarith (delta-small s)),
+          transportInv (\lam z => TruncP (LDiv _ z)) (taylor (polyTaylor2 f s.1 (s.1 - delta s)) (delta-eq s)) $
+            tdiv-*-left _ $ mono (suc (k Nat.+ k) Nat.+ suc n) (suc (k Nat.+ n) Nat.+ suc (k Nat.+ n)) linarith (tdiv-pow-+ {R} {R.uniformizer} {_} {_} {suc (k Nat.+ n)} {suc (k Nat.+ n)} (delta-small s) (delta-small s)))
+      \where
+        \lemma taylor {F F' D G b d : R} (T : F' - F - D * (b - d - b) = G * ((b - d - b) * (b - d - b))) (E : D * d = F) : F' = G * (d * d)
+          => (equation.cRing : F' = (F' - F - D * (b - d - b)) + (F - D * d)) *> pmap2 (+) T (pmap (F -) E *> negative-right) *> zro-right *> equation.cRing
+
+    \lemma cauchy (n : Nat) : TruncP (LDiv (pow R.uniformizer n) ((newton (suc n)).1 - (newton n).1))
+      => transport (\lam z => TruncP (LDiv _ z)) equation.cRing $ tdiv-negative $ mono n (suc (k Nat.+ n)) linarith (delta-small (newton n))
+  }
+
+-- | The root of Hensel's lemma satisfies `f(a) = f'(a)(a - b)w` with a unit `w`
+\lemma hensel-root {R : AdicDVR} (f : Poly R) {a u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+                   {b : R} (fb : polyEval f b = 0) (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a)))
+  : ∃ (w : R) (Inv w) (polyEval f a = polyEval (polyDeriv f) a * (a - b) * w)
+  => \case root-eq f ui fa' fb d \with {
+    | inP (v, vi, e) => inP (ui.inv * v, Inv.product (Inv.lmake u ui.inv-right) vi, e *> rewrite fa' (equation.cRing *> pmap (\lam z => z * (v * pow R.uniformizer k * (a - b))) (inv ui.inv-left) *> equation.cRing))
+  }
+  \where
+    \lemma root-eq {R : AdicDVR} (f : Poly R) {a u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+                   {b : R} (fb : polyEval f b = 0) (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a)))
+      : ∃ (v : R) (Inv v) (polyEval f a = v * pow R.uniformizer k * (a - b))
+      => \case hensel-diff f ui fa' d \with {
+        | inP (v, vi, e) => inP (v, vi, inv (pmap (\lam z => negative (z - polyEval f a)) fb *> equation.cRing) *> pmap negative e *> equation.cRing)
+      }
+
+-- | `π^(n+k) | f(a)` if and only if `π^n | b - a`
+\lemma hensel-root-div {R : AdicDVR} (f : Poly R) {a u : R} (ui : Inv u) {k : Nat} (fa' : polyEval (polyDeriv f) a = u * pow R.uniformizer k)
+                       {b : R} (fb : polyEval f b = 0) (d : TruncP (LDiv (pow R.uniformizer (suc k)) (b - a))) {n : Nat}
+  : TruncP (LDiv (pow R.uniformizer (n Nat.+ k)) (polyEval f a)) <-> TruncP (LDiv (pow R.uniformizer n) (b - a))
+  => \case hensel-root.root-eq f ui fa' fb d \with {
+    | inP (v, vi, e) => (\lam dn => transport (\lam z => TruncP (LDiv _ z)) equation.cRing $ tdiv-negative $ tdiv-unit-cancel vi {k} {n} $
+                          transport (\lam z => TruncP (LDiv _ z)) e $ transport (\lam m => TruncP (LDiv (pow R.uniformizer m) _)) NatSemiring.+-comm dn,
+                         \lam dn => transportInv (\lam z => TruncP (LDiv _ z)) (e *> (equation.cRing : v * pow R.uniformizer k * (a - b) = v * ((a - b) * pow R.uniformizer k))) $ tdiv-*-left v $
+                          tdiv-pow-+ (transport (\lam z => TruncP (LDiv _ z)) (equation.cRing : negative (b - a) = a - b) (tdiv-negative dn)) (inP (LDiv.make 1 ide-right)))
+  }
+
+-- | Hensel's lemma, simple-root form: if `π | f(a)` and `f'(a)` is a unit, then `f` has a root `b` with `π | b - a`
+\lemma hensel-simple {R : CompleteAdicDVR} (f : Poly R) {a : R} (fa'i : Inv (polyEval (polyDeriv f) a)) (fa : TruncP (LDiv R.uniformizer (polyEval f a)))
+  : \Sigma (b : R) (polyEval f b = 0) (TruncP (LDiv R.uniformizer (b - a)))
+  \level \lam s t => ext (hensel-simple-unique f fa'i s.2 t.2 s.3 t.3)
+  => \have h => hensel f fa'i {0} (inv ide-right) (transportInv (\lam z => TruncP (LDiv z _)) ide-left fa)
+     \in (h.1, h.2, transport (\lam z => TruncP (LDiv z _)) ide-left h.3)
+
+-- | Uniqueness in the simple-root form
+\lemma hensel-simple-unique {R : AdicDVR} (f : Poly R) {a : R} (fa'i : Inv (polyEval (polyDeriv f) a)) {b b' : R} (fb : polyEval f b = 0) (fb' : polyEval f b' = 0)
+                            (d : TruncP (LDiv R.uniformizer (b - a))) (d' : TruncP (LDiv R.uniformizer (b' - a))) : b = b'
+  => hensel-unique f fa'i {0} (inv ide-right) fb fb' (transportInv (\lam z => TruncP (LDiv z _)) ide-left d) (transportInv (\lam z => TruncP (LDiv z _)) ide-left d')

@@ -29,15 +29,15 @@
 -- | `k[t]_(t)` is a discrete DVR
 \func polyLocalDVR (k : DiscreteField) : DiscreteDVR
   => primeLocalization {PolyDecIntegralDomain k} X X/=0 X-notInv X-ndiv-* X-factor
-  \where \private {
-    \func X {k : DiscreteField} : Poly k => padd 1 0
+  \where {
+    \private \func X {k : DiscreteField} : Poly k => padd 1 0
 
     \func ev0 {k : DiscreteField} (f : Poly k) : k => polyEval f 0
 
     \lemma ev0-* {k : DiscreteField} {f g : Poly k} : ev0 (f * g) = ev0 f * ev0 g
       => (polyEvalRingHom {k} 0).func-*
 
-    \lemma ev0-X {k : DiscreteField} {g : Poly k} : ev0 (X * g) = 0
+    \private \lemma ev0-X {k : DiscreteField} {g : Poly k} : ev0 (X * g) = 0
       => ev0-* {k} {X} {g} *> pmap (`* _) (zro-right *> k.zro_*-right) *> k.zro_*-left
 
     \lemma ev0-padd {k : DiscreteField} {q : Poly k} {c : k} : ev0 (padd q c) = c
@@ -52,19 +52,19 @@
             | inP d => Nf d
           }, \lam ne d => ne (pmap ev0 (inv d.inv-right) *> ev0-X))
 
-    \lemma X/=0 {k : DiscreteField} : X {k} /= 0
+    \private \lemma X/=0 {k : DiscreteField} : X {k} /= 0
       => \lam e => k.zro/=ide $ inv $ inv (zro-right *> ide-right *> (polyEvalRingHom {k} 1).func-ide) *> pmap (polyEval __ 1) e
 
-    \lemma X-notInv {k : DiscreteField} : Not (Inv {PolyDecIntegralDomain k} X)
+    \private \lemma X-notInv {k : DiscreteField} : Not (Inv {PolyDecIntegralDomain k} X)
       => \lam i => k.zro/=ide $ inv ev0-X *> pmap ev0 i.inv-right *> (polyEvalRingHom {k} 0).func-ide
 
-    \lemma X-ndiv-* {k : DiscreteField} {f g : Poly k} (Nf : NDiv {PolyDecIntegralDomain k} X f) (Ng : NDiv {PolyDecIntegralDomain k} X g) : NDiv {PolyDecIntegralDomain k} X (f * g)
+    \private \lemma X-ndiv-* {k : DiscreteField} {f g : Poly k} (Nf : NDiv {PolyDecIntegralDomain k} X f) (Ng : NDiv {PolyDecIntegralDomain k} X g) : NDiv {PolyDecIntegralDomain k} X (f * g)
       => ndiv-char.2 \lam e => \case k.zeroProduct (inv ev0-* *> e) \with {
         | byLeft q => ndiv-char.1 Nf q
         | byRight q => ndiv-char.1 Ng q
       }
 
-    \lemma X-factor {k : DiscreteField} (a : Poly k) (a/=0 : a /= 0) : ∃ (n : Nat) (m : Poly k) (NDiv {PolyDecIntegralDomain k} X m) (a = pow {PolyDecIntegralDomain k} X n * m) \elim a
+    \private \lemma X-factor {k : DiscreteField} (a : Poly k) (a/=0 : a /= 0) : ∃ (n : Nat) (m : Poly k) (NDiv {PolyDecIntegralDomain k} X m) (a = pow {PolyDecIntegralDomain k} X n * m) \elim a
       | pzero => absurd (a/=0 idp)
       | padd q c => \case k.decideEq c 0 \with {
         | no c/=0 => inP (0, padd q c, ndiv-char.2 \lam e => c/=0 (inv ev0-padd *> e), inv ide-left)

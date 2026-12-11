@@ -33,6 +33,7 @@
 \import Paths.Meta
 \import Set
 \import Topology.NormedAbGroup
+\import Topology.NormedRing.Ultrametric
 \open Monoid
 
 -- | `ρ^n` for `n : ℤ`
@@ -181,7 +182,7 @@
     | no q => absurd $ <-irreflexive $ transport (0 <) (Real.fromRat-inj ((Real.=-upper {_} {0}).2 p)) (transportInv (0 <) (qnorm-nonzero q) ratIPow>0)
   }
   | norm>0-inv q => K.nonZero-Inv (qnorm>0 (rat_real_<.2 q))
-  | norm-ultra {x} {y} => \case qnorm-ultra {K} {r} {x} {y} \with {
+  | norm-ultra {x} {y} => <=_join-upper.1 \case qnorm-ultra {K} {r} {x} {y} \with {
     | byLeft h => rat_real_<=.1 h <=∘ join-left {RealAbGroup}
     | byRight h => rat_real_<=.1 h <=∘ join-right {RealAbGroup}
   }

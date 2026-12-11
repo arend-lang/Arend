@@ -1,0 +1,524 @@
+{- | Squares in `ℤ_p` and `ℚ_p`.
+ -   Public API:
+ -   * {unit-square-odd}: for odd `p`, a unit `u ∈ ℤ_p` is a square iff `u mod p` is a square in `𝔽_p`;
+ -   * {unit-square-two}: for `p = 2`, a unit `u ∈ ℤ_2` is a square iff `8 | u - 1`;
+ -   * odd `p`: {nonsquare-unit-exists} (a unit `c` with non-square residue), {unit-class-odd} (every unit is `y²` or
+ -     `cy²`), and the square classes of `ℚ_p^×` with representatives {oddRep} `c^i pᵉ` (`1, c, p, cp`):
+ -     {padic-square-class-odd} (every invertible `z` is a representative times a square) and
+ -     {padic-square-class-odd-distinct} (representatives are distinct modulo squares);
+ -   * `p = 2`: {unit-class-two} (every unit is `sⱼ y²` with {twoUnit} `sⱼ ∈ {1, -1, 5, -5}`), {twoUnit-distinct}, and
+ -     the square classes of `ℚ_2^×` with representatives {twoRep} `sⱼ 2ᵉ` (`±1, ±5, ±2, ±10`):
+ -     {padic-square-class-two}, {padic-square-class-two-distinct};
+ -   * `𝔽_p`: {fp-generator} (`𝔽_p^×` has a non-square generator `g`; every unit is a square or `g` times a square),
+ -     {fp-nonsquare-exists}; general facts {card_surj-inj} (surjective endomaps of finite sets are injective),
+ -     {adic-unit-factor}, {adic-square-class}, {adic-square-distinct} (square classes of `R[1/π]` reduce to those of
+ -     `R^×` and the parity of the valuation), {hom-sq}.
+ -   Proofs: Hensel's lemma for `X² - u` ({sqPoly}); for `p = 2` the strong form with `f'(1) = 2`. The non-square in
+ -   `𝔽_p` comes from the cyclic generator ({finSubgroup-cyclic}) and the non-injectivity of squaring (`(-1)² = 1²`).
+ -}
+
+\import Algebra.Domain
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Localization
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring.Uniformizer
+\import Arith.Real.Field
+\import Arith.Conat.Pow
+\import Topology.TopRing.ValuedField
+\import Algebra.Ring.AdicDVR.Hensel
+\import Algebra.Ring.AdicDVR.Hensel.Divisibility
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Derivative
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Arith.Fin
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Nat.EulerTotient
+\import Arith.Nat.Fermat
+\import Algebra.Field.FiniteSubgroup
+\import Set.Fin
+\import Function
+\import Data.Or
+\import Arith.PAdic.Field
+\import Arith.PAdic.Int
+\import Arith.PAdic.RatValuation
+\import Arith.PAdic.Teichmuller
+\import Arith.Prime (prime>1)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Relation.Equivalence
+\open Monoid
+\open Semigroup (IsSquare)
+
+-- | The polynomial `X² - u`
+\func sqPoly {R : CRing} (u : R) : Poly R
+  => padd 1 0 * padd 1 0 - padd pzero u
+
+\lemma sqPoly-eval {R : CRing} {u a : R} : polyEval (sqPoly u) a = a * a - u
+  => \let E => polyEvalRingHom a
+     \in E.func-minus {padd 1 0 * padd 1 0} {padd pzero u} *> pmap2 (-) (E.func-* {padd 1 0} {padd 1 0} *> pmap2 (*) polyEval-X polyEval-X) (simplify : polyEval (padd pzero u) a = u)
+
+\lemma sqPoly-deriv {R : CRing} {u a : R} : polyEval (polyDeriv (sqPoly u)) a = a + a
+  => \let | E => polyEvalRingHom a
+          | X : Poly R => padd 1 0
+          | C : Poly R => padd pzero u
+     \in pmap (polyEval __ a) (polyDeriv_+ {_} {X * X} {negative C} *> pmap2 (+) (polyDeriv_* {_} {X} {X} *> pmap2 (\lam x y => x * X + X * y) polyDeriv_X polyDeriv_X) (polyDeriv_negative {_} {C})) *>
+           E.func-+ {1 * X + X * 1} {negative (polyDeriv C)} *> pmap2 (+) (E.func-+ {1 * X} {X * 1} *> pmap2 (+) (E.func-* {1} {X} *> pmap2 (*) E.func-ide polyEval-X *> ide-left) (E.func-* {X} {1} *> pmap2 (*) polyEval-X E.func-ide *> ide-right))
+                                 (E.func-negative {polyDeriv C} *> pmap negative (simplify : polyEval (polyDeriv C) a = 0) *> AddGroup.negative_zro) *> zro-right
+
+-- | `2 ≠ 0` in `𝔽_p` for `p ≠ 2`
+\lemma two/=0 {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) : Not (ide + ide = {ZModPow P 1} 0)
+  => \lam e => \case (FinRing.intHom-zero {level P 1} {pos 2}).1 $ inv (FinRing.intCoef-char (level P 1) (pos 2)) *> natCoef-two *> e \with {
+    | inP d => p/=2 $ <=-antisymmetric (ldiv_<= (\case __) $ transport (LDiv __ 2) level1 (ldiv_iabs d)) (suc_<_<= (prime>1 P))
+  }
+  \where
+    \lemma natCoef-two {R : Semiring} : natCoef 2 = {R} ide + ide
+      => natCoefSuc 1 *> pmap (`+ ide) (natCoefSuc 0 *> pmap (`+ ide) natCoefZero *> zro-left)
+
+-- | For odd `p`, a unit of `ℤ_p` is a square if and only if its residue is a square in `𝔽_p`
+\lemma unit-square-odd {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) {u : PAdicIntDVR P} (ui : Inv u)
+  : ∃ (y : PAdicIntDVR P) (y * y = u) <-> ∃ (c : ZModPow P 1) (c * c = padicResidue P u)
+  => (\lam (inP (y, e)) => inP (padicResidue P y, inv (padicResidue P).func-* *> pmap (padicResidue P) e),
+      \lam (inP (c, e)) =>
+        \let r => padicResidue P
+        \in \have | c/=0 : c /= 0 => \lam c=0 => residue-unit.1 ui $ inv e *> pmap (`* c) c=0 *> zro_*-left
+                  | h => residue-hensel (sqPoly u) {residueLift c}
+                           (pmap r sqPoly-eval *> r.func-minus {residueLift c * residueLift c} {u} *> pmap (`- _) (r.func-* *> pmap2 (*) (residue-lift c) (residue-lift c) *> e) *> negative-right)
+                           (\lam z => Domain.nonZero_* {ResidueField P} (two/=0 p/=2) c/=0 $
+                              rdistr *> pmap2 (+) ide-left ide-left *> inv (pmap2 (+) (residue-lift c) (residue-lift c)) *> inv r.func-+ *> inv (pmap r (sqPoly-deriv {PAdicIntDVR P} {u} {residueLift c})) *> z)
+            \in inP (h.1, AddGroup.fromZero (inv sqPoly-eval *> h.2)))
+
+-- | `p = 1 + 1` in `ℤ_p` for `p = 2`
+\lemma unif-two {P : Prime {NatSemiring}} (P=2 : P.e = 2) : intMap {PAdicIntDVR P} (pos P) = ide + ide
+  => pmap (\lam k => intMap {PAdicIntDVR P} (pos k)) P=2 *> two/=0.natCoef-two
+
+-- | For `p = 2`, a unit of `ℤ_2` is a square if and only if it is `≡ 1 (mod 8)`
+\lemma unit-square-two {P : Prime {NatSemiring}} (P=2 : P.e = 2) {u : PAdicIntDVR P} (ui : Inv u)
+  : ∃ (y : PAdicIntDVR P) (y * y = u) <-> TruncP (LDiv (pow (intMap {PAdicIntDVR P} (pos P)) 3) (u - 1))
+  => (\lam (inP (y, e)) => transport (\lam z => TruncP (LDiv _ (z - 1))) e $ sq-mod8 P=2 \lam r0 => residue-unit.1 ui $
+                              inv (pmap (padicResidue P) e) *> (padicResidue P).func-* *> pmap (`* _) r0 *> zro_*-left,
+      \lam d => \have h => hensel {PAdicIntDVR P} (sqPoly u) {1} {1} Inv.ide-isInv {1} (sqPoly-deriv {PAdicIntDVR P} {u} {1} *> inv (ide-left *> ide-left *> unif-two P=2))
+                             (transport (\lam z => TruncP (LDiv _ z)) (neg-sub *> inv (sqPoly-eval {PAdicIntDVR P} {u} {1})) (tdiv-negative d))
+                \in inP (h.1, AddGroup.fromZero (inv sqPoly-eval *> h.2)))
+  \where {
+    \lemma sq-mod8 {P : Prime {NatSemiring}} (P=2 : P.e = 2) {y : PAdicIntDVR P} (yr : padicResidue P y /= 0)
+      : TruncP (LDiv (pow (intMap {PAdicIntDVR P} (pos P)) 3) (y * y - 1))
+      => \let | r => padicResidue P
+              | l1 : level P 1 = 1 => pmap pred (level1 *> P=2)
+         \in \have | ferm (x : ZModPow P 1) : x * x = x => pmap (`* x) (inv ide-left) *> pmap (\lam k => pow x (suc k)) (inv l1) *> fermat-fin' ResidueField.residue-prime x
+                   | ry : r y = ide => inv ide-left *> pmap (pow (r y)) (inv l1) *> fermat-fin ResidueField.residue-prime yr
+         \in \case (residue-eq {P} {1} {y}).2 (ry *> inv r.func-ide) \with {
+           | inP (d1 : LDiv) => \have | tt : r (d1.inv * d1.inv + d1.inv) = 0 =>
+                                          r.func-+ {d1.inv * d1.inv} {d1.inv} *> pmap (`+ r d1.inv) (r.func-* *> ferm (r d1.inv)) *> inv (r.func-+ {d1.inv} {d1.inv}) *>
+                                          pmap r (inv (rdistr {PAdicIntDVR P} {1} {1} {d1.inv} *> pmap2 (+) ide-left ide-left) *> pmap (`* d1.inv) (inv (unif-two P=2))) *>
+                                          r.func-* *> pmap (`* _) residue-unif *> zro_*-left
+                               \in \case residue-zero.2 tt \with {
+                                 | inP (d2 : LDiv) => inP $ LDiv.make d2.inv $ alg (unif-two P=2) d1.inv-right d2.inv-right
+                               }
+         }
+
+    \lemma alg {R : CRing} {p y t s : R} (two : p = 1 + 1) (h1 : p * t = y - 1) (h2 : p * s = t * t + t) : pow p 3 * s = y * y - 1
+      => (equation.cRing : pow p 3 * s = p * p * (p * s)) *> pmap (p * p *) h2 *> (equation.cRing : p * p * (t * t + t) = (p * t) * (p * t) + p * (p * t)) *>
+         pmap (\lam z => (p * t) * (p * t) + z * (p * t)) two *> pmap (\lam z => z * z + (1 + 1) * z) h1 *> equation.cRing
+
+    \lemma neg-sub {R : CRing} {u : R} : negative (u - 1) = 1 * 1 - u
+      => equation.cRing
+  }
+
+-- | A surjective endomap of a finite set is injective
+\lemma card_surj-inj {A : FinSet} (f : A -> A) (surj : IsSurj f) : IsInj f
+  => \case A.finEq \with {
+    | inP e =>
+      \let sec (b : A) : \Sigma (a : A) (f a = b) => \case FinSet.searchFin-equiv e (\lam a => f a = b) (\lam a => A.decideEq (f a) b) \with {
+             | inl r => r
+             | inr q => absurd $ \case surj b \with { | inP (a, fa) => q a fa }
+           }
+      \in \lam {a} {a'} fa=fa' => \case card_inj-surj {A} {A} (\lam b => (sec b).1) (\lam {b} {b'} q => inv (sec b).2 *> pmap f q *> (sec b').2) <=-refl a,
+                                      card_inj-surj {A} {A} (\lam b => (sec b).1) (\lam {b} {b'} q => inv (sec b).2 *> pmap f q *> (sec b').2) <=-refl a' \with {
+        | inP (b, sb=a), inP (b', sb'=a') => inv sb=a *> pmap (\lam z => (sec z).1) (inv (sec b).2 *> pmap f sb=a *> fa=fa' *> inv (pmap f sb'=a') *> (sec b').2) *> sb'=a'
+      }
+  }
+
+-- | The group `𝔽_p^×`
+\func FpUnits (P : Prime {NatSemiring}) : FinGroup => UnitsFinGroup (level P 1) (fermat-fin.prime-pred>0 ResidueField.residue-prime)
+
+-- | For odd `p`, `𝔽_p^×` has a generator `g`, and every unit is a square or `g` times a square, where `g` is not a square
+\lemma fp-generator {P : Prime {NatSemiring}} (p/=2 : P.e /= 2)
+  : ∃ (g : FpUnits P) (Not (IsSquare g)) (\Pi (x : FpUnits P) -> IsSquare x || IsSquare (g * x))
+  => \case finSubgroup-cyclic {ResidueField P} {FpUnits P} emb (\lam q => ext q) \with {
+    | inP (g, gen) =>
+      \have cls (x : FpUnits P) : IsSquare x || ∃ (h : FpUnits P) (x = g * (h * h)) => \case gen x \with {
+        | inP (k, gk=x) => transport (\lam y => IsSquare y || ∃ (h : FpUnits P) (y = g * (h * h))) gk=x (parity g k)
+      }
+      \in inP (g, \lam (inP (h, hh=g)) => not-surj p/=2 \lam x => \case cls x \with {
+                    | byLeft sq => sq
+                    | byRight (inP (k, x=gkk)) => inP (h * k, ucomm *> pmap (`* (k * k)) hh=g *> inv x=gkk)
+                  },
+               \lam x => \case cls x \with {
+                 | byLeft sq => byLeft sq
+                 | byRight (inP (k, x=gkk)) => byRight $ inP (g * k, ucomm *> *-assoc {FpUnits P} {g} {g} {k * k} *> pmap (g *) (inv x=gkk))
+               })
+  }
+  \where {
+    \func emb {P : Prime {NatSemiring}} : MonoidHom (FpUnits P) (ResidueField P) \cowith
+      | func x => x.1
+      | func-ide => idp
+      | func-* => idp
+
+    \lemma ucomm {P : Prime {NatSemiring}} {a b c d : FpUnits P} : a * b * (c * d) = a * c * (b * d)
+      => ext (equation.cRing : a.1 * b.1 * (c.1 * d.1) = a.1 * c.1 * (b.1 * d.1))
+
+    \lemma parity {P : Prime {NatSemiring}} (g : FpUnits P) (k : Nat) : IsSquare (pow g k) || ∃ (h : FpUnits P) (pow g k = g * (h * h)) \elim k
+      | 0 => byLeft $ inP (1, ide-left)
+      | suc k => \case parity g k \with {
+        | byLeft (inP (h, hh)) => byRight $ inP (h, pmap (`* g) (inv hh) *> ext (equation.cRing : h.1 * h.1 * g.1 = g.1 * (h.1 * h.1)))
+        | byRight (inP (h, e)) => byLeft $ inP (g * h, ucomm *> inv (pmap (`* g) e *> ext (equation.cRing : g.1 * (h.1 * h.1) * g.1 = g.1 * g.1 * (h.1 * h.1))))
+      }
+
+    -- | Squaring is not surjective on `𝔽_p^×`, since `(-1)² = 1²` and `-1 ≠ 1`
+    \lemma not-surj {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) (s : \Pi (x : FpUnits P) -> IsSquare x) : Empty
+      => \let m1 : FpUnits P => (negative ide, Inv.lmake (negative ide) neg-sq)
+         \in \have q : m1 = 1 => card_surj-inj {FpUnits P} (\lam x => x * x) (\lam y => s y) (ext (neg-sq *> inv ide-left))
+         \in two/=0 p/=2 (pmap (ide +) (inv (pmap __.1 q)) *> negative-right)
+
+    \lemma neg-sq {R : Ring} : negative (ide : R) * negative ide = ide
+      => simplify
+  }
+
+-- | For odd `p`, `𝔽_p` contains a non-square
+\lemma fp-nonsquare-exists {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) : ∃ (c : ZModPow P 1) (Not (IsSquare c))
+  => \case fp-generator p/=2 \with {
+    | inP (g, ng, _) => inP (g.1, \lam (inP (a, aa=g)) => ng $ inP ((a, sq-inv g.2 aa=g), ext aa=g))
+  }
+  \where
+    \lemma sq-inv {R : CRing} {a g : R} (gi : Inv g) (e : a * a = g) : Inv a
+      => Inv.lmake (a * gi.inv) $ *-assoc *> pmap (a *) *-comm *> inv *-assoc *> pmap (`* _) e *> gi.inv-right
+
+-- | For odd `p` and a unit `c` whose residue is not a square, every unit of `ℤ_p` is a square or `c` times a square
+\lemma unit-class-odd {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) {c u : PAdicIntDVR P} (ci : Inv c) (cn : Not (IsSquare (padicResidue P c))) (ui : Inv u)
+  : ∃ (y : PAdicIntDVR P) (u = y * y) || ∃ (y : PAdicIntDVR P) (u = c * (y * y))
+  => \let | r => padicResidue P
+          | toU (x : PAdicIntDVR P) (xi : Inv x) : FpUnits P => (r x, r.func-Inv xi)
+     \in \case fp-generator p/=2 \with {
+       | inP (g, ng, cls) => \case cls (toU u ui), cls (toU c ci) \with {
+         | byLeft (inP (h, hh)), _ => byLeft $ TruncP.map ((unit-square-odd p/=2 ui).2 (inP (h.1, pmap __.1 hh))) \lam s => (s.1, inv s.2)
+         | _, byLeft (inP (h, hh)) => absurd $ cn $ inP (h.1, pmap __.1 hh)
+         | byRight (inP (s, ss)), byRight (inP (t, tt)) =>
+           \have sq : IsSquare (r (u * c)) => inP (s.1 * t.1 * g.2.inv, sq-div g.2.inv-right (pmap __.1 ss) (pmap __.1 tt) *> inv r.func-*)
+           \in byRight $ TruncP.map ((unit-square-odd p/=2 (Inv.product ui ci)).2 sq) \lam y => (y.1 * ci.inv, div-sq ci.inv-right y.2)
+       }
+     }
+  \where {
+    \lemma sq-div {R : CRing} {g x y s t I : R} (gI : g * I = 1) (es : s * s = g * x) (et : t * t = g * y) : s * t * I * (s * t * I) = x * y
+      => (equation.cRing : s * t * I * (s * t * I) = s * s * (t * t) * (I * I)) *> pmap2 (\lam a b => a * b * (I * I)) es et *>
+         (equation.cRing : g * x * (g * y) * (I * I) = x * y * ((g * I) * (g * I))) *> pmap (\lam z => x * y * (z * z)) gI *> simplify
+
+    \lemma div-sq {R : CRing} {u c y I : R} (cI : c * I = 1) (e : y * y = u * c) : u = c * (y * I * (y * I))
+      => inv $ (equation.cRing : c * (y * I * (y * I)) = y * y * (I * (c * I))) *> pmap2 (\lam a b => a * (I * b)) e cI *>
+               (equation.cRing : u * c * (I * 1) = u * (c * I)) *> pmap (u *) cI *> ide-right
+  }
+
+\open SubMonoid (powers)
+
+-- | `π^m` is invertible in `R[1/π]`
+\lemma adic-pow-inv {V : ConatValuation} {r : PowBase} {m : Nat} : Inv {adicField V r} (locR (pow V.uniformizer m))
+  => Inv.rmake (inl~ {_} {powers V.uniformizer} (1, pow V.uniformizer m, inP (m, idp))) $ ~-lequiv1 {_} {powers V.uniformizer} equation.cRing
+
+-- | Every invertible `z ∈ R[1/π]` satisfies `z πᵐ = u πᵏ` with a unit `u ∈ R`
+\lemma adic-unit-factor {V : ConatValuation} {r : PowBase} {z : adicField V r} (zi : Inv z)
+  : ∃ (u : V) (Inv u) (k m : Nat) (z * locR (pow V.uniformizer m) = locR (u * pow V.uniformizer k)) \elim z
+  | in~ (x, s, Ss) =>
+    \have pos : 0 < adicField.cp {V} {r} x => transport (0 <) (equation.cRing {RealField.pinv-left (adicField.cp-S {V} {r} Ss)})
+                                                (RealField.<_*_positive_positive ((adicField V r).norm>0-char.2 zi) (adicField.cp-S Ss))
+    \in \case \elim s, \elim Ss, adicField.cp>0-factor pos \with {
+      | _, inP (m, idp), inP (u, ui, k, xe) => inP (u, ui, k, m, ~-lequiv1 {_} {powers V.uniformizer} (equation.cRing {xe}))
+    }
+
+-- | Every invertible `z ∈ R[1/π]` is `uπᵉw²` with a unit `u ∈ R`, `e ∈ {0,1}` and `w ∈ R[1/π]`
+\lemma adic-square-class {V : ConatValuation} {r : PowBase} {z : adicField V r} (zi : Inv z)
+  : ∃ (u : V) (Inv u) (e : Fin 2) (w : adicField V r) (z = locR (u * pow V.uniformizer e) * (w * w))
+  => \case adic-unit-factor {V} {r} zi \with {
+    | inP (u, ui, k, m, q) =>
+      \let | L => locR {V} {powers V.uniformizer}
+           | yi => adic-pow-inv {V} {r} {m}
+      \in \case base {V} {r} u ui (k Nat.+ m) \with {
+        | inP (u', u'i, e, w, b) => inP (u', u'i, e, w * yi.inv, cancel yi.inv-right $ pmap (`* _) q *> inv L.func-* *> pmap L (inv (pmap (u *) pow_+ *> inv *-assoc)) *> b)
+      }
+  }
+  \where {
+    \func S {V : ConatValuation} {r : PowBase} (z : adicField V r) : \Prop
+      => ∃ (u : V) (Inv u) (e : Fin 2) (w : adicField V r) (z = locR (u * pow V.uniformizer e) * (w * w))
+
+    \lemma base {V : ConatValuation} {r : PowBase} (u : V) (ui : Inv u) (k : Nat) : S {V} {r} (locR (u * pow V.uniformizer k)) \elim k
+      | 0 => inP (u, ui, 0, 1, inv (pmap (_ *) ide-left *> ide-right))
+      | 1 => inP (u, ui, 1, 1, inv (pmap (_ *) ide-left *> ide-right))
+      | suc (suc k) => \case base {V} {r} u ui k \with {
+        | inP (u', u'i, e, w, b) =>
+          \let L => locR {V} {powers V.uniformizer}
+          \in inP (u', u'i, e, w * L V.uniformizer,
+                   pmap L (equation.cRing : u * (pow V.uniformizer k * V.uniformizer * V.uniformizer) = u * pow V.uniformizer k * (V.uniformizer * V.uniformizer)) *>
+                   L.func-* *> pmap2 (*) b L.func-* *> rearr)
+      }
+
+    \lemma rearr {R : CRing} {a w p : R} : a * (w * w) * (p * p) = a * ((w * p) * (w * p))
+      => equation.cRing
+
+    \lemma cancel {R : CRing} {z y J A W : R} (yJ : y * J = 1) (b : z * y * y = A * (W * W)) : z = A * ((W * J) * (W * J))
+      => inv ide-right *> pmap (z *) (inv (pmap2 (*) yJ yJ *> ide-left)) *> (equation.cRing : z * ((y * J) * (y * J)) = z * y * y * (J * J)) *>
+         pmap (`* (J * J)) b *> equation.cRing
+  }
+
+-- | If `uπᵉ = u'π^(e')w²` for units `u, u'` and `e, e' ∈ {0,1}`, then `e = e'` and `u/u'` is a square in `R`
+\lemma adic-square-distinct {V : ConatValuation} {r : PowBase} {u u' : V} (ui : Inv u) (u'i : Inv u') {e e' : Fin 2} {w : adicField V r}
+                            (q : locR (u * pow V.uniformizer e) = locR (u' * pow V.uniformizer e') * (w * w))
+  : \Sigma (e = e') (∃ (y : V) (u = u' * (y * y)))
+  => \let | L => locR {V} {powers V.uniformizer}
+          | p => V.uniformizer
+     \in \have | li : Inv (L (u * pow p e)) => transportInv Inv L.func-* (Inv.product (L.func-Inv ui) (adic-pow-inv {V} {r} {e}))
+               | wi : Inv w => inv-factor-right $ inv-factor-right $ transport Inv q li
+     \in \case adic-unit-factor {V} {r} wi \with {
+       | inP (v, vi, k, m, c) =>
+         \have | eq : u * pow p (e Nat.+ m Nat.+ m) = u' * (v * v) * pow p (e' Nat.+ k Nat.+ k)
+                    => pmap (u *) (pow_+ *> pmap (`* _) pow_+) *> (equation.cRing : u * (pow p e * pow p m * pow p m) = u * pow p e * pow p m * pow p m) *>
+                       adicField-locR-inj {V} (L.func-* {u * pow p e * pow p m} {pow p m} *> pmap (\lam z => z * L (pow p m)) (L.func-* {u * pow p e} {pow p m}) *> alg q c *>
+                         inv (L.func-* {u' * pow p e'} {v * pow p k * (v * pow p k)} *> pmap (\lam z => L (u' * pow p e') * z) (L.func-* {v * pow p k} {v * pow p k}))) *>
+                       (equation.cRing : u' * pow p e' * (v * pow p k * (v * pow p k)) = u' * (v * v) * (pow p e' * pow p k * pow p k)) *>
+                       inv (pmap (_ *) (pow_+ *> pmap (`* _) pow_+))
+                 | vvi : Inv (u' * (v * v)) => Inv.product u'i (Inv.product vi vi)
+         \in (fin2-parity (unit-pow-unique V.unif-regular V.unif-notInv ui vvi eq), inP (v, unit-pow-unique-unit V.unif-regular V.unif-notInv ui vvi eq))
+     }
+  \where {
+    \lemma inv-factor-right {R : CMonoid} {a b : R} (i : Inv (a * b)) : Inv b
+      => Inv.lmake (i.inv * a) (*-assoc *> i.inv-left)
+
+    \lemma alg {R : CRing} {A B W y C : R} (q : A = B * (W * W)) (c : W * y = C) : A * y * y = B * (C * C)
+      => pmap (\lam z => z * y * y) q *> (equation.cRing : B * (W * W) * y * y = B * ((W * y) * (W * y))) *> pmap (\lam z => B * (z * z)) c
+
+    \lemma even/=odd (m k : Nat) : m Nat.+ m /= suc (k Nat.+ k) \elim m, k
+      | 0, k => \lam q => suc/=0 (inv q)
+      | suc m, 0 => \lam q => suc/=0 (pmap pred q)
+      | suc m, suc k => \lam q => even/=odd m k (pmap (\lam n => pred (pred n)) q)
+
+    \lemma fin2-parity {e e' : Fin 2} {m k : Nat} (q : e Nat.+ m Nat.+ m = e' Nat.+ k Nat.+ k) : e = e' \elim e, e'
+      | 0, 0 => idp
+      | 1, 1 => idp
+      | 0, 1 => absurd $ even/=odd m k q
+      | 1, 0 => absurd $ even/=odd k m (inv q)
+  }
+
+-- | `L(s y² P) w² = L(s P) (L(y) w)²` for a ring homomorphism `L`
+\lemma hom-sq {A B : CRing} (L : RingHom A B) {s y P : A} {w : B} : L (s * (y * y) * P) * (w * w) = L (s * P) * ((L y * w) * (L y * w))
+  => pmap (`* (w * w)) (pmap L (equation.cRing : s * (y * y) * P = s * P * (y * y)) *> L.func-* *> pmap (L (s * P) *) L.func-*) *> equation.cRing
+
+-- | The unit representatives `1, c` of `ℤ_p^×/(ℤ_p^×)²` for odd `p`
+\func oddUnit {P : Prime {NatSemiring}} (c : PAdicIntDVR P) (i : Fin 2) : PAdicIntDVR P \elim i
+  | 0 => 1
+  | 1 => c
+
+-- | The representatives `1, c, p, cp` of `ℚ_p^×/(ℚ_p^×)²` for odd `p`: `rep(i, e) = c^i pᵉ`
+\func oddRep {P : Prime {NatSemiring}} (c : PAdicIntDVR P) (i e : Fin 2) : PAdic P
+  => locR (oddUnit c i * pow {PAdicIntDVR P} (intMap (pos P)) e)
+
+-- | For odd `p` and a unit `c` with non-square residue, every nonzero `z ∈ ℚ_p` is one of `1, c, p, cp` times a square
+\lemma padic-square-class-odd {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) {c : PAdicIntDVR P} (ci : Inv c) (cn : Not (IsSquare (padicResidue P c)))
+                              {z : PAdic P} (zi : Inv z)
+  : ∃ (i e : Fin 2) (w : PAdic P) (z = oddRep c i e * (w * w))
+  => \let L => locR {valuation (PAdicIntDVR P)} {powers (intMap {PAdicIntDVR P} (pos P))}
+     \in \case adic-square-class {valuation (PAdicIntDVR P)} {padicBase P} zi \with {
+       | inP (u, ui, e, w, q) => \case unit-class-odd p/=2 ci cn ui \with {
+         | byLeft (inP (y, u=yy)) => inP (0, e, L y * w, q *> pmap (\lam x => L (x * _) * (w * w)) (u=yy *> inv ide-left) *> hom-sq L {1} {y})
+         | byRight (inP (y, u=cyy)) => inP (1, e, L y * w, q *> pmap (\lam x => L (x * _) * (w * w)) u=cyy *> hom-sq L)
+       }
+     }
+
+-- | The representatives `1, c, p, cp` are pairwise distinct modulo squares
+\lemma padic-square-class-odd-distinct {P : Prime {NatSemiring}} {c : PAdicIntDVR P} (ci : Inv c) (cn : Not (IsSquare (padicResidue P c)))
+                                       {i e i' e' : Fin 2} {w : PAdic P} (q : oddRep c i e = oddRep c i' e' * (w * w))
+  : \Sigma (i = i') (e = e')
+  => \have d => adic-square-distinct {valuation (PAdicIntDVR P)} {padicBase P} (unit-inv {P} {c} {ci} i) (unit-inv {P} {c} {ci} i') q
+     \in (\case d.2 \with { | inP (y, s) => unit-eq {P} {c} {cn} s }, d.1)
+  \where {
+    \lemma unit-inv {P : Prime {NatSemiring}} {c : PAdicIntDVR P} {ci : Inv c} (i : Fin 2) : Inv (oddUnit c i) \elim i
+      | 0 => Inv.ide-isInv
+      | 1 => ci
+
+    \lemma unit-eq {P : Prime {NatSemiring}} {c : PAdicIntDVR P} {cn : Not (IsSquare (padicResidue P c))} {i i' : Fin 2} {y : PAdicIntDVR P}
+                   (s : oddUnit c i = oddUnit c i' * (y * y)) : i = i' \elim i, i'
+      | 0, 0 => idp
+      | 1, 1 => idp
+      | 0, 1 => absurd $ cn $ inP (padicResidue P (c * y), inv ((padicResidue P).func-* {c * y} {c * y}) *> pmap (padicResidue P) (sq-one s))
+      | 1, 0 => absurd $ cn $ inP (padicResidue P y, inv ((padicResidue P).func-* {y} {y}) *> pmap (padicResidue P) (inv (s *> ide-left)))
+
+    \lemma sq-one {R : CRing} {c y : R} (s : 1 = c * (y * y)) : c * y * (c * y) = c
+      => equation.cRing *> pmap (c *) (inv s) *> ide-right
+  }
+
+-- | For odd `p`, there is a unit of `ℤ_p` whose residue is not a square
+\lemma nonsquare-unit-exists {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) : ∃ (c : PAdicIntDVR P) (Inv c) (Not (IsSquare (padicResidue P c)))
+  => \case fp-nonsquare-exists p/=2 \with {
+    | inP (c, cn) => inP (residueLift c, residue-unit.2 \lam r => cn $ inP (0, zro_*-left {ZModPow P 1} {0} *> inv (inv (residue-lift c) *> r)),
+                          \lam s => cn $ transport IsSquare (residue-lift c) s)
+  }
+
+-- | The twoBit `0` or `1`
+\func twoBit {R : Ring} (j : Fin 2) : R \elim j
+  | 0 => 0
+  | 1 => 1
+
+-- | The unit representatives `1, -1, 5, -5` of `ℤ_2^×/(ℤ_2^×)²`
+\func twoUnit {R : Ring} (j : Fin 4) : R \elim j
+  | 0 => 1
+  | 1 => negative 1
+  | 2 => 1 + (1 + 1) * (1 + 1)
+  | 3 => negative (1 + (1 + 1) * (1 + 1))
+
+-- | For `p = 2`, every `x ∈ ℤ_2` is `b + 2x'` with a twoBit `b`
+\lemma twoBit-split {P : Prime {NatSemiring}} (P=2 : P.e = 2) (x : PAdicIntDVR P) : ∃ (j : Fin 2) (x' : PAdicIntDVR P) (x = twoBit j + intMap {PAdicIntDVR P} (pos P) * x')
+  => \case (ZModPow P 1).decideEq (padicResidue P x) 0 \with {
+    | yes r0 => TruncP.map (residue-zero.2 r0) \lam (d : LDiv {PAdicIntDVR P} (intMap (pos P)) x) => (0, d.inv, inv (zro-left *> d.inv-right))
+    | no r/=0 => TruncP.map ((residue-eq {P} {1} {x}).2 (res-one P=2 r/=0 *> inv (padicResidue P).func-ide)) \lam (d : LDiv {PAdicIntDVR P} (intMap (pos P)) (x - 1)) => (1, d.inv, split-eq {PAdicIntDVR P} {x} {1} {_} {d.inv} d.inv-right)
+  }
+  \where {
+    \lemma split-eq {R : CRing} {x b p d : R} (h : p * d = x - b) : x = b + p * d
+      => inv $ pmap (b +) h *> equation.cRing
+
+    -- | In `𝔽_2` every nonzero element is `1`
+    \lemma res-one {P : Prime {NatSemiring}} (P=2 : P.e = 2) {a : ZModPow P 1} (a/=0 : a /= 0) : a = ide
+      => inv ide-left *> pmap (pow a) (inv (pmap pred (level1 *> P=2))) *> fermat-fin ResidueField.residue-prime a/=0
+  }
+
+-- | `twoUnit j` is a unit of `ℤ_2`
+\lemma twoUnit-inv {P : Prime {NatSemiring}} (P=2 : P.e = 2) (j : Fin 4) : Inv (twoUnit {PAdicIntDVR P} j) \elim j
+  | 0 => Inv.ide-isInv
+  | 1 => Ring.negative_inv Inv.ide-isInv
+  | 2 => five-inv P=2
+  | 3 => Ring.negative_inv (five-inv P=2)
+  \where
+    \lemma five-inv {P : Prime {NatSemiring}} (P=2 : P.e = 2) : Inv {PAdicIntDVR P} (1 + (1 + 1) * (1 + 1))
+      => transport (\lam z => Inv (1 + z * (1 + 1))) (unif-two P=2) (unit-+unif {PAdicIntDVR P} Inv.ide-isInv (1 + 1))
+
+-- | For `p = 2`, every unit of `ℤ_2` is one of `1, -1, 5, -5` times a square
+\lemma unit-class-two {P : Prime {NatSemiring}} (P=2 : P.e = 2) {u : PAdicIntDVR P} (ui : Inv u)
+  : ∃ (j : Fin 4) (y : PAdicIntDVR P) (u = twoUnit j * (y * y))
+  => \let | p => intMap {PAdicIntDVR P} (pos P)
+          | r => padicResidue P
+     \in \case (residue-eq {P} {1} {u}).2 (twoBit-split.res-one P=2 (residue-unit.1 ui) *> inv r.func-ide) \with {
+       | inP (d : LDiv) => \case twoBit-split P=2 d.inv \with {
+         | inP (j0, t1, e0) => \case twoBit-split P=2 t1 \with {
+           | inP (j1, t2, e1) =>
+             \have | ue : u = 1 + p * (twoBit j0 + p * (twoBit j1 + p * t2)) => twoBit-split.split-eq {PAdicIntDVR P} {u} {1} {_} {d.inv} d.inv-right *> pmap (\lam z => 1 + p * z) (e0 *> pmap (\lam z => twoBit j0 + p * z) e1)
+                   | si => twoUnit-inv P=2 (index j0 j1)
+             \in TruncP.map ((unit-square-two P=2 (Inv.product ui si)).2 (transportInv (\lam z => TruncP (LDiv _ (z * _ - 1))) ue (alg (unif-two P=2) j0 j1)))
+                   \lam y => (index j0 j1, y.1 * si.inv, unit-class-odd.div-sq si.inv-right y.2)
+         }
+       }
+     }
+  \where {
+    \func index (j0 j1 : Fin 2) : Fin 4
+      | 0, 0 => 0
+      | 0, 1 => 2
+      | 1, 0 => 3
+      | 1, 1 => 1
+
+    \lemma alg {R : CRing} {p t : R} (two : p = 1 + 1) (j0 j1 : Fin 2)
+      : TruncP (LDiv (pow p 3) ((1 + p * (twoBit j0 + p * (twoBit j1 + p * t))) * twoUnit (index j0 j1) - 1)) \elim j0, j1
+      | 0, 0 => inP $ LDiv.make t $ rewrite two equation.cRing
+      | 0, 1 => inP $ LDiv.make (1 + 1 + 1 + (1 + 1 + 1 + 1 + 1) * t) $ rewrite two equation.cRing
+      | 1, 0 => inP $ LDiv.make (negative (1 + 1 + (1 + 1 + 1 + 1 + 1) * t)) $ rewrite two equation.cRing
+      | 1, 1 => inP $ LDiv.make (negative (1 + t)) $ rewrite two equation.cRing
+  }
+
+-- | The representatives `1, -1, 5, -5` are pairwise distinct modulo squares in `ℤ_2`
+\lemma twoUnit-distinct {P : Prime {NatSemiring}} (P=2 : P.e = 2) {j j' : Fin 4} {y : PAdicIntDVR P} (s : twoUnit j = twoUnit j' * (y * y)) : j = j'
+  => prod-nondiv P=2 j j' $ (unit-square-two P=2 (Inv.product (twoUnit-inv P=2 j) (twoUnit-inv P=2 j'))).1 $ inP (twoUnit j' * y, prod-sq s)
+  \where \private {
+    \lemma prod-sq {R : CRing} {a b y : R} (s : a = b * (y * y)) : b * y * (b * y) = a * b
+      => equation.cRing *> pmap (`* b) (inv s)
+
+    \lemma nondiv {P : Prime {NatSemiring}} {x u : PAdicIntDVR P} (ui : Inv u) {k : Nat} (k<3 : suc k <= 3) (e : x = u * pow (intMap {PAdicIntDVR P} (pos P)) k)
+                  (d : TruncP (LDiv (pow (intMap {PAdicIntDVR P} (pos P)) 3) x)) : Empty
+      => (PAdicIntDVR P).notDiv-unit ui {k} $ (PAdicIntDVR P).divPow {suc k} $ transport (\lam z => TruncP (LDiv _ z)) e (tdiv-pow-mono k<3 d)
+
+    \lemma swap {R : CRing} {a b X : R} (h : a * b - 1 = X) : b * a - 1 = X
+      => pmap (`- 1) *-comm *> h
+
+    \func five {R : Ring} : R => 1 + (1 + 1) * (1 + 1)
+
+    \lemma e01 {R : CRing} {p : R} (two : p = 1 + 1) : 1 * negative 1 - 1 = negative 1 * pow p 1
+      => rewrite two equation.cRing
+    \lemma e02 {R : CRing} {p : R} (two : p = 1 + 1) : 1 * (1 + (1 + 1) * (1 + 1)) - 1 = 1 * pow p 2
+      => rewrite two equation.cRing
+    \lemma e03 {R : CRing} {p : R} (two : p = 1 + 1) : 1 * negative (1 + (1 + 1) * (1 + 1)) - 1 = negative (1 + p * 1) * pow p 1
+      => rewrite two equation.cRing
+    \lemma e12 {R : CRing} {p : R} (two : p = 1 + 1) : negative 1 * (1 + (1 + 1) * (1 + 1)) - 1 = negative (1 + p * 1) * pow p 1
+      => rewrite two equation.cRing
+    \lemma e13 {R : CRing} {p : R} (two : p = 1 + 1) : negative 1 * negative (1 + (1 + 1) * (1 + 1)) - 1 = 1 * pow p 2
+      => rewrite two equation.cRing
+    \lemma e23 {R : CRing} {p : R} (two : p = 1 + 1) : (1 + (1 + 1) * (1 + 1)) * negative (1 + (1 + 1) * (1 + 1)) - 1 = negative (1 + p * (p * (1 + p))) * pow p 1
+      => rewrite two equation.cRing
+
+    \lemma prod-nondiv {P : Prime {NatSemiring}} (P=2 : P.e = 2) (j j' : Fin 4)
+                       (d : TruncP (LDiv (pow (intMap {PAdicIntDVR P} (pos P)) 3) (twoUnit j * twoUnit j' - 1))) : j = j' \elim j, j'
+      | 0, 0 => idp
+      | 1, 1 => idp
+      | 2, 2 => idp
+      | 3, 3 => idp
+      | 0, 1 => absurd $ nondiv {P} m1 {1} linarith (e01 (unif-two P=2)) d
+      | 1, 0 => absurd $ nondiv {P} m1 {1} linarith (swap {PAdicIntDVR P} {twoUnit 0} {twoUnit 1} (e01 (unif-two P=2))) d
+      | 0, 2 => absurd $ nondiv {P} Inv.ide-isInv {2} linarith (e02 (unif-two P=2)) d
+      | 2, 0 => absurd $ nondiv {P} Inv.ide-isInv {2} linarith (swap {PAdicIntDVR P} {twoUnit 0} {twoUnit 2} (e02 (unif-two P=2))) d
+      | 0, 3 => absurd $ nondiv {P} (u1 1) {1} linarith (e03 (unif-two P=2)) d
+      | 3, 0 => absurd $ nondiv {P} (u1 1) {1} linarith (swap {PAdicIntDVR P} {twoUnit 0} {twoUnit 3} (e03 (unif-two P=2))) d
+      | 1, 2 => absurd $ nondiv {P} (u1 1) {1} linarith (e12 (unif-two P=2)) d
+      | 2, 1 => absurd $ nondiv {P} (u1 1) {1} linarith (swap {PAdicIntDVR P} {twoUnit 1} {twoUnit 2} (e12 (unif-two P=2))) d
+      | 1, 3 => absurd $ nondiv {P} Inv.ide-isInv {2} linarith (e13 (unif-two P=2)) d
+      | 3, 1 => absurd $ nondiv {P} Inv.ide-isInv {2} linarith (swap {PAdicIntDVR P} {twoUnit 1} {twoUnit 3} (e13 (unif-two P=2))) d
+      | 2, 3 => absurd $ nondiv {P} (u1 (intMap {PAdicIntDVR P} (pos P) * (1 + intMap {PAdicIntDVR P} (pos P)))) {1} linarith (e23 (unif-two P=2)) d
+      | 3, 2 => absurd $ nondiv {P} (u1 (intMap {PAdicIntDVR P} (pos P) * (1 + intMap {PAdicIntDVR P} (pos P)))) {1} linarith (swap {PAdicIntDVR P} {twoUnit 2} {twoUnit 3} (e23 (unif-two P=2))) d
+      \where {
+        \lemma m1 {P : Prime {NatSemiring}} : Inv {PAdicIntDVR P} (negative 1)
+          => Ring.negative_inv Inv.ide-isInv
+
+        \lemma u1 {P : Prime {NatSemiring}} (c : PAdicIntDVR P) : Inv (negative (1 + intMap {PAdicIntDVR P} (pos P) * c))
+          => Ring.negative_inv (unit-+unif {PAdicIntDVR P} Inv.ide-isInv c)
+      }
+  }
+
+-- | The representatives `±1, ±5, ±2, ±10` of `ℚ_2^×/(ℚ_2^×)²`: `rep(j, e) = sⱼ 2ᵉ` with `sⱼ ∈ {1, -1, 5, -5}`
+\func twoRep {P : Prime {NatSemiring}} (j : Fin 4) (e : Fin 2) : PAdic P
+  => locR (twoUnit {PAdicIntDVR P} j * pow {PAdicIntDVR P} (intMap (pos P)) e)
+
+-- | For `p = 2`, every nonzero `z ∈ ℚ_2` is one of `±1, ±5, ±2, ±10` times a square
+\lemma padic-square-class-two {P : Prime {NatSemiring}} (P=2 : P.e = 2) {z : PAdic P} (zi : Inv z)
+  : ∃ (j : Fin 4) (e : Fin 2) (w : PAdic P) (z = twoRep j e * (w * w))
+  => \let L => locR {valuation (PAdicIntDVR P)} {powers (intMap {PAdicIntDVR P} (pos P))}
+     \in \case adic-square-class {valuation (PAdicIntDVR P)} {padicBase P} zi \with {
+       | inP (u, ui, e, w, q) => \case unit-class-two P=2 ui \with {
+         | inP (j, y, u=sy) => inP (j, e, L y * w, q *> pmap (\lam x => L (x * _) * (w * w)) u=sy *> hom-sq L)
+       }
+     }
+
+-- | The representatives `±1, ±5, ±2, ±10` are pairwise distinct modulo squares
+\lemma padic-square-class-two-distinct {P : Prime {NatSemiring}} (P=2 : P.e = 2) {j j' : Fin 4} {e e' : Fin 2} {w : PAdic P}
+                                       (q : twoRep j e = twoRep j' e' * (w * w))
+  : \Sigma (j = j') (e = e')
+  => \have d => adic-square-distinct {valuation (PAdicIntDVR P)} {padicBase P} (twoUnit-inv P=2 j) (twoUnit-inv P=2 j') q
+     \in (\case d.2 \with { | inP (y, s) => twoUnit-distinct P=2 s }, d.1)

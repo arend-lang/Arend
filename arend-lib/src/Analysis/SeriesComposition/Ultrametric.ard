@@ -1,0 +1,57 @@
+{- | Substitution of power series in ultrametric normed rings.
+ -   In {compose-converges} the terms of the inner series are bounded by their sum; in an ultrametric ring their
+ -   supremum suffices, which matters for series with finite radius such as the `p`-adic `exp`.
+
+ -   Public API:
+ -   * {pow-conv-term-bound}: if `‖bₖxᵏ‖ <= g` for all `k`, then `‖(bⁿ)ₖxᵏ‖ <= gⁿ`;
+ -   * {compose-converges-ultra}: if `b₀ = 0`, `∑ bₖxᵏ` converges absolutely to `B`, `‖bₖxᵏ‖ <= g` for all `k`,
+ -     `∑ ‖aₙ‖gⁿ` converges and `∑ aₙBⁿ = s`, then `∑ₖ [xᵏ](a ∘ b) xᵏ = s`;
+ -   * {compose-outer-absConv}: under these hypotheses `∑ aₙBⁿ` converges absolutely.
+ -}
+
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.FormalSeries
+\import Algebra.Ring.FormalSeries.Composition
+\import Algebra.Semiring
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Analysis.SeriesComposition
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Ultrametric
+\import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
+\open Monoid
+
+-- | If `‖bₖxᵏ‖ <= g` for all `k`, then `‖(bⁿ)ₖxᵏ‖ <= gⁿ`
+\lemma pow-conv-term-bound {A : UltrametricNormedRing} {b : Series A} {x : A} (xc : A.IsCentral x)
+                           {g : ExUpperReal} (g>=0 : 0 <= g) (gb : \Pi (k : Nat) -> norm (powerSeries b x k) <= g) (n k : Nat)
+  : norm (powerSeries (pow-conv b n) x k) <= ExUpperRealSemigroup.pow g n \elim n, k
+  | 0, 0 => transportInv (\lam z => norm z <= _) ide-left norm_ide_<=
+  | 0, suc k => rewrite (zro_*-left, norm_zro) (ExUpperReal.<=-rat.1 RatField.zro<=ide)
+  | suc n, k => transport (\lam z => norm z <= _) (conv-powerSeries {A} {pow-conv b n} {b} xc) $
+      ultra-FinSum-bound {A} {FSeriesRing.PairsFinSet k} ExUpperRealSemigroup.*_>=0 \lam s =>
+        norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (pow-conv-term-bound xc g>=0 gb n s.1) (gb s.2)
+
+-- | Substitution of power series in an ultrametric normed ring
+\lemma compose-converges-ultra {A : UltrametricNormedRing} {a b : Series A} {x : A} (xc : A.IsCentral x) (b_0 : b 0 = 0)
+                               (b-abs : IsAbsConvSeries (powerSeries b x)) {B : A} (B-sum : IsSeriesSum (powerSeries b x) B)
+                               {g : ExUpperReal} (g>=0 : 0 <= g) (gb : \Pi (k : Nat) -> norm (powerSeries b x k) <= g)
+                               (a-conv : IsConvUpperSeries \lam n => norm (a n) * ExUpperRealSemigroup.pow g n)
+                               {sA : A} (sA-sum : IsSeriesSum (\lam n => a n * pow B n) sA)
+  : IsSeriesSum (\lam k => fcompose a b k * pow x k) sA
+  => compose-converges xc b_0 b-abs B-sum sA-sum _ a-conv \lam n N =>
+      norm_*_<= <=∘ ExUpperRealSemigroup.<=_* <=-refl (ultra-seriesSum-bound.partial-bound (pow-conv-term-bound xc g>=0 gb n) N)
+
+-- | The outer series converges at `B` absolutely
+\lemma compose-outer-absConv {A : UltrametricNormedRing} {a b : Series A} {x : A} {B : A} (B-sum : IsSeriesSum (powerSeries b x) B)
+                             {g : ExUpperReal} (gb : \Pi (k : Nat) -> norm (powerSeries b x k) <= g)
+                             (a-conv : IsConvUpperSeries \lam n => norm (a n) * ExUpperRealSemigroup.pow g n)
+  : IsAbsConvSeries (\lam n => a n * pow B n)
+  => series_<= {\lam n => norm (a n * pow B n)} (\lam n => norm_*_<= <=∘ ExUpperRealSemigroup.<=_* <=-refl (A.norm_<=_pow {B} {n} <=∘ ExUpperRealSemigroup.pow_<= (ultra-seriesSum-bound B-sum gb))) a-conv

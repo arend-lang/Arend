@@ -1,0 +1,77 @@
+{- | Rings in which every positive natural number is invertible.
+ -   Public API:
+ -   * {natInvQAlgebra}: a ring in which every `n + 1` is invertible is a {QAlgebra};
+ -   * {fromRatHom}: the map `q ↦ q · 1` of a {QAlgebra} is a ring homomorphism `ℚ → A`;
+ -   * {ratHom-unique}: any two ring homomorphisms `ℚ → R` agree, so every one of them is {fromRatHom} ({fromRatHom-unique});
+ -   * {ratHom-inj}: a ring homomorphism from `ℚ` to a nontrivial ring is injective.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Rat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set
+\open Monoid
+\open AddMonoid
+
+-- | A ring in which every `natCoef (n + 1)` is invertible is a ℚ-algebra
+\func natInvQAlgebra (R : Ring) (h : \Pi (n : Nat) -> Inv (natCoef {R} (suc n))) : QAlgebra \cowith
+  | Ring => R
+  | isDivisible a {n} n/=0 => divide h a n n/=0
+  | noTorsion {a} {n} n/=0 na=0 => noTorsion' h n n/=0 na=0
+  \where {
+    \lemma divide {R : Ring} (h : \Pi (n : Nat) -> Inv (natCoef {R} (suc n))) (a : R) (n : Nat) (n/=0 : n /= 0) : ∃ (b : R) (n *n b = a) \elim n
+      | 0 => absurd (n/=0 idp)
+      | suc n => inP ((h n).inv * a, inv R.natCoef_*_*n *> inv *-assoc *> pmap (* a) (h n).inv-right *> ide-left)
+
+    \lemma noTorsion' {R : Ring} (h : \Pi (n : Nat) -> Inv (natCoef {R} (suc n))) {a : R} (n : Nat) (n/=0 : n /= 0) (na=0 : n *n a = 0) : a = 0 \elim n
+      | 0 => absurd (n/=0 idp)
+      | suc n => inv ide-left *> pmap (* a) (inv (h n).inv-left) *> *-assoc *> pmap ((h n).inv *) (R.natCoef_*_*n *> na=0) *> R.zro_*-right
+  }
+
+-- | The canonical ring homomorphism `ℚ → A`, `q ↦ q · 1`
+\func fromRatHom (A : QAlgebra) : RingHom RatField A \cowith
+  | func => A.fromRat
+  | func-+ => LModule.*c-rdistr {A.toRatModule}
+  | func-ide => A.fromRat_ide
+  | func-* => inv A.fromRat_*
+
+-- | A ring homomorphism out of `ℚ` preserves integers
+\lemma ratHom-int {R : Ring} (f : RingHom RatField R) (a : Int) : f a = intMap a
+  => pmap f (inv intMap-rat) *> f.func-intMap a
+  \where
+    \lemma intMap-rat {x : Int} : intMap {RatField} x = x \elim x
+      | pos n => idp
+      | neg 0 => idp
+      | neg (suc n) => idp
+
+-- | `d · f(q) = n` for `q = n/d`
+\lemma ratHom-denom {R : Ring} (f : RingHom RatField R) (q : Rat) : natCoef (ratDenom q) * f q = intMap (ratNom q)
+  => pmap (* _) (inv f.func-natCoef) *> inv f.func-* *> pmap f rat*denom-left *> ratHom-int f (ratNom q)
+
+-- | Ring homomorphisms out of `ℚ` are unique
+\lemma ratHom-unique {R : Ring} (f g : RingHom RatField R) (q : Rat) : f q = g q
+  => \have i : g (RatField.finv (natCoef (ratDenom q))) * natCoef (ratDenom q) = 1
+         => pmap (_ *) (inv g.func-natCoef) *> inv g.func-* *> pmap g (RatField.finv-left (natRat/=0 ratDenom/=0)) *> g.func-ide
+     \in inv ide-left *> pmap (* f q) (inv i) *> *-assoc *> pmap (_ *) (ratHom-denom f q *> inv (ratHom-denom g q)) *> inv *-assoc *> pmap (* g q) i *> ide-left
+
+-- | Every ring homomorphism `ℚ → A` into a ℚ-algebra is {fromRatHom}
+\lemma fromRatHom-unique {A : QAlgebra} (f : RingHom RatField A) (q : Rat) : f q = A.fromRat q
+  => ratHom-unique f (fromRatHom A) q
+
+-- | A ring homomorphism from `ℚ` to a nontrivial ring is injective
+\lemma ratHom-inj {R : Ring} (f : RingHom RatField R) (nt : 0 /= {R} 1) {q r : Rat} (p : f q = f r) : q = r
+  => \case RatField.decideEq q r \with {
+    | yes e => e
+    | no ne => \have d/=0 : q - r /= 0 => \lam s => ne (AddGroup.fromZero s)
+               \in absurd $ nt $ inv (R.zro_*-left {f (RatField.finv (q - r))}) *> pmap (* _) (inv (f.func-minus *> AddGroup.toZero p)) *> inv f.func-* *> pmap f (RatField.finv-right d/=0) *> f.func-ide
+  }

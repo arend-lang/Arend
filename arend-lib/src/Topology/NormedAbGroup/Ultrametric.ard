@@ -1,0 +1,128 @@
+{- | Ultrametric normed abelian groups.
+
+ -   Public API:
+ -   * {UltrametricAbGroup}: a normed abelian group with `|x + y| <= |x| ∨ |y|`;
+ -     {ultra_U}, {ultra-sub_U}, {dist-ultra_U}, {dist-ultra}: the strong triangle inequality for norms and distances;
+ -   * {isosceles}: if `|x| < |y|`, then `|x + y| = |y|`;
+ -   * {ball-centre}: every point of a ball is its centre; {ball-closed}: balls are closed (they are open by {OBall-open});
+ -   * {ultra-convergent-char}: a sequence converges (is Cauchy) if and only if its successive differences tend to `0`;
+ -   * {ultra-series-conv}: a series converges if and only if its terms tend to `0`;
+ -     {ultra-seriesSum-bound}: if all `|aₙ| <= c`, then `|∑ aₙ| <= c`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Analysis.Limit
+\import Analysis.Series
+\import Arith.Nat
+\import Data.Or
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.TopSpace
+
+-- | A normed abelian group satisfying the strong triangle inequality; the usual one follows from it
+\class UltrametricAbGroup \extends ExPseudoNormedAbGroup
+  | norm-ultra {x y : E} : norm (x + y) <= norm x ∨ norm y
+  | norm_+ {x} {y} =>
+    \have nn {z : E} : 0 ExUpperRealAbMonoid.<= norm z => =_<= (inv norm_zro *> pmap norm (inv negative-right)) <=∘ norm-ultra <=∘ join-univ <=-refl (=_<= norm_negative)
+    \in norm-ultra <=∘ join<=+ nn nn
+  \where {
+    \private \lemma join<=+ {x y : ExUpperReal} (x>=0 : 0 <= x) (y>=0 : 0 <= y) : x ∨ y <= x + y
+      => join-univ (=_<= (inv zro-right) <=∘ <=_+ <=-refl y>=0) (=_<= (inv zro-left) <=∘ <=_+ x>=0 <=-refl)
+  }
+
+-- | The strong triangle inequality in terms of upper cuts
+\lemma ultra_U {X : UltrametricAbGroup} {x y : X} {q : Rat} (xq : (norm x).U q) (yq : (norm y).U q) : (norm (x + y)).U q
+  => X.norm-ultra (ExUpperReal.join_U.2 (xq, yq))
+
+\lemma ultra-sub_U {X : UltrametricAbGroup} {x y : X} {q : Rat} (xq : (norm x).U q) (yq : (norm y).U q) : (norm (x - y)).U q
+  => ultra_U xq (transportInv (\lam d => ExUpperReal.U {d} q) norm_negative yq)
+
+\lemma dist-ultra_U {X : UltrametricAbGroup} {x y z : X} {q : Rat} (xy : (dist x y).U q) (yz : (dist y z).U q) : (dist x z).U q
+  => transportInv (\lam d => ExUpperReal.U {d} q) norm-dist $ transport (\lam w => ExUpperReal.U {norm w} q) equation.abGroup $
+      ultra_U (transport (\lam d => ExUpperReal.U {d} q) norm-dist xy) (transport (\lam d => ExUpperReal.U {d} q) norm-dist yz)
+
+\lemma dist-ultra {X : UltrametricAbGroup} {x y z : X} : dist x z ExUpperRealAbMonoid.<= ExUpperReal.join (dist x y) (dist y z)
+  => \lam c => dist-ultra_U (ExUpperReal.join_U.1 c).1 (ExUpperReal.join_U.1 c).2
+
+-- | Isosceles property: if `|x| < |y|`, then `|x + y| = |y|`
+\lemma isosceles {X : UltrametricAbGroup} {x y : X} (p : norm x ExUpperRealAbMonoid.< norm y) : norm (x + y) = norm y \elim p
+  | inP (q, xq, q<=y) => ExUpperRealAbMonoid.<=-antisymmetric
+      (\lam {b} yb => ultra_U ((norm x).U-closed xq (q<=y yb)) yb)
+      (\lam {b} sb => \case (norm x).U-rounded xq \with {
+        | inP (q', xq', q'<q) => \case LinearOrder.dec<_<= q' b \with {
+          | inl q'<b => transport (\lam w => ExUpperReal.U {norm w} b) equation.abGroup $ ultra-sub_U sb ((norm x).U-closed xq' q'<b)
+          | inr b<=q' => absurd $ <-irreflexive $ q<=y (transport (\lam w => ExUpperReal.U {norm w} q') equation.abGroup $ ultra-sub_U ((norm (x + y)).U_<= sb b<=q') xq') <∘ q'<q
+        }
+      })
+
+-- | Every point of a ball is its centre
+\lemma ball-centre {X : UltrametricAbGroup} {eps : Rat} {x y : X} (xy : OBall eps x y) {z : X} : OBall eps x z <-> OBall eps y z
+  => (\lam xz => dist-ultra_U (transport (\lam d => ExUpperReal.U {d} eps) dist-symm xy) xz, \lam yz => dist-ultra_U xy yz)
+
+-- | Balls are closed (they are open by {OBall-open})
+\lemma ball-closed {X : UltrametricAbGroup} {eps : Rat} {x : X} : X.IsClosed (OBall eps x)
+  => \lam {y} yl => \case yl open-top () \with {
+    | inP (z, xz, _) => \case yl OBall-open (OBall-center (dist>=0 xz)) \with {
+      | inP (w, xw, yw) => dist-ultra_U xw (transport (\lam d => ExUpperReal.U {d} eps) dist-symm yw)
+    }
+  }
+
+-- | A sequence converges if and only if its successive differences tend to `0`
+\lemma ultra-convergent-char {X : UltrametricAbGroup} {f : Nat -> X}
+  : IsConvergent f <-> ∀ {eps : Rat} (0 < eps) ∃ (N : Nat) ∀ {n} (N <= n -> (norm (f (suc n) - f n)).U eps)
+  => (\lam fc {eps} eps>0 => \case convergent-metric-char.double fc eps>0 \with {
+        | inP (N, h) => inP (N, \lam N<=n => transport (\lam d => ExUpperReal.U {d} eps) norm-dist (h (N<=n <=∘ <=-less id<suc) N<=n))
+      },
+      \lam h => convergent-metric-char.2 \lam {eps} eps>0 => \case h eps>0 \with {
+        | inP (N, g) => inP (N, \lam {n} N<=n => transport (\lam m => ExUpperReal.U {dist (f m) (f N)} eps) (<=_exists N<=n) (tail eps>0 g (n -' N)))
+      })
+  \where
+    \lemma tail {X : UltrametricAbGroup} {f : Nat -> X} {eps : Rat} (eps>0 : 0 < eps) {N : Nat}
+                (g : ∀ {n} (N <= n -> (norm (f (suc n) - f n)).U eps)) (k : Nat) : (dist (f (N + k)) (f N)).U eps \elim k
+      | 0 => transportInv (\lam d => ExUpperReal.U {d} eps) dist-refl eps>0
+      | suc k => dist-ultra_U (transportInv (\lam d => ExUpperReal.U {d} eps) norm-dist (g (NatSemiring.<=_+ <=-refl zero<=_))) (tail eps>0 g k)
+
+-- | A series converges if and only if its terms tend to `0`
+\lemma ultra-series-conv {X : UltrametricAbGroup} {a : Nat -> X} : IsConvSeries a <-> X.IsLimit a 0
+  => (\lam c => limit-metric-char.2 \lam {eps} eps>0 => \case ultra-convergent-char.1 c eps>0 \with {
+        | inP (N, g) => inP (N, \lam {n} p => transport (\lam d => ExUpperReal.U {d} eps) (inv (step {X} {a} {n}) *> inv (dist0 {X} {a n})) (g p))
+      },
+      \lam l => ultra-convergent-char.2 \lam {eps} eps>0 => \case limit-metric-char.1 l eps>0 \with {
+        | inP (N, g) => inP (N, \lam {n} p => transport (\lam d => ExUpperReal.U {d} eps) (dist0 {X} {a n} *> step {X} {a} {n}) (g p))
+      })
+  \where {
+    \lemma step {X : UltrametricAbGroup} {a : Nat -> X} {n : Nat} : norm (a n) = norm (partialSum a (suc n) - partialSum a n)
+      => pmap norm $ inv $ pmap (`- _) partialSum_suc *> equation.abGroup
+
+    \lemma dist0 {X : ExPseudoNormedAbGroup} {x : X} : dist 0 x = norm x
+      => norm-dist *> pmap norm zro-left *> norm_negative
+  }
+
+-- | If all terms of a series are bounded by `c`, then so is its sum
+\lemma ultra-seriesSum-bound {X : UltrametricAbGroup} {a : Nat -> X} {S : X} (Sl : IsSeriesSum a S) {c : ExUpperReal}
+                             (ac : \Pi (n : Nat) -> norm (a n) ExUpperRealAbMonoid.<= c) : norm S ExUpperRealAbMonoid.<= c
+  => \lam {b} cb => \case limit-metric-char.1 Sl (norm>=0 <=∘ ac 0 $ cb) \with {
+    | inP (N, g) => transport (\lam w => ExUpperReal.U {norm w} b) equation.abGroup $
+        ultra_U (transport (\lam d => ExUpperReal.U {d} b) norm-dist (g <=-refl)) (partial-bound ac N cb)
+  }
+  \where
+    \lemma partial-bound {X : UltrametricAbGroup} {a : Nat -> X} {c : ExUpperReal}
+                         (ac : \Pi (n : Nat) -> norm (a n) ExUpperRealAbMonoid.<= c) (n : Nat) : norm (partialSum a n) ExUpperRealAbMonoid.<= c \elim n
+      | 0 => rewrite (partialSum-empty, norm_zro) (norm>=0 <=∘ ac 0)
+      | suc n => rewrite partialSum_suc \lam cb => ultra_U (partial-bound ac n cb) (ac n cb)

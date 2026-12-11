@@ -1,0 +1,29 @@
+{- | `ℤ_p` is the `(p)`-adic completion of `ℤ`.
+ -   Public API:
+ -   * {adicComparison}: the ring map `lim ℤ/(p)ⁿ → ℤ_p` induced by {intAdicLevel} (`ℤ/(p)ⁿ ≅ ℤ/pⁿ`);
+ -   * {adicComparison-equiv}: it is an isomorphism for `0 < p`.
+ -}
+
+\import Algebra.Ring.AdicCompletion
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Arith.Int
+\import Arith.Nat
+\import Arith.PAdic.Int
+\import Equiv
+\import Order.StrictOrder
+\import Relation.Equivalence
+
+-- | The map `lim ℤ/(p)ⁿ → ℤ_p = lim ℤ/pⁿ`
+\func adicComparison {p : Nat} (p>0 : 0 < p) : RingHom (AdicCompletion (Ideal.closure1 {IntRing} (pos p))) (PAdicInt p)
+  => RingSeqLimit.map {adicTower (Ideal.closure1 {IntRing} (pos p))} {PAdicTower p} (intAdicLevel p>0) (\lam n => natural p>0 {n})
+  \where
+    \lemma natural {p : Nat} (p>0 : 0 < p) {n : Nat} (x : FactorRing (Ideal.pow (Ideal.closure1 {IntRing} (pos p)) (suc n)))
+      : reduce p n (intAdicLevel p>0 (suc n) x) = intAdicLevel p>0 n (adicMap (Ideal.closure1 {IntRing} (pos p)) n x) \elim x
+      | in~ a => reduce-intHom a
+
+-- | `ℤ_p ≅ lim ℤ/(p)ⁿ`
+\lemma adicComparison-equiv {p : Nat} (p>0 : 0 < p) : IsEquiv (adicComparison p>0)
+  => RingSeqLimit.map-equiv {_} {_} {intAdicLevel p>0} {\lam n => adicComparison.natural p>0 {n}} \lam n => intAdicLevel-equiv p>0

@@ -1,0 +1,290 @@
+{- | The `p`-adic valuation on `ℕ`, `ℤ` and `ℚ`, and the `p`-adic absolute value on `ℚ`.
+ -   Public API:
+ -   * {padicValNat}, {padicValInt}, {padicValRat}: `v_p` on `ℕ`, `ℤ` and `ℚ` (`0` at `0`), with
+ -     {padicValNat-ldiv}, {padicValNat-ldiv-conv} (`p^k | n <-> k <= v_p(n)`), {pow-padicValNat<=} (`p^{v_p(n)} <= n`), multiplicativity ({padicValNat-*}, {padicValInt-*}, {padicValRat-*}),
+ -     the ultrametric inequality ({padicValInt-ultra}, {padicValRat-ultra}), {padicValNat-prime} (`v_p(p) = 1`) and
+ -     {padicValNat=0}, {padicValInt=0} (`v_p(n) = 0 <-> p ∤ n`);
+ -   * {ratPAdicValued}: `ℚ` with `v_p` is an {IntValuedField} with uniformizer `p`;
+ -   * {padicBase}, {ratPAdicNorm}: `ℚ` with `|x|_p = p^{ -v_p(x)}` is a discretely valued field;
+ -   * {padicAbs}: the rational-valued `|x|_p`, with {padicAbs-nat} (`|n|_p = 1/p^{v_p(n)}`), {padicAbs-int} (`|a|_p = 1/p^{v_p(a)}`), {padicAbs-int<=1},
+ -     {padicAbs-inv-nat} (`|1/n|_p = p^{v_p(n)}`), {padicAbs-inv-nat<=} (`|1/n|_p <= n`) and {padicAbs-prime} (`|p|_p = 1/p`);
+ -   * {ratPAdicValue}: `|·|_p` as a {RatValue}, with {ratPAdicValue-boundedNatInv}.
+ -   The valuation of `x = a/b` is `v_p(a) - v_p(b)` for every representation ({padicValRat-char}).
+ -}
+
+\import Algebra.Field.IntValuation
+\import Algebra.Field.IntValuation.Norm
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR.Field
+\import Algebra.Semiring
+\import Arith.Conat.Pow
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Nat.Factorization
+\import Arith.Prime
+\import Arith.Rat
+\import Arith.Real
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.NormedRing
+\open Monoid
+\open NatOrder(zero<suc)
+
+-- # Valuation on ℕ
+
+-- | `v_p(n)`: the multiplicity of `p` in `n`, `0` at `n = 0`
+\func padicValNat (P : Prime {NatSemiring}) (n : Nat) : Nat => nat-multiplicity P n
+
+\lemma prime/=0 {P : Prime {NatSemiring}} : P.e /= 0
+  => \lam p=0 => <-irreflexive $ transport (1 <) p=0 (prime>1 P) <∘ zero<suc
+
+-- | `p^k | n` implies `k <= v_p(n)` for `n /= 0`
+\lemma padicValNat-ldiv {P : Prime {NatSemiring}} {n k : Nat} (n/=0 : n /= 0) (d : LDiv (pow P k) n) : k <= padicValNat P n
+  => \lam v<k => (multiplicity-spec (prime>1 P) n/=0).2 $ LDiv.trans (pow-ldiv (suc_<_<= v<k)) d
+
+-- | `k <= v_p(n)` implies `p^k | n` for `n /= 0`
+\func padicValNat-ldiv-conv {P : Prime {NatSemiring}} {n k : Nat} (n/=0 : n /= 0) (k<=v : k <= padicValNat P n) : LDiv (pow P k) n
+  => LDiv.trans (pow-ldiv k<=v) (multiplicity-spec (prime>1 P) n/=0).1
+
+\lemma padicValNat-unique {P : Prime {NatSemiring}} {n k : Nat} (n/=0 : n /= 0) (d : LDiv (pow P k) n) (nd : Not (LDiv (pow P (suc k)) n)) : padicValNat P n = k
+  => multiplicity-unique (prime>1 P) n/=0 d nd
+
+\lemma padicValNat-*  {P : Prime {NatSemiring}} {m n : Nat} (m/=0 : m /= 0) (n/=0 : n /= 0)
+  : padicValNat P (m * n) = padicValNat P m + padicValNat P n
+  => \let | sm => multiplicity-spec (prime>1 P) m/=0
+          | sn => multiplicity-spec (prime>1 P) n/=0
+          | a => padicValNat P m
+          | b => padicValNat P n
+     \in padicValNat-unique (productNonZero m/=0 n/=0) (transport (LDiv __ _) (inv pow_+) (LDiv.product sm.1 sn.1)) \lam (d : LDiv) =>
+         \have | e : pow P (a + b) * (P * d.inv) = pow P (a + b) * (sm.1.inv * sn.1.inv)
+                   => inv *-assoc *> d.inv-right *> pmap2 (*) (inv sm.1.inv-right) (inv sn.1.inv-right) *> equation.cMonoid *> pmap (`* _) (inv pow_+)
+               | f : P * d.inv = sm.1.inv * sn.1.inv => NatSemiring.cancel_*-left (powNonZero prime/=0) e
+         \in \case P.isPrime (\new LDiv P (sm.1.inv * sn.1.inv) d.inv f) \with {
+           | byLeft (q : LDiv) => sm.2 $ \new LDiv { | inv => q.inv | inv-right => *-assoc *> pmap (_ *) q.inv-right *> sm.1.inv-right }
+           | byRight (q : LDiv) => sn.2 $ \new LDiv { | inv => q.inv | inv-right => *-assoc *> pmap (_ *) q.inv-right *> sn.1.inv-right }
+         }
+  \where {
+    \lemma productNonZero {n m : Nat} (n/=0 : n /= 0) (m/=0 : m /= 0) : n * m /= 0
+      => RatField.productNonZero n/=0 m/=0
+
+    \lemma powNonZero {p k : Nat} (p/=0 : p /= 0) : pow p k /= 0 \elim k
+      | 0 => \case __
+      | suc k => productNonZero (powNonZero p/=0) p/=0
+  }
+
+-- | `v_p(n) = 0` if and only if `p ∤ n`
+\lemma padicValNat=0 {P : Prime {NatSemiring}} {n : Nat} (n/=0 : n /= 0) : padicValNat P n = 0 <-> Not (LDiv P n)
+  => (\lam v=0 d => \have t => padicValNat-ldiv {P} {n} {1} n/=0 (transport (LDiv __ n) (inv ide-left) d)
+                    \in <-irreflexive $ transport (0 <) v=0 (zero<suc <∘l t),
+      \lam nd => padicValNat-unique n/=0 (\new LDiv { | inv => n | inv-right => ide-left }) \lam d => nd (transport (LDiv __ n) ide-left d))
+
+\lemma padicValNat-ide {P : Prime {NatSemiring}} : padicValNat P 1 = 0
+  => (padicValNat=0 {P} {1} (\case __)).2 \lam (d : LDiv) => <-irreflexive $ transport (1 <) (natUnit (*-comm *> d.inv-right)) (prime>1 P)
+
+-- | `v_p(p) = 1`
+\lemma padicValNat-prime {P : Prime {NatSemiring}} : padicValNat P P = 1
+  => padicValNat-unique prime/=0 (\new LDiv { | inv => 1 | inv-right => pmap (`* 1) ide-left *> ide-right })
+       \lam (d : LDiv) => <-irreflexive $ transport (1 <) (natUnit $ *-comm *> NatSemiring.cancel_*-left prime/=0 (inv *-assoc *> pmap (`* _) (inv pow-two) *> d.inv-right *> inv ide-right)) (prime>1 P)
+  \where
+    \lemma pow-two {p : Nat} : pow p 2 = p * p => pmap (`* p) ide-left
+
+\lemma padicValNat-pow {P : Prime {NatSemiring}} {k : Nat} : padicValNat P (pow P k) = k \elim k
+  | 0 => padicValNat-ide
+  | suc k => padicValNat-* (padicValNat-*.powNonZero prime/=0) prime/=0 *> pmap2 (+) padicValNat-pow padicValNat-prime
+
+-- | `p^{v_p(n)} <= n` for `n /= 0`
+\lemma pow-padicValNat<= {P : Prime {NatSemiring}} {n : Nat} (n/=0 : n /= 0) : pow P (padicValNat P n) <= n
+  => ldiv_<= n/=0 $ padicValNat-ldiv-conv n/=0 <=-refl
+
+-- # Valuation on ℤ
+
+-- | `v_p(a) = v_p(|a|)`
+\func padicValInt (P : Prime {NatSemiring}) (a : Int) : Nat => padicValNat P (iabs a)
+
+\lemma iabs/=0 {a : Int} (a/=0 : a /= 0) : iabs a /= 0 \elim a
+  | pos 0 => absurd (a/=0 idp)
+  | pos (suc n) => \case __
+  | neg (suc n) => \case __
+
+\lemma padicValInt-* {P : Prime {NatSemiring}} {a b : Int} (a/=0 : a /= 0) (b/=0 : b /= 0)
+  : padicValInt P (a * b) = padicValInt P a + padicValInt P b
+  => pmap (padicValNat P) iabs_* *> padicValNat-* (iabs/=0 a/=0) (iabs/=0 b/=0)
+
+-- | `v_p(a) = 0` if and only if `p ∤ a`
+\lemma padicValInt=0 {P : Prime {NatSemiring}} {a : Int} (a/=0 : a /= 0) : padicValInt P a = 0 <-> Not (LDiv (pos P) a)
+  => (\lam v=0 d => (padicValNat=0 (iabs/=0 a/=0)).1 v=0 (ldiv_iabs d),
+      \lam nd => (padicValNat=0 (iabs/=0 a/=0)).2 \lam d => nd (iabs_ldiv d))
+
+-- | A lower bound for `v_p(a)` and `v_p(b)` is a lower bound for `v_p(a + b)`
+\lemma padicValInt-ultra {P : Prime {NatSemiring}} {a b : Int} (a/=0 : a /= 0) (b/=0 : b /= 0) (ab/=0 : a + b /= 0) {k : Nat}
+                         (ka : k <= padicValInt P a) (kb : k <= padicValInt P b) : k <= padicValInt P (a + b)
+  => \have | da : LDiv (pos (pow P k)) a => iabs_ldiv (transport (LDiv __ _) (inv iabs-pow) (padicValNat-ldiv-conv (iabs/=0 a/=0) ka))
+           | db : LDiv (pos (pow P k)) b => iabs_ldiv (transport (LDiv __ _) (inv iabs-pow) (padicValNat-ldiv-conv (iabs/=0 b/=0) kb))
+     \in padicValNat-ldiv (iabs/=0 ab/=0) (ldiv_iabs (Semiring.LDiv_+ da db))
+  \where
+    \lemma iabs-pow {p k : Nat} : iabs (pos (pow p k)) = pow p k => idp
+
+-- # Valuation on ℚ
+
+-- | `v_p(x) = v_p(a) - v_p(b)` for the reduced fraction `x = a/b` (`0` at `x = 0`)
+\func padicValRat (P : Prime {NatSemiring}) (x : Rat) : Int
+  => pos (padicValInt P (ratNom x)) - pos (padicValNat P (ratDenom x))
+
+\lemma ratNom/=0 {x : Rat} (x/=0 : x /= 0) : ratNom x /= 0
+  => \lam p => x/=0 (RatField.ratNom=0 p)
+
+-- | `v_p(x) = v_p(a) - v_p(b)` for every representation `x = a/b`
+\lemma padicValRat-char {P : Prime {NatSemiring}} {x : Rat} {a : Int} {b : Nat} (x/=0 : x /= 0) (b/=0 : b /= 0)
+                        (e : ratNom x * b = a * ratDenom x) : padicValRat P x = pos (padicValInt P a) - pos (padicValNat P b)
+  => \have | nx/=0 => ratNom/=0 x/=0
+           | a/=0 : a /= 0 => \lam a=0 => padicValNat-*.productNonZero (iabs/=0 nx/=0) b/=0 $ inv iabs_* *> pmap iabs (e *> pmap (`* ratDenom x) a=0 *> IntRing.zro_*-left {pos (ratDenom x)})
+           | h : padicValInt P (ratNom x) + padicValNat P b = padicValInt P a + padicValNat P (ratDenom x)
+               => inv (padicValInt-* nx/=0 (pos/=0 b/=0)) *> pmap (padicValInt P) e *> padicValInt-* a/=0 (pos/=0 ratDenom/=0)
+           | h' : pos (padicValInt P (ratNom x)) + pos (padicValNat P b) = pos (padicValInt P a) + pos (padicValNat P (ratDenom x)) => pmap pos h
+     \in usingOnly h' linarith
+  \where
+    \lemma pos/=0 {n : Nat} (n/=0 : n /= 0) : pos n /= 0 => \lam p => n/=0 (pmap iabs p)
+
+\lemma padicValRat-int {P : Prime {NatSemiring}} {a : Int} : padicValRat P a = pos (padicValInt P a)
+  => pmap (pos (padicValInt P a) -) (pmap pos padicValNat-ide) *> IntRing.zro-right
+
+-- | `v_p(xy) = v_p(x) + v_p(y)`
+\lemma padicValRat-* {P : Prime {NatSemiring}} {x y : Rat} (x/=0 : x /= 0) (y/=0 : y /= 0)
+  : padicValRat P (x * y) = padicValRat P x + padicValRat P y
+  => \have | h1 => padicValInt-* {P} (ratNom/=0 x/=0) (ratNom/=0 y/=0)
+           | h2 => padicValNat-* {P} (ratDenom/=0 {x}) (ratDenom/=0 {y})
+           | h1' : pos (padicValInt P (ratNom x * ratNom y)) = pos (padicValInt P (ratNom x)) + pos (padicValInt P (ratNom y)) => pmap pos h1
+           | h2' : pos (padicValNat P (ratDenom x * ratDenom y)) = pos (padicValNat P (ratDenom x)) + pos (padicValNat P (ratDenom y)) => pmap pos h2
+     \in padicValRat-char (RatField.nonZero_* x/=0 y/=0) (padicValNat-*.productNonZero ratDenom/=0 ratDenom/=0) mul-eq *> usingOnly (h1', h2') linarith
+  \where
+    \lemma mul-eq {x y : Rat} : ratNom (x * y) * (ratDenom x * ratDenom y) = (ratNom x * ratNom y) * ratDenom (x * y) \elim x, y
+      | rat _ _ _ _, rat _ _ _ _ => rat_alt_makeRat.aux
+
+-- | The ultrametric inequality: `v_p(x) <= v_p(y)` implies `v_p(x) <= v_p(x + y)`
+\lemma padicValRat-ultra {P : Prime {NatSemiring}} {x y : Rat} (x/=0 : x /= 0) (y/=0 : y /= 0) (xy/=0 : x + y /= 0)
+                         (le : padicValRat P x <= padicValRat P y) : padicValRat P x <= padicValRat P (x + y)
+  => \have | nx/=0 => ratNom/=0 x/=0
+           | ny/=0 => ratNom/=0 y/=0
+           | dx/=0 : pos (ratDenom x) /= 0 => padicValRat-char.pos/=0 ratDenom/=0
+           | dy/=0 : pos (ratDenom y) /= 0 => padicValRat-char.pos/=0 ratDenom/=0
+           | A/=0 : ratNom x * ratDenom y /= 0 => IntRing.nonZero_* nx/=0 dy/=0
+           | B/=0 : ratNom y * ratDenom x /= 0 => IntRing.nonZero_* ny/=0 dx/=0
+           | AB/=0 : ratNom x * ratDenom y + ratNom y * ratDenom x /= 0
+               => \lam s => ratNom/=0 xy/=0 $ IntRing.nonZero-cancel-right (padicValRat-char.pos/=0 (padicValNat-*.productNonZero ratDenom/=0 ratDenom/=0)) (add-eq *> pmap (`* ratDenom (x + y)) s *> IntRing.zro_*-left {pos (ratDenom (x + y))} *> inv (IntRing.zro_*-left {pos (ratDenom x * ratDenom y)}))
+           | hA : pos (padicValInt P (ratNom x * ratDenom y)) = pos (padicValInt P (ratNom x)) + pos (padicValNat P (ratDenom y)) => pmap pos (padicValInt-* nx/=0 dy/=0)
+           | hB : pos (padicValInt P (ratNom y * ratDenom x)) = pos (padicValInt P (ratNom y)) + pos (padicValNat P (ratDenom x)) => pmap pos (padicValInt-* ny/=0 dx/=0)
+           | hD : pos (padicValNat P (ratDenom x * ratDenom y)) = pos (padicValNat P (ratDenom x)) + pos (padicValNat P (ratDenom y)) => pmap pos (padicValNat-* ratDenom/=0 ratDenom/=0)
+           | AB : padicValInt P (ratNom x * ratDenom y) <= padicValInt P (ratNom y * ratDenom x)
+               => pos<=pos-conv (usingOnly (le, hA, hB) linarith)
+           | u : pos (padicValInt P (ratNom x * ratDenom y)) <= pos (padicValInt P (ratNom x * ratDenom y + ratNom y * ratDenom x))
+               => pos<=pos (padicValInt-ultra A/=0 B/=0 AB/=0 <=-refl AB)
+     \in rewrite (padicValRat-char xy/=0 (padicValNat-*.productNonZero ratDenom/=0 ratDenom/=0) add-eq) (usingOnly (hA, hD, u) linarith)
+  \where {
+    \lemma add-eq {x y : Rat} : ratNom (x + y) * (ratDenom x * ratDenom y) = (ratNom x * ratDenom y + ratNom y * ratDenom x) * ratDenom (x + y)
+      => rewrite RatField.+=+' (add-eq' {x} {y})
+
+    \lemma add-eq' {x y : Rat} : ratNom (x RatField.+' y) * (ratDenom x * ratDenom y) = (ratNom x * ratDenom y + ratNom y * ratDenom x) * ratDenom (x RatField.+' y) \elim x, y
+      | rat _ _ _ _, rat _ _ _ _ => rat_alt_makeRat.aux
+
+    \lemma pos<=pos-conv {n m : Nat} (p : pos n <= pos m) : n <= m
+      => \lam m<n => p (pos<pos m<n)
+  }
+
+-- | `ℚ` with the `p`-adic valuation; the uniformizer is `p`
+\func ratPAdicValued (P : Prime {NatSemiring}) : IntValuedField { | DiscreteField => RatField } \cowith
+  | ival z _ => padicValRat P z
+  | ival_* p q _ => padicValRat-* p q
+  | ivalUnif => Rat.fromInt (pos P)
+  | ivalUnif/=0 => natRat/=0 (prime/=0 {P})
+  | ival-unif => padicValRat-int {P} {pos P} *> pmap pos padicValNat-prime
+  | ival-ultra => padicValRat-ultra
+
+-- # The p-adic absolute value
+
+-- | The base `1/p` of the `p`-adic absolute value
+\func padicBase (P : Prime {NatSemiring}) : PowBase \cowith
+  | base => RatField.finv (natCoef P)
+  | base>0 => RatField.finv>0 (RatField.natCoef>0 (zero<suc <∘ prime>1 P))
+  | base<1 => RatField.finv<1 (RatField.natCoef_< (prime>1 P))
+
+-- | `ℚ` with `|x|_p = p^{ -v_p(x)}` is a discretely valued field
+\func ratPAdicNorm (P : Prime {NatSemiring}) : DiscretelyValuedField (ratPAdicValued P)
+  => discretelyValued (ratPAdicValued P) (padicBase P)
+
+-- | The rational-valued `p`-adic absolute value; its real version is the norm of {ratPAdicNorm}
+\func padicAbs (P : Prime {NatSemiring}) (x : Rat) : Rat
+  => qnorm {ratPAdicValued P} (padicBase P) x
+
+\lemma padicAbs-nonzero {P : Prime {NatSemiring}} {x : Rat} (x/=0 : x /= 0) : padicAbs P x = ratIPow (padicBase P) (padicValRat P x)
+  => qnorm-nonzero {ratPAdicValued P} x/=0
+
+\lemma padicAbs-zro {P : Prime {NatSemiring}} : padicAbs P 0 = 0
+  => qnorm-zro {ratPAdicValued P} {padicBase P} idp
+
+\lemma padicAbs>=0 {P : Prime {NatSemiring}} {x : Rat} : 0 <= padicAbs P x
+  => qnorm>=0 {ratPAdicValued P}
+
+\lemma padicAbs-* {P : Prime {NatSemiring}} {x y : Rat} : padicAbs P (x * y) = padicAbs P x * padicAbs P y
+  => qnorm-* {ratPAdicValued P}
+
+\lemma padicAbs-ide {P : Prime {NatSemiring}} : padicAbs P 1 = 1
+  => qnorm-ide {ratPAdicValued P}
+
+\lemma padicAbs-negative {P : Prime {NatSemiring}} {x : Rat} : padicAbs P (negative x) = padicAbs P x
+  => qnorm-negative {ratPAdicValued P}
+
+\lemma padicAbs-ultra {P : Prime {NatSemiring}} {x y : Rat} : (padicAbs P (x + y) <= padicAbs P x) || (padicAbs P (x + y) <= padicAbs P y)
+  => qnorm-ultra {ratPAdicValued P}
+
+\lemma ratNatCoef-pow {n k : Nat} : RatField.natCoef (pow n k) = pow (RatField.natCoef n) k \elim k
+  | 0 => idp
+  | suc k => RatField.natCoef_* *> pmap (`* _) ratNatCoef-pow
+
+\lemma ratFinv-pow {x : Rat} {k : Nat} : pow (RatField.finv x) k = RatField.finv (pow x k) \elim k
+  | 0 => inv RatField.finv_ide
+  | suc k => pmap (`* _) ratFinv-pow *> *-comm *> inv RatField.finv_*
+
+-- | `|a|_p = 1/p^{v_p(a)}` for an integer `a /= 0`
+\lemma padicAbs-int {P : Prime {NatSemiring}} {a : Int} (a/=0 : a /= 0) : padicAbs P a = RatField.finv (natCoef (pow P (padicValInt P a)))
+  => padicAbs-nonzero (intRat/=0 a/=0) *> pmap (ratIPow _) padicValRat-int *> ratIPow-pos *> ratFinv-pow *> pmap RatField.finv (inv ratNatCoef-pow)
+
+-- | `|n|_p = 1/p^{v_p(n)}` for `n /= 0`
+\lemma padicAbs-nat {P : Prime {NatSemiring}} {n : Nat} (n/=0 : n /= 0) : padicAbs P (natCoef n) = RatField.finv (natCoef (pow P (padicValNat P n)))
+  => padicAbs-int {P} {pos n} (padicValRat-char.pos/=0 n/=0)
+
+-- | `|p|_p = 1/p`
+\lemma padicAbs-prime {P : Prime {NatSemiring}} : padicAbs P (natCoef P) = RatField.finv (natCoef P)
+  => padicAbs-nat prime/=0 *> pmap (\lam k => RatField.finv (natCoef (pow P k))) padicValNat-prime *> pmap (\lam x => RatField.finv (natCoef x)) ide-left
+
+-- | `|a|_p <= 1` for integers `a`
+\lemma padicAbs-int<=1 {P : Prime {NatSemiring}} {a : Int} : padicAbs P a <= 1
+  => (qnorm<=1 {ratPAdicValued P}).2 \lam _ => transportInv (0 <=) padicValRat-int (pos<=pos zero<=_)
+
+-- | `|1/n|_p = p^{v_p(n)}` for `n /= 0`
+\lemma padicAbs-inv-nat {P : Prime {NatSemiring}} {n : Nat} (n/=0 : n /= 0) : padicAbs P (RatField.finv (natCoef n)) = natCoef (pow P (padicValNat P n))
+  => \have | n'/=0 : natCoef {RatField} n /= 0 => natRat/=0 n/=0
+           | e : padicAbs P (RatField.finv (natCoef n)) * padicAbs P (natCoef n) = 1 => inv padicAbs-* *> pmap (padicAbs P) (RatField.finv-left n'/=0) *> padicAbs-ide
+           | q/=0 : natCoef {RatField} (pow P (padicValNat P n)) /= 0 => natRat/=0 (padicValNat-*.powNonZero prime/=0)
+     \in inv ide-right *> pmap (_ *) (inv (RatField.finv-left q/=0)) *> inv *-assoc *> pmap (`* _) (pmap (_ *) (inv (padicAbs-nat n/=0)) *> e) *> ide-left
+
+-- | `|1/n|_p <= n` for `n /= 0`
+\lemma padicAbs-inv-nat<= {P : Prime {NatSemiring}} {n : Nat} (n/=0 : n /= 0) : padicAbs P (RatField.finv (natCoef n)) <= natCoef n
+  => =_<= (padicAbs-inv-nat n/=0) <=∘ RatField.natCoef_<= (pow-padicValNat<= n/=0)
+
+-- | `|·|_p` as a {RatValue}: the scalar absolute value for `ℚ_p` as a Banach algebra
+\func ratPAdicValue (P : Prime {NatSemiring}) : RatValue => ratPAdicNorm P
+
+-- | Every `n + 1` is invertible and `|1/(n+1)|_p <= n + 1`
+\lemma ratPAdicValue-boundedNatInv {P : Prime {NatSemiring}} : HasBoundedNatInv (ratPAdicValue P)
+  => \lam n => inP (RatField.finv (natCoef (suc n)), RatField.finv-right (natRat/=0 {suc n} suc/=0),
+                    Real.<=-upper.1 (rat_real_<=.1 (padicAbs-inv-nat<= {P} {suc n} suc/=0)))

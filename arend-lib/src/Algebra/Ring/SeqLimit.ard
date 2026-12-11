@@ -1,6 +1,8 @@
 {- | Sequential limits of commutative rings: the limit of a tower `… → A 2 → A 1 → A 0`.
  -   Public API: {RingTower}, the limit ring {RingSeqLimit} of compatible families {SeqLimElem}, its projections {RingSeqLimit.proj},
- -   the induced map {RingSeqLimit.lift} of a compatible family of homomorphisms, and {RingSeqLimit.inv-char}.
+ -   the induced map {RingSeqLimit.lift} of a compatible family of homomorphisms with its universal property
+ -   {RingSeqLimit.lift-equiv}, maps of limits {RingSeqLimit.map} induced by maps of towers ({RingSeqLimit.map-equiv}:
+ -   levelwise isomorphisms give an isomorphism), and {RingSeqLimit.inv-char}.
  -}
 
 \import Algebra.Group
@@ -12,6 +14,8 @@
 \import Algebra.Ring
 \import Algebra.Ring.RingHom
 \import Algebra.Semiring
+\import Equiv
+\import Function.Meta
 \import Logic
 \import Paths
 \import Paths.Meta
@@ -56,6 +60,29 @@
       | func-+ => exts \lam n => func-+
       | func-ide => exts \lam n => func-ide
       | func-* => exts \lam n => func-*
+
+    -- | Universal property: homomorphisms into the limit are compatible families of homomorphisms
+    \func lift-equiv {T : RingTower} {R : CRing}
+      : QEquiv {RingHom R (RingSeqLimit T)} {\Sigma (f : \Pi (n : Nat) -> RingHom R (T.A n)) (\Pi (n : Nat) (x : R) -> T.map n (f (suc n) x) = f n x)}
+               (\lam g => (\lam n => proj n RingHom.∘ g, \lam n x => (g x).seq-compat n)) \cowith
+      | ret s => lift s.1 s.2
+      | ret_f g => RingHom.equals \lam x => RingSeqLimit.ext \lam n => idp
+      | f_sec s => Paths.Meta.ext (Paths.Meta.ext \lam n => RingHom.equals \lam x => idp)
+
+    -- | The map of limits induced by a compatible family of homomorphisms of the levels
+    \func map {T T' : RingTower} (f : \Pi (n : Nat) -> RingHom (T.A n) (T'.A n))
+              (c : \Pi (n : Nat) (x : T.A (suc n)) -> T'.map n (f (suc n) x) = f n (T.map n x))
+      : RingHom (RingSeqLimit T) (RingSeqLimit T')
+      => lift (\lam n => f n RingHom.∘ proj n) (\lam n a => c n (a.seq (suc n)) *> pmap (f n) (a.seq-compat n))
+
+    -- | Levelwise isomorphisms induce an isomorphism of limits
+    \lemma map-equiv {T T' : RingTower} {f : \Pi (n : Nat) -> RingHom (T.A n) (T'.A n)}
+                     {c : \Pi (n : Nat) (x : T.A (suc n)) -> T'.map n (f (suc n) x) = f n (T.map n x)}
+                     (e : \Pi (n : Nat) -> IsEquiv (f n)) : IsEquiv (map f c)
+      => IsEquiv.fromInjSurj (\lam {a} {b} p => RingSeqLimit.ext \lam n => IsEquiv.isInj (e n) (pmap (proj n) p))
+          \lam (b : SeqLimElem T') => inP (\new SeqLimElem T (\lam n => IsEquiv.ret (e n) (b.seq n))
+                           (\lam n => IsEquiv.isInj (e n) $ inv (c n _) *> pmap (T'.map n) (IsEquiv.f_ret (e (suc n))) *> b.seq-compat n *> inv (IsEquiv.f_ret (e n))),
+                         RingSeqLimit.ext \lam n => IsEquiv.f_ret (e n))
 
     \lemma inv-char {T : RingTower} {a : RingSeqLimit T} : Monoid.Inv a <-> (\Pi (n : Nat) -> Monoid.Inv (proj n a))
       => (\lam ai n => (proj n).func-Inv ai, \lam ai => \new Monoid.Inv {

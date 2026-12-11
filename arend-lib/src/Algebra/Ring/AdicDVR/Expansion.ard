@@ -1,0 +1,208 @@
+{- | π-adic expansions in complete π-adic DVRs and compactness.
+
+ -   Let `R` be a π-adic DVR with a residue section {ResidueSection}: a set `S` with a map `s : S → R`
+ -   such that `S → R/π` is a bijection (for `ℤ_p` take `S = Fin p`).
+
+ -   Public API:
+ -   * {ResidueSection}, with the digit map {ResidueSection.digits}, the partial sums
+ -     {ResidueSection.psum} `∑_{k<n} s(dₖ) πᵏ`, and the predicate {ResidueSection.IsExpansion}
+ -     (`x ≡ ∑_{k<n} s(dₖ) πᵏ (mod πⁿ)` for all `n`);
+ -   * {ResidueSection.digits-expansion}: the digits of `x` form an expansion of `x`;
+ -     {ResidueSection.expansion-digits}: every expansion of `x` consists of its digits;
+ -     {ResidueSection.expansion-inj}: an expansion determines the element;
+ -   * {fromDigits}, {fromDigits-expansion}: in a complete `R`, every digit sequence is an expansion;
+ -   * {expansionEquiv}: `R ≃ (ℕ → S)` with maps {ResidueSection.digits} and {fromDigits};
+ -   * {adicMetric}: `R` as a normed group with `|x| = ρ^v(x)` (= {adicValuedRing});
+ -     {adicCompleteSpace}: the complete metric space for a complete `R`;
+ -     {ball-ldiv}: `πⁿ | x - y` implies `|x - y| < ε` whenever `ρⁿ < ε`;
+ -     {expansion-limit}: `x` is the limit of the partial sums of its expansion;
+ -   * {metric-totallyBounded}: total boundedness of a metric space from finite `ε`-nets;
+ -   * {adic-totallyBounded}, {adic-compact}: if `S` is finite, then `R` is totally bounded, hence compact when complete.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.AdicFieldComplete
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Analysis.Limit
+\import Arith.Conat.Pow
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Fin.KFin
+\import Set.Fin.Pi
+\import Topology.Compact
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Complete
+\import Topology.NormedAbGroup
+\open Monoid
+
+-- | The residue class of `x` in `R/π`
+\func residue {R : AdicDVR} (x : R) : R.quot 1
+  => FactorRing.inF {Ideal.closure1 (pow R.uniformizer 1)} x
+
+-- | A set `S` with a map `sec : S → R` such that `S → R/π` is a bijection
+\record ResidueSection (R : AdicDVR) (S : \Set) (sec : S -> R) (sec-bij : IsEquiv (\lam (a : S) => residue (sec a))) {
+  -- | The first digit of `x`
+  \func digit0 (x : R) : S
+    => IsEquiv.ret sec-bij (residue x)
+
+  \lemma digit0-div (x : R) : TruncP (LDiv (pow R.uniformizer 1) (x - sec (digit0 x)))
+    => (R.quot-eq {1} {x} {sec (digit0 x)}).1 $ inv $ IsEquiv.f_ret sec-bij {residue x}
+
+  -- | `(x - s(d₀)) / π`
+  \func shift (x : R) : R
+    => (R.divPow {1} {x - sec (digit0 x)} (digit0-div x)).inv
+
+  \lemma shift-eq (x : R) : x = sec (digit0 x) + R.uniformizer * shift x
+    => inv $ pmap (sec (digit0 x) +) (pmap (`* shift x) (inv ide-left) *> (R.divPow {1} {x - sec (digit0 x)} (digit0-div x)).inv-right) *> equation.cRing
+
+  -- | The digits of `x`
+  \func digits (x : R) (k : Nat) : S \elim k
+    | 0 => digit0 x
+    | suc k => digits (shift x) k
+
+  -- | The `n`-fold shift of `x`
+  \func shiftN (x : R) (n : Nat) : R \elim n
+    | 0 => x
+    | suc n => shiftN (shift x) n
+
+  -- | The partial sum `∑_{k<n} s(dₖ) πᵏ`
+  \func psum (d : Nat -> S) (n : Nat) : R \elim n
+    | 0 => 0
+    | suc n => sec (d 0) + R.uniformizer * psum (\lam k => d (suc k)) n
+
+  -- | The partial sum for a finite digit sequence
+  \func psumF (n : Nat) (t : Fin n -> S) : R \elim n
+    | 0 => 0
+    | suc n => sec (t 0) + R.uniformizer * psumF n (\lam j => t (suc j))
+
+  \lemma psum-fin {d : Nat -> S} {n : Nat} : psum d n = psumF n (\lam j => d j) \elim n
+    | 0 => idp
+    | suc n => pmap (\lam t => sec (d 0) + R.uniformizer * t) (psum-fin {_} {\lam k => d (suc k)} {n})
+
+  \lemma psum-step {d : Nat -> S} {n : Nat} : psum d (suc n) = psum d n + pow R.uniformizer n * sec (d n) \elim n
+    | 0 => equation.cRing
+    | suc n => pmap (\lam t => sec (d 0) + R.uniformizer * t) (psum-step {_} {\lam k => d (suc k)} {n}) *> equation.cRing
+
+  -- | `d` is an expansion of `x`: `x ≡ ∑_{k<n} s(dₖ) πᵏ (mod πⁿ)` for all `n`
+  \type IsExpansion (x : R) (d : Nat -> S) : \Prop
+    => \Pi (n : Nat) -> TruncP (LDiv (pow R.uniformizer n) (x - psum d n))
+
+  \lemma digits-rem (x : R) (n : Nat) : pow R.uniformizer n * shiftN x n = x - psum (digits x) n \elim n
+    | 0 => ide-left *> inv (pmap (x +) AddGroup.negative_zro *> zro-right)
+    | suc n => equation.cRing *> pmap (R.uniformizer *) (digits-rem (shift x) n) *> equation.cRing *> pmap (`- _) (inv (shift-eq x))
+
+  -- | The digits of `x` form an expansion of `x`
+  \lemma digits-expansion (x : R) : IsExpansion x (digits x)
+    => \lam n => inP (LDiv.make (shiftN x n) (digits-rem x n))
+
+  -- | An expansion determines the element
+  \lemma expansion-inj {x y : R} {d : Nat -> S} (ex : IsExpansion x d) (ey : IsExpansion y d) : x = y
+    => AddGroup.fromZero $ R.unif-separated \lam n => \case ex n, ey n \with {
+      | inP a, inP b => inP (LDiv.make (a.inv - b.inv) (R.ldistr_- *> pmap2 (-) a.inv-right b.inv-right *> equation.cRing))
+    }
+
+  \lemma digit0-unique {x : R} {d : Nat -> S} (e : IsExpansion x d) : digit0 x = d 0
+    => pmap (IsEquiv.ret sec-bij) ((R.quot-eq {1} {x} {sec (d 0)}).2 $ transport (\lam t => TruncP (LDiv (pow R.uniformizer 1) (x - t))) (pmap (sec (d 0) +) zro_*-right *> zro-right) (e 1))
+        *> IsEquiv.ret_f sec-bij
+
+  \lemma expansion-shift {x : R} {d : Nat -> S} (e : IsExpansion x d) : IsExpansion (shift x) (\lam k => d (suc k))
+    => \lam n => \case e (suc n) \with {
+      | inP a => inP $ LDiv.make a.inv $ R.unif-regular $ equation.cRing *> a.inv-right *>
+          pmap (`- _) (shift-eq x *> pmap (\lam s => sec s + R.uniformizer * shift x) (digit0-unique e)) *> equation.cRing
+    }
+
+  -- | Every expansion of `x` consists of the digits of `x`
+  \lemma expansion-digits {x : R} {d : Nat -> S} (e : IsExpansion x d) (k : Nat) : digits x k = d k \elim k
+    | 0 => digit0-unique e
+    | suc k => expansion-digits (expansion-shift e) k
+
+  -- | The compatible family of partial sums in `lim R/πⁿ`
+  \func partialTower (d : Nat -> S) : SeqLimElem R.tower \cowith
+    | seq n => FactorRing.inF (psum d n)
+    | seq-compat n => R.quot-eq.2 $ inP $ LDiv.make (sec (d n)) $ inv $ pmap (`- _) psum-step *> equation.cRing
+}
+
+-- | The element of a complete `R` with given digits
+\func fromDigits {R : CompleteAdicDVR} (RS : ResidueSection R) (d : Nat -> RS.S) : R
+  => IsEquiv.ret (R.isDVRComplete-equiv R.isDVRComplete) (RS.partialTower d)
+
+\lemma fromDigits-expansion {R : CompleteAdicDVR} (RS : ResidueSection R) (d : Nat -> RS.S) : RS.IsExpansion (fromDigits RS d) d
+  => \lam n => R.quot-eq.1 $ pmap (\lam (t : SeqLimElem R.tower) => t.seq n) (IsEquiv.f_ret (R.isDVRComplete-equiv R.isDVRComplete) {RS.partialTower d})
+
+-- | π-adic expansions: `R ≃ (ℕ → S)`
+\func expansionEquiv {R : CompleteAdicDVR} (RS : ResidueSection R) : QEquiv RS.digits \cowith
+  | ret => fromDigits RS
+  | ret_f x => RS.expansion-inj (fromDigits-expansion RS (RS.digits x)) (RS.digits-expansion x)
+  | f_sec d => ext (RS.expansion-digits (fromDigits-expansion RS d))
+
+-- | `R` with the norm `|x| = ρ^v(x)` as a normed group
+\func adicMetric (R : AdicDVR) (r : PowBase) : NormedAbGroup \cowith
+  | PseudoNormedAbGroup => adicValuedRing (valuation R) r
+  | norm-ext {x} p => adicValuedRing-ext {valuation R} {r} ((Real.=-upper {lnorm {adicValuedRing (valuation R) r} x} {0}).2 p)
+
+-- | A complete `R` as a complete metric space
+\func adicCompleteSpace (R : CompleteAdicDVR) (r : PowBase) : CompleteMetricSpace \cowith
+  | MetricSpace => adicMetric R r
+  | isStronglyComplete => metric-stronglyComplete {adicValuedRing (valuation R) r} ((adicValuedRing-complete {R} {r}).1 R.isDVRComplete)
+
+-- | If `πⁿ | x - y` and `ρⁿ < ε`, then `|x - y| < ε`
+\lemma ball-ldiv {R : AdicDVR} {r : PowBase} {n : Nat} {eps : Rat} (n<eps : pow r.base n < eps) {x y : R}
+                 (d : TruncP (LDiv (pow R.uniformizer n) (x - y))) : OBall {adicMetric R r} eps x y \elim d
+  | inP e => transportInv (\lam t => ExUpperReal.U {t} eps) (norm-dist {adicMetric R r} {x} {y}) $ real_<_U.1 $
+      transport (`<= _) adicValuedRing-locR ((adicField-ball-char {valuation R} {r} {n} {locR (x - y)}).2 (inP (e.inv, pmap locR (inv e.inv-right))))
+        <∘r rat_real_<.1 n<eps
+
+-- | `x` is the limit of the partial sums of its expansion
+\lemma expansion-limit {R : AdicDVR} (RS : ResidueSection R) (r : PowBase) {x : R} {d : Nat -> RS.S} (e : RS.IsExpansion x d)
+  : (adicMetric R r).IsLimit (RS.psum d) x
+  => limit-metric-char.2 \lam {eps} eps>0 => \have b => rat_<1_pow-bound r.base<1 eps>0
+                                            \in inP (b.1, \lam {n} b<=n => ball-ldiv (cpow.pow-anti b<=n <∘r b.2) (e n))
+
+-- | A metric space with finite `ε`-nets for all `ε > 0` is totally bounded
+\lemma metric-totallyBounded {X : ExPseudoMetricSpace}
+  (tb : \Pi {eps : Rat} -> 0 < eps -> ∃ (D : Array X) ∀ (x : X) ∃ (j : Fin D.len) ((dist (D j) x).U eps)) : IsTotallyBounded X
+  => totallyBounded-uniform-char \lam Cu => \case dist-uniform.1 Cu \with {
+    | inP (eps, eps>0, h) => \case tb eps>0 \with {
+      | inP (D, g) => \case FinSet.finiteAC (\lam j => h (D j)) \with {
+        | inP f => inP (\lam j => (f j).1, \lam x => \case g x \with {
+          | inP (j, d) => inP (_, inP (j, idp), (f j).3 d)
+        }, \lam j => (f j).2)
+      }
+    }
+  }
+
+-- | If `S` is finite, then `R` is totally bounded
+\lemma adic-totallyBounded {R : AdicDVR} (RS : ResidueSection R) (Sf : FinSet RS.S) (r : PowBase) : IsTotallyBounded (adicMetric R r)
+  => metric-totallyBounded \lam {eps} eps>0 => \have b => rat_<1_pow-bound r.base<1 eps>0 \in
+    \case KFinSet.finSurj {FunFin (FinFin b.1) Sf} \with {
+      | inP (g, gs) => inP (\new Array R _ (\lam i => RS.psumF b.1 (g i)), \lam x => \case gs (\lam (j : Fin b.1) => RS.digits x j) \with {
+        | inP (i, gi) => inP (i, transport (\lam t => ExUpperReal.U {dist {adicMetric R r} t x} eps) (RS.psum-fin {RS.digits x} {b.1} *> pmap (RS.psumF b.1) (inv gi)) $
+            transport (\lam t => ExUpperReal.U {t} eps) (dist-symm {adicMetric R r} {x} {RS.psum (RS.digits x) b.1}) (ball-ldiv b.2 (RS.digits-expansion x b.1)))
+      })
+    }
+
+-- | If `S` is finite, then a complete `R` is compact
+\lemma adic-compact {R : CompleteAdicDVR} (RS : ResidueSection R) (Sf : FinSet RS.S) (r : PowBase) : IsCompact (adicCompleteSpace R r)
+  => \lam {C} Cc => adic-totallyBounded RS Sf r Cc

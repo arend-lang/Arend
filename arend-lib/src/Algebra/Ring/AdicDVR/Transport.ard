@@ -1,0 +1,158 @@
+{- | Transport of π-adic DVR structures along ring isomorphisms, and homomorphisms of truncations.
+ -   Public API:
+ -   * {quotHom}: a homomorphism of π-adic DVRs preserving `π` induces `R/πⁿ → S/πⁿ`, compatibly with the towers
+ -     ({quotHom-natural}), hence a map of completions {completionMap};
+ -   * {transportAdicDVR}, {transportCompleteAdicDVR}: the structure of a (complete) π-adic DVR `R` on a ring `S`
+ -     with an isomorphism `g : S ≅ R` and an element `u` with `g u = π`;
+ -   * {iso-complete}: completeness is invariant under isomorphisms preserving `π`;
+ -   * {completion-recognition}: if `h : R → S` preserves `π`, `S` is complete and `h` induces isomorphisms
+ -     `R/πⁿ ≅ S/πⁿ`, then the induced map of completions `R̂ → Ŝ` is an isomorphism (so `S ≅ R̂`).
+ -}
+
+\import Algebra.Domain.DVR
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Arith.Nat
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Data.Or
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Set
+\import Relation.Equivalence
+\open Monoid
+
+-- | `R/πⁿ → S/πⁿ` induced by a homomorphism preserving the uniformizer
+\func quotHom {R S : AdicDVR} (g : RingHom R S) (gu : g R.uniformizer = S.uniformizer) (n : Nat) : RingHom (R.quot n) (S.quot n)
+  => factor-lift {Ideal.closure1 (pow R.uniformizer n)} (factorHom {Ideal.closure1 (pow S.uniformizer n)} RingHom.∘ g)
+      \lam {a} c => FactorRing.fequiv0 {Ideal.closure1 (pow S.uniformizer n)} $ Ideal.closure1_LDiv.2 $
+        TruncP.map (Ideal.closure1_LDiv.1 c) (push-ldiv g gu)
+  \where {
+    \func push-ldiv {R S : AdicDVR} (g : RingHom R S) (gu : g R.uniformizer = S.uniformizer) {n : Nat} {a : R}
+                    (d : LDiv (pow R.uniformizer n) a) : LDiv (pow S.uniformizer n) (g a)
+      => LDiv.make (g d.inv) $ pmap (`* _) (inv (pmap (pow __ n) gu) *> inv g.func-pow) *> inv g.func-* *> pmap g d.inv-right
+  }
+
+\lemma quotHom-natural {R S : AdicDVR} {g : RingHom R S} {gu : g R.uniformizer = S.uniformizer} {n : Nat} (x : R.quot (suc n))
+  : S.quotMap n (quotHom g gu (suc n) x) = quotHom g gu n (R.quotMap n x) \elim x
+  | in~ a => idp
+
+-- | The map of completions `lim R/πⁿ → lim S/πⁿ`
+\func completionMap {R S : AdicDVR} (g : RingHom R S) (gu : g R.uniformizer = S.uniformizer)
+  : RingHom (RingSeqLimit R.tower) (RingSeqLimit S.tower)
+  => RingSeqLimit.map (quotHom g gu) \lam n => quotHom-natural
+
+\lemma completionMap-natural {R S : AdicDVR} {g : RingHom R S} {gu : g R.uniformizer = S.uniformizer} (x : R)
+  : completionMap g gu (R.toDVRCompletion x) = S.toDVRCompletion (g x)
+  => RingSeqLimit.ext \lam n => idp
+
+-- | `π` is preserved and reflected: divisibility by `πⁿ` is reflected by an injective homomorphism with an inverse up to `π`
+\lemma reflect-ldiv {R S : AdicDVR} (g : RingHom R S) (ge : IsEquiv g) (gu : g R.uniformizer = S.uniformizer) {n : Nat} {a : R}
+                    (d : TruncP (LDiv (pow S.uniformizer n) (g a))) : TruncP (LDiv (pow R.uniformizer n) a)
+  => TruncP.map d \lam (e : LDiv (pow S.uniformizer n) (g a)) => LDiv.make (IsEquiv.ret ge e.inv) $ IsEquiv.isInj ge $
+       g.func-* *> pmap2 (*) (g.func-pow *> pmap (pow __ n) gu) (IsEquiv.f_ret ge) *> e.inv-right
+
+-- | If `g` reflects divisibility by powers of `π`, the maps `R/πⁿ → S/πⁿ` are injective
+\lemma quotHom-inj' {R S : AdicDVR} {g : RingHom R S} {gu : g R.uniformizer = S.uniformizer}
+                    (refl : \Pi {n : Nat} {a : R} -> TruncP (LDiv (pow S.uniformizer n) (g a)) -> TruncP (LDiv (pow R.uniformizer n) a)) {n : Nat}
+  : IsInj (quotHom g gu n)
+  => \lam {x} {y} => \case \elim x, \elim y \with {
+    | in~ a, in~ b => \lam p => R.quot-eq.2 $ refl $ transport (\lam z => TruncP (LDiv _ z)) (inv (g.func-+ *> pmap (_ +) g.func-negative)) (S.quot-eq.1 p)
+  }
+
+-- | If `g` is an isomorphism preserving `π`, the maps `R/πⁿ → S/πⁿ` are injective
+\lemma quotHom-inj {R S : AdicDVR} {g : RingHom R S} (ge : IsEquiv g) {gu : g R.uniformizer = S.uniformizer} {n : Nat} : IsInj (quotHom g gu n)
+  => quotHom-inj' (reflect-ldiv g ge gu)
+
+-- | A homomorphism out of a discrete DVR preserving `π` reflects divisibility by powers of `π`
+\lemma reflect-discrete {R : DiscreteDVR} {S : AdicDVR} (g : RingHom R S) (gu : g R.uniformizer = S.uniformizer) {n : Nat} {a : R}
+                        (d : TruncP (LDiv (pow S.uniformizer n) (g a))) : TruncP (LDiv (pow R.uniformizer n) a)
+  => \case R.decideEq a 0 \with {
+    | yes a=0 => inP $ LDiv.make 0 $ zro_*-right *> inv a=0
+    | no a/=0 => \case R.factor a a/=0 \as f, LinearOrder.dec<_<= f.3 n \with {
+      | (u, ui, m, e), inr n<=m => inP $ LDiv.make (u * pow R.uniformizer (m -' n)) $ equation.cRing {e, pow-split n<=m}
+      | (u, ui, m, e), inl m<n => \case d \with {
+        | inP (dd : LDiv) => absurd $ S.notDiv-unit (g.func-Inv ui) {m} $ LDiv.make (pow S.uniformizer (n -' suc m) * dd.inv) $
+            equation.cRing {pow-split (suc_<_<= m<n)} *> dd.inv-right *> pmap g e *> g.func-* *> pmap (_ *) (g.func-pow *> pmap (pow __ m) gu)
+      }
+    }
+  }
+  \where
+    \lemma pow-split {M : Monoid} {x : M} {n m : Nat} (n<=m : n <= m) : pow x m = pow x n * pow x (m -' n)
+      => pmap (pow x) (inv (<=_exists' n<=m)) *> M.pow_+
+      \where
+        \lemma <=_exists' {n m : Nat} (n<=m : n <= m) : n Nat.+ (m -' n) = m
+          => <=_exists n<=m
+
+-- | Completeness is invariant under isomorphisms preserving `π`
+\lemma iso-complete {R S : AdicDVR} (g : RingHom S R) (ge : IsEquiv g) (gu : g S.uniformizer = R.uniformizer) (Rc : R.IsDVRComplete) : S.IsDVRComplete
+  => \lam s => \case Rc (completionMap g gu s) \with {
+    | inP (x, p) => inP (IsEquiv.ret ge x, RingSeqLimit.ext \lam n => quotHom-inj ge {gu} $
+        pmap FactorRing.inF (IsEquiv.f_ret ge) *> pmap (RingSeqLimit.proj n) p)
+  }
+
+-- | The π-adic DVR structure of `R` transported to a ring `S` with an isomorphism `g : S ≅ R`
+\func transportAdicDVR (R : AdicDVR) {S : CRing} (g : RingHom S R) (ge : IsEquiv g) (u : S) (gu : g u = R.uniformizer) : AdicDVR \cowith
+  | CRing => S
+  | uniformizer => u
+  | unif-regular {x} {y} p => IsEquiv.isInj ge $ R.unif-regular $ inv (gmul gu) *> pmap g p *> gmul gu
+  | unif-notInv i => R.unif-notInv $ transport Inv gu (g.func-Inv i)
+  | unif-residue x => \case R.unif-residue (g x) \with {
+    | byLeft (d : LDiv) => byLeft $ LDiv.make (IsEquiv.ret ge d.inv) $ IsEquiv.isInj ge $ gmul gu *> pmap (_ *) (IsEquiv.f_ret ge) *> d.inv-right
+    | byRight i => byRight (g.equiv-Inv ge i)
+  }
+  | unif-separated {x} d => IsEquiv.isInj ge $ R.unif-separated (\lam n => TruncP.map (d n) \lam (e : LDiv (pow u n) x) =>
+      LDiv.make (g e.inv) $ pmap (`* _) (inv (pmap (pow __ n) gu) *> inv g.func-pow) *> inv g.func-* *> pmap g e.inv-right) *> inv g.func-zro
+  \where {
+    \lemma gmul {R : AdicDVR} {S : CRing} {g : RingHom S R} {u : S} (gu : g u = R.uniformizer) {x : S} : g (u * x) = R.uniformizer * g x
+      => g.func-* *> pmap (`* _) gu
+  }
+
+-- | The complete π-adic DVR structure of `R` transported to a ring `S` with an isomorphism `g : S ≅ R`
+\func transportCompleteAdicDVR (R : CompleteAdicDVR) {S : CRing} (g : RingHom S R) (ge : IsEquiv g) (u : S) (gu : g u = R.uniformizer) : CompleteAdicDVR \cowith
+  | AdicDVR => transportAdicDVR R g ge u gu
+  | isDVRComplete => iso-complete {R} {transportAdicDVR R g ge u gu} g ge gu R.isDVRComplete
+
+-- | If `h : R → S` preserves `π`, `S` is complete and every `R/πⁿ → S/πⁿ` is an isomorphism, then `R̂ ≅ Ŝ ≅ S`
+\lemma completion-recognition {R S : AdicDVR} (h : RingHom R S) (hu : h R.uniformizer = S.uniformizer)
+                              (e : \Pi (n : Nat) -> IsEquiv (quotHom h hu n)) : IsEquiv (completionMap h hu)
+  => RingSeqLimit.map-equiv {_} {_} {quotHom h hu} {\lam n => quotHom-natural} e
+
+-- | If `f : A → R` hits `π` and every residue class modulo `π`, then it hits every residue class modulo `πⁿ`
+\lemma residue-lift {A : CRing} {R : AdicDVR} (f : RingHom A R) {a0 : A} (fa : f a0 = R.uniformizer)
+                    (res : \Pi (x : R) -> ∃ (a : A) (LDiv R.uniformizer (x - f a))) (n : Nat) (x : R)
+  : ∃ (a : A) (TruncP (LDiv (pow R.uniformizer n) (x - f a))) \elim n
+  | 0 => inP (0, inP (LDiv.make (x - f 0) ide-left))
+  | suc n => \case res x \with {
+    | inP (a, d) => \case residue-lift f fa res n d.inv \with {
+      | inP (b, inP e) => inP (a + a0 * b, inP $ LDiv.make e.inv $
+          (equation.cRing : pow R.uniformizer (suc n) * e.inv = R.uniformizer * (pow R.uniformizer n * e.inv)) *> pmap (R.uniformizer *) e.inv-right *>
+          lem d.inv-right *> pmap (x -) (inv (f.func-+ *> pmap (f a +) (f.func-* *> pmap (`* f b) fa))))
+    }
+  }
+  \where
+    \private \lemma lem {R : CRing} {pi x y fa fb : R} (d : pi * y = x - fa) : pi * (y - fb) = x - (fa + pi * fb)
+      => equation.cRing {d}
+
+-- | Under the hypotheses of {residue-lift}, every element of `R/πⁿ` comes from `A`
+\lemma residue-lift-quot {A : CRing} {R : AdicDVR} (f : RingHom A R) {a0 : A} (fa : f a0 = R.uniformizer)
+                         (res : \Pi (x : R) -> ∃ (a : A) (LDiv R.uniformizer (x - f a))) {n : Nat} (y : R.quot n)
+  : ∃ (a : A) (FactorRing.inF (f a) = y)
+  => \case R.quot-surj y \with {
+    | inP (x, p) => \case residue-lift f fa res n x \with {
+      | inP (a, d) => inP (a, inv (R.quot-eq.2 d) *> p)
+    }
+  }

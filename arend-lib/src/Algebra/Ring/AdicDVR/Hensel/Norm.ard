@@ -1,0 +1,120 @@
+{- | Hensel's lemma, norm form, for the norm `|x| = ρ^v(x)` of {adicValuedRing} on a complete π-adic DVR.
+ -   Public API (`|·|` is `lnorm {adicValuedRing (valuation R) r}`):
+ -   * {hensel-norm}: if `|f(a)| < |f'(a)|²`, then `f` has a root `b` with `|b - a| < |f'(a)|`;
+ -   * {hensel-norm-unique}: such a root is unique;
+ -   * {hensel-norm-dist}, {hensel-norm-dist'}: `|f(a)| = |f'(a)| |b - a|`, that is, `|b - a| = |f(a)| / |f'(a)|`;
+ -   * {hensel-norm-deriv}: `|f'(b)| = |f'(a)|`; {hensel-norm-deriv-pos}: `|f'(a)| > 0`.
+ -   Everything is reduced to the divisibility form in {Algebra.Ring.AdicDVR.Hensel} by {hensel-norm.setup}:
+ -   `f'(a) = uπᵏ` with a unit `u` and `π^(2k+1) | f(a)`; then `|x| < ρᵏ ⇔ π^(k+1) | x` ({hensel-norm.small}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.Hensel
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Derivative
+\import Arith.Conat
+\import Arith.Conat.Pow
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.NormedAbGroup
+\open Monoid
+\open Conat
+
+-- | Hensel's lemma, norm form: if `|f(a)| < |f'(a)|²`, then `f` has a root `b` with `|b - a| < |f'(a)|`
+\lemma hensel-norm {R : CompleteAdicDVR} (r : PowBase) (f : Poly R) {a : R}
+                   (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+  : \Sigma (b : R) (polyEval f b = 0) (lnorm {adicValuedRing (valuation R) r} (b - a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+  \level \lam s t => ext (hensel-norm-unique r f h s.2 t.2 s.3 t.3)
+  => \case setup r f h \with {
+    | inP (u, ui, k, fa', fa) => \have t => hensel f ui fa' fa
+                                 \in (t.1, t.2, transportInv (_ <) (pmap (adicField.cp {valuation R} {r}) fa' *> unit-pow ui) (small.2 t.3))
+  }
+  \where {
+    -- | `|uπᵏ| = ρᵏ`
+    \lemma unit-pow {R : AdicDVR} {r : PowBase} {u : R} (ui : Inv u) {k : Nat}
+      : adicField.cp {valuation R} {r} (u * pow R.uniformizer k) = Real.fromRat (pow r.base k)
+      => adicField.cp-* *> pmap2 (*) (adicField.cp-unit ui) adicField.cp-pow *> ide-left
+
+    -- | `|x| < ρᵏ` if and only if `π^(k+1) | x`
+    \lemma small {R : AdicDVR} {r : PowBase} {k : Nat} {x : R}
+      : adicField.cp {valuation R} {r} x < Real.fromRat (pow r.base k) <-> TruncP (LDiv (pow R.uniformizer (suc k)) x)
+      => (\lam p => (valuation R).val-div (cpow<-geq p),
+          \lam d => cpow-anti {r} {fromNat (suc k)} {(valuation R).val x} (\lam j p => <=c-mono {(valuation R).val x} (fromNat-char.1 p) ((valuation R).div-val {suc k} {x} d)) <∘r
+                      =_<= cpow-fromNat <∘r rat_real_<.1 (transport (_ <) ide-right (RatField.<_*_positive-right (RatField.pow>0 r.base>0) r.base<1)))
+
+    -- | `f'(a) = uπᵏ` with a unit `u`, and `π^(2k+1) | f(a)`
+    \lemma setup {R : AdicDVR} (r : PowBase) (f : Poly R) {a : R}
+                 (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+      : ∃ (u : R) (Inv u) (k : Nat) (polyEval (polyDeriv f) a = u * pow R.uniformizer k) (TruncP (LDiv (pow R.uniformizer (suc (k Nat.+ k))) (polyEval f a)))
+      => \case adicField.cp>0-factor {valuation R} {r} (deriv-pos h) \with {
+        | inP (u, ui, k, fa') => inP (u, ui, k, fa', (valuation R).val-div $ cpow<-geq $ h <∘l
+            =_<= (pmap2 (*) (pmap (adicField.cp {valuation R} {r}) fa' *> unit-pow ui) (pmap (adicField.cp {valuation R} {r}) fa' *> unit-pow ui) *> RealField.*-rat *> pmap Real.fromRat (inv pow_+)))
+      }
+
+    \lemma deriv-pos {R : AdicDVR} {r : PowBase} {x y : R} (h : adicField.cp {valuation R} {r} y < adicField.cp {valuation R} {r} x * adicField.cp {valuation R} {r} x)
+      : 0 < adicField.cp {valuation R} {r} x
+      => (RealField.<_*_positive-dec-left adicField.cp>=0 (adicField.cp>=0 <∘r h)).1
+  }
+
+-- | Uniqueness in the norm form of Hensel's lemma
+\lemma hensel-norm-unique {R : AdicDVR} (r : PowBase) (f : Poly R) {a : R}
+                          (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+                          {b b' : R} (fb : polyEval f b = 0) (fb' : polyEval f b' = 0)
+                          (d : lnorm {adicValuedRing (valuation R) r} (b - a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+                          (d' : lnorm {adicValuedRing (valuation R) r} (b' - a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a)) : b = b'
+  => \case hensel-norm.setup r f h \with {
+    | inP (u, ui, k, fa', _) => \have q => pmap (adicField.cp {valuation R} {r}) fa' *> hensel-norm.unit-pow ui
+                                \in hensel-unique f ui fa' fb fb' (hensel-norm.small.1 (transport (_ <) q d)) (hensel-norm.small.1 (transport (_ <) q d'))
+  }
+
+-- | `|f'(a)| > 0`
+\lemma hensel-norm-deriv-pos {R : AdicDVR} {r : PowBase} {f : Poly R} {a : R}
+                             (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+  : 0 < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a)
+  => hensel-norm.deriv-pos h
+
+-- | `|f(a)| = |f'(a)| |b - a|`
+\lemma hensel-norm-dist {R : AdicDVR} (r : PowBase) (f : Poly R) {a : R}
+                        (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+                        {b : R} (fb : polyEval f b = 0) (d : lnorm {adicValuedRing (valuation R) r} (b - a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+  : lnorm {adicValuedRing (valuation R) r} (polyEval f a) = lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (b - a)
+  => \case hensel-norm.setup r f h \with {
+    | inP (u, ui, k, fa', _) => \case hensel-root f ui fa' fb (hensel-norm.small.1 (transport (_ <) (pmap (adicField.cp {valuation R} {r}) fa' *> hensel-norm.unit-pow ui) d)) \with {
+      | inP (w, wi, e) => pmap (adicField.cp {valuation R} {r}) e *> adicField.cp-* *> pmap2 (*) adicField.cp-* (adicField.cp-unit wi) *> ide-right *>
+                            pmap (_ *) (pmap (adicField.cp {valuation R} {r}) (equation.cRing : a - b = negative (b - a)) *> adicField.cp-neg)
+    }
+  }
+
+-- | `|b - a| = |f(a)| / |f'(a)|`
+\lemma hensel-norm-dist' {R : AdicDVR} (r : PowBase) (f : Poly R) {a : R}
+                         (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+                         {b : R} (fb : polyEval f b = 0) (d : lnorm {adicValuedRing (valuation R) r} (b - a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+  : lnorm {adicValuedRing (valuation R) r} (b - a) = lnorm {adicValuedRing (valuation R) r} (polyEval f a) * RealField.pinv (lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a)) (hensel-norm-deriv-pos h)
+  => inv $ adicField.pinv-eq (hensel-norm-deriv-pos h) (*-comm *> inv (hensel-norm-dist r f h fb d))
+
+-- | `|f'(b)| = |f'(a)|`
+\lemma hensel-norm-deriv {R : AdicDVR} (r : PowBase) (f : Poly R) {a : R}
+                         (h : lnorm {adicValuedRing (valuation R) r} (polyEval f a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a) * lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+                         {b : R} (d : lnorm {adicValuedRing (valuation R) r} (b - a) < lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a))
+  : lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) b) = lnorm {adicValuedRing (valuation R) r} (polyEval (polyDeriv f) a)
+  => \case hensel-norm.setup r f h \with {
+    | inP (u, ui, k, fa', _) => \have q => pmap (adicField.cp {valuation R} {r}) fa' *> hensel-norm.unit-pow ui
+                                \in \case hensel-deriv f ui fa' (hensel-norm.small.1 (transport (_ <) q d)) \with {
+                                  | inP (w, wi, e) => pmap (adicField.cp {valuation R} {r}) e *> hensel-norm.unit-pow wi *> inv q
+                                }
+  }

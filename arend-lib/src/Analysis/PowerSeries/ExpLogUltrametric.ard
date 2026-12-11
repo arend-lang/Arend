@@ -1,0 +1,66 @@
+{- | `exp` and `log(1 + ·)` are mutually inverse in ultrametric Banach algebras, under explicit convergence hypotheses.
+ -   Public API:
+ -   * {exp-log1p-ultra}: `exp(log(1 + x)) = 1 + x` if `∑ (-1)ⁿ⁺¹xⁿ/n` converges absolutely, its terms are bounded by
+ -     `g` and `∑ ‖1/n!‖gⁿ` converges;
+ -   * {log1p-expm1-ultra}: `log(1 + (exp x - 1)) = x` if `∑ xⁿ/n!` converges absolutely, the terms of `exp x - 1`
+ -     are bounded by `g` and `∑ ‖1/n‖gⁿ` converges.
+ -   Both follow from the formal identities {compose-coef-expm1-log1p} and {compose-coef-log1p-expm1} via
+ -   {compose-converges-ultra}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.FormalSeries.Composition
+\import Algebra.Semiring
+\import Analysis.PowerSeries
+\import Analysis.PowerSeries.RatCoef
+\import Analysis.Series
+\import Analysis.SeriesComposition.Ultrametric
+\import Arith.Exp
+\import Arith.Log
+\import Arith.Real.UpperReal
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachAlgebra
+\import Topology.NormedAbGroup
+\import Topology.NormedRing.Ultrametric
+\open Monoid
+
+-- | `exp(log(1 + x)) = 1 + x`
+\lemma exp-log1p-ultra {A : UltrametricBanachAlgebra} {x : A} (xc : A.IsCentral x) {lc : IsAbsConvSeries (powerSeries log1pCoef x)}
+                       {g : ExUpperReal} (g>=0 : 0 <= g) (gb : \Pi (k : Nat) -> norm (powerSeries log1pCoef x k) <= g)
+                       (ec : IsConvUpperSeries \lam n => norm (expCoef {A} n) * ExUpperRealSemigroup.pow g n)
+                       {c : IsAbsConvSeries (powerSeries expCoef (log1pSum x lc))}
+  : expSum (log1pSum x lc) c = 1 + x
+  => \have | comp : IsSeriesSum (\lam k => fcompose expm1Coef log1pCoef k * pow x k) (expSum (log1pSum x lc) c - 1)
+               => compose-converges-ultra xc A.fromRat_zro lc log1pSum-isSum g>=0 gb (expm1-bound ec) expm1-isSum
+           | coef k : fcompose expm1Coef log1pCoef k * pow x k = subst-ide k * pow x k
+               => pmap (`* _) (fromRat-fcompose exp-1-coef log1p-coef k *> pmap A.fromRat (compose-coef-expm1-log1p k) *> exp-log1p.subst-ide_fromRat)
+     \in inv zro-right *> pmap (_ +) (inv negative-left) *> inv +-assoc *> pmap (+ 1) (A.limit-unique (transport (IsSeriesSum __ _) (ext coef) comp) (subst-ide-seriesSum x)) *> +-comm
+  \where
+    \lemma expm1-bound {A : BanachAlgebra} {g : ExUpperReal} (ec : IsConvUpperSeries \lam n => norm (expCoef {A} n) * ExUpperRealSemigroup.pow g n)
+      : IsConvUpperSeries \lam n => norm (expm1Coef {A} n) * ExUpperRealSemigroup.pow g n
+      => series_<= (\lam n => \case \elim n \with {
+        | 0 => =_<= (pmap (\lam z => norm z * ExUpperRealSemigroup.pow g 0) A.fromRat_zro) <=∘ ExUpperRealSemigroup.<=_* (=_<= norm_zro <=∘ norm>=0) <=-refl
+        | suc n => <=-refl
+      }) ec
+
+-- | `log(1 + (exp x - 1)) = x`
+\lemma log1p-expm1-ultra {A : UltrametricBanachAlgebra} {x : A} (xc : A.IsCentral x) {ec : IsAbsConvSeries (powerSeries expCoef x)}
+                         {g : ExUpperReal} (g>=0 : 0 <= g) (gb : \Pi (k : Nat) -> norm (powerSeries expm1Coef x k) <= g)
+                         (lc : IsConvUpperSeries \lam n => norm (log1pCoef {A} n) * ExUpperRealSemigroup.pow g n)
+                         {c : IsAbsConvSeries (powerSeries log1pCoef (expSum x ec - 1))}
+  : log1pSum (expSum x ec - 1) c = x
+  => \have | comp : IsSeriesSum (\lam k => fcompose log1pCoef expm1Coef k * pow x k) (log1pSum (expSum x ec - 1) c)
+               => compose-converges-ultra xc A.fromRat_zro (expm1-absConv ec) expm1-isSum g>=0 gb lc log1pSum-isSum
+           | coef k : fcompose log1pCoef expm1Coef k * pow x k = subst-ide k * pow x k
+               => pmap (`* _) (fromRat-fcompose log1p-coef exp-1-coef k *> pmap A.fromRat (compose-coef-log1p-expm1 k) *> exp-log1p.subst-ide_fromRat)
+     \in A.limit-unique (transport (IsSeriesSum __ _) (ext coef) comp) (subst-ide-seriesSum x)
+  \where
+    \lemma expm1-absConv {A : BanachAlgebra} {x : A} (ec : IsAbsConvSeries (powerSeries expCoef x)) : IsAbsConvSeries (powerSeries expm1Coef x)
+      => series_<= (\lam n => \case \elim n \with {
+        | 0 => =_<= (pmap norm (pmap (`* _) A.fromRat_zro *> zro_*-left) *> norm_zro) <=∘ norm>=0
+        | suc n => <=-refl
+      }) ec

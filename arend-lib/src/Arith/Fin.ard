@@ -4,11 +4,15 @@
 \import Algebra.Monoid
 \import Algebra.Monoid.GCD
 \import Algebra.Monoid.Prime
+\import Algebra.Pointed
 \import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
 \import Algebra.Ring.RingHom
 \import Algebra.Semiring
 \import Arith.Int
 \import Arith.Nat
+\import Equiv
 \import Function
 \import Function.Meta
 \import Logic
@@ -19,7 +23,8 @@
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
-\import Set \hiding (#)
+\import Relation.Equivalence
+\import Set
 \open Nat(div,mod)
 \open AddMonoid
 
@@ -130,7 +135,43 @@
     \lemma finMod-pow {n a k : Nat} : (FinRing {n}).pow (finMod a) k = finMod (Monoid.pow a k) \elim k
       | 0 => idp
       | suc k => pmap (\lam (x : Fin (suc n)) => finMod (x Nat.* finMod {n} a)) finMod-pow *> mod_*-left *> mod_*-right
+
+    -- | `ℤ → ℤ/(n+1)` is the identity on representatives.
+    \lemma intHom-pos {n : Nat} (a : Fin (suc n)) : intHom {n} (pos a) = a
+      => fin_nat-inj $ pmap (\lam k => k Nat.mod suc n) (natMod=mod a (suc n)) *> mod_< (mod<right {a} suc/=0) *> mod_< (fin_< a)
+
+    -- | The kernel of `ℤ → ℤ/(n+1)` is `(n+1)ℤ`.
+    \lemma intHom-zero {n : Nat} {x : Int} : intHom {n} x = 0 <-> TruncP (Monoid.LDiv (pos (suc n)) x)
+      => (\lam q => inP $ transport (Monoid.LDiv _) IntRing.zro-right $ modEq-ldiv x 0 n $ inv mod-mod *> pmap (\lam (j : Fin (suc n)) => (j : Nat)) q *> inv (mod_< (NatOrder.zero<suc {n})),
+          \lam d => fin_nat-inj $ pmap (\lam k => k Nat.mod suc n) $ ldiv-modEq x 0 n $ TruncP.map d \lam (e : Monoid.LDiv {IntRing} (pos (suc n)) x) => Monoid.LDiv.make {IntEuclidean} e.inv $ e.inv-right *> inv IntRing.zro-right)
+
+    -- | A homomorphism `f : ℤ → R` with `f (n+1) = 0` induces `ℤ/(n+1) → R`, which computes on representatives.
+    \func finLift {R : Ring} {n : Nat} (f : RingHom IntRing R) (fn : f (pos (suc n)) = 0) : RingHom (FinRing {n}) R \cowith
+      | func a => f (pos a)
+      | func-+ {a} {b} => mod-lem f fn (a Nat.+ b) *> f.func-+
+      | func-ide => mod-lem f fn 1 *> f.func-ide
+      | func-* {a} {b} => mod-lem f fn (a Nat.* b) *> f.func-*
+      \where
+        \lemma mod-lem {R : Ring} {n : Nat} (f : RingHom IntRing R) (fn : f (pos (suc n)) = 0) (k : Nat) : f (pos (k Nat.mod suc n)) = f (pos k)
+          => inv $ pmap (\lam x => f (pos x)) (inv (Nat.divModProp k (suc n))) *> f.func-+ *> pmap (+ _) (f.func-* {pos (suc n)} {pos (k Nat.div suc n)} *> pmap (* _) fn *> R.zro_*-left) *> zro-left
+
+    \lemma finLift-intHom {R : Ring} {n : Nat} {f : RingHom IntRing R} {fn : f (pos (suc n)) = 0} (x : Int)
+      : finLift f fn (intHom x) = f x
+      => finLift.mod-lem f fn _ *> inv (pmap f (inv (natDivModProp x n)) *> f.func-+ *> pmap (+ _) (f.func-* *> pmap (* _) fn *> R.zro_*-left) *> zro-left)
+
+    -- | Homomorphisms out of `ℤ/(n+1)` are determined by their values on integers.
+    \lemma finLift-unique {R : Ring} {n : Nat} {g h : RingHom (FinRing {n}) R} (p : \Pi (x : Int) -> g (intHom x) = h (intHom x)) (a : FinRing {n}) : g a = h a
+      => pmap g (inv (intHom-pos a)) *> p (pos a) *> pmap h (intHom-pos a)
   }
+
+\lemma Z/nZ=FinRing {n : Nat}
+  : IsEquiv {FactorRing (Ideal.closure1 (pos (suc n)))} {FinRing {n}} (factor-lift FinRing.intHom factor-lem)
+  => IsEquiv.fromInjSurj (\lam {x} {y} => \case \elim x, \elim y \with {
+    | in~ x, in~ y => \lam p => FactorRing.fequiv $ Ideal.closure1_LDiv.2 $ FinRing.intHom-zero.1 $ FinRing.intHom.func-minus *> AddGroup.toZero p
+  }) \lam y => inP (in~ (pos y), FinRing.intHom-pos y)
+  \where
+    \lemma factor-lem {x : Int} (c : Ideal.closure1 (pos (suc n)) x) : FinRing.intHom {n} x = 0
+      => FinRing.intHom-zero.2 $ Ideal.closure1_LDiv.1 c
 
 \instance FinEuclidean {n : Nat} : EuclideanRingData (Fin (suc n))
   | CRing => FinRing {n}

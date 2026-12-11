@@ -1,0 +1,302 @@
+{- | Teichmüller lifts and the structure of `ℤ_p^×`.
+ -   Public API (for `P : Prime`, `ℤ_p = PAdicIntDVR P`, `𝔽_p = ZModPow P 1`, `p - 1 = level P 1`):
+ -   * {padicResidue}: reduction `ℤ_p → 𝔽_p`; {ResidueField}: `𝔽_p` as a field; {residue-zero}, {residue-eq},
+ -     {residue-unit} (`x` is a unit iff `x mod p ≠ 0`), {residueLift}/{residue-lift};
+ -   * {residue-hensel}, {residue-hensel-unique}: Hensel's lemma for simple roots mod `p`;
+ -   * {teich}: the Teichmüller map `ω : 𝔽_p → ℤ_p`, the unique root of `X^p - X` with residue `a` ({teich-root},
+ -     {teich-residue}, {teich-pow}: `ω(a)^p = ω(a)`, {teich-unique}); it is multiplicative ({teich-*}, {teich-zro},
+ -     {teich-ide}, {teichHom});
+ -   * roots of unity: {teich-root-of-unity} (`ω(a)^(p-1) = 1` for `a ≠ 0`), {root-of-unity-inv}, {root-of-unity-teich}
+ -     (every root of `X^(p-1) = 1` is `ω` of its nonzero residue); the group {Mu} `= μ_(p-1)` and
+ -     {muResidue-equiv}: `μ_(p-1) ≅ 𝔽_p^×` via reduction, with inverse `ω`;
+ -   * {unitDecomp}, {unitDecomp-equiv}: the group isomorphism `ℤ_p^× ≅ μ_(p-1) × (1 + pℤ_p)`,
+ -     `u ↦ (ω(u mod p), u/ω(u mod p))`, with inverse {unitCompose} `(m, v) ↦ mv`; {OnePlus} `= 1 + pℤ_p` ({oneSub-char}).
+ -   Helpers on polynomials: {polyEval-X}, {polyEval-pow}, {polyDeriv-pow-eval}.
+ -   Proof: `ω(a)` is the Hensel lift of the root `a` of `X^p - X` mod `p` (Fermat); the derivative `pX^(p-1) - 1` is
+ -   `≡ -1`, so roots are unique in each residue class, which gives multiplicativity.
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.Product
+\import Algebra.Group.SubGroup
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR.Hensel
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Derivative
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Arith.Fin
+\import Arith.Nat
+\import Arith.Nat.EulerTotient
+\import Arith.Nat.Fermat
+\import Arith.Prime (prime>1)
+\import Arith.PAdic.Int
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | The residue map `ℤ_p → 𝔽_p = ℤ/p`
+\func padicResidue (P : Prime {NatSemiring}) : RingHom (PAdicInt P) (ZModPow P 1)
+  => PAdicInt.proj 1
+
+-- | `p = level p 1 + 1`
+\lemma level1 {P : Prime {NatSemiring}} : suc (level P 1) = P
+  => level-pow {P} {1} (padicLocal.p>0 {P}) *> NatSemiring.ide-left
+
+-- | The residue field `𝔽_p`
+\func ResidueField (P : Prime {NatSemiring}) : DiscreteField => FinField {level P 1} {residue-prime}
+  \where
+    \lemma residue-prime {P : Prime {NatSemiring}} : Prime {NatSemiring} (suc (level P 1))
+      => transportInv (\lam n => Prime {NatSemiring} n) level1 P
+
+-- | `p | x` if and only if the residue of `x` vanishes
+\lemma residue-zero {P : Prime {NatSemiring}} {x : PAdicIntDVR P} : TruncP (LDiv (intMap (pos P)) x) <-> padicResidue P x = 0
+  => \have t => PAdicIntDVR.proj-zero {P} {1} {x}
+     \in (\lam d => t.1 (transportInv (\lam z => TruncP (LDiv z x)) (ide-left {PAdicIntDVR P}) d), \lam e => transport (\lam z => TruncP (LDiv z x)) (ide-left {PAdicIntDVR P}) (t.2 e))
+
+-- | `b ≡ a (mod p)` if and only if `b` and `a` have the same residue
+\lemma residue-eq {P : Prime {NatSemiring}} {a b : PAdicIntDVR P} : TruncP (LDiv (intMap (pos P)) (b - a)) <-> padicResidue P b = padicResidue P a
+  => (\lam d => AddGroup.fromZero $ inv (padicResidue P).func-minus *> residue-zero.1 d, \lam e => residue-zero.2 $ (padicResidue P).func-minus *> AddGroup.toZero e)
+
+-- | `p` has residue `0`
+\lemma residue-unif {P : Prime {NatSemiring}} : padicResidue P (intMap (pos P)) = 0
+  => residue-zero.1 $ inP $ LDiv.make 1 (ide-right {PAdicIntDVR P})
+
+-- | `x` is a unit if and only if its residue does not vanish
+\lemma residue-unit {P : Prime {NatSemiring}} {x : PAdicIntDVR P} : Inv x <-> padicResidue P x /= 0
+  => (\lam xi r=0 => zro/=ide-res $ inv (zro_*-left {ZModPow P 1} {(padicResidue P).func xi.inv}) *> pmap (`* _) (inv r=0) *> inv (padicResidue P).func-* *> pmap (padicResidue P) xi.inv-right *> (padicResidue P).func-ide,
+      \lam r/=0 => \case (PAdicIntDVR P).residue-or x \with {
+        | inl d => absurd $ r/=0 $ residue-zero.1 (inP d)
+        | inr xi => xi
+      })
+
+-- | `0 ≠ 1` in `𝔽_p`
+\lemma zro/=ide-res {P : Prime {NatSemiring}} : Not (zro {ZModPow P 1} = ide)
+  => (ResidueField P).zro/=ide
+
+-- | The lift `ℤ/p → ℤ ⊆ ℤ_p` of residues
+\func residueLift {P : Prime {NatSemiring}} (a : ZModPow P 1) : PAdicIntDVR P => intMap (pos a)
+
+\lemma residue-lift {P : Prime {NatSemiring}} (a : ZModPow P 1) : padicResidue P (residueLift a) = a
+  => PAdicInt.proj-intMap {P} {1} (pos a) *> FinRing.intHom-pos a
+
+-- | Hensel's lemma for `ℤ_p` in terms of residues: a simple root of `f mod p` lifts to a root of `f`
+\lemma residue-hensel {P : Prime {NatSemiring}} (f : Poly (PAdicIntDVR P)) {a : PAdicIntDVR P}
+                      (fa : padicResidue P (polyEval f a) = 0) (fa' : padicResidue P (polyEval (polyDeriv f) a) /= 0)
+  : \Sigma (b : PAdicIntDVR P) (polyEval f b = 0) (padicResidue P b = padicResidue P a)
+  \level \lam s t => ext (residue-hensel-unique f fa' s.2 t.2 s.3 t.3)
+  => \have h => hensel-simple f (residue-unit.2 fa') (residue-zero.2 fa) \in (h.1, h.2, residue-eq.1 h.3)
+
+-- | Uniqueness in {residue-hensel}
+\lemma residue-hensel-unique {P : Prime {NatSemiring}} (f : Poly (PAdicIntDVR P)) {a : PAdicIntDVR P} (fa' : padicResidue P (polyEval (polyDeriv f) a) /= 0)
+                             {b b' : PAdicIntDVR P} (fb : polyEval f b = 0) (fb' : polyEval f b' = 0) (d : padicResidue P b = padicResidue P a) (d' : padicResidue P b' = padicResidue P a) : b = b'
+  => hensel-simple-unique f (residue-unit.2 fa') fb fb' (residue-eq.2 d) (residue-eq.2 d')
+
+-- | `X(a) = a`
+\lemma polyEval-X {R : CRing} {a : R} : polyEval (padd 1 0) a = a
+  => simplify
+
+-- | `Xⁿ(a) = aⁿ`
+\lemma polyEval-pow {R : CRing} {a : R} {n : Nat} : polyEval (pow (padd 1 0) n) a = pow a n
+  => (polyEvalRingHom a).func-pow *> pmap (pow __ n) polyEval-X
+
+-- | `(X^(n+1))'(a) = (n+1)aⁿ`
+\lemma polyDeriv-pow-eval {R : CRing} {a : R} {n : Nat} : polyEval (polyDeriv (pow (padd 1 0) (suc n))) a = natCoef (suc n) * pow a n \elim n
+  | 0 => step {R} {a} {0} *> pmap (`* a + 1) deriv-ide *> rewrite (natCoefSuc 0, natCoefZero) equation.cRing
+  | suc n => step {R} {a} {suc n} *> pmap (`* a + _) (polyDeriv-pow-eval {R} {a} {n}) *> rewrite (natCoefSuc (suc n)) equation.cRing
+  \where {
+    \lemma step {R : CRing} {a : R} {n : Nat} : polyEval (polyDeriv (pow (padd 1 0) (suc n))) a = polyEval (polyDeriv (pow (padd 1 0) n)) a * a + pow a n
+      => pmap (polyEval __ a) polyDeriv_* *> (polyEvalRingHom a).func-+ *>
+           pmap2 (+) ((polyEvalRingHom a).func-* *> pmap (_ *) polyEval-X)
+                     ((polyEvalRingHom a).func-* *> pmap2 (*) polyEval-pow (pmap (polyEval __ a) polyDeriv_X *> (polyEvalRingHom a).func-ide) *> ide-right)
+
+    \lemma deriv-ide {R : CRing} {a : R} : polyEval (polyDeriv (pow (padd 1 0) 0)) a = 0
+      => simplify
+  }
+
+-- | The Teichmüller polynomial `X^p - X`
+\func teichPoly (P : Prime {NatSemiring}) : Poly (PAdicIntDVR P) => pow (padd 1 0) (suc (level P 1)) - padd 1 0
+
+\lemma teichPoly-eval {P : Prime {NatSemiring}} {b : PAdicIntDVR P} : polyEval (teichPoly P) b = pow b (suc (level P 1)) - b
+  => (polyEvalRingHom b).func-minus {pow (padd 1 0) (suc (level P 1))} {padd 1 0} *> pmap2 (-) (polyEval-pow {_} {b} {suc (level P 1)}) polyEval-X
+
+-- | The derivative `pX^(p-1) - 1` of the Teichmüller polynomial has residue `-1`
+\lemma teichPoly-deriv {P : Prime {NatSemiring}} {b : PAdicIntDVR P} : padicResidue P (polyEval (polyDeriv (teichPoly P)) b) /= 0
+  => \lam r => zro/=ide-res {P} $ inv $ inv (AddGroup.negative-isInv {ZModPow P 1} {ide}) *> pmap negative (r' *> r) *> AddGroup.negative_zro
+  \where
+    \lemma r' {P : Prime {NatSemiring}} {b : PAdicIntDVR P} : negative 1 = padicResidue P (polyEval (polyDeriv (teichPoly P)) b)
+      => \let | n => level P 1
+              | X : Poly (PAdicIntDVR P) => padd 1 0
+              | E => polyEvalRingHom b
+              | r => padicResidue P
+         \in inv $ pmap (\lam z => r (polyEval z b)) (polyDeriv_+ {_} {pow X (suc n)} {negative X} *> pmap (_ +) (polyDeriv_negative {_} {X} *> pmap negative polyDeriv_X)) *>
+           pmap r (E.func-minus {polyDeriv (pow X (suc n))} {1} *> pmap2 (-) (polyDeriv-pow-eval {_} {b} {n}) E.func-ide) *> r.func-minus {natCoef (suc n) * pow b n} {1} *>
+           pmap (`- _) (r.func-* {natCoef (suc n)} {pow b n} *> pmap (`* _) (pmap (\lam k => r (natCoef k)) level1 *> residue-unif) *> zro_*-left) *> zro-left *> pmap negative r.func-ide
+
+-- | The Teichmüller lift of `a ∈ 𝔽_p`: the unique root of `X^p - X` with residue `a`
+\lemma teich-root {P : Prime {NatSemiring}} (a : ZModPow P 1)
+  : \Sigma (b : PAdicIntDVR P) (pow b (suc (level P 1)) = b) (padicResidue P b = a)
+  \level \lam s t => ext $ teich-root-unique s.2 t.2 (s.3 *> inv t.3)
+  => \let | r => padicResidue P
+          | n => level P 1
+     \in \have h => residue-hensel (teichPoly P) {residueLift a}
+                      (pmap r teichPoly-eval *> r.func-minus {pow (residueLift a) (suc n)} {residueLift a} *> pmap (_ - __) (residue-lift a) *>
+                        pmap (`- a) (r.func-pow {residueLift a} {suc n} *> pmap (pow __ (suc n)) (residue-lift a) *> fermat-fin' ResidueField.residue-prime a) *> negative-right) teichPoly-deriv
+     \in (h.1, AddGroup.fromZero (inv teichPoly-eval *> h.2), h.3 *> residue-lift a)
+
+-- | Two roots of `X^p - X` with the same residue coincide
+\lemma teich-root-unique {P : Prime {NatSemiring}} {b b' : PAdicIntDVR P} (e : pow b (suc (level P 1)) = b) (e' : pow b' (suc (level P 1)) = b')
+                         (q : padicResidue P b = padicResidue P b') : b = b'
+  => residue-hensel-unique (teichPoly P) {b} teichPoly-deriv (teichPoly-eval *> AddGroup.toZero e) (teichPoly-eval *> AddGroup.toZero e') idp (inv q)
+
+-- | The Teichmüller map `ω : 𝔽_p → ℤ_p`
+\func teich {P : Prime {NatSemiring}} (a : ZModPow P 1) : PAdicIntDVR P => (teich-root a).1
+
+-- | `ω(a) ≡ a (mod p)`
+\lemma teich-residue {P : Prime {NatSemiring}} (a : ZModPow P 1) : padicResidue P (teich a) = a
+  => (teich-root a).3
+
+-- | `ω(a)^p = ω(a)`
+\lemma teich-pow {P : Prime {NatSemiring}} (a : ZModPow P 1) : pow (teich a) (suc (level P 1)) = teich a
+  => (teich-root a).2
+
+-- | Every root of `X^p - X` is a Teichmüller lift
+\lemma teich-unique {P : Prime {NatSemiring}} {b : PAdicIntDVR P} (e : pow b (suc (level P 1)) = b) : b = teich (padicResidue P b)
+  => teich-root-unique e (teich-pow _) (inv (teich-residue _))
+
+\lemma teich-zro {P : Prime {NatSemiring}} : teich {P} 0 = 0
+  => inv $ teich-unique {P} {0} (zro_*-right {PAdicIntDVR P} {pow 0 (level P 1)}) *> pmap teich (padicResidue P).func-zro
+
+\lemma teich-ide {P : Prime {NatSemiring}} : teich {P} ide = ide
+  => inv $ teich-unique {P} {ide} (pow_ide {PAdicIntDVR P} {suc (level P 1)}) *> pmap teich (padicResidue P).func-ide
+
+-- | `ω` is multiplicative
+\lemma teich-* {P : Prime {NatSemiring}} {a b : ZModPow P 1} : teich (a * b) = teich a * teich b
+  => inv $ teich-unique (CMonoid.pow_*-comm {PAdicIntDVR P} {teich a} {teich b} {suc (level P 1)} *> pmap2 (*) (teich-pow a) (teich-pow b)) *> pmap teich ((padicResidue P).func-* *> pmap2 (*) (teich-residue a) (teich-residue b))
+
+-- | `ω` as a homomorphism of multiplicative monoids
+\func teichHom (P : Prime {NatSemiring}) : MonoidHom (ZModPow P 1) (PAdicInt P) \cowith
+  | func => teich
+  | func-ide => teich-ide
+  | func-* => teich-*
+
+-- | `ω(a)` is a unit for `a ≠ 0`
+\lemma teich-inv {P : Prime {NatSemiring}} {a : ZModPow P 1} (a/=0 : a /= 0) : Inv (teich a)
+  => residue-unit.2 \lam q => a/=0 (inv (teich-residue a) *> q)
+
+-- | `ω(a)^(p-1) = 1` for `a ≠ 0`
+\lemma teich-root-of-unity {P : Prime {NatSemiring}} {a : ZModPow P 1} (a/=0 : a /= 0) : pow (teich a) (level P 1) = 1
+  => inv (teichHom P).func-pow *> pmap teich (fermat-fin ResidueField.residue-prime a/=0) *> teich-ide
+
+-- | A root of `X^(p-1) - 1` is a unit
+\lemma root-of-unity-inv {P : Prime {NatSemiring}} {x : PAdicIntDVR P} (e : pow x (level P 1) = 1) : Inv x
+  => \case level P 1 \as n, idp : level P 1 = n, e : pow x n = 1 \with {
+    | 0, q, _ => absurd $ <-irreflexive $ transport (1 <) (inv level1 *> pmap suc q) (prime>1 P)
+    | suc n, _, e => Inv.lmake (pow x n) e
+  }
+
+-- | The roots of `X^(p-1) - 1` are exactly the lifts `ω(a)` of `a ≠ 0`
+\lemma root-of-unity-teich {P : Prime {NatSemiring}} {x : PAdicIntDVR P} (e : pow x (level P 1) = 1) : \Sigma (padicResidue P x /= 0) (x = teich (padicResidue P x))
+  => (residue-unit.1 (root-of-unity-inv e), teich-unique (pmap (`* x) e *> ide-left))
+
+-- | The group `μ_(p-1) = {u ∈ ℤ_p^× | u^(p-1) = 1}` as a subgroup of {InvGroup}
+\func muSub (P : Prime {NatSemiring}) : SubGroup (InvGroup (PAdicInt P)) \cowith
+  | contains u => pow u.1 (level P 1) = 1
+  | contains_ide => pow_ide
+  | contains_* p q => CMonoid.pow_*-comm *> pmap2 (*) p q *> ide-left
+  | contains_inverse {u} p => inv ide-right *> pmap (_ *) (inv p) *> inv CMonoid.pow_*-comm *> pmap (pow __ _) u.2.inv-left *> pow_ide
+
+-- | The group `1 + pℤ_p = {u ∈ ℤ_p^× | u ≡ 1 (mod p)}`
+\func oneSub (P : Prime {NatSemiring}) : SubGroup (InvGroup (PAdicInt P)) \cowith
+  | contains u => padicResidue P u.1 = ide
+  | contains_ide => (padicResidue P).func-ide
+  | contains_* p q => (padicResidue P).func-* *> pmap2 (*) p q *> ide-left
+  | contains_inverse {u} p => inv ide-right *> pmap (_ *) (inv p) *> inv (padicResidue P).func-* *> pmap (padicResidue P) u.2.inv-left *> (padicResidue P).func-ide
+
+\func Mu (P : Prime {NatSemiring}) : Group
+  => IGroup (muSub P)
+
+\func OnePlus (P : Prime {NatSemiring}) : Group
+  => IGroup (oneSub P)
+
+-- | Elements of subgroups of `ℤ_p^×` are determined by their values in `ℤ_p`
+\lemma unitSub-ext {P : Prime {NatSemiring}} {S : SubGroup (InvGroup (PAdicInt P))} {a b : IGroup S} (p : a.1.1 = b.1.1) : a = b
+  => ext (ext p)
+
+-- | The Teichmüller representative `ω(u mod p) ∈ μ_(p-1)` of a unit `u`
+\func teichUnit {P : Prime {NatSemiring}} (u : InvGroup (PAdicInt P)) : Mu P
+  => ((teich (padicResidue P u.1), teich-inv (residue-unit.1 u.2)), teich-root-of-unity (residue-unit.1 u.2))
+
+-- | Elements of `μ_(p-1)` are Teichmüller representatives
+\lemma teichUnit-mu {P : Prime {NatSemiring}} (m : Mu P) : teichUnit m.1 = m
+  => unitSub-ext $ inv $ teich-unique (pmap (`* _) m.2 *> ide-left)
+
+-- | `ℤ_p^× → μ_(p-1) × (1 + pℤ_p)`, `u ↦ (ω(u mod p), u/ω(u mod p))`
+\func unitDecomp (P : Prime {NatSemiring}) : GroupHom (InvGroup (PAdicInt P)) (ProductGroup (Mu P) (OnePlus P)) \cowith
+  | func u => (teichUnit u, (u * inverse (teichUnit u).1, one-part u))
+  | func-* {u} {v} => \have e : teich (padicResidue P (u.1 * v.1)) = teich (padicResidue P u.1) * teich (padicResidue P v.1)
+                                => pmap teich ((padicResidue P).func-* {u.1} {v.1}) *> teich-* {P} {padicResidue P u.1} {padicResidue P v.1}
+                      \in ext (unitSub-ext e, unitSub-ext $ div-mul {_} {u.1} {v.1} {_} {_} {_} {(teichUnit u).1.2} {(teichUnit v).1.2} {(teichUnit (u * v)).1.2} e)
+  \where {
+    \lemma one-part {P : Prime {NatSemiring}} (u : InvGroup (PAdicInt P)) : padicResidue P (u.1 * (teichUnit u).1.2.inv) = ide
+      => \let | w => teich (padicResidue P u.1)
+              | I => (teichUnit u).1.2.inv
+         \in (padicResidue P).func-* {u.1} {I} *> pmap (`* _) (inv (teich-residue (padicResidue P u.1))) *> inv ((padicResidue P).func-* {w} {I}) *>
+               pmap (padicResidue P) (teichUnit u).1.2.inv-right *> (padicResidue P).func-ide
+
+    \lemma div-mul {R : CRing} {a b w1 w2 w : R} {i1 : Inv w1} {i2 : Inv w2} {i : Inv w} (e : w = w1 * w2) : a * b * i.inv = a * i1.inv * (b * i2.inv)
+      => \have | c : w1 * w2 * (i1.inv * i2.inv) = 1 => (equation.cRing : w1 * w2 * (i1.inv * i2.inv) = (w1 * i1.inv) * (w2 * i2.inv)) *> pmap2 (*) i1.inv-right i2.inv-right *> ide-left
+               | q : i.inv = i1.inv * i2.inv => inv ide-right *> pmap (i.inv *) (inv c) *> pmap (\lam z => i.inv * (z * _)) (inv e) *> inv *-assoc *> pmap (`* _) i.inv-left *> ide-left
+         \in rewrite q equation.cRing
+
+    \lemma mul-div {R : CRing} {a w : R} {i : Inv w} : w * (a * i.inv) = a
+      => inv *-assoc *> pmap (`* _) *-comm *> *-assoc *> pmap (a *) i.inv-right *> ide-right
+
+    \lemma div-cancel {R : CRing} {m v w : R} {i : Inv w} (e : w = m) : m * v * i.inv = v
+      => pmap (\lam z => z * v * i.inv) (inv e) *> *-assoc *> pmap (w *) *-comm *> inv *-assoc *> pmap (`* v) i.inv-right *> ide-left
+  }
+
+-- | `μ_(p-1) × (1 + pℤ_p) → ℤ_p^×`, `(m, v) ↦ mv`
+\func unitCompose (P : Prime {NatSemiring}) (x : ProductGroup (Mu P) (OnePlus P)) : InvGroup (PAdicInt P)
+  => x.1.1 * x.2.1
+
+-- | `ℤ_p^× ≅ μ_(p-1) × (1 + pℤ_p)`
+\func unitDecomp-equiv (P : Prime {NatSemiring}) : QEquiv {InvGroup (PAdicInt P)} {ProductGroup (Mu P) (OnePlus P)} \cowith
+  | f => unitDecomp P
+  | ret => unitCompose P
+  | ret_f u => ext (unitDecomp.mul-div {_} {u.1} {_} {(teichUnit u).1.2})
+  | f_sec x => \have t : teichUnit (unitCompose P x) = x.1
+                       => unitSub-ext (pmap teich ((padicResidue P).func-* {x.1.1.1} {x.2.1.1} *> pmap (_ *) x.2.2 *> ide-right)) *> teichUnit-mu x.1
+               \in ext (t, unitSub-ext $ unitDecomp.div-cancel {_} {x.1.1.1} {x.2.1.1} {_} {(teichUnit (unitCompose P x)).1.2} (pmap (\lam (m : Mu P) => m.1.1) t))
+
+-- | Reduction `μ_(p-1) → 𝔽_p^×`
+\func muResidue (P : Prime {NatSemiring}) : GroupHom (Mu P) (InvGroup (ZModPow P 1)) \cowith
+  | func m => (padicResidue P m.1.1, (padicResidue P).func-Inv m.1.2)
+  | func-* => ext (padicResidue P).func-*
+
+-- | `μ_(p-1) ≅ 𝔽_p^×`; the inverse is the Teichmüller map
+\func muResidue-equiv (P : Prime {NatSemiring}) : QEquiv {Mu P} {InvGroup (ZModPow P 1)} \cowith
+  | f => muResidue P
+  | ret a => ((teich a.1, teich-inv (nonzero a.2)), teich-root-of-unity (nonzero a.2))
+  | ret_f m => unitSub-ext $ inv $ teich-unique (pmap (`* _) m.2 *> ide-left)
+  | f_sec a => ext (teich-residue a.1)
+  \where
+    \lemma nonzero {P : Prime {NatSemiring}} {a : ZModPow P 1} (ai : Inv a) : a /= 0
+      => \lam a=0 => zro/=ide-res {P} $ inv (zro_*-left {ZModPow P 1} {ai.inv}) *> pmap (`* _) (inv a=0) *> ai.inv-right
+
+-- | `u ∈ 1 + pℤ_p` if and only if `p | u - 1`
+\lemma oneSub-char {P : Prime {NatSemiring}} {x : PAdicIntDVR P} : padicResidue P x = ide <-> TruncP (LDiv (intMap (pos P)) (x - 1))
+  => (\lam e => (residue-eq {P} {1} {x}).2 (e *> inv (padicResidue P).func-ide), \lam d => (residue-eq {P} {1} {x}).1 d *> (padicResidue P).func-ide)

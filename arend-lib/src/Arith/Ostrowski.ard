@@ -1,0 +1,614 @@
+{- | Ostrowski's theorem: absolute values on `ℚ`.
+ -
+ - Public API:
+ -   * {RatAbsValue}: absolute values `ℚ → ℝ` (nonnegative, multiplicative, triangle inequality, `|x| = 0 ⇔ x = 0`),
+ -     with {usualAbsValue} (`|x|_∞`) and {padicAbsValue} (`|x|_p`) as examples;
+ -   * {absPow}/{padicPow}: `x ↦ |x|_∞^α` and `x ↦ |x|_p^α` (instances of {ratPow});
+ -   * {ostrowski}: a nontrivial absolute value (`|n| # 1` for some `n > 0`) equals {absPow} with `α ∈ (0,1]`
+ -     or {padicPow} with `α > 0` for some prime `p`; {ostrowski-exclusive}: the two forms never coincide;
+ -   * {ostrowski-archimedean}: if `|n_0| > 1`, then `|x| = |x|_∞^α` with `α = {arch-alpha} = log|2|/log 2`;
+ -   * {ostrowski-nonarchimedean}: if `0 < |n| < 1`, then `|x| = |x|_p^α` with `α = {padic-alpha} = log|p|/log(1/p)`;
+ -   * intermediate steps: {pow-beats-linear}, {digit-bound}, {digits}, {pow-bound}, {le1-spread} (`|n| <= 1` for one `n >= 2`
+ -     implies it for all `n`), {gt1-spread} (`|n_0| > 1` implies `|n| > 1` for all `n >= 2`), {root-trick},
+ -     {arch-le} (`log|m|·log n <= log|n|·log m`), {arch-log}, {arch-nat}, {agree-rat}, {find-prime}, {coprime-one}, {nonarch-nat}.
+ -}
+
+\import Algebra.Domain.Euclidean
+\import Algebra.Monoid.GCD
+\import Algebra.Monoid.Prime
+\import Algebra.Ring.RingHom
+\import Arith.Nat.Factorization
+\import Arith.Prime
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Algebra.StrictlyOrdered
+\import Arith.Int
+\import Arith.Exp
+\import Topology.BanachAlgebra
+\import Arith.Exp.Real
+\import Arith.Log.Derivative
+\import Arith.Log.Real
+\import Arith.Nat
+\import Arith.PAdic.RatValuation
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.Power
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+\open Ring
+\open Nat(div,mod)
+
+-- | An absolute value on `ℚ`
+\record RatAbsValue {
+  | \coerce absVal : Rat -> Real
+  | absVal>=0 {x : Rat} : 0 <= absVal x
+  | absVal_* {x y : Rat} : absVal (x * y) = absVal x * absVal y
+  | absVal_+ {x y : Rat} : absVal (x + y) <= absVal x + absVal y
+  | absVal=0 {x : Rat} : absVal x = 0 <-> x = 0
+
+  \lemma absVal_zro : absVal 0 = 0
+    => (absVal=0 {\this} {0}).2 idp
+
+  \lemma absVal_ide : absVal 1 = 1
+    => idem (inv (pmap absVal (inv ide-left) *> absVal_*)) \lam e => RatField.zro/=ide (inv ((absVal=0 {\this} {1}).1 e))
+
+  \lemma absVal_-1 : absVal -1 = 1
+    => sq=1 absVal>=0 (inv absVal_* *> pmap absVal (Ring.negative_* *> ide-left) *> absVal_ide)
+
+  \lemma absVal_negative {x : Rat} : absVal (negative x) = absVal x
+    => pmap absVal (inv (Ring.negative_*-left *> pmap negative ide-left)) *> absVal_* *> pmap (`* _) absVal_-1 *> ide-left
+
+  \lemma absVal_pow {x : Rat} {k : Nat} : absVal (pow x k) = pow (absVal x) k \elim k
+    | 0 => absVal_ide
+    | suc k => absVal_* *> pmap (`* _) absVal_pow
+
+  -- | `|n| <= n` for natural `n`
+  \lemma absVal_nat<= {n : Nat} : absVal (natCoef n) <= natCoef n \elim n
+    | 0 => =_<= absVal_zro
+    | suc n => \have | t : absVal (natCoef n + 1) <= absVal (natCoef n) + absVal 1 => absVal_+
+                     | ih => absVal_nat<= {_} {n}
+                     | e => absVal_ide
+                     | s : natCoef {RealField} (suc n) = natCoef n + 1 => RealField.natCoefSuc n
+               \in usingOnly (t, ih, e, s) linarith
+
+  \lemma absVal_inv {x : Rat} (x/=0 : x /= 0) : absVal x * absVal (RatField.finv x) = 1
+    => inv absVal_* *> pmap absVal (RatField.finv-right x/=0) *> absVal_ide
+
+  \lemma absVal>0 {x : Rat} (x/=0 : x /= 0) : 0 < absVal x
+    => (LinearlyOrderedSemiring.<_*_positive-dec-right absVal>=0 (transportInv (0 <) (absVal_inv x/=0) RealField.zro<ide)).1
+
+  \lemma absVal_int<= {a : Int} : absVal a <= natCoef (iabs a) \elim a
+    | pos n => absVal_nat<=
+    | neg (suc n) => =_<= (absVal_negative {\this} {natCoef (suc n)}) <=∘ absVal_nat<=
+} \where {
+  -- | `a * a = a` and `a /= 0` imply `a = 1`
+  \lemma idem {a : Real} (e : a * a = a) (a/=0 : a /= 0) : a = 1
+    => <=-antisymmetric (\lam a>1 => <-irreflexive $ transport (_ <) e $ transport (`< _) ide-right $ RealField.<_*_positive-right (zro<ide <∘ a>1) a>1)
+         \lam a<1 => a/=0 $ \have | d>0 : 0 < 1 - a => RealField.to>0 a<1
+                                  | z : a * (1 - a) = 0 => RealField.ldistr_- *> pmap2 (-) ide-right e *> negative-right
+                            \in inv ide-right *> pmap (a *) (inv (RealField.pinv-right d>0)) *> inv *-assoc *> pmap (`* _) z *> zro_*-left
+
+  -- | `b >= 0` and `b * b = 1` imply `b = 1`
+  \lemma sq=1 {b : Real} (b>=0 : 0 <= b) (e : b * b = 1) : b = 1
+    => <=-antisymmetric (\lam b>1 => <-irreflexive $ transport (1 <) e $ b>1 <∘ transport (`< _) ide-right (RealField.<_*_positive-right (zro<ide <∘ b>1) b>1))
+         \lam b<1 => <-irreflexive $ transport (`< _) e $ RealField.<=_*_positive-left (<=-less b<1) b>=0 <∘r transport (`< _) (inv ide-left) b<1
+}
+
+-- # Real-number estimates
+
+-- | Bernoulli's inequality `1 + kh <= (1 + h)^k` for `h >= 0`
+\private \lemma real-bernoulli {h : Real} (h>=0 : 0 <= h) {k : Nat} : 1 + natCoef k * h <= pow (1 + h) k \elim k
+  | 0 => \have z : natCoef {RealField} 0 = 0 => RealField.natCoefZero \in rewrite z (=_<= simplify)
+  | suc k => \have | ih => real-bernoulli h>=0 {k}
+                   | m : (1 + natCoef k * h) * (1 + h) <= pow (1 + h) k * (1 + h) => RealField.<=_*_positive-left ih (usingOnly h>=0 linarith)
+                   | e : (1 + natCoef k * h) * (1 + h) = 1 + natCoef k * h + h + natCoef k * (h * h) => equation.cRing
+                   | s : natCoef {RealField} (suc k) = natCoef k + 1 => RealField.natCoefSuc k
+                   | p : 0 <= natCoef k * (h * h) => RealField.<=_*_positive_positive RealField.natCoef>=0 (RealField.<=_*_positive_positive h>=0 h>=0)
+                   | q : natCoef (suc k) * h = natCoef k * h + h => pmap (`* h) s *> RealField.rdistr *> pmap (_ +) ide-left
+             \in usingOnly (m, e, p, q) linarith
+
+-- | An exponential beats a linear function: for `t > 1`, `A·(k+1) < t^k` for some `k`
+\lemma pow-beats-linear {t : Real} (t>1 : 1 < t) (A : Real) : ∃ (k : Nat) (A * natCoef (suc k) < pow t k)
+  => \have | h>0 : 0 < t - 1 => RealField.to>0 t>1
+           | hh>0 : 0 < (t - 1) * (t - 1) => RealField.<_*_positive_positive h>0 h>0
+     \in \case Real.natBounded {3 * RealAbGroup.abs A * RealField.pinv ((t - 1) * (t - 1)) hh>0 + 1} \with {
+       | inP (j, c<j) => inP (j + j, transport (\lam s => A * natCoef (suc (j + j)) < pow s (j + j)) (equation.cRing : 1 + (t - 1) = t) (aux h>0 (real_<_U.2 c<j)))
+     }
+  \where {
+    \private \lemma aux {h : Real} (h>0 : 0 < h) {A : Real} {j : Nat} {hh>0 : 0 < h * h}
+                        (c<j : 3 * RealAbGroup.abs A * RealField.pinv (h * h) hh>0 + 1 < natCoef j)
+      : A * natCoef (suc (j + j)) < pow (1 + h) (j + j)
+      => \have | h>=0 : 0 <= h => <=-less h>0
+               | a>=0 : 0 <= RealAbGroup.abs A => RealAbGroup.abs>=0
+               | pi>=0 : 0 <= RealField.pinv (h * h) hh>0 => <=-less (RealField.pinv>0 hh>0)
+               | c>=1 : 1 <= 3 * RealAbGroup.abs A * RealField.pinv (h * h) hh>0 + 1
+                   => \have t : 0 <= 3 * RealAbGroup.abs A * RealField.pinv (h * h) hh>0 => RealField.<=_*_positive_positive (RealField.<=_*_positive_positive (RealField.natCoef>=0 {3}) a>=0) pi>=0 \in usingOnly t linarith
+               | J>=1 : 1 <= natCoef {RealField} j => c>=1 <=∘ <=-less c<j
+               | J>0 : 0 < natCoef {RealField} j => zro<ide <∘l J>=1
+               | Jhh : 3 * RealAbGroup.abs A < natCoef j * (h * h)
+                   => \have u : 3 * RealAbGroup.abs A * RealField.pinv (h * h) hh>0 < natCoef j => usingOnly c<j linarith
+                      \in transport (`< _) (*-assoc *> pmap (3 * RealAbGroup.abs A *) (RealField.pinv-left hh>0) *> ide-right) (RealField.<_*_positive-left u hh>0)
+               | F1 : 3 * (natCoef j * RealAbGroup.abs A) < natCoef j * (natCoef j * (h * h)) => transport (`< _) equation.cRing (RealField.<_*_positive-right J>0 Jhh)
+               | F2 : RealAbGroup.abs A <= natCoef j * RealAbGroup.abs A => transport (`<= _) ide-left (RealField.<=_*_positive-left J>=1 a>=0)
+               | N : natCoef {RealField} (suc (j + j)) = natCoef j + natCoef j + 1 => RealField.natCoefSuc (j + j) *> pmap (`+ 1) RealField.natCoef_+
+               | H1 : A * natCoef (suc (j + j)) <= RealAbGroup.abs A * natCoef (suc (j + j)) => RealField.<=_*_positive-left RealAbGroup.abs>=id RealField.natCoef>=0
+               | H2 : RealAbGroup.abs A * natCoef (suc (j + j)) = natCoef j * RealAbGroup.abs A + natCoef j * RealAbGroup.abs A + RealAbGroup.abs A => pmap (RealAbGroup.abs A *) N *> equation.cRing
+               | Jh>=0 : 0 <= natCoef j * h => RealField.<=_*_positive_positive (<=-less J>0) h>=0
+               | B : 1 + natCoef j * h <= pow (1 + h) j => real-bernoulli h>=0
+               | sq : (1 + natCoef j * h) * (1 + natCoef j * h) <= pow (1 + h) (j + j)
+                   => RealField.<=_*-monotone B B (usingOnly Jh>=0 linarith) (RealField.pow>=0 (usingOnly h>=0 linarith)) <=∘ =_<= (inv Monoid.pow_+)
+               | E1 : (1 + natCoef j * h) * (1 + natCoef j * h) = 1 + 2 * (natCoef j * h) + natCoef j * (natCoef j * (h * h)) => equation.cRing
+         \in usingOnly (H1, H2, F1, F2, Jh>=0, sq, E1) linarith
+  }
+
+-- # Base-`n` expansions
+
+-- | `x < n^{d+1}` implies `|x| <= (d+1)·n·B^d` whenever `|n| <= B` and `B >= 1`
+\lemma digit-bound (V : RatAbsValue) {n : Nat} (n>0 : 0 < n) {B : Real} (B>=1 : 1 <= B) (nB : V (natCoef n) <= B)
+                   {d x : Nat} (x<nd : x < pow n (suc d)) : V (natCoef x) <= natCoef (suc d) * natCoef n * pow B d \elim d
+  | 0 => \have | x<n : x < n => transport (x <) ide-left x<nd
+               | one : natCoef {RealField} 1 = 1 => RealField.natCoefSuc 0 *> pmap (`+ 1) RealField.natCoefZero *> zro-left
+         \in V.absVal_nat<= <=∘ RealField.natCoef_<= (<=-less x<n) <=∘ =_<= (inv (pmap (\lam z => z * natCoef n * 1) one *> ide-right *> ide-left))
+  | suc d =>
+    \have | n/=0 : n /= 0 => \lam p => <-irreflexive (transport (0 <) p n>0)
+          | ex : natCoef {RatField} x = natCoef n * natCoef (x div n) + natCoef (x mod n)
+              => pmap natCoef (inv (Nat.divModProp x n)) *> RatField.natCoef_+ *> pmap (`+ natCoef (x mod n)) (RatField.natCoef_* {n} {x div n})
+          | a1 : V (natCoef x) = V (natCoef n * natCoef (x div n) + natCoef (x mod n)) => pmap V ex
+          | a2 : V (natCoef n * natCoef (x div n) + natCoef (x mod n)) <= V (natCoef n * natCoef (x div n)) + V (natCoef (x mod n)) => V.absVal_+
+          | a3 : V (natCoef n * natCoef (x div n)) = V (natCoef n) * V (natCoef (x div n)) => V.absVal_*
+          | ih : V (natCoef (x div n)) <= natCoef (suc d) * natCoef n * pow B d => digit-bound V n>0 B>=1 nB (div-lt x<nd)
+          | B>=0 : 0 <= B => <=-less (zro<ide <∘l B>=1)
+          | t2 : V (natCoef n) * V (natCoef (x div n)) <= natCoef (suc d) * (natCoef n * (pow B d * B))
+              => RealField.<=_*-monotone nB ih V.absVal>=0 B>=0 <=∘ =_<= equation.cRing
+          | t3 : V (natCoef (x mod n)) <= natCoef n => V.absVal_nat<= <=∘ RealField.natCoef_<= (<=-less (mod<right n/=0))
+          | t4 : natCoef {RealField} n <= natCoef n * (pow B d * B) => transport (`<= _) ide-right (RealField.<=_*_positive-right RealField.natCoef>=0 (RealField.pow>=1 {B} B>=1 {suc d}))
+          | g : natCoef {RealField} (suc (suc d)) * natCoef n * pow B (suc d) = natCoef (suc d) * (natCoef n * (pow B d * B)) + natCoef n * (pow B d * B)
+              => pmap (\lam z => z * natCoef n * pow B (suc d)) (RealField.natCoefSuc (suc d)) *> equation.cRing
+    \in rewrite g (usingOnly (a1, a2, a3, t2, t3, t4) linarith)
+  \where
+    \lemma div-lt {n x d : Nat} (x<nd : x < pow n (suc (suc d))) : x div n < pow n (suc d)
+      => \case LinearOrder.dec<_<= (x div n) (pow n (suc d)) \with {
+        | inl q<pN => q<pN
+        | inr pN<=q => absurd $ <-irreflexive $ x<nd <∘l <=_* pN<=q <=-refl <=∘ div_*<=id
+      }
+
+-- | The number of base-`n` digits of `x > 0` minus one: `n^d <= x < n^{d+1}`
+\sfunc digits {n x : Nat} (n>1 : 1 < n) (x>0 : 0 < x) : \Sigma (d : Nat) (pow n d <= x) (x < pow n (suc d))
+  => aux n>1 x>0 <=-refl
+  \where
+    \private \sfunc aux {n x fuel : Nat} (n>1 : 1 < n) (x>0 : 0 < x) (x<=fuel : x <= fuel) : \Sigma (d : Nat) (pow n d <= x) (x < pow n (suc d)) \elim fuel
+      | 0 => absurd (x<=fuel x>0)
+      | suc fuel => \case LinearOrder.dec<_<= x n \with {
+        | inl x<n => (0, suc_<_<= x>0, transport (x <) (inv ide-left) x<n)
+        | inr n<=x =>
+          \have | e : n * (x div n) + x mod n = x => Nat.divModProp x n
+                | n/=0 : n /= 0 => \lam p => <-irreflexive (transport (0 <) p (zero<suc <∘ n>1))
+                | r<n : x mod n < n => mod<right n/=0
+                | q>0 : 0 < x div n => nonZero>0 \lam q=0 => n<=x $ transport (`< n) (inv (pmap (\lam q => n * q + x mod n) q=0) *> e) r<n
+                | c : x div n * n = n * (x div n) => NatSemiring.*-comm
+                | qn<=x : x div n * n <= x => div_*<=id
+                | q2 : x div n * 2 <= x div n * n => <=_* <=-refl (suc_<_<= n>1)
+                | q<x : x div n < x => usingOnly (q>0, qn<=x, q2) linarith
+                | s => aux n>1 q>0 (<_suc_<= (q<x <∘l x<=fuel))
+                | u1 : pow n s.1 * n <= x div n * n => <=_* s.2 <=-refl
+                | u2 : suc (x div n) * n <= pow n (suc s.1) * n => <=_* (suc_<_<= s.3) <=-refl
+                | u3 : suc (x div n) * n = x div n * n + n => equation.cSemiring
+          \in (suc s.1, u1 <=∘ qn<=x, usingOnly (e, r<n, c, u2, u3) linarith)
+      }
+    \where \open NatOrder(zero<suc)
+
+-- | `n^d <= m^k` with `n >= 2` implies `d <= m·k`
+\lemma digits-le {n m k d : Nat} (n>1 : 1 < n) (p : pow n d <= pow m k) : d <= m * k
+  => \lam mk<d =>
+      \have | c1 : pow 2 (suc (m * k)) <= pow 2 d => NatSemiring.pow_<=-degree_>=1 (suc_<_<= NatOrder.zero<suc) (suc_<_<= mk<d)
+             | c2 : pow 2 d <= pow n d => NatSemiring.pow_<=-monotone zero<=_ (suc_<_<= n>1)
+             | c3 : pow m k <= pow (pow 2 m) k => NatSemiring.pow_<=-monotone zero<=_ (<=-less id<pow2)
+             | c4 : pow (pow 2 m) k = pow 2 (m * k) => inv Monoid.pow_*
+             | c5 : pow 2 (m * k) * 1 < pow 2 (m * k) * 2 => NatSemiring.<_*_positive-right (NatSemiring.pow>0 NatOrder.zero<suc) (NatOrder.suc<suc (NatOrder.zero<suc {0}) : 1 < 2)
+      \in <-irreflexive $ (c1 <=∘ c2 <=∘ p <=∘ c3 <=∘ =_<= c4) <∘r transport (`< _) ide-right c5
+
+-- | `|m|^k <= (d+1)·n·B^d` for the number `d + 1` of base-`n` digits of `m^k`
+\lemma pow-bound (V : RatAbsValue) {n m : Nat} (n>1 : 1 < n) (m>0 : 0 < m) {B : Real} (B>=1 : 1 <= B) (nB : V (natCoef n) <= B) (k : Nat)
+  : ∃ (d : Nat) (d <= m * k) (pow n d <= pow m k) (pow (V (natCoef m)) k <= natCoef (suc d) * natCoef n * pow B d)
+  => \have s => digits n>1 (NatSemiring.pow>0 {m} m>0 {k})
+     \in inP (s.1, digits-le n>1 s.2, s.2, =_<= (inv (pmap V ratNatCoef-pow *> V.absVal_pow)) <=∘ digit-bound V (NatOrder.zero<suc <∘ n>1) B>=1 nB s.3)
+
+-- | `(d+1)·n <= (m·n)·(k+1)` for `d <= m·k`, `m >= 1`
+\private \lemma lin-factor {d m k n : Nat} (d<=mk : d <= m * k) (m>0 : 0 < m) : natCoef {RealField} (suc d) * natCoef n <= natCoef (m * n) * natCoef (suc k)
+  => \have | e : m * suc k = m * k + m => idp
+           | a' : suc d <= m * k + m => <=_+ d<=mk (suc_<_<= m>0)
+           | a : suc d <= m * suc k => transportInv (suc d <=) e a'
+           | b : suc d * n <= m * n * suc k => <=_* a <=-refl <=∘ =_<= equation.cSemiring
+     \in =_<= (inv RealField.natCoef_*) <=∘ RealField.natCoef_<= b <=∘ =_<= RealField.natCoef_*
+
+\private \lemma pos-of-gt1 (V : RatAbsValue) {m : Nat} (h : 1 < V (natCoef m)) : 0 < m \elim m
+  | 0 => absurd $ <-irreflexive $ zro<ide <∘ transport (1 <) V.absVal_zro h
+  | suc m => NatOrder.zero<suc
+
+-- | If `|n| <= 1` for some `n >= 2`, then `|m| <= 1` for all `m`
+\lemma le1-spread (V : RatAbsValue) {n : Nat} (n>1 : 1 < n) (Vn<=1 : V (natCoef n) <= 1) (m : Nat) : V (natCoef m) <= 1
+  => \lam (Vm>1 : 1 < V (natCoef m)) => \case pow-beats-linear Vm>1 (natCoef (m * n)) \with {
+    | inP (k, lt) => \case pow-bound V n>1 (pos-of-gt1 V Vm>1) <=-refl Vn<=1 k \with {
+      | inP (d, d<=mk, _, b) => <-irreflexive $ lt <∘l b <=∘ =_<= (pmap (_ *) Monoid.pow_ide *> ide-right) <=∘ lin-factor d<=mk (pos-of-gt1 V Vm>1)
+    }
+  }
+
+-- | `x < y ∨ z` implies `x < y` or `x < z`
+\private \lemma <_join {x y z : Real} (p : x < y ∨ z) : x < y || x < z
+  => \case real_<-char.1 p \with {
+    | inP (a, x<a, a<yz) => \case RealAbGroup.join_L.1 (real_<_L.1 a<yz) \with {
+      | byLeft l => byLeft (x<a <∘ real_<_L.2 l)
+      | byRight l => byRight (x<a <∘ real_<_L.2 l)
+    }
+  }
+
+\private \lemma pow>1-base {B : Real} (B>=0 : 0 <= B) {d : Nat} (h : 1 < pow B d) : 1 < B \elim d
+  | 0 => absurd (<-irreflexive h)
+  | suc d => \case <-comparison B h \with {
+    | byLeft B>1 => B>1
+    | byRight B<PB => pow>1-base B>=0 $ RealField.<_*_positive-cancel-left B>=0 $ transport2 (<) (inv ide-right) *-comm B<PB
+  }
+
+-- | If `|n_0| > 1` for some `n_0`, then `|n| > 1` for all `n >= 2`
+\lemma gt1-spread (V : RatAbsValue) {n0 : Nat} (h : 1 < V (natCoef n0)) {n : Nat} (n>1 : 1 < n) : 1 < V (natCoef n)
+  => \have | B>=1 : 1 <= 1 ∨ V (natCoef n) => join-left
+           | nB : V (natCoef n) <= 1 ∨ V (natCoef n) => join-right
+           | B>=0 : 0 <= 1 ∨ V (natCoef n) => <=-less zro<ide <=∘ B>=1
+           | n0>0 => pos-of-gt1 V h
+     \in \case pow-beats-linear h (natCoef (n0 * n)) \with {
+       | inP (k, lt) => \case pow-bound V n>1 n0>0 B>=1 nB k \with {
+         | inP (d, d<=mk, _, b) =>
+           \have | c>0 : 0 < natCoef {RealField} (suc d) * natCoef n => RealField.<_*_positive_positive (RealField.natCoef>0 NatOrder.zero<suc) (RealField.natCoef>0 (NatOrder.zero<suc <∘ n>1))
+                  | u : natCoef (suc d) * natCoef n * 1 < natCoef (suc d) * natCoef n * pow (1 ∨ V (natCoef n)) d
+                      => transport (`< _) (inv ide-right) (lin-factor d<=mk n0>0 <∘r lt <∘l b)
+           \in \case <_join (pow>1-base B>=0 (RealField.<_*_positive-cancel-left (<=-less c>0) u)) \with {
+                  | byLeft l => absurd (<-irreflexive l)
+                  | byRight l => l
+                }
+       }
+     }
+
+-- # Logarithms
+
+\private \lemma semiring-natCoef-pow {R : Semiring} {n d : Nat} : natCoef {R} (pow n d) = pow (natCoef n) d \elim d
+  | 0 => R.natCoefSuc 0 *> pmap (`+ 1) R.natCoefZero *> zro-left
+  | suc d => Semiring.natCoef_* *> pmap (`* natCoef n) semiring-natCoef-pow
+
+\private \lemma exp-nat (y : Real) (k : Nat) : exp (natCoef k * y) = pow (exp y) k \elim k
+  | 0 => pmap exp (pmap (`* y) RealField.natCoefZero *> RealField.zro_*-left) *> exp_zro
+  | suc k => pmap exp (pmap (`* y) (RealField.natCoefSuc k) *> RealField.rdistr *> pmap (natCoef k * y +) ide-left) *> exp_+ *> pmap (`* exp y) (exp-nat y k)
+
+\private \lemma pow-exp {x : Real} (x>0 : 0 < x) (k : Nat) : pow x k = exp (natCoef k * log x x>0)
+  => inv (exp-nat _ k *> pmap (pow __ k) (exp_log x x>0))
+
+\private \lemma log>0 {x : Real} (x>0 : 0 < x) (x>1 : 1 < x) : 0 < log x x>0
+  => Real-exp-reflect-< (transport2 (<) (inv exp_zro) (inv (exp_log x x>0)) x>1)
+
+\private \lemma log>=0 {x : Real} (x>0 : 0 < x) (x>=1 : 1 <= x) : 0 <= log x x>0
+  => transport (`<= _) log_ide (log-mono (rat_real_<.1 RatField.zro<ide) x>0 x>=1)
+
+\private \lemma exp-reflect-<= {a b : Real} (p : exp a <= exp b) : a <= b
+  => \lam b<a => p (Real-exp-strict-mono b<a)
+
+-- | `log` of a positive natural number
+\func lg (n : Nat) (n>0 : 0 < n) : Real => log (natCoef n) (RealField.natCoef>0 n>0)
+
+-- | `n^d <= m^k` implies `d·log n <= k·log m`
+\lemma lg-pow-le {n m d k : Nat} (n>0 : 0 < n) (m>0 : 0 < m) (p : pow n d <= pow m k) : natCoef d * lg n n>0 <= natCoef k * lg m m>0
+  => exp-reflect-<= $ =_<= (inv (pow-exp (RealField.natCoef>0 n>0) d) *> inv (semiring-natCoef-pow {RealField} {n} {d})) <=∘ RealField.natCoef_<= p
+       <=∘ =_<= (semiring-natCoef-pow {RealField} {m} {k} *> pow-exp (RealField.natCoef>0 m>0) k)
+
+-- | If `a^k <= C·(k+1)·b^k` for all `k`, then `a <= b`
+\lemma root-trick {a b : Real} (b>0 : 0 < b) (C : Real) (h : \Pi (k : Nat) -> pow a k <= C * natCoef (suc k) * pow b k) : a <= b
+  => \lam b<a =>
+      \have t>1 : 1 < a * RealField.pinv b b>0 => transport (`< _) (RealField.pinv-right b>0) (RealField.<_*_positive-left b<a (RealField.pinv>0 b>0))
+      \in \case pow-beats-linear t>1 C \with {
+        | inP (k, lt) =>
+          \have e : pow (a * RealField.pinv b b>0) k * pow b k = pow a k
+            => inv CMonoid.pow_*-comm *> pmap (pow __ k) (*-assoc *> pmap (a *) (RealField.pinv-left b>0) *> ide-right)
+          \in h k (transport (_ <) e (RealField.<_*_positive-left lt (RealField.pow>0 b>0)))
+      }
+
+-- # The archimedean case
+
+\func logVal (V : RatAbsValue) (n : Nat) (n>0 : 0 < n) : Real
+  => log (V (natCoef n)) (V.absVal>0 (natRat/=0 \lam n=0 => <-irreflexive (transport (0 <) n=0 n>0)))
+
+-- | `log |m| · log n <= log |n| · log m` whenever `|n| >= 1` and `n >= 2`
+\lemma arch-le (V : RatAbsValue) {n m : Nat} (n>1 : 1 < n) (m>0 : 0 < m) (Vn>=1 : 1 <= V (natCoef n))
+  : logVal V m m>0 * lg n (NatOrder.zero<suc <∘ n>1) <= logVal V n (NatOrder.zero<suc <∘ n>1) * lg m m>0
+  => \let | n>0 => NatOrder.zero<suc <∘ n>1
+           | b => logVal V n n>0
+           | ln => lg n n>0
+           | ln>0 : 0 < ln => log>0 _ (transport (`< _) (RealField.natCoefSuc 0 *> pmap (`+ 1) RealField.natCoefZero *> zro-left) (RealField.natCoef_< n>1))
+           | X => b * RealField.pinv ln ln>0
+           | X>=0 : 0 <= X => RealField.<=_*_positive_positive (log>=0 _ Vn>=1) (<=-less (RealField.pinv>0 ln>0))
+           | R => exp (lg m m>0 * X)
+           | Vm<=R : V (natCoef m) <= R => root-trick (Real-exp-pos _) (natCoef (m * n)) \lam k => \case pow-bound V n>1 m>0 Vn>=1 <=-refl k \with {
+             | inP (d, d<=mk, p, bd) =>
+               \have | e1 : natCoef d * b = natCoef d * ln * X
+                          => equation.cRing {pinv-eq ln>0}
+                      | dX : natCoef d * ln * X <= natCoef k * lg m m>0 * X => RealField.<=_*_positive-left (lg-pow-le n>0 m>0 p) X>=0
+                      | c1 : pow (V (natCoef n)) d <= pow R k
+                          => =_<= (pow-exp _ d) <=∘ Real-exp-mono (=_<= e1 <=∘ dX <=∘ =_<= (equation.cRing : natCoef k * lg m m>0 * X = natCoef k * (lg m m>0 * X))) <=∘ =_<= (exp-nat _ k)
+               \in bd <=∘ RealField.<=_*-monotone (lin-factor d<=mk m>0) c1 (RealField.pow>=0 V.absVal>=0) (RealField.<=_*_positive_positive RealField.natCoef>=0 RealField.natCoef>=0) <=∘ =_<= equation.cRing
+             }
+           | c2 : logVal V m m>0 <= lg m m>0 * X => log-mono _ (Real-exp-pos _) Vm<=R <=∘ =_<= (log_exp _)
+     \in RealField.<=_*_positive-left c2 (<=-less ln>0) <=∘ =_<= (equation.cRing {pinv-eq ln>0})
+  \where
+    \lemma pinv-eq {x : Real} (x>0 : 0 < x) : RealField.pinv x x>0 * x = 1 => RealField.pinv-left x>0
+
+\lemma lg>0 {n : Nat} (n>1 : 1 < n) {n>0 : 0 < n} : 0 < lg n n>0
+  => log>0 _ (transport (`< _) (RealField.natCoefSuc 0 *> pmap (`+ 1) RealField.natCoefZero *> zro-left) (RealField.natCoef_< n>1))
+
+\private \lemma lg-one {p : 0 NatOrder.< 1} : lg 1 p = 0
+  => log-ext (RealField.natCoefSuc 0 *> pmap (`+ 1) RealField.natCoefZero *> zro-left) {_} {rat_real_<.1 RatField.zro<ide} *> log_ide
+
+\private \lemma LV-one (V : RatAbsValue) {p : 0 NatOrder.< 1} : logVal V 1 p = 0
+  => log-ext V.absVal_ide {_} {rat_real_<.1 RatField.zro<ide} *> log_ide
+
+-- | The exponent `α = log |2| / log 2`
+\func arch-alpha (V : RatAbsValue) : Real => logVal V 2 two>0 * RealField.pinv (lg 2 two>0) (lg>0 one<two)
+  \where {
+    \lemma two>0 : 0 < 2 => NatOrder.zero<suc
+    \lemma one<two : 1 < 2 => NatOrder.suc<suc NatOrder.zero<suc
+  }
+
+\private \lemma cancel-pos {a b c : Real} (c>0 : 0 < c) (e : a * c = b * c) : a = b
+  => inv ide-right *> pmap (a *) (inv (RealField.pinv-right c>0)) *> inv *-assoc *> pmap (`* _) e *> *-assoc *> pmap (b *) (RealField.pinv-right c>0) *> ide-right
+
+-- | In the archimedean case, `log |m| = α · log m` for all `m >= 1`
+\lemma arch-log (V : RatAbsValue) {n0 : Nat} (h : 1 < V (natCoef n0)) {m : Nat} (m>0 : 0 < m) : logVal V m m>0 = arch-alpha V * lg m m>0 \elim m
+  | 1 => LV-one V *> inv (pmap (_ *) lg-one *> RealField.zro_*-right)
+  | suc (suc m) =>
+    \have | m>1 : 1 < suc (suc m) => NatOrder.suc<suc NatOrder.zero<suc
+           | e : logVal V (suc (suc m)) m>0 * lg 2 arch-alpha.two>0 = logVal V 2 arch-alpha.two>0 * lg (suc (suc m)) m>0
+               => <=-antisymmetric (arch-le V arch-alpha.one<two m>0 (<=-less (gt1-spread V h arch-alpha.one<two)))
+                                   (arch-le V m>1 arch-alpha.two>0 (<=-less (gt1-spread V h m>1)))
+    \in cancel-pos (lg>0 arch-alpha.one<two) (e *> equation.cRing {arch-le.pinv-eq (lg>0 {2} arch-alpha.one<two {arch-alpha.two>0})})
+
+\lemma arch-alpha>0 (V : RatAbsValue) {n0 : Nat} (h : 1 < V (natCoef n0)) : 0 < arch-alpha V
+  => RealField.<_*_positive_positive (log>0 _ (gt1-spread V h arch-alpha.one<two)) (RealField.pinv>0 _)
+
+\lemma arch-alpha<=1 (V : RatAbsValue) : arch-alpha V <= 1
+  => RealField.<=_*_positive-left (log-mono _ (RealField.natCoef>0 arch-alpha.two>0) V.absVal_nat<=) (<=-less (RealField.pinv>0 (lg>0 arch-alpha.one<two)))
+       <=∘ =_<= (RealField.pinv-right (lg>0 arch-alpha.one<two))
+
+-- | In the archimedean case, `|m| = m^α` for all `m >= 1`
+\lemma arch-nat (V : RatAbsValue) {n0 : Nat} (h : 1 < V (natCoef n0)) {m : Nat} (m>0 : 0 < m)
+  : V (natCoef m) = rpow-pos (natCoef m) (RealField.natCoef>0 m>0) (arch-alpha V)
+  => inv (exp_log _ _) *> pmap exp (arch-log V h m>0) *> inv rpow-pos-def
+
+-- # Extension from naturals to rationals
+
+-- | A multiplicative even function vanishing at `0` that agrees with an absolute value on positive naturals agrees with it everywhere
+\lemma agree-rat (V : RatAbsValue) (g : Rat -> Real) (g_* : \Pi {x y : Rat} -> g (x * y) = g x * g y) (g_negative : \Pi {x : Rat} -> g (negative x) = g x)
+                  (g_zro : g 0 = 0) (g_nat : \Pi {n : Nat} -> 0 < n -> g (natCoef n) = V (natCoef n)) (x : Rat) : V x = g x
+  => \case decideEq x 0 \with {
+    | yes x=0 => pmap V x=0 *> V.absVal_zro *> inv (pmap g x=0 *> g_zro)
+    | no x/=0 =>
+      \have | d>0 : 0 < ratDenom x => nonZero>0 ratDenom/=0
+             | a>0 : 0 < iabs (ratNom x) => nonZero>0 (iabs/=0 (ratNom/=0 x/=0))
+             | eV : V x * V (natCoef (ratDenom x)) = V (natCoef (iabs (ratNom x))) => inv V.absVal_* *> pmap V rat*denom-right *> int-even V V.absVal_negative
+             | eg : g x * g (natCoef (ratDenom x)) = g (natCoef (iabs (ratNom x))) => inv g_* *> pmap g rat*denom-right *> int-even g g_negative
+      \in cancel-pos (V.absVal>0 (natRat/=0 ratDenom/=0)) (eV *> inv (g_nat a>0) *> inv eg *> pmap (g x *) (g_nat d>0))
+  }
+  \where
+    \lemma int-even (g : Rat -> Real) (g_negative : \Pi {x : Rat} -> g (negative x) = g x) {a : Int} : g a = g (natCoef (iabs a)) \elim a
+      | pos n => idp
+      | neg (suc n) => g_negative
+
+-- # The non-archimedean case
+
+-- | `x·y < 1` with `0 <= x` implies `x < 1` or `y < 1`
+\private \lemma prod<1 {x y : Real} (x>=0 : 0 <= x) (xy<1 : x * y < 1) : x < 1 || y < 1
+  => \case <-comparison x xy<1 \with {
+    | byLeft xy<x => byRight (RealField.<_*_positive-cancel-left x>=0 (transportInv (_ <) ide-right xy<x))
+    | byRight x<1 => byLeft x<1
+  }
+
+-- | If `|n| < 1` for some `n > 0`, then `|p| < 1` for some prime `p`
+\lemma find-prime (V : RatAbsValue) {n : Nat} (Vn<1 : V (natCoef n) < 1) (n>0 : 0 < n) : ∃ (P : Prime {NatSemiring}) (V (natCoef P) < 1)
+  => aux V Vn<1 n>0 <=-refl
+  \where
+    \lemma aux (V : RatAbsValue) {n fuel : Nat} (Vn<1 : V (natCoef n) < 1) (n>0 : 0 < n) (n<=fuel : n <= fuel) : ∃ (P : Prime {NatSemiring}) (V (natCoef P) < 1) \elim fuel
+      | 0 => absurd (n<=fuel n>0)
+      | suc fuel =>
+        \have | n/=1 : n /= 1 => \lam n=1 => <-irreflexive (transport (`< 1) (pmap (\lam k => V (natCoef k)) n=1 *> V.absVal_ide) Vn<1)
+               | P : Prime {NatSemiring} => minFac-prime n/=1
+               | d : LDiv (nat-minFac n) n => minFac-ldiv
+               | e : V (natCoef P) * V (natCoef d.inv) = V (natCoef n) => inv V.absVal_* *> pmap V (inv RatField.natCoef_*) *> pmap (\lam k => V (natCoef k)) d.inv-right
+        \in \case prod<1 V.absVal>=0 (transportInv (`< 1) e Vn<1) \with {
+          | byLeft VP<1 => inP (P, VP<1)
+          | byRight Vr<1 =>
+            \have | r/=0 : d.inv /= 0 => \lam r=0 => <-irreflexive (transport (0 <) (inv d.inv-right *> pmap (nat-minFac n *) r=0) n>0)
+                   | r>0 : 0 < d.inv => nonZero>0 r/=0
+                   | r2 : d.inv * 2 <= nat-minFac n * d.inv => <=_* <=-refl (suc_<_<= (prime>1 P)) <=∘ =_<= NatSemiring.*-comm
+                   | r<n : d.inv < n => transport (_ <) d.inv-right (usingOnly (r>0, r2) linarith)
+            \in aux V Vr<1 r>0 (<_suc_<= (r<n <∘l n<=fuel))
+        }
+
+-- | `|intCoef a| = |iabs a|`
+\private \lemma V-int (V : RatAbsValue) {a : Int} : V (intCoef {RatField} a) = V (natCoef (iabs a)) \elim a
+  | pos n => idp
+  | neg (suc n) => pmap V (Ring.intCoef_neg (suc n)) *> V.absVal_negative
+
+-- | If `|p| < 1` and `|m| <= 1` for all `m`, then `|m| = 1` whenever `p ∤ m`
+\lemma coprime-one (V : RatAbsValue) (P : Prime {NatSemiring}) (VP<1 : V (natCoef P) < 1) (le1 : \Pi (m : Nat) -> V (natCoef m) <= 1)
+                    {m : Nat} (Nm : Not (LDiv P m)) : V (natCoef m) = 1
+  => <=-antisymmetric (le1 m) \lam Vm<1 =>
+      \case pow_<1-decay V.absVal>=0 VP<1 2 zro<ide, pow_<1-decay V.absVal>=0 Vm<1 2 zro<ide \with {
+        | inP (k1, a<), inP (k2, b<) =>
+          \have c : IsCoprime {IntDomain} (pos (pow P k1)) (pos (pow m k2))
+                   => transportInv (IsCoprime __ _) pos-pow (transportInv (IsCoprime _) pos-pow (IntDomain.IsCoprime_pow-right (IntDomain.IsCoprime_pow-left (prime-coprime P Nm))))
+          \in \case IntDomain.gcd_bezout (IsCoprime.=>gcd c) \with {
+            | inP (s, t, st) =>
+              \have | e : intCoef s * natCoef (pow P k1) + intCoef t * natCoef (pow m k2) = {Rat} 1
+                         => inv (pmap2 (+) (intMap.func-* {RatField} {s} {pos (pow P k1)}) (intMap.func-* {RatField} {t} {pos (pow m k2)})) *> inv intMap.func-+ *> pmap intCoef st *> intMap.func-ide
+                     | t1 : V 1 <= V (intCoef s * natCoef (pow P k1)) + V (intCoef t * natCoef (pow m k2)) => =_<= (pmap V (inv e)) <=∘ V.absVal_+
+                     | t2 : V (intCoef s * natCoef (pow P k1)) <= pow (V (natCoef P)) k1
+                         => =_<= (V.absVal_* *> pmap2 (*) (V-int V) (pmap V ratNatCoef-pow *> V.absVal_pow)) <=∘ RealField.<=_*_positive-left (le1 _) (RealField.pow>=0 V.absVal>=0) <=∘ =_<= ide-left
+                     | t3 : V (intCoef t * natCoef (pow m k2)) <= pow (V (natCoef m)) k2
+                         => =_<= (V.absVal_* *> pmap2 (*) (V-int V) (pmap V ratNatCoef-pow *> V.absVal_pow)) <=∘ RealField.<=_*_positive-left (le1 _) (RealField.pow>=0 V.absVal>=0) <=∘ =_<= ide-left
+                     | v1 : V 1 = 1 => V.absVal_ide
+              \in usingOnly (t1, t2, t3, v1, a<, b<) linarith
+          }
+      }
+  \where {
+    \lemma pos-pow {p n : Nat} : pos (pow p n) = pow (pos p) n \elim n
+      | 0 => idp
+      | suc n => pmap (`* pos p) pos-pow
+
+    \lemma prime-coprime (P : Prime {NatSemiring}) {m : Nat} (Nm : Not (LDiv P m)) : IsCoprime {IntDomain} (pos P) (pos m)
+      => \lam z (z|p : LDiv z (pos P)) (z|m : LDiv z (pos m)) => \case prime-div.dir P (ldiv_iabs z|p) \with {
+        | byLeft e => absurd $ Nm $ transport (LDiv __ m) e (ldiv_iabs z|m)
+        | byRight e => iabs1-inv e
+      }
+
+    \lemma iabs1-inv {z : Int} (e : iabs z = 1) : Monoid.Inv {IntDomain} z \elim z
+      | pos n => transportInv (\lam k => Monoid.Inv {IntDomain} (pos k)) e Monoid.Inv.ide-isInv
+      | neg n => transportInv (\lam k => Monoid.Inv {IntDomain} (neg k)) e (Monoid.Inv.lmake (neg 1) idp)
+  }
+
+-- | `|n| = |p|^{v_p(n)}` for `n > 0`
+\lemma nonarch-nat (V : RatAbsValue) (P : Prime {NatSemiring}) (VP<1 : V (natCoef P) < 1) (le1 : \Pi (m : Nat) -> V (natCoef m) <= 1)
+                    {n : Nat} (n/=0 : n /= 0) : V (natCoef n) = pow (V (natCoef P)) (padicValNat P n)
+  => \have | s => multiplicity-spec (prime>1 P) n/=0
+           | Nr : Not (LDiv P s.1.inv) => \lam (r : LDiv P s.1.inv) => s.2 (LDiv.make r.inv (*-assoc *> pmap (pow P (padicValNat P n) *) r.inv-right *> s.1.inv-right))
+     \in pmap V (pmap natCoef (inv s.1.inv-right) *> RatField.natCoef_*) *> V.absVal_* *> pmap2 (*) (pmap V ratNatCoef-pow *> V.absVal_pow) (coprime-one V P VP<1 le1 Nr) *> ide-right
+
+-- | The exponent `α = log |p| / log (1/p)`
+\func padic-alpha (V : RatAbsValue) (P : Prime {NatSemiring}) : Real
+  => negative (logVal V P prime>0) * RealField.pinv (lg P prime>0) (lg>0 (prime>1 P))
+  \where
+    \lemma prime>0 {P : Prime {NatSemiring}} : 0 < P.e => NatOrder.zero<suc <∘ prime>1 P
+
+\lemma padic-alpha>0 (V : RatAbsValue) (P : Prime {NatSemiring}) (VP<1 : V (natCoef P) < 1) : 0 < padic-alpha V P
+  => \have l<0 : logVal V P padic-alpha.prime>0 < 0
+       => Real-exp-reflect-< (transport2 (<) (inv (exp_log _ _)) (inv exp_zro) VP<1)
+     \in RealField.<_*_positive_positive (usingOnly l<0 linarith) (RealField.pinv>0 _)
+
+-- # Powers of absolute values on `ℚ`
+
+-- | `x ↦ h(x)^α` for a nonnegative `h : ℚ -> ℚ`
+\func ratPow (h : Rat -> Rat) (h>=0 : \Pi (x : Rat) -> 0 <= h x) (a : Real) (a>0 : 0 < a) (x : Rat) : Real
+  => rpow (h x) (rat_real_nonneg (h>=0 x)) a a>0
+
+\lemma ratPow-* {h : Rat -> Rat} {h>=0 : \Pi (x : Rat) -> 0 <= h x} (h_* : \Pi {x y : Rat} -> h (x * y) = h x * h y) {a : Real} {a>0 : 0 < a} {x y : Rat}
+  : ratPow h h>=0 a a>0 (x * y) = ratPow h h>=0 a a>0 x * ratPow h h>=0 a a>0 y
+  => rpow-ext (pmap Real.fromRat h_* *> inv RealField.*-rat) {_} {RealField.<=_*_positive_positive (rat_real_nonneg (h>=0 x)) (rat_real_nonneg (h>=0 y))} idp {_} {a>0} *> rpow_*
+
+\lemma ratPow-negative {h : Rat -> Rat} {h>=0 : \Pi (x : Rat) -> 0 <= h x} (h_negative : \Pi {x : Rat} -> h (negative x) = h x) {a : Real} {a>0 : 0 < a} {x : Rat}
+  : ratPow h h>=0 a a>0 (negative x) = ratPow h h>=0 a a>0 x
+  => rpow-ext (pmap Real.fromRat h_negative) idp
+
+\lemma ratPow-zro {h : Rat -> Rat} {h>=0 : \Pi (x : Rat) -> 0 <= h x} (h_zro : h 0 = 0) {a : Real} {a>0 : 0 < a} : ratPow h h>=0 a a>0 0 = 0
+  => rpow-ext (pmap Real.fromRat h_zro) {_} {<=-refl} idp {_} {a>0} *> zero-rpow {<=-refl}
+
+-- | `|x|^α` for the usual absolute value
+\func absPow (a : Real) (a>0 : 0 < a) (x : Rat) : Real => ratPow RatField.abs (\lam _ => RatField.abs>=0) a a>0 x
+
+-- | `|x|_p^α` for the `p`-adic absolute value
+\func padicPow (P : Prime {NatSemiring}) (a : Real) (a>0 : 0 < a) (x : Rat) : Real => ratPow (padicAbs P) (\lam _ => padicAbs>=0) a a>0 x
+
+\lemma absPow-nat {a : Real} {a>0 : 0 < a} {n : Nat} (n>0 : 0 < n) : absPow a a>0 (natCoef n) = rpow-pos (natCoef n) (RealField.natCoef>0 n>0) a
+  => rpow-ext (pmap Real.fromRat (RatField.abs-ofPos RatField.natCoef>=0)) {_} {<=-less (RealField.natCoef>0 n>0)} idp {_} {a>0} *> rpow-pos-eq (RealField.natCoef>0 n>0)
+
+\private \lemma log-finv {q : Rat} (q/=0 : q /= 0) {p : (0 : Real) < Real.fromRat (RatField.finv q)} {p' : (0 : Real) < Real.fromRat q} : log (RatField.finv q) p = negative (log q p')
+  => \have e : log (RatField.finv q) p + log q p' = 0 => inv (log_* _ _ p p') *> log-ext (RealField.finv-left q/=0) {_} {rat_real_<.1 RatField.zro<ide} *> log_ide *> pmap Real.fromRat (Rat.ext idp idp)
+     \in AddMonoid.negative-unique _ e RealField.negative-right
+
+\lemma lg-pow {n k : Nat} (n>0 : 0 < n) {p : 0 < pow n k} : lg (pow n k) p = natCoef k * lg n n>0
+  => log-ext (semiring-natCoef-pow {RealField} *> pow-exp (RealField.natCoef>0 n>0) k) {_} {Real-exp-pos _} *> log_exp _
+
+\lemma padicPow-nat (V : RatAbsValue) (P : Prime {NatSemiring}) (VP<1 : V (natCoef P) < 1) {n : Nat} (n>0 : 0 < n)
+  : padicPow P (padic-alpha V P) (padic-alpha>0 V P VP<1) (natCoef n) = pow (V (natCoef P)) (padicValNat P n)
+  => \have | n/=0 : n /= 0 => \lam n=0 => <-irreflexive (transport (0 <) n=0 n>0)
+           | N>0 : 0 < pow P (padicValNat P n) => NatSemiring.pow>0 padic-alpha.prime>0
+           | q>0 : 0 < natCoef {RatField} (pow P (padicValNat P n)) => RatField.natCoef>0 N>0
+           | lP>0 => lg>0 {P} (prime>1 P) {padic-alpha.prime>0}
+           | e : padic-alpha V P * negative (natCoef (padicValNat P n) * lg P padic-alpha.prime>0) = natCoef (padicValNat P n) * logVal V P padic-alpha.prime>0
+               => equation.cRing {arch-le.pinv-eq lP>0}
+     \in rpow-ext (pmap Real.fromRat (padicAbs-nat n/=0)) {_} {rat_real_nonneg (<=-less (RatField.finv>0 q>0))} idp {_} {padic-alpha>0 V P VP<1} *> rpow-pos-eq {_} {_} (rat_real_pos (RatField.finv>0 q>0)) {_} {padic-alpha>0 V P VP<1} *> rpow-pos-def
+          *> pmap (\lam t => exp (padic-alpha V P * t)) (log-finv (\lam q=0 => <-irreflexive (transport (0 <) q=0 q>0)) {_} {rat_real_pos q>0} *> pmap negative (lg-pow {P} {padicValNat P n} padic-alpha.prime>0 {N>0}))
+          *> pmap exp e *> exp-nat _ _ *> pmap (pow __ _) (exp_log _ _)
+
+-- # Ostrowski's theorem
+
+-- | Archimedean case: if `|n_0| > 1` for some `n_0`, then `|x| = |x|_∞^α` with `α = log |2| / log 2 ∈ (0,1]`
+\lemma ostrowski-archimedean (V : RatAbsValue) {n0 : Nat} (h : 1 < V (natCoef n0))
+  : \Sigma (a>0 : 0 < arch-alpha V) (arch-alpha V <= 1) (\Pi (x : Rat) -> V x = absPow (arch-alpha V) a>0 x)
+  => (arch-alpha>0 V h, arch-alpha<=1 V, agree-rat V _ (ratPow-* {_} {\lam _ => RatField.abs>=0} RatField.abs_*) (ratPow-negative {_} {\lam _ => RatField.abs>=0} RatField.abs_negative) (ratPow-zro {RatField.abs} {\lam _ => RatField.abs>=0} RatField.abs_zro)
+                                            (\lam n>0 => absPow-nat n>0 *> inv (arch-nat V h n>0)))
+
+-- | Non-archimedean case: if `|n| < 1` for some `n > 0`, then `|x| = |x|_p^α` for a prime `p` and `α > 0`
+\lemma ostrowski-nonarchimedean (V : RatAbsValue) {n : Nat} (n>0 : 0 < n) (h : V (natCoef n) < 1)
+  : ∃ (P : Prime {NatSemiring}) (a : Real) (a>0 : 0 < a) (\Pi (x : Rat) -> V x = padicPow P a a>0 x)
+  => \case find-prime V h n>0 \with {
+    | inP (P, VP<1) =>
+      \have le1 : \Pi (m : Nat) -> V (natCoef m) <= 1 => le1-spread V (prime>1 P) (<=-less VP<1)
+      \in inP (P, padic-alpha V P, padic-alpha>0 V P VP<1,
+                agree-rat V _ (ratPow-* {_} {\lam _ => padicAbs>=0} padicAbs-*) (ratPow-negative {_} {\lam _ => padicAbs>=0} padicAbs-negative) (ratPow-zro {padicAbs P} {\lam _ => padicAbs>=0} (padicAbs-zro {P}))
+                  (\lam m>0 => padicPow-nat V P VP<1 m>0 *> inv (nonarch-nat V P VP<1 le1 \lam m=0 => <-irreflexive (transport (0 <) m=0 m>0))))
+  }
+
+-- | Ostrowski's theorem: every nontrivial absolute value on `ℚ` is a power of the usual or of a `p`-adic absolute value
+\lemma ostrowski (V : RatAbsValue) (nontrivial : ∃ (n : Nat) (0 < n) (V (natCoef n) < 1 || 1 < V (natCoef n)))
+  : ∃ (a : Real) (a>0 : 0 < a) (a <= 1) (\Pi (x : Rat) -> V x = absPow a a>0 x) ||
+    ∃ (P : Prime {NatSemiring}) (a : Real) (a>0 : 0 < a) (\Pi (x : Rat) -> V x = padicPow P a a>0 x)
+  => \case \elim nontrivial \with {
+    | inP (n, n>0, byLeft Vn<1) => byRight (ostrowski-nonarchimedean V n>0 Vn<1)
+    | inP (n, n>0, byRight Vn>1) => \have r => ostrowski-archimedean V Vn>1 \in byLeft (inP (arch-alpha V, r.1, r.2, r.3))
+  }
+
+-- | The archimedean and the non-archimedean cases are exclusive
+\lemma ostrowski-exclusive {a b : Real} {a>0 : 0 < a} {b>0 : 0 < b} {P : Prime {NatSemiring}} (e : \Pi (x : Rat) -> absPow a a>0 x = padicPow P b b>0 x) : Empty
+  => \have | two>0 : 0 < 2 => NatOrder.zero<suc
+           | l2>0 : 0 < lg 2 two>0 => lg>0 arch-alpha.one<two
+           | a>1 : 1 < absPow a a>0 (natCoef 2)
+               => transportInv (1 <) (absPow-nat two>0 *> rpow-pos-def) (Real-exp->1-of-pos (RealField.<_*_positive_positive a>0 l2>0))
+           | b<=1 : padicPow P b b>0 (natCoef 2) <= 1
+               => rpow-mono {_} {1} {_} {rat_real_nonneg RatField.zro<=ide} (rat_real_<=.1 (padicAbs-int<=1 {P} {pos 2})) <=∘ =_<= one-rpow
+     \in b<=1 (transport (1 <) (e (natCoef 2)) a>1)
+
+-- # Examples
+
+-- | The usual absolute value `|x|_∞`
+\func usualAbsValue : RatAbsValue \cowith
+  | absVal x => RatField.abs x
+  | absVal>=0 => rat_real_nonneg RatField.abs>=0
+  | absVal_* => pmap Real.fromRat RatField.abs_* *> inv RealField.*-rat
+  | absVal_+ => rat_real_<=.1 RatField.abs_+ <=∘ =_<= (inv RealAbGroup.+-rat)
+  | absVal=0 => (\lam p => RatField.abs_zro-ext (Real.fromRat-inj p), \lam p => pmap (\lam y => Real.fromRat (RatField.abs y)) p *> pmap Real.fromRat RatField.abs_zro)
+
+-- | The `p`-adic absolute value `|x|_p`
+\func padicAbsValue (P : Prime {NatSemiring}) : RatAbsValue \cowith
+  | absVal x => padicAbs P x
+  | absVal>=0 => rat_real_nonneg padicAbs>=0
+  | absVal_* => pmap Real.fromRat padicAbs-* *> inv RealField.*-rat
+  | absVal_+ {x} {y} => rat_real_<=.1 (\case padicAbs-ultra {P} {x} {y} \with {
+    | byLeft q => q <=∘ transport (`<= _) zro-right (<=_+ <=-refl padicAbs>=0)
+    | byRight q => q <=∘ transport (`<= _) zro-left (<=_+ padicAbs>=0 <=-refl)
+  }) <=∘ =_<= (inv RealAbGroup.+-rat)
+  | absVal=0 {x} => (\lam p => \case decideEq x 0 \with {
+    | yes x=0 => x=0
+    | no x/=0 => absurd $ RatField.zro/=ide $ inv (RatField.zro_*-left {padicAbs P (RatField.finv x)}) *> pmap (`* _) (inv (Real.fromRat-inj p)) *> inv padicAbs-* *> pmap (padicAbs P) (RatField.finv-right x/=0) *> padicAbs-ide
+  }, \lam p => pmap (\lam y => Real.fromRat (padicAbs P y)) p *> pmap Real.fromRat (padicAbs-zro {P}))

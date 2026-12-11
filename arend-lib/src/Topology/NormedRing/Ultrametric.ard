@@ -1,0 +1,108 @@
+{- | Ultrametric normed rings and Banach algebras.
+ -   Public API:
+ -   * {UltrametricNormedRing}, {UltrametricBanachAlgebra}, {UltrametricBanachCAlgebra}: normed rings and Banach
+ -     algebras whose norm satisfies the strong triangle inequality;
+ -   * {UltrametricValuedRing}: valued rings with such a norm; {<=_join-upper} compares its real and upper real forms;
+ -   * {ultra-BigSum-bound}, {ultra-FinSum-bound}: a finite sum of terms bounded by `c` is bounded by `c`;
+ -   * {ultra-norm-eq}: if `‖y - x‖ <= c‖x‖` for some `c < 1`, then `‖y‖ = ‖x‖`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Topology.BanachAlgebra
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Ultrametric
+\import Topology.NormedRing
+
+\class UltrametricNormedRing \extends ExPseudoNormedRing, UltrametricAbGroup
+
+-- | A valued ring satisfying the strong triangle inequality
+\class UltrametricValuedRing \extends PseudoValuedRing, UltrametricNormedRing {
+  -- | {norm-ultra} for real norms
+  \lemma lnorm-ultra {x y : E} : lnorm (x + y) <= lnorm x ∨ lnorm y
+    => <=_join-upper.2 norm-ultra
+
+  -- | `|a| <= c` and `|b| <= c` imply `|a - b| <= c`
+  \lemma norm-ultra-sub {a b : E} {c : Real} (ha : norm a <= c) (hb : norm b <= c) : norm (a - b) <= c
+    => lnorm-ultra <=∘ join-univ ha (=_<= (Real.=-upper.2 norm_negative) <=∘ hb)
+
+  -- | Closed balls of an ultrametric norm are equivalence classes
+  \lemma norm-ultra-trans {z w u : E} {c : Real} (zw : norm (z - w) <= c) (wu : norm (w - u) <= c) : norm (z - u) <= c
+    => rewrite (equation.abGroup : z - u = (z - w) - (u - w)) $ norm-ultra-sub zw (=_<= lnorm_- <=∘ wu)
+}
+
+-- | An inequality `z <= x ∨ y` of real numbers can be checked in upper reals
+\lemma <=_join-upper {x y z : Real} : z <= x ∨ y <-> z ExUpperRealAbMonoid.<= ExUpperReal.join x y
+  => (\lam p => transport (_ ExUpperRealAbMonoid.<=) RealAbGroup.join-upper (Real.<=-upper.1 p),
+      \lam p => Real.<=-upper.2 (transportInv (_ ExUpperRealAbMonoid.<=) RealAbGroup.join-upper p))
+
+\class UltrametricBanachAlgebra \extends BanachAlgebra, UltrametricNormedRing
+
+\class UltrametricBanachCAlgebra \extends UltrametricBanachAlgebra, CompleteExNormedCRing
+
+-- | A finite sum of terms bounded by `c` is bounded by `c`
+\lemma ultra-BigSum-bound {X : UltrametricAbGroup} {l : Array X} {c : ExUpperReal} (c>=0 : 0 <= c)
+                          (h : \Pi (j : Fin l.len) -> norm (l j) <= c) : norm (AddMonoid.BigSum l) <= c \elim l
+  | nil => rewrite norm_zro c>=0
+  | a :: l => \lam cb => ultra_U (h 0 cb) (ultra-BigSum-bound c>=0 (\lam j => h (suc j)) cb)
+
+\lemma ultra-FinSum-bound {X : UltrametricAbGroup} {J : FinSet} {f : J -> X} {c : ExUpperReal} (c>=0 : 0 <= c)
+                          (h : \Pi (j : J) -> norm (f j) <= c) : norm (X.FinSum f) <= c
+  => \case X.FinSum_char f \with {
+    | inP (e, p) => rewrite p $ ultra-BigSum-bound c>=0 \lam j => h (e j)
+  }
+
+-- | If `‖y - x‖ <= c‖x‖` for some `0 <= c < 1`, then `‖y‖ = ‖x‖`
+\lemma ultra-norm-eq {X : UltrametricAbGroup} {x y : X} (xb : (norm x).IsBounded) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                     (h : \Pi {b : Rat} -> (norm x).U b -> norm (y - x) <= ExUpperReal.fromRat (c * b)) : norm y = norm x
+  => ExUpperRealAbMonoid.<=-antisymmetric
+      (\lam {b} xb' => transport (\lam w => ExUpperReal.U {norm w} b) equation.abGroup $
+          ultra_U (h xb' $ transport (_ <) ide-left $ RatField.<_*_positive-left c<1 (norm>=0 xb')) xb')
+      (\lam {b} yb => \case (norm y).U-rounded yb, xb \with {
+        | inP (b', yb', b'<b), inP (B, xB) =>
+          \have | d>c : c < RatField.mid c 1 => RatField.mid>left c<1
+                | d<1 : RatField.mid c 1 < 1 => RatField.mid<right c<1
+                | d>0 : 0 < RatField.mid c 1 => c>=0 <∘r d>c
+                | B>0 : 0 < B => norm>=0 xB
+                | b'>0 : 0 < b' => norm>=0 yb'
+                | (k, dk) => rat_<1_pow-bound d<1 {(b - b') * RatField.finv B} (RatField.<_*_positive_positive (linarith : 0 < b - b') (RatField.finv>0 B>0))
+                | dkB : RatField.pow (RatField.mid c 1) k * B < b - b'
+                    => transport (_ <) (*-assoc *> pmap (_ *) (RatField.finv-left (RatField.>_/= B>0)) *> ide-right) (RatField.<_*_positive-left dk B>0)
+          \in (norm x).U-closed (iter h c>=0 d>c d<1 d>0 B>0 b'>0 xB yb' k) linarith
+      })
+  \where {
+    \lemma iter {X : UltrametricAbGroup} {x y : X} {c d B b : Rat}
+                (h : \Pi {b : Rat} -> (norm x).U b -> norm (y - x) <= ExUpperReal.fromRat (c * b)) (c>=0 : 0 <= c) (d>c : c < d) (d<1 : d < 1) (d>0 : 0 < d) (B>0 : 0 < B) (b>0 : 0 < b)
+                (xB : (norm x).U B) (yb : (norm y).U b) (k : Nat) : (norm x).U (b + RatField.pow d k * B) \elim k
+      | 0 => (norm x).U_<= xB $ transport (_ <=) (pmap (b +) (inv ide-left)) linarith
+      | suc k =>
+        \have | xt => iter h c>=0 d>c d<1 d>0 B>0 b>0 xB yb k
+               | ct<q : ExUpperReal.U {ExUpperReal.fromRat (c * (b + RatField.pow d k * B))} (b + RatField.pow d (suc k) * B)
+                  => arith c>=0 d>c (<=-less d<1) (<=-less b>0) (RatField.pow>0 d>0) B>0
+               | yq : (norm y).U (b + RatField.pow d (suc k) * B)
+                  => (norm y).U_<= yb (<=-less $ transport (__ < _) zro-right $ RatField.<_+-right b (RatField.<_*_positive_positive (RatField.pow>0 d>0 {suc k}) B>0))
+               | yxq : (norm (y - x)).U (b + RatField.pow d (suc k) * B) => h xt ct<q
+        \in transport (\lam w => ExUpperReal.U {norm w} (b + RatField.pow d (suc k) * B)) {y - (y - x)} {x} equation.abGroup (ultra-sub_U yq yxq)
+
+    \lemma arith {c d b Y B : Rat} (c>=0 : 0 <= c) (d>c : c < d) (d<=1 : d <= 1) (b>=0 : 0 <= b) (Y>0 : 0 < Y) (B>0 : 0 < B)
+      : c * (b + Y * B) < b + Y * d * B
+      => \have | cb : c * b <= b => transport (_ <=) ide-left (RatField.<=_*_positive-left (<=-less d>c <=∘ d<=1) b>=0)
+               | cX : c * (Y * B) < d * (Y * B) => RatField.<_*_positive-left d>c (RatField.<_*_positive_positive Y>0 B>0)
+               | e : d * (Y * B) = Y * d * B => equation.cRing
+         \in rewrite ldistr linarith
+  }

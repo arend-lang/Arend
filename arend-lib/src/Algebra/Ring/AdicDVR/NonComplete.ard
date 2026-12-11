@@ -1,0 +1,299 @@
+{- | `ℤ_(p)` and `k[t]_(t)` are π-adic DVRs that are not complete.
+ -   Public API:
+ -   * {lacSum}: the partial sums `∑_{j<n} x^{j²}`; their classes form an element {lacunary} of `lim R/πⁿ` for every π-adic DVR;
+ -   * {notComplete-crit}: {lacunary} is not in the image of `R → lim R/πⁿ` if every element of `R` is a fraction `a/b`
+ -     of elements of a domain `D` such that divisibility by `πⁿ` descends to `D`, and the congruences
+ -     `a ≡ b ∑_{j<m} p^{j²} (mod p^{m²})` force `a = b ∑_{j<m} p^{j²}` for two consecutive `m`;
+ -   * {intLocal-notComplete}: `ℤ_(p)` is not complete. If `a/b` maps to {lacunary}, then `|a - b ∑_{j≤k} p^{j²}| < p^{(k+1)²}`
+ -     for large `k`, so the difference is `0` ({intLocal-notComplete.small-zero});
+ -   * {polyLocal-notComplete}: `k[t]_(t)` is not complete, by the same argument with degrees ({polyLocal-notComplete.small-zero}).
+ -}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.Localization
+\import Algebra.Domain.Euclidean (IntDomain)
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.Prime
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicCompletion
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.Examples
+\import Algebra.Ring.Factor
+\import Algebra.Ring.FormalSeries
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Data.Or
+\import Order.Biordered
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open Monoid
+
+-- | The partial sums `∑_{j<n} x^{j²}`
+\func lacSum {R : Semiring} (x : R) (n : Nat) : R \elim n
+  | 0 => 0
+  | suc n => lacSum x n + pow x (n Nat.* n)
+
+\lemma lacSum-hom {R S : CRing} (f : RingHom R S) {x : R} {n : Nat} : f (lacSum x n) = lacSum (f x) n \elim n
+  | 0 => f.func-zro
+  | suc n => f.func-+ *> pmap2 (+) (lacSum-hom f) f.func-pow
+
+-- | `x^{m²}` divides `∑_{m<=j<m+k} x^{j²}`
+\lemma lacSum-ldiv {R : CRing} {x : R} {m k : Nat} : TruncP (LDiv (pow x (m Nat.* m)) (lacSum x (m Nat.+ k) - lacSum x m)) \elim k
+  | 0 => inP $ LDiv.make 0 (zro_*-right *> inv negative-right)
+  | suc k => \case lacSum-ldiv {R} {x} {m} {k} \with {
+    | inP d => \have e => pow-ldiv {R} {x} (<=_* (NatSemiring.<=_+ <=-refl zero<=_) (NatSemiring.<=_+ <=-refl zero<=_) : m Nat.* m <= (m Nat.+ k) Nat.* (m Nat.+ k))
+               \in inP $ LDiv.make (d.inv + e.inv) $ ldistr *> pmap2 (+) d.inv-right e.inv-right *> equation.cRing
+  }
+  \where {
+    \func pow-ldiv {M : CMonoid} {x : M} {a b : Nat} (a<=b : a <= b) : LDiv (pow x a) (pow x b)
+      => LDiv.make (pow x (b -' a)) (inv pow_+ *> pmap (pow x) (<=_exists a<=b))
+
+    \lemma n<=n*n {n : Nat} : n <= n Nat.* n \elim n
+      | 0 => <=-refl
+      | suc n => rewrite sq-suc linarith
+  }
+
+-- | The classes of {lacSum}`π n` form an element of `lim R/πⁿ`
+\func lacunary (R : AdicDVR) : SeqLimElem R.tower \cowith
+  | seq n => FactorRing.inF (lacSum R.uniformizer n)
+  | seq-compat n => R.quot-eq.2 $ inP $ LDiv.make (lacSum-ldiv.pow-ldiv lacSum-ldiv.n<=n*n).inv $
+                      (lacSum-ldiv.pow-ldiv lacSum-ldiv.n<=n*n).inv-right *> equation.cRing
+
+-- | If `x` maps to {lacunary}, then `πⁿ | x - ∑_{j<n} π^{j²}`
+\lemma lacunary-image {R : AdicDVR} {x : R} (p : R.toDVRCompletion x = lacunary R) (n : Nat)
+  : TruncP (LDiv (pow R.uniformizer n) (x - lacSum R.uniformizer n))
+  => R.quot-eq.1 (pmap (RingSeqLimit.proj {R.tower} n) p)
+
+{- | A criterion for non-completeness: `f : D → R` with `f p = π` such that every element of `R` is a fraction `f a / f b`,
+ -   `πⁿ | f z` implies `pⁿ | z`, and the congruences `p^{m²} | a - b ∑_{j<m} p^{j²}` imply equality for two consecutive `m`.
+ -}
+\lemma notComplete-crit {D : IntegralDomain.Dec} {R : AdicDVR} (f : RingHom D R) {p : D} (p/=0 : p /= 0) (fp : f p = R.uniformizer)
+  (frac : \Pi (x : R) -> ∃ (a b : D) (b /= 0) (f b * x = f a))
+  (reflect : \Pi {n : Nat} {z : D} -> TruncP (LDiv (pow R.uniformizer n) (f z)) -> TruncP (LDiv (pow p n) z))
+  (small : \Pi {a b : D} -> (\Pi (m : Nat) -> TruncP (LDiv (pow p (m Nat.* m)) (a - b * lacSum p m)))
+                         -> ∃ (k : Nat) (a = b * lacSum p (suc k)) (a = b * lacSum p (suc (suc k))))
+  : Not R.IsDVRComplete
+  => \lam c => \case c (lacunary R) \with {
+    | inP (x, xe) => \case frac x \with {
+      | inP (a, b, b/=0, e) =>
+        \have | fS {n : Nat} : f (lacSum p n) = lacSum R.uniformizer n => lacSum-hom f *> pmap (lacSum __ n) fp
+              | div (n : Nat) : TruncP (LDiv (pow p n) (a - b * lacSum p n)) => reflect $ TruncP.map (lacunary-image xe n) \lam (d : LDiv (pow R.uniformizer n) (x - lacSum R.uniformizer n)) =>
+                  LDiv.make (f b * d.inv) $ inv *-assoc *> pmap (`* d.inv) *-comm *> *-assoc *> pmap (f b *) d.inv-right *> R.ldistr_- *>
+                    pmap2 (-) e (inv (f.func-* *> pmap (f b *) fS)) *> inv f.func-minus
+              | sq (m : Nat) : TruncP (LDiv (pow p (m Nat.* m)) (a - b * lacSum p m)) =>
+                  \have q : m Nat.+ (m Nat.* m -' m) = m Nat.* m => <=_exists lacSum-ldiv.n<=n*n
+                  \in \case transport (\lam j => TruncP (LDiv (pow p j) (a - b * lacSum p j))) (inv q) (div (m Nat.* m)), lacSum-ldiv {D} {p} {m} {m Nat.* m -' m} \with {
+                    | inP (d1 : LDiv), inP (d2 : LDiv) => inP $ LDiv.make (pow p (m Nat.+ (m Nat.* m -' m) -' m Nat.* m) * d1.inv + b * d2.inv) $
+                        \have d1' : pow p (m Nat.* m) * (pow p (m Nat.+ (m Nat.* m -' m) -' m Nat.* m) * d1.inv) = a - b * lacSum p (m Nat.+ (m Nat.* m -' m))
+                                  => inv *-assoc *> pmap (`* d1.inv) (inv pow_+ *> pmap (pow p) (<=_exists (=_<= (inv q)))) *> d1.inv-right
+                        \in ldistr *> pmap2 (+) d1' (inv *-assoc *> pmap (`* d2.inv) *-comm *> *-assoc *> pmap (b *) d2.inv-right) *> equation.cRing
+                  }
+      \in \case small sq \with {
+        | inP (k, e1, e2) => b/=0 $ Domain.nonZero-right (pow/=0 p/=0 {suc k Nat.* suc k}) $
+            inv (equation.cRing : b * lacSum p (suc (suc k)) - b * lacSum p (suc k) = b * pow p (suc k Nat.* suc k)) *> pmap2 (-) (inv e2) (inv e1) *> negative-right
+      }
+    }
+  }
+  \where
+    \lemma pow/=0 {D : IntegralDomain.Dec} {p : D} (p/=0 : p /= 0) {n : Nat} : pow p n /= 0 \elim n
+      | 0 => \lam q => D.zro/=ide (inv q)
+      | suc n => Domain.nonZero_* (pow/=0 p/=0) p/=0
+
+-- | Divisibility by `qᵢ` descends from a localization if it can be cancelled against the denominators
+\lemma loc-reflect {D : IntegralDomain} {S : SubMonoid D} (nz : \Pi (x : D) -> S x -> x /= 0) {q z : D}
+                   (cancel : \Pi {s : D} -> S s -> TruncP (LDiv q (z * s)) -> TruncP (LDiv q z))
+                   (d : TruncP (LDiv {LocRing S} (locR q) (locR z))) : TruncP (LDiv q z) \elim d
+  | inP d => \case d.inv \as i, d.inv-right : locR q * i = locR z \with {
+    | in~ (c, s, Ss), e => cancel Ss $ inP $ LDiv.make c $ equation.cRing {loc_unequals_domain S nz e}
+  }
+
+-- | `pⁿ | ys` and `p ∤ s` imply `pⁿ | y` for a prime `p` of a domain
+\lemma pow-cancel {D : IntegralDomain} {p : D} (p/=0 : p /= 0)
+                  (prime : \Pi {x y : D} -> TruncP (LDiv p (x * y)) -> NDiv p y -> TruncP (LDiv p x))
+                  {s : D} (Ns : NDiv p s) {n : Nat} {y : D} (d : TruncP (LDiv (pow p n) (y * s))) : TruncP (LDiv (pow p n) y) \elim n, d
+  | 0, _ => inP (LDiv.make y ide-left)
+  | suc n, inP d => \case prime {y} {s} (inP (LDiv.make (pow p n * d.inv) (equation.cRing {d.inv-right}))) Ns \with {
+    | inP (e : LDiv) => \case pow-cancel p/=0 prime Ns {n} {e.inv} (inP (LDiv.make d.inv (Domain.nonZero-cancel-left p/=0 (equation.cRing {d.inv-right, e.inv-right} : p * (pow p n * d.inv) = p * (e.inv * s))))) \with {
+      | inP (g : LDiv) => inP (LDiv.make g.inv (equation.cRing {g.inv-right, e.inv-right} : pow p n * p * g.inv = y))
+    }
+  }
+
+\private \lemma sq-suc {k : Nat} : suc k Nat.* suc k = suc (k Nat.* k Nat.+ k Nat.+ k)
+  => pmap (\lam t => suc (t Nat.+ k)) NatSemiring.*-comm
+
+-- | `ℤ_(p)` is not complete
+\lemma intLocal-notComplete (P : Prime {NatSemiring}) : Not (AdicDVR.IsDVRComplete {intLocalDVR P})
+  => notComplete-crit {IntDomain} {intLocalDVR P} locR p/=0 idp
+      (\case \elim __ \with {
+        | in~ (a, b, Sb) => inP (a, b, \lam b=0 => Sb (rewrite b=0 (LDiv.make 0 (zro_*-right {_} {pos P}))), ~-lequiv1 (ide-right *> *-comm *> pmap (a *) (inv ide-left)))
+      })
+      (\lam {n} {z} d => loc-reflect (\lam x (Nx : NDiv (pos P) x) x=0 => Nx (rewrite x=0 (LDiv.make 0 (zro_*-right {_} {pos P}))))
+          (\lam {s} (Ns : NDiv (pos P) s) => pow-cancel p/=0 prime Ns) (transport (\lam u => TruncP (LDiv u _)) (inv locR.func-pow) d))
+      (\lam {a} {b} h => inP (iabs a Nat.+ iabs b, small-zero {P} <=-refl (h (suc (iabs a Nat.+ iabs b))), small-zero {P} (<=-less id<suc) (h (suc (suc (iabs a Nat.+ iabs b))))))
+  \where {
+    \lemma p>1 {P : Prime {NatSemiring}} : 1 < P.e
+      => aux (\lam q => P.notIdemp (q *> inv (pmap (\lam x => x Nat.* x) q))) (\lam q => P.notInv (rewrite q (Inv.lmake {NatSemiring} 1 idp)))
+      \where
+        \lemma aux {e : Nat} (e/=0 : e /= 0) (e/=1 : e /= 1) : 1 < e \elim e
+          | 0 => absurd (e/=0 idp)
+          | 1 => absurd (e/=1 idp)
+          | suc (suc n) => NatOrder.suc<suc NatOrder.zero<suc
+
+    \lemma p/=0 {P : Prime {NatSemiring}} : pos P /= 0
+      => \lam q => \case transport (1 NatOrder.<) (pmap iabs q) p>1 \with {}
+
+    \lemma prime {P : Prime {NatSemiring}} {x y : Int} (d : TruncP (LDiv (pos P) (x * y))) (Ny : NDiv (pos P) y) : TruncP (LDiv (pos P) x) \elim d
+      | inP d => \case P.isPrime (transport (LDiv P) iabs_* (ldiv_iabs d)) \with {
+        | byLeft e => inP (iabs_ldiv e)
+        | byRight e => absurd (Ny (iabs_ldiv e))
+      }
+
+    -- | `m < pᵐ`
+    \lemma bern {p m : Nat} (p>1 : 1 < p) : m < pow p m \elim m
+      | 0 => NatOrder.zero<suc
+      | suc m => \have | t : pow p m Nat.+ pow p m <= pow p m Nat.* p => <=_* <=-refl (suc_<_<= p>1)
+                       | b => bern {p} {m} p>1
+                 \in suc_<_<= b <∘r (transport (`< _) NatSemiring.zro-right (NatSemiring.<_+-right (pow p m) (zero<=_ <∘r b)) <∘l t)
+
+    \lemma pow>=1 {p m : Nat} (p>1 : 1 < p) : 1 <= pow p m
+      => suc_<_<= (zero<=_ <∘r bern p>1)
+
+    -- | `∑_{j<=k} p^{j²} <= p^{k²+1}`
+    \lemma lac-bound {p : Nat} (p>1 : 1 < p) {k : Nat} : lacSum p (suc k) <= pow p (k Nat.* k Nat.+ 1) \elim k
+      | 0 => <=-less p>1 <=∘ =_<= (inv NatSemiring.ide-left)
+      | suc k => \have | ih => lac-bound {p} p>1 {k}
+                       | m : pow p (k Nat.* k Nat.+ 1) <= pow p (suc k Nat.* suc k) => NatSemiring.pow_<=-degree_>=1 (<=-less p>1) (=_<= (pmap (`+ 1) idp) <=∘ sq-le)
+                       | t : pow p (suc k Nat.* suc k) Nat.+ pow p (suc k Nat.* suc k) <= pow p (suc k Nat.* suc k) Nat.* p => <=_* <=-refl (suc_<_<= p>1)
+                 \in linarith
+      \where
+        \lemma sq-le {k : Nat} : k Nat.* k Nat.+ 1 <= suc k Nat.* suc k
+          => rewrite sq-suc linarith
+
+    \lemma lacSum-pos {p n : Nat} : pos (lacSum p n) = lacSum (pos p) n \elim n
+      | 0 => idp
+      | suc n => pmap2 (+) lacSum-pos (inv intAdicLevel.pow-pos)
+
+    \lemma nat-ldiv-small {M N : Nat} (d : LDiv M N) (N<M : N < M) : N = 0
+      => \case d.inv \as c, d.inv-right : M Nat.* c = N \with {
+        | 0, e => inv e
+        | suc c, e => absurd $ <-irreflexive $ N<M <∘l (=_<= idp <=∘ <=_+ zero<=_ <=-refl <=∘ =_<= e)
+      }
+
+    \lemma iabs_+ {x y : Int} : iabs (x + y) <= iabs x Nat.+ iabs y
+      => pos<=pos.conv $ =_<= iabs=abs <=∘ IntRing.abs_+ <=∘ =_<= (inv (pmap2 (+) iabs=abs iabs=abs))
+
+    -- | If `p^{(k+1)²} | a - b ∑_{j<=k} p^{j²}` and `k >= |a| + |b|`, then the difference is `0`
+    \lemma small-zero {P : Prime {NatSemiring}} {a b : Int} {k : Nat} (k>= : iabs a Nat.+ iabs b <= k)
+                      (d : TruncP (LDiv (pow (pos P) (suc k Nat.* suc k)) (a - b * lacSum (pos P) (suc k)))) : a = b * lacSum (pos P) (suc k) \elim d
+      | inP d =>
+        \let | p => P.e
+             | S => lacSum p (suc k)
+             | A => iabs a
+             | B => iabs b
+             | Q => pow p (k Nat.* k Nat.+ 1)
+             | E => pow p (k Nat.+ k)
+        \in \have | p>1 : 1 < p => p>1
+                  | N<= : iabs (a - b * lacSum (pos P) (suc k)) <= A Nat.+ B Nat.* S =>
+                      iabs_+ <=∘ =_<= (pmap (A Nat.+) (iabs.negative-comm *> iabs_* *> pmap (B Nat.*) (pmap iabs (inv (lacSum-pos {p} {suc k})))))
+                  | h1 : A <= A Nat.* Q => =_<= (inv NatSemiring.ide-right) <=∘ <=_* <=-refl (pow>=1 {p} {k Nat.* k Nat.+ 1} p>1)
+                  | h2 : B Nat.* S <= B Nat.* Q => <=_* <=-refl (lac-bound {p} p>1 {k})
+                  | h3 : suc (A Nat.+ B) <= E => suc_<_<= (k>= <∘r (NatSemiring.<=_+ <=-refl zero<=_ <∘r bern {p} {k Nat.+ k} p>1))
+                  | h4 : Q Nat.* suc (A Nat.+ B) <= Q Nat.* E => <=_* <=-refl h3
+                  | h5 : Q Nat.* (A Nat.+ B) = A Nat.* Q Nat.+ B Nat.* Q => NatSemiring.ldistr *> pmap2 (Nat.+) NatSemiring.*-comm NatSemiring.*-comm
+                  | h6 : 1 <= Q => pow>=1 {p} {k Nat.* k Nat.+ 1} p>1
+                  | M= : pow p (suc k Nat.* suc k) = Q Nat.* E => pmap (pow p) (sq-split {k}) *> pow_+ {NatSemiring} {p} {k Nat.* k Nat.+ 1} {k Nat.+ k}
+                  | N<M : iabs (a - b * lacSum (pos P) (suc k)) < pow p (suc k Nat.* suc k) => rewrite M= linarith
+                  | dN : LDiv (pow p (suc k Nat.* suc k)) (iabs (a - b * lacSum (pos P) (suc k))) => transport (LDiv __ _) (pmap iabs (intAdicLevel.pow-pos {p} {suc k Nat.* suc k})) (ldiv_iabs d)
+        \in AddGroup.fromZero $ iabs.equals0 (nat-ldiv-small dN N<M)
+
+    \lemma sq-split {k : Nat} : suc k Nat.* suc k = k Nat.* k Nat.+ 1 Nat.+ (k Nat.+ k)
+      => sq-suc *> linarith
+  }
+
+-- | `k[t]_(t)` is not complete
+\lemma polyLocal-notComplete (k : DiscreteField) : Not (AdicDVR.IsDVRComplete {polyLocalDVR k})
+  => notComplete-crit {PolyDecIntegralDomain k} {polyLocalDVR k} locR X/=0 idp
+      (\case \elim __ \with {
+        | in~ (a, b, Sb) => inP (a, b, \lam b=0 => Sb (rewrite b=0 (LDiv.make 0 (zro_*-right {PolyDecIntegralDomain k} {X}))), ~-lequiv1 (ide-right *> *-comm *> pmap (a *) (inv ide-left)))
+      })
+      (\lam {n} {z} d => loc-reflect (\lam x (Nx : NDiv X x) x=0 => Nx (rewrite x=0 (LDiv.make 0 (zro_*-right {PolyDecIntegralDomain k} {X}))))
+          (\lam {s} (Ns : NDiv X s) => pow-cancel X/=0 prime Ns) (transport (\lam u => TruncP (LDiv u _)) (inv locR.func-pow) d))
+      (\lam {a} {b} h => \case degree-exists a, degree-exists b \with {
+        | inP (F, dF), inP (G, dG) => inP (F Nat.+ G, small-zero dF dG <=-refl (h (suc (F Nat.+ G))), small-zero dF dG (<=-less id<suc) (h (suc (suc (F Nat.+ G)))))
+      })
+  \where \private {
+    \func X {k : DiscreteField} : PolyDecIntegralDomain k => padd 1 0
+
+    \lemma X/=0 {k : DiscreteField} : X {k} /= 0
+      => \lam e => k.zro/=ide $ inv $ pmap (polyCoef __ 1) e
+
+    \lemma X-mul {k : DiscreteField} {q : Poly k} : X {k} * {PolyDecIntegralDomain k} q = padd q 0
+      => *-comm *> PolyRing.padd0_*-comm *> pmap (padd __ 0) ide-right
+
+    -- | The first `n` coefficients of a multiple of `tⁿ` vanish
+    \lemma xpow-coef {k : DiscreteField} {n : Nat} {f : Poly k} (d : LDiv {PolyDecIntegralDomain k} (pow X n) f) {j : Nat} (j<n : j < n) : polyCoef f j = 0 \elim n, j
+      | suc n, j => \have e : f = padd (pow X n * d.inv) 0 => inv d.inv-right *> pmap (`* d.inv) (*-comm {PolyDecIntegralDomain k} {pow X n} {X}) *> *-assoc {PolyDecIntegralDomain k} {X} {pow X n} {d.inv} *> X-mul
+                    \in rewrite e \case \elim j, j<n \with {
+                      | 0, _ => idp
+                      | suc j, j<n => xpow-coef (LDiv.make d.inv idp) (NatOrder.unsuc< j<n)
+                    }
+
+    \lemma coef0-ldiv {k : DiscreteField} {f : Poly k} : TruncP (LDiv {PolyDecIntegralDomain k} X f) <-> (polyCoef f 0 = 0)
+      => (\lam (inP d) => rewrite (inv d.inv-right, X-mul) idp,
+          \lam c => \case \elim f, c \with {
+            | pzero, _ => inP (LDiv.make 0 (zro_*-right {PolyDecIntegralDomain k} {X}))
+            | padd q a, c => inP (LDiv.make q (X-mul *> pmap (padd q) (inv c)))
+          })
+
+    \lemma coef0-* {k : DiscreteField} {f g : Poly k} : polyCoef (f * g) 0 = polyCoef f 0 * polyCoef g 0
+      => poly-FSeries.*-lem {k} *> FSeriesRing.Pairs_zero
+
+    \lemma prime {k : DiscreteField} {f g : Poly k} (d : TruncP (LDiv {PolyDecIntegralDomain k} X (f * g))) (Ng : NDiv {PolyDecIntegralDomain k} X g) : TruncP (LDiv {PolyDecIntegralDomain k} X f)
+      => coef0-ldiv.2 $ k.nonZero-right (\lam g0 => Ng' Ng (coef0-ldiv.2 g0)) (inv coef0-* *> coef0-ldiv.1 d)
+      \where
+        \lemma Ng' {k : DiscreteField} {g : Poly k} (Ng : NDiv {PolyDecIntegralDomain k} X g) (d : TruncP (LDiv {PolyDecIntegralDomain k} X g)) : Empty \elim d
+          | inP d => Ng d
+
+    \lemma degree-X-pow {k : DiscreteField} {m : Nat} : degree<= (pow (X {k}) m) m \elim m
+      | 0 => idp
+      | suc m => degree<=_* {k} {pow (X {k}) m} {X {k}} {m} {1} (degree-X-pow {k} {m}) idp
+
+    \lemma degree-lacSum {k : DiscreteField} {n : Nat} : degree<= (lacSum (X {k}) (suc n)) (n Nat.* n) \elim n
+      | 0 => degree<=_+ {k} {pzero} {pow (X {k}) 0} {0} () (degree-X-pow {k} {0})
+      | suc n => degree<=_+ {k} (degree<=-trans degree-lacSum (<=-less id<suc <=∘ intLocal-notComplete.lac-bound.sq-le)) (degree-X-pow {k})
+
+    -- | If `t^{(n+1)²} | f - g ∑_{j<=n} t^{j²}` and `n >= deg f + deg g`, then the difference is `0`
+    \lemma small-zero {k : DiscreteField} {f g : Poly k} {F G n : Nat} (dF : degree<= f F) (dG : degree<= g G) (n>= : F Nat.+ G <= n)
+                      (d : TruncP (LDiv (pow X (suc n Nat.* suc n)) (f - g * lacSum X (suc n)))) : f = g * lacSum X (suc n)
+      => \let T => n Nat.* n Nat.+ n Nat.+ n
+         \in \have | dD : degree<= (f - g * lacSum X (suc n)) T =>
+                   degree<=_+ (degree<=-trans dF linarith) (degree<=_negative (degree<=-trans (degree<=_* dG degree-lacSum) linarith))
+               | sq : suc n Nat.* suc n = suc T => sq-suc
+         \in AddGroup.fromZero $ poly-ext \lam j => \case LinearOrder.dec<_<= j (suc n Nat.* suc n) \with {
+           | inl j<s => \case d \with {
+             | inP d => xpow-coef d j<s
+           }
+           | inr s<=j => degree<=.toCoefs _ T dD (id<suc <∘l (rewrite sq in s<=j))
+         }
+  }

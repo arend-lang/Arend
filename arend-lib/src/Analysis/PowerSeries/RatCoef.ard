@@ -1,0 +1,190 @@
+{- | Power series with rational coefficients (`exp`, `log(1 + ·)`) in arbitrary Banach algebras.
+ -   The versions in {Arith.Exp} and {Arith.Log} are specific to real Banach algebras, where these series converge
+ -   for every `x` (resp. `‖x‖ < 1`). Here convergence is an explicit hypothesis, so the results apply to
+ -   non-archimedean algebras such as `ℚ_p`.
+
+ -   Public API:
+ -   * {map-conv}, {map-pow-conv}, {map-fcompose}: coefficientwise application of a ring homomorphism commutes with
+ -     convolution, powers and formal composition; {fromRat-conv}, {fromRat-pow-conv'}, {fromRat-fcompose} are the
+ -     instances for `ℚ → A` in a ℚ-algebra;
+ -   * {expCoef}, {expCoef-conv}: the Cauchy-product identity `∑ₖ xᵏ/k! · yⁿ⁻ᵏ/(n-k)! = (x+y)ⁿ/n!` for commuting `x`, `y`;
+ -   * {compose-coef-log1p-expm1}: `log(1 + ·) ∘ (exp - 1) = id` as formal series over `ℚ`;
+ -   * {expSum}: `∑ xⁿ/n!` under absolute convergence; {expSum-isSum}, {expSum-unique}, {expSum_zro}, {expSum_+} (`exp(x+y) = exp x exp y`
+ -     for commuting `x`, `y`), {expSum-ext};
+ -   * {log1pSum}: `∑ (-1)ⁿ⁺¹ xⁿ/n` under absolute convergence; {log1pSum-isSum}, {log1pSum-unique}, {log1pSum-ext};
+ -   * {expm1-isSum}: `∑_{n ≥ 1} xⁿ/n! = exp x - 1`;
+ -   * {powerSeries-absConv-bound}: `∑ cₙxⁿ` converges absolutely if `‖x‖ <= g` and `∑ ‖cₙ‖gⁿ` converges.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Algebra.QModule.NatInv
+\import Algebra.Ring
+\import Algebra.Ring.FormalSeries
+\import Algebra.Ring.FormalSeries.Composition
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Analysis.CauchyProduct
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Analysis.SeriesComposition
+\import Arith.Exp
+\import Arith.Log
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Combinatorics.Binom
+\import Combinatorics.Factorial
+\import Function.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachAlgebra
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\open Monoid
+\open AddMonoid
+
+-- | A ring homomorphism applied to coefficients commutes with convolution
+\lemma map-conv {R S : Ring} (f : RingHom R S) (a b : FSeries R) (k : Nat)
+  : conv (\lam n => f (a n)) (\lam n => f (b n)) k = f (conv a b k)
+  => S.FinSum-ext (\lam s => inv f.func-*) *> inv (AddMonoidHom.func-FinSum f)
+
+-- | A ring homomorphism applied to coefficients commutes with powers of series
+\lemma map-pow-conv {R S : Ring} (f : RingHom R S) {b : FSeries R} {n k : Nat}
+  : pow-conv (\lam m => f (b m)) n k = f (pow-conv b n k) \elim n, k
+  | 0, 0 => inv f.func-ide
+  | 0, suc k => inv f.func-zro
+  | suc n, k => pmap {FSeries S} (conv __ (\lam m => f (b m)) k) {pow-conv (\lam m => f (b m)) n} {\lam j => f (pow-conv b n j)} (ext \lam j => map-pow-conv f {b} {n} {j}) *> map-conv f (pow-conv b n) b k
+
+-- | A ring homomorphism applied to coefficients commutes with formal composition
+\lemma map-fcompose {R S : Ring} (f : RingHom R S) (a b : FSeries R) (k : Nat)
+  : fcompose (\lam n => f (a n)) (\lam n => f (b n)) k = f (fcompose a b k)
+  => AddMonoid.BigSum-ext {S} {suc k}
+       {\new Array S (suc k) (\lam n => f (a n) * pow-conv (\lam m => f (b m)) n k)}
+       {\new Array S (suc k) (\lam n => f (a n * pow-conv b n k))}
+       (\lam n => pmap (_ *) (map-pow-conv f) *> inv f.func-*) *> inv (f.func-BigSum {\new Array R (suc k) (\lam n => a n * pow-conv b n k)})
+
+\lemma fromRat-conv {A : QAlgebra} (a b : FSeries Rat) (k : Nat)
+  : conv (\lam n => A.fromRat (a n)) (\lam n => A.fromRat (b n)) k = A.fromRat (conv a b k)
+  => map-conv (fromRatHom A) a b k
+
+\lemma fromRat-pow-conv' {A : QAlgebra} {b : FSeries Rat} {n k : Nat}
+  : pow-conv (\lam m => A.fromRat (b m)) n k = A.fromRat (pow-conv b n k)
+  => map-pow-conv (fromRatHom A)
+
+\lemma fromRat-fcompose {A : QAlgebra} (a b : FSeries Rat) (k : Nat)
+  : fcompose (\lam n => A.fromRat (a n)) (\lam n => A.fromRat (b n)) k = A.fromRat (fcompose a b k)
+  => map-fcompose (fromRatHom A) a b k
+
+-- | The coefficients `1/n!` of `exp` in a ℚ-algebra
+\func expCoef {A : QAlgebra} (n : Nat) : A => A.fromRat (exp.coef-Rat n)
+
+-- | The coefficients of `log(1 + ·)` in a ℚ-algebra
+\func log1pCoef {A : QAlgebra} (n : Nat) : A => A.fromRat (log1p-coef n)
+
+-- | The coefficients of `exp - 1` in a ℚ-algebra
+\func expm1Coef {A : QAlgebra} (n : Nat) : A => A.fromRat (exp-1-coef n)
+
+-- | The Cauchy product of the exponential series at commuting `x` and `y` is the exponential series at `x + y`
+\lemma expCoef-conv {A : QAlgebra} {x y : A} (xy=yx : x * y = y * x) (n : Nat)
+  : conv (\lam k => expCoef k * pow x k) (\lam k => expCoef k * pow y k) n = expCoef n * pow (x + y) n
+  => \let
+      | cs k => A.fromRat (RatField.finv (fac k))
+      | a k => cs k * pow x k
+      | b k => cs k * pow y k
+      | term-eq (k : Fin (suc n)) : a k * b (n -' k) = cs n * (natCoef (binom n k) * (pow x k * pow y (n -' k)))
+          => *-assoc
+             *> pmap (cs k *) (inv *-assoc *> pmap (* _) (inv A.fromRat-comm) *> *-assoc)
+             *> inv *-assoc
+             *> pmap (* _) (cs-binom-id $ <_suc_<= (fin_< k))
+             *> pmap (* _) Semiring.natCoef-comm
+             *> *-assoc
+     \in
+      conv_BigSum (\lam k => a k) (\lam k => b k) n
+      *> path (\lam j => BigSum (\new Array A (suc n) (\lam k => term-eq k j)))
+      *> inv (A.BigSum-ldistr {cs n} {\new Array A (suc n) \lam k => natCoef (binom n k) * (pow x k * pow y (n -' k))})
+      *> pmap (cs n *) (inv (binom.expansion-noncomm xy=yx))
+  \where {
+    \lemma binom-fac-rat {n k : Nat} (p : k <= n)
+      : RatField.finv (fac k) * RatField.finv (fac (n -' k)) = natCoef (binom n k) * RatField.finv (fac n)
+      => inv $ *-comm *> pmap (_ *) (inv (RatField.*-assoc {binom n k} *>
+              pmap (_ *) (RatField.finv-right $ natRat/=0 $ NatSemiring.>_/= $ NatSemiring.<_*_positive_positive fac>0 fac>0))
+            *> pmap (RatField.* _) (pmap (_ *) *-comm *> inv *-assoc *> binom.fac-id-le p))
+          *> inv *-assoc *> pmap (* _) (RatField.finv-left $ natRat/=0 fac/=0) *> ide-left *> RatField.finv_*
+
+    \lemma cs-binom-id {A : QAlgebra} {n k : Nat} (p : k <= n)
+      : A.fromRat (RatField.finv (fac k)) * A.fromRat (RatField.finv (fac (n -' k)))
+          = natCoef (binom n k) * A.fromRat (RatField.finv (fac n))
+      => A.fromRat_* *> pmap A.fromRat (binom-fac-rat p) *> inv A.fromRat_* *> pmap (* _) A.fromRat_natCoef
+  }
+
+-- | $\log(1 + \cdot) \circ (\exp - 1) = w$ as formal series over `ℚ`
+\lemma compose-coef-log1p-expm1 (k : Nat) : fcompose log1p-coef exp-1-coef k = subst-ide k
+  => \let | log1p-eq-inverse : log1+.asFld = inverse exp-1-coef.asFld
+              => cancel_*-left exp-1-coef.asFld $ exts (ext \lam k => compose-coef-expm1-log1p k) *> inv inverse-right
+          | log1p-times-expM1-eq-ide : log1+.asFld * exp-1-coef.asFld = 1
+              => pmap (* _) log1p-eq-inverse *> inverse-left
+     \in pmap (\lam (s : FormalLineDiffeomorphism RatField) => s.f k) log1p-times-expM1-eq-ide
+
+-- | `exp x = ∑ xⁿ/n!` in a Banach algebra, assuming absolute convergence
+\sfunc expSum {A : BanachAlgebra} (x : A) (\property c : IsAbsConvSeries (powerSeries expCoef x)) : A
+  => seriesSum (powerSeries expCoef x) (absConv-isConv c)
+
+\lemma expSum-isSum {A : BanachAlgebra} {x : A} {c : IsAbsConvSeries (powerSeries expCoef x)}
+  : IsSeriesSum (powerSeries expCoef x) (expSum x c)
+  => transportInv (IsSeriesSum _) (\peval expSum x c) (seriesConv-sum _)
+
+-- | {expSum} is the unique sum
+\lemma expSum-unique {A : BanachAlgebra} {x : A} {c : IsAbsConvSeries (powerSeries expCoef x)} {s : A}
+                     (h : IsSeriesSum (powerSeries expCoef x) s) : expSum x c = s
+  => A.limit-unique expSum-isSum h
+
+\lemma expSum-ext {A : BanachAlgebra} {x y : A} (p : x = y) {c : IsAbsConvSeries (powerSeries expCoef x)} {c' : IsAbsConvSeries (powerSeries expCoef y)}
+  : expSum x c = expSum y c' \elim p
+  | idp => idp
+
+\lemma expSum_zro {A : BanachAlgebra} {c : IsAbsConvSeries (powerSeries expCoef (0 : A))} : expSum 0 c = 1
+  => expSum-unique $ transport (IsSeriesSum _) (pmap A.fromRat RatField.finv_ide *> A.fromRat_ide) powerSeries-zero-sum
+
+-- | `exp(x + y) = exp x · exp y` for commuting `x` and `y`
+\lemma expSum_+ {A : BanachAlgebra} {x y : A} (xy=yx : x * y = y * x)
+                {cx : IsAbsConvSeries (powerSeries expCoef x)} {cy : IsAbsConvSeries (powerSeries expCoef y)}
+                {cxy : IsAbsConvSeries (powerSeries expCoef (x + y))}
+  : expSum (x + y) cxy = expSum x cx * expSum y cy
+  => expSum-unique $ transport (IsSeriesSum __ _) (ext (expCoef-conv xy=yx)) $ conv-sum expSum-isSum expSum-isSum cx cy
+
+-- | `∑_{n ≥ 1} xⁿ/n! = exp x - 1`
+\lemma expm1-isSum {A : BanachAlgebra} {x : A} {c : IsAbsConvSeries (powerSeries expCoef x)}
+  : IsSeriesSum (powerSeries expm1Coef x) (expSum x c - 1)
+  => transport (IsSeriesSum __ _) (ext (step {_} {x})) $ IsSeriesSum_- expSum-isSum constSeries-seriesSum
+  \where
+    \lemma step {A : QAlgebra} {x : A} (k : Nat) : expCoef k * pow x k - FSeriesRing.coef 1 k = expm1Coef k * pow x k \elim k
+      | 0 => rewrite (A.fromRat_zro, pmap A.fromRat RatField.finv_ide *> A.fromRat_ide) equation
+      | suc k => A.minus_zro
+
+-- | `log(1 + x) = ∑ (-1)ⁿ⁺¹ xⁿ/n` in a Banach algebra, assuming absolute convergence
+\sfunc log1pSum {A : BanachAlgebra} (x : A) (\property c : IsAbsConvSeries (powerSeries log1pCoef x)) : A
+  => seriesSum (powerSeries log1pCoef x) (absConv-isConv c)
+
+\lemma log1pSum-isSum {A : BanachAlgebra} {x : A} {c : IsAbsConvSeries (powerSeries log1pCoef x)}
+  : IsSeriesSum (powerSeries log1pCoef x) (log1pSum x c)
+  => transportInv (IsSeriesSum _) (\peval log1pSum x c) (seriesConv-sum _)
+
+\lemma log1pSum-unique {A : BanachAlgebra} {x : A} {c : IsAbsConvSeries (powerSeries log1pCoef x)} {s : A}
+                       (h : IsSeriesSum (powerSeries log1pCoef x) s) : log1pSum x c = s
+  => A.limit-unique log1pSum-isSum h
+
+\lemma log1pSum-ext {A : BanachAlgebra} {x y : A} (p : x = y) {c : IsAbsConvSeries (powerSeries log1pCoef x)} {c' : IsAbsConvSeries (powerSeries log1pCoef y)}
+  : log1pSum x c = log1pSum y c' \elim p
+  | idp => idp
+
+-- | If `‖x‖ <= g` and `∑ ‖cₙ‖gⁿ` converges, then `∑ cₙxⁿ` converges absolutely
+\lemma powerSeries-absConv-bound {A : ExPseudoNormedRing} {cs : Nat -> A} {x : A} {g : ExUpperReal} (xg : norm x <= g)
+                                 (c : IsConvUpperSeries \lam n => norm (cs n) * ExUpperRealSemigroup.pow g n)
+  : IsAbsConvSeries (powerSeries cs x)
+  => series_<= (\lam n => A.norm_*_<= {cs n} {pow x n} <=∘ ExUpperRealSemigroup.<=_* <=-refl (A.norm_<=_pow {x} {n} <=∘ ExUpperRealSemigroup.pow_<= xg)) c

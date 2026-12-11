@@ -1,0 +1,391 @@
+{- | The structure of `ℤ_p^×`.
+ -   Public API (for `P : Prime`, `π = p ∈ ℤ_p = PAdicIntDVR P`):
+ -   * {adicBallQuot}: in `K = R[1/π]`, every `z` with `|z| <= ρⁿ` is `πⁿx` for a unique `x : R`
+ -     ({adicBallQuot.spec}, {adicBallQuot.unique}, {adicBallQuot.cancel});
+ -   * {ppow}: `pⁿ ∈ ℤ_p`; {onePowSub}: the subgroup `1 + pⁿℤ_p` of `ℤ_p^×`;
+ -   * {onePowLog}, {onePowExp}, {onePowLog-equiv}: for `(p-1)n >= 2` and any subgroup `S` with the same elements as
+ -     `1 + pⁿℤ_p`, the group isomorphism `S ≅ (ℤ_p, +)`, `u ↦ log_p(u)/pⁿ`, with inverse `z ↦ exp_p(pⁿz)`;
+ -   * odd `p`: {onePlusLog}, {onePlusExp}, {onePlusLog-equiv}: `1 + pℤ_p ≅ (ℤ_p, +)`; {unitsOdd}, {unitsOddInv},
+ -     {unitsOdd-equiv}: `ℤ_p^× ≅ μ_(p-1) × (ℤ_p, +)`, `u ↦ (ω(u mod p), log_p(u/ω(u mod p))/p)`;
+ -   * `p = 2`: {twoSign} (`±1` indexed by `ℤ/2 = FinRing {1}`; {twoSign-sq}, {twoSign-+}, {twoSignUnit}), {twoSignOf} (the sign `s` with `su ≡ 1 (mod 4)`,
+ -     {twoSignOf-spec}, {twoSign-unique}); {twoDecomp}, {twoCompose}, {twoDecomp-equiv}:
+ -     `ℤ_2^× ≅ ℤ/2 × (1 + 4ℤ_2)`; {twoPowLog}, {twoPowExp}, {twoPowLog-equiv}: `1 + 4ℤ_2 ≅ (ℤ_2, +)`; {unitsTwo}, {unitsTwoInv},
+ -     {unitsTwo-equiv}: `ℤ_2^× ≅ ℤ/2 × (ℤ_2, +)`.
+ -   Proof: `log_p` and `exp_p` of {Arith.PAdic.ExpLog} are computed in `ℚ_p`; elements of `ℚ_p` of norm `<= p^{ -n}`
+ -   are brought back to `ℤ_p` and divided by `pⁿ` with {adicBallQuot} ({onePowLog.logQ}, {onePowLog.expQ}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.Product
+\import Algebra.Group.SubGroup
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.AdicDVR.AdicField
+\import Algebra.Ring.AdicDVR.Hensel.Divisibility
+\import Algebra.Ring.AdicDVR.Valuation
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SeqLimit
+\import Algebra.Semiring
+\import Arith.Conat.Pow
+\import Arith.Fin
+\import Arith.Nat
+\import Arith.Nat.EulerTotient
+\import Arith.PAdic.Banach
+\import Arith.PAdic.ExpLog
+\import Arith.PAdic.Field
+\import Arith.PAdic.Int
+\import Arith.PAdic.RatValuation
+\import Arith.PAdic.Squares
+\import Arith.PAdic.Teichmuller
+\import Arith.Prime (prime>1)
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.NormedAbGroup
+\import Topology.NormedRing.Ultrametric
+\open Monoid
+
+-- | Division by `πⁿ` on the ball `|z| <= ρⁿ` of `R[1/π]`: the unique `x : R` with `z = πⁿx`
+\func adicBallQuot {V : ConatValuation} {r : PowBase} {n : Nat} {z : adicField V r}
+                   (h : lnorm {adicField V r} z <= Real.fromRat (pow r.base n)) : V
+  => (adicBallQuot.sig h).1
+  \where {
+    \lemma sig {V : ConatValuation} {r : PowBase} {n : Nat} {z : adicField V r} (h : lnorm {adicField V r} z <= Real.fromRat (pow r.base n))
+      : \Sigma (x : V) (z = locR (pow V.uniformizer n * x))
+      => TruncP.remove (\lam s t => ext (cancel (inv s.2 *> t.2))) ((adicField-ball-char {V} {r} {n} {z}).1 h)
+
+    -- | `πⁿx = πⁿy` in `R[1/π]` implies `x = y`
+    \lemma cancel {V : ConatValuation} {n : Nat} {x y : V} (p : locR {V} {SubMonoid.powers V.uniformizer} (pow V.uniformizer n * x) = locR (pow V.uniformizer n * y)) : x = y
+      => V.fromZero $ adicField-locR-inj.pow-regular-zro $ V.ldistr_- *> V.toZero (adicField-locR-inj p)
+
+    \lemma spec {V : ConatValuation} {r : PowBase} {n : Nat} {z : adicField V r} (h : lnorm {adicField V r} z <= Real.fromRat (pow r.base n))
+      : z = locR (pow V.uniformizer n * adicBallQuot h)
+      => (sig h).2
+
+    \lemma unique {V : ConatValuation} {r : PowBase} {n : Nat} {z : adicField V r} (h : lnorm {adicField V r} z <= Real.fromRat (pow r.base n))
+                  {x : V} (p : z = locR (pow V.uniformizer n * x)) : adicBallQuot h = x
+      => cancel (inv (sig h).2 *> p)
+  }
+
+-- | `pⁿ ∈ ℤ_p`
+\func ppow (P : Prime {NatSemiring}) (n : Nat) : PAdicIntDVR P
+  => pow {PAdicIntDVR P} (intMap {PAdicIntDVR P} (pos P)) n
+
+-- | The subgroup `1 + pⁿℤ_p` of `ℤ_p^×`
+\func onePowSub (P : Prime {NatSemiring}) (n : Nat) : SubGroup (InvGroup (PAdicInt P)) \cowith
+  | contains u => TruncP (LDiv {PAdicIntDVR P} (ppow P n) ((u.1 : PAdicIntDVR P) - 1))
+  | contains_ide => inP (LDiv.make {PAdicIntDVR P} 0 (zro_*-right *> inv (negative-right {PAdicIntDVR P} {1})))
+  | contains_* {u} {v} (inP a) (inP b) => inP (LDiv.make {PAdicIntDVR P} (a.inv * v.1 + b.inv) (mul-sub {PAdicIntDVR P} a.inv-right b.inv-right))
+  | contains_inverse {u} (inP a) => inP (LDiv.make {PAdicIntDVR P} (negative (a.inv * u.2.inv)) (inv-sub {PAdicIntDVR P} a.inv-right u.2.inv-right))
+  \where {
+    \lemma mul-sub {R : CRing} {c a b u v : R} (ha : c * a = u - 1) (hb : c * b = v - 1) : c * (a * v + b) = u * v - 1
+      => ldistr *> pmap2 (+) (inv *-assoc *> pmap (* v) ha) hb *> equation.cRing
+
+    \lemma inv-sub {R : CRing} {c a u w : R} (ha : c * a = u - 1) (uw : u * w = 1) : c * negative (a * w) = w - 1
+      => (equation.cRing : c * negative (a * w) = negative ((c * a) * w)) *> pmap (\lam t => negative (t * w)) ha
+          *> (equation.cRing : negative ((u - 1) * w) = w - u * w) *> pmap (\lam t => w - t) uw
+  }
+
+-- | `log_p(u)/pⁿ` on a subgroup `S = 1 + pⁿℤ_p` of `ℤ_p^×`, `(p-1)n >= 2`; a homomorphism to `(ℤ_p, +)`
+\func onePowLog {P : Prime {NatSemiring}} (S : SubGroup (InvGroup (PAdicInt P))) (n : Nat) (av : 2 <= pred P * n)
+                (Sc : \Pi {u : InvGroup (PAdicInt P)} -> S.contains u <-> (onePowSub P n).contains u)
+  : GroupHom (IGroup S) (AddGroup.toGroup (PAdicInt P)) \cowith
+  | func u => logQ n av ((u.1.1 : PAdicIntDVR P) - 1) (Sc.1 u.2)
+  | func-* {u} {v} => logQ-ext (mul-eq {PAdicIntDVR P} {u.1.1} {v.1.1}) *> log-add av (Sc.1 u.2) (Sc.1 v.2)
+  \where {
+    \private \func L {P : Prime {NatSemiring}} (x : PAdicIntDVR P) : PAdic P
+      => locR {valuation (PAdicIntDVR P)} {SubMonoid.powers (intMap {PAdicIntDVR P} (pos P))} x
+
+    \lemma n>0 {a n : Nat} (av : 2 <= a * n) : 1 <= n \elim n
+      | 0 => absurd linarith
+      | suc n => suc<=suc zero<=_
+
+    -- | `pⁿ | x` implies `|x| <= p^{ -n}` in `ℚ_p`
+    \private \lemma ldiv-bound {P : Prime {NatSemiring}} {n : Nat} {x : PAdicIntDVR P} (d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x))
+      : lnorm {PAdic P} (L x) <= Real.fromRat (pow (padicBase P).base n) \elim d
+      | inP e => (adicField-ball-char {valuation (PAdicIntDVR P)} {padicBase P} {n} {L x}).2 (inP (e.inv, pmap L (inv e.inv-right)))
+
+    \lemma toUpper {P : Prime {NatSemiring}} {z : PAdic P} {q : Rat} (h : lnorm {PAdic P} z <= Real.fromRat q) : norm {PAdicBanach P} z <= ExUpperReal.fromRat q
+      => (Real.<=-upper {lnorm {PAdic P} z} {Real.fromRat q}).1 h
+
+    \lemma toReal {P : Prime {NatSemiring}} {z : PAdic P} {q : Rat} (h : norm {PAdicBanach P} z <= ExUpperReal.fromRat q) : lnorm {PAdic P} z <= Real.fromRat q
+      => (Real.<=-upper {lnorm {PAdic P} z} {Real.fromRat q}).2 h
+
+    \private \lemma small {P : Prime {NatSemiring}} {n : Nat} (av : 2 <= pred P * n) {x : PAdicIntDVR P} (d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x))
+      : IsExpSmall {P} {PAdicBanach P} (L x)
+      => inP (n, av, toUpper {P} {L x} (ldiv-bound d))
+
+    \private \lemma log-bound {P : Prime {NatSemiring}} {n : Nat} (av : 2 <= pred P * n) {x : PAdicIntDVR P} (d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x))
+      : lnorm {PAdic P} (padicLog1p {P} {PAdicBanach P} (L x) (IsExpSmall.norm<1 (small av d))) <= Real.fromRat (pow (padicBase P).base n)
+      => toReal (padicLog1p-bound {P} {PAdicBanach P} {L x} {IsExpSmall.norm<1 (small av d)} (n>0 av) (toUpper {P} {L x} (ldiv-bound d)))
+
+    -- | `log_p(1 + x)/pⁿ` for `pⁿ | x`
+    \func logQ {P : Prime {NatSemiring}} (n : Nat) (av : 2 <= pred P * n) (x : PAdicIntDVR P) (d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x)) : PAdicIntDVR P
+      => adicBallQuot {valuation (PAdicIntDVR P)} {padicBase P} {n} (log-bound av d)
+
+    \lemma logQ-ext {P : Prime {NatSemiring}} {n : Nat} {av : 2 <= pred P * n} {x y : PAdicIntDVR P} (p : x = y) {d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x)}
+      : logQ n av x d = logQ n av y (transport (\lam t => TruncP (LDiv {PAdicIntDVR P} (ppow P n) t)) p d) \elim p
+      | idp => idp
+
+    \lemma pdiv {P : Prime {NatSemiring}} {n : Nat} (z : PAdicIntDVR P) : TruncP (LDiv {PAdicIntDVR P} (ppow P n) (ppow P n * z))
+      => inP (LDiv.make z idp)
+
+    \private \lemma exp-bound {P : Prime {NatSemiring}} {n : Nat} (av : 2 <= pred P * n) (z : PAdicIntDVR P)
+      : lnorm {PAdic P} (padicExp {P} {PAdicBanach P} (L (ppow P n * z)) (small av (pdiv z)) - {PAdicBanach P} 1) <= Real.fromRat (pow (padicBase P).base n)
+      => toReal (=_<= (padicExp-isometry {P} {PAdicBanach P} (small av (pdiv z))) <=∘ toUpper {P} {L (ppow P n * z)} (ldiv-bound (pdiv z)))
+
+    -- | `(exp_p(pⁿz) - 1)/pⁿ`
+    \func expQ {P : Prime {NatSemiring}} (n : Nat) (av : 2 <= pred P * n) (z : PAdicIntDVR P) : PAdicIntDVR P
+      => adicBallQuot {valuation (PAdicIntDVR P)} {padicBase P} {n} (exp-bound av z)
+
+    \lemma log-exp {P : Prime {NatSemiring}} {n : Nat} (av : 2 <= pred P * n) (z : PAdicIntDVR P) {d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) (ppow P n * expQ n av z))}
+      : logQ n av (ppow P n * expQ n av z) d = z
+      => adicBallQuot.unique (log-bound av d) $ padicLog1p-ext {P} {PAdicBanach P} (inv (adicBallQuot.spec (exp-bound av z)))
+           *> padicLog1p-exp {P} {PAdicBanach P} (\lam _ => *-comm) (small av (pdiv z))
+
+    \lemma exp-log {P : Prime {NatSemiring}} {n : Nat} (av : 2 <= pred P * n) {x : PAdicIntDVR P} (d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x))
+      : ppow P n * expQ n av (logQ n av x d) = x
+      => adicField-locR-inj $ inv (adicBallQuot.spec (exp-bound av (logQ n av x d)))
+          *> pmap (__ - {PAdicBanach P} 1) (padicExp-ext {P} {PAdicBanach P} (inv (adicBallQuot.spec (log-bound av d))) *> padicExp-log1p {P} {PAdicBanach P} (\lam _ => *-comm) (small av d))
+          *> plus-minus {PAdicBanach P} {L x}
+
+    \lemma log-add {P : Prime {NatSemiring}} {n : Nat} (av : 2 <= pred P * n) {x y : PAdicIntDVR P}
+                   (dx : TruncP (LDiv {PAdicIntDVR P} (ppow P n) x)) (dy : TruncP (LDiv {PAdicIntDVR P} (ppow P n) y))
+                   {d : TruncP (LDiv {PAdicIntDVR P} (ppow P n) (x + y + x * y))}
+      : logQ n av (x + y + x * y) d = logQ n av x dx + logQ n av y dy
+      => \have | Lh : L (x + y + x * y) = L x + {PAdicBanach P} L y + {PAdicBanach P} L x * {PAdicBanach P} L y => hom-xyxy (locR {valuation (PAdicIntDVR P)} {SubMonoid.powers (intMap {PAdicIntDVR P} (pos P))})
+         \in adicBallQuot.unique (log-bound av d) $ log1p-mul {P} {PAdicBanach P} {L x} {L y} Lh (small av dx) (small av dy)
+              *> pmap2 (+ {PAdicBanach P}) (adicBallQuot.spec (log-bound av dx)) (adicBallQuot.spec (log-bound av dy))
+              *> hom-ldistr (locR {valuation (PAdicIntDVR P)} {SubMonoid.powers (intMap {PAdicIntDVR P} (pos P))})
+
+    \lemma log1p-mul {P : Prime {NatSemiring}} {B : UltrametricBanachCAlgebra { | A => ratPAdicValue P }} {a b c : B} (e : c = a + b + a * b)
+                     (as : IsExpSmall a) (bs : IsExpSmall b) {hc : (norm c).U 1}
+      : padicLog1p c hc = padicLog1p a (IsExpSmall.norm<1 as) + padicLog1p b (IsExpSmall.norm<1 bs)
+      => padicLog1p-ext {P} {B} e {hc} {transport (\lam w => (norm w).U 1) e hc} *> padicLog1p_* as bs
+
+    \lemma hom-xyxy {A B : CRing} (f : RingHom A B) {x y : A} : f (x + y + x * y) = f x + f y + f x * f y
+      => f.func-+ *> pmap2 (+) f.func-+ f.func-*
+
+    \lemma hom-ldistr {A B : CRing} (f : RingHom A B) {c a b : A} : f (c * a) + f (c * b) = f (c * (a + b))
+      => inv f.func-+ *> pmap f (inv ldistr)
+
+    \lemma mul-eq {R : CRing} {u v : R} : u * v - 1 = (u - 1) + (v - 1) + (u - 1) * (v - 1)
+      => equation.cRing
+
+    \lemma plus-minus {R : Ring} {a : R} : 1 + a - 1 = a
+      => equation
+
+    \lemma minus-plus {R : Ring} {a : R} : 1 + (a - 1) = a
+      => equation
+
+    -- | `1 + pⁿw` is a unit for `n >= 1`
+    \lemma unit-pow {R : AdicDVR} {n : Nat} (n>0 : 1 <= n) (w : R) : Inv (1 + pow R.uniformizer n * w) \elim n
+      | 0 => absurd linarith
+      | suc n => transport (\lam t => Inv (1 + t)) (inv *-assoc *> pmap (* w) *-comm) (unit-+unif Inv.ide-isInv (pow R.uniformizer n * w))
+  }
+
+-- | `z ↦ exp_p(pⁿz)`, the inverse of {onePowLog}
+\func onePowExp {P : Prime {NatSemiring}} (S : SubGroup (InvGroup (PAdicInt P))) (n : Nat) (av : 2 <= pred P * n)
+                (Sc : \Pi {u : InvGroup (PAdicInt P)} -> S.contains u <-> (onePowSub P n).contains u) (z : PAdicIntDVR P) : IGroup S
+  => (((1 : PAdicIntDVR P) + ppow P n * onePowLog.expQ n av z, onePowLog.unit-pow {PAdicIntDVR P} (onePowLog.n>0 av) (onePowLog.expQ n av z)),
+      Sc.2 (inP (LDiv.make (onePowLog.expQ n av z) (inv (onePowLog.plus-minus {PAdicIntDVR P})))))
+
+-- | `1 + pⁿℤ_p ≅ (ℤ_p, +)` via `log_p(·)/pⁿ`, `(p-1)n >= 2`
+\lemma onePowLog-equiv {P : Prime {NatSemiring}} (S : SubGroup (InvGroup (PAdicInt P))) (n : Nat) (av : 2 <= pred P * n)
+                      (Sc : \Pi {u : InvGroup (PAdicInt P)} -> S.contains u <-> (onePowSub P n).contains u)
+  : QEquiv {IGroup S} {AddGroup.toGroup (PAdicInt P)} (onePowLog S n av Sc) (onePowExp S n av Sc) \cowith
+  | ret_f u => unitSub-ext $ pmap ((1 : PAdicIntDVR P) +) (onePowLog.exp-log av (Sc.1 u.2)) *> onePowLog.minus-plus {PAdicIntDVR P}
+  | f_sec z => onePowLog.logQ-ext (onePowLog.plus-minus {PAdicIntDVR P})
+                 *> onePowLog.log-exp av z
+
+-- | For odd `p`, `log_p(·)/p : 1 + pℤ_p → (ℤ_p, +)`
+\func onePlusLog (P : Prime {NatSemiring}) (p/=2 : P.e /= 2) : GroupHom (OnePlus P) (AddGroup.toGroup (PAdicInt P))
+  => onePowLog (oneSub P) 1 (onePlusLog.av p/=2) onePlusLog.oneSub-pow
+  \where {
+    \protected \lemma av {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) : 2 <= pred P * 1
+      => PAdic-isExpSmall.two<=pred (prime>1 P) p/=2
+
+    \lemma oneSub-pow {P : Prime {NatSemiring}} {u : InvGroup (PAdicInt P)} : (oneSub P).contains u <-> (onePowSub P 1).contains u
+      => \have q : ppow P 1 = intMap {PAdicIntDVR P} (pos P) => ide-left {PAdicIntDVR P}
+         \in (\lam c => transportInv (\lam (t : PAdicIntDVR P) => TruncP (LDiv t ((u.1 : PAdicIntDVR P) - 1))) q (oneSub-char.1 c),
+              \lam c => oneSub-char.2 (transport (\lam (t : PAdicIntDVR P) => TruncP (LDiv t ((u.1 : PAdicIntDVR P) - 1))) q c))
+  }
+
+-- | For odd `p`, `z ↦ exp_p(pz) : (ℤ_p, +) → 1 + pℤ_p`
+\func onePlusExp (P : Prime {NatSemiring}) (p/=2 : P.e /= 2) (z : PAdicIntDVR P) : OnePlus P
+  => onePowExp (oneSub P) 1 (onePlusLog.av p/=2) onePlusLog.oneSub-pow z
+
+-- | For odd `p`, `1 + pℤ_p ≅ (ℤ_p, +)`
+\func onePlusLog-equiv (P : Prime {NatSemiring}) (p/=2 : P.e /= 2) : QEquiv {OnePlus P} {AddGroup.toGroup (PAdicInt P)} (onePlusLog P p/=2) (onePlusExp P p/=2)
+  => onePowLog-equiv (oneSub P) 1 (onePlusLog.av p/=2) onePlusLog.oneSub-pow
+
+-- | For odd `p`, `ℤ_p^× → μ_(p-1) × (ℤ_p, +)`, `u ↦ (ω(u mod p), log_p(u/ω(u mod p))/p)`
+\func unitsOdd (P : Prime {NatSemiring}) (p/=2 : P.e /= 2) : GroupHom (InvGroup (PAdicInt P)) (ProductGroup (Mu P) (AddGroup.toGroup (PAdicInt P))) \cowith
+  | func u => ((unitDecomp P u).1, onePlusLog P p/=2 (unitDecomp P u).2)
+  | func-* {u} {v} => ext (pmap __.1 ((unitDecomp P).func-* {u} {v}), pmap (\lam w => onePlusLog P p/=2 w.2) ((unitDecomp P).func-* {u} {v}) *> (onePlusLog P p/=2).func-* {(unitDecomp P u).2} {(unitDecomp P v).2})
+
+-- | For odd `p`, `μ_(p-1) × (ℤ_p, +) → ℤ_p^×`, `(m, z) ↦ m exp_p(pz)`
+\func unitsOddInv (P : Prime {NatSemiring}) (p/=2 : P.e /= 2) (x : ProductGroup (Mu P) (AddGroup.toGroup (PAdicInt P))) : InvGroup (PAdicInt P)
+  => unitCompose P (x.1, onePlusExp P p/=2 x.2)
+
+-- | For odd `p`, `ℤ_p^× ≅ μ_(p-1) × (ℤ_p, +)`
+\func unitsOdd-equiv (P : Prime {NatSemiring}) (p/=2 : P.e /= 2)
+  : QEquiv {InvGroup (PAdicInt P)} {ProductGroup (Mu P) (AddGroup.toGroup (PAdicInt P))} (unitsOdd P p/=2) (unitsOddInv P p/=2) \cowith
+  | ret_f u => pmap (\lam w => unitCompose P ((unitDecomp P u).1, w)) ((onePlusLog-equiv P p/=2).ret_f (unitDecomp P u).2) *> (unitDecomp-equiv P).ret_f u
+  | f_sec x => \have q => (unitDecomp-equiv P).f_sec (x.1, onePlusExp P p/=2 x.2)
+               \in ext (pmap __.1 q, pmap (\lam w => onePlusLog P p/=2 w.2) q *> (onePlusLog-equiv P p/=2).f_sec x.2)
+
+-- | The signs `twoSign 0 = 1`, `twoSign 1 = -1`
+\func twoSign {R : Ring} (j : Fin 2) : R \elim j
+  | 0 => 1
+  | 1 => negative 1
+
+\lemma twoSign-sq {R : Ring} (j : Fin 2) : twoSign {R} j * twoSign j = 1 \elim j
+  | 0 => ide-left
+  | 1 => equation
+
+-- | `twoSign : ℤ/2 → {±1}` is a homomorphism
+\lemma twoSign-+ {R : Ring} (j j' : Fin 2) : twoSign {R} (j + {FinRing {1}} j') = twoSign j * twoSign j' \elim j, j'
+  | 0, 0 => inv ide-left
+  | 0, 1 => inv ide-left
+  | 1, 0 => inv ide-right
+  | 1, 1 => inv (twoSign-sq 1)
+
+-- | `twoSign j` as a unit
+\func twoSignUnit {R : Ring} (j : Fin 2) : InvGroup R
+  => (twoSign j, \new Inv { | inv => twoSign j | inv-left => twoSign-sq j | inv-right => twoSign-sq j })
+
+-- | The sign `s ∈ ℤ/2` of a unit `u ∈ ℤ_2^×` with `±u ≡ 1 (mod 4)`: `0` if `4 | u - 1` and `1` otherwise
+\func twoSignOf {P : Prime {NatSemiring}} (u : InvGroup (PAdicInt P)) : Fin 2
+  => twoSignOf.decSign ((ZModPow P 2).decideEq (PAdicInt.proj {P} 2 ((u.1 : PAdicIntDVR P) - 1)) 0)
+  \where
+    \func decSign {A : \Prop} (d : Dec A) : Fin 2
+      | yes _ => 0
+      | no _ => 1
+
+-- | For `p = 2`, `twoSign (twoSignOf u) * u ∈ 1 + 4ℤ_2`
+\lemma twoSignOf-spec {P : Prime {NatSemiring}} (P=2 : P.e = 2) (u : InvGroup (PAdicInt P)) : (onePowSub P 2).contains (twoSignUnit (twoSignOf u) * u)
+  => aux P=2 {u.1} u.2 ((ZModPow P 2).decideEq (PAdicInt.proj {P} 2 ((u.1 : PAdicIntDVR P) - 1)) 0)
+  \where {
+    \lemma aux {P : Prime {NatSemiring}} (P=2 : P.e = 2) {x : PAdicIntDVR P} (xi : Inv x) (d : Dec (PAdicInt.proj {P} 2 (x - 1) = 0))
+      : TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (twoSign {PAdicIntDVR P} (twoSignOf.decSign d) * x - 1)) \elim d
+      | yes e => transportInv (\lam (t : PAdicIntDVR P) => TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (t - 1))) (ide-left {PAdicIntDVR P}) (PAdicIntDVR.proj-zero.2 e)
+      | no ne => \case (residue-eq {P} {1} {x}).2 (twoBit-split.res-one P=2 (residue-unit.1 xi) *> inv (padicResidue P).func-ide) \with {
+        | inP (d : LDiv) => \case twoBit-split P=2 d.inv \with {
+          | inP (j, t, e) => \case \elim j, e \with {
+            | 0, e => absurd $ ne $ PAdicIntDVR.proj-zero.1 $ inP $ LDiv.make {PAdicIntDVR P} t $ alg0 (pmap (intMap {PAdicIntDVR P} (pos P) *) (inv e) *> d.inv-right)
+            | 1, e => inP $ LDiv.make {PAdicIntDVR P} (negative (1 + t)) $ alg1 (unif-two P=2) (pmap (intMap {PAdicIntDVR P} (pos P) *) (inv e) *> d.inv-right)
+          }
+        }
+      }
+
+    \lemma alg0 {R : CRing} {p x t : R} (h : p * (0 + p * t) = x - 1) : pow p 2 * t = x - 1
+      => equation.cRing *> h
+
+    \lemma alg1 {R : CRing} {p x t : R} (two : p = 1 + 1) (h : p * (1 + p * t) = x - 1) : pow p 2 * negative (1 + t) = negative 1 * x - 1
+      => \have hx : x = p * (1 + p * t) + 1 => inv (pmap (+ 1) h *> equation.cRing)
+         \in rewrite hx $ rewrite two equation.cRing
+  }
+
+-- | For `p = 2`, the sign `s` with `su ≡ 1 (mod 4)` is unique
+\lemma twoSign-unique {P : Prime {NatSemiring}} (P=2 : P.e = 2) {j j' : Fin 2} {x : PAdicIntDVR P}
+                      (d : TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (twoSign {PAdicIntDVR P} j * x - 1)))
+                      (d' : TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (twoSign {PAdicIntDVR P} j' * x - 1))) : j = j' \elim j, j'
+  | 0, 0 => idp
+  | 1, 1 => idp
+  | 0, 1 => absurd (opp P=2 d d')
+  | 1, 0 => absurd (opp P=2 d' d)
+  \where {
+    \lemma opp {P : Prime {NatSemiring}} (P=2 : P.e = 2) {x : PAdicIntDVR P}
+               (d : TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (twoSign {PAdicIntDVR P} 0 * x - 1)))
+               (d' : TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (twoSign {PAdicIntDVR P} 1 * x - 1))) : Empty \elim d, d'
+      | inP e, inP e' => (PAdicIntDVR P).notDiv-unit (Ring.negative_inv {PAdicIntDVR P} Inv.ide-isInv) {1}
+          (LDiv.make {PAdicIntDVR P} (e.inv + e'.inv) (ldistr *> pmap2 (+) e.inv-right e'.inv-right *> sum-eq (unif-two P=2)))
+
+    \lemma sum-eq {R : CRing} {p x : R} (two : p = 1 + 1) : (1 * x - 1) + (negative 1 * x - 1) = negative 1 * pow p 1
+      => rewrite two equation.cRing
+  }
+
+-- | For `p = 2`, `ℤ_2^× → ℤ/2 × (1 + 4ℤ_2)`, `u ↦ (s, ±u)` with `±u ≡ 1 (mod 4)`
+\func twoDecomp {P : Prime {NatSemiring}} (P=2 : P.e = 2)
+  : GroupHom (InvGroup (PAdicInt P)) (ProductGroup (AddGroup.toGroup (FinRing {1})) (IGroup (onePowSub P 2))) \cowith
+  | func u => (twoSignOf u, (twoSignUnit (twoSignOf u) * u, twoSignOf-spec P=2 u))
+  | func-* {u} {v} =>
+    \have | e : twoSign {PAdicIntDVR P} (twoSignOf u) * {PAdicIntDVR P} u.1 * (twoSign {PAdicIntDVR P} (twoSignOf v) * {PAdicIntDVR P} v.1)
+                  = twoSign {PAdicIntDVR P} (twoSignOf u + {FinRing {1}} twoSignOf v) * {PAdicIntDVR P} (u.1 * {PAdicIntDVR P} v.1)
+              => swap-mul (inv (twoSign-+ (twoSignOf u) (twoSignOf v)))
+          | s : twoSignOf (u * v) = twoSignOf u + {FinRing {1}} twoSignOf v
+              => twoSign-unique P=2 {_} {_} {u.1 * {PAdicIntDVR P} v.1} (twoSignOf-spec P=2 (u * v))
+                   (transport (\lam (t : PAdicIntDVR P) => TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (t - 1))) e
+                     ((onePowSub P 2).contains_* {twoSignUnit (twoSignOf u) * u} {twoSignUnit (twoSignOf v) * v} (twoSignOf-spec P=2 u) (twoSignOf-spec P=2 v)))
+    \in ext (s, unitSub-ext $ pmap (\lam j => twoSign {PAdicIntDVR P} j * {PAdicIntDVR P} (u.1 * {PAdicIntDVR P} v.1)) s *> inv e)
+  \where
+    \lemma swap-mul {R : CRing} {a b c x y : R} (h : a * b = c) : a * x * (b * y) = c * (x * y)
+      => equation.cRing *> pmap (* (x * y)) h
+
+-- | For `p = 2`, `ℤ/2 × (1 + 4ℤ_2) → ℤ_2^×`, `(s, v) ↦ ±v`
+\func twoCompose {P : Prime {NatSemiring}} (x : ProductGroup (AddGroup.toGroup (FinRing {1})) (IGroup (onePowSub P 2))) : InvGroup (PAdicInt P)
+  => twoSignUnit x.1 * x.2.1
+
+-- | For `p = 2`, `ℤ_2^× ≅ ℤ/2 × (1 + 4ℤ_2)`
+\func twoDecomp-equiv {P : Prime {NatSemiring}} (P=2 : P.e = 2)
+  : QEquiv {InvGroup (PAdicInt P)} {ProductGroup (AddGroup.toGroup (FinRing {1})) (IGroup (onePowSub P 2))} (twoDecomp P=2) twoCompose \cowith
+  | ret_f u => ext (sq-cancel {PAdicIntDVR P} (twoSign-sq (twoSignOf u)))
+  | f_sec x =>
+    \have | e : x.2.1.1 = twoSign {PAdicIntDVR P} x.1 * {PAdicIntDVR P} (twoSign {PAdicIntDVR P} x.1 * {PAdicIntDVR P} x.2.1.1)
+              => inv (sq-cancel {PAdicIntDVR P} (twoSign-sq x.1))
+          | s : twoSignOf (twoCompose x) = x.1
+              => twoSign-unique P=2 {_} {_} {(twoCompose x).1} (twoSignOf-spec P=2 (twoCompose x))
+                   (transport (\lam (t : PAdicIntDVR P) => TruncP (LDiv {PAdicIntDVR P} (ppow P 2) (t - 1))) e x.2.2)
+    \in ext (s, unitSub-ext $ pmap (\lam j => twoSign {PAdicIntDVR P} j * {PAdicIntDVR P} (twoSign {PAdicIntDVR P} x.1 * {PAdicIntDVR P} x.2.1.1)) s *> inv e)
+  \where
+    \lemma sq-cancel {R : Ring} {s x : R} (h : s * s = 1) : s * (s * x) = x
+      => inv *-assoc *> pmap (* x) h *> ide-left
+
+-- | For `p = 2`, `log_2(·)/4 : 1 + 4ℤ_2 → (ℤ_2, +)`
+\func twoPowLog {P : Prime {NatSemiring}} (P=2 : P.e = 2) : GroupHom (IGroup (onePowSub P 2)) (AddGroup.toGroup (PAdicInt P))
+  => onePowLog (onePowSub P 2) 2 (twoPowLog.av P=2) (\lam {_} => (\lam c => c, \lam c => c))
+  \where
+    \lemma av {P : Prime {NatSemiring}} (P=2 : P.e = 2) : 2 <= pred P * 2
+      => transportInv (\lam q => 2 <= pred q * 2) P=2 <=-refl
+
+-- | For `p = 2`, `z ↦ exp_2(4z) : (ℤ_2, +) → 1 + 4ℤ_2`
+\func twoPowExp {P : Prime {NatSemiring}} (P=2 : P.e = 2) (z : PAdicIntDVR P) : IGroup (onePowSub P 2)
+  => onePowExp (onePowSub P 2) 2 (twoPowLog.av P=2) (\lam {_} => (\lam c => c, \lam c => c)) z
+
+-- | For `p = 2`, `1 + 4ℤ_2 ≅ (ℤ_2, +)`
+\lemma twoPowLog-equiv {P : Prime {NatSemiring}} (P=2 : P.e = 2)
+  : QEquiv {IGroup (onePowSub P 2)} {AddGroup.toGroup (PAdicInt P)} (twoPowLog P=2) (twoPowExp P=2)
+  => onePowLog-equiv (onePowSub P 2) 2 (twoPowLog.av P=2) (\lam {_} => (\lam c => c, \lam c => c))
+
+-- | For `p = 2`, `ℤ_2^× → ℤ/2 × (ℤ_2, +)`, `u ↦ (s, log_2(±u)/4)`
+\func unitsTwo {P : Prime {NatSemiring}} (P=2 : P.e = 2)
+  : GroupHom (InvGroup (PAdicInt P)) (ProductGroup (AddGroup.toGroup (FinRing {1})) (AddGroup.toGroup (PAdicInt P))) \cowith
+  | func u => ((twoDecomp P=2 u).1, twoPowLog P=2 (twoDecomp P=2 u).2)
+  | func-* {u} {v} => ext (pmap __.1 ((twoDecomp P=2).func-* {u} {v}), pmap (\lam w => twoPowLog P=2 w.2) ((twoDecomp P=2).func-* {u} {v}) *> (twoPowLog P=2).func-* {(twoDecomp P=2 u).2} {(twoDecomp P=2 v).2})
+
+-- | For `p = 2`, `ℤ/2 × (ℤ_2, +) → ℤ_2^×`, `(s, z) ↦ ±exp_2(4z)`
+\func unitsTwoInv {P : Prime {NatSemiring}} (P=2 : P.e = 2) (x : ProductGroup (AddGroup.toGroup (FinRing {1})) (AddGroup.toGroup (PAdicInt P))) : InvGroup (PAdicInt P)
+  => twoCompose (x.1, twoPowExp P=2 x.2)
+
+-- | For `p = 2`, `ℤ_2^× ≅ ℤ/2 × (ℤ_2, +)`
+\lemma unitsTwo-equiv {P : Prime {NatSemiring}} (P=2 : P.e = 2)
+  : QEquiv {InvGroup (PAdicInt P)} {ProductGroup (AddGroup.toGroup (FinRing {1})) (AddGroup.toGroup (PAdicInt P))} (unitsTwo P=2) (unitsTwoInv P=2) \cowith
+  | ret_f u => pmap (\lam w => twoCompose ((twoDecomp P=2 u).1, w)) ((twoPowLog-equiv P=2).ret_f (twoDecomp P=2 u).2) *> (twoDecomp-equiv P=2).ret_f u
+  | f_sec x => \have q => (twoDecomp-equiv P=2).f_sec (x.1, twoPowExp P=2 x.2)
+               \in ext (pmap __.1 q, pmap (\lam w => twoPowLog P=2 w.2) q *> (twoPowLog-equiv P=2).f_sec x.2)

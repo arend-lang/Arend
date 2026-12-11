@@ -1,0 +1,433 @@
+{- | The `p`-adic exponential and logarithm in an ultrametric Banach algebra `B` over `(ℚ, |·|_p)`, e.g. `ℚ_p`.
+ -   Public API:
+ -   * {padicAbs-exp-coef}, {padicAbs-log1p-coef}: `|1/n!|_p = p^{v_p(n!)}`, `|(-1)ⁿ/(n+1)|_p = p^{v_p(n+1)}`;
+ -   * {IsExpSmall}: `|x| <= p^{ -v}` for some `v` with `(p-1)v >= 2` (i.e. `|x| < p^{ -1/(p-1)}` in `ℚ_p`);
+ -     closed under `+` and `negative`;
+ -   * {exp-conv-pow}, {log-conv}, {exp-absConv}, {log-absConv}: convergence of `∑ xⁿ/n!` on {IsExpSmall} (via Legendre)
+ -     and of `∑ (-1)ⁿ⁺¹xⁿ/n` for `|x| < 1`;
+ -   * {padicExp}, {padicLog1p}: the sums; {padicExp-ext}, {padicLog1p-ext};
+ -   * {padicExp_zro}, {padicExp_+}: `exp 0 = 1`, `exp(x + y) = exp x · exp y` for commuting `x`, `y`;
+ -   * {padicExp-isometry}, {padicLog1p-isometry}, {padicExp-dist}: `|exp x - 1| = |x|`, `|log(1 + x)| = |x|`,
+ -     `|exp x - exp y| = |x - y|`; {padicExp-norm<=1}, {padicLog1p-bound};
+ -   * {padicExp-small}, {padicLog1p-small}: both maps preserve the domain;
+ -   * {padicExp-log1p}, {padicLog1p-exp}: `exp(log(1 + x)) = 1 + x`, `log(exp x) = x` for central `x`;
+ -   * {padicLog1p_*}: `log((1 + x)(1 + y)) = log(1 + x) + log(1 + y)` on {IsExpSmall} (commutative `B`);
+ -   * {ExpBall}, {OneExpBall}, {expBallMap}, {logBallMap}, {expLogEquiv}: `exp` and `log` are inverse bijections
+ -     `{|x| < p^{ -1/(p-1)}} ≅ {|y - 1| < p^{ -1/(p-1)}}` (for `ℚ_p`: `pℤ_p ≅ 1 + pℤ_p`, `p` odd; `4ℤ_2 ≅ 1 + 4ℤ_2`);
+ -   * {PAdic-norm-discrete}, {PAdic-isExpSmall}, {PAdic2-isExpSmall}: in `ℚ_p`, `|x| < 1` implies {IsExpSmall} for odd `p`,
+ -     and `|x| <= 1/4` does for `p = 2`; {PAdic-log1p_*}: the functional equation of `log_p` on the whole open unit ball, `p` odd.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Arith.Nat
+\import Algebra.Ring.AdicDVR.AdicField
+\import Arith.PAdic.Banach
+\import Arith.PAdic.Field
+\import Arith.PAdic.Legendre
+\import Arith.PAdic.RatValuation
+\import Arith.Prime
+\import Arith.Rat
+\import Combinatorics.Factorial
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Analysis.PowerSeries
+\import Analysis.PowerSeries.Derivative
+\import Analysis.PowerSeries.RatCoef
+\import Analysis.PowerSeries.ExpLogUltrametric
+\import Algebra.Ring.FormalSeries.Composition
+\import Analysis.Series
+\import Arith.Exp
+\import Arith.Log
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Ultrametric
+\import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
+\open Monoid
+
+\private \module ExpLogArith \where {
+  \func pr (P : Prime {NatSemiring}) : Rat => (padicBase P).base
+
+  \lemma pr>=0 {P : Prime {NatSemiring}} : 0 <= pr P => <=-less (padicBase P).base>0
+
+  \lemma pr<=1 {P : Prime {NatSemiring}} : pr P <= 1 => <=-less (padicBase P).base<1
+
+  \lemma p*pr {P : Prime {NatSemiring}} : natCoef P * pr P = 1 => RatField.finv-right (natRat/=0 prime/=0)
+
+  -- | `p^w r^M <= r^j` for `w + j <= M`, where `r = 1/p`
+  \lemma pow-cancel {P : Prime {NatSemiring}} {w j M : Nat} (h : w + j <= M) : natCoef (pow P w) * pow (pr P) M <= pow (pr P) j
+    => RatField.<=_*_positive-right (RatField.natCoef>=0) (RatField.pow_<=-degree pr>=0 pr<=1 h) <=∘
+         =_<= (pmap2 (*) ratNatCoef-pow RatField.pow_+ *> inv *-assoc *> pmap (`* _) (inv RatField.pow_*-comm *> pmap (pow __ w) p*pr *> RatField.pow_ide) *> ide-left)
+
+  -- | Bernoulli's inequality `1 - kh <= (1 - h)^k` for `0 <= h <= 1`
+  \lemma bernoulli {h : Rat} (h>=0 : 0 <= h) (h<=1 : h <= 1) {k : Nat} : 1 - natCoef k * h <= pow (1 - h) k \elim k
+    | 0 => rewrite (RatField.natCoefZero, zro_*-left) linarith
+    | suc k =>
+      \have | ih => bernoulli h>=0 h<=1 {k}
+            | step : (1 - natCoef k * h) * (1 - h) <= pow (1 - h) k * (1 - h) => RatField.<=_*_positive-left ih linarith
+            | e : (1 - natCoef k * h) * (1 - h) = 1 - (natCoef k + 1) * h + natCoef k * h * h => arith
+            | khh : 0 <= natCoef k * h * h => RatField.<=_*_positive_positive (RatField.<=_*_positive_positive RatField.natCoef>=0 h>=0) h>=0
+      \in rewrite RatField.natCoefSuc linarith
+    \where
+      \lemma arith {K h : Rat} : (1 - K * h) * (1 - h) = 1 - (K + 1) * h + K * h * h => equation.cRing
+
+  -- | `(1 - 1/p)^{p-1} >= 1/p`
+  \lemma bernoulli-pr {P : Prime {NatSemiring}} : pr P <= pow (1 - pr P) (pred P)
+    => \have | np : natCoef {RatField} P = natCoef (pred P) + 1 => pmap (natCoef {RatField}) (inv (suc_pred prime/=0)) *> RatField.natCoefSuc (pred P)
+             | e : natCoef {RatField} (pred P) * pr P = 1 - pr P => arith (inv (pmap (`* pr P) np) *> p*pr)
+       \in transport (`<= _) (pmap (1 -) e *> arith2) (bernoulli pr>=0 pr<=1)
+    \where {
+      \lemma arith {K r : Rat} (h : (K + 1) * r = 1) : K * r = 1 - r => equation.cRing {h}
+      \lemma arith2 {r : Rat} : 1 - (1 - r) = r => equation.cRing
+    }
+
+  -- ## Natural-number estimates; `a = p - 1`, `w = v_p(n!)`
+
+  \lemma v>0 {a v : Nat} (av : 2 <= a * v) : 1 <= v \elim v
+    | 0 => absurd linarith
+    | suc v => suc<=suc zero<=_
+
+  \lemma a>0 {P : Prime {NatSemiring}} : 1 <= pred P
+    => <_suc_<= $ transportInv (1 <) (suc_pred (prime/=0 {P})) (prime>1 P)
+
+  \lemma exp-w<=vn {P : Prime {NatSemiring}} {v n : Nat} (av : 2 <= pred P * v) : padicValNat P (fac n) <= v * n
+    => \have | aw : pred P * padicValNat P (fac n) <= n => transport (_ <=) legendre-digitSum (NatSemiring.<=_+ <=-refl zero<=_)
+              | w<=aw : padicValNat P (fac n) <= pred P * padicValNat P (fac n) => transport (`<= _) ide-left (NatSemiring.<=_*_positive-left a>0 zero<=_)
+              | n<=vn : n <= v * n => transport (`<= _) ide-left (NatSemiring.<=_*_positive-left (v>0 av) zero<=_)
+       \in w<=aw <=∘ aw <=∘ n<=vn
+
+  \lemma exp-E {a w n v E : Nat} (aw : a * w <= n) (av : 2 <= a * v) (wE : w + E = v * n) : n <= a * E
+    => \have | h2 : a * w + a * E = a * v * n => inv ldistr *> pmap (a *) wE *> inv *-assoc
+             | h3 : 2 * n <= a * v * n => NatSemiring.<=_*_positive-left av zero<=_
+       \in linarith
+
+  -- | `w + 1 <= v(k-1)` for `k >= 2`
+  \lemma exp-strong {a w m v : Nat} (aw : a * w < suc (suc m)) (av : 2 <= a * v) : suc w <= v * suc m
+    => \case LinearOrder.dec<_<= w (v * suc m) \with {
+      | inl w<vm => suc_<_<= w<vm
+      | inr vm<=w =>
+        \have | h1 : a * (v * suc m) <= a * w => NatSemiring.<=_*_positive-right {a} {v * suc m} {w} zero<=_ vm<=w
+                | h2 : 2 * suc m <= a * v * suc m => NatSemiring.<=_*_positive-left {2} {a * v} {suc m} av zero<=_
+                | h3 : a * (v * suc m) = a * v * suc m => inv (NatSemiring.*-assoc {a} {v} {suc m})
+        \in absurd linarith
+    }
+
+  -- ## Rational estimates; `r = 1/p`, `t = r^v`
+
+  \lemma exp-term {P : Prime {NatSemiring}} {v : Nat} (av : 2 <= pred P * v) (n : Nat)
+    : natCoef (pow P (padicValNat P (fac n))) * pow (pow (pr P) v) n <= pow (1 - pr P) n
+    => \have | wE => <=_exists (exp-w<=vn {P} {v} {n} av)
+              | aw : pred P * padicValNat P (fac n) <= n => transport (_ <=) legendre-digitSum (NatSemiring.<=_+ <=-refl zero<=_)
+              | nE => exp-E aw av wE
+              | q>=0 : 0 <= 1 - pr P => linarith pr<=1
+       \in =_<= (pmap (_ *) (inv RatField.pow_*)) <=∘ pow-cancel (=_<= wE)
+            <=∘ RatField.pow_<=-monotone pr>=0 bernoulli-pr <=∘ =_<= (inv RatField.pow_*)
+            <=∘ RatField.pow_<=-degree q>=0 (linarith pr>=0) nE
+
+  \lemma exp-term-weak {P : Prime {NatSemiring}} {v : Nat} (av : 2 <= pred P * v) (m : Nat)
+    : natCoef (pow P (padicValNat P (fac (suc m)))) * pow (pow (pr P) v) (suc m) <= pow (pr P) v
+    => =_<= (pmap (_ *) (inv (RatField.pow_* {pr P} {v} {suc m}))) <=∘ pow-cancel (nat-weak (legendre< NatOrder.zero<suc) a>0 (v>0 av))
+    \where
+      \lemma nat-weak {a w m v : Nat} (aw : a * w < suc m) (a>0 : 1 <= a) (v>0 : 1 <= v) : w + v <= v * suc m
+        => \have | aw' : a * w <= m => <_suc_<= aw
+                 | w<=aw : w <= a * w => transport (`<= _) ide-left (NatSemiring.<=_*_positive-left a>0 zero<=_)
+                 | m<=vm : m <= v * m => transport (`<= _) ide-left (NatSemiring.<=_*_positive-left v>0 zero<=_)
+                 | e : v * suc m = v * m + v => idp
+           \in linarith
+
+  \lemma exp-term-strong {P : Prime {NatSemiring}} {v : Nat} (av : 2 <= pred P * v) (m : Nat)
+    : natCoef (pow P (padicValNat P (fac (suc (suc m))))) * pow (pow (pr P) v) (suc m) <= pr P
+    => =_<= (pmap (_ *) (inv (RatField.pow_* {pr P} {v} {suc m}))) <=∘ pow-cancel {P} {_} {1} (exp-strong (legendre< NatOrder.zero<suc) av) <=∘ =_<= ide-left
+
+  \lemma log-term {P : Prime {NatSemiring}} {v : Nat} (v>0 : 1 <= v) (m : Nat)
+    : natCoef (pow P (padicValNat P (suc m))) * pow (pow (pr P) v) (suc m) <= pow (pr P) v
+    => =_<= (pmap (_ *) (inv (RatField.pow_* {pr P} {v} {suc m}))) <=∘ pow-cancel (nat-log id<prime-pow (pow-padicValNat<= suc/=0) v>0)
+    \where
+      \lemma nat-log {e q m v : Nat} (e<q : e < q) (q<=k : q <= suc m) (v>0 : 1 <= v) : e + v <= v * suc m
+        => \have | m<=vm : m <= v * m => transport (`<= _) ide-left (NatSemiring.<=_*_positive-left v>0 zero<=_)
+                 | vsm : v * suc m = v * m + v => idp
+                 | e<=m : e <= m => <_suc_<= (e<q <∘l q<=k)
+           \in linarith
+}
+
+\open ExpLogArith
+
+-- | `|(-1)ⁿ/(n+1)|_p = p^{v_p(n+1)}`
+\lemma padicAbs-log1p-coef {P : Prime {NatSemiring}} {m : Nat} : padicAbs P (log1p-coef (suc m)) = natCoef (pow P (padicValNat P (suc m)))
+  => padicAbs-* *> pmap2 (*) sign (padicAbs-inv-nat suc/=0) *> ide-left
+  \where
+    \lemma sign {P : Prime {NatSemiring}} {m : Nat} : padicAbs P (pow (RatField.negative 1) m) = 1 \elim m
+      | 0 => padicAbs-ide {P}
+      | suc m => padicAbs-* *> pmap2 (*) sign (padicAbs-negative {P} {1} *> padicAbs-ide {P}) *> ide-left
+
+-- | `|1/n!|_p = p^{v_p(n!)}`
+\lemma padicAbs-exp-coef {P : Prime {NatSemiring}} {n : Nat} : padicAbs P (exp.coef-Rat n) = natCoef (pow P (padicValNat P (fac n)))
+  => padicAbs-inv-nat fac/=0
+
+\private \module CoefBounds \where {
+  \lemma norm-coef {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {q : Rat}
+    : norm (B.fromRat q) <= ExUpperReal.fromRat (padicAbs P q)
+    => B.norm_fromRat <=∘ Real.<=-upper.1 (rat_real_<=.1 <=-refl)
+
+  \lemma term {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {q t : Rat} {x : B}
+               (t>=0 : 0 <= t) (xt : norm x <= ExUpperReal.fromRat t) (k : Nat)
+    : norm (B.fromRat q * pow x k) <= ExUpperReal.fromRat (padicAbs P q * pow t k)
+    => norm_*_<= <=∘ ExUpperRealSemigroup.<=_* norm-coef (B.norm_<=_pow <=∘ ExUpperRealSemigroup.pow_<= xt <=∘ =_<= (ExUpperRealSemigroup.rat-pow t>=0))
+         <=∘ =_<= (ExUpperReal.*-rat padicAbs>=0 (RatField.pow>=0 t>=0))
+
+  \lemma term' {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {q t b : Rat} {x : B}
+                (t>=0 : 0 <= t) (b>=0 : 0 <= b) (xt : norm x <= ExUpperReal.fromRat t) (xb : norm x <= ExUpperReal.fromRat b) (k : Nat)
+    : norm (B.fromRat q * pow x (suc k)) <= ExUpperReal.fromRat (padicAbs P q * pow t k * b)
+    => norm_*_<= <=∘ ExUpperRealSemigroup.<=_* norm-coef
+         (norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (B.norm_<=_pow <=∘ ExUpperRealSemigroup.pow_<= xt <=∘ =_<= (ExUpperRealSemigroup.rat-pow t>=0)) xb
+            <=∘ =_<= (ExUpperReal.*-rat (RatField.pow>=0 t>=0) b>=0))
+         <=∘ =_<= (ExUpperReal.*-rat padicAbs>=0 (RatField.<=_*_positive_positive (RatField.pow>=0 t>=0) b>=0) *> pmap ExUpperReal.fromRat (inv *-assoc))
+}
+
+\open CoefBounds
+
+-- | `x` lies in the domain of `exp_p`: `|x| <= p^{ -v}` for some `v` with `(p-1)v > 1`
+\func IsExpSmall {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} (x : B) : \Prop
+  => ∃ (v : Nat) (2 <= pred P * v) (norm x <= ExUpperReal.fromRat (pow (padicBase P).base v))
+  \where {
+    -- | `|x| <= p^{ -v}` with `v >= 1` implies `|x| < 1`
+    \lemma pow<1 {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} {v : Nat} (v>0 : 1 <= v)
+                 (xt : norm x <= ExUpperReal.fromRat (pow (padicBase P).base v)) : (norm x).U 1
+      => xt $ RatField.pow_<=-degree pr>=0 pr<=1 v>0 <∘r transportInv (`< 1) ide-left (padicBase P).base<1
+
+    \lemma norm<1 {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x) : (norm x).U 1 \elim xs
+      | inP (v, av, xt) => pow<1 (v>0 av) xt
+
+    -- | The domain of `exp_p` is closed under addition
+    \lemma +-closed {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x y : B} (xs : IsExpSmall x) (ys : IsExpSmall y)
+      : IsExpSmall (x + y) \elim xs, ys
+      | inP (v1, a1, h1), inP (v2, a2, h2) => \case LinearOrder.dec<_<= v1 v2 \with {
+        | inl v1<v2 => inP (v1, a1, \lam c => ultra_U (h1 c) ((h2 <=∘ ExUpperReal.<=-rat.1 (RatField.pow_<=-degree pr>=0 pr<=1 (<=-less v1<v2))) c))
+        | inr v2<=v1 => inP (v2, a2, \lam c => ultra_U ((h1 <=∘ ExUpperReal.<=-rat.1 (RatField.pow_<=-degree pr>=0 pr<=1 v2<=v1)) c) (h2 c))
+      }
+
+    \lemma negative-closed {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x)
+      : IsExpSmall (negative x) \elim xs
+      | inP (v, av, xt) => inP (v, av, =_<= norm_negative <=∘ xt)
+  }
+
+-- | `∑ |1/n!| p^{ -vn}` converges if `(p-1)v > 1`
+\lemma exp-conv-pow {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {v : Nat} (av : 2 <= pred P * v)
+  : IsConvUpperSeries \lam n => norm (expCoef {B} n) * ExUpperRealSemigroup.pow (ExUpperReal.fromRat (pow (pr P) v)) n
+  => \have | t>=0 : 0 <= pow (pr P) v => RatField.pow>=0 pr>=0
+           | q>=0 : 0 <= 1 - pr P => linarith pr<=1
+     \in series_<= (\lam n => ExUpperRealSemigroup.<=_* norm-coef (=_<= (ExUpperRealSemigroup.rat-pow t>=0))
+                    <=∘ =_<= (ExUpperReal.*-rat padicAbs>=0 (RatField.pow>=0 t>=0))
+                    <=∘ ExUpperReal.<=-rat.1 (=_<= (pmap (`* _) padicAbs-exp-coef) <=∘ exp-term av n)
+                    <=∘ =_<= (inv (ExUpperRealSemigroup.rat-pow q>=0)))
+          (geometric-upper-series-conv (ExUpperReal.<=-rat.1 q>=0) (later linarith (padicBase P).base>0))
+
+-- | `∑ |(-1)ⁿ⁺¹/n| tⁿ` converges for `0 <= t < 1`
+\lemma log-conv {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {t : Rat} (t>=0 : 0 <= t) (t<1 : t < 1)
+  : IsConvUpperSeries \lam n => norm (log1pCoef {B} n) * ExUpperRealSemigroup.pow (ExUpperReal.fromRat t) n
+  => \have | s>=0 : 0 <= RatField.mid t 1 => t>=0 <=∘ <=-less (RatField.mid>left t<1)
+           | ac : IsConvUpperSeries (\lam n => ExUpperReal.fromRat 1 * ExUpperReal.fromRat (pow (RatField.mid t 1) n))
+              => transport IsConvUpperSeries (ext \lam n => inv (ExUpperRealSemigroup.ide-left ExUpperRealSemigroup.pow_>=0) *> pmap (_ *) (ExUpperRealSemigroup.rat-pow s>=0))
+                   (geometric-upper-series-conv (ExUpperReal.<=-rat.1 s>=0) (RatField.mid<right t<1))
+     \in series_<= (\lam n => ExUpperRealSemigroup.<=_* norm-coef (=_<= (ExUpperRealSemigroup.rat-pow t>=0))
+                    <=∘ =_<= (ExUpperReal.*-rat padicAbs>=0 (RatField.pow>=0 t>=0))
+                    <=∘ ExUpperReal.<=-rat.1 (RatField.<=_*_positive-left (coef<= n) (RatField.pow>=0 t>=0))
+                    <=∘ =_<= (inv (pmap (ExUpperReal.`* _) (ExUpperReal.*-rat RatField.natCoef>=0 RatField.zro<=ide)
+                                  *> ExUpperReal.*-rat (RatField.<=_*_positive_positive RatField.natCoef>=0 RatField.zro<=ide) (RatField.pow>=0 t>=0))))
+          (weighted-conv {\lam _ => ExUpperReal.fromRat 1} (\lam _ => ExUpperReal.<=-rat.1 RatField.zro<=ide) t>=0 (RatField.mid>left t<1) ac)
+  \where
+    \lemma coef<= {P : Prime {NatSemiring}} (n : Nat) : padicAbs P (log1p-coef n) <= natCoef (suc n) * 1 \elim n
+      | 0 => =_<= (padicAbs-zro {P}) <=∘ RatField.<=_*_positive_positive RatField.natCoef>=0 RatField.zro<=ide
+      | suc m => =_<= padicAbs-log1p-coef <=∘ RatField.natCoef_<= (pow-padicValNat<= suc/=0 <=∘ id<=suc) <=∘ =_<= (inv ide-right)
+
+\lemma exp-absConv {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x)
+  : IsAbsConvSeries (powerSeries expCoef x) \elim xs
+  | inP (v, av, xt) => powerSeries-absConv-bound xt (exp-conv-pow av)
+
+\lemma log-absConv {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (|x|<1 : (norm x).U 1)
+  : IsAbsConvSeries (powerSeries log1pCoef x)
+  => \case (norm x).U-rounded |x|<1 \with {
+    | inP (t, xt, t<1) => powerSeries-absConv-bound (ExUpperReal.<_<= xt) (log-conv (<=-less (norm>=0 xt)) t<1)
+  }
+
+-- | The `p`-adic exponential `exp x = ∑ xⁿ/n!` for `|x| < p^{ -1/(p-1)}`
+\func padicExp {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} (x : B) (xs : IsExpSmall x) : B
+  => expSum x (exp-absConv xs)
+
+-- | The `p`-adic logarithm `log(1 + x) = ∑ (-1)ⁿ⁺¹ xⁿ/n` for `|x| < 1`
+\func padicLog1p {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} (x : B) (|x|<1 : (norm x).U 1) : B
+  => log1pSum x (log-absConv |x|<1)
+
+-- | `exp(x + y) = exp x · exp y` for commuting `x` and `y`
+\lemma padicExp_+ {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x y : B} (xy=yx : x * y = y * x)
+                   (xs : IsExpSmall x) (ys : IsExpSmall y)
+  : padicExp (x + y) (IsExpSmall.+-closed xs ys) = padicExp x xs * padicExp y ys
+  => expSum_+ xy=yx
+
+\lemma padicExp-ext {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x y : B} (p : x = y)
+                    {xs : IsExpSmall x} {ys : IsExpSmall y} : padicExp x xs = padicExp y ys
+  => expSum-ext p
+
+\lemma padicExp_zro {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {zs : IsExpSmall (0 : B)} : padicExp 0 zs = 1
+  => expSum_zro
+
+\private \module TermBounds \where {
+  -- | The terms of `exp x - 1` are bounded by `p^{ -v}`
+  \lemma expm1 {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} {v : Nat} (av : 2 <= pred P * v)
+                (xt : norm x <= ExUpperReal.fromRat (pow (pr P) v)) (k : Nat)
+    : norm (powerSeries expm1Coef x k) <= ExUpperReal.fromRat (pow (pr P) v) \elim k
+    | 0 => =_<= (pmap norm (pmap (`* _) B.fromRat_zro *> zro_*-left) *> norm_zro) <=∘ ExUpperReal.<=-rat.1 (RatField.pow>=0 pr>=0)
+    | suc m => term (RatField.pow>=0 pr>=0) xt (suc m) <=∘ ExUpperReal.<=-rat.1 (=_<= (pmap (`* _) (padicAbs-exp-coef {P} {suc m})) <=∘ exp-term-weak av m)
+
+  -- | The terms of `log(1 + x)` are bounded by `p^{ -v}`
+  \lemma log1p {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} {v : Nat} (v>0 : 1 <= v)
+                (xt : norm x <= ExUpperReal.fromRat (pow (pr P) v)) (k : Nat)
+    : norm (powerSeries log1pCoef x k) <= ExUpperReal.fromRat (pow (pr P) v) \elim k
+    | 0 => =_<= (pmap norm (pmap (`* _) B.fromRat_zro *> zro_*-left) *> norm_zro) <=∘ ExUpperReal.<=-rat.1 (RatField.pow>=0 pr>=0)
+    | suc m => term (RatField.pow>=0 pr>=0) xt (suc m) <=∘ ExUpperReal.<=-rat.1 (=_<= (pmap (`* _) padicAbs-log1p-coef) <=∘ log-term v>0 m)
+
+  -- | The terms of `exp x - 1 - x` are bounded by `p^{ -1} b` if `|x| < b`
+  \lemma expm1-x {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} {v : Nat} (av : 2 <= pred P * v)
+                  (xt : norm x <= ExUpperReal.fromRat (pow (pr P) v)) {b : Rat} (xb : (norm x).U b) (k : Nat)
+    : norm (powerSeries expm1Coef x k - subst-ide k * pow x k) <= ExUpperReal.fromRat (pr P * b) \elim k
+    | 0 => =_<= (pmap norm (pmap2 (-) (pmap (`* _) B.fromRat_zro *> zro_*-left) zro_*-left *> B.minus_zro) *> norm_zro)
+             <=∘ ExUpperReal.<=-rat.1 (RatField.<=_*_positive_positive pr>=0 (<=-less (norm>=0 xb)))
+    | 1 => =_<= (pmap norm (pmap (\lam z => z * pow x 1 - 1 * pow x 1) (pmap B.fromRat RatField.finv_ide *> B.fromRat_ide) *> B.negative-right) *> norm_zro)
+             <=∘ ExUpperReal.<=-rat.1 (RatField.<=_*_positive_positive pr>=0 (<=-less (norm>=0 xb)))
+    | suc (suc m) => =_<= (pmap norm (pmap (_ -) zro_*-left *> B.minus_zro))
+        <=∘ term' (RatField.pow>=0 pr>=0) (<=-less (norm>=0 xb)) xt (ExUpperReal.<_<= xb) (suc m)
+        <=∘ ExUpperReal.<=-rat.1 (RatField.<=_*_positive-left (=_<= (pmap (`* _) (padicAbs-exp-coef {P} {suc (suc m)})) <=∘ exp-term-strong av m) (<=-less (norm>=0 xb)))
+}
+
+-- | `|exp x - 1| = |x|`
+\lemma padicExp-isometry {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x)
+  : norm (padicExp x xs - 1) = norm x \elim xs
+  | inP (v, av, xt) \as xs => ultra-norm-eq (B.norm-bounded x) pr>=0 (padicBase P).base<1 \lam {b} xb =>
+      ultra-seriesSum-bound (IsSeriesSum_- expm1-isSum (subst-ide-seriesSum x)) (TermBounds.expm1-x av xt xb)
+
+-- | `exp x - 1` lies in the domain of `exp_p` (and of `log_p(1 + ·)`)
+\lemma padicExp-small {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x)
+  : IsExpSmall (padicExp x xs - 1) \elim xs
+  | inP (v, av, xt) \as xs => inP (v, av, =_<= (padicExp-isometry xs) <=∘ xt)
+
+-- | `|log(1 + x)| <= p^{ -v}` if `|x| <= p^{ -v}`
+\lemma padicLog1p-bound {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} {|x|<1 : (norm x).U 1}
+                         {v : Nat} (v>0 : 1 <= v) (xt : norm x <= ExUpperReal.fromRat (pow (padicBase P).base v))
+  : norm (padicLog1p x |x|<1) <= ExUpperReal.fromRat (pow (padicBase P).base v)
+  => ultra-seriesSum-bound log1pSum-isSum (TermBounds.log1p v>0 xt)
+
+-- | `log(1 + x)` lies in the domain of `exp_p` if `x` does
+\lemma padicLog1p-small {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x)
+  : IsExpSmall (padicLog1p x (IsExpSmall.norm<1 xs)) \elim xs
+  | inP (v, av, xt) => inP (v, av, padicLog1p-bound (v>0 av) xt)
+
+-- | `exp(log(1 + x)) = 1 + x`
+\lemma padicExp-log1p {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xc : B.IsCentral x) (xs : IsExpSmall x)
+  : padicExp (padicLog1p x (IsExpSmall.norm<1 xs)) (padicLog1p-small xs) = 1 + x \elim xs
+  | inP (v, av, xt) => exp-log1p-ultra xc (ExUpperReal.<=-rat.1 (RatField.pow>=0 pr>=0)) (TermBounds.log1p (v>0 av) xt) (exp-conv-pow av)
+
+-- | `log(1 + (exp x - 1)) = x`
+\lemma padicLog1p-exp {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xc : B.IsCentral x) (xs : IsExpSmall x)
+  : padicLog1p (padicExp x xs - 1) (IsExpSmall.norm<1 (padicExp-small xs)) = x \elim xs
+  | inP (v, av, xt) \as xs => log1p-expm1-ultra xc (ExUpperReal.<=-rat.1 (RatField.pow>=0 pr>=0)) (TermBounds.expm1 av xt)
+                                 (log-conv (RatField.pow>=0 pr>=0) (RatField.pow_<=-degree pr>=0 pr<=1 (v>0 av) <∘r transportInv (`< 1) ide-left (padicBase P).base<1))
+
+\lemma padicLog1p-ext {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x y : B} (p : x = y)
+                      {hx : (norm x).U 1} {hy : (norm y).U 1} : padicLog1p x hx = padicLog1p y hy
+  => log1pSum-ext p
+
+-- | `|log(1 + x)| = |x|`
+\lemma padicLog1p-isometry {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xc : B.IsCentral x) (xs : IsExpSmall x)
+  : norm (padicLog1p x (IsExpSmall.norm<1 xs)) = norm x
+  => inv (padicExp-isometry (padicLog1p-small xs)) *> pmap norm (pmap (__ - 1) (padicExp-log1p xc xs) *> equation.abGroup)
+
+-- | `log((1 + x)(1 + y)) = log(1 + x) + log(1 + y)`
+\lemma padicLog1p_* {P : Prime {NatSemiring}} {B : UltrametricBanachCAlgebra { | A => ratPAdicValue P }} {x y : B} (xs : IsExpSmall x) (ys : IsExpSmall y)
+                    {h : (norm (x + y + x * y)).U 1}
+  : padicLog1p (x + y + x * y) h = padicLog1p x (IsExpSmall.norm<1 xs) + padicLog1p y (IsExpSmall.norm<1 ys)
+  => \have | as => padicLog1p-small xs
+           | bs => padicLog1p-small ys
+           | e : padicExp _ (IsExpSmall.+-closed as bs) - 1 = x + y + x * y
+               => pmap (__ - 1) (padicExp_+ *-comm as bs *> pmap2 (*) (padicExp-log1p (\lam _ => *-comm) xs) (padicExp-log1p (\lam _ => *-comm) ys)) *> equation.cRing
+     \in padicLog1p-ext (inv e) *> padicLog1p-exp (\lam _ => *-comm) (IsExpSmall.+-closed as bs)
+
+-- | The domain `{x | |x| < p^{ -1/(p-1)}}` of `exp_p`
+\type ExpBall {P : Prime {NatSemiring}} (B : UltrametricBanachAlgebra { | A => ratPAdicValue P }) => \Sigma (x : B) (IsExpSmall x)
+
+-- | Its image `{y | |y - 1| < p^{ -1/(p-1)}}`
+\type OneExpBall {P : Prime {NatSemiring}} (B : UltrametricBanachAlgebra { | A => ratPAdicValue P }) => \Sigma (y : B) (IsExpSmall (y - 1))
+
+\func expBallMap {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} (s : ExpBall B) : OneExpBall B
+  => (padicExp s.1 s.2, padicExp-small s.2)
+
+\func logBallMap {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} (s : OneExpBall B) : ExpBall B
+  => (padicLog1p (s.1 - 1) (IsExpSmall.norm<1 s.2), padicLog1p-small s.2)
+
+-- | `exp_p` and `log_p` are mutually inverse bijections between the balls `|x| < p^{ -1/(p-1)}` and `|y - 1| < p^{ -1/(p-1)}`
+\func expLogEquiv {P : Prime {NatSemiring}} {B : UltrametricBanachCAlgebra { | A => ratPAdicValue P }} : QEquiv {ExpBall B} {OneExpBall B} expBallMap logBallMap \cowith
+  | ret_f s => ext (padicLog1p-exp (\lam _ => *-comm) s.2)
+  | f_sec s => ext (padicExp-log1p (\lam _ => *-comm) s.2 *> equation.abGroup)
+
+-- | `|exp x| <= 1`
+\lemma padicExp-norm<=1 {P : Prime {NatSemiring}} {B : UltrametricBanachAlgebra { | A => ratPAdicValue P }} {x : B} (xs : IsExpSmall x)
+  : norm (padicExp x xs) <= ExUpperReal.fromRat 1
+  => \lam {c} c>1 => transport (\lam w => ExUpperReal.U {norm w} c) {padicExp x xs - 1 + 1} equation.abGroup $
+       ultra_U (transportInv (\lam t => ExUpperReal.U {t} c) (padicExp-isometry xs) ((norm x).U-closed (IsExpSmall.norm<1 xs) c>1)) (norm_ide_<= c>1)
+
+-- | `exp_p` is an isometry: `|exp x - exp y| = |x - y|`
+\lemma padicExp-dist {P : Prime {NatSemiring}} {B : UltrametricBanachCAlgebra { | A => ratPAdicValue P }} {x y : B} (xs : IsExpSmall x) (ys : IsExpSmall y)
+  : norm (padicExp x xs - padicExp y ys) = norm (x - y)
+  => \have | ds : IsExpSmall (x - y) => IsExpSmall.+-closed xs (IsExpSmall.negative-closed ys)
+           | e1 : padicExp x xs - padicExp y ys = padicExp y ys * (padicExp (x - y) ds - 1)
+               => pmap (`- _) (padicExp-ext {P} {B} equation.abGroup *> padicExp_+ *-comm ds ys) *> equation.cRing
+           | inv1 : padicExp (negative y) (IsExpSmall.negative-closed ys) * padicExp y ys = 1
+               => inv (padicExp_+ *-comm _ ys) *> padicExp-ext {P} {B} {_} {0} negative-left {_} {transport IsExpSmall negative-left (IsExpSmall.+-closed (IsExpSmall.negative-closed ys) ys)} *> padicExp_zro
+           | mul<= {e w : B} (e<=1 : norm e <= ExUpperReal.fromRat 1) : norm (e * w) <= norm w
+               => norm_*_<= <=∘ ExUpperRealSemigroup.<=_* e<=1 <=-refl <=∘ =_<= (ExUpperRealSemigroup.ide-left norm>=0)
+     \in pmap norm e1 *> ExUpperRealAbMonoid.<=-antisymmetric (mul<= (padicExp-norm<=1 ys))
+            (=_<= (pmap norm (inv ide-left *> pmap (`* (padicExp (x - y) ds - 1)) (inv inv1) *> *-assoc)) <=∘ mul<= (padicExp-norm<=1 _)) *> padicExp-isometry ds
+
+-- | In `ℚ_p`, `|x| < 1` implies `|x| <= p^{ -1}`
+\lemma PAdic-norm-discrete {P : Prime {NatSemiring}} {x : PAdicBanach P} (|x|<1 : (norm {PAdicBanach P} x).U 1)
+  : norm {PAdicBanach P} x <= ExUpperReal.fromRat (padicBase P).base
+  => Real.<=-upper.1 ((PAdic P).norm-discrete (real_<_U.2 |x|<1) <=∘ =_<= adicField.norm-unif)
+
+-- | In `ℚ_p` for odd `p`, the domain of `exp_p` is the open unit ball
+\lemma PAdic-isExpSmall {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) {x : PAdicBanach P} (|x|<1 : (norm {PAdicBanach P} x).U 1)
+  : IsExpSmall {P} {PAdicBanach P} x
+  => inP (1, two<=pred (prime>1 P) p/=2, PAdic-norm-discrete |x|<1 <=∘ =_<= (pmap ExUpperReal.fromRat (inv ide-left)))
+  \where
+    \lemma two<=pred {n : Nat} (n>1 : 1 < n) (n/=2 : n /= 2) : 2 <= pred n * 1 \elim n, n>1
+      | 0, ()
+      | 1, n>1 => absurd (<-irreflexive n>1)
+      | 2, _ => absurd (n/=2 idp)
+      | suc (suc (suc n)), _ => suc<=suc (suc<=suc zero<=_)
+
+-- | In `ℚ_2`, `|x| <= 1/4` lies in the domain of `exp_2`
+\lemma PAdic2-isExpSmall {P : Prime {NatSemiring}} (p=2 : P.e = 2) {x : PAdicBanach P}
+                         (xs : norm {PAdicBanach P} x <= ExUpperReal.fromRat (pow (padicBase P).base 2)) : IsExpSmall {P} {PAdicBanach P} x
+  => inP (2, transportInv (\lam q => 2 <= pred q * 2) p=2 <=-refl, xs)
+
+-- | `log_p((1 + x)(1 + y)) = log_p(1 + x) + log_p(1 + y)` for all `|x|, |y| < 1` in `ℚ_p`, `p` odd
+\lemma PAdic-log1p_* {P : Prime {NatSemiring}} (p/=2 : P.e /= 2) {x y : PAdicBanach P}
+                     (|x|<1 : (norm {PAdicBanach P} x).U 1) (|y|<1 : (norm {PAdicBanach P} y).U 1)
+                     {h : (norm {PAdicBanach P} (x + {PAdicBanach P} y + {PAdicBanach P} x * {PAdicBanach P} y)).U 1}
+  : padicLog1p {P} {PAdicBanach P} (x + {PAdicBanach P} y + {PAdicBanach P} x * {PAdicBanach P} y) h
+      = padicLog1p {P} {PAdicBanach P} x |x|<1 + {PAdicBanach P} padicLog1p {P} {PAdicBanach P} y |y|<1
+  => padicLog1p_* {P} {PAdicBanach P} (PAdic-isExpSmall p/=2 |x|<1) (PAdic-isExpSmall p/=2 |y|<1)

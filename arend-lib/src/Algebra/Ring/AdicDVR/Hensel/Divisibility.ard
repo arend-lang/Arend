@@ -1,0 +1,82 @@
+{- | Divisibility by powers of the uniformizer, as used in Hensel's lemma.
+ -   Public API:
+ -   * closure of `TruncP (LDiv a x)` under ring operations: {tdiv-zro}, {tdiv-+}, {tdiv-negative}, {tdiv-sub},
+ -     {tdiv-*-left}, {tdiv-*-right}, {tdiv-*}; powers: {tdiv-pow-mono}, {tdiv-pow-+};
+ -   * for a π-adic DVR: `u + πc` is a unit if `u` is ({unit-+unif}), `u πᵏ` is regular ({unit-pow-regular}),
+ -     cancellation {tdiv-unit-cancel} (`π^(k+j) | wπᵏx ⇒ π^j | x`), the shift {unit-pow-shift}
+ -     (`uπᵏ + z = wπᵏ` if `π^(k+1) | z`) and the exact quotient {tdiv-unit-pow}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.AdicDVR
+\import Algebra.Ring.Uniformizer
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Or
+\import Logic.Meta
+\import Order.PartialOrder
+\import Function.Meta
+\import Logic
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+\lemma tdiv-zro {R : CRing} {a : R} : TruncP (LDiv a 0)
+  => inP (LDiv.make 0 zro_*-right)
+
+\lemma tdiv-+ {R : CRing} {a x y : R} (dx : TruncP (LDiv a x)) (dy : TruncP (LDiv a y)) : TruncP (LDiv a (x + y)) \elim dx, dy
+  | inP dx, inP dy => inP (Semiring.LDiv_+ dx dy)
+
+\lemma tdiv-negative {R : CRing} {a x : R} (dx : TruncP (LDiv a x)) : TruncP (LDiv a (negative x)) \elim dx
+  | inP (d : LDiv) => inP $ LDiv.make (negative d.inv) $ Ring.negative_*-right *> pmap negative d.inv-right
+
+\lemma tdiv-sub {R : CRing} {a x y : R} (dx : TruncP (LDiv a x)) (dy : TruncP (LDiv a y)) : TruncP (LDiv a (x - y))
+  => tdiv-+ dx (tdiv-negative dy)
+
+\lemma tdiv-*-left {R : CRing} {a y : R} (x : R) (dy : TruncP (LDiv a y)) : TruncP (LDiv a (x * y)) \elim dy
+  | inP (d : LDiv) => inP $ LDiv.make (x * d.inv) $ equation.cRing {d.inv-right}
+
+\lemma tdiv-*-right {R : CRing} {a x : R} (dx : TruncP (LDiv a x)) (y : R) : TruncP (LDiv a (x * y)) \elim dx
+  | inP (d : LDiv) => inP $ LDiv.make (d.inv * y) $ inv *-assoc *> pmap (* y) d.inv-right
+
+\lemma tdiv-* {R : CRing} {a b x y : R} (dx : TruncP (LDiv a x)) (dy : TruncP (LDiv b y)) : TruncP (LDiv (a * b) (x * y)) \elim dx, dy
+  | inP dx, inP dy => inP (LDiv.product dx dy)
+
+\lemma tdiv-pow-mono {R : CRing} {p x : R} {m n : Nat} (m<=n : m <= n) (dx : TruncP (LDiv (pow p n) x)) : TruncP (LDiv (pow p m) x) \elim dx
+  | inP (d : LDiv) => inP $ LDiv.make (pow p (n -' m) * d.inv) $ inv *-assoc *> pmap (* d.inv) (pow-ldiv m<=n).inv-right *> d.inv-right
+
+\lemma tdiv-pow-+ {R : CRing} {p x y : R} {m n : Nat} (dx : TruncP (LDiv (pow p m) x)) (dy : TruncP (LDiv (pow p n) y)) : TruncP (LDiv (pow p (m Nat.+ n)) (x * y))
+  => transportInv (\lam z => TruncP (LDiv z (x * y))) pow_+ (tdiv-* dx dy)
+
+-- | `u + πc` is a unit if `u` is
+\lemma unit-+unif {R : AdicDVR} {u : R} (ui : Inv u) (c : R) : Inv (u + R.uniformizer * c)
+  => \case R.residue-or (u + R.uniformizer * c) \with {
+    | inl (d : LDiv) => absurd $ R.unif-notInv $ Inv.Inv_LDiv ui $ LDiv.make (d.inv - c) $ equation.cRing {d.inv-right}
+    | inr i => i
+  }
+
+-- | `u πᵏ` is regular for a unit `u`
+\lemma unit-pow-regular {R : AdicDVR} {u : R} (ui : Inv u) {k : Nat} : CMonoid.IsRegularElem (u * pow R.uniformizer k)
+  => \lam {x} {y} p => pow-regular R.unif-regular {k} $ ui.inv-cancel-left $ inv *-assoc *> p *> *-assoc
+
+-- | `π^(k+j) | wπᵏx` implies `π^j | x` for a unit `w`
+\lemma tdiv-unit-cancel {R : AdicDVR} {w x : R} (wi : Inv w) {k j : Nat} (d : TruncP (LDiv (pow R.uniformizer (k Nat.+ j)) (w * pow R.uniformizer k * x)))
+  : TruncP (LDiv (pow R.uniformizer j) x) \elim d
+  | inP (d : LDiv) =>
+    \have e : pow R.uniformizer k * (pow R.uniformizer j * d.inv) = pow R.uniformizer k * (w * x)
+      => inv *-assoc *> pmap (* d.inv) (inv pow_+) *> d.inv-right *> equation.cRing
+    \in inP $ LDiv.make (wi.inv * d.inv) $ equation.cRing {pow-regular R.unif-regular e, wi.inv-left}
+
+-- | `uπᵏ + z = wπᵏ` with a unit `w` if `π^(k+1) | z`
+\lemma unit-pow-shift {R : AdicDVR} {u z : R} (ui : Inv u) {k : Nat} (dz : TruncP (LDiv (pow R.uniformizer (suc k)) z))
+  : ∃ (w : R) (Inv w) (u * pow R.uniformizer k + z = w * pow R.uniformizer k) \elim dz
+  | inP (d : LDiv) => inP (u + R.uniformizer * d.inv, unit-+unif ui d.inv, rewriteI d.inv-right equation.cRing)
+
+-- | `π^(k+j) | y` implies `wπᵏ | y`
+\lemma tdiv-unit-pow {R : AdicDVR} {w y : R} (wi : Inv w) {k j : Nat} (d : TruncP (LDiv (pow R.uniformizer (k Nat.+ j)) y))
+  : TruncP (LDiv (w * pow R.uniformizer k) y) \elim d
+  | inP (d : LDiv) => inP $ LDiv.make (wi.inv * pow R.uniformizer j * d.inv) $ equation.cRing {inv d.inv-right, pow_+ {_} {R.uniformizer} {k} {j}, wi.inv-right}

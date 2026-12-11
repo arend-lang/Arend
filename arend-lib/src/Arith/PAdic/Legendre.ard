@@ -1,0 +1,186 @@
+{- | Legendre's formula for the `p`-adic valuation of `n!`.
+ -   Public API:
+ -   * {digitSum}: the sum `s_b(n)` of the base-`b` digits of `n`;
+ -   * {legendre}: `v_p(n!) = Σ_{k=1}^{n} ⌊n/p^k⌋`, and {legendre-bound}: the same sum up to any `N` with `n < p^{N+1}`;
+ -   * {legendre-digitSum}: `(p-1)·v_p(n!) + s_p(n) = n`;
+ -   * {legendre<}: `(p-1)·v_p(n!) < n` for `n >= 1`, that is, `v_p(n!) < n/(p-1)`;
+ -   * helpers: {legendreSum} (`Σ_{k<N} ⌊n/p^{k+1}⌋`), {legendreSum-digitSum}, {nat-div-div} (`⌊n/(ba)⌋ = ⌊⌊n/a⌋/b⌋`),
+ -     {prime-pow-le}, {id<prime-pow}, {id<prime-pow-suc}.
+ -   The bound `p^{v_p(n)} <= n` is {pow-padicValNat<=} in {Arith.PAdic.RatValuation}.
+ -   Proof: `⌊(n+1)/p^k⌋ = ⌊n/p^k⌋ + [p^k | n+1]` gives the formula by induction on `n`; the digit identity follows from
+ -   the recursions `S(n) = ⌊n/p⌋ + S(⌊n/p⌋)` and `s(n) = (n mod p) + s(⌊n/p⌋)`.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Arith.Fin
+\import Arith.Nat
+\import Arith.PAdic.RatValuation
+\import Arith.Prime
+\import Combinatorics.Factorial
+\import Set
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\open Monoid
+\open Nat(div,mod)
+\open AddMonoid
+\open NatOrder(zero<suc)
+
+-- | The sum of the base-`b` digits of `n` (`n + 1` digits are enough for `b >= 2`)
+\func digitSum (b n : Nat) : Nat => digitSumN b n (suc n)
+  \where
+    -- | The sum of the first `N` base-`b` digits of `n`
+    \func digitSumN (b n N : Nat) : Nat => BigSum (\lam (j : Fin N) => base-digit n b j)
+
+-- | `Σ_{k<N} ⌊n/p^{k+1}⌋`
+\func legendreSum (p n N : Nat) : Nat => BigSum (\lam (k : Fin N) => n div pow p (suc k))
+
+-- | `v_p(n!) = Σ_{k<N} ⌊n/p^{k+1}⌋` whenever `n < p^{N+1}`
+\lemma legendre-bound {P : Prime {NatSemiring}} {n N : Nat} (n<pN : n < pow P (suc N)) : padicValNat P (fac n) = legendreSum P n N \elim n
+  | 0 => padicValNat-ide *> inv (AddMonoid.BigSum_zro \lam k => div_< (nonZero>0 (pow/=0 {P} {suc k})))
+  | suc n =>
+    \have | v<=N : padicValNat P (suc n) <= N => \lam N<v => <-irreflexive $ n<pN <∘l prime-pow-le (suc_<_<= N<v) <=∘ pow-padicValNat<= suc/=0
+          | step : legendreSum P (suc n) N = legendreSum P n N + padicValNat P (suc n)
+              => AddMonoid.BigSum-ext {_} {N} (\lam k => div-suc {P} {n} {k}) *> AbMonoid.BigSum_+ *> pmap (_ +) (indSum v<=N)
+    \in padicValNat-* (\lam p => suc/=0 p) fac/=0 *> +-comm *> pmap (`+ _) (legendre-bound (id<suc <∘ n<pN)) *> inv step
+  \where {
+    -- | `1` if `k < v`, else `0`
+    \func ind (k v : Nat) : Nat \elim v
+      | 0 => 0
+      | suc v => \case k \with {
+        | 0 => 1
+        | suc k => ind k v
+      }
+
+    \lemma ind-lt {k v : Nat} (k<v : k < v) : ind k v = 1 \elim k, v, k<v
+      | 0, suc v, _ => idp
+      | suc k, suc v, p => ind-lt (suc_<=_< (suc<=suc.conv (suc_<_<= p)))
+
+    \lemma ind-ge {k v : Nat} (v<=k : v <= k) : ind k v = 0 \elim k, v
+      | _, 0 => idp
+      | 0, suc v => absurd (v<=k zero<suc)
+      | suc k, suc v => ind-ge (suc<=suc.conv v<=k)
+
+    \lemma indSum {N v : Nat} (v<=N : v <= N) : BigSum (\lam (k : Fin N) => ind k v) = v \elim N, v
+      | 0, 0 => idp
+      | 0, suc v => absurd (v<=N zero<suc)
+      | suc N, 0 => AddMonoid.BigSum_zro \lam k => idp
+      | suc N, suc v => pmap (1 +) (indSum (suc<=suc.conv v<=N)) *> NatSemiring.+-comm {1} {v}
+
+    \lemma div-suc {P : Prime {NatSemiring}} {n k : Nat} : suc n div pow P (suc k) = n div pow P (suc k) + ind k (padicValNat P (suc n))
+      => \case LinearOrder.dec<_<= k (padicValNat P (suc n)) \with {
+        | inl k<v => div-suc-ldiv (pow/=0 {P} {suc k}) (padicValNat-ldiv-conv (\lam p => suc/=0 p) (suc_<_<= k<v)) *> pmap (_ +) (inv (ind-lt k<v))
+        | inr v<=k => div-suc-ndiv (pow/=0 {P} {suc k}) (\lam d => padicValNat-ldiv (\lam p => suc/=0 p) d (<=_<_suc v<=k)) *> pmap (_ +) (inv (ind-ge v<=k))
+      }
+
+    \lemma div-suc-ldiv {n q : Nat} (q/=0 : q /= 0) (d : LDiv q (suc n)) : suc n div q = suc (n div q)
+      => \have | r<q : n mod q < q => mod<right q/=0
+               | e : q * (n div q) + n mod q = n => Nat.divModProp n q
+               | m : suc n mod q = 0 => div_mod d
+               | e' : q * (suc n div q) = suc n => transport (q * (suc n div q) + __ = suc n) m (Nat.divModProp (suc n) q)
+               | r+1=q : suc (n mod q) = q => \case LinearOrder.dec<_<= (suc (n mod q)) q \with {
+                 | inl s<q => absurd $ suc/=0 $ mod-unique s<q (nonZero>0 q/=0) (pmap suc e *> inv e')
+                 | inr q<=s => <=-antisymmetric (suc_<_<= r<q) q<=s
+               }
+         \in div-unique {q} (nonZero>0 q/=0) (nonZero>0 q/=0) q/=0 (e' *> inv (pmap suc e) *> pmap (q * (n div q) +) r+1=q)
+
+    \lemma div-suc-ndiv {n q : Nat} (q/=0 : q /= 0) (nd : Not (LDiv q (suc n))) : suc n div q = n div q
+      => \have | r<q : n mod q < q => mod<right q/=0
+               | e : q * (n div q) + n mod q = n => Nat.divModProp n q
+               | s<q : suc (n mod q) < q => \case LinearOrder.dec<_<= (suc (n mod q)) q \with {
+                 | inl s<q => s<q
+                 | inr q<=s => absurd $ nd \new LDiv {
+                   | inv => suc (n div q)
+                   | inv-right => pmap (q * (n div q) +) (inv (<=-antisymmetric (suc_<_<= r<q) q<=s)) *> pmap suc e
+                 }
+               }
+         \in div-unique {q} (mod<right q/=0) s<q q/=0 (Nat.divModProp (suc n) q *> inv (pmap suc e))
+
+    \lemma pow/=0 {P : Prime {NatSemiring}} {k : Nat} : pow P k /= 0 => padicValNat-*.powNonZero prime/=0
+  }
+
+-- | `p^a <= p^b` for `a <= b`
+\lemma prime-pow-le {P : Prime {NatSemiring}} {a b : Nat} (a<=b : a <= b) : pow P a <= pow P b
+  => ldiv_<= legendre-bound.pow/=0 (pow-ldiv a<=b)
+
+-- | `n < p^n`
+\lemma id<prime-pow {P : Prime {NatSemiring}} {n : Nat} : n < pow P n
+  => id<pow2 <∘l pow-base-le (suc_<_<= (prime>1 P))
+  \where
+    \lemma pow-base-le {b n : Nat} (b>=2 : 2 <= b) : pow 2 n <= pow b n \elim n
+      | 0 => <=-refl
+      | suc n => <=_* (pow-base-le b>=2) b>=2
+
+-- | Legendre's formula: `v_p(n!) = Σ_{k<n} ⌊n/p^{k+1}⌋`
+\lemma legendre {P : Prime {NatSemiring}} {n : Nat} : padicValNat P (fac n) = BigSum (\lam (k : Fin n) => n div pow P (suc k))
+  => legendre-bound id<prime-pow-suc
+
+-- | `(p-1)·Σ_{k<N} ⌊n/p^{k+1}⌋ + (sum of the first N+1 digits of n) = n` whenever `n < p^{N+1}`
+\lemma legendreSum-digitSum {P : Prime {NatSemiring}} {n N : Nat} (n<pN : n < pow P (suc N))
+  : pred P * legendreSum P n N + digitSum.digitSumN P n (suc N) = n \elim N
+  | 0 => mod_< (transport (n <) ide-left n<pN)
+  | suc N =>
+    pmap (pred P * __ + _) legendreSum-suc *> arith (legendreSum-digitSum (div-lt n<pN)) (pmap (`* _ + _) (suc_pred prime/=0) *> Nat.divModProp n P)
+  \where {
+    \lemma div-lt {P : Prime {NatSemiring}} {n N : Nat} (n<pN : n < pow P (suc (suc N))) : n div P < pow P (suc N)
+      => \case LinearOrder.dec<_<= (n div P) (pow P (suc N)) \with {
+        | inl q<pN => q<pN
+        | inr pN<=q => absurd $ <-irreflexive $ n<pN <∘l <=_* pN<=q <=-refl <=∘ div_*<=id
+      }
+
+    \lemma legendreSum-suc {P : Prime {NatSemiring}} {n N : Nat} : legendreSum P n (suc N) = n div P + legendreSum P (n div P) N
+      => pmap2 (+) (pmap (n div) ide-left) (AddMonoid.BigSum-ext \lam k => nat-div-div prime/=0 (legendre-bound.pow/=0 {P} {suc k}))
+
+    \lemma arith {p q S s r n : Nat} (ih : p * S + s = q) (e : suc p * q + r = n) : p * (q + S) + (r + s) = n
+      => (equation.cSemiring : p * (q + S) + (r + s) = p * q + (p * S + s) + r) *> pmap (\lam t => p * q + t + r) ih *> (equation.cSemiring : p * q + q + r = suc p * q + r) *> e
+  }
+
+-- | `⌊n/(ba)⌋ = ⌊⌊n/a⌋/b⌋`
+\lemma nat-div-div {n a b : Nat} (a/=0 : a /= 0) (b/=0 : b /= 0) : n div (b * a) = n div a div b
+  => \have | e1 : a * (n div a) + n mod a = n => Nat.divModProp n a
+           | e2 : b * (n div a div b) + n div a mod b = n div a => Nat.divModProp (n div a) b
+           | r<a : n mod a < a => mod<right a/=0
+           | h : a * (n div a mod b) + a <= b * a => <=_* <=-refl (suc_<_<= (mod<right {n div a} b/=0)) <=∘ =_<= NatSemiring.*-comm
+           | lt : a * (n div a mod b) + n mod a < b * a => usingOnly (r<a, h) linarith
+           | lhs : b * a * (n div a div b) + (a * (n div a mod b) + n mod a) = n
+               => (equation.cSemiring : _ = a * (b * (n div a div b) + n div a mod b) + n mod a) *> pmap (\lam t => a * t + n mod a) e2 *> e1
+     \in inv $ div-unique {b * a} lt (mod<right (padicValNat-*.productNonZero b/=0 a/=0)) (padicValNat-*.productNonZero b/=0 a/=0) (lhs *> inv (Nat.divModProp n (b * a)))
+
+\lemma id<prime-pow-suc {P : Prime {NatSemiring}} {n : Nat} : n < pow P (suc n)
+  => id<prime-pow <∘l prime-pow-le id<=suc
+
+-- | `(p-1)·v_p(n!) + s_p(n) = n`
+\lemma legendre-digitSum {P : Prime {NatSemiring}} {n : Nat} : pred P * padicValNat P (fac n) + digitSum P n = n
+  => pmap (pred P * __ + _) (legendre-bound id<prime-pow-suc) *> legendreSum-digitSum id<prime-pow-suc
+
+-- | `(p-1)·v_p(n!) < n` for `n >= 1`
+\lemma legendre< {P : Prime {NatSemiring}} {n : Nat} (n>0 : 0 < n) : pred P * padicValNat P (fac n) < n
+  => \have | e => legendre-digitSum {P} {n}
+           | s>0 : 0 < digitSum P n => digitSumN>0 n>0 id<prime-pow-suc
+     \in usingOnly (e, s>0) linarith
+  \where {
+    \lemma digitSumN>0 {P : Prime {NatSemiring}} {n N : Nat} (n>0 : 0 < n) (n<pN : n < pow P (suc N))
+      : 0 < digitSum.digitSumN P n (suc N) \elim N
+      | 0 => transportInv (0 <) (mod_< (transport (n <) ide-left n<pN)) n>0
+      | suc N => \case NatSemiring.decideEq (n mod P) 0 \with {
+        | yes r=0 =>
+          \have | e : P * (n div P) = n => inv zro-right *> pmap (_ +) (inv r=0) *> Nat.divModProp n P
+                | q>0 : 0 < n div P => nonZero>0 \lam q=0 => <-irreflexive $ transport (0 <) (inv e *> pmap (P *) q=0) n>0
+          \in pos-right {n mod P} {digitSum.digitSumN P (n div P) (suc N)} (digitSumN>0 q>0 (legendreSum-digitSum.div-lt n<pN))
+        | no r/=0 => pos-left {n mod P} {digitSum.digitSumN P (n div P) (suc N)} (nonZero>0 r/=0)
+      }
+
+    \lemma pos-left {a b : Nat} (h : 0 < a) : 0 < a + b => linarith
+
+    \lemma pos-right {a b : Nat} (h : 0 < b) : 0 < a + b => linarith
+  }
