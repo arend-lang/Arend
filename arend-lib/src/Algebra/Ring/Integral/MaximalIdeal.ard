@@ -1,0 +1,73 @@
+{- | Maximal ideals of integral extensions.
+ -   Public API:
+ -   * {integral-maximalIdeal}: if `O` is a countable integral extension of `A`, `A/(π)` is a field, divisibility by `π` is decidable in `O`,
+ -     and `π` is not invertible in `O`, then `O` has a maximal ideal containing `π`.
+ -   The ring `O/(π)` is zero-dimensional ({integralHom-zeroDim}), so it is decidable whether its finitely generated ideals are proper
+ -   ({zeroDim-proper-dec}), and {Ideal.countable-maximal} applies.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.Algebraic
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Integral
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.ZeroDimensional
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Relation.Equivalence
+\import Set
+\import Set.Countable
+\open Monoid
+
+\sfunc integral-maximalIdeal {A O : CRing} (f : RingHom A O) (fi : isIntegralExt f) (c : Countable O) (p : A)
+                             (Ap : \Pi (a : A) -> TruncP (LDiv p a) || ∃ (b : A) (TruncP (LDiv p (b * a - 1))))
+                             (Od : \Pi (x : O) -> Dec (TruncP (LDiv (f p) x))) (p1 : Not (TruncP (LDiv (f p) 1)))
+  : \Sigma (M : Ideal O) M.IsMaximal (M (f p))
+  => (RingHom.KernelC t, kernel-maximal {O} {F} t (\case \elim __ \with {
+       | in~ (in~ x) => inP (x, idp)
+     }), pmap (factorHom {m.1}) (FactorRing.fequiv0 {I} (in-I.2 (inP LDiv.id-div))))
+  \where \private {
+    \func I : Ideal O => Ideal.closure1 (f p)
+
+    \lemma in-I {x : O} : I x <-> TruncP (LDiv (f p) x)
+      => Ideal.closure1_LDiv
+
+    \func g : RingHom A (FactorRing I) => factorHom {I} RingHom.∘ f
+
+    \lemma quotient-surj (x : FactorRing I) : ∃ (y : O) (factorHom {I} y = x)
+      => \case \elim x \with {
+           | in~ x => inP (x, idp)
+         }
+
+    \lemma quotient-zeroDim : CRing.IsZeroDimensional {FactorRing I}
+      => integralHom-zeroDim {A} {FactorRing I} {g} (integralExt-comp f (factorHom {I}) fi $ integralExt-surj (factorHom {I}) quotient-surj) \lam a => \case Ap a \with {
+           | byLeft d => byLeft $ FactorRing.fequiv0 {I} (in-I.2 $ TruncP.map d \lam s => f.func-LDiv s)
+           | byRight (inP (b, d)) => byRight $ Inv.lmake {FactorRing I} {g a} (g b) $ inv (g.func-* {b} {a}) *> FactorRing.fequiv {I} (in-I.2 $ TruncP.map d \lam s => transport (LDiv (f p)) (f.func-minus *> pmap (_ -) f.func-ide) (f.func-LDiv s))
+         }
+
+    \lemma zero-dec (x : FactorRing I) : Dec (x = 0)
+      => \case \elim x \with {
+           | in~ x => \case Od x \with {
+             | yes d => yes $ FactorRing.fequiv0 {I} (in-I.2 d)
+             | no n => no \lam q => n $ in-I.1 (FactorRing.unfequiv0 {I} q)
+           }
+         }
+
+    \sfunc m : \Sigma (M : Ideal (FactorRing I)) M.IsMaximal (\Pi {a : FactorRing I} -> Ideal.closure1 0 a -> M a)
+      => Ideal.countable-maximal (factor-countable c) (\lam J Jf => zeroDim-proper-dec quotient-zeroDim zero-dec Jf) (Ideal.principal->finitelyGenerated {Ideal.closure1 {FactorRing I} 0} Ideal.closure1-principal) \lam c => \case Ideal.closure1-lem.1 c \with {
+           | inP (b, q) => p1 $ in-I.1 $ FactorRing.unfequiv0 {I} (q *> Semiring.zro_*-left {FactorRing I})
+         }
+
+    \func F : DiscreteField => FactorField m.2
+
+    \func t : RingHom O F
+      => factorHom {m.1} RingHom.∘ factorHom {I}
+  }

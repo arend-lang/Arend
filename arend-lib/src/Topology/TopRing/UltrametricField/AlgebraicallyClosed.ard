@@ -1,0 +1,326 @@
+{- | Completions of algebraically closed ultrametric fields.
+ -   Public API:
+ -   * {dense-algebraicallyClosed}: if a countable algebraically closed discrete field `K` is dense in a complete
+ -     ultrametric valued field `C`, then `C` is algebraically closed.
+ -   No choice is used: since closed balls of `C` are decidable and `K` is enumerated, every element of `C` has a canonical
+ -   approximation in `K` up to a given precision ({dense-algebraicallyClosed.Setup.approx}).
+ -   A monic polynomial `p` over `C` of degree `n` is approximated by monic polynomials `g k` over `K`
+ -   ({dense-algebraicallyClosed.Setup.g}). If `r` is a root of `g k`, then `g (k+1)` is small at `r`, so it has a root close to `r`
+ -   ({dense-algebraicallyClosed.near-root}); the sequence of these roots ({dense-algebraicallyClosed.Setup.seq}) converges to a root of `p`.
+ -   Properties of algebraically closed ultrametric valued fields:
+ -   * {algClosed-notDiscrete}: the norm is not discrete;
+ -   * {algClosed-maximal-square}: the maximal ideal `m` of the unit ball satisfies `m = m²`;
+ -   * {algClosed-residueField}: the residue field is algebraically closed.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.AlgebraicClosure
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.LinearFactors
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Analysis.Limit
+\import Analysis.Poly
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Or
+\import Function (IsSurj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\import Set.Countable
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Ultrametric
+\import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.UltrametricField.Completion
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Monoid
+\open LinearOrder (<_<=)
+
+-- | A finite sum of terms of norm `<= c` has norm `<= c`
+\lemma lnorm-ultra-BigSum {X : UltrametricValuedRing} {l : Array X} {c : Real} (c>=0 : 0 <= c) (h : \Pi (j : Fin l.len) -> lnorm (l j) <= c)
+  : lnorm (X.BigSum l) <= c \elim l
+  | nil => =_<= lnorm_zro <=∘ c>=0
+  | a :: l => X.lnorm-ultra <=∘ join-univ (h 0) (lnorm-ultra-BigSum c>=0 \lam j => h (suc j))
+
+-- | The norm of a value of a polynomial with coefficients of norm `<= c`
+\lemma polyEval-ultra-bound {X : UltrametricValuedRing} {q : Poly X} {m : Nat} (d : degree< q m) {c B : Real} (c>=0 : 0 <= c) (B>=1 : 1 <= B)
+                            (h : \Pi (j : Nat) -> lnorm (polyCoef q j) <= c) {x : X} (xB : lnorm x <= B) : lnorm (polyEval q x) <= c * RealField.pow B m
+  => \have B>=0 : 0 <= B => <_<= RealAbGroup.zro<ide <=∘ B>=1
+     \in rewrite (polyEval_polyCoef d) $ lnorm-ultra-BigSum (RealField.<=_*_positive_positive c>=0 (RealField.pow>=0 B>=0)) \lam j =>
+          =_<= (lnorm_* *> pmap (_ *) lnorm_pow) <=∘ <=_*_positive-left (h j) (RealField.pow>=0 lnorm>=0)
+            <=∘ <=_*_positive-right c>=0 (RealField.pow_<=-monotone lnorm>=0 xB <=∘ RealField.pow_<=-degree_>=1 B>=1 (<_<= (fin_< j)))
+
+-- | A root of a monic polynomial is bounded by every `B >= 1` which bounds its coefficients
+\lemma ultra-root-bound {X : UltrametricValuedRing} {q : Poly X} {n : Nat} (d : degree< q (suc n)) (qn : polyCoef q n = 1) {B : Real} (B>=1 : 1 <= B)
+                        (h : \Pi (j : Nat) -> lnorm (polyCoef q j) <= B) {x : X} (e : polyEval q x = 0) : lnorm x <= B
+  => \lam B<x => \case \elim n, \elim d, \elim qn \with {
+       | 0, d, qn => absurd $ RealField.zro/=ide $ inv lnorm_zro *> pmap lnorm (inv e *> polyEval_polyCoef d *> zro-right *> X.ide-right *> qn) *> lnorm_ide
+       | suc m, d, qn =>
+         \have | x>0 : 0 < lnorm x => RealAbGroup.zro<ide <∘l (B>=1 <=∘ <_<= B<x)
+               | xm>0 : 0 < RealField.pow (lnorm x) m => RealField.pow>0 x>0
+               | e' : X.BigSum (\new Array X (suc m) \lam j => polyCoef q j * X.pow x j) + X.pow x (suc m) = 0
+                 => pmap (_ +) (inv X.ide-left *> pmap (* _) (inv qn)) *> inv (AddMonoid.BigSum_suc-nat {X} {suc m} {\lam j => polyCoef q j * X.pow x j}) *> inv (polyEval_polyCoef d) *> e
+               | b : lnorm (X.pow x (suc m)) <= B * RealField.pow (lnorm x) m
+                 => =_<= (pmap lnorm (inv zro-left *> pmap (+ _) (inv negative-left) *> +-assoc *> pmap (_ +) e' *> zro-right) *> Real.=-upper.2 X.norm_negative) <=∘ lnorm-ultra-BigSum {X} {\new Array X (suc m) \lam j => polyCoef q j * X.pow x j} (RealField.<=_*_positive_positive (<_<= RealAbGroup.zro<ide <=∘ B>=1) (<_<= xm>0)) \lam j =>
+                     =_<= (lnorm_* *> pmap (_ *) lnorm_pow) <=∘ <=_*_positive-left (h j) (RealField.pow>=0 lnorm>=0)
+                       <=∘ <=_*_positive-right (<_<= RealAbGroup.zro<ide <=∘ B>=1) (RealField.pow_<=-degree_>=1 (B>=1 <=∘ <_<= B<x) (suc<=suc.conv (suc_<_<= (fin_< j))))
+         \in <-irreflexive $ RealField.<_*_positive-left B<x xm>0 <∘l (=_<= (RealField.*-comm *> inv (lnorm_pow {X} {x} {suc m})) <=∘ b)
+     }
+
+-- | If a countable algebraically closed field is dense in a complete ultrametric valued field, then the latter is algebraically closed
+\lemma dense-algebraicallyClosed {K : DiscreteField} {C : CompleteUltrametricField} (f : RingHom K C) (fd : IsDenseHom f)
+                                 (c : Countable K) (ac : IsAlgebraicallyClosed K) : IsAlgebraicallyClosed C
+  => \lam {p} (inP (n, n/=0, pd, pn)) => \case \elim n, n/=0, pd, pn \with {
+    | 0, n/=0, _, _ => absurd (n/=0 idp)
+    | suc m, _, pd, pn => \case C.small-unit \with {
+      | inP (u, u>0, u<1) =>
+        \let | B => coefMax p (suc (suc m)) ∨ 1
+             | B>=1 : 1 <= B => join-right
+             | Bp>0 : 0 < RealField.pow B (suc (suc m)) => RealField.pow>0 {B} (RealAbGroup.zro<ide <∘l B>=1) {suc (suc m)}
+        \in \case pow-bound u<1 Bp>0 \with {
+          | inP (N, NB) => Setup.root-exists {\new Setup K C f fd c ac p m (\lam q => degree<=_degree< pd q) pn u u>0 u<1 B B>=1 (\lam j => coefMax-cond-all (degree<=_degree< pd) j <=∘ join-left) N NB}
+        }
+    }
+  }
+  \where {
+    -- | If `f` is small at `r` on a product of linear factors, then one of the roots is close to `r`
+    \lemma near-root {K : CRing} {C : UltrametricValuedField} (f : RingHom K C) {t : C} (t>0 : 0 < lnorm t) (r : K) {n : Nat} (l : Array K (suc n))
+                     (h : lnorm (f (linProd l r)) <= RealField.pow (lnorm t) (suc n)) : ∃ (j : Fin (suc n)) (lnorm (f r - f (l j)) <= lnorm t) \elim l
+      | a :: l => \case norm-compare t>0 (f r - f a) \with {
+        | byLeft p => inP (0, p)
+        | byRight p => \case near-aux f t>0 r l \with {
+          | byLeft (inP (j,q)) => inP (suc j, q)
+          | byRight q => absurd $ <-irreflexive $ RealField.<_*_positive-right (RealField.pow>0 t>0) p <∘l
+              (<=_*_positive-left q lnorm>=0 <=∘ =_<= (norm-step f) <=∘ h)
+        }
+      }
+
+    \lemma near-aux {K : CRing} {C : UltrametricValuedField} (f : RingHom K C) {t : C} (t>0 : 0 < lnorm t) (r : K) {n : Nat} (l : Array K n)
+      : ∃ (j : Fin n) (lnorm (f r - f (l j)) <= lnorm t) || (RealField.pow (lnorm t) n <= lnorm (f (linProd l r))) \elim n, l
+      | 0, nil => byRight $ =_<= $ inv $ pmap lnorm f.func-ide *> lnorm_ide
+      | suc n, a :: l => \case norm-compare t>0 (f r - f a) \with {
+        | byLeft p => byLeft (inP (0, p))
+        | byRight p => \case near-aux f t>0 r l \with {
+          | byLeft (inP (j,q)) => byLeft (inP (suc j, q))
+          | byRight q => byRight $ RealField.<=_*_positive-left q (<_<= t>0) <=∘ <=_*_positive-right lnorm>=0 (<_<= p) <=∘ =_<= (norm-step f)
+        }
+      }
+
+    \lemma pow-bound {C : UltrametricValuedField} {u : C} (u<1 : lnorm u < 1) {B : Real} (B>0 : 0 < B) : ∃ (N : Nat) (RealField.pow (lnorm u) N * B <= 1)
+      => \case real_<-rat-char.1 (RealField.pinv>0 B>0) \with {
+        | inP (eps, eps>0, eps<b) => \case pow-small u<1 (rat_real_<.2 (real_<_U.2 eps>0)) \with {
+          | inP (N, h) => inP (N, <_<= $ RealField.<_*_positive-left (=_<= (inv lnorm_pow) <∘r h <∘ real_<_L.2 eps<b) B>0 <∘l =_<= (RealField.pinv-left B>0))
+        }
+      }
+
+    \lemma norm-step {K : CRing} {C : UltrametricValuedField} (f : RingHom K C) {r a b : K} : lnorm (f b) * lnorm (f r - f a) = lnorm (f (b * (r - a)))
+      => inv lnorm_* *> pmap lnorm (pmap (f b *) (inv f.func-minus) *> inv f.func-*)
+
+    \private \record Setup (K : DiscreteField) (C : CompleteUltrametricField) (f : RingHom K C) {
+      | fd : IsDenseHom f
+      | c : Countable K
+      | ac : IsAlgebraicallyClosed K
+      | p : Poly C
+      | m : Nat
+      | pd : degree< p (suc (suc m))
+      | pn : polyCoef p (suc m) = 1
+      | u : C
+      | u>0 : 0 < lnorm u
+      | u<1 : lnorm u < 1
+      | B : Real
+      | B>=1 : 1 <= B
+      | pB (j : Nat) : lnorm (polyCoef p j) <= B
+      | N : Nat
+      | NB : RealField.pow (lnorm u) N * RealField.pow B (suc (suc m)) <= 1
+
+      -- | The precision of the `k`-th approximation
+      \func t (k : Nat) : C
+        => C.pow u (suc m Nat.* k Nat.+ N)
+
+      \lemma upow>0 {k : Nat} : 0 < lnorm (C.pow u k)
+        => RealField.pow>0 u>0 {k} <∘l =_<= (inv lnorm_pow)
+
+      -- | The canonical approximation in `K` of an element of `C`
+      \func approx (k : Nat) (x : C) : \Sigma (y : K) (lnorm (x - f y) <= lnorm (t k))
+        => countable-choice 0 c (\lam y => lnorm (x - f y) <= lnorm (t k)) (\lam y => compare-dec upow>0 _)
+            (TruncP.map (IsDenseHom.real fd x upow>0) \lam s => (s.1, <_<= s.2))
+
+      \func coef (k i : Nat) (d : Dec (i = suc m)) : K \elim d
+        | yes _ => 1
+        | no _ => (approx k (polyCoef p i)).1
+
+      -- | A monic approximation of `p`
+      \func g (k : Nat) : Poly K
+        => Poly.fromArray (coefs k)
+
+      \func coefs (k : Nat) : Array K (suc (suc m))
+        => \lam i => coef k i (decideEq (i : Nat) (suc m))
+
+      \lemma g-degree {k : Nat} : degree< (g k) (suc (suc m))
+        => fromArray_degree< {_} {coefs k}
+
+      \lemma g-coef {k j : Nat} (j<n : j < suc (suc m)) : polyCoef (g k) j = coef k j (decideEq j (suc m))
+        => \have e : (toFin j j<n : Nat) = j => toFin=id
+           \in pmap (polyCoef (g k)) (inv e) *> polyCoef_fromArray {_} {coefs k} *> pmap (\lam j => coef k j (decideEq j (suc m))) e
+
+      \lemma g-monic {k : Nat} : polyCoef (g k) (suc m) = 1
+        => g-coef id<suc *> pmap (coef k (suc m)) (dec_yes_reduce idp)
+
+      \lemma g-close {k j : Nat} : lnorm (polyCoef p j - f (polyCoef (g k) j)) <= lnorm (t k)
+        => \case LinearOrder.dec<_<= j (suc (suc m)) \with {
+          | inl j<n => rewrite (g-coef j<n) $ aux (decideEq j (suc m))
+          | inr n<=j => =_<= (pmap lnorm (pmap2 (-) (pd n<=j) (pmap f (g-degree n<=j) *> f.func-zro) *> negative-right) *> lnorm_zro) <=∘ lnorm>=0
+        }
+        \where
+          \lemma aux {k j : Nat} (d : Dec (j = suc m)) : lnorm (polyCoef p j - f (coef k j d)) <= lnorm (t k) \elim d
+            | yes e => =_<= (pmap lnorm (pmap2 (-) (pmap (polyCoef p) e *> pn) f.func-ide *> negative-right) *> lnorm_zro) <=∘ lnorm>=0
+            | no _ => (approx k (polyCoef p j)).2
+
+      \lemma u-mono {i j : Nat} (i<=j : i <= j) : lnorm (C.pow u j) <= lnorm (C.pow u i)
+        => =_<= lnorm_pow <=∘ RealField.pow_<=-degree lnorm>=0 (<_<= u<1) i<=j <=∘ =_<= (inv lnorm_pow)
+
+      \lemma u<=1 {k : Nat} : lnorm (C.pow u k) <= 1
+        => u-mono zero<=_ <=∘ =_<= lnorm_ide
+
+      \lemma t-bound {k : Nat} : lnorm (t k) * RealField.pow B (suc (suc m)) <= RealField.pow (lnorm (C.pow u k)) (suc m)
+        => =_<= (pmap (* _) (lnorm_pow *> Monoid.pow_+) *> RealField.*-assoc) <=∘ <=_*_positive-right (RealField.pow>=0 lnorm>=0) NB <=∘ =_<= (RealField.ide-right *> pmap (RealField.pow _) (NatSemiring.*-comm {suc m} {k}) *> Monoid.pow_* {_} {lnorm u} {k} {suc m} *> pmap (RealField.pow __ (suc m)) (inv lnorm_pow))
+
+      \lemma g-bound {k j : Nat} : lnorm (f (polyCoef (g k) j)) <= B
+        => =_<= (pmap lnorm (equation.abGroup : f (polyCoef (g k) j) = polyCoef p j - (polyCoef p j - f (polyCoef (g k) j)))) <=∘
+            C.norm-ultra-sub (pB j) (g-close <=∘ u<=1 <=∘ B>=1)
+
+      \lemma root-bound {k : Nat} {r : K} (e : polyEval (g k) r = 0) : lnorm (f r) <= B
+        => ultra-root-bound {C} {polyMap f (g k)} (degree<_polyMap g-degree) (polyCoef_polyMap *> pmap f g-monic *> f.func-ide) B>=1
+            (\lam j => =_<= (pmap lnorm polyCoef_polyMap) <=∘ g-bound) (polyEval_polyMap {f} {g k} {r} *> pmap f e *> f.func-zro)
+
+      -- | A polynomial close to `g k` is small at the roots of `g k`
+      \lemma eval-small {k : Nat} {r : K} (e : polyEval (g k) r = 0) {h : Poly C} (hd : degree< h (suc (suc m)))
+                        (hc : \Pi (j : Nat) -> lnorm (polyCoef h j - f (polyCoef (g k) j)) <= lnorm (t k)) : lnorm (polyEval h (f r)) <= RealField.pow (lnorm (C.pow u k)) (suc m)
+        => \have e' : polyEval (h + negative (polyMap f (g k))) (f r) = polyEval h (f r)
+                  => (polyEvalRingHom (f r)).func-+ *> pmap (_ +) ((polyEvalRingHom (f r)).func-negative {polyMap f (g k)} *> pmap negative (polyEval_polyMap {f} {g k} {r} *> pmap f e *> f.func-zro) *> C.negative_zro) *> zro-right
+           \in =_<= (inv (pmap lnorm e')) <=∘ polyEval-ultra-bound (degree<_+ hd (degree<_negative (degree<_polyMap g-degree))) lnorm>=0 B>=1
+                (\lam j => =_<= (pmap lnorm (polyCoef_+ *> pmap (_ +) (polyCoef_negative *> pmap negative polyCoef_polyMap))) <=∘ hc j) (root-bound e) <=∘ t-bound
+
+      \lemma next-exists {k : Nat} {r : K} (e : polyEval (g k) r = 0)
+        : ∃ (r' : K) (polyEval (g (suc k)) r' = 0) (lnorm (f r - f r') <= lnorm (C.pow u k))
+        => \case algebraicallyClosed<->split 0 2 ac {g (suc k)} (suc m) (degree<_degree<= g-degree) g-monic \with {
+          | inP (l, q) =>
+            \have q' : g (suc k) = prodLin l => q *> prodLin_BigProd l
+            \in \case near-root f {C.pow u k} upow>0 r l (=_<= (pmap lnorm (pmap f (inv (polyEval_prodLin l r) *> pmap (polyEval __ r) (inv q')) *> inv (polyEval_polyMap {f} {g (suc k)} {r})))
+                    <=∘ eval-small e {polyMap f (g (suc k))} (degree<_polyMap {f} {g (suc k)} (g-degree {_} {suc k})) \lam j =>
+                      =_<= (pmap lnorm (pmap (- _) (polyCoef_polyMap {f} {g (suc k)} {j}) *> (equation.abGroup : f (polyCoef (g (suc k)) j) - f (polyCoef (g k) j) = (polyCoef p j - f (polyCoef (g k) j)) - (polyCoef p j - f (polyCoef (g (suc k)) j))))) <=∘ C.norm-ultra-sub (g-close {_} {k} {j}) (g-close {_} {suc k} {j} <=∘ u-mono (NatSemiring.<=_+ (NatSemiring.<=_*_positive-right zero<=_ (<_<= id<suc)) <=-refl))) \with {
+              | inP (j, d) => inP (l j, pmap (polyEval __ (l j)) q' *> prodLin-root l j, d)
+            }
+        }
+
+      \func Root (k : Nat) => \Sigma (r : K) (polyEval (g k) r = 0)
+
+      -- | A root of `g (suc k)` close to the given root of `g k`
+      \func next (k : Nat) (r : Root k) : \Sigma (r' : K) (\Sigma (polyEval (g (suc k)) r' = 0) (lnorm (f r.1 - f r') <= lnorm (C.pow u k)))
+        => countable-choice 0 c (\lam r' => \Sigma (polyEval (g (suc k)) r' = 0) (lnorm (f r.1 - f r') <= lnorm (C.pow u k)))
+            (\lam r' => \case K.decideEq (polyEval (g (suc k)) r') 0, compare-dec (upow>0 {_} {k}) (f r.1 - f r') \with {
+              | yes a, yes b => yes (a,b)
+              | no a, _ => no \lam s => a s.1
+              | _, no b => no \lam s => b s.2
+            }) (TruncP.map (next-exists r.2) \lam s => (s.1, (s.2, s.3)))
+
+      \func seq (r0 : Root 0) (k : Nat) : Root k \elim k
+        | 0 => r0
+        | suc k => \let t => next k (seq r0 k) \in (t.1, t.2.1)
+
+      \lemma seq-close {r0 : Root 0} {k : Nat} : lnorm (f (seq r0 k).1 - f (seq r0 (suc k)).1) <= lnorm (C.pow u k)
+        => (next k (seq r0 k)).2.2
+
+      \lemma small-eventually {eps : Rat} (eps>0 : 0 < eps) : ∃ (N : Nat) (\Pi (n : Nat) -> N <= n -> lnorm (C.pow u n) < eps)
+        => TruncP.map (pow-small u<1 eps>0) \lam s => (s.1, \lam _ q => u-mono q <∘r s.2)
+
+      \lemma seq-conv {r0 : Root 0} : IsConvergent (\lam k => f (seq r0 k).1)
+        => ultra-convergent-char.2 \lam eps>0 => TruncP.map (small-eventually eps>0) \lam s => (s.1, \lam q => real_<_U.1 $ =_<= lnorm_- <∘r seq-close {_} {r0} <∘r s.2 _ q)
+
+      \lemma root {r0 : Root 0} : ∃ (x : C) (polyEval p x = 0)
+        => \have | l : C => limit (\lam k => f (seq r0 k).1) seq-conv
+                 | l1 : C.IsLimit (\lam k => polyEval p (f (seq r0 k).1)) (polyEval p (limit (\lam k => f (seq r0 k).1) seq-conv)) => cont-limit limit-isLimit (polyEvalCover pd)
+                 | l2 : C.IsLimit (\lam k => polyEval p (f (seq r0 k).1)) 0 => limit-metric-char.2 \lam eps>0 => TruncP.map (small-eventually eps>0) \lam s => (s.1, \lam q => real_<_U.1 $
+                    =_<= (lnorm-ldist *> lnorm_- *> pmap lnorm (pmap (_ +) C.negative_zro *> zro-right)) <∘r eval-small (seq r0 _).2 pd (\lam j => g-close) <∘r
+                      RealField.pow_<=-degree lnorm>=0 u<=1 {1} {suc m} (suc<=suc zero<=_) <∘r =_<= RealField.ide-left <∘r s.2 _ q)
+           \in inP (limit (\lam k => f (seq r0 k).1) seq-conv, C.limit-unique l1 l2)
+
+      \lemma root-exists : ∃ (x : C) (polyEval p x = 0)
+        => \case (ac : IsAlgebraicallyClosed K) {g 0} (inP (suc m, suc/=0, degree<_degree<= g-degree, g-monic)) \with {
+          | inP r => root {_} {r}
+        }
+    }
+  }
+
+-- # Algebraically closed ultrametric valued fields
+
+\lemma algClosed-sqrt {K : CRing} (ac : IsAlgebraicallyClosed K) (x : K) : ∃ (y : K) (y * y = x)
+  => \case ac {padd (padd (padd pzero 1) 0) (negative x)} (inP (2, suc/=0, idp, idp)) \with {
+    | inP (y, e) => inP (y, AddGroup.fromZero $ equation.cRing *> e)
+  }
+
+\lemma lnorm-square<1 {X : UltrametricValuedField} {x y : X} (e : y * y = x) (x<1 : lnorm x < 1) : lnorm y < 1
+  => \case norm<1-dec y \with {
+    | byLeft p => p
+    | byRight p => absurd $ <-irreflexive $ (p <=∘ =_<= (inv ide-right) <=∘ <=_*_positive-right lnorm>=0 p <=∘ =_<= (inv lnorm_* *> pmap lnorm e)) <∘r x<1
+  }
+
+-- | The norm is not discrete: there is no element `c` with `0 < |c| < 1` such that `|x| <= |c|` whenever `|x| < 1`
+\lemma algClosed-notDiscrete {K : UltrametricValuedField} (ac : IsAlgebraicallyClosed K) {c : K} (c>0 : 0 < lnorm c) (c<1 : lnorm c < 1) (h : \Pi (x : K) -> lnorm x < 1 -> lnorm x <= lnorm c) : Empty
+  => \case algClosed-sqrt ac c \with {
+    | inP (y, e) =>
+      \have | y<1 => lnorm-square<1 e c<1
+            | t : lnorm y * lnorm y = lnorm c => inv lnorm_* *> pmap lnorm e
+            | y>0 : 0 < lnorm y => K.norm>0-char.2 (\have ci => K.norm>0-inv c>0 \in Inv.lmake (ci.inv * y) (*-assoc *> pmap (_ *) e *> ci.inv-left))
+      \in <-irreflexive $ RealField.<_*_positive-right y>0 y<1 <∘l (=_<= ide-right <=∘ h y y<1 <=∘ =_<= (inv t))
+  }
+
+-- | The maximal ideal `m` of the unit ball satisfies `m = m²`: every element of `m` is the square of an element of `m`
+\lemma algClosed-maximal-square {K : UltrametricValuedField} (ac : IsAlgebraicallyClosed K) {x : ICRing (unitBall K)} (Mx : unitBallMaximal K x) : ∃ (y : ICRing (unitBall K)) (unitBallMaximal K y) (y * y = x)
+  => \case algClosed-sqrt ac x.1 \with {
+    | inP (y, e) => \have y<1 => lnorm-square<1 e Mx
+                    \in inP ((y, <_<= y<1), y<1, ext e)
+  }
+
+-- | The residue field of an algebraically closed ultrametric valued field is algebraically closed
+\lemma algClosed-residueField {K : UltrametricValuedField} (ac : IsAlgebraicallyClosed K) : IsAlgebraicallyClosed (residueField K)
+  => \lam {p} (inP (n, n/=0, pd, pn)) => \case monic-lift (factorHom {unitBallMaximal K}) p n (\lam j => surj (polyCoef p j)) pd pn \with {
+    | inP (q, qd, qn, e) => \case ac {polyMap embed q} (inP (n, n/=0, degree<=_polyMap qd, polyCoef_polyMap *> pmap embed qn)) \with {
+      | inP (a, qa) =>
+        \have a<=1 => ultra-root-bound (degree<=_degree< $ degree<=_polyMap {embed} qd) (polyCoef_polyMap *> pmap embed qn) <=-refl (\lam j => =_<= (pmap lnorm polyCoef_polyMap) <=∘ (polyCoef q j).2) qa
+        \in inP (factorHom {unitBallMaximal K} (a, a<=1), pmap (polyEval __ _) (inv e) *> polyEval_polyMap *> pmap (factorHom {unitBallMaximal K}) (ext $ inv polyEval_polyMap *> qa) *> (factorHom {unitBallMaximal K}).func-zro)
+    }
+  }
+  \where {
+    \func embed {K : UltrametricValuedField} : RingHom (ICRing (unitBall K)) K
+      => ICRing.embed {K} {unitBall K}
+
+    \lemma surj {K : UltrametricValuedField} : IsSurj (factorHom {unitBallMaximal K})
+      => \case \elim __ \with {
+        | in~ x => inP (x, idp)
+      }
+  }

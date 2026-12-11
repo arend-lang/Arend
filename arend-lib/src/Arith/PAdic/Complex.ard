@@ -1,0 +1,245 @@
+{- | The field `ℂ_p` of complex `p`-adic numbers.
+ -   Public API:
+ -   * {ratPlace}: a place of the algebraic closure {RatClosure} of `ℚ` over `p`; {RatClosureNorm}: {RatClosure} with the corresponding norm;
+ -   * {PAdicComplex}: the completion of {RatClosureNorm};
+ -   * {padicComplex-algClosed}: `ℂ_p` is algebraically closed;
+ -   * {padicComplex-rat}: the embedding `ℚ → ℂ_p`; {padicComplex-embed}: its extension to an isometric embedding `ℚ_p → ℂ_p`;
+ -   * {padicComplex-val}: the valuation `ℂ_p^× → ℚ`, which is a surjective homomorphism such that `|x| = p^{ -v(x)}`
+ -     ({padicComplex-val_*}, {padicComplex-val-surj}, {padicComplex-norm});
+ -   * {PAdicComplexBanach}: `ℂ_p` is a commutative ultrametric Banach algebra over `(ℚ, |·|_p)`; {padicComplex-smallUnit},
+ -     {padicComplex-boundedNatInv}: the hypotheses of the power series library hold for `ℂ_p`;
+ -   * {padicComplex-notDiscrete}: `ℂ_p` is not discretely valued; {padicComplex-maximal-square}: the maximal ideal of its unit ball
+ -     satisfies `m = m²`;
+ -   * {padicComplex-residue}: the residue field of `ℂ_p` is an algebraic closure of `𝔽_p`.
+ -   The choice of a place is not canonical, but no choice principle is required since {RatClosure} is countable and discrete.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.AlgebraicClosure
+\import Algebra.Field.IntValuation.Extension
+\import Algebra.Field.IntValuation.ExtensionNorm
+\import Algebra.Field.IntValuation.Norm
+\import Algebra.Field.IntValuation.Place
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Algebra.QModule.NatInv
+\import Algebra.Ring.Integral
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Fin
+\import Arith.Nat
+\import Arith.PAdic.Completion
+\import Arith.PAdic.Field
+\import Arith.PAdic.Int(level)
+\import Arith.PAdic.RatValuation
+\import Arith.PAdic.Teichmuller
+\import Arith.Rat
+\import Arith.Rat.AlgebraicClosure
+\import Arith.Rat.AlgebraicDec
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Arith.Int
+\import Algebra.Field.IntValuation.ValuationRing
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Equiv
+\import Algebra.Domain.Euclidean
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.UltrametricField.AlgebraicallyClosed
+\import Topology.TopRing.UltrametricField.Completion
+\import Topology.TopRing.ValuedField
+\open Monoid
+
+-- | A place of the algebraic closure of `ℚ` over `p`
+\func ratPlace (P : Prime {NatSemiring}) : Place (ratPAdicValued P) RatClosure ratClosure-hom
+  => closurePlace {ratPAdicValued P} {RatClosure} ratClosure-hom ratClosure-isClosure ratClosure-countable (rational-dec {RatClosure} ratClosure-hom ratClosure-isClosure.2)
+
+-- | The algebraic closure of `ℚ` with a norm which extends the `p`-adic norm of `ℚ`
+\func RatClosureNorm (P : Prime {NatSemiring}) : UltrametricValuedField RatClosure
+  => placeValued (ratPlace P) (padicBase P)
+
+-- | `ℂ_p`
+\func PAdicComplex (P : Prime {NatSemiring}) : CompleteUltrametricField
+  => UltrametricFieldCompletion (RatClosureNorm P)
+
+-- | `ℂ_p` is algebraically closed
+\lemma padicComplex-algClosed {P : Prime {NatSemiring}} : IsAlgebraicallyClosed (PAdicComplex P)
+  => dense-algebraicallyClosed {RatClosure} {PAdicComplex P} (completion-hom {RatClosureNorm P}) (completion-hom-dense {RatClosureNorm P}) ratClosure-countable ratClosure-isClosure.1
+
+-- # The embedding of `ℚ_p`
+
+\func padicComplex-rat (P : Prime {NatSemiring}) : RingHom RatField (PAdicComplex P)
+  => completion-hom {RatClosureNorm P} RingHom.∘ ratClosure-hom
+
+\lemma padicComplex-rat-norm {P : Prime {NatSemiring}} (q : Rat) : lnorm {PAdicComplex P} (padicComplex-rat P q) = Real.fromRat (padicAbs P q)
+  => completion-hom-norm {RatClosureNorm P} *> placeValued-norm-ext {ratPAdicValued P} {RatClosure} {ratClosure-hom} {ratPlace P} {padicBase P} {q}
+
+-- | The embedding of `ℚ_p` in `ℂ_p`
+\func padicComplex-embed (P : Prime {NatSemiring}) : RingHom (PAdic P) (PAdicComplex P)
+  => padicExtendHom {P} {PAdicComplex P} (padicComplex-rat P) padicComplex-rat-norm
+
+\lemma padicComplex-embed-norm {P : Prime {NatSemiring}} (x : PAdic P) : lnorm {PAdicComplex P} (padicComplex-embed P x) = lnorm {PAdic P} x
+  => padicExtendHom-norm {P} {PAdicComplex P} {padicComplex-rat P} {padicComplex-rat-norm} x
+
+\lemma padicComplex-embed-char {P : Prime {NatSemiring}} (q : Rat) : padicComplex-embed P (padicRat P q) = padicComplex-rat P q
+  => padicExtendHom-char {P} {PAdicComplex P} {padicComplex-rat P} {padicComplex-rat-norm} q
+
+-- # The valuation
+
+\lemma padicComplex-val-exists {P : Prime {NatSemiring}} {x : PAdicComplex P} (xi : Inv {PAdicComplex P} x) : TruncP (\Sigma (v : Rat) (lnorm {PAdicComplex P} x = ratRPow (padicBase P) v))
+  => \case completion-norm {RatClosureNorm P} {x} ((PAdicComplex P).norm>0-char.2 xi) \with {
+    | inP (y, e) => \case RatClosure.decideEq y 0 \with {
+      | yes y=0 => absurd $ <-irreflexive $ (PAdicComplex P).norm>0-char.2 xi <∘l =_<= (inv e *> placeNorm-zro {_} {_} {_} {ratPlace P} {padicBase P} y=0)
+      | no y/=0 => inP ((ratPlace P).rval y y/=0, inv e *> placeValued-norm {_} {_} {_} {ratPlace P} {padicBase P} y/=0)
+    }
+  }
+
+-- | The valuation `ℂ_p^× → ℚ`
+\func padicComplex-val (P : Prime {NatSemiring}) {x : PAdicComplex P} (xi : Inv {PAdicComplex P} x) : Rat
+  => (pair {P} (padicComplex-val-exists {P} xi)).1
+  \where
+    \lemma pair {P : Prime {NatSemiring}} {x : PAdicComplex P} (t : TruncP (\Sigma (v : Rat) (lnorm {PAdicComplex P} x = ratRPow (padicBase P) v)))
+      : \Sigma (v : Rat) (lnorm {PAdicComplex P} x = ratRPow (padicBase P) v)
+      \level \lam (s s' : \Sigma (v : Rat) (lnorm {PAdicComplex P} x = ratRPow (padicBase P) v)) => unique s s' \elim t
+      | inP s => s
+
+    \lemma unique {P : Prime {NatSemiring}} {x : PAdicComplex P} (s s' : \Sigma (v : Rat) (lnorm {PAdicComplex P} x = ratRPow (padicBase P) v)) : s = s'
+      => ext (ratRPow-inj (inv s.2 *> s'.2))
+
+\lemma padicComplex-norm {P : Prime {NatSemiring}} {x : PAdicComplex P} (xi : Inv {PAdicComplex P} x) : lnorm {PAdicComplex P} x = ratRPow (padicBase P) (padicComplex-val P xi)
+  => (padicComplex-val.pair {P} (padicComplex-val-exists {P} xi)).2
+
+\lemma padicComplex-val_* {P : Prime {NatSemiring}} {x y : PAdicComplex P} (xi : Inv {PAdicComplex P} x) (yi : Inv {PAdicComplex P} y) (xyi : Inv {PAdicComplex P} (x * {PAdicComplex P} y)) : padicComplex-val P xyi = padicComplex-val P xi + padicComplex-val P yi
+  => ratRPow-inj $ inv (padicComplex-norm {P} xyi) *> lnorm_* {PAdicComplex P} *> pmap2 (*) (padicComplex-norm {P} xi) (padicComplex-norm {P} yi) *> inv ratRPow_+
+
+\lemma padicComplex-val-surj {P : Prime {NatSemiring}} (q : Rat) : ∃ (x : PAdicComplex P) (xi : Inv {PAdicComplex P} x) (padicComplex-val P xi = q)
+  => \case rval-surj {_} {_} {_} {ratPlace P} ratClosure-isClosure.1 q \with {
+    | inP (y, y/=0, e) => \have yi => MonoidHom.func-Inv {completion-hom {RatClosureNorm P}} (RatClosure.nonZero-Inv y/=0)
+      \in inP (completion-hom {RatClosureNorm P} y, yi, ratRPow-inj $ inv (padicComplex-norm {P} yi) *> completion-hom-norm {RatClosureNorm P} *> placeValued-norm {_} {_} {_} {ratPlace P} {padicBase P} y/=0 *> pmap (ratRPow (padicBase P)) e)
+  }
+
+-- # The structure of a Banach algebra
+
+\lemma padicComplex-natCoef {P : Prime {NatSemiring}} {n : Nat} : natCoef {PAdicComplex P} n = padicComplex-rat P n
+  => inv (padicComplex-rat P).func-natCoef
+
+\lemma padicComplex-natInv {P : Prime {NatSemiring}} (n : Nat) : Inv (natCoef {PAdicComplex P} (suc n))
+  => transportInv (Inv {PAdicComplex P}) padicComplex-natCoef $ (padicComplex-rat P).func-Inv $ RatField.nonZero-Inv (natRat/=0 suc/=0)
+
+\func PAdicComplexQAlgebra (P : Prime {NatSemiring}) : QAlgebra { | Ring => PAdicComplex P }
+  => natInvQAlgebra (PAdicComplex P) padicComplex-natInv
+
+-- | `ℂ_p` as a Banach algebra over `(ℚ, |·|_p)`
+\func PAdicComplexBanach (P : Prime {NatSemiring}) : UltrametricBanachCAlgebra \cowith
+  | CompleteExNormedRing => PAdicComplex P
+  | CRing => PAdicComplex P
+  | QAlgebra => PAdicComplexQAlgebra P
+  | A => ratPAdicValue P
+  | norm_*n {n} {x} => pmap (norm {PAdicComplex P}) (inv (PAdicComplex P).natCoef_*_*n *> pmap (`* {PAdicComplex P} x) padicComplex-natCoef) *> (PAdicComplex P).norm_* *> pmap (ExUpperReal.* _) (Real.=-upper.1 (padicComplex-rat-norm {P} n))
+  | norm-ultra => (PAdicComplex P).norm-ultra
+
+\lemma padicComplex-boundedNatInv {P : Prime {NatSemiring}} : HasBoundedNatInv (PAdicComplexBanach P)
+  => \lam n => inP ((PAdicComplexBanach P).fromRat (RatField.finv (suc n)),
+                    pmap (`* {PAdicComplexBanach P} _) (inv ((PAdicComplexBanach P).fromRat_natCoef {suc n})) *> (PAdicComplexBanach P).fromRat_*
+                      *> pmap (PAdicComplexBanach P).fromRat (RatField.finv-right (natRat/=0 suc/=0)) *> (PAdicComplexBanach P).fromRat_ide,
+                    (PAdicComplexBanach P).norm_fromRat <=∘ Real.<=-upper.1 (rat_real_<=.1 (padicAbs-inv-nat<= suc/=0)))
+
+\lemma padicComplex-smallUnit {P : Prime {NatSemiring}} : HasSmallUnit (PAdicComplexBanach P)
+  => \case (PAdicComplex P).small-unit \with {
+    | inP (u, u>0, u<1) => inP (u, (PAdicComplex P).norm>0-inv u>0, real_<_U.1 u<1)
+  }
+
+-- # The unit ball
+
+\lemma padicComplex-notDiscrete {P : Prime {NatSemiring}} {c : PAdicComplex P} (c>0 : 0 < lnorm {PAdicComplex P} c) (c<1 : lnorm {PAdicComplex P} c < 1)
+                                (h : \Pi (x : PAdicComplex P) -> lnorm {PAdicComplex P} x < 1 -> lnorm {PAdicComplex P} x <= lnorm {PAdicComplex P} c) : Empty
+  => algClosed-notDiscrete {PAdicComplex P} padicComplex-algClosed c>0 c<1 h
+
+\lemma padicComplex-maximal-square {P : Prime {NatSemiring}} {x : ICRing (unitBall (PAdicComplex P))} (Mx : unitBallMaximal (PAdicComplex P) x)
+  : ∃ (y : ICRing (unitBall (PAdicComplex P))) (unitBallMaximal (PAdicComplex P) y) (y * y = x)
+  => algClosed-maximal-square {PAdicComplex P} padicComplex-algClosed Mx
+
+-- | The homomorphism from `𝔽_p` to the residue field of `ℂ_p`
+\func padicComplex-residueHom (P : Prime {NatSemiring}) : RingHom (ResidueField P) (residueField (PAdicComplex P))
+  => FinRing.finLift {residueField (PAdicComplex P)} {level P 1} intMap (pmap (\lam n => intMap {residueField (PAdicComplex P)} (pos n)) level1 *> p-zro)
+  \where {
+    \func proj (P : Prime {NatSemiring}) : RingHom (ICRing (unitBall (PAdicComplex P))) (residueField (PAdicComplex P))
+      => factorHom {unitBallMaximal (PAdicComplex P)}
+
+    \lemma p-norm {P : Prime {NatSemiring}} : lnorm {PAdicComplex P} (natCoef {PAdicComplex P} P) < 1
+      => =_<= (pmap (lnorm {PAdicComplex P}) (padicComplex-natCoef {P} {P.e}) *> padicComplex-rat-norm {P} P.e *> pmap Real.fromRat (qnorm-unif {ratPAdicValued P} {padicBase P})) <∘r rat_real_<.1 (padicBase P).base<1
+
+    \lemma p-zro {P : Prime {NatSemiring}} : natCoef {residueField (PAdicComplex P)} P = 0
+      => inv (proj P).func-natCoef *> FactorRing.fequiv0 {unitBallMaximal (PAdicComplex P)} (=_<= (pmap (lnorm {PAdicComplex P}) (RingHom.func-natCoef {ICRing.embed {PAdicComplex P} {unitBall (PAdicComplex P)}})) <∘r p-norm)
+
+    \lemma hom-int {P : Prime {NatSemiring}} (z : Int) : padicComplex-residueHom P (FinRing.intHom z) = intMap {residueField (PAdicComplex P)} z
+      => FinRing.finLift-intHom {residueField (PAdicComplex P)} {level P 1} {intMap} {pmap (\lam n => intMap {residueField (PAdicComplex P)} (pos n)) level1 *> p-zro} z
+
+    -- | An integer which is mapped to 0 in the residue field is divisible by `p`
+    \lemma int-zro {P : Prime {NatSemiring}} {z : Int} (q : intMap {residueField (PAdicComplex P)} z = 0) : TruncP (LDiv P.e (iabs z))
+      => TruncP.map (FinRing.intHom-zero.1 $ RingHom.field-isInj {ResidueField P} {residueField (PAdicComplex P)} {padicComplex-residueHom P} $ hom-int z *> q *> inv (padicComplex-residueHom P).func-zro)
+          \lam d => transport (LDiv __ _) level1 (ldiv_iabs d)
+  }
+
+-- | The residue field of `ℂ_p` is an algebraic closure of `𝔽_p`
+\lemma padicComplex-residue {P : Prime {NatSemiring}} : IsAlgebraicClosure (padicComplex-residueHom P)
+  => (algClosed-residueField {PAdicComplex P} padicComplex-algClosed, integralExt-image (padicComplex-residueHom P) (ballHom P) image integral)
+  \where {
+    \open padicComplex-residueHom
+
+    \func Ball (P : Prime {NatSemiring}) : CRing
+      => ICRing (intBall (ratPAdicValued P))
+
+    \func quotHom (P : Prime {NatSemiring}) : RingHom (ICRing (ratPlace P).valRing) (residueField (PAdicComplex P))
+      => residueField-hom {RatClosureNorm P} {PAdicComplex P} completion-hom completion-hom-norm RingHom.∘ placeResidue (ratPlace P) (padicBase P)
+
+    \func ballHom (P : Prime {NatSemiring}) : RingHom (Ball P) (residueField (PAdicComplex P))
+      => quotHom P RingHom.∘ integralClosure-left (closurePlace.ballEmbed {ratPAdicValued P} {RatClosure} {ratClosure-hom})
+
+    \lemma integral {P : Prime {NatSemiring}} : isIntegralExt (ballHom P)
+      => integralExt-comp (integralClosure-left (closurePlace.ballEmbed {ratPAdicValued P} {RatClosure} {ratClosure-hom})) (quotHom P) (integralClosure-integral _) $ integralExt-surj (quotHom P) \lam x =>
+          \case IsEquiv.isSurj (completion-residueField {RatClosureNorm P}) x \with {
+            | inP (y, p) => \case placeResidue-surj {_} {_} {_} {ratPlace P} {padicBase P} y \with {
+              | inP (z, q) => inP (z, pmap (residueField-hom {RatClosureNorm P} {PAdicComplex P} completion-hom completion-hom-norm) q *> p)
+            }
+          }
+
+    \lemma image {P : Prime {NatSemiring}} (a : Ball P) : ∃ (c : ResidueField P) (padicComplex-residueHom P c = ballHom P a)
+      => \have | ad : ballHom P a * intMap {residueField (PAdicComplex P)} (pos (ratDenom a.1)) = intMap {residueField (PAdicComplex P)} (ratNom a.1)
+                  => hom-lem (ballHom P) {a} {pos (ratDenom a.1)} {ratNom a.1} (ball-eq {P} {a})
+               | d/=0 : Not (intMap {residueField (PAdicComplex P)} (pos (ratDenom a.1)) = 0) => \lam q =>
+                    coprime (ratReduced a.1) (int-zro {P} {ratNom a.1} $ inv ad *> pmap (\lam t => ballHom P a * {residueField (PAdicComplex P)} t) q *> Semiring.zro_*-right {residueField (PAdicComplex P)} {ballHom P a}) (int-zro {P} {pos (ratDenom a.1)} q)
+         \in inP (FinRing.intHom (ratNom a.1) * {ResidueField P} (ResidueField P).finv (FinRing.intHom (pos (ratDenom a.1))),
+                  quot-lem {ResidueField P} {residueField (PAdicComplex P)} (padicComplex-residueHom P) {FinRing.intHom (ratNom a.1)} {FinRing.intHom (pos (ratDenom a.1))} {ballHom P a} (pmap (ballHom P a *) (hom-int _) *> ad *> inv (hom-int _)) \lam q => d/=0 $ inv (hom-int _) *> q)
+
+    \lemma ball-eq {P : Prime {NatSemiring}} {a : Ball P} : a * intMap {Ball P} (pos (ratDenom a.1)) = intMap {Ball P} (ratNom a.1)
+      => ext $ pmap (a.1 *) ((ICRing.embed {ratPAdicValued P} {intBall (ratPAdicValued P)}).func-intMap (pos (ratDenom a.1))) *> *-comm *> ratHom-denom (RingHom.id {RatField}) a.1 *> inv ((ICRing.embed {ratPAdicValued P} {intBall (ratPAdicValued P)}).func-intMap (ratNom a.1))
+
+    \lemma hom-lem {A B : Ring} (h : RingHom A B) {a : A} {d n : Int} (p : a * intMap d = intMap n) : h a * intMap d = intMap n
+      => pmap (h a *) (inv $ h.func-intMap d) *> inv h.func-* *> pmap h p *> h.func-intMap n
+
+    \lemma coprime {P : Prime {NatSemiring}} {n m : Nat} (g : EuclideanSemiringData.gcd n m = 1) (c : TruncP (LDiv P.e n)) (d : TruncP (LDiv P.e m)) : Empty
+      => \case c, d \with {
+        | inP c, inP d => P.notInv $ Inv.ldiv $ transport (LDiv P.e) g $ (EuclideanSemiringData.gcd-isGCD n m).res-univ P.e c d
+      }
+
+    \lemma quot-lem {F K : DiscreteField} (f : RingHom F K) {n d : F} {x : K} (p : x * f d = f n) (d/=0 : Not (f d = 0)) : f (n * F.finv d) = x
+      => f.func-* *> pmap (* _) (inv p) *> *-assoc *> pmap (x *) (inv f.func-* *> pmap f (F.finv-right \lam q => d/=0 (pmap f q *> f.func-zro)) *> f.func-ide) *> ide-right
+  }

@@ -3,6 +3,7 @@
 \import Algebra.Ring.Factor
 \import Algebra.Ring.Ideal
 \import Arith.Nat
+\import Arith.Nat.Sequence
 \import Data.Array
 \import Data.Maybe
 \import Data.Or
@@ -11,12 +12,14 @@
 \import Function.Meta
 \import Logic
 \import Logic.Meta
+\import Logic.Unique
 \import Meta
 \import Order.LinearOrder
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
 \import Relation.Equivalence
+\import Set
 \import Set.Fin
 \import Set.Fin.KFin
 
@@ -142,6 +145,13 @@
 \func pointed-countable-surj {A : \Type} (a0 : A) (c : Countable A) : IsSurj (pointed-countable a0 c)
   => \lam a => TruncP.map (c.2 a) \lam (n,p) => (n, pmap (maybe a0 \lam a => a) p)
 
+-- | A decidable property of elements of a countable type which holds for some element holds for a chosen one
+\sfunc countable-choice {A : \Type} (a0 : A) (c : Countable A) (P : A -> \Prop) (d : \Pi (a : A) -> Dec (P a)) (h : ∃ (a : A) (P a)) : \Sigma (a : A) (P a)
+  => \let t => Contr.center {search (\lam n => P (pointed-countable a0 c n)) (\lam n => d (pointed-countable a0 c n)) (\case h \with {
+       | inP (a, Pa) => TruncP.map (pointed-countable-surj a0 c a) \lam s => (s.1, transportInv P s.2 Pa)
+     })}
+     \in (pointed-countable a0 c t.1, t.2)
+
 \func surj-countable {A B : \Type} (c : Countable A) {f : A -> B} (fs : IsSurj f) : Countable B
   => (\lam n => Maybe.map f (c.1 n), \lam b => \case fs b \with {
        | inP (a,fa=b) => \case c.2 a \with {
@@ -185,6 +195,12 @@
     \func pair {A B : \Type} (a : Maybe A) (b : Maybe B) : Maybe (\Sigma A B) \elim a, b
       | just a, just b => just (a,b)
       | _, _ => nothing
+
+-- | A sum of a sequence of countable types is countable.
+\sfunc sigma-countable {B : Nat -> \Type} (c : \Pi (n : Nat) -> Countable (B n)) : Countable (\Sigma (n : Nat) (B n))
+  => (\lam n => Maybe.map (\lam b => ((natPair-countable n).1, b)) ((c (natPair-countable n).1).1 (natPair-countable n).2), \lam s => \case (c s.1).2 s.2 \with {
+       | inP (n,p) => inP (natPair-countable.ret (s.1,n), rewrite (natPair-countable.f_sec (s.1,n), p) idp)
+     })
 
 -- | The integers are countable.
 \func int-countable : Countable Int

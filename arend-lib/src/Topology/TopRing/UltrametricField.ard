@@ -1,0 +1,184 @@
+{- | Ultrametric valued fields.
+ -   Public API:
+ -   * {UltrametricValuedField}: a valued field with an ultrametric norm, an element `u` with `0 < |u| < 1`, and a
+ -     decidable closed unit ball; the density of units follows from `u`;
+ -   * {CompleteUltrametricField}: complete ultrametric valued fields;
+ -   * {norm-compare}, {norm<1-dec}: comparisons with the norm of a unit and with `1` are decidable;
+ -   * {unitBall}, {unitBallLocal}: the closed unit ball, a local ring;
+ -   * {unitBallMaximal}, {residueField}: its maximal ideal and the discrete residue field;
+ -   * {pow-small}, {inv-dense-crit}: powers of an element of norm `< 1` are arbitrarily small, and a valued ring with
+ -     arbitrarily small units has dense units.
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.Factor
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Local
+\import Algebra.Ring.SubRing
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Monoid
+
+{- | A valued field with an ultrametric norm, an element `u` with `0 < |u| < 1`, and a decidable closed unit ball.
+ -   The field `inv-dense` is implemented.
+ -}
+\class UltrametricValuedField \extends ValuedField, UltrametricValuedRing {
+  | small-unit : ∃ (u : E) (0 < norm u) (norm u < 1)
+  | unitBall-dec (x : E) : (norm x <= 1) || (1 < norm x)
+
+  | inv-dense Uo Ux => \case small-unit \with {
+    | inP (u, u>0, u<1) => inv-dense-crit {\this} (\lam eps>0 => \case pow-small u<1 eps>0 \with {
+      | inP (n, h) => inP (pow u n, Inv.Inv_pow (norm>0-inv u>0), h)
+    }) norm>0-inv Uo Ux
+  }
+}
+
+-- | A complete ultrametric valued field
+\class CompleteUltrametricField \extends UltrametricValuedField, CompleteValuedCRing
+
+-- | If `|x - y| < |x|`, then `|x| = |y|`
+\lemma norm-close {K : UltrametricValuedRing} {x y : K} (p : lnorm (x - y) < lnorm x) : lnorm x = lnorm y
+  => <=-antisymmetric
+      (\lam q => <-irreflexive $ =_<= (pmap lnorm equation.abGroup) <∘r (K.lnorm-ultra {x - y} {y} <∘r <_join-univ p q))
+      (=_<= (pmap lnorm equation.abGroup) <=∘ K.lnorm-ultra {x} {negative (x - y)} <=∘ join-univ <=-refl (=_<= (Real.=-upper.2 K.norm_negative) <=∘ LinearOrder.<_<= p))
+
+-- | Powers of an element of norm `< 1` have arbitrarily small norm
+\lemma pow-small {K : PseudoValuedRing} {u : K} (u<1 : lnorm u < 1) {eps : Rat} (eps>0 : 0 < eps) : ∃ (n : Nat) (lnorm (pow u n) < eps)
+  => \case real_<-rat-char.1 u<1 \with {
+    | inP (c, pc, c1) =>
+      \have | p<c : lnorm u < c => real_<_U.2 pc
+            | c<1 : c < 1 => rat_real_<.2 (real_<_L.2 c1)
+            | b => rat_<1_pow-bound c<1 eps>0
+            | t1 : RealField.pow (lnorm u) b.1 <= RealField.pow (Real.fromRat c) b.1 => RealField.pow_<=-monotone lnorm>=0 (LinearOrder.<_<= p<c)
+            | t2 : RealField.pow (Real.fromRat c) b.1 < eps => =_<= RealField.pow-rat <∘r rat_real_<.1 b.2
+      \in inP (b.1, (=_<= lnorm_pow <=∘ t1) <∘r t2)
+  }
+
+-- | Invertible elements are dense in a valued ring with invertible elements of arbitrarily small norm
+\lemma inv-dense-crit {K : PseudoValuedRing} (small : \Pi {eps : Rat} -> 0 < eps -> ∃ (u : K) (Inv u) (lnorm u < eps))
+                      (pos-inv : \Pi {x : K} -> 0 < lnorm x -> Inv x) : IsDenseSet (\lam (x : K) => Inv x)
+  => \lam {x} Uo Ux => \case (dist_open {K}).1 Uo Ux \with {
+    | inP (eps, eps>0, h) => \case real-located {lnorm x} {0} {Real.fromRat (eps * ratio 1 2)} (rat_real_<.1 linarith) \with {
+      | byLeft x>0 => inP (x, pos-inv x>0, Ux)
+      | byRight x<e => \case small {eps * ratio 1 2} linarith \with {
+        | inP (u, ui, u<e) => inP (u, ui, h $ real_<_U.1 $
+            \have | t1 : lnorm (x - u) <= lnorm x + lnorm u => lnorm_+ <=∘ =_<= (pmap (_ +) (Real.=-upper.2 K.norm_negative))
+                  | t2 : Real.fromRat (eps * ratio 1 2) + Real.fromRat (eps * ratio 1 2) = Real.fromRat eps => RealAbGroup.+-rat *> pmap Real.fromRat linarith
+            \in transportInv (`< _) lnorm-ldist (linarith : lnorm (x - u) < Real.fromRat eps))
+      }
+    }
+  }
+
+-- | If `c` is a unit, then `|x| <= |c|` is decidable
+\lemma norm-compare {K : UltrametricValuedField} {c : K} (c>0 : 0 < lnorm c) (x : K) : (lnorm x <= lnorm c) || (lnorm c < lnorm x)
+  => \have | ci => K.norm>0-inv c>0
+           | e : lnorm c * lnorm (ci.inv * x) = lnorm x => inv lnorm_* *> pmap lnorm (inv *-assoc *> pmap (`* x) ci.inv-right *> ide-left)
+     \in \case K.unitBall-dec (ci.inv * x) \with {
+       | byLeft p => byLeft $ =_<= (inv e) <=∘ RealField.<=_*_positive-right lnorm>=0 p <=∘ =_<= ide-right
+       | byRight p => byRight $ =_<= (inv ide-right) <∘r RealField.<_*_positive-right c>0 p <∘l =_<= e
+     }
+
+-- | The property of having norm at most `norm c` is decidable
+\lemma compare-dec {K : UltrametricValuedField} {c : K} (c>0 : 0 < lnorm c) (x : K) : Dec (lnorm x <= lnorm c)
+  => \case norm-compare c>0 x \with {
+    | byLeft q => yes q
+    | byRight q => no \lam s => s q
+  }
+
+-- | `|x| < 1` is decidable
+\lemma norm<1-dec {K : UltrametricValuedField} (x : K) : (lnorm x < 1) || (1 <= lnorm x)
+  => \case K.small-unit \with {
+    | inP (u, u>0, u<1) => \case norm-compare u>0 x \with {
+      | byLeft p => byLeft (p <∘r u<1)
+      | byRight p =>
+        \have | x>0 => u>0 <∘ p
+              | xi => K.norm>0-inv x>0
+        \in \case K.unitBall-dec xi.inv \with {
+          | byLeft q => byRight $ =_<= (inv (K.lnorm_inv xi)) <=∘ RealField.<=_*_positive-right lnorm>=0 q <=∘ =_<= ide-right
+          | byRight q => byLeft $ =_<= (inv ide-right) <∘r RealField.<_*_positive-right x>0 q <∘l =_<= (K.lnorm_inv xi)
+        }
+    }
+  }
+
+-- # The unit ball and the residue field
+
+-- | The closed unit ball of an ultrametric valued ring
+\func unitBall (K : UltrametricValuedField) : SubRing K \cowith
+  | contains x => lnorm x <= 1
+  | contains_zro => =_<= lnorm_zro <=∘ LinearOrder.<_<= RealAbGroup.zro<ide
+  | contains_+ p q => K.lnorm-ultra <=∘ join-univ p q
+  | contains_negative p => =_<= (Real.=-upper.2 K.norm_negative) <=∘ p
+  | contains_ide => =_<= lnorm_ide
+  | contains_* p q => =_<= lnorm_* <=∘ RealField.<=_*-monotone p q lnorm>=0 (LinearOrder.<_<= RealAbGroup.zro<ide) <=∘ =_<= ide-left
+
+-- | An element of the unit ball of norm `1` is a unit of the ball
+\lemma unitBall-inv {K : UltrametricValuedField} {x : ICRing (unitBall K)} (p : 1 <= lnorm x.1) : Inv x
+  => \have | xi => K.norm>0-inv (RealAbGroup.zro<ide <∘l p)
+           | yi : lnorm xi.inv <= 1 => \lam y>1 => <-irreflexive $ (p <=∘ =_<= (inv ide-right)) <∘r
+                    (RealField.<_*_positive-right (RealAbGroup.zro<ide <∘l p) y>1 <∘l =_<= (K.lnorm_inv xi))
+     \in Inv.lmake {ICRing (unitBall K)} (xi.inv, yi) (ext xi.inv-left)
+
+-- | The unit ball is a local ring
+\func unitBallLocal (K : UltrametricValuedField) : LocalCRing \cowith
+  | CRing => ICRing (unitBall K)
+  | zro/=ide p => K.zro/=ide (pmap __.1 p)
+  | locality a => \case norm<1-dec a.1, norm<1-dec (a.1 + 1) \with {
+    | byRight p, _ => byLeft (unitBall-inv p)
+    | _, byRight p => byRight (unitBall-inv p)
+    | byLeft p, byLeft q => absurd $ <-irreflexive $ =_<= (inv lnorm_ide *> pmap lnorm equation.abGroup) <∘r
+        (K.lnorm-ultra {a.1 + 1} {negative a.1} <∘r <_join-univ q (=_<= (Real.=-upper.2 K.norm_negative) <∘r p))
+  }
+
+-- | The maximal ideal `{ x | |x| < 1 }` of the unit ball
+\func unitBallMaximal (K : UltrametricValuedField) : Ideal (ICRing (unitBall K)) \cowith
+  | contains x => lnorm x.1 < 1
+  | contains_zro => =_<= lnorm_zro <∘r RealAbGroup.zro<ide
+  | contains_+ p q => K.lnorm-ultra <∘r <_join-univ p q
+  | ideal-left {r} p => =_<= lnorm_* <∘r (RealField.<=_*_positive-left r.2 lnorm>=0 <∘r (=_<= ide-left <∘r p))
+
+\lemma unitBallMaximal-isMaximal {K : UltrametricValuedField} : Ideal.IsMaximal {unitBallMaximal K}
+  => (\lam p => <-irreflexive (=_<= (inv lnorm_ide) <∘r p), \lam x => \case norm<1-dec x.1 \with {
+    | byLeft p => byLeft p
+    | byRight p => \have xi => unitBall-inv p
+                   \in byRight (xi.inv, transportInv (unitBallMaximal K) (AddGroup.toZero {ICRing (unitBall K)} (inv xi.inv-left)) (unitBallMaximal K).contains_zro)
+  })
+
+-- | The residue field
+\func residueField (K : UltrametricValuedField) : DiscreteField
+  => FactorField (unitBallMaximal-isMaximal {K})
+
+-- | An isometric ring homomorphism restricts to the unit balls
+\func unitBall-hom {K L : UltrametricValuedField} (f : RingHom K L) (fn : \Pi {x : K} -> lnorm (f x) = lnorm x)
+  : RingHom (ICRing (unitBall K)) (ICRing (unitBall L)) \cowith
+  | func x => (f x.1, =_<= fn <=∘ x.2)
+  | func-+ => ext f.func-+
+  | func-ide => ext f.func-ide
+  | func-* => ext f.func-*
+
+-- | An isometric ring homomorphism induces a homomorphism of the residue fields
+\func residueField-hom {K L : UltrametricValuedField} (f : RingHom K L) (fn : \Pi {x : K} -> lnorm (f x) = lnorm x)
+  : RingHom (residueField K) (residueField L)
+  => factor-lift (factorHom {unitBallMaximal L} RingHom.∘ unitBall-hom f fn) \lam p => FactorRing.fequiv0 {unitBallMaximal L} (=_<= fn <∘r p)

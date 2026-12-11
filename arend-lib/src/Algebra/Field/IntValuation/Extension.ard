@@ -1,0 +1,481 @@
+{- | Extensions of ℤ-valuations to algebraic extensions.
+ -   Public API:
+ -   * {Place}: an algebraic extension `f : k -> K` of an {IntValuedField} together with an integrally closed subring {Place.valRing} of `K` which
+ -     contains the valuation ring of `k`, and a maximal ideal {Place.maxIdeal} of it which contains the uniformizer;
+ -   * {Place.rval}: the valuation `K^× → ℚ` corresponding to a place;
+ -   * {Place.rval-ext}, {Place.rval_*}, {Place.rval-ultra}: it is an ultrametric valuation which extends the valuation of `k`.
+ -   The localization of `valRing` at `maxIdeal` is a valuation ring of `K` ({Place.dichotomy}); we describe it by the relations {Place.ValLe}, {Place.ValLt},
+ -   {Place.ValEq} on `K`, which mean that `x/y` belongs to the valuation ring, to its maximal ideal, and to its group of units, respectively.
+ -   For every `x /= 0`, some power of `x` is equivalent to an element of `k` ({Place.power}); this determines {Place.rval}.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.IntValuation
+\import Algebra.Field.IntValuation.Norm
+\import Algebra.Field.IntValuation.ValuationRing
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Rat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+
+-- # The valuation ring of `k`
+
+\lemma intBall-dec {k : IntValuedField} (a : k) : intBall k a || (\Sigma (a /= 0) (intBall k (k.finv a)))
+  => \case k.decideEq a 0 \with {
+    | yes a=0 => byLeft \lam a/=0 => absurd (a/=0 a=0)
+    | no a/=0 => \case LinearOrder.dec<_<= {IntRing} (k.ival a a/=0) 0 \with {
+      | inl r => byRight (a/=0, \lam q => \have t => k.ival-inv a/=0 q (k.finv-right a/=0) \in linarith)
+      | inr r => byLeft \lam q => r <=∘ =_<= (k.ival-cong idp)
+    }
+  }
+
+\lemma intBall-isDec {k : IntValuedField} (a : k) : Dec (intBall k a)
+  => \case k.decideEq a 0 \with {
+    | yes a=0 => yes \lam a/=0 => absurd (a/=0 a=0)
+    | no a/=0 => \case LinearOrder.dec<_<= {IntRing} (k.ival a a/=0) 0 \with {
+      | inl r => no \lam b => b a/=0 r
+      | inr r => yes \lam q => r <=∘ =_<= (k.ival-cong idp)
+    }
+  }
+
+-- | Elements of positive valuation are divisible by the uniformizer
+\lemma intBall-div {k : IntValuedField} {c : k} (c/=0 : c /= 0) (c>0 : 0 < k.ival c c/=0) : intBall k (k.finv k.ivalUnif * c)
+  => \lam q =>
+    \have | t => k.ival_* (k.finv/=0 k.ivalUnif/=0) c/=0 q
+          | t' => k.ival-inv (k.finv/=0 k.ivalUnif/=0) k.ivalUnif/=0 (k.finv-left k.ivalUnif/=0)
+          | u => k.ival-unif
+          | w => one<=pos c>0
+    \in usingOnly (t, t', u, w) linarith
+
+-- | The uniformizer as an element of the valuation ring
+\func ballUnif (k : IntValuedField) : ICRing (intBall k)
+  => (k.ivalUnif, \lam p => transportInv (0 <=) (k.ival-cong idp *> k.ival-unif) IntRing.pos>=0)
+
+-- # Complements of maximal ideals
+
+\lemma maximal-not_* {R : CRing} {M : Ideal R} (Mm : M.IsMaximal) {a b : R} (Na : Not (M a)) (Nb : Not (M b)) : Not (M (a * b))
+  => \lam Mab => \case Mm.2 a \with {
+    | byLeft Ma => Na Ma
+    | byRight (y, My) => Nb $ transport M (equation.cRing : b * (1 - y * a) + y * (a * b) = b) $ M.contains_+ (M.ideal-left My) (M.ideal-left Mab)
+  }
+
+\lemma maximal-dec {R : CRing} {M : Ideal R} (Mm : M.IsMaximal) (a : R) : M a || Not (M a)
+  => \case Mm.2 a \with {
+    | byLeft Ma => byLeft Ma
+    | byRight (y, My) => byRight \lam Ma => Mm.1 $ transport M (equation.cRing : (1 - y * a) + y * a = 1) $ M.contains_+ My (M.ideal-left Ma)
+  }
+
+\lemma ideal-cancel {R : CRing} {M : Ideal R} {a b : R} (Mb : M b) (s : M (a + b)) : M a
+  => transport M (equation.cRing : (a + b) + negative 1 * b = a) $ M.contains_+ s (M.ideal-left Mb)
+
+-- # Auxiliary facts about rational numbers
+
+\lemma natPos {n : Nat} (n/=0 : n /= 0) : 0 < pos n \elim n
+  | 0 => absurd (n/=0 idp)
+  | suc n => idp
+
+\lemma n*m/=0 {n m : Nat} (n/=0 : n /= 0) (m/=0 : m /= 0) : n Nat.* m /= 0 \elim n, m
+  | 0, _ => absurd (n/=0 idp)
+  | _, 0 => absurd (m/=0 idp)
+  | suc n, suc m => suc/=0
+
+\lemma rat-cancel {v w N M C D : Rat} (N>0 : 0 < N) (M>0 : 0 < M) (p : N * v = C) (q : M * w = D) (s : N * D <= M * C) : w <= v
+  => \lam v<w => <-irreflexive $ =_<= (equation.cRing {p}) <∘r RatField.<_*_positive-right (RatField.<_*_positive_positive N>0 M>0) v<w <∘l (=_<= (equation.cRing {q}) <=∘ s)
+
+\lemma rat-sum {v w N M C D : Rat} (p : N * v = C) (q : M * w = D) : N * M * (v + w) = M * C + N * D
+  => equation.cRing {p, q}
+
+-- # Places
+
+\record Place (k : IntValuedField) (K : DiscreteField) (f : RingHom k K) {
+  | integral : isIntegralExt f
+  | valRing : SubRing K
+  | valRing-closed {x : K} : isIntegral (IRing.embed {valRing}) x -> valRing x
+  | valRing-ball {a : k} : intBall k a -> valRing (f a)
+  | maxIdeal : Ideal (ICRing valRing)
+  | maxIdeal-max : maxIdeal.IsMaximal
+  | maxIdeal-unif : maxIdeal (f k.ivalUnif, valRing-ball (ballUnif k).2)
+
+  -- # Elements of the complement of `maxIdeal`
+
+  \func notMaxIdeal (a : ICRing valRing) : \Prop
+    => Not (maxIdeal a)
+
+  \lemma notMaxIdeal-ide : notMaxIdeal 1
+    => maxIdeal-max.1
+
+  \lemma notMaxIdeal_* {a b : ICRing valRing} (Na : notMaxIdeal a) (Nb : notMaxIdeal b) : notMaxIdeal (a * b)
+    => maximal-not_* maxIdeal-max Na Nb
+
+  \lemma notMaxIdeal_pow {a : ICRing valRing} (Na : notMaxIdeal a) {n : Nat} : notMaxIdeal (pow a n) \elim n
+    | 0 => notMaxIdeal-ide
+    | suc n => notMaxIdeal_* (notMaxIdeal_pow Na) Na
+
+  \lemma notMaxIdeal-inv {a b : ICRing valRing} (p : a * b = 1) : notMaxIdeal b
+    => \lam Mb => notMaxIdeal-ide $ transport maxIdeal p (maxIdeal.ideal-left Mb)
+
+  \lemma notMaxIdeal-dec (a : ICRing valRing) : maxIdeal a || notMaxIdeal a
+    => maximal-dec maxIdeal-max a
+
+  \lemma notMaxIdeal_+ {a b : ICRing valRing} (Na : notMaxIdeal a) (Mb : maxIdeal b) : notMaxIdeal (a + b)
+    => \lam s => Na (ideal-cancel Mb s)
+
+  -- # The relations of the valuation ring
+
+  -- | `|x| <= |y|`
+  \func ValLe (x y : K) : \Prop
+    => ∃ (a b : ICRing valRing) (notMaxIdeal a) (a.1 * x = b.1 * y)
+
+  -- | `|x| < |y|`
+  \func ValLt (x y : K) : \Prop
+    => ∃ (a b : ICRing valRing) (notMaxIdeal a) (maxIdeal b) (a.1 * x = b.1 * y)
+
+  -- | `|x| = |y|`
+  \func ValEq (x y : K) : \Prop
+    => ∃ (a b : ICRing valRing) (notMaxIdeal a) (notMaxIdeal b) (a.1 * x = b.1 * y)
+
+  \lemma ValEq-refl {x : K} : ValEq x x
+    => inP (1, 1, notMaxIdeal-ide, notMaxIdeal-ide, idp)
+
+  \lemma ValEq-sym {x y : K} (e : ValEq x y) : ValEq y x
+    => TruncP.map e \lam s => (s.2, s.1, s.4, s.3, inv s.5)
+
+  \lemma ValEq-trans {x y z : K} (e : ValEq x y) (e' : ValEq y z) : ValEq x z
+    => \case e, e' \with {
+      | inP (a,b,Na,Nb,p), inP (a',b',Na',Nb',p') => inP (a' * a, b * b', notMaxIdeal_* Na' Na, notMaxIdeal_* Nb Nb', *-assoc *> pmap (a'.1 *) p *> equation.cRing {p'})
+    }
+
+  \lemma ValEq_* {x y x' y' : K} (e : ValEq x y) (e' : ValEq x' y') : ValEq (x * x') (y * y')
+    => \case e, e' \with {
+      | inP (a,b,Na,Nb,p), inP (a',b',Na',Nb',p') => inP (a * a', b * b', notMaxIdeal_* Na Na', notMaxIdeal_* Nb Nb', (equation.cRing : a.1 * a'.1 * (x * x') = (a.1 * x) * (a'.1 * x')) *> pmap2 (*) p p' *> equation.cRing)
+    }
+
+  \lemma ValEq_pow {x y : K} (e : ValEq x y) {n : Nat} : ValEq (pow x n) (pow y n) \elim n
+    | 0 => ValEq-refl
+    | suc n => ValEq_* (ValEq_pow e) e
+
+  \lemma ValEq->ValLe {x y : K} (e : ValEq x y) : ValLe x y
+    => TruncP.map e \lam s => (s.1, s.2, s.3, s.5)
+
+  \lemma ValLt->ValLe {x y : K} (e : ValLt x y) : ValLe x y
+    => TruncP.map e \lam s => (s.1, s.2, s.3, s.5)
+
+  \lemma ValLe-trans {x y z : K} (e : ValLe x y) (e' : ValLe y z) : ValLe x z
+    => \case e, e' \with {
+      | inP (a,b,Na,p), inP (a',b',Na',p') => inP (a' * a, b * b', notMaxIdeal_* Na' Na, *-assoc *> pmap (a'.1 *) p *> equation.cRing {p'})
+    }
+
+  \lemma ValLe_* {x y x' y' : K} (e : ValLe x y) (e' : ValLe x' y') : ValLe (x * x') (y * y')
+    => \case e, e' \with {
+      | inP (a,b,Na,p), inP (a',b',Na',p') => inP (a * a', b * b', notMaxIdeal_* Na Na', (equation.cRing : a.1 * a'.1 * (x * x') = (a.1 * x) * (a'.1 * x')) *> pmap2 (*) p p' *> equation.cRing)
+    }
+
+  \lemma ValLe_pow {x y : K} (e : ValLe x y) {n : Nat} : ValLe (pow x n) (pow y n) \elim n
+    | 0 => ValEq->ValLe ValEq-refl
+    | suc n => ValLe_* (ValLe_pow e) e
+
+  \lemma ValLe_+ {x y : K} (e : ValLe x y) : ValLe (x + y) y
+    => TruncP.map e \lam s => (s.1, s.1 + s.2, s.3, ldistr *> pmap (+ _) s.4 *> equation.cRing)
+
+  \lemma ValLt_+ {x y : K} (e : ValLt x y) : ValEq (x + y) y
+    => TruncP.map e \lam s => (s.1, s.1 + s.2, s.3, notMaxIdeal_+ s.3 s.4, ldistr *> pmap (+ _) s.5 *> equation.cRing)
+
+  -- # The valuation ring
+
+  -- | The value of the polynomial with the leading coefficients `c` and the rest of the coefficients `l`
+  \func horner (z c : K) (l : Array (ICRing valRing)) : K \elim l
+    | nil => c
+    | a :: l => horner z (c * z + a.1) l
+
+  -- | If `c ∈ valRing` and `c z^n + a_{n-1} z^{n-1} + ... + a_0 = 0`, then `c z ∈ valRing`
+  \lemma horner-integral {z : K} (c : ICRing valRing) (l : Array (ICRing valRing)) (e : horner z c.1 l = 0) : valRing (c.1 * z)
+    => \case K.decideEq c.1 0 \with {
+      | yes c=0 => transport valRing (inv $ pmap (* z) c=0 *> K.zro_*-left) valRing.contains_zro
+      | no c/=0 => valRing-closed $ inP (monicPoly c 1 1 l, monicPoly-monic c l (inP (0, idp, idp)), K.nonZero-cancel-left c/=0 $ \case monicPoly-eval {_} {z} c {1} {1} {c.1} l equation.cRing \with {
+        | inP (d, q) => q *> pmap (d *) e *> K.zro_*-right *> inv K.zro_*-right
+      })
+    }
+
+  -- | A monic polynomial which annihilates `c z`; `p` is the part computed so far and `d` is the power of `c` of the degree of `p`
+  \func monicPoly (c d : ICRing valRing) (p : Poly (ICRing valRing)) (l : Array (ICRing valRing)) : Poly (ICRing valRing) \elim l
+    | nil => p
+    | a :: l => monicPoly c (d * c) (padd p (a * d)) l
+
+  \lemma monicPoly-monic {p : Poly (ICRing valRing)} (c : ICRing valRing) {d : ICRing valRing} (l : Array (ICRing valRing)) (pm : isMonic p) : isMonic (monicPoly c d p l) \elim l
+    | nil => pm
+    | a :: l => monicPoly-monic {_} {padd p (a * d)} c l $ TruncP.map pm \lam s => (suc s.1, s.2, s.3)
+
+  \lemma monicPoly-eval {z : K} (c : ICRing valRing) {d : ICRing valRing} {p : Poly (ICRing valRing)} {w : K} (l : Array (ICRing valRing)) (e : c.1 * polyMapEval (IRing.embed {valRing}) p (c.1 * z) = d.1 * w)
+    : ∃ (d' : K) (c.1 * polyMapEval (IRing.embed {valRing}) (monicPoly c d p l) (c.1 * z) = d' * horner z w l) \elim l
+    | nil => inP (d.1, e)
+    | a :: l => monicPoly-eval {_} {z} c l (ldistr *> pmap (+ _) (inv *-assoc *> pmap (* _) e) *> equation.cRing)
+
+  -- | The partial values of the Horner scheme of a polynomial with the coefficients in `valRing` at its root belong to `valRing`
+  \lemma horner-valRing {z : K} (q : Poly (ICRing valRing)) (l : Array (ICRing valRing)) (e : horner z (polyMapEval (IRing.embed {valRing}) q z) l = 0) : valRing (polyMapEval (IRing.embed {valRing}) q z) \elim q
+    | pzero => valRing.contains_zro
+    | padd q a => valRing.contains_+ (horner-integral (_, horner-valRing q (a :: l) e) (a :: l) e) a.2
+
+  -- | If `z` is a root of a polynomial over `valRing` with a coefficient outside of `maxIdeal`, then `z` or `z^{ -1 }` belongs to the localization of `valRing` at `maxIdeal`
+  \lemma horner-dichotomy {z : K} (q : Poly (ICRing valRing)) (l : Array (ICRing valRing)) (e : horner z (polyMapEval (IRing.embed {valRing}) q z) l = 0) (i : Nat) (Nc : notMaxIdeal (polyCoef q i))
+    : ∃ (b : ICRing valRing) (notMaxIdeal b) (valRing (b.1 * z)) || ∃ (a b : ICRing valRing) (notMaxIdeal a) (a.1 = b.1 * z) \elim q, i
+    | pzero, _ => absurd $ Nc maxIdeal.contains_zro
+    | padd q a, 0 =>
+      \have | qO => horner-valRing q (a :: l) e
+            | qzO : valRing (polyMapEval (IRing.embed {valRing}) q z * z) => horner-integral (polyMapEval (IRing.embed {valRing}) q z, qO) (a :: l) e
+      \in \let qz : ICRing valRing => (polyMapEval (IRing.embed {valRing}) q z * z, qzO)
+      \in \case notMaxIdeal-dec qz \with {
+        | byLeft Mq => byLeft $ inP (qz + a, transport notMaxIdeal (+-comm {ICRing valRing} {a} {qz}) (notMaxIdeal_+ Nc Mq), horner-integral (qz + a) l e)
+        | byRight Nq => byRight $ inP (qz, (polyMapEval (IRing.embed {valRing}) q z, qO), Nq, idp)
+      }
+    | padd q a, suc i => horner-dichotomy q (a :: l) e i Nc
+
+  -- | Every element is a root of a polynomial over `valRing` with a coefficient outside of `maxIdeal`
+  \lemma primitive {z : K} : ∃ (q : Poly (ICRing valRing)) (i : Nat) (notMaxIdeal (polyCoef q i)) (polyMapEval (IRing.embed {valRing}) q z = 0)
+    => \case integral z \with {
+      | inP (p, pm, pz) => \case primitive-aux z p \with {
+        | byLeft p=0 => absurd $ k.zro/=ide (monic/=0 pm p=0)
+        | byRight (inP (c, q, i, Nc, e)) => inP (q, i, Nc, e *> pmap (_ *) pz *> K.zro_*-right)
+      }
+    }
+
+  \private \lemma primitive-aux (z : K) (p : Poly k)
+    : (p = 0) || ∃ (c : k) (q : Poly (ICRing valRing)) (i : Nat) (notMaxIdeal (polyCoef q i)) (polyMapEval (IRing.embed {valRing}) q z = f c * polyMapEval f p z) \elim p
+    | pzero => byLeft idp
+    | padd p e => \case primitive-aux z p \with {
+      | byLeft p=0 => \case k.decideEq e 0 \with {
+        | yes e=0 => byLeft $ pmap2 padd p=0 e=0 *> peq
+        | no e/=0 => byRight $ inP (finv e, padd pzero 1, 0, notMaxIdeal-ide, pmap (+ 1) K.zro_*-left *> zro-left *> inv (pmap (\lam p => f (finv e) * (polyMapEval f p z * z + f e)) p=0 *> pmap (f (finv e) *) (pmap (+ f e) K.zro_*-left *> zro-left) *> inv f.func-* *> pmap f (k.finv-left e/=0) *> f.func-ide))
+      }
+      | byRight (inP (c, q, i, Nc, t)) => \case intBall-dec (c * e) \with {
+        | byLeft b => byRight $ inP (c, padd q (f (c * e), valRing-ball b), suc i, Nc, pmap2 (\lam x y => x * z + y) t f.func-* *> equation.cRing)
+        | byRight (ce/=0, b) => byRight $ inP (c * finv (c * e), padd ((f (finv (c * e)), valRing-ball b) PolyRing.*c q) 1, 0, notMaxIdeal-ide,
+            \have u : f c * f (finv (c * e)) * f e = 1 => pmap (* f e) (inv f.func-*) *> inv f.func-* *> pmap f (equation.cRing *> k.finv-right ce/=0) *> f.func-ide
+            \in pmap (\lam w => w * z + 1) (polyMapEvalRingHom.polyMapEval_*c {_} {_} {IRing.embed {valRing}} {_} {z} {q} *> pmap (f (finv (c * e)) *) t) *> equation.cRing {f.func-*, u})
+      }
+    }
+
+  \lemma dichotomy {z : K} : ∃ (b : ICRing valRing) (notMaxIdeal b) (valRing (b.1 * z)) || ∃ (a b : ICRing valRing) (notMaxIdeal a) (a.1 = b.1 * z)
+    => \case primitive {_} {z} \with {
+      | inP (q, i, Nc, e) => horner-dichotomy q nil e i Nc
+    }
+
+  -- | Any two elements are comparable
+  \lemma trichotomy {x y : K} : ValLt x y || ValEq x y || ValLt y x
+    => \case K.decideEq y 0 \with {
+      | yes y=0 => byRight $ byRight $ inP (1, 0, notMaxIdeal-ide, maxIdeal.contains_zro, pmap (1 *) y=0 *> K.zro_*-right *> inv K.zro_*-left)
+      | no y/=0 =>
+        \have e : x * finv y * y = x => *-assoc *> pmap (x *) (K.finv-left y/=0) *> ide-right
+        \in \case dichotomy {_} {x * finv y} \with {
+          | byLeft (inP (b, Nb, bO)) =>
+            \have t : b.1 * x = b.1 * (x * finv y) * y => pmap (b.1 *) (inv e) *> inv *-assoc
+            \in \case notMaxIdeal-dec (_, bO) \with {
+              | byLeft Mc => byLeft $ inP (b, (_, bO), Nb, Mc, t)
+              | byRight Nc => byRight $ byLeft $ inP (b, (_, bO), Nb, Nc, t)
+            }
+          | byRight (inP (a, b, Na, t)) =>
+            \have t' : a.1 * y = b.1 * x => pmap (* y) t *> *-assoc *> pmap (b.1 *) e
+            \in \case notMaxIdeal-dec b \with {
+              | byLeft Mb => byRight $ byRight $ inP (a, b, Na, Mb, t')
+              | byRight Nb => byRight $ byLeft $ inP (b, a, Nb, Na, inv t')
+            }
+        }
+    }
+
+  -- # The comparison with the valuation of `k`
+
+  -- | `f c` belongs to the maximal ideal if the valuation of `c` is positive
+  \lemma maxIdeal-pos {c : k} (c/=0 : c /= 0) (c>0 : 0 < k.ival c c/=0) (Oc : valRing (f c)) : maxIdeal (f c, Oc)
+    => \have | e : finv k.ivalUnif * c * k.ivalUnif = c => *-assoc *> pmap (_ *) *-comm *> inv *-assoc *> pmap (* c) (k.finv-left k.ivalUnif/=0) *> ide-left
+       \in transport maxIdeal (ext $ inv f.func-* *> pmap f e) $ maxIdeal.ideal-left {f (finv k.ivalUnif * c), valRing-ball (intBall-div c/=0 c>0)} maxIdeal-unif
+
+  \lemma ValLe-ival {c d : k} (c/=0 : c /= 0) (d/=0 : d /= 0) (l : ValLe (f c) (f d)) : k.ival d d/=0 <= k.ival c c/=0
+    => \lam c<d => \case l \with {
+      | inP (a, b, Na, p) =>
+        \have | q/=0 : d * finv c /= 0 => k.nonZero_* d/=0 (k.finv/=0 c/=0)
+              | t => k.ival_* d/=0 (k.finv/=0 c/=0) q/=0
+              | t' => k.ival-inv c/=0 (k.finv/=0 c/=0) (k.finv-right c/=0)
+              | q>0 : 0 < k.ival (d * finv c) q/=0 => usingOnly (t, t', c<d) linarith
+              | Oq : valRing (f (d * finv c)) => valRing-ball \lam r => LinearOrder.<_<= q>0 <=∘ =_<= (k.ival-cong idp)
+        \in Na $ transportInv maxIdeal (ext $ K.nonZero-cancel-right (f/=0 c/=0) $ p *> pmap (b.1 *) (pmap f (inv (*-assoc *> pmap (d *) (k.finv-left c/=0) *> ide-right)) *> f.func-*) *> inv *-assoc) (maxIdeal.ideal-left {b} (maxIdeal-pos q/=0 q>0 Oq))
+    }
+
+  -- | If `x /= 0` is a root of a non-zero polynomial over `k`, then some power of `x` is equivalent to an element of `k`
+  \lemma power {x : K} (x/=0 : x /= 0) : ∃ (n : Nat) (n /= 0) (c : k) (c /= 0) (ValEq (pow x n) (f c))
+    => \case integral x \with {
+      | inP (p, pm, px) => \case power-aux x p \with {
+        | byLeft r => r
+        | byRight (byLeft p=0) => absurd $ k.zro/=ide (monic/=0 pm p=0)
+        | byRight (byRight (inP (n, c, c/=0, inP (a, b, Na, Nb, q)))) => absurd $ zero-contra b Nb (K.nonZero_* (pow/=0 x/=0) (f/=0 c/=0)) (inv q *> pmap (a.1 *) px *> K.zro_*-right)
+      }
+    }
+
+  \lemma f/=0 {c : k} (c/=0 : c /= 0) : f c /= 0
+    => \lam q => c/=0 $ RingHom.field-isInj {_} {_} {f} (q *> inv f.func-zro)
+
+  \lemma pow/=0 {x : K} (x/=0 : x /= 0) {n : Nat} : pow x n /= 0 \elim n
+    | 0 => \lam q => K.zro/=ide (inv q)
+    | suc n => K.nonZero_* (pow/=0 x/=0) x/=0
+
+  \lemma zero-contra (b : ICRing valRing) (Nb : notMaxIdeal b) {y : K} (y/=0 : y /= 0) (q : b.1 * y = 0) : Empty
+    => Nb $ transportInv maxIdeal (ext $ K.nonZero-cancel-right y/=0 $ q *> inv K.zro_*-left) maxIdeal.contains_zro
+
+  \lemma power-aux (x : K) (p : Poly k) : ∃ (n : Nat) (n /= 0) (c : k) (c /= 0) (ValEq (pow x n) (f c)) || (p = 0) || ∃ (n : Nat) (c : k) (c /= 0) (ValEq (polyMapEval f p x) (pow x n * f c)) \elim p
+    | pzero => byRight $ byLeft idp
+    | padd p e => \case power-aux x p \with {
+      | byLeft r => byLeft r
+      | byRight (byLeft p=0) => \case k.decideEq e 0 \with {
+        | yes e=0 => byRight $ byLeft $ pmap2 padd p=0 e=0 *> peq
+        | no e/=0 => byRight $ byRight $ inP (0, e, e/=0, transport (ValEq __ _) (inv (pmap (\lam p => polyMapEval f p x * x + f e) p=0 *> pmap (+ f e) K.zro_*-left *> zro-left *> inv ide-left)) ValEq-refl)
+      }
+      | byRight (byRight (inP (n, c, c/=0, q))) =>
+        \have w : ValEq (polyMapEval f p x * x) (pow x (suc n) * f c) => transport (ValEq _) equation.cRing (ValEq_* q ValEq-refl)
+        \in \case k.decideEq e 0 \with {
+          | yes e=0 => byRight $ byRight $ inP (suc n, c, c/=0, transport (ValEq __ _) (inv (pmap (_ +) (pmap f e=0 *> f.func-zro) *> zro-right)) w)
+          | no e/=0 => \case trichotomy {_} {polyMapEval f p x * x} {f e} \with {
+            | byLeft l => byRight $ byRight $ inP (0, e, e/=0, transport (ValEq _) (inv ide-left) (ValLt_+ l))
+            | byRight (byRight l) => byRight $ byRight $ inP (suc n, c, c/=0, ValEq-trans (transport (ValEq __ _) +-comm (ValLt_+ l)) w)
+            | byRight (byLeft l) => byLeft $ inP (suc n, suc/=0, e * finv c, k.nonZero_* e/=0 (k.finv/=0 c/=0),
+                transport2 ValEq (*-assoc *> pmap (_ *) (inv f.func-* *> pmap f (k.finv-right c/=0) *> f.func-ide) *> ide-right) (inv f.func-*) $ ValEq_* (ValEq-trans (ValEq-sym w) l) (ValEq-refl {_} {f (finv c)}))
+          }
+        }
+    }
+
+  -- # The valuation
+
+  -- | `v` is the valuation of `x`: if `x^n` is equivalent to `f c`, then `n v` is the valuation of `c`
+  \func HasVal (x : K) (v : Rat) : \Prop
+    => ∃ (n : Nat) (n /= 0) (c : k) (c/=0 : c /= 0) (ValEq (pow x n) (f c)) (Rat.fromInt n RatField.* v = k.ival c c/=0)
+
+  \lemma hasVal-ValLe {x y : K} {v w : Rat} (xv : HasVal x v) (yw : HasVal y w) (l : ValLe x y) : w <= v
+    => \case xv, yw \with {
+      | inP (n, n/=0, c, c/=0, e, p), inP (m, m/=0, d, d/=0, e', p') =>
+        \have | cm => k-pow/=0 c/=0 {m}
+              | dn => k-pow/=0 d/=0 {n}
+              | t : ValLe (f (pow c m)) (f (pow d n)) => ValLe-trans (ValEq->ValLe $ transport (ValEq __ _) (inv f.func-pow) (ValEq_pow (ValEq-sym e))) $ ValLe-trans (transport2 ValLe pow_* (pmap (pow y) (NatSemiring.*-comm {n} {m}) *> pow_*) (ValLe_pow l {n * m})) $ ValEq->ValLe $ transport (ValEq _) (inv f.func-pow) (ValEq_pow e')
+              | s => fromInt_<= $ =_<= (inv (k.ival-pow d/=0 n {dn})) <=∘ ValLe-ival cm dn t <=∘ =_<= (k.ival-pow c/=0 m {cm})
+        \in rat-cancel (fromInt_< $ natPos n/=0) (fromInt_< $ natPos m/=0) p p' s
+    }
+
+  \lemma k-pow/=0 {x : k} (x/=0 : x /= 0) {n : Nat} : pow x n /= 0 \elim n
+    | 0 => \lam q => k.zro/=ide (inv q)
+    | suc n => k.nonZero_* (k-pow/=0 x/=0) x/=0
+
+  \lemma hasVal-unique {x : K} {v w : Rat} (xv : HasVal x v) (xw : HasVal x w) : v = w
+    => <=-antisymmetric (hasVal-ValLe xw xv (ValEq->ValLe ValEq-refl)) (hasVal-ValLe xv xw (ValEq->ValLe ValEq-refl))
+
+  \lemma hasVal-f {c : k} (c/=0 : c /= 0) : HasVal (f c) (k.ival c c/=0)
+    => inP (1, suc/=0, c, c/=0, transport (ValEq __ _) (inv ide-left) ValEq-refl, RatField.ide-left)
+
+  \lemma hasVal_* {x y : K} {v w : Rat} (xv : HasVal x v) (yw : HasVal y w) : HasVal (x * y) (v + w)
+    => \case xv, yw \with {
+      | inP (n, n/=0, c, c/=0, e, p), inP (m, m/=0, d, d/=0, e', p') =>
+        inP (n * m, \lam q => n*m/=0 n/=0 m/=0 q, pow c m * pow d n, k.nonZero_* (k-pow/=0 c/=0) (k-pow/=0 d/=0),
+          transport2 ValEq (pmap2 (*) (inv pow_*) (inv pow_* *> pmap (pow y) NatSemiring.*-comm) *> inv CMonoid.pow_*-comm) (inv $ f.func-* *> pmap2 (*) f.func-pow f.func-pow) $ ValEq_* (ValEq_pow e {m}) (ValEq_pow e' {n}),
+          rat-sum p p' *> inv (pmap Rat.fromInt (k.ival_* (k-pow/=0 c/=0) (k-pow/=0 d/=0) _ *> pmap2 (IntRing.+) (k.ival-pow c/=0 m) (k.ival-pow d/=0 n))))
+    }
+
+  \lemma hasVal-exists {x : K} (x/=0 : x /= 0) : TruncP (\Sigma (v : Rat) (HasVal x v))
+    => \case power x/=0 \with {
+      | inP (n, n/=0, c, c/=0, e) => inP (RatField.finv n * k.ival c c/=0, inP (n, n/=0, c, c/=0, e, inv *-assoc *> pmap (* _) (RatField.finv-right (natRat/=0 n/=0)) *> ide-left))
+    }
+
+  -- | The valuation which corresponds to a place
+  \func rval (x : K) (x/=0 : x /= 0) : Rat
+    => (rval-pair (hasVal-exists x/=0)).1
+
+  \lemma rval-val {x : K} (x/=0 : x /= 0) : HasVal x (rval x x/=0)
+    => (rval-pair (hasVal-exists x/=0)).2
+
+  \lemma hasVal-isProp {x : K} (s t : \Sigma (v : Rat) (HasVal x v)) : s = t
+    => ext (hasVal-unique s.2 t.2)
+
+  \sfunc rval-pair {x : K} (t : TruncP (\Sigma (v : Rat) (HasVal x v))) : \Sigma (v : Rat) (HasVal x v)
+    \level \lam (s s' : \Sigma (v : Rat) (HasVal x v)) => hasVal-isProp s s' \elim t
+    | inP s => s
+
+  \lemma rval-unique {x : K} {x/=0 : x /= 0} {v : Rat} (xv : HasVal x v) : rval x x/=0 = v
+    => hasVal-unique (rval-val x/=0) xv
+
+  -- | The valuation extends the valuation of `k`
+  \lemma rval-ext {c : k} (c/=0 : c /= 0) {p : f c /= 0} : rval (f c) p = k.ival c c/=0
+    => rval-unique (hasVal-f c/=0)
+
+  \lemma rval_* {x y : K} (x/=0 : x /= 0) (y/=0 : y /= 0) {p : x * y /= 0} : rval (x * y) p = rval x x/=0 + rval y y/=0
+    => rval-unique (hasVal_* (rval-val x/=0) (rval-val y/=0))
+
+  \lemma rval-ValLe {x y : K} (x/=0 : x /= 0) (y/=0 : y /= 0) (l : ValLe x y) : rval y y/=0 <= rval x x/=0
+    => hasVal-ValLe (rval-val x/=0) (rval-val y/=0) l
+
+  -- | The valuation is ultrametric
+  \lemma rval-ultra {x y : K} (x/=0 : x /= 0) (y/=0 : y /= 0) (p : x + y /= 0) : (rval x x/=0 <= rval (x + y) p) || (rval y y/=0 <= rval (x + y) p)
+    => \case trichotomy {_} {x} {y} \with {
+      | byLeft l => byRight $ rval-ValLe p y/=0 (ValLe_+ (ValLt->ValLe l))
+      | byRight (byLeft l) => byRight $ rval-ValLe p y/=0 (ValLe_+ (ValEq->ValLe l))
+      | byRight (byRight l) => byLeft $ rval-ValLe p x/=0 (transport (ValLe __ _) +-comm (ValLe_+ (ValLt->ValLe l)))
+    }
+
+  \lemma rval_ide {p : (1 : K) /= 0} : rval 1 p = 0
+    => hasVal-unique (rval-val p) $ transport2 HasVal f.func-ide (pmap Rat.fromInt k.ival-ide) $ hasVal-f \lam q => k.zro/=ide (inv q)
+
+  -- | Elements of `valRing` have non-negative valuation
+  \lemma rval-valRing {x : K} (Ox : valRing x) (x/=0 : x /= 0) : 0 <= rval x x/=0
+    => \have o : (1 : K) /= 0 => \lam q => K.zro/=ide (inv q)
+       \in =_<= (inv (rval_ide {_} {o})) <=∘ rval-ValLe x/=0 o (inP (1, (x, Ox), notMaxIdeal-ide, ide-left *> inv ide-right))
+
+  -- | Elements of `maxIdeal` have positive valuation
+  \lemma rval-maxIdeal {x : ICRing valRing} (Mx : maxIdeal x) (x/=0 : x.1 /= 0) : 0 < rval x.1 x/=0
+    => \case rval-val x/=0, LinearOrder.dec<_<= {RatField} 0 (rval x.1 x/=0) \with {
+      | _, inl r => r
+      | inP (n, n/=0, c, c/=0, inP (a, b, Na, Nb, e), p), inr r => \case \elim n, n/=0, e, p \with {
+        | 0, n/=0, _, _ => absurd (n/=0 idp)
+        | suc n, _, e, p =>
+          \have | c<=0 : Rat.fromInt (k.ival c c/=0) <= 0 => =_<= (inv p) <=∘ RatField.<=_*_positive-right fromNat_>=0 r <=∘ =_<= (RatField.zro_*-right {Rat.fromInt (pos (suc n))})
+                | Ac : intBall k (k.finv c) => \lam q => \have | t => k.ival-inv c/=0 q (k.finv-right c/=0) | u => fromInt_<=.conv c<=0 \in usingOnly (t, u) linarith
+                | Mp : maxIdeal (pow x (suc n)) => maxIdeal.ideal-left Mx
+                | q : pow x.1 (suc n) = (pow x (suc n)).1 => inv (MonoidHom.func-pow {ICRing.embed {K} {valRing}} {x} {suc n})
+                | u : f c * f (k.finv c) = 1 => inv f.func-* *> pmap f (k.finv-right c/=0) *> f.func-ide
+          \in absurd $ Nb $ transport maxIdeal (ext $ pmap (\lam t => a.1 * f (k.finv c) * t) (inv q) *> equation.cRing {e, u}) $ maxIdeal.ideal-left {a * (f (k.finv c), valRing-ball Ac)} Mp
+      }
+    }
+
+  -- | Every element of non-negative valuation is a quotient of elements of `valRing` with the denominator outside of `maxIdeal`
+  \lemma rval-quot {x : K} (x/=0 : x /= 0) (x>=0 : 0 <= rval x x/=0) : ∃ (b : ICRing valRing) (notMaxIdeal b) (valRing (b.1 * x))
+    => \case dichotomy {_} {x} \with {
+      | byLeft r => r
+      | byRight (inP (a, b, Na, e)) => \case notMaxIdeal-dec b \with {
+        | byRight Nb => inP (b, Nb, transport valRing e a.2)
+        | byLeft Mb =>
+          \have | a/=0 : a.1 /= 0 => \lam q => Na $ transportInv maxIdeal (ext q) maxIdeal.contains_zro
+                | b/=0 : b.1 /= 0 => \lam q => a/=0 $ e *> pmap (* x) q *> K.zro_*-left
+                | o : (1 : K) /= 0 => \lam q => K.zro/=ide (inv q)
+                | a<=0 : rval a.1 a/=0 <= 0 => rval-ValLe o a/=0 (inP (a, 1, Na, ide-right *> inv ide-left)) <=∘ =_<= rval_ide
+                | b>0 => rval-maxIdeal Mb b/=0
+                | s : rval a.1 a/=0 = rval b.1 b/=0 + rval x x/=0 => rval-unique $ transportInv (HasVal __ _) e $ hasVal_* (rval-val b/=0) (rval-val x/=0)
+          \in absurd $ <-irreflexive {RatField} {0} (usingOnly (a<=0, b>0, s, x>=0) linarith)
+      }
+    }
+}

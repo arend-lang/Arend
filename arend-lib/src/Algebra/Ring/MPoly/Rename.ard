@@ -22,6 +22,7 @@
 \import Data.Or
 \import Order.LinearOrder
 \import Order.PartialOrder
+\import Set.Countable
 \import Set.Fin
 \open RingHom (∘)
 
@@ -108,3 +109,9 @@
     \func inc' {R : CRing} {N M : Nat} (y : MPoly (Fin M) R) : MPoly (Fin (N + M)) R
       => mPoly-rename fin-inc-right y
   }
+
+-- | The ring of polynomials in countably many variables over a countable ring is countable.
+\sfunc mPolyNat-countable {R : CRing} (c : Countable R) : Countable (MPoly Nat R)
+  => surj-countable (sigma-countable \lam n => mPoly-countable c {n}) {\lam s => finVars {R} {s.1} s.2} \lam q => \case mPoly-finVars q \with {
+       | inP (n,y,p) => inP ((n,y), p)
+     }

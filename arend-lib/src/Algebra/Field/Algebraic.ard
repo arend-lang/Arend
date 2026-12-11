@@ -5,9 +5,7 @@
 \import Algebra.Monoid
 \import Algebra.Monoid.MonoidHom
 \import Algebra.Monoid.PermSet
-\import Algebra.Ordered
 \import Algebra.Pointed
-\import Algebra.Pointed.PointedHom
 \import Algebra.Ring
 \import Algebra.Ring.Integral
 \import Algebra.Ring.MonoidRing
@@ -20,7 +18,6 @@
 \import Algebra.Semiring
 \import Arith.Fin
 \import Arith.Nat
-\import Category
 \import Data.Array
 \import Data.Array.EPerm
 \import Equiv (IsEquiv)
@@ -40,25 +37,35 @@
 \open Monoid
 \open AddMonoid
 
+{- | If `f : A -> R` is integral and every element of {A} is mapped either to 0 or to an invertible element, then {R} is 0-dimensional. -}
+\lemma integralHom-zeroDim {A R : CRing} {f : RingHom A R} (fi : isIntegralExt f) (fd : \Pi (a : A) -> (f a = 0) || Inv (f a)) : R.IsZeroDimensional
+  => \lam a => \case fi a \with {
+       | inP (p, inP pm, pe) => poly-zeroDim fd p pm.1 pm.3 a 0 (ide-right *> pe)
+     }
+  \where {
+    \lemma poly-zeroDim {A R : CRing} {f : RingHom A R} (fd : \Pi (a : A) -> (f a = 0) || Inv (f a)) (p : Poly A) (i : Nat) (pi : polyCoef p i = 1) (a : R) (k : Nat) (pe : polyMapEval f p a * pow a k = 0) : ∃ (b : R) (n : Nat) (pow a n = pow a (suc n) * b) \elim p
+      | pzero => inP (0, 0, trivial (inv f.func-zro *> pmap f pi *> f.func-ide))
+      | padd p e => \case fd e \with {
+        | byLeft e=0 => \case \elim i, \elim pi \with {
+          | 0, pi => inP (0, 0, trivial (inv e=0 *> pmap f pi *> f.func-ide))
+          | suc i, pi => poly-zeroDim fd p i pi a (suc k) (unfold polyMapEval (rewrite e=0 equation) *> pe)
+        }
+        | byRight (x,q,_) => inP (negative (x * polyMapEval f p a), k, equation)
+      }
+      \where
+        \lemma trivial {R : CRing} (q : 0 = {R} 1) {x y : R} : x = y
+          => inv ide-left *> pmap (`* x) (inv q) *> R.zro_*-left *> inv R.zro_*-left *> pmap (`* y) q *> ide-left
+  }
+
 {- | If `f : K -> R` is integral and {K} is a field, then {R} is 0-dimensional.
  -
  -   It is actually enough to assume that {K} is 0-dimensional, but this is harder to prove.
 -}
-\func integralExt-zeroDim {K : DiscreteField} {R : CRing} {f : RingHom K R} (fi : isIntegralExt f) : R.IsZeroDimensional
-  => \lam a => \case fi a \with {
-       | inP (p, inP pm, pe) => poly-zeroDim p pm.1 pm.3 a 0 (ide-right *> pe)
+\lemma integralExt-zeroDim {K : DiscreteField} {R : CRing} {f : RingHom K R} (fi : isIntegralExt f) : R.IsZeroDimensional
+  => integralHom-zeroDim fi \lam a => \case eitherZeroOrInv a \with {
+       | byLeft a=0 => byLeft (pmap f a=0 *> f.func-zro)
+       | byRight ai => byRight (f.func-Inv ai)
      }
-  \where {
-    \lemma poly-zeroDim (p : Poly K) (i : Nat) (pi : polyCoef p i = 1) (a : R) (k : Nat) (pe : polyMapEval f p a * pow a k = 0) : ∃ (b : R) (n : Nat) (pow a n = pow a (suc n) * b) \elim p
-      | pzero => absurd (zro/=ide pi)
-      | padd p e => \case eitherZeroOrInv e \with {
-        | byLeft e=0 => \case \elim i, \elim pi \with {
-          | 0, pi => absurd $ zro/=ide (inv e=0 *> pi)
-          | suc i, pi => poly-zeroDim p i pi a (suc k) (unfold polyMapEval (rewrite (e=0,f.func-zro) equation) *> pe)
-        }
-        | byRight (x,q,_) => inP (negative (f x * polyMapEval f p a), k, equation {using (inv func-* *> pmap f q *> func-ide)})
-      }
-  }
 
 \func polyImage_field {K : DiscreteField} {E : ImpotentCRing} (f : RingHom K E) (a : E) (ai : isIntegral f a)
   : DiscreteField { | CRing => ICRing (polyImage f a) }

@@ -1,0 +1,94 @@
+{- | Completions of valued rings.
+ -   Public API:
+ -   * {ValuedRingCompletion}: the completion of a valued ring is a complete valued ring;
+ -   * {ValuedCRingCompletion}: its commutative version;
+ -   * {valuedCompletion}: the embedding, a ring homomorphism which preserves the norm ({valuedCompletion-norm})
+ -     and has a dense image ({valuedCompletion-dense}, {valuedCompletion-approx}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.RingHom
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Logic
+\import Logic.Meta
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.CompletionTools
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Completion
+\import Topology.NormedRing
+\import Topology.TopAbGroup.Complete
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+
+-- | The completion of a valued ring
+\func ValuedRingCompletion (X : PseudoValuedRing) : CompleteValuedRing \cowith
+  | CompleteNormedAbGroup => NormedAbGroupCompletion X
+  | * => *-func
+  | *-assoc => unique3 (*-cover ∘ prod *-cover id) (*-cover ∘ tuple (proj1 ∘ proj1) (*-cover ∘ prod proj2 id))
+      \lam x y z => pmap (*-func __ _) *-char *> *-char *> pmap pointCF X.*-assoc *> inv (pmap (*-func _) *-char *> *-char)
+  | ldistr => unique3 (*-cover ∘ tuple (proj1 ∘ proj1) (+-cover ∘ prod proj2 id)) (+-cover ∘ tuple (*-cover ∘ proj1) (*-cover ∘ tuple (proj1 ∘ proj1) proj2))
+      \lam x y z => pmap (*-func _) +-char *> *-char *> pmap pointCF X.ldistr *> inv (pmap2 +-func *-char *-char *> +-char)
+  | rdistr => unique3 (*-cover ∘ prod +-cover id) (+-cover ∘ tuple (*-cover ∘ tuple (proj1 ∘ proj1) proj2) (*-cover ∘ tuple (proj2 ∘ proj1) proj2))
+      \lam x y z => pmap (*-func __ _) +-char *> *-char *> pmap pointCF X.rdistr *> inv (pmap2 +-func *-char *-char *> +-char)
+  | ide => pointCF 1
+  | ide-left => unique1 (*-cover ∘ tuple (const _) id) id \lam x => *-char *> pmap pointCF X.ide-left
+  | ide-right => unique1 (*-cover ∘ tuple id (const _)) id \lam x => *-char *> pmap pointCF X.ide-right
+  | norm_* => Real.=-upper.1 norm-func-* *> RealField.*-upper (lnorm>=0 {NormedAbGroupCompletion X}) (lnorm>=0 {NormedAbGroupCompletion X})
+  | norm_ide => Real.=-upper.1 (NormedAbGroupCompletion.norm-char *> lnorm_ide)
+  \where {
+    \open ProductCoverSpace
+    \open CoverMap
+    \open TopAbGroupCompletion
+    \open NormedAbGroupCompletion (norm-cover, norm-char)
+
+    \sfunc *-cover : CoverMap (Completion X `ProductCoverSpace` Completion X) (Completion X)
+      => lift2 *-locally-uniform
+
+    \func *-func (x y : RegularCauchyFilter X) => *-cover (x,y)
+
+    \lemma *-char {x y : X} : *-cover (pointCF x, pointCF y) = pointCF (x * y)
+      => rewrite (\peval *-cover) lift2-char
+
+    \lemma norm-func-* {F G : RegularCauchyFilter X} : norm-cover (*-func F G) = norm-cover F RealField.* norm-cover G
+      => dense-lift-unique (prod completion completion) (ProductTopSpace.prod.isDense completion.isDenseEmbedding.1 completion.isDenseEmbedding.1)
+          (norm-cover ∘ *-cover) (RealField.*-cover ∘ prod norm-cover norm-cover)
+          (\lam s => pmap norm-cover *-char *> norm-char *> lnorm_* *> inv (pmap2 (RealField.*) norm-char norm-char)) (F,G)
+  }
+
+-- | The completion of a commutative valued ring
+\func ValuedCRingCompletion (X : PseudoValuedRing) (comm : \Pi (x y : X) -> x * y = y * x) : CompleteValuedCRing \cowith
+  | CompleteValuedRing => ValuedRingCompletion X
+  | *-comm => unique2 *-cover (*-cover ∘ ProductCoverSpace.tuple ProductCoverSpace.proj2 ProductCoverSpace.proj1) \lam x y => *-char *> pmap pointCF (comm x y) *> inv *-char
+  \where {
+    \open ValuedRingCompletion
+    \open CoverMap
+  }
+
+-- | The embedding into the completion
+\func valuedCompletion {X : PseudoValuedRing} : RingHom X (ValuedRingCompletion X) \cowith
+  | func => pointCF
+  | func-+ => inv TopAbGroupCompletion.+-char
+  | func-ide => idp
+  | func-* => inv ValuedRingCompletion.*-char
+
+\lemma valuedCompletion-norm {X : PseudoValuedRing} {x : X} : lnorm {ValuedRingCompletion X} (valuedCompletion x) = lnorm x
+  => NormedAbGroupCompletion.norm-char
+
+\lemma valuedCompletion-dense {X : PseudoValuedRing} : ContMap.IsDense {normedCompletion {X}}
+  => completion.isDenseEmbedding.1
+
+-- | Every element of the completion can be approximated by elements of the ring
+\lemma valuedCompletion-approx {X : PseudoValuedRing} (z : ValuedRingCompletion X) {eps : Rat} (eps>0 : 0 < eps)
+  : ∃ (x : X) (lnorm {ValuedRingCompletion X} (z - valuedCompletion x) < eps)
+  => \case valuedCompletion-dense {X} {z} (OBall-open {ValuedRingCompletion X} {eps} {z}) (OBall-center {ValuedRingCompletion X} eps>0) \with {
+    | inP (_, inP (x, idp), d) => inP (x, transport (`< _) (lnorm-ldist {ValuedRingCompletion X}) (real_<_U.2 d))
+  }

@@ -1,0 +1,36 @@
+{- | The algebraic closure of `ℚ`.
+ -   Public API:
+ -   * {rat-countable}: the field of rational numbers is countable;
+ -   * {RatClosure}: an algebraic closure of `ℚ`, presented as a quotient of the ring of polynomials in countably many variables;
+ -     {ratClosure-hom}: the embedding of `ℚ`; {ratClosure-isClosure}, {ratClosure-countable}: its properties.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.AlgebraicClosure
+\import Algebra.Field.Splitting
+\import Algebra.Monoid
+\import Algebra.Ring.Factor
+\import Algebra.Ring.MPoly.Rename
+\import Algebra.Ring.RingHom
+\import Arith.Rat
+\import Logic
+\import Paths
+\import Set.Countable
+
+\sfunc rat-countable : Countable Rat
+  => surj-countable (prod-countable int-countable (func-countable (\lam n => n) \lam n => inP (n, idp))) {\lam s => Rat.fromInt s.1 RatField.* RatField.finv (Rat.fromInt (pos s.2))}
+      \lam q => inP ((ratNom q, ratDenom q), pmap (`* _) (inv rat*denom-right) *> *-assoc *> pmap (q *) (RatField.finv-right (natRat/=0 ratDenom/=0)) *> ide-right)
+
+\func RatClosure : DiscreteField
+  => FactorField ideal.2
+  \where
+    \func ideal => countableClosureIdeal {RatField} rat-countable
+
+\func ratClosure-hom : RingHom RatField RatClosure
+  => countableSplittingIdeal.quotHom RatClosure.ideal.2
+
+\lemma ratClosure-isClosure : IsAlgebraicClosure ratClosure-hom
+  => RatClosure.ideal.3
+
+\func ratClosure-countable : Countable RatClosure
+  => factor-countable {RatClosure.ideal.1} (mPolyNat-countable rat-countable)

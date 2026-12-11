@@ -271,3 +271,22 @@
       \in rewrite (SetColimit.~-cequiv {_} {Comp RingCat.forget F} {j', a} {j ∨ j', b} join-right idp) $
             transportInv {RingHom (F j) (RingLatticeColimit F)} (isIntegral __ _) (RingLatticeColimit.inMap-coh _) $
             integral_image-comp (RingLatticeColimit.inMap (j ∨ j')) (p join-left b)
+
+-- | A monic polynomial of degree `n` whose coefficients are in the image of `f` is the image of a monic polynomial of degree `n`
+\lemma monic-lift {R S : CRing} (f : RingHom R S) (p : Poly S) (n : Nat) (fs : \Pi (j : Nat) -> ∃ (a : R) (f a = polyCoef p j)) (pd : degree<= p n) (pn : polyCoef p n = 1)
+  : ∃ (q : Poly R) (degree<= q n) (polyCoef q n = 1) (polyMap f q = p) \elim p, n
+  | p, 0 => inP (padd pzero 1, idp, idp, pmap (padd pzero) (f.func-ide *> inv pn) *> inv (degree<=0 p pd))
+  | pzero, suc n =>
+    \have t (x : S) : x = 0 => inv ide-right *> pmap (x *) (inv pn) *> S.zro_*-right
+    \in inP (monomial 1 (suc n), degree<=_monomial, polyCoef_monomial, Poly.poly-trivial t _ *> inv (Poly.poly-trivial t _))
+  | padd p e, suc n => \case monic-lift f p n (\lam j => fs (suc j)) pd pn, fs 0 \with {
+    | inP (q, qd, qn, t), inP (a, u) => inP (padd q a, qd, qn, pmap2 padd t u)
+  }
+
+-- | If `g` is integral and the image of `g` is contained in the image of `f`, then `f` is integral
+\lemma integralExt-image {R A S : CRing} (f : RingHom R S) (g : RingHom A S) (fg : \Pi (a : A) -> ∃ (r : R) (f r = g a)) (gi : isIntegralExt g) : isIntegralExt f
+  => \lam x => \case gi x \with {
+    | inP (p, inP (n, pd, pn), e) => \case monic-lift f (polyMap g p) n (\lam j => transportInv (\lam c => ∃ (r : R) (f r = c)) polyCoef_polyMap (fg (polyCoef p j))) (degree<=_polyMap pd) (polyCoef_polyMap *> pmap g pn *> g.func-ide) \with {
+      | inP (q, qd, qn, t) => inP (q, inP (n, qd, qn), pmap (polyEval __ x) t *> e)
+    }
+  }

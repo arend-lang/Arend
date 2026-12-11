@@ -161,7 +161,7 @@
 
 \class CompleteValuedRing \extends PseudoValuedRing, CompleteExNormedRing, CompleteNormedAbGroup
 
-\class CompleteValuedCRing \extends CompleteValuedRing, HausdorffTopCRing
+\class CompleteValuedCRing \extends CompleteValuedRing, CompleteExNormedCRing
 
 \instance RealValuedRing : CompleteValuedCRing Real
   | CompleteNormedAbGroup => RealNormed

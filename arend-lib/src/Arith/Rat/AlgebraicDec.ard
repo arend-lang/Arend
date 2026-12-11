@@ -1,0 +1,156 @@
+{- | Rationality of algebraic numbers is decidable.
+ -   Public API:
+ -   * {rational-dec}: if a discrete field `K` is integral over `ℚ`, then `z ∈ ℚ` is decidable for `z : K`.
+ -   * {rational-root}: the rational root theorem.
+ -   By the rational root theorem, a rational root of an integer polynomial with a non-zero constant term is one of finitely many fractions.
+ -}
+
+\import Algebra.Domain.Euclidean
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.QModule.NatInv
+\import Algebra.Ring
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Arith.PAdic.RatValuation (iabs/=0)
+\import Arith.Rat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open Monoid
+\open EuclideanSemiringData
+
+-- | If `g(a/b) = 0`, then `a | g(0) b^n` and `b | c a^n`, where `c` is the leading coefficient of `g`
+\lemma homogenize {R : CRing} {E : CRing} (f : RingHom R E) (g : Poly R) {n : Nat} (gd : degree<= g n) {a b : R} {x : E} (xe : f b * x = f a)
+  : ∃ (H c d : R) (H = lastCoef g * pow b n + a * c) (H = polyCoef g n * pow a n + b * d) (f H = pow (f b) n * polyMapEval f g x) \elim g, n
+  | pzero, n => inP (0, 0, 0, equation.cRing, equation.cRing, f.func-zro *> inv E.zro_*-right)
+  | padd p e, 0 => inP (e, 0, 0, equation.cRing, equation.cRing, rewrite gd equation.cRing)
+  | padd p e, suc n => \case homogenize f p gd xe \with {
+    | inP (H, c, d, _, q2, q3) => inP (a * H + e * pow b (suc n), H, a * d + e * pow b n, equation.cRing, rewrite q2 equation.cRing,
+        f.func-+ *> pmap2 (+) (f.func-* *> pmap2 (*) (inv xe) q3) (f.func-* *> pmap (_ *) (f.func-pow {b} {suc n})) *> equation.cRing)
+  }
+
+-- | Every rational polynomial has an integer multiple
+\lemma clearDenominators (p : Poly RatField) : ∃ (N : Int) (N /= 0) (g : Poly IntRing) (polyMap (intMap {RatField}) g = intMap {RatField} N PolyRing.*c p) \elim p
+  | pzero => inP (1, \case __ \with {}, pzero, idp)
+  | padd p e => \case clearDenominators p \with {
+    | inP (N, N/=0, g, q) =>
+      \have d : intMap {RatField} (pos (ratDenom e)) * e = intMap {RatField} (ratNom e) => ratHom-denom (RingHom.id {RatField}) e
+      \in inP (N * pos (ratDenom e), IntDomain.nonZero_* N/=0 (\lam q => ratDenom/=0 (pmap iabs q)), padd (pos (ratDenom e) PolyRing.*c g) (N * ratNom e),
+           pmap2 padd (polyMapRingHom.polyMap_*c *> pmap (_ PolyRing.*c) q *> inv PolyRing.*c-assoc *> pmap (PolyRing.*c p) (*-comm *> inv (intMap {RatField}).func-*))
+                      ((intMap {RatField}).func-* *> pmap (_ *) (inv d) *> inv *-assoc *> pmap (* e) (inv (intMap {RatField}).func-*)))
+  }
+
+\lemma intMap-inj {R : Ring} (f : RingHom RatField R) (finj : \Pi {q : Rat} -> f q = 0 -> q = 0) {n : Int} (q : intMap {R} n = 0) : n = 0
+  => pmap ratNom (finj (ratHom-int f n *> q))
+
+\lemma gcd_pow {a b n : Nat} (p : gcd a b = 1) : gcd a (pow b n) = 1 \elim n
+  | 0 => natUnit (reduce*gcd-right a 1)
+  | suc n => nat_gcd_*-right (gcd_pow p) p
+
+-- | The rational root theorem: if `a/b` is a root of `g`, then `a` divides the constant term and `b` divides the leading coefficient
+\lemma rational-root {K : DiscreteField} (f : RingHom RatField K) {g : Poly IntRing} {n : Nat} (gd : degree<= g n) {q : Rat} (gq : polyMapEval (intMap {K}) g (f q) = 0)
+  : \Sigma (TruncP (LDiv (iabs (ratNom q)) (iabs (lastCoef g)))) (TruncP (LDiv (ratDenom q) (iabs (polyCoef g n))))
+  => \case homogenize (intMap {K}) g gd {ratNom q} {pos (ratDenom q)} {f q} (ratHom-denom f q) \with {
+       | inP (H, c, d, q1, q2, q3) =>
+         \have H=0 : H = 0 => intMap-inj f (\lam p => RingHom.field-isInj {_} {_} {f} (p *> inv f.func-zro)) (q3 *> pmap (_ *) gq *> K.zro_*-right)
+               | r1 : LDiv (ratNom q) (lastCoef g * pow (pos (ratDenom q)) n) => LDiv.make (negative c) (cancel (inv q1 *> H=0))
+               | r2 : LDiv (pos (ratDenom q)) (polyCoef g n * pow (ratNom q) n) => LDiv.make (negative d) (cancel (inv q2 *> H=0))
+         \in (inP $ nat_gcd_*_div (transport (LDiv _) (iabs_* *> *-comm *> pmap (* _) (pmap iabs pow-pos)) (ldiv_iabs r1)) (gcd_pow (ratReduced q)),
+              inP $ nat_gcd_*_div (transport (LDiv _) (iabs_* *> *-comm *> pmap (* _) iabs_pow) (ldiv_iabs r2)) (gcd_pow (nat_gcd-comm *> ratReduced q)))
+     }
+  \where {
+    \lemma pow-pos {b n : Nat} : pow (pos b) n = pos (pow b n) \elim n
+      | 0 => idp
+      | suc n => pmap (* pos b) pow-pos
+
+    \lemma cancel {R : CRing} {x a c : R} (p : x + a * c = 0) : a * negative c = x
+      => equation.cRing {p}
+
+    \lemma iabs_pow {a : Int} {n : Nat} : iabs (pow a n) = pow (iabs a) n \elim n
+      | 0 => idp
+      | suc n => iabs_* *> pmap (* iabs a) iabs_pow
+  }
+
+-- | It is decidable whether a root of a non-zero integer polynomial is rational
+\lemma root-dec {K : DiscreteField} (f : RingHom RatField K) (g : Poly IntRing) (g/=0 : g /= 0) {z : K} (gz : polyMapEval (intMap {K}) g z = 0) : Dec (∃ (q : Rat) (f q = z)) \elim g
+  | pzero => absurd (g/=0 idp)
+  | padd p e => \case decideEq e 0, decideEq z 0 \with {
+    | _, yes z=0 => yes (inP (0, f.func-zro *> inv z=0))
+    | yes e=0, no z/=0 => root-dec f p (\lam p=0 => g/=0 (pmap2 padd p=0 e=0 *> peq)) $ K.nonZero-cancel-right z/=0 $
+        inv zro-right *> pmap (_ +) (inv (intMap {K}).func-zro *> pmap (intMap {K}) (inv e=0)) *> gz *> inv K.zro_*-left
+    | no e/=0, _ =>
+      \let | l => leadCoef (padd p e)
+           | gd : degree<= (padd p e) (degree (padd p e)) => degree_degree<= <=-refl
+           | l/=0 : l /= 0 => \lam l=0 => g/=0 (leadCoef=0-lem l=0)
+           | C (i : Fin (suc (iabs e))) (j : Fin (iabs l)) : \Prop => (natCoef (suc j) * z = intMap {K} (pos i)) || (natCoef (suc j) * z = intMap {K} (neg i))
+      \in \case FinSet.searchFin (\lam i => ∃ (j : Fin (iabs l)) (C i j)) (\lam i => \case FinSet.searchFin (\lam j => C i j) (\lam j => C-dec) \with {
+            | inl r => yes (inP (r.1, r.2))
+            | inr r => no (\lam (inP t) => r t.1 t.2)
+          }) \with {
+        | inl (i, inP (j, byLeft t), _) => yes (fraction f {_} {pos i} t)
+        | inl (i, inP (j, byRight t), _) => yes (fraction f {_} {neg i} t)
+        | inr r => no \lam (inP (q, fq=z)) => \case rational-root f gd (pmap (polyMapEval (intMap {K}) (padd p e)) fq=z *> gz) \with {
+          | (inP d1, inP d2) =>
+            \have | i<= : iabs (ratNom q) <= iabs e => ldiv_<= (iabs/=0 e/=0) d1
+                  | j<= : ratDenom q <= iabs l => ldiv_<= (iabs/=0 l/=0) (transport (LDiv _) (pmap iabs (inv leadCoef_polyCoef)) d2)
+            \in \case find {K} {z} q (pmap (_ *) (inv fq=z) *> ratHom-denom f q) i<= j<= \with {
+              | inP t => r t.1 (inP (t.2, t.3))
+            }
+        }
+      }
+  }
+  \where {
+    \lemma C-dec {K : DiscreteField} {x y w : K} : Dec ((x = y) || (x = w))
+      => \case decideEq x y, decideEq x w \with {
+        | yes p, _ => yes (byLeft p)
+        | _, yes p => yes (byRight p)
+        | no p, no q => no \case __ \with {
+          | byLeft r => p r
+          | byRight r => q r
+        }
+      }
+
+    \lemma fraction {K : DiscreteField} (f : RingHom RatField K) {n : Nat} {a : Int} {z : K} (p : natCoef (suc n) * z = intMap {K} a) : ∃ (q : Rat) (f q = z)
+      => \have | n1/=0 : natCoef {RatField} (suc n) /= 0 => natRat/=0 suc/=0
+               | n2/=0 : natCoef {K} (suc n) /= 0 => \lam q => n1/=0 (RingHom.field-isInj {_} {_} {f} (f.func-natCoef *> q *> inv f.func-zro))
+         \in inP (RatField.finv (natCoef (suc n)) * intMap {RatField} a, K.nonZero-cancel-left n2/=0 $ pmap2 (*) (inv f.func-natCoef) f.func-* *> inv *-assoc *>
+              pmap (* _) (inv f.func-* *> pmap f (RatField.finv-right n1/=0) *> f.func-ide) *> ide-left *> f.func-intMap a *> inv p)
+
+    \lemma find {K : DiscreteField} {z : K} (q : Rat) (e : natCoef (ratDenom q) * z = intMap {K} (ratNom q)) {n m : Nat} (i<= : iabs (ratNom q) <= n) (j<= : ratDenom q <= m)
+      : ∃ (i : Fin (suc n)) (j : Fin m) ((natCoef (suc j) * z = intMap {K} (pos i)) || (natCoef (suc j) * z = intMap {K} (neg i)))
+      => \case ratDenom q \as b, ratDenom/=0 {q} : b /= 0, e : natCoef b * z = intMap {K} (ratNom q), j<= : b <= m \with {
+           | 0, b/=0, _, _ => absurd (b/=0 idp)
+           | suc b, _, e, j<= => inP (toFin (iabs (ratNom q)) (<=_<_suc i<=), toFin b (suc_<=_< j<=), rewrite (toFin=id,toFin=id) (signs e))
+         }
+
+    \lemma signs {K : DiscreteField} {w : K} {a : Int} (e : w = intMap {K} a) : (w = intMap {K} (pos (iabs a))) || (w = intMap {K} (neg (iabs a))) \elim a
+      | pos n => byLeft e
+      | neg n => byRight e
+  }
+
+-- | If `K` is an algebraic extension of `ℚ`, then it is decidable whether an element of `K` is rational
+\lemma rational-dec {K : DiscreteField} (f : RingHom RatField K) (fi : isIntegralExt f) (z : K) : Dec (∃ (q : Rat) (f q = z))
+  => \case fi z \with {
+    | inP (p, pm, pz) => \case clearDenominators p \with {
+      | inP (N, N/=0, g, e) =>
+        \have | N'/=0 : intMap {RatField} N /= 0 => \lam q => N/=0 (intMap-inj (RingHom.id {RatField}) (\lam q => q) q)
+              | g/=0 : g /= 0 => \lam g=0 => \case pm \with {
+                  | inP (n, _, c) => N'/=0 $ inv ide-right *> pmap (_ *) (inv c) *> inv polyCoef_*c *> pmap (polyCoef __ n) (inv e *> pmap (polyMap (intMap {RatField})) g=0)
+                }
+        \in root-dec f g g/=0 $ pmap (polyEval __ z) (inv (polyMap-comp (intMap {RatField}) f *> polyMap-ext {_} {_} {f RingHom.∘ intMap {RatField}} {intMap {K}} f.func-intMap) *> pmap (polyMap f) e *> polyMapRingHom.polyMap_*c) *> polyEvalRingHom.polyEval_*c *> pmap (_ *) pz *> K.zro_*-right
+    }
+  }

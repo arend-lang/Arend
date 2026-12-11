@@ -44,6 +44,7 @@
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
 \import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.UltrametricField
 \open Monoid
 \open Conat
 \open SubMonoid

@@ -1,0 +1,271 @@
+{- | The norm of a place.
+ -   Public API:
+ -   * {ratRPow}: real powers `ρ^v` of a rational base `0 < ρ < 1` with rational exponents `v`;
+ -   * {placeValued}: the field `K` with the norm `|x| = ρ^(v(x))` determined by a {Place} `P` of `K` is an ultrametric valued field;
+ -   * {placeValued-norm}: `|x| = ρ^(v(x))` for `x /= 0`; {placeValued-norm-ext}: this norm extends the norm of {discretelyValued};
+ -   * {placeResidue}: the homomorphism from the ring {Place.valRing} to the residue field of `K`; it is surjective ({placeResidue-surj});
+ -   * {rval-surj}: if `K` is algebraically closed, then the group of values is `ℚ`.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.AlgebraicClosure
+\import Algebra.Field.IntValuation
+\import Algebra.Field.IntValuation.Extension
+\import Algebra.Field.IntValuation.Norm
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Conat.Pow
+\import Arith.Exp
+\import Arith.Exp.Real
+\import Arith.Int
+\import Arith.Log.Derivative
+\import Arith.Log.Real
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.Power
+\import Data.Or
+\import Function (IsSurj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\import Topology.NormedAbGroup
+\import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.UltrametricField
+\open Monoid
+
+-- # Powers
+
+-- | `ρ^v`
+\sfunc ratRPow (r : PowBase) (v : Rat) : Real
+  => rpow-pos (Real.fromRat r.base) (rat_real_<.1 r.base>0) (Real.fromRat v)
+
+\lemma ratRPow-def {r : PowBase} {v : Rat} : ratRPow r v = rpow-pos (Real.fromRat r.base) (rat_real_<.1 r.base>0) (Real.fromRat v)
+  => \peval ratRPow r v
+
+\lemma ratRPow>0 {r : PowBase} {v : Rat} : 0 < ratRPow r v
+  => transportInv (0 <) ratRPow-def rpow-pos>0
+
+\lemma ratRPow_+ {r : PowBase} {v w : Rat} : ratRPow r (v + w) = ratRPow r v * ratRPow r w
+  => ratRPow-def *> pmap (rpow-pos _ _) (inv RealAbGroup.+-rat) *> rpow-pos_+ *> inv (pmap2 (*) ratRPow-def ratRPow-def)
+
+\lemma ratRPow_zro {r : PowBase} : ratRPow r 0 = (1 : Real)
+  => ratRPow-def *> rpow-pos-zero
+
+\lemma ratRPow_one {r : PowBase} : ratRPow r 1 = Real.fromRat r.base
+  => ratRPow-def *> rpow-pos-one
+
+\lemma ratRPow<1 {r : PowBase} {v : Rat} (v>0 : 0 < v) : ratRPow r v < 1
+  => =_<= (ratRPow-def *> rpow-pos-def) <∘r Real-exp-strict-mono (transport (_ <) RealField.zro_*-right $ RealField.<_*_positive-right (rat_real_<.1 v>0) $
+        log-Real-strict-mono _ RealAbGroup.zro<ide (rat_real_<.1 r.base<1) <∘l =_<= log_ide) <∘l =_<= exp_zro
+
+\lemma ratRPow-anti {r : PowBase} {v w : Rat} (p : v <= w) : ratRPow r w <= ratRPow r v
+  => \case LinearOrder.dec<_<= {RatField} v w \with {
+    | inl v<w =>
+      \have t : ratRPow r (w - v) <= 1 => LinearOrder.<_<= $ ratRPow<1 linarith
+      \in =_<= (pmap (ratRPow r) (equation.abGroup : w = v + (w - v)) *> ratRPow_+) <=∘ RealField.<=_*_positive-right (LinearOrder.<_<= ratRPow>0) t <=∘ =_<= ide-right
+    | inr w<=v => =_<= $ pmap (ratRPow r) (<=-antisymmetric w<=v p)
+  }
+
+\lemma ratRPow>1 {r : PowBase} {v : Rat} (v<0 : v < 0) : 1 < ratRPow r v
+  => \have | e : ratRPow r v * ratRPow r (negative v) = 1 => inv ratRPow_+ *> pmap (ratRPow r) negative-right *> ratRPow_zro
+           | t : ratRPow r (negative v) < 1 => ratRPow<1 linarith
+     \in =_<= (inv e) <∘r RealField.<_*_positive-right ratRPow>0 t <∘l =_<= ide-right
+
+\lemma ratRPow-inj {r : PowBase} {v w : Rat} (p : ratRPow r v = ratRPow r w) : v = w
+  => <-connectedness {RatField} (\lam v<w => <-irreflexive $ =_<= p <∘r ratRPow-strict v<w) (\lam w<v => <-irreflexive $ =_<= (inv p) <∘r ratRPow-strict w<v)
+
+\lemma ratRPow-strict {r : PowBase} {v w : Rat} (p : v < w) : ratRPow r w < ratRPow r v
+  => =_<= (pmap (ratRPow r) (equation.abGroup : w = v + (w - v)) *> ratRPow_+) <∘r RealField.<_*_positive-right ratRPow>0 (ratRPow<1 linarith) <∘l =_<= ide-right
+
+-- | Integer powers
+\lemma ratRPow-int {r : PowBase} {n : Int} : ratRPow r n = Real.fromRat (ratIPow r n) \elim n
+  | pos n => nat n
+  | neg n =>
+    \have | e : Real.fromRat (ratIPow r (pos n)) * Real.fromRat (ratIPow r (neg n)) = (1 : Real) => RealField.*-rat *> pmap Real.fromRat (inv (ratIPow-+ {r} {pos n} {neg n}) *> pmap (ratIPow r) (negative-right {IntRing} {pos n}))
+          | e' : ratRPow r (neg n) * ratRPow r (pos n) = (1 : Real) => inv ratRPow_+ *> pmap (ratRPow r) (negative-left {RatField} {pos n}) *> ratRPow_zro
+    \in inv ide-right *> pmap (_ *) (inv e) *> inv *-assoc *> pmap (* _) (pmap (_ *) (inv (nat n)) *> e') *> ide-left
+  \where {
+    \protected \lemma nat {r : PowBase} (n : Nat) : ratRPow r (pos n) = Real.fromRat (ratIPow r (pos n)) \elim n
+      | 0 => ratRPow_zro
+      | suc n => ratRPow_+ {r} {pos n} {1} *> pmap2 (*) (nat n) ratRPow_one *> RealField.*-rat *> pmap Real.fromRat (pmap (* r.base) (ratIPow-pos {r} {n}) *> inv (ratIPow-pos {r} {suc n}))
+  }
+
+-- # The norm
+
+\sfunc placeNorm {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} (P : Place k K f) (r : PowBase) (x : K) : Real
+  => fromDec {_} {_} {_} {P} {r} x (K.decideEq x 0)
+  \where
+    \protected \func fromDec {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} (x : K) (d : Dec (x = 0)) : Real \elim d
+      | yes _ => 0
+      | no p => ratRPow r (P.rval x p)
+
+\lemma placeNorm-zro {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} (x=0 : x = 0) : placeNorm P r x = 0
+  => (\peval placeNorm P r x) *> aux {_} {_} {_} {_} {_} {_} {x=0} (K.decideEq x 0)
+  \where
+    \private \lemma aux {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} {x=0 : x = 0} (d : Dec (x = 0)) : placeNorm.fromDec {_} {_} {_} {P} {r} x d = 0 \elim d
+      | yes _ => idp
+      | no p => absurd (p x=0)
+
+\lemma placeNorm-nonzero {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} (p : x /= 0) : placeNorm P r x = ratRPow r (P.rval x p)
+  => (\peval placeNorm P r x) *> aux {_} {_} {_} {_} {_} {_} {p} (K.decideEq x 0)
+  \where
+    \private \lemma aux {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} {p : x /= 0} (d : Dec (x = 0)) : placeNorm.fromDec {_} {_} {_} {P} {r} x d = ratRPow r (P.rval x p) \elim d
+      | yes e => absurd (p e)
+      | no q => pmap (\lam q => ratRPow r (P.rval x q)) prop-pi
+
+\lemma placeNorm>=0 {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} : 0 <= placeNorm P r x
+  => \case K.decideEq x 0 \with {
+    | yes e => =_<= $ inv (placeNorm-zro e)
+    | no p => LinearOrder.<_<= ratRPow>0 <=∘ =_<= (inv (placeNorm-nonzero p))
+  }
+
+\lemma placeNorm>0 {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} (p : 0 < placeNorm P r x) : x /= 0
+  => \lam x=0 => <-irreflexive (p <∘l =_<= (placeNorm-zro x=0))
+
+\lemma placeNorm_* {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x y : K} : placeNorm P r (x * y) = placeNorm P r x * placeNorm P r y
+  => \case K.decideEq x 0, K.decideEq y 0 \with {
+    | yes x=0, _ => placeNorm-zro (pmap (`* y) x=0 *> zro_*-left) *> inv (pmap (`* _) (placeNorm-zro x=0) *> zro_*-left)
+    | _, yes y=0 => placeNorm-zro (pmap (x *) y=0 *> zro_*-right) *> inv (pmap (_ *) (placeNorm-zro y=0) *> zro_*-right)
+    | no x/=0, no y/=0 => placeNorm-nonzero (K.nonZero_* x/=0 y/=0) *> pmap (ratRPow r) (P.rval_* x/=0 y/=0) *> ratRPow_+ *> inv (pmap2 (*) (placeNorm-nonzero x/=0) (placeNorm-nonzero y/=0))
+  }
+
+-- | The norm extends the norm of `k`
+\lemma placeNorm-ext {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {c : k} : placeNorm P r (f c) = Real.fromRat (qnorm r c)
+  => \case k.decideEq c 0 \with {
+    | yes c=0 => placeNorm-zro (pmap f c=0 *> f.func-zro) *> pmap Real.fromRat (inv $ qnorm-zro c=0)
+    | no c/=0 => placeNorm-nonzero (P.f/=0 c/=0) *> pmap (ratRPow r) (P.rval-ext c/=0) *> ratRPow-int *> pmap Real.fromRat (inv $ qnorm-nonzero c/=0)
+  }
+
+\lemma placeNorm_ide {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} : placeNorm P r 1 = (1 : Real)
+  => pmap (placeNorm P r) (inv f.func-ide) *> placeNorm-ext *> pmap Real.fromRat qnorm-ide
+
+\lemma placeNorm_negative {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} : placeNorm P r (negative x) = placeNorm P r x
+  => pmap (placeNorm P r) (equation.cRing : negative x = negative 1 * x) *> placeNorm_* *> pmap (`* _) (pmap (placeNorm P r) (pmap negative (inv f.func-ide) *> inv f.func-negative) *> placeNorm-ext *> pmap Real.fromRat (qnorm-negative *> qnorm-ide)) *> ide-left
+
+\lemma placeNorm-ultra {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x y : K} : (placeNorm P r (x + y) <= placeNorm P r x) || (placeNorm P r (x + y) <= placeNorm P r y)
+  => \case K.decideEq x 0, K.decideEq y 0, K.decideEq (x + y) 0 \with {
+    | yes x=0, _, _ => byRight $ =_<= $ pmap (placeNorm P r) $ pmap (`+ y) x=0 *> zro-left
+    | _, yes y=0, _ => byLeft $ =_<= $ pmap (placeNorm P r) $ pmap (x +) y=0 *> zro-right
+    | _, _, yes s=0 => byLeft $ =_<= (placeNorm-zro s=0) <=∘ placeNorm>=0
+    | no x/=0, no y/=0, no s/=0 => \case P.rval-ultra x/=0 y/=0 s/=0 \with {
+      | byLeft h => byLeft $ =_<= (placeNorm-nonzero s/=0) <=∘ ratRPow-anti h <=∘ =_<= (inv $ placeNorm-nonzero x/=0)
+      | byRight h => byRight $ =_<= (placeNorm-nonzero s/=0) <=∘ ratRPow-anti h <=∘ =_<= (inv $ placeNorm-nonzero y/=0)
+    }
+  }
+
+-- | A field with a place is an ultrametric valued field with the norm `|x| = ρ^(v(x))`
+\func placeValued {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} (P : Place k K f) (r : PowBase) : UltrametricValuedField K \cowith
+  | CRing => K
+  | norm x => placeNorm P r x
+  | norm_zro => Real.=-upper.1 (placeNorm-zro idp)
+  | norm_negative => Real.=-upper.1 placeNorm_negative
+  | norm_* => Real.=-upper.1 placeNorm_* *> RealField.*-upper placeNorm>=0 placeNorm>=0
+  | norm_ide => Real.=-upper.1 placeNorm_ide
+  | norm-ext {x} p => \case K.decideEq x 0 \with {
+    | yes e => e
+    | no q => absurd $ <-irreflexive $ transport (0 <) ((Real.=-upper {_} {0}).2 p) (transportInv (0 <) (placeNorm-nonzero q) ratRPow>0)
+  }
+  | norm>0-inv q => K.nonZero-Inv (placeNorm>0 q)
+  | norm-ultra {x} {y} => <=_join-upper.1 \case placeNorm-ultra {_} {_} {_} {P} {r} {x} {y} \with {
+    | byLeft h => h <=∘ join-left {RealAbGroup}
+    | byRight h => h <=∘ join-right {RealAbGroup}
+  }
+  | small-unit => \have e : placeNorm P r (f k.ivalUnif) = Real.fromRat r.base => placeNorm-ext *> pmap Real.fromRat qnorm-unif
+                  \in inP (f k.ivalUnif, transportInv (0 <) e (rat_real_<.1 r.base>0), transportInv (`< 1) e (rat_real_<.1 r.base<1))
+  | unitBall-dec x => \case K.decideEq x 0 \with {
+    | yes x=0 => byLeft $ =_<= (placeNorm-zro x=0) <=∘ LinearOrder.<_<= RealAbGroup.zro<ide
+    | no x/=0 => \case LinearOrder.dec<_<= {RatField} (P.rval x x/=0) 0 \with {
+      | inl v<0 => byRight $ transportInv (1 <) (placeNorm-nonzero x/=0) (ratRPow>1 v<0)
+      | inr v>=0 => byLeft $ =_<= (placeNorm-nonzero x/=0) <=∘ ratRPow-anti v>=0 <=∘ =_<= ratRPow_zro
+    }
+  }
+
+\lemma placeValued-norm {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : K} (p : x /= 0) : lnorm {placeValued P r} x = ratRPow r (P.rval x p)
+  => placeNorm-nonzero p
+
+\lemma placeValued-norm-ext {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {c : k} : lnorm {placeValued P r} (f c) = Real.fromRat (qnorm r c)
+  => placeNorm-ext
+
+-- | If `K` is algebraically closed, then every rational number is a valuation of some element
+\lemma rval-surj {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} (ac : IsAlgebraicallyClosed K) (q : Rat) : ∃ (x : K) (x/=0 : x /= 0) (P.rval x x/=0 = q)
+  => \case k.ival-surj (ratNom q), algClosed-root ac (ratDenom/=0 {q}) \with {
+    | inP (c, c/=0, cv), h => \case h (f c) \with {
+      | inP (x, xe) => inP (x, \lam x=0 => P.f/=0 c/=0 $ inv xe *> pow-zro (ratDenom/=0 {q}) x=0, P.rval-unique $ inP (ratDenom q, ratDenom/=0, c, c/=0, transport (P.ValEq _) xe P.ValEq-refl, rat*denom-left *> pmap Rat.fromInt (inv cv)))
+    }
+  }
+  \where {
+    \lemma pow-zro {R : CRing} {x : R} {n : Nat} (n/=0 : n /= 0) (x=0 : x = 0) : pow x n = 0 \elim n
+      | 0 => absurd (n/=0 idp)
+      | suc n => pmap (_ *) x=0 *> R.zro_*-right
+
+    \lemma algClosed-root {K : CRing} (ac : IsAlgebraicallyClosed K) {n : Nat} (n/=0 : n /= 0) (x : K) : ∃ (y : K) (pow y n = x) \elim n
+      | 0 => absurd (n/=0 idp)
+      | suc n => \case ac {padd (monomial 1 n) (negative x)} (inP (suc n, suc/=0, degree<=_monomial, polyCoef_monomial)) \with {
+        | inP (y, e) => inP (y, AddGroup.fromZero $ pmap (__ * y - x) (inv ide-left *> inv polyEval_monomial) *> e)
+      }
+  }
+
+-- # The residue field
+
+-- | The homomorphism from `valRing` to the unit ball
+\func placeBall {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} (P : Place k K f) (r : PowBase) : RingHom (ICRing P.valRing) (ICRing (unitBall (placeValued P r))) \cowith
+  | func x => (x.1, \case K.decideEq x.1 0 \with {
+    | yes x=0 => =_<= (placeNorm-zro x=0) <=∘ LinearOrder.<_<= RealAbGroup.zro<ide
+    | no x/=0 => =_<= (placeNorm-nonzero x/=0) <=∘ ratRPow-anti (P.rval-valRing x.2 x/=0) <=∘ =_<= ratRPow_zro
+  })
+  | func-+ => ext idp
+  | func-ide => ext idp
+  | func-* => ext idp
+
+\func placeResidue {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} (P : Place k K f) (r : PowBase) : RingHom (ICRing P.valRing) (residueField (placeValued P r))
+  => factorHom RingHom.∘ placeBall P r
+
+-- | Elements of `maxIdeal` are mapped to 0
+\lemma placeResidue-zro {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} {x : ICRing P.valRing} (Mx : P.maxIdeal x) : placeResidue P r x = 0
+  => FactorRing.fequiv0 {unitBallMaximal (placeValued P r)} $ later \case K.decideEq x.1 0 \with {
+    | yes x=0 => =_<= (placeNorm-zro x=0) <∘r RealAbGroup.zro<ide
+    | no x/=0 => =_<= (placeNorm-nonzero x/=0) <∘r ratRPow<1 (P.rval-maxIdeal Mx x/=0)
+  }
+
+-- | Every element of the residue field is the image of an element of `valRing`
+\lemma placeResidue-surj {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} : IsSurj (placeResidue P r)
+  => \case \elim __ \with {
+    | in~ x => \case quot {_} {_} {_} {P} {r} x \with {
+      | inP (b, Nb, bx) => \case P.maxIdeal-max.2 b \with {
+        | byLeft Mb => absurd (Nb Mb)
+        | byRight (y, My) =>
+          inP (y * (b.1 * x.1, bx), residue-lem (placeResidue P r) {y} {b} {b.1 * x.1, bx} (placeResidue-zro My) (pmap (factorHom {unitBallMaximal (placeValued P r)}) (ext idp)))
+      }
+    }
+  }
+  \where {
+    \lemma residue-lem {R S : CRing} (h : RingHom R S) {y b c : R} {z : S} (p : h (1 - y * b) = 0) (q : h c = h b * z) : h (y * c) = z
+      => \have e : 1 - h y * h b = 0 => inv (h.func-minus *> pmap2 (-) h.func-ide h.func-*) *> p
+         \in h.func-* *> equation.cRing {q, e}
+
+    \lemma quot {k : IntValuedField} {K : DiscreteField} {f : RingHom k K} {P : Place k K f} {r : PowBase} (x : ICRing (unitBall (placeValued P r))) : ∃ (b : ICRing P.valRing) (P.notMaxIdeal b) (P.valRing (b.1 * x.1))
+      => \case K.decideEq x.1 0 \with {
+        | yes x=0 => inP (1, P.notMaxIdeal-ide, transportInv P.valRing (pmap (_ *) x=0 *> K.zro_*-right) P.valRing.contains_zro)
+        | no x/=0 => P.rval-quot x/=0 \lam v<0 => <-irreflexive {RealAbGroup} $ ratRPow>1 v<0 <∘l (=_<= (inv (placeNorm-nonzero x/=0)) <=∘ x.2)
+      }
+  }

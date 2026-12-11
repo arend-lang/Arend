@@ -1,0 +1,155 @@
+{- | Decidability of integrality in an algebraic closure.
+ -   Public API:
+ -   * {integral-dec}: let `A` be integrally closed in a discrete field `k`, and let `K` be an algebraic closure of `k` such that the
+ -     elements of `A` form a decidable subset of `K`; then integrality over `A` is decidable in `K`.
+ -   Every `y : K` is a root of some $\prod_j (X - \beta_j)$ with coefficients in `k`. We search for a subproduct ({HasSubproduct}) which
+ -   vanishes at `y` and has coefficients in `A`. If `y` is a root of a monic polynomial `g` over `A`, then the monic gcd of `g` and
+ -   $\prod_j (X - \beta_j)$ is such a subproduct: its roots are integral over `A`, and hence so are its coefficients.
+ -}
+
+\import Algebra.Domain
+\import Algebra.Field
+\import Algebra.Field.AlgebraicClosure
+\import Algebra.Field.Galois.Normal (normal-factor)
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.LinearDivisor
+\import Algebra.Ring.Poly.LinearFactors
+\import Algebra.Ring.Poly.Monic
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Data.Or
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.LinearOrder
+\import Paths
+\import Set
+\import Set.Fin
+\open Monoid
+
+-- | Some subproduct of $\prod_j (X - l_j)$ satisfies `P`
+\func HasSubproduct {R : CRing} {n : Nat} (l : Array R n) (P : Poly R -> \Prop) : \Prop \elim n, l
+  | 0, nil => P 1
+  | suc n, a :: l => HasSubproduct l P || HasSubproduct l \lam q => P (q * padd 1 (negative a))
+  \where {
+    \lemma decide {R : CRing} {n : Nat} {l : Array R n} {P : Poly R -> \Prop} (Pd : \Pi (q : Poly R) -> Dec (P q)) : Dec (HasSubproduct l P) \elim n, l
+      | 0, nil => Pd 1
+      | suc n, a :: l => \case decide {_} {_} {l} Pd, decide {_} {_} {l} (\lam q => Pd (q * padd 1 (negative a))) \with {
+        | yes p, _ => yes (byLeft p)
+        | _, yes p => yes (byRight p)
+        | no p, no q => no \case __ \with {
+          | byLeft r => p r
+          | byRight r => q r
+        }
+      }
+
+    \lemma toProduct {R : CRing} {n : Nat} {l : Array R n} {P : Poly R -> \Prop} (h : HasSubproduct l P) : ∃ (m : Nat) (r : Array R m) (P (prodLin r)) \elim n, l, h
+      | 0, nil, h => inP (0, nil, h)
+      | suc n, a :: l, byLeft h => toProduct h
+      | suc n, a :: l, byRight h => TruncP.map (toProduct h) \lam s => (suc s.1, a :: s.2, s.3)
+
+    -- | Monic divisors of $\prod_j (X - l_j)$ over a discrete field are subproducts
+    \lemma fromDivisor {K : DiscreteField} {n : Nat} {l : Array K n} {P : Poly K -> \Prop} {d : Poly K} (dm : isMonic d) (dd : TruncP (LDiv d (prodLin l))) (Pd : P d) : HasSubproduct l P \elim n, l
+      | 0, nil => \case dd \with {
+        | inP dd => transport P (monic-unit dm (div-one dd)) Pd
+      }
+      | suc n, a :: l => \case decideEq (polyEval d a) 0 \with {
+        | yes da =>
+          \let | L => padd 1 (negative a)
+               | d1 => rootDiv d a
+          \in \have | dL : d = d1 * L => rootDiv_* da
+                    | L/=0 : L /= 0 => monic-nonzero (linear-monic _)
+                    | d1d : TruncP (LDiv d1 (prodLin l)) => TruncP.map dd \lam (e : LDiv d (prodLin (a :: l))) => \new LDiv {PolyRing K} d1 (prodLin l) {
+                        | inv => e.inv
+                        | inv-right => Domain.nonZero-cancel-right L/=0 $ *-assoc *> pmap (d1 *) *-comm *> inv *-assoc *> pmap (`* e.inv) (inv dL) *> e.inv-right
+                      }
+              \in byRight $ fromDivisor {K} {n} {l} (monic-cofactor (linear-monic _) (transport isMonic (dL *> *-comm) dm)) d1d (transport P dL Pd)
+        | no da/=0 => byLeft $ fromDivisor dm (linear-coprime-cancel da/=0 dd) Pd
+      }
+  }
+
+-- | The coefficients of $\prod_j (X - r_j)$ are integral if all `r_j` are
+\lemma prodLin-integral {R E : CRing} {f : RingHom R E} {n : Nat} {r : Array E n} (ri : \Pi (j : Fin n) -> isIntegral f (r j)) {k : Nat}
+  : isIntegral f (polyCoef (prodLin r) k)
+  => \let r' : Array (integralClosure f) n => \lam j => (r j, ri j)
+     \in transport (isIntegral f) (inv polyCoef_polyMap *> pmap (polyCoef __ k) (prodLin-map (integralClosure-right f) r')) (polyCoef (prodLin r') k).2
+
+-- | If `g` is injective, then elements integral in the codomain of `g` are integral
+\lemma integral-inj {R S E : CRing} (f : RingHom R S) (g : RingHom S E) (inj : IsInj g) {x : S} (xi : isIntegral (g RingHom.∘ f) (g x)) : isIntegral f x
+  => TruncP.map xi \lam t => (t.1, t.2, inj $ inv polyEval_polyMap *> pmap (polyEval __ _) (polyMap-comp f g) *> t.3 *> inv g.func-zro)
+
+\lemma integral-dec {A : CRing} {k K : DiscreteField} (i : RingHom A k) (f : RingHom k K) (Ai : isIntegrallyClosed i) (iinj : IsInj i) (fc : IsAlgebraicClosure f)
+                    (Ad : \Pi (z : K) -> Dec (∃ (a : A) (f (i a) = z))) (y : K) : Dec (isIntegral (f RingHom.∘ i) y)
+  => \case fc.2 y \with {
+    | inP (F, inP (n, Fd, Fm), Fy) => \case algebraicallyClosed<->split 0 2 fc.1 {polyMap f F} n (degree<=_polyMap Fd) (polyCoef_polyMap *> pmap f Fm *> f.func-ide) \with {
+      | inP (l, lp) =>
+        \have lp' : polyMap f F = prodLin l => lp *> prodLin_BigProd l
+        \in \case HasSubproduct.decide {_} {_} {l} (P-dec i f Ad y) \with {
+          | yes h => yes \case HasSubproduct.toProduct h \with {
+            | inP (m, r, Pr : P i f y _) => P-integral i f iinj Pr.1 Pr.2 (prodLin-degree r) (prodLin-monic r)
+          }
+          | no h => no \lam yi => h (aux i f Ai yi (monic-nonzero (inP (n,Fd,Fm))) Fy lp')
+        }
+    }
+  }
+  \where \private {
+    \type P {A k K : CRing} (i : RingHom A k) (f : RingHom k K) (y : K) (q : Poly K) : \Prop
+      => \Sigma (polyEval q y = 0) (\Pi (j : Nat) -> ∃ (a : A) (f (i a) = polyCoef q j))
+
+    \lemma P-dec {A k : CRing} {K : DiscreteField} (i : RingHom A k) (f : RingHom k K) (Ad : \Pi (z : K) -> Dec (∃ (a : A) (f (i a) = z))) (y : K) (q : Poly K) : Dec (P i f y q)
+      => \case decideEq (polyEval q y) 0, degree<-exists q \with {
+        | no e, _ => no \lam (s : P i f y q) => e s.1
+        | yes e, inP (n, d) => \case FinDec.fin-dec {n} (\lam j => dec_decide (Ad (polyCoef q j))) \with {
+          | yes c => yes (e, \lam j => \case LinearOrder.dec<_<= j n \with {
+            | inl j<n => transport (\lam j => ∃ (a : A) (f (i a) = polyCoef q j)) (toFin=id {_} {_} {j<n}) (c (toFin j j<n))
+            | inr n<=j => inP (0, pmap f i.func-zro *> f.func-zro *> inv (d n<=j))
+          })
+          | no c => no \lam (s : P i f y q) => c \lam j => s.2 j
+        }
+      }
+
+    \lemma P-integral {A : CRing} {k K : DiscreteField} (i : RingHom A k) (f : RingHom k K) (iinj : IsInj i) {y : K} {q : Poly K} (qy : polyEval q y = 0)
+                      (qc : \Pi (j : Nat) -> ∃ (a : A) (f (i a) = polyCoef q j)) {n : Nat} (qd : degree< q (suc n)) (qm : polyCoef q n = 1) : isIntegral (f RingHom.∘ i) y
+      => \case FinSet.finiteAC (\lam (j : Fin (suc n)) => qc j) \with {
+        | inP c =>
+          \let | l : Array A (suc n) => \lam j => (c j).1
+               | g => Poly.fromArray l
+               | gq : polyMap (f RingHom.∘ i) g = q => polyMap_fromArray {f RingHom.∘ i} {l} *> pmap Poly.fromArray (arrayExt {_} {_} {map (f RingHom.∘ i) l} {\new Array K (suc n) (\lam j => polyCoef q j)} \lam j => (c j).2) *> inv (fromArray_polyCoef qd)
+               | ginj : IsInj (f RingHom.∘ i) => \lam p => iinj (RingHom.field-isInj {k} {K} {f} p)
+          \in inP (g, inP (n, degree<_degree<= (fromArray_degree< {_} {l}), ginj $ inv polyCoef_polyMap *> pmap (polyCoef __ n) gq *> qm *> inv (RingHom.func-ide {f RingHom.∘ i})), pmap (polyEval __ y) gq *> qy)
+      }
+
+    \lemma aux {A : CRing} {k K : DiscreteField} (i : RingHom A k) (f : RingHom k K) (Ai : isIntegrallyClosed i) {y : K} (yi : isIntegral (f RingHom.∘ i) y)
+               {F : Poly k} (F/=0 : F /= 0) (Fy : polyEval (polyMap f F) y = 0) {n : Nat} {l : Array K n} (lp : polyMap f F = prodLin l) : HasSubproduct l (P i f y) \elim yi
+      | inP (g, gm, gy) =>
+        \let | G => polyMap i g
+             | gd => normal-factor.gcd-data G F F/=0
+             | h : Poly k => gd.1
+             | hG : LDiv h G => gd.3
+             | hF : LDiv h F => gd.4
+        \in \have | toG (x : K) : polyMapEval f G x = polyEval (polyMap (f RingHom.∘ i) g) x => pmap (polyEval __ x) (polyMap-comp i f)
+                  | hy : polyMapEval f h y = 0 => \case gd.5 \with {
+                      | inP (u, v, q) => pmap (polyMapEvalRingHom f y) q *> (polyMapEvalRingHom f y).func-+ *>
+                        pmap2 (+) ((polyMapEvalRingHom f y).func-* *> pmap (_ *) (toG y *> gy) *> zro_*-right) ((polyMapEvalRingHom f y).func-* *> pmap (_ *) Fy *> zro_*-right) *> zro-left
+                    }
+                  | hl : LDiv (polyMap f h) (prodLin l) => \new LDiv {
+                      | inv => polyMap f hF.inv
+                      | inv-right => inv (polyMapRingHom f).func-* *> pmap (polyMap f) hF.inv-right *> lp
+                    }
+        \in \case prodLin-divisor l (polyMap_isMonic gd.2) (inP hl) \with {
+          | inP (m, r, hr, _) => HasSubproduct.fromDivisor {_} {_} {l} {P i f y} (polyMap_isMonic gd.2) (inP hl) $ later (hy, \lam j =>
+              \have | ri (j : Fin m) : isIntegral (f RingHom.∘ i) (r j) => inP (g, gm, inv (toG (r j)) *> pmap (polyMapEvalRingHom f (r j)) (inv hG.inv-right) *> (polyMapEvalRingHom f (r j)).func-* *> pmap (* _) (pmap (polyEval __ (r j)) hr *> prodLin-root r j) *> zro_*-left)
+                    | ci : isIntegral (f RingHom.∘ i) (f (polyCoef h j)) => transport (isIntegral (f RingHom.∘ i)) (inv (pmap (polyCoef __ j) hr) *> polyCoef_polyMap) (prodLin-integral ri {j})
+              \in TruncP.map (Ai _ (integral-inj i f RingHom.field-isInj ci)) \lam s => (s.1, pmap f s.2 *> inv polyCoef_polyMap))
+        }
+  }

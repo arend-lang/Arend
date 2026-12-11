@@ -1,0 +1,137 @@
+{- | Places of an algebraic closure of a ℤ-valued field.
+ -   Public API:
+ -   * {intBall-integrallyClosed}: the valuation ring of an {IntValuedField} `k` is integrally closed in `k`;
+ -   * {closurePlace}: if `K` is a countable algebraic closure of `k` and `k` is a decidable subset of `K`, then there is a {Place} of `K` over `k`.
+ -   The ring {Place.valRing} is the integral closure of the valuation ring, which is a decidable subset of `K` by {integral-dec},
+ -   and its maximal ideal is constructed in {integral-maximalIdeal}.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.AlgebraicClosure
+\import Algebra.Field.AlgebraicClosure.IntegralDec
+\import Algebra.Field.IntValuation
+\import Algebra.Field.IntValuation.Extension
+\import Algebra.Field.IntValuation.ValuationRing
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Integral.MaximalIdeal
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Arith.Int
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Countable
+\open Monoid
+
+-- | The valuation ring is integrally closed
+\lemma intBall-integrallyClosed {k : IntValuedField} : isIntegrallyClosed (ICRing.embed {k} {intBall k})
+  => \lam x => \case \elim __ \with {
+    | inP (p, inP (n, pd, pc), px) => \case intBall-dec x \with {
+      | byLeft b => inP ((x, b), idp)
+      | byRight (x/=0, y) => \case expand p n pd pc (k.finv-right x/=0) y \with {
+        | inP (a, q) =>
+          \have | t : 0 = 1 + k.finv x * a.1 => inv (pmap (_ *) px *> k.zro_*-right) *> q
+                | xy : x * k.finv x = 1 => k.finv-right x/=0
+          \in inP (negative 1 * a, equation.cRing {pmap (x *) t, xy})
+      }
+    }
+  }
+  \where {
+    -- | If `x y = 1`, `y` is in the valuation ring, and `p` is monic of degree `n`, then `y^n p(x)` is of the form `1 + y a`
+    \lemma expand {k : IntValuedField} {x y : k} (p : Poly (ICRing (intBall k))) (n : Nat) (pd : degree<= p n) (pc : polyCoef p n = 1) (xy : x * y = 1) (Ay : intBall k y)
+      : ∃ (a : ICRing (intBall k)) (pow y n * polyMapEval (ICRing.embed {k} {intBall k}) p x = 1 + y * a.1) \elim n
+      | 0 => inP (0, rewrite (degree<=0 p pd) $ rewrite pc equation.cRing)
+      | suc n => \case \elim p, \elim pd, \elim pc \with {
+        | pzero, pd, pc => absurd $ k.zro/=ide (pmap __.1 pc)
+        | padd p e, pd, pc => \case expand p n pd pc xy Ay \with {
+          | inP (a, q) => inP (a + pow {ICRing (intBall k)} (y, Ay) n * e, step q xy (MonoidHom.func-pow {ICRing.embed {k} {intBall k}}))
+        }
+      }
+
+    \lemma step {R : CRing} {x y a e w p : R} {n : Nat} (q : pow y n * p = 1 + y * a) (xy : x * y = 1) (r : w = pow y n) : pow y (suc n) * (p * x + e) = 1 + y * (a + w * e)
+      => equation.cRing {q, xy, r}
+  }
+
+\func closurePlace {k : IntValuedField} {K : DiscreteField} (f : RingHom k K) (fc : IsAlgebraicClosure f) (Kc : Countable K) (kd : \Pi (z : K) -> Dec (∃ (a : k) (f a = z))) : Place k K f \cowith
+  | integral => fc.2
+  | valRing => integralClosure-subring ballEmbed
+  | valRing-closed xi => \case integralClosure-closed ballEmbed _ xi \with {
+    | inP (b, q) => transport (isIntegral ballEmbed) q b.2
+  }
+  | valRing-ball {a} Aa => integral_image ballEmbed (later (a, Aa))
+  | maxIdeal => closureMaxIdeal.1
+  | maxIdeal-max => closureMaxIdeal.2
+  | maxIdeal-unif => closureMaxIdeal.3
+  \where {
+    \func ballEmbed : RingHom (ICRing (intBall k)) K
+      => f RingHom.∘ ICRing.embed {k} {intBall k}
+
+    \lemma int-dec (y : K) : Dec (isIntegral ballEmbed y)
+      => integral-dec (ICRing.embed {k} {intBall k}) f intBall-integrallyClosed (\lam p => ext p) fc ball-dec y
+
+    \lemma ball-dec (z : K) : Dec (∃ (a : ICRing (intBall k)) (f a.1 = z))
+      => \case kd z \with {
+        | yes (inP (a, q)) => \case intBall-isDec a \with {
+          | yes b => yes $ inP ((a, b), q)
+          | no n => no \lam (inP (a', q')) => n $ transport (intBall k) (RingHom.field-isInj {_} {_} {f} (q' *> inv q)) a'.2
+        }
+        | no n => no \lam (inP (a, q)) => n (inP (a.1, q))
+      }
+
+    \func valRing-countable : Countable (integralClosure ballEmbed)
+      => surj-countable Kc {\lam x => aux x (int-dec x)} \lam y => inP (y.1, aux-val y (int-dec y.1))
+
+    \private \func aux (x : K) (d : Dec (isIntegral ballEmbed x)) : integralClosure ballEmbed \elim d
+      | yes e => (x, e)
+      | no _ => 0
+
+    \lemma aux-val (y : integralClosure ballEmbed) (d : Dec (isIntegral ballEmbed y.1)) : aux y.1 d = y \elim d
+      | yes e => ext idp
+      | no n => absurd (n y.2)
+
+    \lemma uniformizer-dec (a : ICRing (intBall k)) : TruncP (LDiv (ballUnif k) a) || ∃ (b : ICRing (intBall k)) (TruncP (LDiv (ballUnif k) (b * a - 1)))
+      => \case k.decideEq a.1 0 \with {
+        | yes a=0 => byLeft $ inP $ LDiv.make 0 $ ext $ k.zro_*-right *> inv a=0
+        | no a/=0 => \case LinearOrder.dec<_<= {IntRing} 0 (k.ival a.1 a/=0) \with {
+          | inl r => byLeft $ inP $ LDiv.make (k.finv k.ivalUnif * a.1, intBall-div a/=0 r) $ ext $ inv *-assoc *> pmap (* a.1) (k.finv-right k.ivalUnif/=0) *> ide-left
+          | inr r => byRight $ inP ((k.finv a.1, \lam q => \have t => k.ival-inv a/=0 q (k.finv-right a/=0) \in linarith), inP $ LDiv.make 0 $ ext $ k.zro_*-right *> inv (pmap (`- 1) (k.finv-left a/=0) *> negative-right))
+        }
+      }
+
+    \lemma div-dec (x : integralClosure ballEmbed) : Dec (TruncP (LDiv (integralClosure-left ballEmbed (ballUnif k)) x))
+      => \have fp/=0 : f k.ivalUnif /= 0 => \lam q => k.ivalUnif/=0 $ RingHom.field-isInj {_} {_} {f} (q *> inv f.func-zro)
+         \in \case int-dec (K.finv (f k.ivalUnif) * x.1) \with {
+           | yes d => yes $ inP $ LDiv.make (_, d) $ ext $ inv *-assoc *> pmap (* x.1) (K.finv-right fp/=0) *> ide-left
+           | no n => no \lam (inP (d : LDiv)) => n $ transport (isIntegral ballEmbed) (inv ide-left *> pmap (* d.inv.1) (inv $ K.finv-left fp/=0) *> *-assoc *> pmap (_ *) (pmap __.1 d.inv-right)) d.inv.2
+         }
+
+    \lemma unif-notInv : Not (TruncP (LDiv (integralClosure-left ballEmbed (ballUnif k)) 1))
+      => \lam (inP (d : LDiv)) =>
+        \have | e : f (k.finv k.ivalUnif) = d.inv.1 => inv ide-right *> pmap (_ *) (inv (pmap __.1 d.inv-right)) *> inv *-assoc *> pmap (* _) (inv f.func-* *> pmap f (k.finv-left k.ivalUnif/=0) *> f.func-ide) *> ide-left
+              | t : isIntegral (ICRing.embed {k} {intBall k}) (k.finv k.ivalUnif) => integral-inj (ICRing.embed {k} {intBall k}) f (\lam p => RingHom.field-isInj p) (transportInv (isIntegral ballEmbed) e d.inv.2)
+        \in \case intBall-integrallyClosed _ t \with {
+          | inP (b, q) =>
+            \have | p/=0 => k.finv/=0 k.ivalUnif/=0
+                  | t1 => b.2 (transportInv (__ /= 0) q p/=0) <=∘ =_<= (k.ival-cong q {_} {p/=0})
+                  | t2 => k.ival-inv k.ivalUnif/=0 p/=0 (k.finv-right k.ivalUnif/=0)
+                  | t3 => k.ival-unif
+            \in usingOnly (t1, t2, t3) linarith
+        }
+
+    \func closureMaxIdeal
+      => integral-maximalIdeal (integralClosure-left ballEmbed) (integralClosure-integral ballEmbed) valRing-countable (ballUnif k) uniformizer-dec div-dec unif-notInv
+  }

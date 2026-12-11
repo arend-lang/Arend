@@ -1,12 +1,10 @@
 {- | Discretely valued fields.
  -   Public API:
  -   * {DiscretelyValuedField}: a valued field with an ultrametric norm and a uniformizer;
- -     the density of units follows from the uniformizer;
- -   * {unitBall}: its closed unit ball, the valuation ring;
+ -     it is an {UltrametricValuedField};
  -   * {valuationRing}: the closed unit ball is a π-adic DVR.
  -}
 
-\import Algebra.Group
 \import Algebra.Meta
 \import Algebra.Monoid
 \import Algebra.Pointed
@@ -17,40 +15,32 @@
 \import Arith.Real.Field
 \import Function.Meta
 \import Logic
-\import Logic.Meta
 \import Order.Biordered
-\import Order.Lattice
 \import Order.LinearOrder
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
-\import Topology.MetricSpace
-\import Topology.TopSpace
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
-\import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.UltrametricField
 \import Topology.TopRing.ValuedField
 \open Monoid
 
 {- | A valued field with an ultrametric norm and an element `π` with `0 < |π| < 1` such that `|x| < 1` implies `|x| <= |π|`.
- -   The field `inv-dense` is implemented.
+ -   The fields `small-unit` and `unitBall-dec` are implemented.
  -}
-\class DiscretelyValuedField \extends ValuedField, UltrametricValuedRing {
+\class DiscretelyValuedField \extends UltrametricValuedField {
   | dvfUnif : E
   | dvfUnif>0 : 0 < norm dvfUnif
   | dvfUnif<1 : norm dvfUnif < 1
   | norm-discrete {x : E} : norm x < 1 -> norm x <= norm dvfUnif
 
-  | inv-dense Uo Ux => inv-dense-crit {\this} (\lam {eps} eps>0 => \case real_<-rat-char.1 dvfUnif<1 \with {
-      | inP (c, pc, c1) =>
-        \have | p<c : norm dvfUnif < c => real_<_U.2 pc
-              | c<1 : c < 1 => rat_real_<.2 (real_<_L.2 c1)
-              | b => rat_<1_pow-bound c<1 eps>0
-              | t1 : RealField.pow (norm dvfUnif) b.1 <= RealField.pow (Real.fromRat c) b.1 => RealField.pow_<=-monotone lnorm>=0 (LinearOrder.<_<= p<c)
-              | t2 : RealField.pow (Real.fromRat c) b.1 < eps => =_<= RealField.pow-rat <∘r rat_real_<.1 b.2
-        \in inP (pow dvfUnif b.1, Inv.Inv_pow (norm>0-inv dvfUnif>0), (=_<= lnorm_pow <=∘ t1) <∘r t2)
-    }) norm>0-inv Uo Ux
+  | small-unit => inP (dvfUnif, dvfUnif>0, dvfUnif<1)
+  | unitBall-dec x => \case real-located {norm (dvfUnif * x)} dvfUnif<1 \with {
+    | byLeft p => byRight $ RealField.<_*_positive-cancel-left (LinearOrder.<_<= {RealField} dvfUnif>0) (=_<= RealField.ide-right <∘r p <∘l =_<= lnorm_*)
+    | byRight p => byLeft \lam x>1 => <-irreflexive $ =_<= (inv RealField.ide-right) <∘r (RealField.<_*_positive-right dvfUnif>0 x>1 <∘l (=_<= (inv lnorm_*) <=∘ norm-discrete p))
+  }
 
   \lemma unif-inv : Inv dvfUnif
     => norm>0-inv dvfUnif>0
@@ -68,30 +58,6 @@
         \in linarith
     }) lnorm>=0
 }
-
--- | Invertible elements are dense in a valued ring with invertible elements of arbitrarily small norm
-\lemma inv-dense-crit {K : PseudoValuedRing} (small : \Pi {eps : Rat} -> 0 < eps -> ∃ (u : K) (Inv u) (lnorm u < eps))
-                      (pos-inv : \Pi {x : K} -> 0 < lnorm x -> Inv x) : IsDenseSet (\lam (x : K) => Inv x)
-  => \lam {x} Uo Ux => \case (dist_open {K}).1 Uo Ux \with {
-    | inP (eps, eps>0, h) => \case real-located {lnorm x} {0} {Real.fromRat (eps * ratio 1 2)} (rat_real_<.1 linarith) \with {
-      | byLeft x>0 => inP (x, pos-inv x>0, Ux)
-      | byRight x<e => \case small {eps * ratio 1 2} linarith \with {
-        | inP (u, ui, u<e) => inP (u, ui, h $ real_<_U.1 $
-            \have | t1 : lnorm (x - u) <= lnorm x + lnorm u => lnorm_+ <=∘ =_<= (pmap (_ +) (Real.=-upper.2 K.norm_negative))
-                  | t2 : Real.fromRat (eps * ratio 1 2) + Real.fromRat (eps * ratio 1 2) = Real.fromRat eps => RealAbGroup.+-rat *> pmap Real.fromRat linarith
-            \in transportInv (`< _) lnorm-ldist (linarith : lnorm (x - u) < Real.fromRat eps))
-      }
-    }
-  }
-
--- | The closed unit ball of a discretely valued field
-\func unitBall (K : DiscretelyValuedField) : SubRing K \cowith
-  | contains x => lnorm x <= 1
-  | contains_zro => =_<= lnorm_zro <=∘ LinearOrder.<_<= RealAbGroup.zro<ide
-  | contains_+ p q => K.lnorm-ultra <=∘ join-univ p q
-  | contains_negative p => =_<= (Real.=-upper.2 K.norm_negative) <=∘ p
-  | contains_ide => =_<= lnorm_ide
-  | contains_* p q => =_<= lnorm_* <=∘ RealField.<=_*-monotone p q lnorm>=0 (LinearOrder.<_<= RealAbGroup.zro<ide) <=∘ =_<= ide-left
 
 -- | constructive-dvr Theorem 4.6(1): the valuation ring of a discretely valued field is a π-adic DVR
 \func valuationRing (K : DiscretelyValuedField) : AdicDVR \cowith

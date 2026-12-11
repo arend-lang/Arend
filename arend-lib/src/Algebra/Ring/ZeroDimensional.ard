@@ -17,13 +17,15 @@
 \import Order.Lattice
 \import Order.PartialOrder
 \import Paths
+\import Algebra.Group
+\import Set
 \import Paths.Meta
 \open Monoid
 
 \lemma zeroDimensional-char {R : CRing} : TFAE (
   R.IsZeroDimensional,
   R.Dim<= 0,
-  \Pi (a : R) -> ∃ (b : R) (k : Nat) (k /= 0) (b * b = b) (LDiv (pow a k) b) (LDiv b (pow a k))
+  ∀ a ∃ (b : R) (k : Nat) (k /= 0) (b * b = b) (LDiv (pow a k) b) (LDiv b (pow a k))
 ) => TFAE.cycle (
   \lam zd x => \case zd (x 0) \with {
     | inP (b,n,p) => inP (b :: nil, n :: nil, equation)
@@ -116,3 +118,49 @@
 \func zeroDim->field {R : ImpotentCRing} (zd : R.IsZeroDimensional) : DiscreteField { | CRing => R } \cowith
   | zro/=ide => R.zro/=ide
   | eitherZeroOrInv => zeroDim->inv zd
+
+-- | In a zero-dimensional ring with decidable equality, it is decidable whether a finitely generated ideal is proper
+\lemma zeroDim-proper-dec {R : CRing} (zd : R.IsZeroDimensional) (d : \Pi (x : R) -> Dec (x = 0)) {I : Ideal R} (Ig : I.IsFinitelyGenerated) : Dec (I 1)
+  \elim Ig
+  | inP (l, lg) => \case annihilator zd (\lam j => lg.1 j) \with {
+    | inP (v, vv=v, Iv, vl) => \case d v \with {
+      | yes v=0 => yes $ transport I (pmap (1 -) v=0 *> equation.abGroup) Iv
+      | no v/=0 => no \lam I1 => v/=0 \case lg.2 I1 \with {
+        | inP (c, q) =>
+          \let N : Ideal R => Ideal.radical {Ideal.closure1 0}
+          \in \case (N.bigSum (\lam j => c j * (v * l j)) (\lam j => N.ideal-left (TruncP.map (vl j) \lam s => (s.1, Ideal.closure1-lem.2 $ inP (0, s.2 *> inv R.zro_*-left)))) : N (R.BigSum \lam j => c j * (v * l j))) \with {
+            | inP (n, n0) => \case Ideal.closure1-lem.1 n0 \with {
+              | inP (b, bq) =>
+                \have | e : R.BigSum (\lam j => c j * (v * l j)) = v => inv (R.BigSum-ldistr *> pmap R.BigSum (exts \lam j => equation.cRing)) *> pmap (v *) (inv q) *> ide-right
+                \in idempotent-pow vv=v n *> pmap (v *) (pmap (pow __ n) (inv e) *> bq *> R.zro_*-left) *> R.zro_*-right
+            }
+          }
+      }
+    }
+  }
+  \where {
+    -- | An idempotent `v` with `1 - v ∈ I` such that `v` annihilates the elements `l_j` of `I` up to nilpotents
+    \lemma annihilator {R : CRing} (zd : R.IsZeroDimensional) {I : Ideal R} {l : Array R} (Il : \Pi (j : Fin l.len) -> I (l j))
+      : ∃ (v : R) (v * v = v) (I (1 - v)) (\Pi (j : Fin l.len) -> ∃ (n : Nat) (pow (v * l j) n = 0)) \elim l
+      | nil => inP (1, ide-left, transportInv I negative-right I.contains_zro, \case __)
+      | a :: l => \case annihilator zd (\lam j => Il (suc j)), zeroDimensional-char 0 2 zd a \with {
+        | inP (v, vv=v, Iv, vl), inP (e, k, k/=0, ee=e, a^k|e, e|a^k) =>
+          \have Ie : I e => Ideal.ldiv a^k|e $ Ideal.ldiv (pow-ldiv1 k/=0) (Il 0)
+          \in inP (v * (1 - e), equation.cRing {vv=v, ee=e}, transport I (equation.cRing : (1 - v) + v * e = 1 - v * (1 - e)) (I.contains_+ Iv (I.ideal-left Ie)), \case \elim __ \with {
+            | 0 => inP (k, R.pow_*-comm *> pmap2 (*) (inv (suc-pow k/=0)) (inv (LDiv.inv-right {e|a^k})) *> equation.cRing {ee=e})
+            | suc j => TruncP.map (vl j) \lam s => (s.1, pmap (pow __ s.1) (equation.cRing : v * (1 - e) * l j = (1 - e) * (v * l j)) *> R.pow_*-comm *> pmap (_ *) s.2 *> R.zro_*-right)
+          })
+      }
+
+    \lemma suc-pow {R : CRing} {x : R} {k : Nat} (k/=0 : k /= 0) : x * pow x (pred k) = pow x k \elim k
+      | 0 => absurd (k/=0 idp)
+      | suc k => *-comm
+
+    \func pow-ldiv1 {R : CRing} {x : R} {k : Nat} (k/=0 : k /= 0) : LDiv x (pow x k) \elim k
+      | 0 => absurd (k/=0 idp)
+      | suc k => LDiv.make (pow x k) *-comm
+
+    \lemma idempotent-pow {R : CRing} {v : R} (p : v * v = v) (n : Nat) : v = v * pow v n \elim n
+      | 0 => inv ide-right
+      | suc n => inv p *> pmap (* v) (idempotent-pow p n) *> *-assoc
+  }
