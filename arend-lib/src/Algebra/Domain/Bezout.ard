@@ -1,4 +1,5 @@
-\import Algebra.Domain.GCD(GCDDomain)
+\import Algebra.Domain.GCD
+\import Algebra.Domain.Prufer
 \import Algebra.Group
 \import Algebra.Meta
 \import Algebra.Monoid
@@ -7,9 +8,8 @@
 \import Algebra.Ring
 \import Algebra.Ring.Ideal
 \import Algebra.Ring.Reduced
-\import Algebra.Semiring
 \import Data.Array
-\import Data.Fin (fsuc/=)
+\import Data.Fin
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -113,8 +113,15 @@
       })
 }
 
-\class BezoutDomain \extends GCDDomain, BezoutRing {
+\class BezoutDomain \extends GCDDomain, BezoutRing, PruferDomain {
   | isGCDDomain x y _ _ => TruncP.map (isBezout x y) (\lam p => bezoutGCD p.3 p.4)
+  | isArithmetical {x} x#0 y => TruncP.map (isBezout x y) \lam (s,t,d1,d2) =>
+      \have | d#0 : #0 (s * x + t * y) => #0-*-left (transportInv #0 d1.inv-right x#0)
+            | q : s * d1.inv + t * d2.inv = 1 => nonZero-cancel-left (apartNonZero d#0) $ equation.cRing {d1.inv-right, d2.inv-right}
+            | h : 1 - t * d2.inv = s * d1.inv => rewriteI q equation.cRing
+      \in (t * d2.inv, t * d1.inv, s * d2.inv,
+           pmap (t * d2.inv *) (inv d1.inv-right) *> equation.cRing *> pmap (t * d1.inv *) d2.inv-right,
+           pmap (* y) h *> pmap (s * d1.inv *) (inv d2.inv-right) *> equation.cRing *> pmap (s * d2.inv *) d1.inv-right)
 } \where {
   \class Dec \extends StrictBezoutDomain, GCDDomain.Dec
     | isStrictBezout => PPRing.bezout->strictBezout isBezout

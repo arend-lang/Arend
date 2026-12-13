@@ -1,0 +1,196 @@
+{- | Examples of Dedekind domains (MRR, Chapter XIII).
+ -   Public API:
+ -   * {discreteDVR-dedekind}: a discrete DVR is a discrete Dedekind domain;
+ -   * {singletonDedekindSet}: a single discrete absolute value forms a Dedekind set;
+ -   * {unitBallDomain}: the unit ball of a discretely valued field is a Dedekind domain;
+ -   * {padicIntDomain}: `ℤ_p` is a Dedekind domain (its equality is not decidable);
+ -   * {ratDedekindSet}: the `p`-adic absolute values on `ℚ` form a Dedekind set (MRR XIII.1, Exercise 1);
+ -   * {ratIntegers-char}: its ring of integers is `ℤ`;
+ -   * {ratIntegersDomain}: the corresponding discrete Dedekind domain.
+ -}
+
+\import Algebra.Domain.DVR
+\import Algebra.Domain.Euclidean (IntDomain, nat_gcd-univ)
+\import Algebra.Domain.Dedekind
+\import Algebra.Domain.Dedekind.DedekindSet
+\import Algebra.Domain.Dedekind.Domain
+\import Algebra.Field
+\import Algebra.Field.DiscreteAbsValue
+\import Algebra.Monoid.Prime
+\import Algebra.Ring.AdicDVR.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Ostrowski
+\import Arith.PAdic.Int (pos-pow)
+\import Arith.PAdic.RatValuation
+\import Arith.Prime
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Array
+\import Data.Or
+\import Function.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths.Meta
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing.UltrametricField (pow-small)
+\import Arith.PAdic.Field
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set
+
+\open Monoid
+
+-- | A discrete DVR is a discrete Dedekind domain
+\func discreteDVR-dedekind (R : DiscreteDVR) : DedekindDomain.Dec \cowith
+  | PruferDomain => R.valuationRing
+  | decideEq => R.decideEq
+  | nonZeroApart => R.nonZeroApart
+  | zeroProduct => R.zeroProduct
+  | isNoetherian => R.isNoetherian
+  | isNoetherianAt _ => noetherian->noetherianAt R.isNoetherian _
+
+-- | A single discrete absolute value forms a Dedekind set
+\func singletonDedekindSet {k : Field} (v : DiscreteAbsValue k) : DedekindSet k \cowith
+  | places => \new DecSet (\Sigma) { | decideEq _ _ => yes idp }
+  | places-inh => inP ()
+  | absValue _ => v
+  | finite-support _ => inP (() :: nil, \lam _ => byLeft (0, idp))
+  | separation q/=q' => absurd (q/=q' idp)
+
+-- | The unit ball of a discretely valued field is a Dedekind domain
+\func unitBallDomain (K : DiscretelyValuedField) : DedekindDomain
+  => integersDomain (singletonDedekindSet (DiscreteAbsValue.fromField K))
+
+-- | The `p`-adic integers form a Dedekind domain
+\func padicIntDomain (P : Prime {NatSemiring}) : DedekindDomain
+  => unitBallDomain (PAdic P)
+
+-- # The integers
+
+-- | The set of prime numbers
+\func primeSet : DecSet \cowith
+  | E => \Sigma (n : Nat) (Prime n)
+  | decideEq x y => \case decideEq x.1 y.1 \with {
+    | yes e => yes (ext e)
+    | no n => no \lam p => n (pmap __.1 p)
+  }
+
+-- | The `p`-adic absolute values on `ℚ` form a Dedekind set
+\func ratDedekindSet : DedekindSet RatField \cowith
+  | places => primeSet
+  | places-inh => inP (2, isPrime=>prime idp)
+  | absValue P => ratPAdicNorm P.2
+  | finite-support x => inP (primesUpTo (ratDenom x), \lam P => \case LinearOrder.dec<_<= (ratDenom x) P.1 \with {
+    | inl d<P => byRight $ rat-norm<=1 x \lam d => <-irreflexive (d<P <∘l ldiv_<= ratDenom/=0 d)
+    | inr P<=d => byLeft (primesUpTo-index P<=d)
+  })
+  | separation {q} {q'} q/=q' {eps} eps>0 => \case real_<-rat-char.1 eps>0 \with {
+    | inP (e, e>0, eL) => \case pow-small {ratPAdicNorm q.2} (prime-norm<1 q) e>0, pow-small {ratPAdicNorm q'.2} (prime-norm<1 q') e>0 \with {
+      | inP (N, qN), inP (N', qN') => \case IntDomain.gcd_bezout (IsCoprime.=>gcd (prime-pows-coprime q/=q' N N')) \with {
+        | inP (s, t, st) =>
+          \have | e<eps : Real.fromRat e < eps => real_<_L.2 eL
+                | ts : Ring.intCoef {RatField} (t * pos (pow q'.1 N')) = Ring.intCoef t * pow (natCoef q'.1) N'
+                    => intMap.func-* {RatField} {t} {pos (pow q'.1 N')} *> pmap (_ *) ratNatCoef-pow
+                | ss : Ring.intCoef {RatField} (s * pos (pow q.1 N)) = Ring.intCoef s * pow (natCoef q.1) N
+                    => intMap.func-* {RatField} {s} {pos (pow q.1 N)} *> pmap (_ *) ratNatCoef-pow
+                | st' : Ring.intCoef {RatField} (s * pos (pow q.1 N)) + Ring.intCoef {RatField} (t * pos (pow q'.1 N')) = 1
+                    => inv intMap.func-+ *> pmap Ring.intCoef st *> intMap.func-ide
+          \in inP (Ring.intCoef (t * pos (pow q'.1 N')), \lam P => int-norm<=1 P _,
+                   (=_<= (pmap (lnorm {ratPAdicNorm q.2}) (pmap (\lam z => Ring.intCoef {RatField} (t * pos (pow q'.1 N')) - z) (inv st') *> equation.abGroup)
+                          *> Real.=-upper.2 (ratPAdicNorm q.2).norm_negative *> pmap (lnorm {ratPAdicNorm q.2}) ss *> lnorm_* {ratPAdicNorm q.2})
+                     <=∘ RealField.<=_*_positive-left (int-norm<=1 q s) (lnorm>=0 {ratPAdicNorm q.2}) <=∘ =_<= ide-left) <∘r (qN <∘ e<eps),
+                   (=_<= (pmap (lnorm {ratPAdicNorm q'.2}) ts *> lnorm_* {ratPAdicNorm q'.2})
+                     <=∘ RealField.<=_*_positive-left (int-norm<=1 q' t) (lnorm>=0 {ratPAdicNorm q'.2}) <=∘ =_<= ide-left) <∘r (qN' <∘ e<eps))
+      }
+    }
+  }
+  \where {
+    \func consIf {n : Nat} (d : Dec (Prime n)) (l : Array primeSet) : Array primeSet \elim d
+      | yes pp => (n, pp) :: l
+      | no _ => l
+
+    -- | The primes `<= n`
+    \func primesUpTo (n : Nat) : Array primeSet \elim n
+      | 0 => nil
+      | suc n => consIf {suc n} prime-isDec (primesUpTo n)
+
+    \func primesUpTo-index {p : primeSet} {n : Nat} (p<=n : p.1 <= n) : Index p (primesUpTo n) \elim n
+      | 0 => absurd $ <-irreflexive $ NatOrder.zero<suc <∘ prime>1 p.2 <∘l p<=n
+      | suc n => \case prime-isDec {suc n} \as d \return Index p (consIf d (primesUpTo n)) \with {
+        | yes pp => \case decideEq p.1 (suc n) \with {
+          | yes e => (0, ext (inv e))
+          | no ne => \have i => primesUpTo-index (below p<=n ne) \in (suc i.1, i.2)
+        }
+        | no np => primesUpTo-index $ below p<=n \lam e => np (transport Prime e p.2)
+      }
+
+    \lemma below {m n : Nat} (m<=sn : m <= suc n) (ne : m /= suc n) : m <= n
+      => \case LinearOrder.dec<_<= m (suc n) \with {
+        | inl r => <_suc_<= r
+        | inr r => absurd $ ne (<=-antisymmetric m<=sn r)
+      }
+
+    \lemma intCoef-rat (a : Int) : Ring.intCoef {RatField} a = Rat.fromInt a \elim a
+      | pos n => idp
+      | neg (suc n) => idp
+
+    \lemma int-norm<=1 (P : primeSet) (a : Int) : lnorm {ratPAdicNorm P.2} (Ring.intCoef a) <= 1
+      => rat_real_<=.1 $ transportInv (\lam z => padicAbs P.2 z <= 1) (intCoef-rat a) (padicAbs-int<=1 {P.2})
+
+    \lemma rat-norm<=1 {P : primeSet} (x : Rat) (nd : Not (LDiv P.1 (ratDenom x))) : lnorm {ratPAdicNorm P.2} x <= 1
+      => \have dn : padicAbs P.2 (ratDenom x) = 1 => padicAbs-nat {P.2} ratDenom/=0 *> pmap (\lam v => RatField.finv (natCoef (pow P.1 v))) ((padicValNat=0 {P.2} ratDenom/=0).2 nd) *> RatField.finv_ide
+         \in rat_real_<=.1 $ =_<= (inv ide-left *> pmap (`* padicAbs P.2 x) (inv dn) *> inv (padicAbs-* {P.2}) *> pmap (padicAbs P.2) rat*denom-left) <=∘ padicAbs-int<=1 {P.2}
+
+    \lemma prime-norm<1 (P : primeSet) : lnorm {ratPAdicNorm P.2} (natCoef P.1) < 1
+      => rat_real_<.1 $ transportInv (__ < 1) (padicAbs-prime {P.2}) (padicBase P.2).base<1
+
+    \lemma prime-nodiv {q q' : primeSet} (q/=q' : q /= q') : Not (LDiv q.1 q'.1)
+      => \lam d => \case (transport (\lam X => X) prime-div q'.2).2 d \with {
+        | byLeft e => q/=q' (ext e)
+        | byRight e => <-irreflexive $ transport (1 <) e (prime>1 q.2)
+      }
+
+    \lemma prime-pows-coprime {q q' : primeSet} (q/=q' : q /= q') (N N' : Nat) : IsCoprime {IntDomain} (pos (pow q.1 N)) (pos (pow q'.1 N'))
+      => transportInv (IsCoprime __ _) pos-pow $ transportInv (IsCoprime _) pos-pow $
+           IntDomain.IsCoprime_pow-right (IntDomain.IsCoprime_pow-left (coprime-one.prime-coprime q.2 (prime-nodiv q/=q')))
+  }
+
+-- | The ring of integers of {ratDedekindSet} is `ℤ`
+\lemma ratIntegers-char (x : Rat) : ratDedekindSet.integers x <-> ∃ (a : Int) (x = a)
+  => (\lam xR => \case decideEq (ratDenom x) 1 \with {
+        | yes d=1 => inP (ratNom x, Rat.ext idp d=1)
+        | no d/=1 => \case exists-prime-divisor d/=1 \with {
+          | (p, pp, pd) => absurd (denom-contr x xR pp pd)
+        }
+      },
+      \lam (inP (a, e)) P => transportInv (\lam z => lnorm {ratPAdicNorm P.2} z <= 1) (e *> inv (ratDedekindSet.intCoef-rat a)) (ratDedekindSet.int-norm<=1 P a))
+  \where
+    \lemma denom-contr (x : Rat) (xR : ratDedekindSet.integers x) {p : Nat} (pp : Prime p) (pd : LDiv p (ratDenom x)) : Empty
+      => \have | nn : Not (LDiv p (iabs (ratNom x))) => \lam d => <-irreflexive $ prime>1 pp <∘l ldiv_<= suc/=0 (transport (LDiv p) (ratReduced x) (nat_gcd-univ d pd))
+               | nom/=0 : ratNom x /= 0 => \lam e => nn $ transportInv (\lam z => LDiv p (iabs z)) e (\new LDiv p 0 0 (NatSemiring.zro_*-right {p}))
+               | nom1 : padicAbs pp (ratNom x) = 1
+                   => padicAbs-int {pp} nom/=0 *> pmap (\lam v => RatField.finv (natCoef (pow p v))) ((padicValNat=0 {pp} (iabs/=0 nom/=0)).2 nn) *> RatField.finv_ide
+               | dsplit : natCoef {RatField} (ratDenom x) = natCoef p * natCoef pd.inv => pmap (natCoef {RatField}) (inv pd.inv-right) *> RatField.natCoef_*
+               | d<1 : lnorm {ratPAdicNorm pp} (natCoef (ratDenom x)) < 1
+                   => (=_<= (pmap (lnorm {ratPAdicNorm pp}) dsplit *> lnorm_* {ratPAdicNorm pp} {natCoef p} {natCoef pd.inv}) <=∘ RealField.<=_*_positive-right (lnorm>=0 {ratPAdicNorm pp}) (ratDedekindSet.int-norm<=1 (p, pp) (pos pd.inv)) <=∘ =_<= ide-right)
+                      <∘r ratDedekindSet.prime-norm<1 (p, pp)
+         \in <-irreflexive $ (=_<= (inv (pmap Real.fromRat nom1) *> pmap (lnorm {ratPAdicNorm pp}) (inv rat*denom-left) *> lnorm_* {ratPAdicNorm pp} {natCoef (ratDenom x)} {x})
+                                <=∘ RealField.<=_*_positive-right (lnorm>=0 {ratPAdicNorm pp}) (xR (p, pp)) <=∘ =_<= ide-right) <∘r d<1
+
+-- | `ℤ` as the discrete Dedekind domain of integers of {ratDedekindSet}
+\func ratIntegersDomain : DedekindDomain.Dec
+  => integersDomain-dec ratDedekindSet

@@ -1,0 +1,84 @@
+{- | Dedekind sets of valuations (MRR, Chapter XIII, Section 1).
+ -   Public API:
+ -   * {DedekindSet}: a nonempty discrete set of discrete absolute values on a Heyting field `k` such that
+ -     every element has norm `<= 1` outside a finite set of places, and distinct places can be separated by integers;
+ -   * {DedekindSet.integers}: the ring of integers, the elements of norm `<= 1` at every place;
+ -   * {DedekindSet.ring}: the ring of integers as an integral domain;
+ -   * {DedekindSet.integers-dec}: the integers form a detachable subset of `k` (MRR 1.2);
+ -   * {DedekindSet.unit-support}: an element apart from `0` has norm `1` outside a finite set of places.
+ -}
+
+\import Algebra.Domain
+\import Algebra.Field
+\import Algebra.Field.DiscreteAbsValue
+\import Algebra.Field.SubField
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.SubRing
+\import Arith.Real
+\import Arith.Real.Field
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set
+\import Set.Fin
+\import Topology.NormedAbGroup
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.ValuedField
+\open Monoid
+
+-- | A Dedekind set of valuations on a Heyting field `k` (MRR XIII.1.1)
+\record DedekindSet (k : Field) {
+  | places : DecSet
+  | places-inh : TruncP places
+  | absValue : places -> DiscreteAbsValue k
+  -- | every element has norm `<= 1` outside a finite set of places
+  | finite-support (x : k) : ∃ (T : Array places) (\Pi (p : places) -> (\Sigma (j : Fin T.len) (T j = p)) || (lnorm {absValue p} x <= 1))
+  -- | distinct places can be separated by integers
+  | separation {q q' : places} (q/=q' : q /= q') {eps : Real} (eps>0 : 0 < eps)
+    : ∃ (x : k) (\Pi (p : places) -> lnorm {absValue p} x <= 1) (lnorm {absValue q} (x - 1) < eps) (lnorm {absValue q'} x < eps)
+
+  -- | The norm of `x` at the place `p`
+  \func vnorm (p : places) (x : k) : Real => lnorm {absValue p} x
+
+  -- | The ring of integers: elements of norm `<= 1` at every place
+  \func integers : SubRing k \cowith
+    | contains x => \Pi (p : places) -> unitBall (absValue p) x
+    | contains_zro p => (unitBall (absValue p)).contains_zro
+    | contains_+ cx cy p => (unitBall (absValue p)).contains_+ (cx p) (cy p)
+    | contains_negative cx p => (unitBall (absValue p)).contains_negative (cx p)
+    | contains_ide p => (unitBall (absValue p)).contains_ide
+    | contains_* cx cy p => (unitBall (absValue p)).contains_* (cx p) (cy p)
+
+  -- | The ring of integers as an integral domain
+  \func ring : IntegralDomain => subRingDomain integers
+
+  -- | The integers form a detachable subset of `k` (MRR XIII.1.2)
+  \lemma integers-dec (x : k) : Dec (integers x)
+    => \case finite-support x \with {
+      | inP (T, Tx) => \case FinDec.fin-dec (\lam (j : Fin T.len) => \new Decide (lnorm {absValue (T j)} x <= 1) (dec-ball (T j) x)) \with {
+        | yes q => yes \lam p => \case Tx p \with {
+          | byLeft (j, Tj=p) => transport (\lam p => lnorm {absValue p} x <= 1) Tj=p (q j)
+          | byRight r => r
+        }
+        | no nq => no \lam c => nq \lam j => c (T j)
+      }
+    }
+    \where
+      \lemma dec-ball (p : places) (x : k) : Dec (lnorm {absValue p} x <= 1)
+        => \case (absValue p).unitBall-dec x \with {
+          | byLeft r => yes r
+          | byRight r => no \lam s => s r
+        }
+
+  -- | An integer apart from `0` has norm `1` outside a finite set of places
+  \lemma unit-support {x : k} (xi : Inv x) (xR : integers x)
+    : ∃ (T : Array places) (\Pi (p : places) -> (\Sigma (j : Fin T.len) (T j = p)) || (lnorm {absValue p} x = 1))
+    => \case finite-support xi.inv \with {
+      | inP (T, Tx) => inP (T, \lam p => ||.map (\lam s => s) (\lam (r : lnorm {absValue p} xi.inv <= 1) => <=-antisymmetric (xR p)
+           (=_<= (inv ((absValue p).lnorm_inv xi)) <=∘ RealField.<=_*_positive-right lnorm>=0 r <=∘ =_<= ide-right)) (Tx p))
+    }
+}

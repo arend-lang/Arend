@@ -1,0 +1,234 @@
+{- | Approximation theorems for Dedekind sets of valuations (MRR, Chapter XIII, Section 1).
+ -   Public API:
+ -   * {near-one}: an integer close to `1` at a place `p` and close to `0` at finitely many other places;
+ -   * {approx-norms}, {approx-values}: an element with prescribed norms at finitely many places which is integral elsewhere;
+ -   * {strong-approximation}: for a finite array of places `T` and targets `t`, an element `y` with `|y - t(p)|_p <= eps` for `p` in `T`
+ -     which is integral at all places outside `T` (MRR 1.5);
+ -   * {support-array}: finitely many elements have norm `<= 1` outside a common finite set of places;
+ -   * {ultra-BigSum-near}, {real-ultra-BigSum-bound}: estimates for finite sums in ultrametric valued rings;
+ -   * {real-lower-bound}: a positive lower bound of finitely many positive reals;
+ -   * {div-le}, {ultra-close}, {one<=norm}: elementary norm estimates.
+ -}
+
+\import Algebra.Domain.Dedekind.DedekindSet
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Array
+\import Data.Fin (fsuc/=)
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set
+\import Set.Fin
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.NormedRing.Ultrametric
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.ValuedField
+\open Monoid
+
+-- | A finite sum of terms of norm `<= c` has norm `<= c`
+\lemma real-ultra-BigSum-bound {K : UltrametricValuedRing} {l : Array K} {c : Real} (c>=0 : 0 <= c)
+                               (h : \Pi (j : Fin l.len) -> lnorm (l j) <= c) : lnorm (K.BigSum l) <= c \elim l
+  | nil => =_<= lnorm_zro <=∘ c>=0
+  | a :: l => K.lnorm-ultra <=∘ join-univ (h 0) (real-ultra-BigSum-bound c>=0 \lam j => h (suc j))
+
+-- | If `|l_j - c| <= r` and `|l_i| <= r` for `i /= j`, then `|∑ l - c| <= r`
+\lemma ultra-BigSum-near {K : UltrametricValuedRing} {l : Array K} (j : Fin l.len) {c : K} {r : Real} (r>=0 : 0 <= r)
+                         (hj : lnorm (l j - c) <= r) (hi : \Pi (i : Fin l.len) -> i /= j -> lnorm (l i) <= r) : lnorm (K.BigSum l - c) <= r \elim l, j
+  | a :: l, 0 => transportInv (\lam z => lnorm z <= r) (equation.abGroup : a + K.BigSum l - c = (a - c) + K.BigSum l) $
+                  K.lnorm-ultra <=∘ join-univ hj (real-ultra-BigSum-bound r>=0 \lam i => hi (suc i) (\case __))
+  | a :: l, suc j => transportInv (\lam z => lnorm z <= r) (equation.abGroup : a + K.BigSum l - c = a + (K.BigSum l - c)) $
+                     K.lnorm-ultra <=∘ join-univ (hi 0 (\case __)) (ultra-BigSum-near j r>=0 hj \lam i q => hi (suc i) (fsuc/= q))
+
+\lemma ultra-near1-mul {K : UltrametricValuedRing} {a b : K} {d : Real} (a<=1 : lnorm a <= 1) (a1 : lnorm (a - 1) <= d) (b1 : lnorm (b - 1) <= d)
+  : lnorm (a * b - 1) <= d
+  => transportInv (\lam z => lnorm z <= d) (equation.ring : a * b - 1 = a * (b - 1) + (a - 1)) $
+      K.lnorm-ultra <=∘ join-univ (=_<= lnorm_* <=∘ RealField.<=_*-monotone a<=1 b1 lnorm>=0 real-0<=1 <=∘ =_<= ide-left) a1
+
+\lemma mul-bound {K : PseudoValuedRing} {a b : K} {c d : Real} (a<=c : lnorm a <= c) (b<=d : lnorm b <= d) (c>=0 : 0 <= c) : lnorm (a * b) <= c * d
+  => =_<= lnorm_* <=∘ RealField.<=_*-monotone a<=c b<=d lnorm>=0 c>=0
+
+\lemma real-0<=1 : (0 : Real) <= 1
+  => LinearOrder.<_<= RealAbGroup.zro<ide
+
+-- | An integer close to `1` at `p` and close to `0` at the places of `L` different from `p`
+\lemma near-one {k : Field} {D : DedekindSet k} (p : D.places) (L : Array D.places) {d : Real} (d>0 : 0 < d)
+  : ∃ (e : k) (D.integers e) (D.vnorm p (e - 1) <= d) (\Pi (i : Fin L.len) -> L i /= p -> D.vnorm (L i) e <= d) \elim L
+  | nil => inP (1, D.integers.contains_ide, =_<= (pmap lnorm negative-right *> lnorm_zro) <=∘ LinearOrder.<_<= d>0, \case __)
+  | q :: L => \case near-one p L d>0 \with {
+    | inP (e, eR, e1, eL) => \case decideEq q p \with {
+      | yes q=p => inP (e, eR, e1, \case \elim __ \with {
+        | 0 => \lam q/=p => absurd (q/=p q=p)
+        | suc i => eL i
+      })
+      | no q/=p => \case D.separation (\lam p=q => q/=p (inv p=q)) d>0 \with {
+        | inP (x, xR, x1, xq) => inP (x * e, D.integers.contains_* xR eR, ultra-near1-mul (xR p) (LinearOrder.<_<= x1) e1, \case \elim __ \with {
+          | 0 => \lam _ => transport (_ <=) ide-right $ mul-bound (LinearOrder.<_<= xq) (eR q) (LinearOrder.<_<= d>0)
+          | suc i => \lam ne => transport (_ <=) ide-left $ mul-bound (xR (L i)) (eL i ne) real-0<=1
+        })
+      }
+    }
+  }
+
+-- | Finitely many elements have norm `<= 1` outside a common finite set of places
+\lemma support-array {k : Field} {D : DedekindSet k} (xs : Array k)
+  : ∃ (S : Array D.places) (\Pi (j : Fin xs.len) (q : D.places) -> Index q S || D.vnorm q (xs j) <= 1) \elim xs
+  | nil => inP (nil, \case __)
+  | x :: xs => \case D.finite-support x, support-array xs \with {
+    | inP (S1, h1), inP (S2, h2) => inP (S1 ++ S2, \case \elim __ \with {
+      | 0 => \lam q => ||.map index-left (\lam r => r) (h1 q)
+      | suc j => \lam q => ||.map index-right (\lam r => r) (h2 j q)
+    })
+  }
+
+-- | Strong approximation (MRR XIII.1.5)
+\lemma strong-approximation {k : Field} {D : DedekindSet k} (T : Array D.places) (t : D.places -> k) {eps : Real} (eps>0 : 0 < eps)
+  : ∃ (y : k) (\Pi (j : Fin T.len) -> D.vnorm (T j) (y - t (T j)) <= eps) (\Pi (q : D.places) -> Not (Index q T) -> D.vnorm q y <= 1)
+  => \case support-array {k} {D} (\new Array k T.len (\lam j => t (T j))) \with {
+    | inP (S, Sh) =>
+      \have eps'>0 : 0 < eps ∧ 1 => real_<_L.2 (RealAbGroup.meet_L.2 (real_<_L.1 eps>0, real_<_L.1 RealAbGroup.zro<ide))
+      \in \case core (nub T) (\lam r => nub-isInj r) S t (\lam j' q nq => \case nub-preimage j' \with {
+        | (i, e) => \case Sh i q \with {
+          | byLeft s => absurd $ nq (index-right s)
+          | byRight b => transportInv (\lam z => D.vnorm q (t z) <= 1) e b
+        }
+      }) eps'>0 meet-right \with {
+        | inP (y, yb, yq) => inP (y, \lam j => \case nub-isSurj T j \with {
+          | (j', e) => transport (\lam z => D.vnorm z (y - t z) <= eps ∧ 1) e (yb j') <=∘ meet-left
+        }, \lam q qT => yq q \lam (j', r) => \case nub-preimage j' \with {
+          | (i, e) => qT (i, inv e *> r)
+        })
+      }
+  }
+  \where {
+    \lemma real-bound {m : Nat} (g : Fin m -> Real) : ∃ (M : Real) (0 < M) (\Pi (j : Fin m) -> g j <= M) \elim m
+      | 0 => inP (1, RealAbGroup.zro<ide, \case __)
+      | suc m => \case real-bound (\lam j => g (suc j)) \with {
+        | inP (M, M>0, h) => inP (M ∨ g 0, M>0 <∘l join-left, \case \elim __ \with {
+          | 0 => join-right
+          | suc j => h j <=∘ join-left
+        })
+      }
+
+    \lemma real-bound2 {n m : Nat} (g : Fin n -> Fin m -> Real) : ∃ (M : Real) (0 < M) (\Pi (i : Fin n) (j : Fin m) -> g i j <= M) \elim n
+      | 0 => inP (1, RealAbGroup.zro<ide, \case __)
+      | suc n => \case real-bound2 (\lam i => g (suc i)), real-bound (g 0) \with {
+        | inP (M, M>0, h), inP (M', M'>0, h') => inP (M ∨ M', M>0 <∘l join-left, \case \elim __ \with {
+          | 0 => \lam j => h' j <=∘ join-right
+          | suc i => \lam j => h i j <=∘ join-left
+        })
+      }
+
+    -- | Strong approximation for an injective array of places, with targets integral outside `T ++ E`
+    \lemma core {k : Field} {D : DedekindSet k} (T : Array D.places) (Tinj : \Pi {i j : Fin T.len} -> T i = T j -> i = j)
+                (E : Array D.places) (t : D.places -> k)
+                (supp : \Pi (j : Fin T.len) (q : D.places) -> Not (Index q (T ++ E)) -> D.vnorm q (t (T j)) <= 1)
+                {eps : Real} (eps>0 : 0 < eps) (eps<=1 : eps <= 1)
+      : ∃ (y : k) (\Pi (j : Fin T.len) -> D.vnorm (T j) (y - t (T j)) <= eps) (\Pi (q : D.places) -> Not (Index q T) -> D.vnorm q y <= 1)
+      => \case real-bound2 (\lam (j : Fin T.len) (i : Fin (T ++ E).len) => D.vnorm ((T ++ E) i) (t (T j))) \with {
+        | inP (M, M>0, Mb) =>
+          \let d => eps * RealField.pinv M M>0
+          \in \have | d>0 : 0 < d => RealField.<_*_positive_positive eps>0 (RealField.pinv>0 M>0)
+                | d>=0 : 0 <= d => LinearOrder.<_<= d>0
+                | dM : d * M = eps => *-assoc *> pmap (eps *) (RealField.pinv-left M>0) *> ide-right
+                | tbT (j' j : Fin T.len) : D.vnorm (T j) (t (T j')) <= M => \case index-left {_} {_} {T} {E} (j, idp) \with {
+                  | (i, r) => transport (\lam z => D.vnorm z (t (T j')) <= M) r (Mb j' i)
+                }
+          \in \case FinSet.choice {FinFin T.len} (\lam j => near-one {k} {D} (T j) (T ++ E) d>0) \with {
+            | inP f => inP (k.BigSum (\new Array k T.len (\lam j => (f j).1 * t (T j))),
+              \lam j => ultra-BigSum-near {D.absValue (T j)} {\new Array k T.len (\lam j => (f j).1 * t (T j))} j {t (T j)} (LinearOrder.<_<= eps>0)
+                  (transportInv (\lam z => D.vnorm (T j) z <= eps) (equation.cRing : (f j).1 * t (T j) - t (T j) = ((f j).1 - 1) * t (T j)) $
+                    transport (_ <=) dM $ mul-bound {D.absValue (T j)} (f j).3 (tbT j j) d>=0)
+                  (\lam i i/=j => \case index-left {_} {_} {T} {E} (j, idp) \with {
+                    | (i0, r) => transport (_ <=) dM $ mul-bound {D.absValue (T j)}
+                        (transport (\lam z => D.vnorm z (f i).1 <= d) r $ (f i).4 i0 \lam s => i/=j $ inv $ Tinj $ inv r *> s) (tbT i j) d>=0
+                  }),
+              \lam q qT => real-ultra-BigSum-bound {D.absValue q} {\new Array k T.len (\lam j => (f j).1 * t (T j))} real-0<=1 \lam i => \case index-dec (T ++ E) q \with {
+                | inl (i0, r) => transport (\lam z => D.vnorm z ((f i).1 * t (T i)) <= 1) r $
+                    mul-bound {D.absValue ((T ++ E) i0)} ((f i).4 i0 \lam s => qT (i, inv s *> r)) (Mb i i0) d>=0 <=∘ =_<= dM <=∘ eps<=1
+                | inr nq => transport (_ <=) ide-left $ mul-bound {D.absValue q} ((f i).2 q) (supp i q nq) real-0<=1
+              })
+          }
+      }
+  }
+
+-- | For finitely many alternatives, either the first holds everywhere or the second holds somewhere
+\lemma fin-or-split {n : Nat} {P Q : Fin n -> \Prop} (h : \Pi (j : Fin n) -> P j || Q j) : (\Pi (j : Fin n) -> P j) || ∃ (j : Fin n) (Q j) \elim n
+  | 0 => byLeft \case __
+  | suc n => \case h 0, fin-or-split (\lam j => h (suc j)) \with {
+    | byRight q, _ => byRight (inP (0, q))
+    | _, byRight (inP (j, q)) => byRight (inP (suc j, q))
+    | byLeft p, byLeft f => byLeft \case \elim __ \with {
+      | 0 => p
+      | suc j => f j
+    }
+  }
+
+-- | A positive lower bound `<= 1` of finitely many positive reals
+\lemma real-lower-bound {m : Nat} (g : Fin m -> Real) (g>0 : \Pi (j : Fin m) -> 0 < g j)
+  : ∃ (eps : Real) (0 < eps) (eps <= 1) (\Pi (j : Fin m) -> eps <= g j) \elim m
+  | 0 => inP (1, RealAbGroup.zro<ide, <=-refl, \case __)
+  | suc m => \case real-lower-bound (\lam j => g (suc j)) (\lam j => g>0 (suc j)) \with {
+    | inP (eps, eps>0, eps<=1, h) => inP (eps ∧ g 0, meet>0 eps>0 (g>0 0), meet-left <=∘ eps<=1, \case \elim __ \with {
+      | 0 => meet-right
+      | suc j => meet-left <=∘ h j
+    })
+  }
+
+\lemma meet>0 {x y : Real} (x>0 : 0 < x) (y>0 : 0 < y) : 0 < x ∧ y
+  => real_<_L.2 (RealAbGroup.meet_L.2 (real_<_L.1 x>0, real_<_L.1 y>0))
+
+-- | `|a - b| <= e <= 1` and `|b| <= 1` imply `|a| <= 1`
+\lemma ultra-close {K : UltrametricValuedRing} {a b : K} {e : Real} (h : lnorm (a - b) <= e) (b<=1 : lnorm b <= 1) (e<=1 : e <= 1) : lnorm a <= 1
+  => transportInv (\lam z => lnorm z <= 1) (equation.abGroup : a = (a - b) + b) $ K.lnorm-ultra <=∘ join-univ (h <=∘ e<=1) b<=1
+
+-- | `|y| <= |x|` implies `|y x⁻¹| <= 1`
+\lemma div-le {K : ValuedField} {x y : K} (xi : Inv x) (h : lnorm y <= lnorm x) : lnorm (y * xi.inv) <= 1
+  => =_<= lnorm_* <=∘ RealField.<=_*_positive-left h lnorm>=0 <=∘ =_<= (K.lnorm_inv xi)
+
+-- | `|z⁻¹| <= 1` implies `1 <= |z|`
+\lemma one<=norm {K : ValuedField} {z : K} (zi : Inv z) (h : lnorm zi.inv <= 1) : 1 <= lnorm z
+  => =_<= (inv (K.lnorm_inv zi)) <=∘ RealField.<=_*_positive-right lnorm>=0 h <=∘ =_<= ide-right
+
+-- | Elements with prescribed norms at finitely many places which are integral elsewhere
+\lemma approx-norms {k : Field} {D : DedekindSet k} (U : Array D.places) (t : D.places -> k) (ti : \Pi (j : Fin U.len) -> Inv (t (U j)))
+  : ∃ (y : k) (\Pi (j : Fin U.len) -> D.vnorm (U j) y = D.vnorm (U j) (t (U j))) (\Pi (q : D.places) -> Not (Index q U) -> D.vnorm q y <= 1)
+  => \case real-lower-bound (\lam (j : Fin U.len) => D.vnorm (U j) (t (U j) * (D.absValue (U j)).dvfUnif))
+                            (\lam j => (D.absValue (U j)).norm>0-char.2 (Inv.product (ti j) ((D.absValue (U j)).norm>0-inv (D.absValue (U j)).dvfUnif>0))) \with {
+    | inP (eps, eps>0, _, epsb) => \case strong-approximation U t eps>0 \with {
+      | inP (y, yU, yoff) => inP (y, \lam j => inv $ norm-close $ (=_<= lnorm_- <=∘ yU j <=∘ epsb j <=∘ =_<= lnorm_*)
+          <∘r transport (_ <) ide-right (RealField.<_*_positive-right ((D.absValue (U j)).norm>0-char.2 (ti j)) (D.absValue (U j)).dvfUnif<1), yoff)
+    }
+  }
+
+-- | Elements with prescribed attainable norms at finitely many places which are integral elsewhere
+\lemma approx-values {k : Field} {D : DedekindSet k} (U : Array D.places) (v : D.places -> Real)
+  (h : \Pi (j : Fin U.len) -> ∃ (m : k) (Inv m) (D.vnorm (U j) m = v (U j)))
+  : ∃ (y : k) (\Pi (j : Fin U.len) -> D.vnorm (U j) y = v (U j)) (\Pi (q : D.places) -> Not (Index q U) -> D.vnorm q y <= 1)
+  => \case FinSet.choice {FinFin U.len} h \with {
+    | inP mf =>
+      \let | pick {q : D.places} (r : Or (Index q U) (Not (Index q U))) : k => \case r \with {
+             | inl (i, _) => (mf i).1
+             | inr _ => 1
+           }
+           | t (q : D.places) : k => pick (index-dec U q)
+      \in \have tU (j : Fin U.len) : \Sigma (Inv (t (U j))) (D.vnorm (U j) (t (U j)) = v (U j))
+            => \case index-dec U (U j) \as r \return \Sigma (Inv (pick r)) (D.vnorm (U j) (pick r) = v (U j)) \with {
+              | inl (i, e) => transport (\lam q => \Sigma (Inv (mf i).1) (D.vnorm q (mf i).1 = v q)) e ((mf i).2, (mf i).3)
+              | inr n => absurd (n (j, idp))
+            }
+      \in TruncP.map (approx-norms U t \lam j => (tU j).1) \lam s => (s.1, \lam j => s.2 j *> (tU j).2, s.3)
+  }

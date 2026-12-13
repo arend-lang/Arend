@@ -1,0 +1,84 @@
+{- | Discrete absolute values on a field.
+ -   Public API:
+ -   * {DiscreteAbsValue}: a discretely valued field structure on a given field `k`;
+ -   * {DiscreteAbsValue.fromField}: the absolute value of a discretely valued field;
+ -   * {norm-gap}: `|π|^(e+1) < |z|` implies `|π|^e <= |z|`;
+ -   * {norm-exponent}: an invertible `z` with `|z| <= 1` has `|z| = |π|^n` for some `n`;
+ -   * {trunc-exponent}: for `|z| <= 1` and every `n`, the exponent of `z` truncated at `n`.
+ -}
+
+\import Algebra.Field
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.AdicDVR.Field
+\import Arith.Nat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.ValuedField
+\open Monoid
+
+-- | A discrete absolute value on a field `k`
+\type DiscreteAbsValue (k : Field) => DiscretelyValuedField { | Field => k }
+  \where
+    -- | The absolute value of a discretely valued field `K` as a discrete absolute value on its underlying field
+    \func fromField (K : DiscretelyValuedField) : DiscreteAbsValue K \cowith
+      | DiscretelyValuedField => K
+
+-- | `|π|^(e+1) < |z|` implies `|π|^e <= |z|`
+\lemma norm-gap {K : DiscretelyValuedField} {z : K} {e : Nat} (p : pow (lnorm K.dvfUnif) (suc e) < lnorm z) : pow (lnorm K.dvfUnif) e <= lnorm z
+  => \lam z<pe =>
+    \have | j : Inv (pow K.dvfUnif e) => Inv.Inv_pow K.unif-inv
+          | P=pe : lnorm (pow K.dvfUnif e) = pow (lnorm K.dvfUnif) e => lnorm_pow
+          | yP : lnorm (z * j.inv) * lnorm (pow K.dvfUnif e) = lnorm z => inv lnorm_* *> pmap lnorm (*-assoc *> pmap (z *) j.inv-left *> ide-right)
+          | y<1 : lnorm (z * j.inv) < 1 => RealField.<_*_positive-cancel-right lnorm>=0 $ transport2 (<) (inv yP) (inv ide-left) (z<pe <∘l =_<= (inv P=pe))
+    \in <-irreflexive $ p <∘l (=_<= (inv yP) <=∘ RealField.<=_*_positive-left (K.norm-discrete y<1) lnorm>=0 <=∘ =_<= (*-comm *> pmap (* _) P=pe))
+
+-- | An invertible element `z` with `|z| <= 1` has `|z| = |π|^n` for some `n`
+\lemma norm-exponent {K : DiscretelyValuedField} {z : K} (zi : Inv z) (z<=1 : lnorm z <= 1) : ∃ (n : Nat) (lnorm z = pow (lnorm K.dvfUnif) n)
+  => \case real_<-rat-char.1 (K.norm>0-char.2 zi) \with {
+    | inP (c, c>0, c<z) => \case pow-small K.dvfUnif<1 (rat_real_<.2 (real_<_U.2 c>0)) \with {
+      | inP (N, h) => search N {0} z<=1 (h <∘ real_<_L.2 c<z)
+    }
+  }
+  \where {
+    \lemma search {K : DiscretelyValuedField} {z : K} (k : Nat) {m : Nat} (h1 : lnorm z <= pow (lnorm K.dvfUnif) m)
+                  (h2 : lnorm (pow K.dvfUnif (m + k)) < lnorm z) : ∃ (n : Nat) (lnorm z = pow (lnorm K.dvfUnif) n) \elim k
+      | 0 => absurd $ h1 (transport (< _) (lnorm_pow {K} {K.dvfUnif} {m}) h2)
+      | suc k => \case norm-compare (unif-pow>0 (suc m)) z \with {
+        | byLeft q => search k {suc m} (q <=∘ =_<= (lnorm_pow {K} {K.dvfUnif} {suc m})) $ transport (\lam t => lnorm (pow K.dvfUnif t) < lnorm z) (inv $ NatSemiring.+-comm {suc m} {k} *> pmap suc (NatSemiring.+-comm {k} {m})) h2
+        | byRight q => inP (m, <=-antisymmetric h1 (norm-gap (transport (< _) (lnorm_pow {K} {K.dvfUnif} {suc m}) q)))
+      }
+  }
+
+-- | Powers of the uniformizer have positive norm
+\lemma unif-pow>0 {K : DiscretelyValuedField} (n : Nat) : 0 < lnorm (pow K.dvfUnif n)
+  => transportInv (0 <) lnorm_pow (RealField.pow>0 K.dvfUnif>0)
+
+-- | The exponent of `z` truncated at `n`: the largest `t <= n` with `|z| <= |π|^t`
+\lemma trunc-exponent {K : DiscretelyValuedField} {z : K} (z<=1 : lnorm z <= 1) (n : Nat)
+  : ∃ (t : Nat) (t <= n) (lnorm z <= pow (lnorm K.dvfUnif) t) (t < n -> pow (lnorm K.dvfUnif) (suc t) < lnorm z)
+  => \case search n {0} z<=1 \with {
+    | inP (t, _, tn, tz, tl) => inP (t, transport (t <=) zro-left tn, tz, \lam t<n => tl (transportInv (t <) zro-left t<n))
+  }
+  \where {
+    \lemma search {K : DiscretelyValuedField} {z : K} (k : Nat) {m : Nat} (h1 : lnorm z <= pow (lnorm K.dvfUnif) m)
+      : ∃ (t : Nat) (m <= t) (t <= m + k) (lnorm z <= pow (lnorm K.dvfUnif) t) (t < m + k -> pow (lnorm K.dvfUnif) (suc t) < lnorm z) \elim k
+      | 0 => inP (m, <=-refl, <=-refl, h1, \lam t<m => absurd (<-irreflexive t<m))
+      | suc k => \case norm-compare (unif-pow>0 (suc m)) z \with {
+        | byLeft q => \case search k {suc m} (q <=∘ =_<= (lnorm_pow {K} {K.dvfUnif} {suc m})) \with {
+          | inP (t, mt, tk, tz, tl) => inP (t, linarith, linarith, tz, \lam t< => tl linarith)
+        }
+        | byRight q => inP (m, <=-refl, linarith, h1, \lam _ => transport (< _) (lnorm_pow {K} {K.dvfUnif} {suc m}) q)
+      }
+  }

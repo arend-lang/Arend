@@ -87,3 +87,14 @@
             | no b/=0 => (phi s.1 * finv (phi s.2), inP (s.1, s.2, b/=0, idp))
           }
   }
+
+-- | A subring of a field is an integral domain with the apartness of the field
+\func subRingDomain {K : Field} (S : SubRing K) : IntegralDomain \cowith
+  | CRing => ICRing S
+  | #0 x => K.#0 x.1
+  | #0-zro => K.#0-zro
+  | #0-+ => K.#0-+
+  | #0-tight nx => ext (K.#0-tight nx)
+  | #0-*-left => K.#0-*-left
+  | zro#ide => K.zro#ide
+  | #0-* => K.#0-*

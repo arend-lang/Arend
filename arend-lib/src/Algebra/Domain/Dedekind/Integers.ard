@@ -1,0 +1,88 @@
+{- | The ring of integers of a Dedekind set inside the field (MRR XIII.1.6).
+ -   Public API:
+ -   * {integers-quotient}: every element of `k` is a quotient of integers;
+ -   * {integers-integrallyClosed}: the ring of integers is integrally closed in `k`.
+ -}
+
+\import Algebra.Domain.Dedekind.Approximation
+\import Algebra.Domain.Dedekind.DedekindSet
+\import Algebra.Domain.Dedekind.Domain
+\import Algebra.Domain.Prufer
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.Integral
+\import Algebra.Ring.SubRing
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Array
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.ValuedField
+\open Monoid
+
+-- | Every element of `k` is a quotient of integers
+\lemma integers-quotient {k : Field} {D : DedekindSet k} (x : k) : ∃ (a b : D.ring) (D.ring.#0 b) (a.1 = b.1 * x)
+  => \case D.finite-support x \with {
+    | inP (T, Tx) => \case fin-or-split (\lam (j : Fin T.len) => norm-compare {D.absValue (T j)} one>0 x) \with {
+      | byLeft le => inP ((x, \lam p => \case Tx p \with {
+          | byLeft (j, Tj=p) => transport (\lam p => D.vnorm p x <= 1) Tj=p (le j <=∘ =_<= lnorm_ide)
+          | byRight r => r
+        }), 1, Inv.ide-isInv, inv ide-left)
+      | byRight (inP (j0, gt)) =>
+        \have xi : Inv x => (D.absValue (T j0)).norm>0-inv (one>0 <∘ gt)
+        \in \let t (q : D.places) : k => Dec.rec (\lam _ => 1) (\lam _ => xi.inv) (compare-dec {D.absValue q} one>0 x)
+        \in \case real-lower-bound (\lam (j : Fin T.len) => D.vnorm (T j) (xi.inv * (D.absValue (T j)).dvfUnif))
+                    (\lam j => (D.absValue (T j)).norm>0-char.2 (Inv.product (Inv.reverse {xi}) ((D.absValue (T j)).norm>0-inv (D.absValue (T j)).dvfUnif>0))) \with {
+          | inP (eps, eps>0, eps<=1, epsb) => \case strong-approximation T t eps>0 \with {
+            | inP (b, sb, sq) =>
+              \have | xinv>0 (q : D.places) : 0 < D.vnorm q xi.inv => (D.absValue q).norm>0-char.2 (Inv.reverse {xi})
+                    | big (j : Fin T.len) (gt : D.vnorm (T j) 1 < D.vnorm (T j) x) : D.vnorm (T j) b = D.vnorm (T j) xi.inv
+                        => inv $ norm-close $ (=_<= lnorm_- <=∘ transport (\lam z => D.vnorm (T j) (b - z) <= eps) (Dec.rec-no _ \lam (le : D.vnorm (T j) x <= D.vnorm (T j) 1) => le gt) (sb j)
+                             <=∘ epsb j <=∘ =_<= lnorm_*) <∘r transport (_ <) ide-right (RealField.<_*_positive-right (xinv>0 (T j)) (D.absValue (T j)).dvfUnif<1)
+                    | bounds (q : D.places) : \Sigma (D.vnorm q b <= 1) (D.vnorm q (b * x) <= 1) => \case index-dec T q \with {
+                      | inl (j, Tj=q) => transport (\lam q => \Sigma (D.vnorm q b <= 1) (D.vnorm q (b * x) <= 1)) Tj=q $ \case norm-compare {D.absValue (T j)} one>0 x \with {
+                        | byLeft le => \have b<=1 => ultra-close (transport (\lam z => D.vnorm (T j) (b - z) <= eps) (Dec.rec-yes _ le) (sb j)) (=_<= lnorm_ide) eps<=1
+                                       \in (b<=1, transport (_ <=) ide-left $ mul-bound b<=1 (le <=∘ =_<= lnorm_ide) real-0<=1)
+                        | byRight gt => \have x>=1 : 1 <= D.vnorm (T j) x => =_<= (inv lnorm_ide) <=∘ LinearOrder.<_<= gt
+                                        \in (=_<= (big j gt) <=∘ =_<= (inv ide-left) <=∘ RealField.<=_*_positive-left x>=1 lnorm>=0 <=∘ =_<= ((D.absValue (T j)).lnorm_inv xi),
+                                             =_<= (lnorm_* *> pmap (\lam z => z * D.vnorm (T j) x) (big j gt) *> *-comm *> (D.absValue (T j)).lnorm_inv xi))
+                      }
+                      | inr nq => (sq q nq, transport (_ <=) ide-left $ mul-bound (sq q nq) (\case Tx q \with {
+                          | byLeft r => absurd (nq r)
+                          | byRight r => r
+                        }) real-0<=1)
+                    }
+              \in inP ((b * x, \lam q => (bounds q).2), (b, \lam q => (bounds q).1),
+                       (D.absValue (T j0)).norm>0-inv $ transportInv (0 <) (big j0 gt) (xinv>0 (T j0)), idp)
+          }
+        }
+    }
+  }
+  \where
+    \lemma one>0 {K : ValuedField} : 0 < lnorm {K} 1
+      => transportInv (0 <) lnorm_ide RealAbGroup.zro<ide
+
+-- | The ring of integers is integrally closed in `k`
+\lemma integers-integrallyClosed {k : Field} {D : DedekindSet k} {x : k} (xi : isIntegral (ICRing.embed {k} {D.integers}) x) : D.integers x
+  => \case integers-quotient x \with {
+    | inP (a, b, b#0, e) => \have bi : Inv b.1 => b#0 \in \case integers-arithmetical b#0 a \with {
+      | inP (s, a', b', e1, e2) => \case integral-arith-descend (ICRing.embed {k} {D.integers}) xi {s} {a'} {b'}
+          (inv $ bi.inv-cancel-right $ pmap __.1 e1 *> pmap (a'.1 *) (e *> *-comm) *> inv *-assoc)
+          (bi.inv-cancel-right $ *-assoc *> pmap ((1 - s).1 *) (*-comm *> inv e) *> pmap __.1 e2) \with {
+        | inP (c, fc) => transport D.integers fc c.2
+      }
+    }
+  }

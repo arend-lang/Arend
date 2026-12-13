@@ -18,6 +18,16 @@
     \func rec {R : \Type} {E : \Prop} (y : E -> R) (n : Not E -> R) (d : Dec E) : R \elim d
       | yes e => y e
       | no q => n q
+
+    -- | {rec} with constant branches on a decision of a true proposition
+    \func rec-yes {R : \Type} {E : \Prop} {u v : R} (d : Dec E) (e : E) : rec (\lam _ => u) (\lam _ => v) d = u \elim d
+      | yes _ => idp
+      | no q => absurd (q e)
+
+    -- | {rec} with constant branches on a decision of a false proposition
+    \func rec-no {R : \Type} {E : \Prop} {u v : R} (d : Dec E) (q : Not E) : rec (\lam _ => u) (\lam _ => v) d = v \elim d
+      | yes e => absurd (q e)
+      | no _ => idp
   }
 
 \lemma dec-separated {E : \Prop} (d : Dec E) (q : Not (Not E)) : E \elim d

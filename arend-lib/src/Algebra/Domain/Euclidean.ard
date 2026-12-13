@@ -1,3 +1,4 @@
+\import Algebra.Domain.Dedekind
 \import Algebra.Domain.PID
 \import Algebra.Group
 \import Algebra.Meta
@@ -196,7 +197,7 @@
     => bezoutIdentity-fueled (suc' (euclideanMap b)) a b
 }
 
-\class EuclideanDomain \extends PID, NoetherianCRing
+\class EuclideanDomain \extends PID, DedekindDomain.Dec
   | isEuclidean : TruncP (EuclideanRingData { | CRing => \this | decideEq => decideEq })
   | isBezout a b => TruncP.map isEuclidean \lam (d : EuclideanRingData { | CRing => \this }) =>
       ((d.bezout a b).1, (d.bezout a b).2,
@@ -215,6 +216,7 @@
         }
     }
   }
+  | isNoetherianAt _ => noetherian->noetherianAt isNoetherian _
   | isNoetherian => bar-ask \lam a => \case decideEq a 0 \with {
     | yes a=0 => bar-stop $ pauses-here $ inP (nil, a=0)
     | no a/=0 => \case isEuclidean \with {

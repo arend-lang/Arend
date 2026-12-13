@@ -1,0 +1,76 @@
+{- | Prüfer domains.
+ -   Public API:
+ -   * {PruferDomain}: an integral domain which is arithmetical: for every `x` apart from `0` and every `y`,
+ -     there are `s`, `a`, `b` with `s x = a y` and `(1 - s) y = b x`; it is integrally closed;
+ -   * {integral-pow-root}: if `z` is integral over `R` and `a z = s` for elements `a`, `s` of `R`, then `s^n z` is in `R` for some `n`;
+ -   * {integral-arith-descend}: if moreover `(1 - s) z` is in `R`, then so is `z`.
+ -}
+
+\import Algebra.Domain.IntegrallyClosed
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Localization \hiding (FieldOfQuotients)
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open Monoid
+
+-- | An arithmetical integral domain
+\class PruferDomain \extends IntegrallyClosedDomain {
+  | isArithmetical {x : E} (x#0 : x `#0) (y : E) : ∃ (s a b : E) (s * x = a * y) ((1 - s) * y = b * x)
+  | isIntegrallyClosedDomain (in~ (y,x,x#0)) zi => \case isArithmetical x#0 y \with {
+    | inP (s, a, b, e1, e2) => integral-arith-descend locR zi {s} {a} {b} (~-lequiv1 $ equation.cMonoid {e1}) (~-lequiv1 $ equation.cMonoid {e2})
+  }
+}
+
+-- | If `z` is integral over `R` and `a z = s`, then `s^n z` is in the image of `R`
+\lemma integral-pow-root {R A : CRing} (f : RingHom R A) {z : A} (zi : isIntegral f z) {s a : R} (e : f a * z = f s)
+  : ∃ (n : Nat) (c : R) (f c = pow (f s) n * z) \elim zi
+  | inP (p, inP (n, d, lc), pe) =>
+    \have | t1 : polyEval (polyMap f p) z = A.BigSum (\new Array A (suc n) (\lam i => polyCoef (polyMap f p) i * pow z i))
+              => polyEval_polyCoef (degree<=_degree< (degree<=_polyMap d))
+          | sum-eq : A.BigSum (\new Array A n (\lam i => f (polyCoef p i) * pow z i)) + pow z n = 0
+              => pmap2 (+) (pmap A.BigSum {\new Array A n (\lam i => f (polyCoef p i) * pow z i)} {\new Array A n (\lam i => polyCoef (polyMap f p) i * pow z i)} $ exts \lam i => pmap (* pow z i) (inv polyCoef_polyMap))
+                           (inv ide-left *> pmap (* pow z n) (inv $ polyCoef_polyMap *> pmap f lc *> f.func-ide) *> pmap (\lam k => polyCoef (polyMap f p) k * pow z k) (inv $ mod_< id<suc))
+                   *> inv (AddMonoid.BigSum_suc {A} {n} {\new Array A (suc n) (\lam i => polyCoef (polyMap f p) i * pow z i)}) *> inv t1 *> pe
+    \in \case \elim n, \elim sum-eq \with {
+      | 0, sum-eq => \have one=0 : (1 : A) = 0 => inv zro-left *> sum-eq
+                     \in inP (0, 0, f.func-zro *> inv (pmap (* z) one=0 *> zro_*-left))
+      | suc m, sum-eq =>
+        \have | h2 {j : Nat} : pow (f s) j = pow (f a) j * pow z j => pmap (pow __ j) (inv e) *> CMonoid.pow_*-comm
+              | term (j : Fin (suc m)) : f (polyCoef p j * pow a (m -' j) * pow s j) = pow (f a) m * (f (polyCoef p j) * pow z j)
+                  => \have h1 : pow (f a) (m -' j) * pow (f a) j = pow (f a) m => *-comm *> inv pow_+ *> pmap (pow (f a)) (<=_exists (<_suc_<= (fin_< j)))
+                     \in f.func-* *> pmap2 (*) (f.func-* *> pmap (_ *) f.func-pow) (f.func-pow *> h2) *> rewriteI h1 equation.cMonoid
+              | S-eq : A.BigSum (\new Array A (suc m) (\lam i => f (polyCoef p i) * pow z i)) = negative (pow z (suc m))
+                  => inv zro-right *> pmap (_ +) (inv negative-right) *> inv +-assoc *> pmap (+ negative _) sum-eq *> zro-left
+              | L => \new Array R (suc m) \lam j => polyCoef p j * pow a (m -' j) * pow s j
+              | sum-term : f (R.BigSum L) = pow (f a) m * A.BigSum (\new Array A (suc m) (\lam i => f (polyCoef p i) * pow z i))
+                  => f.func-BigSum {L} *> pmap A.BigSum {\new Array A (suc m) (\lam j => f (L j))} {\new Array A (suc m) (\lam j => pow (f a) m * (f (polyCoef p j) * pow z j))} (exts term)
+                     *> inv (A.BigSum-ldistr {pow (f a) m} {\new Array A (suc m) (\lam i => f (polyCoef p i) * pow z i)})
+        \in inP (m, negative (R.BigSum L), f.func-negative *> pmap negative sum-term *> pmap (\lam t => negative (pow (f a) m * t)) S-eq *> rewrite (h2 {m}) equation.cRing)
+    }
+
+-- | If `z` is integral over `R`, `a z = s` and `(1 - s) z = b`, then `z` is in the image of `R`
+\lemma integral-arith-descend {R A : CRing} (f : RingHom R A) {z : A} (zi : isIntegral f z) {s a b : R}
+  (e1 : f a * z = f s) (e2 : f (1 - s) * z = f b) : ∃ (c : R) (f c = z)
+  => \case integral-pow-root f zi e1 \with {
+    | inP (n, c, q) => descend {R} {A} {f} e2 n q
+  }
+  \where
+    \lemma descend {R A : CRing} {f : RingHom R A} {z : A} {s b : R} (e2 : f (1 - s) * z = f b) (n : Nat) {c : R} (q : f c = pow (f s) n * z)
+      : ∃ (c : R) (f c = z) \elim n
+      | 0 => inP (c, q *> ide-left)
+      | suc n => \have h : f (1 - s) = 1 - f s => f.func-+ *> pmap2 (+) f.func-ide f.func-negative
+                 \in descend e2 n {c + pow s n * b} $ f.func-+ *> pmap2 (+) q (f.func-* *> pmap2 (*) f.func-pow (inv e2)) *> rewrite h equation.cRing

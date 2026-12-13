@@ -1,0 +1,37 @@
+{- | Dedekind domains.
+ -   Public API:
+ -   * {DedekindDomain}: a Prüfer domain which is Noetherian at elements apart from `0`:
+ -     every sequence of elements starting with such an element pauses;
+ -   * {DedekindDomain.Dec}: a discrete Dedekind domain; it is a {NoetherianCRing};
+ -   * {noetherian->noetherianAt}: a Noetherian ring is Noetherian at every element.
+ -   Classically, these are the usual Dedekind domains. Constructively, the full Noetherian condition fails for the non-discrete
+ -   Dedekind domains constructed from Dedekind sets of valuations on Heyting fields (such as `ℤ_p`).
+ -   Dedekind sets of valuations and their rings of integers are developed in the modules `Algebra.Domain.Dedekind.*`.
+ -}
+
+\import Algebra.Domain
+\import Algebra.Domain.Prufer
+\import Algebra.Ring
+\import Algebra.Ring.Noetherian
+\import Function.Meta ($)
+\import Logic
+\import Logic.Bar
+\import Set
+
+-- | A Prüfer domain such that every sequence starting with an element apart from `0` pauses
+\class DedekindDomain \extends PruferDomain
+  | isNoetherianAt {a : E} (a#0 : a `#0) : Bar PausesElem (a :: nil)
+  \where {
+    -- | A discrete Dedekind domain
+    \class Dec \extends DedekindDomain, IntegralDomain.Dec, NoetherianCRing {
+      \default isNoetherian => bar-ask \lam a => \case decideEq a 0 \with {
+        | yes a=0 => bar-stop $ pauses-here $ inP (nil, a=0)
+        | no a/=0 => isNoetherianAt (nonZeroApart a/=0)
+      }
+    }
+  }
+
+-- | A Noetherian ring is Noetherian at every element
+\lemma noetherian->noetherianAt {R : CRing} (b : IsNoetherian R) (a : R) : Bar PausesElem (a :: nil) \elim b
+  | bar-stop ()
+  | bar-ask h => h a

@@ -1,0 +1,201 @@
+{- | The ring of integers of a Dedekind set of valuations is a Dedekind domain (MRR, Chapter XIII).
+ -   Public API:
+ -   * {integers-arithmetical}: the ring of integers is arithmetical;
+ -   * {member-criterion}: an integer `x` belongs to an ideal `J` containing an element `a` apart from `0` if,
+ -     at every place where `a` is not a unit, `J` contains an element apart from `0` whose norm is at least `|x|`;
+ -   * {integers-noetherianAt}: every sequence of integers starting with an element apart from `0` pauses;
+ -   * {integersDomain}: the ring of integers is a {DedekindDomain};
+ -   * {integersDomain-dec}: if `k` is discrete, it is a {DedekindDomain.Dec}.
+ -   The membership criterion is a special case of {submodule-criterion}.
+ -}
+
+\import Algebra.Domain.Dedekind
+\import Algebra.Domain.Dedekind.Approximation
+\import Algebra.Domain.Dedekind.DedekindSet
+\import Algebra.Domain.Dedekind.Submodule
+\import Algebra.Field
+\import Algebra.Field.DiscreteAbsValue
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Noetherian
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Nat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Array
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Bar
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing.UltrametricField
+\import Topology.TopRing.ValuedField
+\open Monoid
+
+-- | The ring of integers of a Dedekind set is arithmetical
+\lemma integers-arithmetical {k : Field} {D : DedekindSet k} {x : D.ring} (x#0 : D.ring.#0 x) (y : D.ring)
+  : ∃ (s a b : D.ring) (s * x = a * y) ((1 - s) * y = b * x)
+  => \let xi : Inv x.1 => x#0
+     \in \case D.unit-support xi x.2 \with {
+       | inP (T, Tx) => \case fin-or-split (\lam (j : Fin T.len) => norm-compare {D.absValue (T j)} ((D.absValue (T j)).norm>0-char.2 xi) y.1) \with {
+         | byLeft le => inP (0, 0, (y.1 * xi.inv, \lam p => \case Tx p \with {
+             | byLeft (j, Tj=p) => transport (\lam p => D.vnorm p (y.1 * xi.inv) <= 1) Tj=p (div-le xi (le j))
+             | byRight xp=1 => div-le xi (y.2 p <=∘ =_<= (inv xp=1))
+           }), zro_*-left *> inv zro_*-left, ext $ equation.cRing *> pmap (y.1 *) (inv xi.inv-left) *> inv *-assoc)
+         | byRight (inP (j0, gt)) =>
+           \let yi : Inv y.1 => (D.absValue (T j0)).norm>0-inv ((D.absValue (T j0)).norm>0-char.2 xi <∘ gt)
+           \in \case D.unit-support yi y.2 \with {
+             | inP (T2, Ty) =>
+               \let | U => T ++ T2
+                    | t (q : D.places) : k => Dec.rec (\lam _ => 0) (\lam _ => 1) (compare-dec {D.absValue q} ((D.absValue q).norm>0-char.2 xi) y.1)
+               \in \case real-lower-bound (\lam (j : Fin U.len) => D.vnorm (U j) (y.1 * xi.inv) ∧ D.vnorm (U j) (x.1 * yi.inv))
+                                          (\lam j => meet>0 (pos-inv {D.absValue (U j)} yi xi) (pos-inv {D.absValue (U j)} xi yi)) \with {
+                 | inP (eps, eps>0, eps<=1, epsb) => \case strong-approximation U t eps>0 \with {
+                   | inP (s, sb, sq) =>
+                     \have | cross (q : D.places) : D.vnorm q (y.1 * xi.inv) * D.vnorm q (x.1 * yi.inv) = 1
+                               => inv lnorm_* *> pmap lnorm ((equation.cMonoid : y.1 * xi.inv * (x.1 * yi.inv) = (xi.inv * x.1) * (yi.inv * y.1)) *> pmap2 (*) xi.inv-left yi.inv-left *> ide-left) *> lnorm_ide
+                           | t-yes {q : D.places} (le : D.vnorm q y.1 <= D.vnorm q x.1) : t q = 0 => Dec.rec-yes _ le
+                           | t-no {q : D.places} (lt : D.vnorm q x.1 < D.vnorm q y.1) : t q = 1 => Dec.rec-no _ \lam (le : D.vnorm q y.1 <= D.vnorm q x.1) => le lt
+                           | s-int (q : D.places) : D.vnorm q s <= 1 => \case index-dec U q \with {
+                             | inl (j, Uj=q) => transport (\lam q => D.vnorm q s <= 1) Uj=q $ ultra-close (sb j) (dec-norm _) eps<=1
+                             | inr nq => sq q nq
+                           }
+                           | unit-le (q : D.places) (nq : Not (Index q U)) : \Sigma (D.vnorm q x.1 <= D.vnorm q y.1) (D.vnorm q y.1 <= D.vnorm q x.1)
+                               => \case Tx q, Ty q \with {
+                                 | byLeft r, _ => absurd $ nq (index-left r)
+                                 | _, byLeft r => absurd $ nq (index-right r)
+                                 | byRight r1, byRight r2 => (=_<= (r1 *> inv r2), =_<= (r2 *> inv r1))
+                               }
+                           | one-s (q : D.places) : D.vnorm q (1 - s) <= 1
+                               => (D.absValue q).norm-ultra-sub (=_<= lnorm_ide) (s-int q)
+                     \in inP ((s, s-int), (s * (x.1 * yi.inv), \lam q => \case index-dec U q \with {
+                       | inl (j, Uj=q) => transport (\lam q => D.vnorm q (s * (x.1 * yi.inv)) <= 1) Uj=q $ \case norm-compare {D.absValue (U j)} ((D.absValue (U j)).norm>0-char.2 xi) y.1 \with {
+                         | byLeft le => mul-bound (=_<= (pmap (lnorm {D.absValue (U j)}) (inv (pmap (s +) AddGroup.negative_zro *> zro-right))) <=∘ transport (\lam z => D.vnorm (U j) (s - z) <= eps) (t-yes le) (sb j) <=∘ epsb j <=∘ meet-left) <=-refl lnorm>=0 <=∘ =_<= (cross (U j))
+                         | byRight lt => transport (_ <=) ide-left $ mul-bound (s-int (U j)) (div-le {D.absValue (U j)} yi (LinearOrder.<_<= lt)) real-0<=1
+                       }
+                       | inr nq => transport (_ <=) ide-left $ mul-bound (s-int q) (div-le {D.absValue q} yi (unit-le q nq).1) real-0<=1
+                     }), ((1 - s) * (y.1 * xi.inv), \lam q => \case index-dec U q \with {
+                       | inl (j, Uj=q) => transport (\lam q => D.vnorm q ((1 - s) * (y.1 * xi.inv)) <= 1) Uj=q $ \case norm-compare {D.absValue (U j)} ((D.absValue (U j)).norm>0-char.2 xi) y.1 \with {
+                         | byLeft le => transport (_ <=) ide-left $ mul-bound (one-s (U j)) (div-le {D.absValue (U j)} xi le) real-0<=1
+                         | byRight lt => mul-bound (=_<= (pmap lnorm (equation.cRing : 1 - s = negative (s - 1)) *> Real.=-upper.2 (D.absValue (U j)).norm_negative) <=∘ transport (\lam z => D.vnorm (U j) (s - z) <= eps) (t-no lt) (sb j) <=∘ epsb j <=∘ meet-right) <=-refl lnorm>=0 <=∘ =_<= (*-comm *> cross (U j))
+                       }
+                       | inr nq => transport (_ <=) ide-left $ mul-bound (one-s q) (div-le {D.absValue q} xi (unit-le q nq).2) real-0<=1
+                     }), ext $ inv $ *-assoc *> pmap (s *) (*-assoc *> pmap (x.1 *) yi.inv-left *> ide-right),
+                         ext $ inv $ *-assoc *> pmap (\lam z => (1 - s) * z) (*-assoc *> pmap (y.1 *) xi.inv-left *> ide-right))
+                 }
+               }
+           }
+       }
+     }
+  \where {
+    \lemma pos-inv {K : ValuedField} {a b : K} (ai : Inv a) (bi : Inv b) : 0 < lnorm (a * bi.inv)
+      => K.norm>0-char.2 (Inv.product ai (Inv.reverse {bi}))
+
+    \lemma dec-norm {K : ValuedField} {E : \Prop} (d : Dec E) : lnorm (Dec.rec {K} (\lam _ => 0) (\lam _ => 1) d) <= 1 \elim d
+      | yes _ => =_<= lnorm_zro <=∘ real-0<=1
+      | no _ => =_<= lnorm_ide
+  }
+
+-- | Membership criterion for ideals of the ring of integers
+\lemma member-criterion {k : Field} {D : DedekindSet k} (J : Ideal D.ring) {a : D.ring} (a#0 : D.ring.#0 a) (Ja : J a)
+  (T : Array D.places) (Ta : \Pi (q : D.places) -> Not (Index q T) -> 1 <= D.vnorm q a.1) (x : D.ring)
+  (h : \Pi (j : Fin T.len) -> ∃ (g : D.ring) (J g) (D.ring.#0 g) (D.vnorm (T j) x.1 <= D.vnorm (T j) g.1)) : J x
+  => \have ai : Inv a.1 => a#0
+     \in RSubmodule.fromIdeal-member {k} {D} {J} $ submodule-criterion (RSubmodule.fromIdeal J) ai (a.2, Ja) T
+       (\lam q nq => x.2 q <=∘ Ta q nq)
+       (\lam j => TruncP.map (h j) \lam s => (s.1.1, (s.1.2, s.2), s.3, s.4, \lam q nq => s.1.2 q <=∘ Ta q nq))
+
+-- | Every sequence of integers starting with an element apart from `0` pauses
+\lemma integers-noetherianAt {k : Field} {D : DedekindSet k} {a : D.ring} (a#0 : D.ring.#0 a) : Bar PausesElem (a :: nil)
+  => \have ai : Inv a.1 => a#0
+     \in \case D.unit-support ai a.2 \with {
+       | inP (T, Ta) => \case FinSet.choice {FinFin T.len} (\lam j => norm-exponent {D.absValue (T j)} ai (a.2 (T j))) \with {
+         | inP nf => step D a#0 T (\lam q nq => \case Ta q \with {
+           | byLeft r => absurd (nq r)
+           | byRight r => =_<= (inv r)
+         }) (suc (NatSemiring.BigSum (\lam j => (nf j).1))) (a :: nil) (0, idp) (\lam j => (nf j).1)
+           (\lam j => inP (a, (0, idp), ai, (nf j).2)) (\lam j i => \case \elim i \with {
+             | 0 => =_<= (nf j).2
+           }) id<suc
+       }
+     }
+  \where {
+    \func PP {k : Field} {D : DedekindSet k} (p : D.places) (m : Nat) : Real
+      => pow (lnorm {D.absValue p} (D.absValue p).dvfUnif) m
+
+    \lemma pow-anti-real {r : Real} (r>=0 : 0 <= r) (r<=1 : r <= 1) {m n : Nat} (m<=n : m <= n) : pow r n <= pow r m
+      => transport (\lam z => pow r z <= pow r m) (<=_exists m<=n) $ =_<= pow_+ <=∘ transport (_ <=) ide-right (RealField.<=_*_positive-right (RealField.pow>=0 r>=0) (RealField.pow<=1 r>=0 r<=1))
+
+    \lemma natsum-lt {n : Nat} {f g : Fin n -> Nat} (le : \Pi (j : Fin n) -> f j <= g j) {j0 : Fin n} (lt : f j0 < g j0)
+      : NatSemiring.BigSum f < NatSemiring.BigSum g \elim n, j0
+      | suc n, 0 => \have s => NatSemiring.BigSum_<= {n} {\lam j => f (suc j)} {\lam j => g (suc j)} (\lam j => le (suc j)) \in linarith
+      | suc n, suc j0 => \have s => natsum-lt {n} {\lam j => f (suc j)} {\lam j => g (suc j)} (\lam j => le (suc j)) {j0} lt \in \have t => le 0 \in linarith
+
+    \lemma step {k : Field} (D : DedekindSet k) {a : D.ring} (a#0 : D.ring.#0 a) (T : Array D.places)
+                (Ta : \Pi (q : D.places) -> Not (Index q T) -> 1 <= D.vnorm q a.1)
+                (m : Nat) (l : Array D.ring) (al : Index a l) (e : Fin T.len -> Nat)
+                (E2 : \Pi (j : Fin T.len) -> ∃ (g : D.ring) (Index g l) (Inv g.1) (D.vnorm (T j) g.1 = PP (T j) (e j)))
+                (E3 : \Pi (j : Fin T.len) (i : Fin l.len) -> D.vnorm (T j) (l i).1 <= PP (T j) (e j))
+                (sm : NatSemiring.BigSum e < m) : Bar PausesElem l \elim m
+      | 0 => absurd linarith
+      | suc m => bar-ask \lam b => \case fin-or-split (\lam j => norm-compare {D.absValue (T j)} (unif-pow>0 (e j)) b.1) \with {
+        | byLeft le => bar-stop $ pauses-here $ member-criterion (Ideal.lclosure l) a#0 (lclosure-index al) T Ta b \lam j =>
+            TruncP.map (E2 j) \lam s => (s.1, lclosure-index s.2, s.3, le j <=∘ =_<= (lnorm_pow *> inv s.4))
+        | byRight (inP (j0, gt)) => \case FinSet.choice {FinFin T.len} (\lam j => trunc-exponent {D.absValue (T j)} (b.2 (T j)) (e j)) \with {
+          | inP tf =>
+            \have | pi>=0 (j : Fin T.len) : 0 <= lnorm {D.absValue (T j)} (D.absValue (T j)).dvfUnif => lnorm>=0
+                  | pi<=1 (j : Fin T.len) : lnorm {D.absValue (T j)} (D.absValue (T j)).dvfUnif <= 1 => LinearOrder.<_<= (D.absValue (T j)).dvfUnif<1
+                  | t<e0 : (tf j0).1 < e j0 => \case LinearOrder.dec<_<= (tf j0).1 (e j0) \with {
+                    | inl r => r
+                    | inr r => absurd $ (tf j0).3 (pow-anti-real (pi>=0 j0) (pi<=1 j0) r <∘r transport (\lam z => z < lnorm {D.absValue (T j0)} b.1) (lnorm_pow {D.absValue (T j0)} {(D.absValue (T j0)).dvfUnif} {e j0}) gt)
+                  }
+                  | sum< : NatSemiring.BigSum (\lam j => (tf j).1) < NatSemiring.BigSum e => natsum-lt (\lam j => (tf j).2) t<e0
+            \in step D a#0 T Ta m (b :: l) (suc al.1, al.2) (\lam j => (tf j).1)
+                  (\lam j => \case LinearOrder.dec<_<= (tf j).1 (e j) \with {
+                    | inl t<e => \have gap => (tf j).4 t<e
+                                 \in inP (b, (0, idp), (D.absValue (T j)).norm>0-inv (RealField.pow>0 (D.absValue (T j)).dvfUnif>0 {suc (tf j).1} <∘ gap),
+                                          <=-antisymmetric (tf j).3 (norm-gap gap))
+                    | inr e<=t => TruncP.map (E2 j) \lam s => (s.1, (suc s.2.1, s.2.2), s.3, s.4 *> pmap (PP (T j)) (<=-antisymmetric e<=t (tf j).2))
+                  })
+                  (\lam j i => \case \elim i \with {
+                    | 0 => (tf j).3
+                    | suc i => E3 j i <=∘ pow-anti-real (pi>=0 j) (pi<=1 j) (tf j).2
+                  })
+                  (sum< <∘l <_suc_<= sm)
+        }
+      }
+
+    \lemma lclosure-index {R : CRing} {l : Array R} {a : R} (al : Index a l) : Ideal.lclosure l a
+      => transport (Ideal.lclosure l) al.2 (Ideal.lclosure-superset al.1)
+  }
+
+-- | The ring of integers of a Dedekind set of valuations is a Dedekind domain
+\func integersDomain {k : Field} (D : DedekindSet k) : DedekindDomain \cowith
+  | IntegralDomain => D.ring
+  | isArithmetical => integers-arithmetical
+  | isNoetherianAt => integers-noetherianAt
+
+-- | If `k` is discrete, the ring of integers is a discrete Dedekind domain
+\func integersDomain-dec {k : DiscreteField} (D : DedekindSet k) : DedekindDomain.Dec \cowith
+  | DedekindDomain => integersDomain D
+  | decideEq x y => \case k.decideEq x.1 y.1 \with {
+    | yes e => yes (ext e)
+    | no n => no \lam p => n (pmap __.1 p)
+  }
+  | nonZeroApart x/=0 => k.nonZeroApart \lam p => x/=0 (ext p)
