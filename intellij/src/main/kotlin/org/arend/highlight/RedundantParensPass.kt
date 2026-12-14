@@ -50,7 +50,7 @@ class RedundantParensPass(file: ArendFile, editor: Editor):
             override fun visitHole(expr: Concrete.HoleExpression?, params: Void?): Void? {
                 super.visitHole(expr, params)
                 if (expr != null && psiOfConcrete(expr) == tuple) {
-                    result = isApplicationUsedAsBinOpArgument(parent, tupleExpression)
+                    result = isApplicationUsedAsBinOpArgument(parent, expr, tupleExpression)
                 }
                 return null
             }
@@ -58,7 +58,7 @@ class RedundantParensPass(file: ArendFile, editor: Editor):
             override fun visitApp(expr: Concrete.AppExpression?, params: Void?): Void? {
                 super.visitApp(expr, params)
                 if (expr != null && psiOfConcrete(expr)?.parent?.parent?.parent == tuple) {
-                    result = isApplicationUsedAsBinOpArgument(parent, tupleExpression)
+                    result = isApplicationUsedAsBinOpArgument(parent, expr, tupleExpression)
                 }
                 return null
             }
@@ -66,8 +66,10 @@ class RedundantParensPass(file: ArendFile, editor: Editor):
         return result
     }
 
-    fun isApplicationUsedAsBinOpArgument(tupleParent: ConcreteSourceNode?, tupleExpression: ArendExpr): Boolean {
+    fun isApplicationUsedAsBinOpArgument(tupleParent: ConcreteSourceNode?, tupleConcrete: Concrete.Expression, tupleExpression: ArendExpr): Boolean {
        if (tupleParent is Concrete.AppExpression && BinOpIntentionUtil.isBinOpInfixApp(tupleParent)) {
+            // Arguments are merged, so `(a + b) (f x)` is `+ a b (f x)`; only the two operands of the operator may lose parens
+            if (tupleParent.arguments.filter { it.isExplicit }.take(2).none { it.expression === tupleConcrete }) return false
             val childAppExpr =
                 if (tupleExpression is ArendNewExpr && isAtomic(tupleExpression)) tupleExpression.argumentAppExpr
                 else null

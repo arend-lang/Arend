@@ -192,6 +192,9 @@ class RedundantParensInspectionTest : QuickFixTestBase() {
        \func test16 => + (suc 0) (suc 1)
        \func test17 => +(suc 0) (suc 1)
 
+       \func \infixl 6 ++ (x y z : Nat) : Nat => 0
+       \func test20 => (0 ++ 1) (f 1 2)
+
        \func test18 => (`+ 2) 1 = 3
 
        \func \infixl 5 +++ (a b : Nat -> Nat) => a 1 + b 1
