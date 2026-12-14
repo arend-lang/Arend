@@ -1,0 +1,122 @@
+{- | **UFDs with finitely many units** (Mines–Richman–Ruitenburg, VII.1.9).
+
+     * {rational-root-test}: if `R` is a UFD with finitely many units, then its field of fractions has a root test:
+       a root of a primitive `g ∈ R[X]` is `-s/t` with `s | g_0` and `t | lead(g)`.
+     * {ufd-finite-units-factorial}: a UFD with finitely many units is factorial.
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.FractionField
+\import Algebra.Domain.Factorial
+\import Algebra.Domain.GCD
+\import Algebra.Domain.UFD
+\import Algebra.Field
+\import Algebra.Field.Factorial
+\import Algebra.Field.Factorial.Fractions
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Ring.Poly.ContentFraction
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Set.Fin.Instances
+\open Monoid
+
+-- | MRR VII.1.9 (rational root test): the field of fractions of a UFD with finitely many units has a root test.
+\lemma rational-root-test {R : UFD} (us : Array R) (usAll : ∀ (u : Inv {R}) ∃ (j : Fin us.len) (us j = u))
+  : HasRootTest (FieldOfQuotients R)
+  => \lam F => \case decideEq F 0 \with {
+    | yes F=0 => yes $ inP (0, pmap (polyEval __ 0) F=0)
+    | no F/=0 => \case primitive-representation F \with {
+      | inP (c, g, gp, F=cg) =>
+        \have | c/=0 : c /= 0 => \lam c=0 => F/=0 $ F=cg *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c
+              | F-root {z : FieldOfQuotients R} (gz=0 : polyEval (polyMap frac g) z = 0) : polyEval F z = 0
+                => pmap (polyEval __ z) F=cg *> polyEvalRingHom.polyEval_*c *> pmap (c *) gz=0 *> zro_*-right
+              | g-root {z : FieldOfQuotients R} (Fz=0 : polyEval F z = 0) : polyEval (polyMap frac g) z = 0
+                => \case zeroProduct (inv polyEvalRingHom.polyEval_*c *> pmap (polyEval __ z) (inv F=cg) *> Fz=0) \with {
+                     | byLeft c=0 => absurd (c/=0 c=0)
+                     | byRight e => e
+                   }
+        \in \case decideEq (polyCoef g 0) 0 \with {
+          | yes g0=0 => yes $ inP (0, F-root $ eval-zero _ *> polyCoef_polyMap *> pmap frac g0=0 *> frac.func-zro)
+          | no g0/=0 =>
+            \have lead/=0 : leadCoef g /= 0 => \lam p => primitive/=0 gp (leadCoef=0-lem p)
+            \in \case R.divisors-finite us usAll g0/=0, R.divisors-finite us usAll lead/=0 \with {
+              | inP (ds0, ds0All), inP (dsn, dsnAll) => \case FinSet.finEq {ProdFin (FinFin ds0.len) (FinFin dsn.len)} \with {
+                | inP en => \case FinSet.searchFin-equiv en (\lam (p : \Sigma (Fin ds0.len) (Fin dsn.len)) => polyEval (polyMap frac g) (cand (ds0 p.1) (dsn p.2)) = 0) (\lam p => decideEq _ _) \with {
+                  | inl (p, e) => yes $ inP (cand (ds0 p.1) (dsn p.2), F-root e)
+                  | inr none => no \lam (inP (z, Fz=0)) => \case linear-factor (g-root Fz=0) gp \with {
+                    | inP (s, t, s|g0, t|lead, z=st) => \case ds0All s|g0, dsnAll t|lead \with {
+                      | inP (i, ds0i=s), inP (j, dsnj=t) => none (i, j) $ transport (\lam x => polyEval (polyMap frac g) x = 0) (z=st *> inv (pmap2 cand ds0i=s dsnj=t)) (g-root Fz=0)
+                    }
+                  }
+                }
+              }
+            }
+        }
+    }
+  }
+  \where {
+    \func cand {R : IntegralDomain.Dec} (s t : R) : FieldOfQuotients R => frac (negative s) * finv (frac t)
+
+    \lemma eval-zero {R : Ring} (p : Poly R) : polyEval p 0 = polyCoef p 0 \elim p
+      | pzero => idp
+      | padd p e => pmap (`+ e) zro_*-right *> zro-left
+
+    -- | A root `z` of a primitive `g` is `-s/t` with `s | g_0` and `t | lead(g)`.
+    \lemma linear-factor {R : GCDDomain.Dec} {g : Poly R} {z : FieldOfQuotients R} (gz=0 : polyEval (polyMap frac g) z = 0) (gp : IsPrimitivePoly g)
+      : ∃ (s t : R) (LDiv s (polyCoef g 0)) (LDiv t (leadCoef g)) (z = cand s t)
+      => \case primitive-representation (padd 1 (negative z)), content-exists g \with {
+        | inP (cL, L, Lp, Lz=cL), inP (b, gc) =>
+          \have | Lz/=0 : padd 1 (negative z) /= 0 => \lam p => zro/=ide $ inv $ pmap (polyCoef __ 1) p
+                | cL/=0 : cL /= 0 => \lam c=0 => Lz/=0 $ Lz=cL *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c
+                | dL : degree L = 1 => inv (degree_polyMap factor-transfer.frac-inj) *> inv (degree_*c cL/=0) *> inv (pmap degree Lz=cL) *> factorial-rootTest.irr-root-degree.linear-degree {FieldOfQuotients R} {negative z}
+                | L= : L = padd (padd pzero (polyCoef L 1)) (polyCoef L 0) => fromArray_polyCoef {R} {2} (degree_degree< $ transportInv (__ < 2) dL id<suc)
+                | t/=0 : polyCoef L 1 /= 0 => degree-lead/=0 (degree-suc/=0 dL) dL
+                | Lz0 : polyEval (polyMap frac L) z = 0 => \case zeroProduct (inv polyEvalRingHom.polyEval_*c *> pmap (polyEval __ z) (inv Lz=cL) *> roots-finite.linear-eval z z *> negative-right) \with {
+                    | byLeft c=0 => absurd (cL/=0 c=0)
+                    | byRight e => e
+                  }
+                | h : (0 * z + frac (polyCoef L 1)) * z + frac (polyCoef L 0) = 0 => inv (pmap (\lam P => polyEval (polyMap frac P) z) L=) *> Lz0
+                | T/=0 : frac (polyCoef L 1) /= 0 => frac.nonZero t/=0
+                | h' : frac (polyCoef L 1) * z + frac (polyCoef L 0) = 0 => inv (pmap (\lam x => x * z + frac (polyCoef L 0)) (pmap (`+ _) zro_*-left *> zro-left)) *> h
+                | Tz : frac (polyCoef L 1) * z = negative (frac (polyCoef L 0)) => inv zro-right *> pmap (_ +) (inv negative-right) *> inv +-assoc *> pmap (`+ _) h' *> zro-left
+                | z= : z = cand (polyCoef L 0) (polyCoef L 1) => inv ide-left *> pmap (`* z) (inv (*-comm *> finv-right T/=0)) *> *-assoc *> pmap (_ *) Tz *> *-comm *>
+                    pmap (`* _) (inv (AddGroupHom.func-negative {frac {R}} {polyCoef L 0}))
+                | rd= => rootDiv_* gz=0
+                | Lm|gm : LDiv (polyMap frac L) (polyMap frac g) => LDiv.make (cL PolyRing.*c rootDiv (polyMap frac g) z) $
+                    *-comm *> inv PolyRing.*c-comm-left *> pmap (cL PolyRing.*c) *-comm *> PolyRing.*c-comm-left *> pmap (`* _) (inv Lz=cL) *> *-comm *> inv rd=
+          \in \case (ldiv-fraction-char (primitive->content Lp) gc).2 (inP Lm|gm, inP (LDiv.make b ide-left)) \with {
+            | inP L|g => inP (polyCoef L 0, polyCoef L 1,
+                LDiv.make (polyCoef L|g.inv 0) $ inv (pmap2 (*) (eval-zero L) (eval-zero L|g.inv)) *> inv (polyEvalRingHom 0).func-* *> pmap (polyEval __ 0) L|g.inv-right *> eval-zero g,
+                LDiv.make (leadCoef L|g.inv) $ pmap (`* _) (inv (leadCoef_polyCoef *> pmap (polyCoef L) dL)) *> inv leadCoef_* *> pmap leadCoef L|g.inv-right,
+                z=)
+          }
+      }
+  }
+
+-- | MRR VII.1.9: a UFD with finitely many units is factorial.
+\lemma ufd-finite-units-factorial.{u} {R : UFD.{u}} (us : Array R) (usAll : \Pi (u : Inv {R}) -> ∃ (j : Fin us.len) (us j = u)) : IsFactorial R
+  => factorial-from-split \lam f fp =>
+    \have | f/=0 : f /= 0 => primitive/=0 fp
+          | dF : degree (polyMap frac f) = degree f => degree_polyMap factor-transfer.frac-inj
+          | F/=0 : polyMap frac f /= 0 => \lam p => f/=0 $ polyMap-inj factor-transfer.frac-inj (p *> inv (polyMapRingHom frac).func-zro)
+    \in \case rootTest-factorTest (rational-root-test us usAll) (polyMap frac f) F/=0 \with {
+      | yes e => yes $ (factor-transfer f/=0).2 $ TruncP.map e \lam t => (t.1, t.2, t.3, rewrite dF in t.4)
+      | no ne => no \lam e => ne $ TruncP.map ((factor-transfer f/=0).1 e) \lam t => (t.1, t.2, t.3, rewrite dF t.4)
+    }

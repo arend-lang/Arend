@@ -1,0 +1,260 @@
+{- | **The coefficient polynomial** (Mines–Richman–Ruitenburg, VII.1.5).
+
+     For a monic `f ∈ k[X]` there is a monic `q ∈ k[X]` such that, for every extension `E` of `k`,
+     the coefficients of every monic factor of `f` in `E[X]` are roots of `q` ({coefficient-polynomial}).
+     Consequently (VII.1.6), if `k` is algebraically closed in `K`, then monic factors in `K[X]` of monic polynomials over `k`
+     are defined over `k` ({monic-factor-descends}).
+
+     Construction. Let `n = deg f`. Over `ℤ[Y_0, …, Y_{n-1}]` consider all coefficients
+     $\mathrm{coef}_t \prod_{s<d}(X - Y_{sig(s)})$ for `d ≤ n`, `sig : Fin d → Fin n` and `t < d` ({CoefIndex}).
+     The product `Q` of the corresponding linear factors has symmetric coefficients, so by the fundamental theorem on
+     symmetric polynomials (II.8.1) they are polynomials `h_j` in the elementary symmetric polynomials.
+     Substituting the (signed) coefficients of `f` into the `h_j` gives `q`; in a splitting field of `f` it becomes `Q`
+     evaluated at the roots. -}
+
+\import Algebra.Field
+\import Algebra.Field.FieldOfDefinition
+\import Algebra.Field.Splitting
+\import Algebra.Field.SubField
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Rename
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.LinearDivisor
+\import Algebra.Ring.Poly.LinearFactors
+\import Algebra.Ring.Poly.Monic
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Or
+\import Equiv
+\import Function (IsInj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Set.Fin.Instances
+\import Set.Fin.Pi
+\import Set.Countable
+\open RingHom (∘)
+\open Monoid
+
+{- | MRR VII.1.5: for a monic `f ∈ k[X]` there is a monic `q ∈ k[X]` such that, for every extension `i : k → E`,
+     the coefficients `g_j` (`j < deg g`) of every monic factor `g` of `f` in `E[X]` are roots of `q`. -}
+\lemma coefficient-polynomial.{u} {k : DiscreteField.{u}} (f : Poly k) (fm : isMonic f)
+  : ∃ (q : Poly k) (isMonic q)
+      (\Pi {E : DiscreteField.{u}} (i : RingHom k E) {g : Poly E} -> isMonic g -> TruncP (LDiv g (polyMap i f))
+        -> \Pi {j : Nat} -> j < degree g -> polyEval (polyMap i q) (polyCoef g j) = 0)
+  => \let n => degree f \in
+     \case FinSet.finEq {coefIndexFin n} \with {
+       | inP en => \case genPoly-elemSym en \with {
+         | inP (hs, hsE, hsD) => inP (coefPolyOf hs (signedCoefs n f), coefPolyOf-monic hs hsD (signedCoefs n f), \lam i gm gd jd =>
+             transportInv (\lam P => polyEval P _ = 0) (coefPolyOf-map i hs _ *> pmap (coefPolyOf hs) (ext (signedCoefs-map i n f))) $
+               coef-root hs en hsE (polyMap i f) (degree_polyMap RingHom.field-isInj) (polyMap_isMonic fm) gm gd jd)
+       }
+     }
+  \where {
+    -- | The finite set of triples `(d, sig, t)` with `d ≤ n`, `sig : Fin d → Fin n` and `t < d`.
+    \func CoefIndex (n : Nat) : \Set
+      => \Sigma (d : Fin (suc n)) (\Sigma (Fin d -> Fin n) (Fin d))
+
+    \func mkIdx {n : Nat} (d : Fin (suc n)) (x : Fin d -> Fin n) (t : Fin d) : CoefIndex n => (d, (x, t))
+
+    \func coefIndexFin (n : Nat) : FinSet (CoefIndex n)
+      => SigmaFin (FinFin (suc n)) (\lam d => ProdFin (FunFin (FinFin d) (FinFin n)) (FinFin d))
+
+    -- | The coefficient `t` of $\prod_{s<d}(X - a_{sig(s)})$.
+    \func genRoot {A : CRing} {n : Nat} (a : Fin n -> A) (i : CoefIndex n) : A
+      => polyCoef (prodLin (\new Array A i.1 (\lam s => a (i.2.1 s)))) i.2.2
+
+    -- | The product of `X - c` over all such coefficients `c` of the generic polynomial, in the order given by `en`.
+    \func genPoly {n D : Nat} (en : Fin D -> CoefIndex n) : Poly (MPoly (Fin n) IntRing)
+      => prodLin (\new Array (MPoly (Fin n) IntRing) D (\lam j => genRoot mVar (en j)))
+
+    \lemma fromArray-ext {A : AddPointed} {n : Nat} (x y : Fin n -> A) (p : \Pi (j : Fin n) -> x j = y j)
+      : Poly.fromArray (\new Array A n x) = Poly.fromArray (\new Array A n y)
+      => pmap (\lam (z : Fin n -> A) => Poly.fromArray (\new Array A n z)) {x} {y} (ext p)
+
+    \lemma prodLin-ext {A : CRing} {n : Nat} (x y : Fin n -> A) (p : \Pi (j : Fin n) -> x j = y j)
+      : prodLin (\new Array A n x) = prodLin (\new Array A n y)
+      => pmap (\lam (z : Fin n -> A) => prodLin (\new Array A n z)) {x} {y} (ext p)
+
+    \lemma genRoot-ext {A : CRing} {n : Nat} (a b : Fin n -> A) (p : \Pi (v : Fin n) -> a v = b v) (i : CoefIndex n) : genRoot a i = genRoot b i
+      => pmap (\lam (x : Fin n -> A) => genRoot x i) {a} {b} (ext p)
+
+    \lemma prodLin_polyMap {R S : CRing} (f : RingHom R S) {n : Nat} (r : Array R n)
+      : polyMap f (prodLin r) = prodLin (\new Array S n (\lam j => f (r j))) \elim n, r
+      | 0, nil => pmap (padd pzero) f.func-ide
+      | suc n, a :: l => (polyMapRingHom f).func-* *> pmap2 (*) (prodLin_polyMap f l) (pmap2 padd (pmap (padd pzero) f.func-ide) f.func-negative)
+
+    \lemma genRoot-hom {A B : CRing} (f : RingHom A B) {n : Nat} (a : Fin n -> A) (i : CoefIndex n)
+      : f (genRoot a i) = genRoot (\lam v => f (a v)) i
+      => inv polyCoef_polyMap *> pmap (polyCoef __ i.2.2) (prodLin_polyMap f _)
+
+    \lemma genPoly-map {A : CRing} {n D : Nat} (H : RingHom (MPoly (Fin n) IntRing) A) (en : Fin D -> CoefIndex n)
+      : polyMap H (genPoly en) = prodLin (\new Array A D (\lam j => genRoot (\lam v => H (mVar v)) (en j)))
+      => prodLin_polyMap H _ *> prodLin-ext _ (\lam j => genRoot (\lam v => H (mVar v)) (en j)) \lam j => genRoot-hom H mVar (en j)
+
+    \lemma genPoly-symmetric {n D : Nat} (en : QEquiv {Fin D} {CoefIndex n}) (m : Nat) : IsSymmetric (polyCoef (genPoly en) m)
+      => \lam e =>
+          \let | act (i : CoefIndex n) : CoefIndex n => mkIdx i.1 (\lam s => e (i.2.1 s)) i.2.2
+               | act' (i : CoefIndex n) : CoefIndex n => mkIdx i.1 (\lam s => e.ret (i.2.1 s)) i.2.2
+               | act'-act (i : CoefIndex n) : act' (act i) = i => pmap (\lam (x : Fin i.1 -> Fin n) => mkIdx i.1 x i.2.2) (ext \lam s => e.ret_f (i.2.1 s))
+               | perm (j : Fin D) : Fin D => en.ret (act (en j))
+               | perm-inj : IsInj perm => \lam {j} {j'} p => en.isInj $ inv (act'-act (en j)) *> pmap act' (inv (en.f_ret _) *> pmap en p *> en.f_ret _) *> act'-act (en j')
+          \in inv polyCoef_polyMap *> pmap (polyCoef __ m) (genPoly-map (mPoly-rename e) en *>
+                prodLin-ext _ (\lam j => genRoot mVar (en (perm j))) (\lam j => genRoot-ext _ (\lam v => mVar (e v)) (\lam v => mPoly-rename-var {_} {_} {IntRing} e v) (en j) *> pmap (genRoot {MPoly (Fin n) IntRing} mVar) (inv (en.f_ret (act (en j))))) *>
+                prodLin-perm (\new Array (MPoly (Fin n) IntRing) D (\lam j => genRoot mVar (en j))) perm perm-inj)
+
+    -- | The coefficients of the generic product are polynomials in the elementary symmetric polynomials; the leading one is `1`.
+    \lemma genPoly-elemSym {n D : Nat} (en : QEquiv {Fin D} {CoefIndex n})
+      : ∃ (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (\Pi (j : Fin (suc D)) -> elemSymEval n (hs j) = polyCoef (genPoly en) j) (hs (toFin D id<suc) = Semiring.ide {MPoly (Fin n) IntRing})
+      => \case FinSet.finiteAC (\lam (j : Fin (suc D)) => \case decideEq (j : Nat) D \return TruncP (\Sigma (h : MPoly (Fin n) IntRing) (elemSymEval n h = polyCoef (genPoly en) j) (j = {Nat} D -> h = Semiring.ide {MPoly (Fin n) IntRing})) \with {
+             | yes e => inP (Semiring.ide {MPoly (Fin n) IntRing}, (elemSymEval n).func-ide *> inv (pmap (polyCoef (genPoly en)) e *> prodLin-monic _), \lam _ => idp)
+             | no ne => TruncP.map (symmetric-elemSym _ (genPoly-symmetric en j)) \lam s => (s.1, s.2, \lam e => absurd (ne e))
+           }) \with {
+        | inP t => inP (\lam j => (t j).1, \lam j => (t j).2, (t (toFin D id<suc)).3 toFin=id)
+      }
+
+    \lemma intMap-unique {R : Ring} (g : RingHom IntRing R) (x : Int) : g x = intMap x \elim x
+      | pos n => g.func-natCoef
+      | neg (suc n) => g.func-negative {pos (suc n)} *> pmap negative g.func-natCoef *> inv (Ring.intCoef_neg (suc n))
+
+    -- | The polynomial with coefficients `h_j(c)`.
+    \func coefPolyOf {A : CRing} {n D : Nat} (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (c : Fin n -> A) : Poly A
+      => Poly.fromArray (\new Array A (suc D) (\lam j => mPolyMapEvalRingHom intMap c (hs j)))
+
+    \lemma coefPolyOf-monic {A : CRing} {n D : Nat} (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (hsD : hs (toFin D id<suc) = Semiring.ide {MPoly (Fin n) IntRing}) (c : Fin n -> A)
+      : isMonic (coefPolyOf hs c)
+      => inP (D, degree<_degree<= (fromArray_degree< {A} {\new Array A (suc D) (\lam j => mPolyMapEvalRingHom intMap c (hs j))}), inv (pmap (polyCoef _) toFin=id) *> polyCoef_fromArray {A} {\new Array A (suc D) (\lam j => mPolyMapEvalRingHom intMap c (hs j))} {toFin D id<suc} *> pmap (mPolyMapEvalRingHom intMap c) hsD *> func-ide)
+
+    \lemma coefPolyOf-map {A B : CRing} (f : RingHom A B) {n D : Nat} (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (c : Fin n -> A)
+      : polyMap f (coefPolyOf hs c) = coefPolyOf hs (\lam v => f (c v))
+      => polyMap_fromArray {f} {\new Array A (suc D) (\lam j => mPolyMapEvalRingHom intMap c (hs j))} *> fromArray-ext _ (\lam j => mPolyMapEvalRingHom intMap (\lam v => f (c v)) (hs j)) (\lam j => mPolyMapEval-hom f intMap c intMap (\lam v => f (c v)) (\lam r => intMap-unique (f ∘ intMap) r) (\lam _ => idp) (hs j))
+
+    -- | Evaluated at the elementary symmetric functions of `r`, the polynomial is the product over the generic coefficients of `r`.
+    \lemma coefPolyOf-eval {A : CRing} {n D : Nat} (en : Fin D -> CoefIndex n) (hs : Fin (suc D) -> MPoly (Fin n) IntRing)
+                           (hsE : \Pi (j : Fin (suc D)) -> elemSymEval n (hs j) = polyCoef (genPoly en) j) (r : Array A n)
+      : coefPolyOf hs (\lam v => elemSymOf (suc v) r) = prodLin (\new Array A D (\lam j => genRoot r (en j)))
+      => \let H => mPolyMapEvalRingHom intMap r
+         \in fromArray-ext _ (\lam j => polyCoef (polyMap H (genPoly en)) j) (\lam j => inv (mPolyMapEval-hom H (mPolyHom {Fin n} {IntRing}) (\lam (v : Fin n) => elemSym n (suc v)) intMap (\lam (v : Fin n) => elemSymOf (suc v) r)
+                  (\lam x => mPolyMapEval-const intMap r x) (\lam v => elemSym-mapEval intMap r (suc v)) (hs j)) *> pmap H (hsE j) *> inv (polyCoef_polyMap {H} {genPoly en} {j})) *>
+             inv (fromArray_polyCoef \lam s => polyCoef_polyMap *> pmap H (prodLin-degree _ s) *> H.func-zro) *>
+             genPoly-map H en *> prodLin-ext _ _ (\lam j => genRoot-ext _ r (\lam v => mPolyMapEval-var intMap r v) (en j))
+
+    -- | The signed coefficients $(-1)^{v+1} f_{n-v-1}$, which are the elementary symmetric functions of the roots.
+    \func signedCoefs {A : CRing} (n : Nat) (f : Poly A) (v : Fin n) : A
+      => pow (negative 1) (suc v) * polyCoef f (n -' suc v)
+
+    \lemma signedCoefs-map {A B : CRing} (f : RingHom A B) (n : Nat) (p : Poly A) (v : Fin n)
+      : f (signedCoefs n p v) = signedCoefs n (polyMap f p) v
+      => f.func-* *> pmap2 (*) (ringHom-pow-neg1 f (suc v)) (inv polyCoef_polyMap)
+
+    \lemma signedCoefs-prodLin {A : CRing} {n : Nat} (r : Array A n) (v : Fin n) : signedCoefs n (prodLin r) v = elemSymOf (suc v) r
+      => pmap (_ *) (prodLin-coef r {n -' suc v} {suc v} (NatSemiring.+-comm {n -' suc v} {suc v} *> <=_exists (suc_<_<= (fin_< v)))) *> inv *-assoc *> pmap (`* _) (pow-neg1-sq (suc v)) *> ide-left
+
+    \func fix-len {A : CRing} {N : Nat} (l : Array A N) {n : Nat} (e : N = n) : \Sigma (r : Array A n) (prodLin r = prodLin l) \elim e
+      | idp => (l, idp)
+
+    -- | A generic coefficient of `r` at a subarray of length `m ≤ n`.
+    \lemma genRoot-at {A : CRing} {n : Nat} (r : Array A n) {m : Nat} (m<=n : m < suc n) (sig : Fin m -> Fin n) {t : Nat} (t<m : t < m)
+      : ∃ (i : CoefIndex n) (genRoot r i = polyCoef (prodLin (\new Array A m (\lam s => r (sig s)))) t)
+      => aux (toFin m m<=n) toFin=id sig t<m
+      \where
+        \private \lemma aux {A : CRing} {n : Nat} {r : Array A n} (d : Fin (suc n)) {m : Nat} (e : d = {Nat} m) (sig : Fin m -> Fin n) {t : Nat} (t<m : t < m)
+          : ∃ (i : CoefIndex n) (genRoot r i = polyCoef (prodLin (\new Array A m (\lam s => r (sig s)))) t) \elim e
+          | idp => inP ((d, (sig, toFin t t<m)), pmap (polyCoef _) toFin=id)
+
+    \lemma isMonic-reflect {A B : Ring} {f : RingHom A B} (inj : IsInj f) {p : Poly A} (m : isMonic (polyMap f p)) : isMonic p \elim m
+      | inP (N, d, c) => inP (N, degree<_degree<= \lam s => inj $ inv polyCoef_polyMap *> degree<=_degree< d s *> inv f.func-zro, inj $ inv polyCoef_polyMap *> c *> inv f.func-ide)
+
+    -- | The main argument, over a field `E` containing the coefficients of `f`.
+    \lemma coef-root {E : DiscreteField} {n D : Nat} (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (en : QEquiv {Fin D} {CoefIndex n})
+                     (hsE : \Pi (j : Fin (suc D)) -> elemSymEval n (hs j) = polyCoef (genPoly en) j)
+                     (F : Poly E) (dF : degree F = n) (Fm : isMonic F) {g : Poly E} (gm : isMonic g) (gd : TruncP (LDiv g F))
+                     {j : Nat} (jd : j < degree g)
+      : polyEval (coefPolyOf hs (signedCoefs n F)) (polyCoef g j) = 0 \elim gd
+      | inP g|F => \case fieldOfDefinition-poly (F :: g :: g|F.inv :: nil) \with {
+        | inP (S, cS, ps0, ps0e) =>
+          \let | S' => IDiscreteField S
+               | emb => SubField.embed S
+               | F0 => ps0 0
+               | G0 => ps0 1
+               | H0 => ps0 2
+               | embInj : IsInj emb => RingHom.field-isInj {_} {_} {emb}
+          \in \have | GH=F : G0 * H0 = F0 => polyMap-inj embInj $ (polyMapRingHom emb).func-* *> pmap2 (*) (ps0e 1) (ps0e 2) *> g|F.inv-right *> inv (ps0e 0)
+                    | dF0 : degree F0 = n => inv (degree_polyMap embInj) *> pmap degree (ps0e 0) *> dF
+                    | dG0 : degree G0 = degree g => inv (degree_polyMap embInj) *> pmap degree (ps0e 1)
+                    | F0m : isMonic F0 => isMonic-reflect embInj (rewrite (ps0e 0) Fm)
+                    | G0m : isMonic G0 => isMonic-reflect embInj (rewrite (ps0e 1) gm)
+                    | q= : coefPolyOf hs (signedCoefs n F) = polyMap emb (coefPolyOf hs (signedCoefs n F0))
+                      => pmap (\lam P => coefPolyOf hs (signedCoefs n P)) (inv (ps0e 0)) *> inv (pmap (coefPolyOf hs) (ext (signedCoefs-map emb n F0))) *> inv (coefPolyOf-map emb hs _)
+                    | gj= : polyCoef g j = emb (polyCoef G0 j) => pmap (polyCoef __ j) (inv (ps0e 1)) *> polyCoef_polyMap
+                    | root0 : polyEval (coefPolyOf hs (signedCoefs n F0)) (polyCoef G0 j) = 0 => in-split hs en hsE dF0 F0m GH=F G0m (transportInv (j <) dG0 jd) cS
+          \in pmap2 polyEval q= gj= *> polyEval_polyMap {emb} {coefPolyOf hs (signedCoefs n F0)} {polyCoef G0 j} *> pmap emb root0 *> emb.func-zro
+      }
+
+    \lemma in-split {S : DiscreteField} {n D : Nat} (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (en : QEquiv {Fin D} {CoefIndex n})
+                    (hsE : \Pi (j : Fin (suc D)) -> elemSymEval n (hs j) = polyCoef (genPoly en) j)
+                    {F0 G0 H0 : Poly S} (dF0 : degree F0 = n) (F0m : isMonic F0) (GH=F : G0 * H0 = F0) (G0m : isMonic G0)
+                    {j : Nat} (jd : j < degree G0) (cS : Countable S)
+      : polyEval (coefPolyOf hs (signedCoefs n F0)) (polyCoef G0 j) = 0
+      => \case countableSplittingField cS {F0} \with {
+        | (K, _, h, inP (l, c0, _, split)) =>
+          \let | hInj : IsInj h => RingHom.field-isInj {_} {_} {h}
+               | L : Array K l.len => \new Array K l.len (\lam j => l j)
+          \in \have | F0/=0 : F0 /= 0 => monic-nonzero F0m
+                    | hF0/=0 : polyMap h F0 /= 0 => \lam p => F0/=0 $ polyMap-inj hInj p
+                    | split' : polyMap h F0 = c0 PolyRing.*c prodLin L => split *> pmap (c0 PolyRing.*c) (prodLin_BigProd L)
+                    | c0/=0 : c0 /= 0 => \lam c0=0 => hF0/=0 $ split' *> pmap (PolyRing.`*c _) c0=0 *> PolyRing.zro_*c
+                    | dhF0 : degree (polyMap h F0) = n => degree_polyMap hInj *> dF0
+                    | len= : l.len = n => inv (degree_prodLin L) *> inv (degree_*c c0/=0) *> inv (pmap degree split') *> dhF0
+                    | lead : polyCoef (polyMap h F0) n = 1 => polyCoef_polyMap *> pmap h (pmap (polyCoef F0) (inv dF0) *> monic-coef F0m) *> h.func-ide
+                    | c0=1 : c0 = 1 => inv ide-right *> pmap (c0 *) (inv (prodLin-monic L)) *> inv polyCoef_*c *> pmap (polyCoef __ l.len) (inv split') *> pmap (polyCoef _) len= *> lead
+                    | (r, r=l) => fix-len L len=
+                    | split'' : polyMap h F0 = prodLin r => split' *> pmap (PolyRing.`*c _) c0=1 *> PolyRing.ide_*c *> inv r=l
+                    | hG|r : LDiv (polyMap h G0) (prodLin r) => transport (LDiv _) split'' $ (polyMapRingHom h).func-LDiv (LDiv.make H0 GH=F)
+          \in \case prodLin-divisor r (polyMap_isMonic G0m) (inP hG|r) \with {
+            | inP (m, r', hG=r', sub) => \case FinSet.finiteAC sub \with {
+              | inP sig =>
+                \have | dm : degree G0 = m => inv (degree_polyMap hInj) *> pmap degree hG=r' *> degree_prodLin r'
+                      | m<=n : m < suc n => <=_<_suc $ rewriteI (dm, dF0) $ degree_LDiv (LDiv.make H0 GH=F) F0/=0
+                      | r'= : prodLin r' = prodLin (\new Array K m (\lam s => r (sig s).1)) => pmap (\lam (x : Fin m -> K) => prodLin (\new Array K m x)) (ext \lam s => (sig s).2)
+                \in \case genRoot-at r m<=n (\lam s => (sig s).1) (transport (j <) dm jd) \with {
+                  | inP (i, gi=) =>
+                    \have | hq : polyMap h (coefPolyOf hs (signedCoefs n F0)) = prodLin (\new Array K D (\lam j => genRoot r (en j)))
+                            => coefPolyOf-map h hs _ *> pmap (coefPolyOf hs) (ext \lam v => signedCoefs-map h n F0 v *> pmap (signedCoefs n __ v) split'' *> signedCoefs-prodLin r v) *> coefPolyOf-eval en hs hsE r
+                          | hc : h (polyCoef G0 j) = genRoot r (en (en.ret i)) => inv polyCoef_polyMap *> pmap (polyCoef __ j) (hG=r' *> r'=) *> inv gi= *> pmap (genRoot r) (inv (en.f_ret i))
+                    \in hInj $ inv (polyEval_polyMap {h} {coefPolyOf hs (signedCoefs n F0)} {polyCoef G0 j}) *> pmap2 polyEval hq hc *> prodLin-root (\new Array K D (\lam j => genRoot r (en j))) (en.ret i) *> inv h.func-zro
+                }
+            }
+          }
+      }
+  }
+
+-- | MRR VII.1.6: if `k` is algebraically closed in `K`, then every monic factor in `K[X]` of a monic `f ∈ k[X]` is defined over `k`.
+\lemma monic-factor-descends.{u} {k K : DiscreteField.{u}} (i : RingHom k K)
+  (closed : \Pi (a : K) -> ∃ (p : Poly k) (isMonic p) (polyMapEval i p a = 0) -> ∃ (b : k) (i b = a))
+  {f : Poly k} (fm : isMonic f) {g : Poly K} (gm : isMonic g) (gd : TruncP (LDiv g (polyMap i f)))
+  : ∃ (g0 : Poly k) (polyMap i g0 = g)
+  => \case coefficient-polynomial f fm \with {
+    | inP (q, qm, qr) => \case FinSet.finiteAC (\lam (t : Fin (suc (degree g))) => \case LinearOrder.dec<_<= t (degree g) \return ∃ (b : k) (i b = polyCoef g t) \with {
+        | inl t<d => closed _ $ inP (q, qm, qr i gm gd t<d)
+        | inr d<=t => inP (1, i.func-ide *> inv (pmap (polyCoef g) (<=-antisymmetric (<_suc_<= (fin_< t)) d<=t) *> monic-coef gm))
+      }) \with {
+      | inP b => inP (Poly.fromArray (\new Array k (suc (degree g)) (\lam t => (b t).1)),
+          polyMap_fromArray {i} {\new Array k (suc (degree g)) (\lam t => (b t).1)} *> coefficient-polynomial.fromArray-ext _ (\lam t => polyCoef g t) (\lam t => (b t).2) *> inv (fromArray_polyCoef (degree_degree< id<suc)))
+    }
+  }

@@ -1,0 +1,87 @@
+{- | Properties of a discrete domain `R` inherited by `R[X]` (Mines–Richman–Ruitenburg, IV.4.7).
+
+     * (i) `PolyGCDDomain`: if `R` is a GCD-domain, then so is `R[X]`.
+     * (ii)–(v) are in `Algebra.Ring.Poly.Divisibility`.
+     * (vi) `PolyQuasiUFD`: if `R` is a quasi-UFD, then so is `R[X]`.
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.FractionField
+\import Algebra.Domain.GCD
+\import Algebra.Domain.UFD
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Ring.Poly.ContentFraction
+\import Algebra.Ring.Poly.Divisibility
+\import Algebra.Ring.Poly.Euclidean
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Paths
+\open Monoid
+
+-- | MRR IV.4.7(i): the polynomial ring over a GCD-domain is a GCD-domain.
+\instance PolyGCDDomain (R : GCDDomain.Dec) : GCDDomain.Dec (Poly R)
+  | IntegralDomain.Dec => PolyDecIntegralDomain R
+  | isGCDDomain f g f#0 g#0 => poly-gcd (AddGroup.With#.apartNonZero {PolyDecIntegralDomain R} f#0) (AddGroup.With#.apartNonZero {PolyDecIntegralDomain R} g#0)
+  \where {
+    \lemma poly-gcd {R : GCDDomain.Dec} {f g : Poly R} (f/=0 : f /= pzero) (g/=0 : g /= pzero) : TruncP (GCD {PolyDecIntegralDomain R} f g)
+      => \case content-exists f, content-exists g \with {
+        | inP (a, fc), inP (b, gc) => \case R.isGCD a b \with {
+          | inP (dg : GCD) => \case (PolyEuclideanDomain (FieldOfQuotients R)).isGCDDomain (polyMap frac f) (polyMap frac g)
+                                      (AddGroup.Dec.nonZeroApart (map/=0 f/=0)) (AddGroup.Dec.nonZeroApart (map/=0 g/=0)) \with {
+            | inP (H : GCD) => \case primitive-representation H.res \with {
+              | inP (c, h, hp, H=ch) =>
+                \have | c/=0 : c /= 0 => \lam c=0 => map/=0 f/=0 $ inv H.res|val1.inv-right *> pmap (`* _) (H=ch *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c)
+                      | a/=0 : a /= 0 => \lam a=0 => f/=0 (content-zro-pzero (transport (IsContent f) a=0 fc))
+                      | d/=0 : dg.res /= 0 => \lam d=0 => a/=0 $ inv dg.res|val1.inv-right *> pmap (`* _) d=0 *> zro_*-left
+                      | h=cH : polyMap frac h = finv c PolyRing.*c H.res => inv (scale-inv c/=0) *> pmap (_ PolyRing.*c) (inv H=ch)
+                      | dhc : IsContent (dg.res PolyRing.*c h) (dg.res * 1) => content_*c dg.res (primitive->content hp)
+                      | divK {P : Poly (FieldOfQuotients R)} (H|P : LDiv H.res P) : LDiv (polyMap frac (dg.res PolyRing.*c h)) P
+                          => transportInv (LDiv __ P) (polyMapRingHom.polyMap_*c *> pmap (_ PolyRing.*c) h=cH) $ ldiv-scale (frac.nonZero d/=0) $ ldiv-scale (finv/=0 c/=0) H|P
+              \in inP \new GCD {
+                | res => dg.res PolyRing.*c h
+                | res|val1 => ldiv-untrunc $ (ldiv-fraction-char dhc fc).2 (inP (divK H.res|val1), inP (transportInv (LDiv __ a) ide-right dg.res|val1))
+                | res|val2 => ldiv-untrunc $ (ldiv-fraction-char dhc gc).2 (inP (divK H.res|val2), inP (transportInv (LDiv __ b) ide-right dg.res|val2))
+                | res-univ q q|f q|g => ldiv-untrunc $ \case content-exists q \with {
+                  | inP (e, qc) => \case (ldiv-fraction-char qc fc).1 (inP q|f), (ldiv-fraction-char qc gc).1 (inP q|g) \with {
+                    | (_, inP e|a), (_, inP e|b) => (ldiv-fraction-char qc dhc).2
+                        (inP $ transportInv (LDiv _) (polyMapRingHom.polyMap_*c *> pmap (_ PolyRing.*c) h=cH) $ ldiv-scale-right $ ldiv-scale-right $
+                           H.res-univ _ ((polyMapRingHom frac).func-LDiv q|f) ((polyMapRingHom frac).func-LDiv q|g),
+                         inP $ transportInv (LDiv e) ide-right $ dg.res-univ e e|a e|b)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+    \lemma map/=0 {R : IntegralDomain.Dec} {f : Poly R} (f/=0 : f /= pzero) : polyMap frac f /= pzero
+      => \lam p => f/=0 $ polyMap-inj frac.inj p
+
+    \lemma finv/=0 {K : DiscreteField} {c : K} (c/=0 : c /= 0) : finv c /= 0
+      => \lam p => K.zro/=ide $ inv zro_*-right *> pmap (c *) (inv p) *> finv-right c/=0
+
+    \lemma scale-inv {K : DiscreteField} {c : K} (c/=0 : c /= 0) {P : Poly K} : finv c PolyRing.*c (c PolyRing.*c P) = P
+      => inv PolyRing.*c-assoc *> pmap (PolyRing.`*c P) (*-comm *> finv-right c/=0) *> PolyRing.ide_*c
+
+    -- | Multiplying the divisor by a nonzero scalar.
+    \func ldiv-scale {K : DiscreteField} {c : K} (c/=0 : c /= 0) {P Q : Poly K} (P|Q : LDiv P Q) : LDiv (c PolyRing.*c P) Q
+      => LDiv.make (finv c PolyRing.*c P|Q.inv) $ inv PolyRing.*c-comm-left *> pmap (c PolyRing.*c) (*-comm *> inv PolyRing.*c-comm-left *> pmap (_ PolyRing.*c) *-comm) *>
+           pmap (c PolyRing.*c) (pmap (_ PolyRing.*c) P|Q.inv-right) *> inv PolyRing.*c-assoc *> pmap (PolyRing.`*c Q) (finv-right c/=0) *> PolyRing.ide_*c
+
+    -- | Multiplying the dividend by a scalar.
+    \func ldiv-scale-right {K : DiscreteField} {c : K} {P Q : Poly K} (P|Q : LDiv P Q) : LDiv P (c PolyRing.*c Q)
+      => LDiv.make (c PolyRing.*c P|Q.inv) $ *-comm *> inv PolyRing.*c-comm-left *> pmap (c PolyRing.*c) (*-comm *> P|Q.inv-right)
+  }
+
+-- | MRR IV.4.7(vi): the polynomial ring over a quasi-UFD is a quasi-UFD.
+\func PolyQuasiUFD (R : QuasiUFD) : QuasiUFD { | GCDDomain.Dec => PolyGCDDomain R } \cowith
+  | divChain => poly-divChain R.divChain

@@ -1,0 +1,186 @@
+{- | Divisibility properties of a discrete domain `R` inherited by `R[X]` (Mines–Richman–Ruitenburg, IV.4.7(ii)–(v)).
+
+     * (ii) `poly-bounded`: if `R` is bounded, then so is `R[X]`.
+     * (iii) `poly-unit-dec`: if `R` has recognizable units, then so does `R[X]`.
+     * (iv) `poly-div-dec`: if `R` has decidable divisibility, then so does `R[X]`.
+     * (v) `poly-divChain`: if `R` satisfies the divisor chain condition, then so does `R[X]`.
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.UFD
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Poly
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\open Monoid
+\open DivQuotient
+
+-- | MRR IV.4.7(iii): if `R` has recognizable units, then so does `R[X]`.
+\lemma poly-unit-dec {R : IntegralDomain.Dec} (ud : \Pi (a : R) -> Dec (Inv a)) (p : Poly R) : Dec (Inv p) \elim p
+  | pzero => no \lam e => NonZeroSemiring.inv-nonZero e idp
+  | padd p a => \case decideEq p 0, ud a \with {
+    | yes p=0, yes (ai : Inv) => yes $ rewrite p=0 $ Inv.lmake (padd pzero ai.inv) $ pmap (padd pzero) $ zro-left *> ai.inv-left
+    | yes p=0, no an => no \lam e => \case polyInv e \with {
+      | inP (r, q, ri) => an $ transportInv Inv (pmap lastCoef q) ri
+    }
+    | no p/=0, _ => no \lam e => \case polyInv e \with {
+      | inP (_, q, _) => p/=0 (pmap polyShift q)
+    }
+  }
+
+-- | MRR IV.4.7(iv): if `R` has decidable divisibility, then so does `R[X]`.
+\lemma poly-div-dec {R : IntegralDomain.Dec} (dd : \Pi (a b : R) -> Dec (TruncP (LDiv a b))) (f g : Poly R) : Dec (TruncP (LDiv f g))
+  => \case decideEq f 0 \with {
+    | yes f=0 => \case decideEq g 0 \with {
+      | yes g=0 => yes $ inP $ LDiv.make 0 $ zro_*-right *> inv g=0
+      | no g/=0 => no \lam (inP f|g) => g/=0 $ inv f|g.inv-right *> pmap (`* _) f=0
+    }
+    | no f/=0 => \case degree<-exists g \with {
+      | inP (N, dg) => aux dd f/=0 N g dg
+    }
+  }
+  \where {
+    \private \lemma aux {R : IntegralDomain.Dec} (dd : \Pi (a b : R) -> Dec (TruncP (LDiv a b))) {f : Poly R} (f/=0 : f /= 0)
+                        (N : Nat) (g : Poly R) (dg : degree< g N) : Dec (TruncP (LDiv f g)) \elim N
+      | 0 => yes $ inP $ LDiv.make 0 $ zro_*-right *> inv (degree<0 dg)
+      | suc N => \case decideEq g 0 \with {
+        | yes g=0 => yes $ inP $ LDiv.make 0 $ zro_*-right *> inv g=0
+        | no g/=0 => \case LinearOrder.dec<_<= (degree g) (degree f) \with {
+          | inl n<m => no \lam (inP f|g) => <-irreflexive $ degree_LDiv f|g g/=0 <∘r n<m
+          | inr m<=n => \case dd (leadCoef f) (leadCoef g) \with {
+            | no na|b => no \lam (inP f|g) => na|b $ inP $ LDiv.make (leadCoef f|g.inv) $ inv leadCoef_* *> pmap leadCoef f|g.inv-right
+            | yes a|b' =>
+              \have | a/=0 : leadCoef f /= 0 => \lam p => f/=0 (leadCoef=0-lem p)
+                    | a|b : LDiv (leadCoef f) (leadCoef g) => LDiv.fromTruncP (\lam {x} {y} => R.nonZero-cancel-left a/=0) a|b'
+                    | dg' : degree< (g - monomial a|b.inv (degree g -' degree f) * f) (degree g) => lead-cancel (degree_degree<= <=-refl) (degree_degree<= <=-refl)
+                        (+-comm *> <=_exists m<=n) (inv leadCoef_polyCoef *> inv a|b.inv-right *> *-comm *> pmap (_ *) leadCoef_polyCoef)
+                    | n<N : degree g < suc N => degree<_degree g/=0 dg
+              \in \case aux dd f/=0 N (g - monomial a|b.inv (degree g -' degree f) * f) (\lam {k} N<=k => dg' (<_suc_<= n<N <=∘ N<=k)) \with {
+                | yes (inP f|g') => yes $ inP $ LDiv.make (f|g'.inv + monomial a|b.inv (degree g -' degree f)) $ ldistr *> pmap2 (+) f|g'.inv-right *-comm *> +-assoc *> pmap (g +) negative-left *> zro-right
+                | no nf|g' => no \lam (inP f|g) => nf|g' $ inP $ LDiv.make (f|g.inv - monomial a|b.inv (degree g -' degree f)) $ PseudoRing.ldistr_- *> pmap2 (\lam x y => x - y) f|g.inv-right *-comm
+              }
+          }
+        }
+      }
+
+    -- | Cancelling the leading term of `g` against `f`.
+    \lemma lead-cancel {R : CRing} {f g : Poly R} {m n k : Nat} (df : degree<= f m) (dg : degree<= g n) (p : k + m = n)
+                       {c : R} (e : polyCoef g n = c * polyCoef f m) : degree< (g - monomial c k * f) n
+      => \lam {j} n<=j => polyCoef_- *> \case LinearOrder.<=-dec n<=j \with {
+        | inl n<j => pmap2 (\lam x y => x - y) (degree<=_degree< dg (suc_<_<= n<j))
+                       (degree<=_degree< (transport (degree<= _) p (degree<=_* degree<=_monomial df)) (suc_<_<= n<j)) *> simplify
+        | inr n=j => rewriteI n=j $ pmap2 (\lam x y => x - y) e (pmap (polyCoef _) (inv p) *> leadCoef-product degree<=_monomial df *> pmap (`* _) polyCoef_monomial) *> negative-right
+      }
+  }
+
+{- | MRR IV.4.7(ii): if `R` is bounded, then so is `R[X]`. If the leading coefficient of `f` is bounded by `m`,
+ -   then `f` is bounded by `m + deg f`.
+ -}
+\lemma poly-bounded {R : IntegralDomain.Dec} (bd : IsBoundedDomain R) : IsBoundedDomain (PolyAlgebra R)
+  => \lam {f} f/=0 => \case bd (\lam p => f/=0 (leadCoef=0-lem p)) \with {
+    | inP (M, ab) => inP (M + degree f, \lam b e => \case aux (\lam x => ∃ (j : Fin (suc (M + degree f))) (b j = x)) ab b nil 1
+          (\lam j => inP (j, idp)) (\case __) (\case __) (rewriteI e $ inv ide-left *> inv ide-left) (rewriteI e f/=0) (rewriteI e $ id<suc) \with {
+      | inP (x, inP (j, bj=x), xi) => inP (j, transportInv Inv bj=x xi)
+    })
+  }
+  \where {
+    \private \lemma aux {R : IntegralDomain.Dec} (Q : Poly R -> \Prop) {M : Nat} {a : R} (ab : IsBoundedBy a M)
+                        (b c : Array (Poly R)) (P : R) (Qb : \Pi (j : Fin b.len) -> Q (b j)) (Qc : \Pi (j : Fin c.len) -> Q (c j))
+                        (cd : \Pi (j : Fin c.len) -> degree (c j) = 0)
+                        (e : a = R.BigProd (map leadCoef c) * (P * leadCoef (Monoid.BigProd b)))
+                        (B/=0 : Monoid.BigProd b /= 0) (len : M + degree (Monoid.BigProd b) < c.len + b.len)
+      : ∃ (x : Poly R) (Q x) (Inv x) \elim b
+      | nil => \case isBoundedBy-long ab (map leadCoef c) (rewrite (zro-right {NatSemiring} {c.len}) in len) (P * 1) e \with {
+        | inP (j, i) => inP (c j, Qc j, transportInv Inv (degree=0-lem (cd j)) (polyHom.func-Inv i))
+      }
+      | b0 :: b =>
+        \have | b0/=0 : b0 /= 0 => \lam p => B/=0 $ pmap (`* _) p
+              | B/=0' : Monoid.BigProd b /= 0 => \lam p => B/=0 $ pmap (b0 *) p *> zro_*-right
+              | deg : degree (Monoid.BigProd (b0 :: b)) = degree b0 + degree (Monoid.BigProd b) => degree_* b0/=0 B/=0'
+        \in \case degree b0 \as d, idp : degree b0 = d \with {
+          | 0, d0 => aux Q ab b (b0 :: c) P (\lam j => Qb (suc j)) (\case \elim __ \with { | 0 => Qb 0 | suc j => Qc j }) (\case \elim __ \with { | 0 => d0 | suc j => cd j })
+                         (e *> pmap (_ * (P * __)) leadCoef_* *> equation.cMonoid) B/=0' (linarith (rewrite d0 in deg))
+          | suc k, dk => aux Q ab b c (P * leadCoef b0) (\lam j => Qb (suc j)) Qc cd
+                             (e *> pmap (_ * (P * __)) leadCoef_* *> equation.cMonoid) B/=0' (linarith (rewrite dk in deg))
+        }
+  }
+
+-- | MRR IV.4.7(v): if `R` satisfies the divisor chain condition, then so does `R[X]`.
+\lemma poly-divChain {R : IntegralDomain.Dec} (dc : CMonoid.DivChain {DivQuotientMonoid R.nonZeroCMonoid})
+  : CMonoid.DivChain {DivQuotientMonoid (PolyDecIntegralDomain R).nonZeroCMonoid}
+  => \lam a c => \case Quotient.in-surj (a 0) \with {
+    | inP (x, p) => aux dc (suc (degree x.1)) a c \lam y q => <=_<_suc (deg-le (transport2 LDiv idp (q *> inv p) LDiv.id-div))
+  }
+  \where \private {
+    \func NZ (R : IntegralDomain.Dec) => (PolyDecIntegralDomain R).nonZeroCMonoid
+
+    \func lcHom {R : IntegralDomain.Dec} : MonoidHom (NZ R) R.nonZeroCMonoid \cowith
+      | func x => (leadCoef x.1, R.nonZeroApart \lam p => AddGroup.With#.apartNonZero {PolyDecIntegralDomain R} x.2 (leadCoef=0-lem p))
+      | func-ide => ext (leadCoef_monomial {_} {_} {0})
+      | func-* => ext leadCoef_*
+
+    \lemma nz/=0 {R : IntegralDomain.Dec} (x : NZ R) : x.1 /= 0
+      => AddGroup.With#.apartNonZero {PolyDecIntegralDomain R} x.2
+
+    \lemma deg-le {R : IntegralDomain.Dec} {y x : NZ R} (d : LDiv {DivQuotientMonoid (NZ R)} (inD y) (inD x)) : degree y.1 <= degree x.1
+      => degree_LDiv ((PolyDecIntegralDomain R).nonZero_ldiv {y} {x} (div-from~ d)) (nz/=0 x)
+
+    -- | Degrees decrease along a divisor chain.
+    \lemma chain-mono {R : IntegralDomain.Dec} (a : Nat -> DivQuotient (NZ R)) (c : \Pi (i : Nat) -> TruncP (LDiv (a (suc i)) (a i)))
+                      (i : Nat) {x y : NZ R} (px : inD x = a 0) (py : inD y = a i) : degree y.1 <= degree x.1 \elim i
+      | 0 => deg-le $ transport2 LDiv idp (py *> inv px) LDiv.id-div
+      | suc i => \case Quotient.in-surj (a i), c i \with {
+        | inP (z, pz), inP d => deg-le (transport2 LDiv (inv py) (inv pz) d) <=∘ chain-mono a c i px pz
+      }
+
+    \lemma aux {R : IntegralDomain.Dec} (dc : CMonoid.DivChain {DivQuotientMonoid R.nonZeroCMonoid}) (N : Nat)
+               (a : Nat -> DivQuotient (NZ R)) (c : \Pi (i : Nat) -> TruncP (LDiv (a (suc i)) (a i)))
+               (h : \Pi (y : NZ R) -> inD y = a 0 -> degree y.1 < N) : ∃ (j : Nat) (LDiv (a j) (a (suc j))) \elim N
+      | 0 => \case Quotient.in-surj (a 0) \with {
+        | inP (x, p) => \case h x p
+      }
+      | suc N => \case dc (\lam i => DivQuotient.map lcHom (a i)) (\lam i => TruncP.map (c i) (MonoidHom.func-LDiv {DivQuotient.map lcHom})) \with {
+        | inP (m, lm) => \case Quotient.in-surj (a 0), Quotient.in-surj (a m), Quotient.in-surj (a (suc m)), c m \with {
+          | inP (x0, p0), inP (x, px), inP (y, py), inP d =>
+            \have | y|x : LDiv y.1 x.1 => (PolyDecIntegralDomain R).nonZero_ldiv {y} {x} $ div-from~ $ transport2 LDiv (inv py) (inv px) d
+                  | lx|ly : LDiv (leadCoef x.1) (leadCoef y.1) => R.nonZero_ldiv {lcHom x} {lcHom y} $ div-from~ $
+                      transport2 (\lam u v => LDiv (DivQuotient.map lcHom u) (DivQuotient.map lcHom v)) (inv px) (inv py) lm
+            \in \case LinearOrder.dec<_<= (degree y.1) (degree x.1) \with {
+              | inl y<x => TruncP.map (aux dc N (\lam i => a (suc m Nat.+ i)) (\lam i => c (suc m Nat.+ i))
+                  \lam z pz => deg-le (transport2 LDiv idp (pz *> inv py) LDiv.id-div) <∘r (y<x <∘l (chain-mono a c m p0 px <=∘ <_suc_<= (h x0 p0))))
+                  \lam s => (suc m Nat.+ s.1, s.2)
+              | inr x<=y => inP (m, transport2 LDiv px py $ div-to~ $ (PolyDecIntegralDomain R).ldiv_nonZero {x} {y} $ same-degree (nz/=0 x) y|x lx|ly x<=y)
+            }
+        }
+      }
+
+    -- | If `y | x`, `lc(x) | lc(y)` and `deg x <= deg y`, then `x | y`.
+    \func same-degree {R : IntegralDomain.Dec} {x y : Poly R} (x/=0 : x /= 0) (y|x : LDiv y x) (lx|ly : LDiv (leadCoef x) (leadCoef y))
+                      (x<=y : degree x <= degree y) : LDiv x y
+      => \have | y/=0 : y /= 0 => \lam p => x/=0 $ inv y|x.inv-right *> pmap (`* _) p
+               | dz : degree y|x.inv = 0 => \have t => degree_*_= x/=0 (inv y|x.inv-right) \in linarith
+               | r=z : padd pzero (leadCoef y|x.inv) = y|x.inv => inv (degree=0-lem dz)
+               | rw : leadCoef y|x.inv * lx|ly.inv = 1 => R.nonZero-cancel-left (\lam p => y/=0 (leadCoef=0-lem p)) $
+                   inv *-assoc *> pmap (`* _) (inv leadCoef_* *> pmap leadCoef y|x.inv-right) *> lx|ly.inv-right *> inv ide-right
+         \in LDiv.make (padd pzero lx|ly.inv) $ pmap (`* _) (inv y|x.inv-right) *> *-assoc *> pmap (y *) (pmap (`* _) (inv r=z) *> inv polyHom.func-* *> pmap (padd pzero) rw) *> ide-right
+  }

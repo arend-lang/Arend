@@ -1,0 +1,44 @@
+{- | Unique interpolation over a discrete field (Mines–Richman–Ruitenburg, II.5.5).
+
+     Given `n` distinct points `a_i` and values `b_i`, `interpolate` constructs (in Newton form) a polynomial `G` of
+     degree `< n` with `G(a_i) = b_i`; `interpolate-unique` shows that such a polynomial is unique.
+-}
+
+\import Algebra.Domain
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.LinearFactors
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Data.Fin
+\import Function
+\import Function.Meta
+\import Logic
+\import Paths
+
+-- | A polynomial of degree `< n` taking prescribed values at `n` distinct points.
+\sfunc interpolate {K : DiscreteField} {n : Nat} (a : Array K n) (a-inj : IsInj a) (b : Array K n)
+  : \Sigma (G : Poly K) (degree< G n) (\Pi (i : Fin n) -> polyEval G (a i) = b i) \elim n, a, b
+  | 0, nil, nil => (pzero, \lam _ => idp, \case __)
+  | suc n, a0 :: a, b0 :: b =>
+    \let | r => interpolate a (\lam e => unfsuc (a-inj e)) b
+         | c => (b0 - polyEval r.1 a0) * finv (linProd a a0)
+    \in (r.1 + c PolyRing.*c prodLin a, degree<_+ (degree<-suc r.2) (degree<_*c (prodLin-degree a)), \case \elim __ \with {
+      | 0 => (polyEvalRingHom a0).func-+ *> pmap (_ +) (polyEvalRingHom.polyEval_*c *> pmap (c *) (polyEval_prodLin a a0)) *>
+               pmap (_ + __) (*-assoc *> pmap (_ *) (*-comm *> finv-right (linProd/=0 a0 a \lam i e => fsuc/=0 (a-inj e))) *> ide-right) *>
+               +-comm *> +-assoc *> pmap (b0 +) negative-left *> zro-right
+      | suc i => (polyEvalRingHom (a i)).func-+ *> pmap (_ +) (polyEvalRingHom.polyEval_*c *> pmap (c *) (prodLin-root a i) *> zro_*-right) *> zro-right *> r.3 i
+    })
+  \where
+    \lemma linProd/=0 {R : IntegralDomain} (z : R) {n : Nat} (a : Array R n) (d : \Pi (i : Fin n) -> a i /= z) : linProd a z /= 0 \elim n, a
+      | 0, nil => \lam p => zro/=ide (inv p)
+      | suc n, a0 :: a => R.nonZero_* (linProd/=0 z a \lam i => d (suc i)) \lam p => d 0 (inv (AddGroup.fromZero p))
+
+-- | Interpolation is unique: two polynomials of degree `< n` agreeing at `n` distinct points are equal.
+\lemma interpolate-unique {R : IntegralDomain} {n : Nat} (a : Array R n) (a-inj : IsInj a) {G H : Poly R}
+                          (dG : degree< G n) (dH : degree< H n) (e : \Pi (i : Fin n) -> polyEval G (a i) = polyEval H (a i)) : G = H
+  => AddGroup.fromZero $ degree<-roots=0 (degree<_+ dG (degree<_negative dH)) a a-inj \lam i =>
+       (polyEvalRingHom (a i)).func-+ *> pmap (_ +) (RingHom.func-negative {polyEvalRingHom (a i)}) *> AddGroup.toZero (e i)

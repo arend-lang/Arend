@@ -1,0 +1,92 @@
+{- | Kronecker's second theorem (Mines–Richman–Ruitenburg, IV.4.9).
+
+     * `PolyUFD`: the polynomial ring over a factorial UFD is a UFD.
+     * `kronecker2`: if `R` is factorial, then so is `R[X]`.
+     * `iterPolyUFD`: `R[X_1, …, X_n]` is a factorial UFD for a factorial UFD `R`; `IntPolyUFD n` is `ℤ[X_1, …, X_n]`.
+     The proof substitutes `Y = X^m` (`Algebra.Ring.Poly.PowerSubstitution`), where `m` bounds the `X`-degrees of
+     all divisors (`Algebra.Ring.Poly.Swap`), and tests the finitely many divisors of the image up to units.
+-}
+
+\import Algebra.Domain.Factorial
+\import Algebra.Domain.GCD
+\import Algebra.Domain.Kronecker
+\import Algebra.Domain.UFD
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Ring.Poly.Divisibility
+\import Algebra.Ring.Poly.GCDDomain
+\import Algebra.Ring.Poly.PowerSubstitution
+\import Algebra.Ring.Poly.Swap
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open Monoid
+
+-- | The polynomial ring over a factorial UFD is a UFD.
+\lemma PolyUFD (R : UFD) (fac : IsFactorial R) : UFD { | GCDDomain.Dec => PolyGCDDomain R } \cowith
+  | factorization => fac
+
+-- | MRR IV.4.9 (Kronecker 2): if `R` is factorial, then so is `R[X]`.
+\lemma kronecker2 {R : UFD} (fac : IsFactorial R) : IsFactorial (PolyUFD R fac)
+  => factorial-from-split {PolyUFD R fac} \lam F Fp => split2 fac F (primitive/=0 {PolyUFD R fac} Fp)
+  \where {
+    \lemma split2 {R : UFD} (fac : IsFactorial R) (F : Poly (PolyUFD R fac)) (F/=0 : F /= 0)
+      : Dec (∃ (G : Poly (PolyUFD R fac)) (LDiv G F) (0 < degree G) (degree G < degree F))
+      => \let | S => PolyUFD R fac
+              | m => suc (degree (polySwap F))
+              | N => suc (degree F)
+         \in \have | cd {G : Poly (PolyUFD R fac)} (G|F : LDiv G F) : \Pi (k : Nat) -> degree< (polyCoef G k) m
+                       => polySwap-degree<.1 $ degree_degree< $ <=_<_suc $ degree_LDiv (polySwap.func-LDiv G|F) (polySwap/=0 F/=0)
+                   | dN {G : Poly (PolyUFD R fac)} (G|F : LDiv G F) : degree< G N => degree_degree< $ <=_<_suc $ degree_LDiv G|F F/=0
+                   | phiF/=0 : powSubst m F /= 0 => \lam p => F/=0 $ inv (powUnsubst-powSubst m N F (cd LDiv.id-div) (dN LDiv.id-div)) *> pmap (powUnsubst m N) p *> powUnsubst-pzero {R} {m} {N}
+             \in \case S.factorization phiF/=0 \with {
+               | inP (u, l, phiF=ul) => \case S.divisors-irrProd l \with {
+                 | inP (ds, dsAll) => \case FinSet.searchFin (\lam (j : Fin ds.len) => \Sigma (TruncP (LDiv (powUnsubst m N (ds j)) F)) (0 < degree (powUnsubst m N (ds j))) (degree (powUnsubst m N (ds j)) < degree F))
+                       (\lam j => \case poly-div-dec S.div-dec (powUnsubst m N (ds j)) F, LinearOrder.dec<_<= 0 (degree (powUnsubst m N (ds j))), LinearOrder.dec<_<= (degree (powUnsubst m N (ds j))) (degree F) \with {
+                         | yes d, inl a, inl b => yes (d, a, b)
+                         | no n, _, _ => no \lam t => n t.1
+                         | _, inr n, _ => no \lam t => n t.2
+                         | _, _, inr n => no \lam t => n t.3
+                       }) \with {
+                   | inl (j, (inP d, a, b), _) => yes $ inP (powUnsubst m N (ds j), d, a, b)
+                   | inr none => no \lam (inP (G, G|F, a, b)) =>
+                     \have | phiG|l : LDiv (powSubst m G) (irrProd l) => LDiv.trans ((polyEvalRingHom {PolyAlgebra R} (monomial 1 m)).func-LDiv G|F)
+                                                                               (LDiv.make u.inv (pmap (`* _) phiF=ul *> *-comm *> inv *-assoc *> pmap (`* _) u.inv-left *> ide-left))
+                     \in \case dsAll phiG|l \with {
+                       | inP (j, (v, phiG=vd)) => \case polyInv v \with {
+                         | inP (r, v=r, ri) =>
+                           \have | G= : G = padd pzero r PolyRing.*c powUnsubst m N (ds j)
+                                   => inv (powUnsubst-powSubst m N G (cd G|F) (dN G|F)) *> pmap (powUnsubst m N) (phiG=vd *> pmap (`* _) v=r *> inv PolyRing.*c_*) *> powUnsubst-scale {R} {m} {N} {r} {ds j}
+                                 | c/=0 : padd pzero r /= 0 => \lam p => R.zro/=ide $ inv $ inv ri.inv-right *> pmap (`* _) (pmap lastCoef p) *> zro_*-left
+                                 | dG : degree G = degree (powUnsubst m N (ds j)) => pmap degree G= *> degree_*c {_} {_} {powUnsubst m N (ds j)} c/=0
+                           \in none j (inP (LDiv.make (padd pzero r PolyRing.*c G|F.inv) $
+                                 *-comm {_} {powUnsubst m N (ds j)} {padd pzero r PolyRing.*c G|F.inv} *> inv (PolyRing.*c-comm-left {_} {padd pzero r} {G|F.inv} {powUnsubst m N (ds j)}) *>
+                                 pmap (padd pzero r PolyRing.*c) (*-comm {_} {G|F.inv} {powUnsubst m N (ds j)}) *> PolyRing.*c-comm-left {_} {padd pzero r} {powUnsubst m N (ds j)} {G|F.inv} *>
+                                 pmap (`* G|F.inv) (inv G=) *> G|F.inv-right), rewriteI dG a, rewriteI dG b)
+                       }
+                     }
+                 }
+               }
+             }
+  }
+
+-- | `R[X_1, …, X_n]` is a factorial UFD for a factorial UFD `R`.
+\func iterPolyUFD.{u} (R : UFD.{u}) (fac : IsFactorial R) (n : Nat) : \Sigma (S : UFD.{u}) (IsFactorial S) \elim n
+  | 0 => (R, fac)
+  | suc n => (PolyUFD (iterPolyUFD R fac n).1 (iterPolyUFD R fac n).2, kronecker2 (iterPolyUFD R fac n).2)
+
+-- | `ℤ[X_1, …, X_n]` is a factorial UFD.
+\func IntPolyUFD (n : Nat) : \Sigma (S : UFD.{0}) (IsFactorial S)
+  => iterPolyUFD IntUFD int-factorial n

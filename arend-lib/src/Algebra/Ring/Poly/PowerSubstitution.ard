@@ -1,0 +1,121 @@
+{- | Kronecker's substitution `Y ↦ X^m` (Mines–Richman–Ruitenburg, proof of IV.4.9).
+
+     * `powSubst m : R[X][Y] → R[X]` evaluates at `Y = X^m`.
+     * `powUnsubst m N : R[X] → R[X][Y]` sends `X^(q m + r)` to `Y^q X^r` (for `q < N`); it is built from the split
+       `g = X^m * highPart g m + lowPart g m` with `deg (lowPart g m) < m`.
+     * `powSubst-powUnsubst`: `powSubst (powUnsubst g) = g` if `deg g < m N`; `powUnsubst-powSubst`: `powUnsubst (powSubst F) = F` if every coefficient of `F` has degree `< m`
+       and `deg_Y F < N`; `powUnsubst-scale`: `powUnsubst (r g) = r powUnsubst(g)` for constants `r`.
+-}
+
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Poly
+\import Arith.Nat
+\import Function.Iterate
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | The coefficients of `g` below `m`.
+\func lowPart {R : AddPointed} (g : Poly R) (m : Nat) : Poly R \elim g, m
+  | pzero, _ => pzero
+  | padd g c, 0 => pzero
+  | padd g c, suc m => padd (lowPart g m) c
+  | peq, 0 => idp
+  | peq, suc m => peq
+
+-- | The coefficients of `g` from `m` on, shifted down by `m`.
+\func highPart {R : AddPointed} (g : Poly R) (m : Nat) : Poly R \elim g, m
+  | pzero, _ => pzero
+  | padd g c, 0 => padd g c
+  | padd g c, suc m => highPart g m
+  | peq, 0 => peq
+  | peq, suc m => idp
+
+-- | Multiplication by `X^m`.
+\func shiftX {R : AddPointed} (m : Nat) (p : Poly R) : Poly R
+  => iterr (padd __ R.zro) m p
+
+\lemma shiftX-pzero {R : AddPointed} {m : Nat} : shiftX {R} m pzero = pzero \elim m
+  | 0 => idp
+  | suc m => pmap (padd __ 0) shiftX-pzero *> peq
+
+\lemma lowPart-degree {R : AddPointed} (g : Poly R) (m : Nat) : degree< (lowPart g m) m \elim g, m
+  | pzero, _ => \lam _ => idp
+  | padd g c, 0 => \lam _ => idp
+  | padd g c, suc m => degree<_padd (lowPart-degree g m)
+
+\lemma polyCoef-highPart {R : AddPointed} {g : Poly R} {m k : Nat} : polyCoef (highPart g m) k = polyCoef g (k Nat.+ m) \elim g, m
+  | pzero, _ => idp
+  | padd g c, 0 => idp
+  | padd g c, suc m => polyCoef-highPart
+
+\lemma highPart-degree {R : AddPointed} {g : Poly R} {m k : Nat} (d : degree< g (k Nat.+ m)) : degree< (highPart g m) k
+  => \lam {j} s => polyCoef-highPart *> d (<=_+ s <=-refl)
+
+\lemma split-eq {R : Ring} (g : Poly R) (m : Nat) : g = shiftX m (highPart g m) + lowPart g m \elim g, m
+  | pzero, m => inv (pmap (__ + pzero) shiftX-pzero)
+  | padd g c, 0 => idp
+  | padd g c, suc m => pmap2 padd (split-eq g m) (inv zro-left)
+
+\lemma highPart0 {R : AddPointed} {g : Poly R} : highPart g 0 = g \elim g
+  | pzero => idp
+  | padd g c => idp
+
+\lemma lowPart0 {R : AddPointed} {g : Poly R} : lowPart g 0 = pzero \elim g
+  | pzero => idp
+  | padd g c => idp
+
+-- | The split of `X^m q + c` with `deg c < m` is `(q, c)`.
+\lemma split-unique {R : Ring} {m : Nat} {q c : Poly R} (dc : degree< c m)
+  : \Sigma (highPart (shiftX m q + c) m = q) (lowPart (shiftX m q + c) m = c) \elim m, c
+  | 0, c => rewrite (degree<0 dc) (highPart0 *> zro-right, lowPart0)
+  | suc m, pzero => \have r => split-unique {R} {m} {q} {pzero} (\lam _ => idp)
+                    \in (inv (pmap (highPart __ m) zro-right) *> r.1, pmap (padd __ 0) (inv (pmap (lowPart __ m) zro-right) *> r.2) *> peq)
+  | suc m, padd c e => \have r => split-unique {R} {m} {q} {c} (\lam {k} s => dc (suc<=suc s))
+                       \in (r.1, pmap2 padd r.2 zro-left)
+
+-- | Evaluation at `Y = X^m`.
+\func powSubst {R : CRing} (m : Nat) (F : Poly (PolyRing R)) : Poly R
+  => polyEval F (monomial 1 m)
+
+\lemma powSubst-padd {R : CRing} {m : Nat} {F : Poly (PolyRing R)} {c : Poly R} : powSubst m (padd F c) = shiftX m (powSubst m F) + c
+  => pmap (`+ c) (*-comm *> poly-monomial-char)
+
+-- | The inverse of `powSubst` on polynomials whose coefficients have degree `< m`.
+\func powUnsubst {R : Ring} (m N : Nat) (g : Poly R) : Poly (PolyRing R) \elim N
+  | 0 => pzero
+  | suc N => padd (powUnsubst m N (highPart g m)) (lowPart g m)
+
+\lemma powUnsubst-pzero {R : Ring} {m N : Nat} : powUnsubst {R} m N pzero = pzero \elim N
+  | 0 => idp
+  | suc N => pmap (padd __ pzero) powUnsubst-pzero *> peq
+
+\lemma powSubst-powUnsubst {R : CRing} (m N : Nat) (g : Poly R) (d : degree< g (m Nat.* N)) : powSubst m (powUnsubst m N g) = g \elim N
+  | 0 => inv (degree<0 d)
+  | suc N => powSubst-padd *> pmap (\lam x => shiftX m x + lowPart g m) (powSubst-powUnsubst m N (highPart g m) (highPart-degree d)) *> inv (split-eq g m)
+
+\lemma powUnsubst-powSubst {R : CRing} (m N : Nat) (F : Poly (PolyRing R)) (cd : \Pi (k : Nat) -> degree< (polyCoef F k) m) (d : degree< F N)
+  : powUnsubst m N (powSubst m F) = F \elim N, F
+  | 0, F => inv (degree<0 d)
+  | suc N, pzero => pmap (padd __ pzero) powUnsubst-pzero *> peq
+  | suc N, padd F c =>
+    \have s => split-unique {R} {m} {powSubst m F} {c} (cd 0)
+    \in pmap (powUnsubst m (suc N)) powSubst-padd *> pmap2 padd (pmap (powUnsubst m N) s.1 *> powUnsubst-powSubst m N F (\lam k => cd (suc k)) (\lam {k} t => d (suc<=suc t))) s.2
+
+\lemma highPart_*c {R : Ring} {r : R} {g : Poly R} {m : Nat} : highPart (r PolyRing.*c g) m = r PolyRing.*c highPart g m \elim g, m
+  | pzero, _ => idp
+  | padd g c, 0 => idp
+  | padd g c, suc m => highPart_*c
+
+\lemma lowPart_*c {R : Ring} {r : R} {g : Poly R} {m : Nat} : lowPart (r PolyRing.*c g) m = r PolyRing.*c lowPart g m \elim g, m
+  | pzero, _ => idp
+  | padd g c, 0 => idp
+  | padd g c, suc m => pmap (padd __ _) lowPart_*c
+
+-- | `powUnsubst` commutes with multiplication by constants.
+\lemma powUnsubst-scale {R : Ring} {m N : Nat} {r : R} {g : Poly R} : powUnsubst m N (r PolyRing.*c g) = padd pzero r PolyRing.*c powUnsubst m N g \elim N
+  | 0 => idp
+  | suc N => pmap2 padd (pmap (powUnsubst m N) highPart_*c *> powUnsubst-scale) (lowPart_*c *> PolyRing.*c_*)

@@ -1,0 +1,39 @@
+{- | Exchanging the two variables of `R[X][Y]`.
+
+     * `polySwap`: the ring endomorphism of `R[X][Y]` exchanging `X` and `Y`.
+     * `polySwap-coef`: the coefficient of `X^k Y^n` in `polySwap F` is the coefficient of `X^n Y^k` in `F`.
+     * `polySwap-degree<`: `polySwap F` has `Y`-degree `< m` iff every coefficient of `F` has `X`-degree `< m`.
+-}
+
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.RingHom
+\import Function.Meta
+\import Logic
+\import Paths
+
+-- | The ring endomorphism of `R[X][Y]` exchanging `X` and `Y`.
+\func polySwap {R : CRing} : RingHom (PolyAlgebra (PolyAlgebra R)) (PolyAlgebra (PolyAlgebra R))
+  => polyMapEvalRingHom {PolyAlgebra R} {PolyAlgebra (PolyAlgebra R)} (polyMapRingHom (polyHom {R})) (padd pzero (padd 1 0))
+
+\lemma polySwap-padd {R : CRing} {F : Poly (PolyRing R)} {c : Poly R} {n : Nat}
+  : polyCoef (polySwap (padd F c)) n = padd (polyCoef (polySwap F) n) (polyCoef c n)
+  => polyCoef_+ *> pmap2 (+) (pmap (polyCoef __ n) (*-comm *> inv PolyRing.*c_*) *> polyCoef_*c *> poly-monomial-char {_} {1}) polyCoef_polyMap *>
+     pmap2 padd zro-right zro-left
+
+-- | The coefficient of `X^k Y^n` in `polySwap F` is the coefficient of `X^n Y^k` in `F`.
+\lemma polySwap-coef {R : CRing} (F : Poly (PolyRing R)) (n k : Nat) : polyCoef (polyCoef (polySwap F) n) k = polyCoef (polyCoef F k) n \elim F, k
+  | pzero, k => idp
+  | padd F c, 0 => pmap (polyCoef __ 0) polySwap-padd
+  | padd F c, suc k => pmap (polyCoef __ (suc k)) polySwap-padd *> polySwap-coef F n k
+
+\lemma polySwap-degree< {R : CRing} {F : Poly (PolyRing R)} {m : Nat}
+  : degree< (polySwap F) m <-> (\Pi (k : Nat) -> degree< (polyCoef F k) m)
+  => (\lam d k {n} s => inv (polySwap-coef F n k) *> pmap (polyCoef __ k) (d s),
+      \lam d {n} s => poly-ext \lam k => polySwap-coef F n k *> d k s)
+
+\lemma polySwap/=0 {R : CRing} {F : Poly (PolyRing R)} (F/=0 : F /= 0) : polySwap F /= 0
+  => \lam p => F/=0 $ poly-ext \lam k => poly-ext \lam n => inv (polySwap-coef F n k) *> pmap (\lam G => polyCoef (polyCoef G n) k) p

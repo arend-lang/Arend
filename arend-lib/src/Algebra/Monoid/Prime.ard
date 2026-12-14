@@ -4,6 +4,7 @@
 \import Arith.Nat
 \import Data.Or
 \import Logic
+\import Logic.Meta
 \import Paths
 \open Monoid(Inv,LDiv)
 
@@ -25,12 +26,21 @@
     | isCancelable-left => cancel_*-left p
 }
 
-\class Prime \extends Irr
+\class Prime \extends Irr {
   | isPrime {x y : M} : LDiv e (x * y) -> LDiv e x || LDiv e y
   | isIrr {x} {y} e=x*y => \case isPrime (\new LDiv e (x * y) ide (ide-right *> e=x*y)) \with {
     | byLeft (e|x : LDiv e x) => byRight (Inv.lmake e|x.inv (isCancelable-left (inv (ide-right *> e=x*y *> pmap (* y) (inv e|x.inv-right) *> *-assoc))))
     | byRight (e|y : LDiv e y) => byLeft (Inv.lmake e|y.inv (isCancelable-left (inv (ide-right *> e=x*y *> *-comm *> pmap (* x) (inv e|y.inv-right) *> *-assoc))))
   }
+
+  -- | A prime dividing a product divides one of the factors.
+  \lemma div-BigProd {l : Array M} (p|l : LDiv e (Monoid.BigProd l)) : ∃ (j : Fin l.len) (LDiv e (l j)) \elim l
+    | nil => absurd (notInv (Inv.ldiv p|l))
+    | a :: l => \case isPrime p|l \with {
+      | byLeft r => inP (0, r)
+      | byRight r => TruncP.map (div-BigProd r) \lam s => (suc s.1, s.2)
+    }
+}
 
 \lemma irr-isPrime {M : GCDMonoid} (p : Irr {M}) : Prime p p.notInv \cowith
   | isCancelable-left => p.isCancelable-left

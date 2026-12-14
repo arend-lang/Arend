@@ -1,0 +1,408 @@
+{- | Bounded domains, quasi-UFDs and unique factorization domains (Mines–Richman–Ruitenburg, §IV.1–2).
+
+     * `IsBoundedBy a n` (MRR IV.1.4): if `a` is a product of `n + 1` elements, then one of them is a unit.
+     * `QuasiUFD`: a GCD-domain satisfying the divisor chain condition.
+     * `UFD`: a GCD-domain in which every nonzero element is a unit times a product of irreducible elements.
+       Factorizations are unique up to order and associates (`UFD.factorization-unique`), which is the definition of MRR IV.2.1.
+     * A UFD has recognizable units and decidable divisibility, it is bounded (MRR IV.2.3(ii)),
+       and a bounded GCD-domain is a quasi-UFD (MRR IV.2.3(iii)); hence `UFD` extends `QuasiUFD`.
+     * In a UFD with finitely many units, every nonzero element has finitely many divisors (`UFD.divisors-finite`).
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.Euclidean
+\import Algebra.Domain.GCD
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Data.Array.EPerm
+\import Data.Array.Pairs
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Data.Or
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\import Set.Fin
+\open Monoid
+\open DivQuotient
+
+-- | `a` is bounded by `n` (MRR IV.1.4): if `a` is a product of `n + 1` elements, then one of them is a unit.
+\type IsBoundedBy {M : CMonoid} (a : M) (n : Nat) : \Prop
+  => ∀ (b : Array M (suc n)) (a = M.BigProd b) ∃ (j : Fin (suc n)) (Inv (b j))
+
+-- | A domain is bounded if every nonzero element is bounded by some `n`.
+\type IsBoundedDomain (R : CRing) : \Prop
+  => ∀ {a : R} (a /= 0) ∃ (n : Nat) (IsBoundedBy a n)
+
+-- | The product of an array of irreducible elements.
+\func irrProd {M : CMonoid} (l : Array (Irr {M})) : M
+  => M.BigProd (\lam j => Irr.e {l j})
+
+\lemma irrProd_++ {M : CMonoid} {l l' : Array (Irr {M})} : irrProd (l ++ l') = irrProd l * irrProd l'
+  => pmap M.BigProd (map_++ (\lam (p : Irr {M}) => p.e)) *> M.BigProd_++
+
+-- | Every nonzero element is a unit times a product of irreducible elements.
+\type HasFactorizations (R : CRing) : \Prop
+  => ∀ {a : R} (a /= 0) ∃ (u : Inv {R}) (l : Array (Irr {R})) (a = u * irrProd l)
+
+-- | A nonzero element of an integral domain that is not a unit and has only trivial factorizations is irreducible.
+\lemma domain-irr {R : IntegralDomain} {p : R} (p/=0 : p /= 0) (notInv : Not (Inv p)) (irr : \Pi {x y : R} -> p = x * y -> Inv x || Inv y)
+  : Irr p notInv \cowith
+  | isIrr => irr
+  | isCancelable-left => R.nonZero-cancel-left p/=0
+
+-- | Irreducible elements of a nonzero ring are nonzero.
+\lemma irr/=0 {R : NonZeroCRing} (p : Irr {R}) : p.e /= 0
+  => \lam p=0 => p.notInv $ \case p.isIrr (p=0 *> inv zro_*-left) \with {
+    | byLeft r => transportInv Inv p=0 r
+    | byRight r => transportInv Inv p=0 r
+  }
+
+-- | A quasi-UFD is a GCD-domain satisfying the divisor chain condition (MRR IV.1).
+\class QuasiUFD \extends GCDDomain.Dec
+  | divChain : CMonoid.DivChain {DivQuotientMonoid nonZeroCMonoid}
+
+-- | A GCD-domain with factorizations is bounded (MRR IV.2.3(ii)): an element with `n` irreducible factors is bounded by `n`.
+\lemma factorization-bounded {R : GCDDomain.Dec} (f : HasFactorizations R) : IsBoundedDomain R
+  => \lam a/=0 => TruncP.map (f a/=0) \lam s => (s.2.len, \lam b p => bounded-aux {R} {s.1} s.2 b id<suc (inv s.3 *> p))
+  \where
+    \lemma bounded-aux {R : GCDDomain.Dec} {u : Inv {R}} (l : Array (Irr {R})) (b : Array R) (l<b : l.len < b.len) (p : u * irrProd l = R.BigProd b)
+      : ∃ (j : Fin b.len) (Inv (b j)) \elim l, b
+      | nil, nil => \case l<b
+      | nil, b0 :: b => inP (0, Inv.cfactor-left $ transport Inv (inv ide-right *> p) u)
+      | a :: l, b =>
+        \have | ap => irr-isPrime {R} a
+              | a|b : LDiv a (R.BigProd b) => LDiv.make (u * irrProd l) $ equation.cMonoid {p}
+        \in \case ap.div-BigProd a|b \with {
+          | inP (j, a|bj : LDiv) =>
+            \have ex => EPerm.extract {_} {b} j
+            \in \case ex.1 \as r, ex.2 : EPerm (b j :: r) b \with {
+              | nil, e => \have le => EPerm.EPerm_len e \in absurd linarith
+              | r0 :: r', e =>
+                \have | le => EPerm.EPerm_len e
+                      | b=jr : R.BigProd b = b j * (r0 * R.BigProd r') => inv (R.BigProd_EPerm e)
+                      | q : u * irrProd l = (a|bj.inv * r0) * R.BigProd r' => a.isCancelable-left $ equation.cMonoid {p, b=jr, a|bj.inv-right}
+                      | eq => EPerm.eperm_equiv (EPerm.eperm-sym e)
+                \in TruncP.map (bounded-aux {R} {u} l ((a|bj.inv * r0) :: r') linarith q) \lam s =>
+                    \case s.1 \as i, s.2 : Inv (((a|bj.inv * r0) :: r') i) \with {
+                      | 0, t => (eq.1 1, transport Inv (eq.2 1) (Inv.cfactor-right t))
+                      | suc i, t => (eq.1 (suc (suc i)), transport Inv (eq.2 (suc (suc i))) t)
+                    }
+            }
+        }
+
+-- | A bounded domain satisfies the divisor chain condition.
+\lemma bounded-divChain {R : IntegralDomain} (bd : IsBoundedDomain R) : CMonoid.DivChain {DivQuotientMonoid R.nonZeroCMonoid}
+  => \lam a c => \case a 0 \as a0, idp : a 0 = a0 \with {
+    | in~ x, a0=x => \case bd (R.apartNonZero x.2) \with {
+      | inP (n, xb) => \case (FinFin (suc (suc n))).liftSurj Quotient.in-surj (\lam j => a j) \with {
+        | inP (b, bp) => \case FinSet.finiteAC (\lam (i : Fin (suc n)) => TruncP.map (c i) \lam ci => R.nonZero_ldiv {b (suc i)} {b i} $ div-from~ {R.nonZeroCMonoid} $ rewrite (bp (suc i), bp i) ci) \with {
+          | inP cs =>
+            \have | b0|x : LDiv (b 0).1 x.1 => R.nonZero_ldiv {b 0} {x} $ div-from~ {R.nonZeroCMonoid} $ rewrite (bp 0, a0=x) LDiv.id-div
+                   | b0b => isBoundedBy-div b0|x xb
+            \in \case b0b (chainArr n (\lam i => (b i).1) cs) (inv (chainArr-prod n (\lam i => (b i).1) cs)) \with {
+              | inP (j, ji) => \have s => chainArr-unit n (\lam i => (b i).1) cs j ji
+                               \in inP (s.1, rewriteI (bp s.1, bp (suc s.1)) $ div-to~ {R.nonZeroCMonoid} $ R.ldiv_nonZero {b s.1} {b (suc s.1)} s.2)
+            }
+        }
+      }
+    }
+  }
+  \where {
+    \func chainArr {M : CMonoid} (n : Nat) (b : Fin (suc (suc n)) -> M) (cs : \Pi (i : Fin (suc n)) -> LDiv (b (suc i)) (b i)) : Array M (suc n) \elim n
+      | 0 => b 0 :: nil
+      | suc n => (cs 0).inv :: chainArr n (\lam i => b (suc i)) (\lam i => cs (suc i))
+
+    \lemma chainArr-prod {M : CMonoid} (n : Nat) (b : Fin (suc (suc n)) -> M) (cs : \Pi (i : Fin (suc n)) -> LDiv (b (suc i)) (b i))
+      : M.BigProd (chainArr n b cs) = b 0 \elim n
+      | 0 => ide-right
+      | suc n => pmap ((cs 0).inv *) (chainArr-prod n (\lam i => b (suc i)) (\lam i => cs (suc i))) *> *-comm *> (cs 0).inv-right
+
+    \func chainArr-unit {M : CMonoid} (n : Nat) (b : Fin (suc (suc n)) -> M) (cs : \Pi (i : Fin (suc n)) -> LDiv (b (suc i)) (b i))
+                       (j : Fin (suc n)) (ji : Inv (chainArr n b cs j)) : \Sigma (i : Fin (suc n)) (LDiv (b i) (b (suc i))) \elim n, j
+      | 0, 0 => (0, LDiv.make (ji.inv * b 1) $ inv *-assoc *> pmap (`* _) ji.inv-right *> ide-left)
+      | suc n, 0 => (0, LDiv.make ji.inv $ pmap (`* _) (inv (cs 0).inv-right) *> *-assoc *> pmap (b 1 *) ji.inv-right *> ide-right)
+      | suc n, suc j => \have s => chainArr-unit n (\lam i => b (suc i)) (\lam i => cs (suc i)) j ji \in (suc s.1, s.2)
+  }
+
+-- | A unique factorization domain: a GCD-domain in which every nonzero element is a unit times a product of irreducibles.
+\class UFD \extends QuasiUFD {
+  | factorization : HasFactorizations \this
+  | divChain => bounded-divChain (factorization-bounded factorization)
+
+  -- | In a GCD-domain, irreducible elements are prime (MRR IV.1.2).
+  \lemma irr-prime (p : Irr {\this}) : Prime p p.notInv
+    => irr-isPrime {\this} p
+
+  -- | A UFD has recognizable units.
+  \lemma inv-dec (a : E) : Dec (Inv a) => \case decideEq a 0 \with {
+    | yes a=0 => no \lam (ai : Inv a) => zro/=ide $ inv zro_*-right *> pmap (ai.inv *) (inv a=0) *> ai.inv-left
+    | no a/=0 => \case factorization a/=0 \with {
+      | inP (u, nil, a=u) => yes $ transportInv Inv (a=u *> ide-right) u
+      | inP (u, p :: l, a=u*pl) => no \lam ai => p.notInv $ Inv.cfactor-left $ Inv.cfactor-right $ transport Inv a=u*pl ai
+    }
+  }
+
+  -- | Divisibility is decidable in a UFD (MRR IV.1.3).
+  \lemma div-dec (a b : E) : Dec (TruncP (LDiv a b))
+    => GCDDomain.Dec.div_unit.2 inv-dec a b
+
+  -- | Factorizations into irreducibles are unique up to order and associates (MRR IV.2.1).
+  \lemma factorization-unique {u v : Inv {\this}} {l l' : Array (Irr {\this})}
+                              (p : u * irrProd l = v * irrProd l')
+    : TruncP (EPerm (map (\lam (q : Irr {\this}) => inD q.e) l) (map (\lam (q : Irr {\this}) => inD q.e) l')) \elim l
+    | nil => \case \elim l', \elim p \with {
+      | nil, _ => inP eperm-nil
+      | q :: l', p => absurd $ q.notInv $ Inv.cfactor-left $ Inv.cfactor-right $ transport Inv (inv ide-right *> p) u
+    }
+    | a :: l =>
+      \have | ap => irr-prime a
+             | a|vl' : LDiv a (v * irrProd l') => LDiv.make (u * irrProd l) $ equation.cMonoid {p}
+      \in \case ap.isPrime a|vl' \with {
+        | byLeft a|v => absurd $ a.notInv $ Inv.Inv_LDiv v a|v
+        | byRight a|l' => \case ap.div-BigProd a|l' \with {
+          | inP (j, a|l'j : LDiv) => \case (l' j).isIrr (inv a|l'j.inv-right) \with {
+            | byLeft ai => absurd (a.notInv ai)
+            | byRight (ci : Inv) =>
+              \have | ex => EPerm.extract {_} {l'} j
+                     | l'=jr : irrProd l' = l' j * irrProd ex.1 => BigProd_EPerm (EPerm.EPerm_map (\lam (q : Irr {\this}) => q.e) (EPerm.eperm-sym ex.2))
+                     | q : u * irrProd l = (v * ci) * irrProd ex.1 => a.isCancelable-left $ equation.cMonoid {p, l'=jr, a|l'j.inv-right}
+                     | a~l'j : inD {\this} a = inD (l' j) => path (~-equiv _ _ (inP (LDiv.make ci.inv $ pmap (`* _) (inv a|l'j.inv-right) *> *-assoc *> pmap (a *) ci.inv-right *> ide-right), inP a|l'j))
+              \in TruncP.map (factorization-unique {\this} {u} {Inv.product v ci} q) \lam r => eperm-trans (eperm-:: a~l'j r) (EPerm.EPerm_map (\lam (q : Irr {\this}) => inD q.e) ex.2)
+          }
+        }
+      }
+
+  -- | A UFD is bounded (MRR IV.2.3(ii)).
+  \lemma isBounded : IsBoundedDomain \this
+    => factorization-bounded factorization
+
+  -- | Every divisor of a product of irreducibles is associated to an element of a finite list.
+  \lemma divisors-irrProd (l : Array (Irr {\this})) : ∃ (ds : Array E) (\Pi {d : E} -> LDiv d (irrProd l) -> ∃ (j : Fin ds.len) (associates d (ds j))) \elim l
+    | nil => inP (1 :: nil, \lam d|1 => inP (0, (Inv.ldiv d|1, inv ide-right)))
+    | p :: l => \case divisors-irrProd l \with {
+      | inP (ds, h) => inP (ds ++ map (Irr.e {p} *) ds, \lam {d} (d|pl : LDiv d (p * irrProd l)) => \case div-dec p d \with {
+        | yes (inP (p|d : LDiv p d)) =>
+          \have d'|l : LDiv p|d.inv (irrProd l) => LDiv.make d|pl.inv $ p.isCancelable-left $ equation.cMonoid {p|d.inv-right, d|pl.inv-right}
+          \in TruncP.map (h d'|l) \lam s => (++.index-right {_} {ds} {map (Irr.e {p} *) ds} s.1, transportInv (associates d) (++.++_index-right {_} {ds} {map (Irr.e {p} *) ds} {s.1}) (s.2.1, inv p|d.inv-right *> pmap (p *) s.2.2 *> equation.cMonoid))
+        | no p/|d =>
+          \have d_p : IsCoprime d p => \lam z z|d z|p => \case p.isIrr (inv z|p.inv-right) \with {
+            | byLeft zi => zi
+            | byRight wi => absurd $ p/|d $ inP $ LDiv.trans (LDiv.make wi.inv $ pmap (`* _) (inv z|p.inv-right) *> *-assoc *> pmap (z *) wi.inv-right *> ide-right) z|d
+          }
+          \in \case coprime_*_div d|pl d_p \with {
+            | inP d|l => TruncP.map (h d|l) \lam s => (++.index-left s.1, transportInv (associates d) (++.++_index-left s.1) s.2)
+          }
+      })
+    }
+
+  -- | In a UFD with finitely many units, every nonzero element has finitely many divisors.
+  \lemma divisors-finite (us : Array E) (usAll : \Pi (u : Inv {\this}) -> ∃ (j : Fin us.len) (us j = u)) {a : E} (a/=0 : a /= 0)
+    : ∃ (ds : Array E) (\Pi {d : E} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d))
+    => \case factorization a/=0 \with {
+      | inP (u, l, a=ul) => \case divisors-irrProd l \with {
+        | inP (ds, h) => inP (pairs (*) us ds, \lam {d} d|a =>
+            \have d|l : LDiv d (irrProd l) => LDiv.make (d|a.inv * u.inv) $ equation.cMonoid {d|a.inv-right, a=ul, u.inv-left}
+            \in \case h d|l \with {
+              | inP (j, (v, d=v*dj)) => TruncP.map (usAll v) \lam t => (pairs-index t.1 j, pairs-index= t.1 j *> pmap (`* _) t.2 *> inv d=v*dj)
+            })
+      }
+    }
+}
+
+\func pairs-index {A B C : \Type} {f : A -> B -> C} {l : Array A} {l' : Array B} (i : Fin l.len) (j : Fin l'.len) : Fin (pairs f l l').len \elim l, i
+  | a :: l, 0 => ++.index-left {_} {map (f a) l'} {pairs f l l'} j
+  | a :: l, suc i => ++.index-right {_} {map (f a) l'} {pairs f l l'} (pairs-index i j)
+
+\func pairs-index= {A B C : \Type} {f : A -> B -> C} {l : Array A} {l' : Array B} (i : Fin l.len) (j : Fin l'.len)
+  : pairs f l l' (pairs-index i j) = f (l i) (l' j) \elim l, i
+  | a :: l, 0 => ++.++_index-left {_} {map (f a) l'} {pairs f l l'} j
+  | a :: l, suc i => ++.++_index-right {_} {map (f a) l'} {pairs f l l'} *> pairs-index= i j
+
+-- | Boundedness passes to divisors.
+\lemma isBoundedBy-div {M : CMonoid} {a b : M} {n : Nat} (b|a : LDiv b a) (ab : IsBoundedBy a n) : IsBoundedBy b n
+  => \lam (c :: e) p => \case ab ((c * b|a.inv) :: e) (inv b|a.inv-right *> pmap (`* _) p *> equation.cMonoid) \with {
+    | inP (0, t) => inP (0, Inv.cfactor-left t)
+    | inP (suc j, t) => inP (suc j, t)
+  }
+
+-- | If `a` is bounded by `n` and `a = b_0 ⋯ b_{k-1} P` with `k > n`, then some `b_j` is a unit.
+\lemma isBoundedBy-long {M : CMonoid} {a : M} {n : Nat} (ab : IsBoundedBy a n) (b : Array M) (p : n < b.len) (P : M)
+                        (e : a = M.BigProd b * P) : ∃ (j : Fin b.len) (Inv (b j))
+  => \case ab (squash n b P p) (e *> inv (squash-prod n b P p)) \with {
+    | inP (j, i) => squash-inv n b P p j i
+  }
+  \where {
+    \func squash {M : CMonoid} (n : Nat) (b : Array M) (P : M) (p : n < b.len) : Array M (suc n) \elim n, b, p
+      | 0, b0 :: b, _ => b0 * (M.BigProd b * P) :: nil
+      | suc n, b0 :: b, NatOrder.suc<suc p => b0 :: squash n b P p
+
+    \lemma squash-prod {M : CMonoid} (n : Nat) (b : Array M) (P : M) (p : n < b.len) : M.BigProd (squash n b P p) = M.BigProd b * P \elim n, b, p
+      | 0, b0 :: b, _ => ide-right *> inv *-assoc
+      | suc n, b0 :: b, NatOrder.suc<suc p => pmap (b0 *) (squash-prod n b P p) *> inv *-assoc
+
+    \lemma squash-inv {M : CMonoid} (n : Nat) (b : Array M) (P : M) (p : n < b.len) (j : Fin (suc n)) (i : Inv (squash n b P p j))
+      : ∃ (j : Fin b.len) (Inv (b j)) \elim n, b, p, j
+      | 0, b0 :: b, _, 0 => inP (0, Inv.cfactor-left i)
+      | suc n, b0 :: b, NatOrder.suc<suc p, 0 => inP (0, i)
+      | suc n, b0 :: b, NatOrder.suc<suc p, suc j => TruncP.map (squash-inv n b P p j i) \lam s => (suc s.1, s.2)
+  }
+
+-- | A domain in which every nonzero element has a finite list of divisors has factorizations.
+\lemma finite-divisors-factorization {R : IntegralDomain.Dec}
+  (fin : \Pi {a : R} -> a /= 0 -> ∃ (ds : Array R) (\Pi {d : R} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d)))
+  : HasFactorizations R
+  => \lam {a} a/=0 => \case fin a/=0 \with {
+    | inP (ds, dsAll) => aux a/=0 dsAll (suc (countDec (dvd-dec dsAll LDiv.id-div) ds)) LDiv.id-div id<suc
+  }
+  \where {
+    \func countDec {A : \Type} {P : A -> \Prop} (D : \Pi (x : A) -> Dec (P x)) (l : Array A) : Nat \elim l
+      | nil => 0
+      | x :: l => \case D x \with {
+        | yes _ => suc (countDec D l)
+        | no _ => countDec D l
+      }
+
+    \lemma countDec-mono {A : \Type} {P Q : A -> \Prop} (DP : \Pi (x : A) -> Dec (P x)) (DQ : \Pi (x : A) -> Dec (Q x))
+                         (PQ : \Pi {x : A} -> P x -> Q x) (l : Array A) : countDec DP l <= countDec DQ l \elim l
+      | nil => <=-refl
+      | x :: l => \case DP x \as dp, DQ x \as dq \return (\case dp \return Nat \with { | yes _ => suc (countDec DP l) | no _ => countDec DP l }) <= (\case dq \return Nat \with { | yes _ => suc (countDec DQ l) | no _ => countDec DQ l }) \with {
+        | yes _, yes _ => suc<=suc (countDec-mono DP DQ PQ l)
+        | yes p, no q => absurd (q (PQ p))
+        | no _, yes _ => countDec-mono DP DQ PQ l <=∘ <=-less id<suc
+        | no _, no _ => countDec-mono DP DQ PQ l
+      }
+
+    \lemma countDec-strict {A : \Type} {P Q : A -> \Prop} (DP : \Pi (x : A) -> Dec (P x)) (DQ : \Pi (x : A) -> Dec (Q x))
+                           (PQ : \Pi {x : A} -> P x -> Q x) (l : Array A) (j : Fin l.len) (q : Q (l j)) (np : Not (P (l j)))
+      : countDec DP l < countDec DQ l \elim l, j
+      | x :: l, 0 => \case DP x \as dp, DQ x \as dq \return (\case dp \return Nat \with { | yes _ => suc (countDec DP l) | no _ => countDec DP l }) < (\case dq \return Nat \with { | yes _ => suc (countDec DQ l) | no _ => countDec DQ l }) \with {
+        | yes p, _ => absurd (np p)
+        | _, no nq => absurd (nq q)
+        | no _, yes _ => <=_<_suc (countDec-mono DP DQ PQ l)
+      }
+      | x :: l, suc j => \case DP x \as dp, DQ x \as dq \return (\case dp \return Nat \with { | yes _ => suc (countDec DP l) | no _ => countDec DP l }) < (\case dq \return Nat \with { | yes _ => suc (countDec DQ l) | no _ => countDec DQ l }) \with {
+        | yes _, yes _ => NatOrder.suc<suc (countDec-strict DP DQ PQ l j q np)
+        | yes p, no nq => absurd (nq (PQ p))
+        | no _, yes _ => countDec-strict DP DQ PQ l j q np <∘ id<suc
+        | no _, no _ => countDec-strict DP DQ PQ l j q np
+      }
+
+    \private \lemma mul4 {M : CMonoid} {u i v j : M} : (u * i) * (v * j) = (u * v) * (i * j)
+      => equation.cMonoid
+
+    \func dvd-dec {R : IntegralDomain.Dec} {a : R} {ds : Array R} (dsAll : \Pi {d : R} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d))
+                  {x : R} (x|a : LDiv x a) (d : R) : Dec (TruncP (LDiv d x))
+      => \case FinSet.searchFin (\lam (k : Fin ds.len) => d * ds k = x) (\lam k => decideEq _ _) \with {
+        | inl (k, e, _) => yes (inP (LDiv.make (ds k) e))
+        | inr n => no \lam (inP d|x) => \case dsAll (LDiv.trans (LDiv.make d (*-comm *> d|x.inv-right)) x|a) \with {
+          | inP (k, p) => n k (pmap (d *) p *> d|x.inv-right)
+        }
+      }
+
+    \func unit-dec {R : IntegralDomain.Dec} {a : R} {ds : Array R} (dsAll : \Pi {d : R} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d))
+                   {x : R} (x|a : LDiv x a) : Dec (Inv x)
+      => \case FinSet.searchFin (\lam (k : Fin ds.len) => x * ds k = 1) (\lam k => decideEq _ _) \with {
+        | inl (k, e, _) => yes (Inv.rmake (ds k) e)
+        | inr n => no \lam (xi : Inv x) => \case dsAll (LDiv.make (x * a) (inv *-assoc *> pmap (`* a) xi.inv-left *> ide-left)) \with {
+          | inP (k, p) => n k (pmap (x *) p *> xi.inv-right)
+        }
+      }
+
+    \private \lemma aux {R : IntegralDomain.Dec} {a : R} (a/=0 : a /= 0) {ds : Array R} (dsAll : \Pi {d : R} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d))
+                        (N : Nat) {x : R} (x|a : LDiv x a) (c : countDec (dvd-dec dsAll x|a) ds < N)
+      : ∃ (u : Inv {R}) (l : Array (Irr {R})) (x = u * irrProd l) \elim N
+      | 0 => \case c
+      | suc N =>
+        \have x/=0 : x /= 0 => \lam x=0 => a/=0 $ inv x|a.inv-right *> pmap (`* _) x=0 *> zro_*-left
+        \in \case unit-dec dsAll x|a \with {
+          | yes xi => inP (xi, nil, inv ide-right)
+          | no xn => \case FinSet.searchFin (\lam k => \Sigma (TruncP (LDiv (ds k) x)) (Not (Inv (ds k))) (Not (TruncP (LDiv x (ds k)))))
+                             (\lam k => \case dvd-dec dsAll x|a (ds k) \with {
+                               | no q => no \lam t => q t.1
+                               | yes (inP dk|x) => \case unit-dec dsAll (LDiv.trans dk|x x|a), dvd-dec dsAll (LDiv.trans dk|x x|a) x \with {
+                                 | yes i, _ => no \lam t => t.2 i
+                                 | _, yes x|dk => no \lam t => t.3 x|dk
+                                 | no ni, no nx => yes (inP dk|x, ni, nx)
+                               }
+                             }) \with {
+            | inl (k, (inP dk|x, dkn, xndk), _) =>
+              \have | ex : LDiv dk|x.inv x => LDiv.make (ds k) (*-comm *> dk|x.inv-right)
+                    | d|a => LDiv.trans dk|x x|a
+                    | e|a => LDiv.trans ex x|a
+              \in \case dsAll x|a \with {
+                | inP (j, p) =>
+                  \have | qx : TruncP (LDiv (ds j) x) => inP (transportInv (LDiv __ x) p LDiv.id-div)
+                        | cd => countDec-strict (dvd-dec dsAll d|a) (dvd-dec dsAll x|a) (\lam t => TruncP.map t \lam y|d => LDiv.trans y|d dk|x) ds j qx
+                                  (\lam t => xndk (transport (\lam w => TruncP (LDiv w (ds k))) p t))
+                        | ce => countDec-strict (dvd-dec dsAll e|a) (dvd-dec dsAll x|a) (\lam t => TruncP.map t \lam y|e => LDiv.trans y|e ex) ds j qx
+                                  (\lam t => \case transport (\lam w => TruncP (LDiv w dk|x.inv)) p t \with {
+                                    | inP x|e => dkn $ Inv.rmake x|e.inv $ R.nonZero-cancel-left x/=0 $
+                                        inv *-assoc *> pmap (`* _) *-comm *> *-assoc *> pmap (ds k *) x|e.inv-right *> dk|x.inv-right *> inv ide-right
+                                  })
+                  \in \case aux a/=0 dsAll N d|a (cd <∘l <_suc_<= c), aux a/=0 dsAll N e|a (ce <∘l <_suc_<= c) \with {
+                    | inP (ud, ld, pd), inP (ue, le, pe) => inP (Inv.product ud ue, ld ++ le, inv dk|x.inv-right *> pmap2 (*) pd pe *> mul4 *> pmap (_ *) (inv (irrProd_++ {R} {ld} {le})))
+                  }
+              }
+            | inr none => inP (Inv.ide-isInv, domain-irr x/=0 xn (\lam {y} {z} e =>
+                \have | y|x : LDiv y x => LDiv.make z (inv e)
+                      | y|a => LDiv.trans y|x x|a
+                \in \case dsAll y|a \with {
+                  | inP (k, p) => \case unit-dec dsAll y|a \with {
+                    | yes yi => byLeft yi
+                    | no yn => \case dvd-dec dsAll y|a x \with {
+                      | yes (inP x|y) => byRight $ Inv.lmake x|y.inv $ R.nonZero-cancel-left x/=0 $
+                          inv *-assoc *> pmap (`* z) x|y.inv-right *> inv e *> inv ide-right
+                      | no xny => absurd $ none k (inP (transportInv (LDiv __ x) p y|x), \lam i => yn (transport Inv p i),
+                                                   \lam t => xny (transport (\lam w => TruncP (LDiv x w)) p t))
+                    }
+                  }
+                }) :: nil, inv (ide-left *> ide-right))
+          }
+        }
+  }
+
+-- | A GCD-domain in which every nonzero element has a finite list of divisors is a UFD.
+\func finite-divisors-ufd (R : GCDDomain.Dec)
+  (fin : \Pi {a : R} -> a /= 0 -> ∃ (ds : Array R) (\Pi {d : R} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d)))
+  : UFD { | GCDDomain.Dec => R } \cowith
+  | factorization {a} a/=0 => finite-divisors-factorization fin a/=0
+
+-- | A bounded GCD-domain is a quasi-UFD (MRR IV.2.3(iii)).
+\func bounded-quasiUFD (R : GCDDomain.Dec) (bd : IsBoundedDomain R) : QuasiUFD { | GCDDomain.Dec => R } \cowith
+  | divChain => bounded-divChain bd
+
+-- | `ℤ` is a UFD: every nonzero integer has finitely many divisors.
+\lemma IntUFD : UFD { | GCDDomain.Dec => IntDomain }
+  => finite-divisors-ufd IntDomain \lam a/=0 => inP (int-divisors a/=0)
+  \where {
+    \lemma nat-ldiv<= {k n : Nat} (n/=0 : n /= 0) (d : LDiv k n) : k <= n
+      => \case d.inv \as m, d.inv-right : k Nat.* m = n \with {
+        | 0, p => absurd (n/=0 (inv p))
+        | suc m, p => rewriteI p linarith
+      }
+
+    \sfunc int-divisors {a : Int} (a/=0 : a /= 0) : \Sigma (ds : Array Int) (\Pi {d : Int} -> LDiv d a -> ∃ (j : Fin ds.len) (ds j = d))
+      => \let | L => mkArray (\lam (i : Fin (suc (iabs a))) => pos i)
+              | M => mkArray (\lam (i : Fin (suc (iabs a))) => neg i)
+         \in (L ++ M, \lam {d} d|a => \have b : iabs d <= iabs a => nat-ldiv<= (\lam p => a/=0 (iabs.equals0 p)) (ldiv_iabs d|a)
+                     \in \case \elim d, b \with {
+                       | pos k, b => inP (++.index-left {Int} {L} {M} (toFin k (<=_<_suc b)),
+                                         ++.++_index-left {Int} {L} {M} (toFin k (<=_<_suc b)) *> pmap pos (toFin=id {k} {suc (iabs a)}))
+                       | neg (suc k), b => inP (++.index-right {Int} {L} {M} (toFin (suc k) (<=_<_suc b)),
+                                         ++.++_index-right {Int} {L} {M} *> pmap neg (toFin=id {suc k} {suc (iabs a)}))
+                     })
+  }

@@ -1,0 +1,166 @@
+{- | Polynomials over a GCD-domain `R` and over its field of fractions `K` (Mines–Richman–Ruitenburg, §IV.4).
+
+     * `clear-denominators`: `d f ∈ R[X]` for some nonzero `d ∈ R`.
+     * MRR IV.4.2 (`primitive-representation`, `primitive-representation-unique`): every `f ∈ K[X]` is `c g` with
+       `c ∈ K` and `g ∈ R[X]` primitive, and `c` is unique up to a unit of `R`.
+     * MRR IV.4.4 (`ldiv-fraction-char`): `f | g` in `R[X]` iff `f | g` in `K[X]` and `cont(f) | cont(g)`.
+     * MRR IV.4.5 (`integral-factors`) and IV.4.6 (`integral-rescale`).
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.FractionField
+\import Algebra.Domain.GCD
+\import Algebra.Field
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set
+\open Monoid
+
+-- | Every polynomial over the field of fractions becomes a polynomial over `R` after multiplication by a nonzero `d ∈ R`.
+\lemma clear-denominators {R : IntegralDomain.Dec} (f : Poly (FieldOfQuotients R))
+  : ∃ (d : R) (d /= 0) (g : Poly R) (frac d PolyRing.*c f = polyMap frac g) \elim f
+  | pzero => inP (1, \lam p => R.zro/=ide (inv p), pzero, idp)
+  | padd f e => \case clear-denominators f, frac.surj e \with {
+    | inP (d, d/=0, g, dfg), inP (a, s, s/=0, es=a) => inP (d * s, R.nonZero_* d/=0 s/=0, padd (s PolyRing.*c g) (d * a),
+        pmap2 padd (pmap (PolyRing.`*c f) (frac.func-* *> *-comm) *> PolyRing.*c-assoc *> pmap (frac s PolyRing.*c) dfg *> inv polyMapRingHom.polyMap_*c)
+                   (pmap (`* e) frac.func-* *> *-assoc *> pmap (frac d *) (*-comm *> es=a) *> inv frac.func-*))
+  }
+
+-- | MRR IV.4.2, existence: every `f ∈ K[X]` is `c g` with `c ∈ K` and `g ∈ R[X]` primitive.
+\lemma primitive-representation {R : GCDDomain.Dec} (f : Poly (FieldOfQuotients R))
+  : ∃ (c : FieldOfQuotients R) (g : Poly R) (IsPrimitivePoly g) (f = c PolyRing.*c polyMap frac g)
+  => \case clear-denominators f \with {
+    | inP (d, d/=0, g0, dfg) =>
+      \have | fd/=0 => frac.nonZero d/=0
+             | f= : f = finv (frac d) PolyRing.*c polyMap frac g0 => inv PolyRing.ide_*c *> pmap (PolyRing.`*c f) (inv (*-comm *> finv-right fd/=0)) *> PolyRing.*c-assoc *> pmap (_ PolyRing.*c) dfg
+      \in \case content-exists g0 \with {
+        | inP (c0, gc) => \case R.decideEq c0 0 \with {
+          | yes c0=0 =>
+            \have g0=0 : g0 = pzero => degree<0 \lam {k} _ => divCoefs-zro (transport (DivCoefs __ g0) c0=0 gc.1) k
+            \in inP (0, padd pzero 1, \lam d df => \case df 0 \with { | inP d|1 => Inv.ldiv d|1 }, f= *> pmap (\lam x => finv (frac d) PolyRing.*c polyMap frac x) g0=0 *> inv (PolyRing.zro_*c {_} {polyMap frac (padd pzero 1)}))
+          | no c0/=0 => \case primitive-decomposition gc c0/=0 \with {
+            | inP (g1, g0=c0g1, g1p, _) => inP (finv (frac d) * frac c0, g1, g1p, f= *> pmap (\lam x => finv (frac d) PolyRing.*c polyMap frac x) g0=c0g1 *> pmap (_ PolyRing.*c) polyMapRingHom.polyMap_*c *> inv PolyRing.*c-assoc)
+          }
+        }
+      }
+  }
+
+-- | MRR IV.4.2, uniqueness: if `c g = c' g'` with `g, g'` primitive, then `c = u c'` for a unit `u` of `R`.
+\lemma primitive-representation-unique {R : GCDDomain.Dec} {c c' : FieldOfQuotients R} {g g' : Poly R}
+                                       (gp : IsPrimitivePoly g) (g'p : IsPrimitivePoly g')
+                                       (p : c PolyRing.*c polyMap frac g = c' PolyRing.*c polyMap frac g')
+  : ∃ (u : Inv {R}) (c = frac u * c')
+  => \case frac.surj c, frac.surj c' \with {
+    | inP (a, s, s/=0, cs=a), inP (a', s', s'/=0, c's'=a') =>
+      \have | sc1 : frac (a * s') = (frac s * frac s') * c => frac.func-* *> pmap (`* _) (inv cs=a) *> equation.cRing
+            | sc2 : frac (a' * s) = (frac s * frac s') * c' => frac.func-* *> pmap (`* _) (inv c's'=a') *> equation.cRing
+            | e : (a * s') PolyRing.*c g = (a' * s) PolyRing.*c g' => polyMap-inj frac.inj $ polyMapRingHom.polyMap_*c *> pmap (PolyRing.`*c _) sc1 *> PolyRing.*c-assoc *>
+                    pmap (_ PolyRing.*c) p *> inv PolyRing.*c-assoc *> pmap (PolyRing.`*c _) (inv sc2) *> inv polyMapRingHom.polyMap_*c
+            | gc => transport (IsContent __ _) e $ content_*c (a * s') (primitive->content gp)
+            | g'c => content_*c (a' * s) (primitive->content g'p)
+            | fs/=0 : frac s * frac s' /= 0 => Domain.nonZero_* {FieldOfQuotients R} (frac.nonZero s/=0) (frac.nonZero s'/=0)
+      \in \case content-unique gc g'c, content-unique g'c gc \with {
+        | inP d1, inP d2 => \case R.div-associates d1 d2 \with {
+          | inP (u, q) => inP (u, Domain.nonZero-cancel-right {FieldOfQuotients R} fs/=0 $ inv (sc1 *> *-comm) *> pmap frac (inv ide-right *> q *> pmap (u *) ide-right) *> frac.func-* *> pmap (frac u *) (sc2 *> *-comm) *> inv *-assoc)
+        }
+      }
+  }
+
+-- | MRR IV.4.4: `f | g` in `R[X]` iff `f | g` in `K[X]` and `cont(f) | cont(g)`.
+\lemma ldiv-fraction-char {R : GCDDomain.Dec} {f g : Poly R} {a b : R} (fc : IsContent f a) (gc : IsContent g b)
+  : TruncP (LDiv f g) <-> (\Sigma (TruncP (LDiv (polyMap frac f) (polyMap frac g))) (TruncP (LDiv a b)))
+  => (\lam (inP f|g) => (inP ((polyMapRingHom frac).func-LDiv f|g), \case content-exists f|g.inv \with {
+        | inP (ch, hc) => TruncP.map (content-unique (transport (IsContent __ _) f|g.inv-right (gauss fc hc)) gc) \lam ach|b => LDiv.trans (LDiv.make ch idp) ach|b
+      }),
+      \lam s => \case s.1, s.2 \with {
+        | inP (fK|gK : LDiv), inP (a|b : LDiv) => \case R.decideEq a 0, R.decideEq b 0 \with {
+          | _, yes b=0 => inP $ LDiv.make 0 $ zro_*-right *> inv (content-zro-pzero (transport (IsContent g) b=0 gc))
+          | yes a=0, _ => \have g=0 : g = pzero => polyMap-inj frac.inj $ inv fK|gK.inv-right *> pmap (`* _) (pmap (polyMap frac) (content-zro-pzero (transport (IsContent f) a=0 fc)))
+                          \in inP $ LDiv.make 0 $ zro_*-right *> inv g=0
+          | no a/=0, no b/=0 => \case primitive-decomposition fc a/=0, primitive-decomposition gc b/=0, primitive-representation fK|gK.inv \with {
+            | inP (f1, f=af1, f1p, _), inP (g1, g=bg1, g1p, _), inP (c, h1, h1p, h=ch1) =>
+              \have | e : frac b PolyRing.*c polyMap frac g1 = (frac a * c) PolyRing.*c polyMap frac (f1 * h1)
+                        => inv polyMapRingHom.polyMap_*c *> pmap (polyMap frac) (inv g=bg1) *> inv fK|gK.inv-right *>
+                           pmap2 (*) (pmap (polyMap frac) f=af1 *> polyMapRingHom.polyMap_*c) h=ch1 *> gauss.mul-lem *> pmap (_ PolyRing.*c) (inv (polyMapRingHom frac).func-*)
+              \in \case primitive-representation-unique g1p (gauss-primitive f1p h1p) e \with {
+                | inP (u, fb=) =>
+                  \have | fc= : frac (u.inv * a|b.inv) = c => Domain.nonZero-cancel-left {FieldOfQuotients R} (frac.nonZero a/=0) $
+                            pmap (frac a *) frac.func-* *> equation.cRing *> pmap (frac u.inv *) (inv frac.func-* *> pmap frac a|b.inv-right *> fb=) *>
+                            inv *-assoc *> pmap (`* _) (inv frac.func-* *> pmap frac u.inv-left *> frac.func-ide) *> ide-left
+                  \in inP $ LDiv.make ((u.inv * a|b.inv) PolyRing.*c h1) $ polyMap-inj frac.inj $
+                        (polyMapRingHom frac).func-* *> pmap (_ *) (polyMapRingHom.polyMap_*c *> pmap (PolyRing.`*c _) fc= *> inv h=ch1) *> fK|gK.inv-right
+              }
+          }
+        }
+      })
+
+-- | If a polynomial over `R` is `c g` with `g` primitive, then `c ∈ R`.
+\lemma integral-scalar {R : GCDDomain.Dec} {h g : Poly R} (gp : IsPrimitivePoly g) {c : FieldOfQuotients R}
+                       (e : polyMap frac h = c PolyRing.*c polyMap frac g) : ∃ (r : R) (c = frac r)
+  => \case content-exists h \with {
+    | inP (r, hc) => \case R.decideEq r 0 \with {
+      | yes r=0 => \case primitive-representation-unique gp gp (inv e *> pmap (polyMap frac) (content-zro-pzero (transport (IsContent h) r=0 hc)) *> inv (PolyRing.zro_*c {_} {polyMap frac g})) \with {
+        | inP (u, c=u0) => inP (0, c=u0 *> zro_*-right *> inv frac.func-zro)
+      }
+      | no r/=0 => \case primitive-decomposition hc r/=0 \with {
+        | inP (h1, h=rh1, h1p, _) => \case primitive-representation-unique gp h1p (inv e *> pmap (polyMap frac) h=rh1 *> polyMapRingHom.polyMap_*c) \with {
+          | inP (u, c=ur) => inP (u * r, c=ur *> inv frac.func-*)
+        }
+      }
+    }
+  }
+
+{- | MRR IV.4.5: if `f, g ∈ K[X]` each have a coefficient that is a unit of `R`, and `f g` is a primitive polynomial over `R`,
+ -   then `f` and `g` are polynomials over `R`.
+ -}
+\lemma integral-factors {R : GCDDomain.Dec} {f g : Poly (FieldOfQuotients R)}
+                        (fu : ∃ (k : Nat) (u : Inv {R}) (polyCoef f k = frac u))
+                        (gu : ∃ (k : Nat) (u : Inv {R}) (polyCoef g k = frac u))
+                        {h : Poly R} (hp : IsPrimitivePoly h) (e : f * g = polyMap frac h)
+  : \Sigma (∃ (f' : Poly R) (f = polyMap frac f')) (∃ (g' : Poly R) (g = polyMap frac g'))
+  => \case primitive-representation f, primitive-representation g \with {
+    | inP (a, f1, f1p, f=af1), inP (b, g1, g1p, g=bg1) => \case inv-integral fu f=af1, inv-integral gu g=bg1 \with {
+      | inP (a', aa'), inP (b', bb') =>
+        \have | e1 : polyMap frac (f1 * g1) = frac (a' * b') PolyRing.*c polyMap frac h
+                  => inv PolyRing.ide_*c *> pmap (PolyRing.`*c _) (inv (pmap (_ *) bb' *> ide-right *> aa') *> equation.cRing *> pmap (`* (a * b)) (inv frac.func-*)) *> PolyRing.*c-assoc *>
+                     pmap (frac (a' * b') PolyRing.*c) (pmap ((a * b) PolyRing.*c) ((polyMapRingHom frac).func-* {f1} {g1}) *> inv (gauss.mul-lem {_} {a} {b}) *> pmap2 (*) (inv f=af1) (inv g=bg1) *> e)
+              | i : Inv (a' * b') => \case content-unique (transport (IsContent __ _) (inv (polyMap-inj frac.inj (e1 *> inv polyMapRingHom.polyMap_*c))) (content_*c (a' * b') (primitive->content hp)))
+                                                     (primitive->content (gauss-primitive f1p g1p)) \with {
+                | inP (d : LDiv) => Inv.rmake d.inv (inv (pmap (`* _) ide-right) *> d.inv-right)
+              }
+        \in (from-inv (Inv.cfactor-left i) aa' f=af1, from-inv (Inv.cfactor-right i) bb' g=bg1)
+    }
+  }
+  \where {
+    \lemma inv-integral {R : GCDDomain.Dec} {f : Poly (FieldOfQuotients R)} (fu : ∃ (k : Nat) (u : Inv {R}) (polyCoef f k = frac u))
+                        {a : FieldOfQuotients R} {f1 : Poly R} (f=af1 : f = a PolyRing.*c polyMap frac f1) : ∃ (a' : R) (a * frac a' = 1)
+      => \case fu \with {
+        | inP (k, u, fk=u) =>
+          \have t : a * frac (polyCoef f1 k) = frac u => inv (pmap (a *) polyCoef_polyMap) *> inv polyCoef_*c *> pmap (polyCoef __ k) (inv f=af1) *> fk=u
+          \in inP (u.inv * polyCoef f1 k, pmap (a *) frac.func-* *> equation.cRing *> pmap (_ *) t *> inv frac.func-* *> pmap frac u.inv-left *> frac.func-ide)
+      }
+
+    \lemma from-inv {R : GCDDomain.Dec} {a' : R} (i : Inv a') {a : FieldOfQuotients R} (aa' : a * frac a' = 1) {f : Poly (FieldOfQuotients R)} {f1 : Poly R}
+                    (f=af1 : f = a PolyRing.*c polyMap frac f1) : ∃ (f' : Poly R) (f = polyMap frac f')
+      => inP (i.inv PolyRing.*c f1, f=af1 *> pmap (PolyRing.`*c _) (inv ide-right *> pmap (a *) (inv frac.func-ide *> pmap frac (inv i.inv-right) *> frac.func-*) *> inv *-assoc *> pmap (`* _) aa' *> ide-left) *> inv polyMapRingHom.polyMap_*c)
+  }
+
+-- | MRR IV.4.6: if `f g ∈ R[X]` for `f, g ∈ K[X]`, then `b f ∈ R[X]` and `g = b g'` with `g' ∈ R[X]` for some `b ∈ K`.
+\lemma integral-rescale {R : GCDDomain.Dec} {f g : Poly (FieldOfQuotients R)} {h : Poly R} (e : f * g = polyMap frac h)
+  : ∃ (b : FieldOfQuotients R) (f' g' : Poly R) (b PolyRing.*c f = polyMap frac f') (g = b PolyRing.*c polyMap frac g')
+  => \case primitive-representation f, primitive-representation g \with {
+    | inP (a, f1, f1p, f=af1), inP (b, g1, g1p, g=bg1) =>
+      \case integral-scalar (gauss-primitive f1p g1p) (inv e *> pmap2 (*) f=af1 g=bg1 *> gauss.mul-lem *> pmap (_ PolyRing.*c) (inv (polyMapRingHom frac).func-*)) \with {
+        | inP (r, ab=r) => inP (b, r PolyRing.*c f1, g1,
+            pmap (b PolyRing.*c) f=af1 *> inv PolyRing.*c-assoc *> pmap (PolyRing.`*c _) (*-comm *> ab=r) *> inv polyMapRingHom.polyMap_*c, g=bg1)
+      }
+  }

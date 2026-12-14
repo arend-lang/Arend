@@ -230,7 +230,8 @@
       | <=-refl {x} => inP (\new LDiv x x ide ide-right)
       | <=-transitive {x} {y} {z} (inP y|x) (inP z|y) => inP (LDiv.trans z|y y|x)
 
-    \func \infix 4 ~ {M : CMonoid} => Equivalence.~ {EquivRel {DivPreorder M}}
+    \protected \func \infix 4 ~ {M : CMonoid}
+      => Equivalence.~ {EquivRel {DivPreorder M}}
 
     \cons inD {M : CMonoid} (x : M) : DivQuotient M => in~ x
 
@@ -301,7 +302,7 @@
         | inD x, inD y, p => path (~-equiv x ide (inv~ide (\have d : LDiv x ide => div-from~ (\new LDiv { | inv => inD y | inv-right => p }) \in Inv.rmake d.inv d.inv-right)))
       }
 
-    \func map {M N : CMonoid} (f : MonoidHom M N) : MonoidHom (DivQuotientMonoid M) (DivQuotientMonoid N) \cowith
+    \protected \func map {M N : CMonoid} (f : MonoidHom M N) : MonoidHom (DivQuotientMonoid M) (DivQuotientMonoid N) \cowith
       | func => Quotient.map f \lam p => later (TruncP.map p.1 f.func-LDiv, TruncP.map p.2 f.func-LDiv)
       | func-ide => pmap in~ f.func-ide
       | func-* {x} {y} => \case \elim x, \elim y \with {

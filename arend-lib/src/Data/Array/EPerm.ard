@@ -70,6 +70,11 @@
     \func eperm-swap-tail {A : \Type} {x y : A} {l l' : Array A} (e : EPerm l l') : EPerm (x :: y :: l) (y :: x :: l')
       => eperm-swap-trans $ eperm-:: idp $ eperm-:: idp e
 
+    -- | Moving the element at index `j` to the front: `l` is a permutation of `l j :: rest`.
+    \func extract {A : \Type} {l : Array A} (j : Fin l.len) : \Sigma (rest : Array A) (EPerm (l j :: rest) l) \elim l, j
+      | a :: l, 0 => (l, eperm-refl)
+      | a :: l, suc j => (a :: (extract {_} {l} j).1, eperm-trans {_} {_} {_} {a :: l j :: (extract {_} {l} j).1} (eperm-swap idp idp idp) (eperm-:: idp (extract {_} {l} j).2))
+
     \func EPerm_map {A B : \Type} (f : A -> B) {l l' : Array A} (e : EPerm l l') : EPerm (map f l) (map f l') \elim l, l', e
       | nil, nil, eperm-nil => eperm-nil
       | x :: l, y :: l', eperm-:: p e => eperm-:: (pmap f p) (EPerm_map f e)

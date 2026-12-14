@@ -1,0 +1,67 @@
+{- | **Fields of fractions of factorial domains** (Mines–Richman–Ruitenburg, IV.2.6 and VII.1).
+
+     * {factor-transfer}: by Gauss's lemma, a polynomial over a GCD domain `R` has a divisor of intermediate degree
+       over `R` iff it has one over the field of fractions `K`.
+     * {factorial-fractions}: the field of fractions of a factorial UFD is factorial.
+     * {rat-factorial}: the field of rational numbers `Frac ℤ` is factorial (Kronecker).
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.FractionField
+\import Algebra.Domain.Factorial
+\import Algebra.Domain.GCD
+\import Algebra.Domain.Kronecker
+\import Algebra.Domain.UFD
+\import Algebra.Field
+\import Algebra.Field.Factorial
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Ring.Poly.ContentFraction
+\import Algebra.Semiring
+\import Arith.Nat
+\import Function (IsInj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+
+-- | A polynomial over a GCD domain has a divisor of intermediate degree iff it has one over the field of fractions.
+\lemma factor-transfer {R : GCDDomain.Dec} {f : Poly R} (f/=0 : f /= 0)
+  : ∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f)
+      <-> ∃ (G : Poly (FieldOfQuotients R)) (LDiv G (polyMap frac f)) (0 < degree G) (degree G < degree f)
+  => (\lam (inP (g, g|f, a, b)) => inP (polyMap frac g, (polyMapRingHom frac).func-LDiv g|f, rewrite (degree_polyMap frac-inj) a, rewrite (degree_polyMap frac-inj) b),
+      \lam (inP (G, G|f, a, b)) => \case integral-rescale G|f.inv-right \with {
+        | inP (c, f', g', cG=f', H=cg') =>
+          \have | e : polyMap frac (f' * g') = polyMap frac f => (polyMapRingHom frac).func-* *> pmap (`* _) (inv cG=f') *>
+                    inv PolyRing.*c-comm-left *> pmap (c PolyRing.*c) *-comm *> PolyRing.*c-comm-left *> pmap (`* G) (inv H=cg') *> *-comm *> G|f.inv-right
+                | c/=0 : c /= 0 => \lam c=0 => f/=0 $ polyMap-inj frac-inj $ inv e *> (polyMapRingHom frac).func-* *> pmap (`* _) (inv cG=f' *> pmap (PolyRing.`*c G) c=0 *> PolyRing.zro_*c) *> Semiring.zro_*-left {PolyRing (FieldOfQuotients R)} {polyMap frac g'} *> inv (polyMapRingHom frac).func-zro
+                | dG : degree f' = degree G => inv (degree_polyMap frac-inj) *> inv (pmap degree cG=f') *> degree_*c c/=0
+          \in inP (f', LDiv.make g' (polyMap-inj frac-inj e), rewrite dG a, rewrite dG b)
+      })
+  \where
+    \lemma frac-inj {R : IntegralDomain.Dec} : IsInj (frac {R}) => frac.inj {R}
+
+-- | MRR IV.2.6: the field of fractions of a factorial UFD is factorial.
+\lemma factorial-fractions {R : UFD} (fac : IsFactorial R) : IsFactorial (FieldOfQuotients R)
+  => factorTest-factorial \lam F F/=0 => \case primitive-representation F \with {
+    | inP (c, g, gp, F=cg) =>
+      \have | c/=0 : c /= 0 => \lam c=0 => F/=0 $ F=cg *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c
+            | dF : degree F = degree g => pmap degree F=cg *> degree_*c c/=0 *> degree_polyMap factor-transfer.frac-inj
+            | g|F : LDiv (polyMap frac g) F => LDiv.make (padd pzero c) (*-comm *> inv PolyRing.*c_* *> inv F=cg)
+            | F|g : LDiv F (polyMap frac g) => LDiv.make (padd pzero (finv c)) (*-comm *> inv PolyRing.*c_* *> pmap (_ PolyRing.*c) F=cg *> inv PolyRing.*c-assoc *> pmap (PolyRing.`*c _) (*-comm *> finv-right c/=0) *> PolyRing.ide_*c)
+      \in \case factorial-split fac g gp \with {
+        | yes e => yes $ TruncP.map ((factor-transfer (primitive/=0 gp)).1 e) \lam t => (t.1, LDiv.trans t.2 g|F, t.3, rewrite dF t.4)
+        | no ne => no \lam (inP (G, G|F, a, b)) => ne $ (factor-transfer (primitive/=0 gp)).2 $ inP (G, LDiv.trans G|F F|g, a, rewriteI dF b)
+      }
+  }
+
+-- | Kronecker: the field of rational numbers is factorial.
+\lemma rat-factorial : IsFactorial (FieldOfQuotients IntUFD)
+  => factorial-fractions {IntUFD} int-factorial

@@ -1,0 +1,23 @@
+{- | **Rational function fields over factorial fields** (Mines–Richman–Ruitenburg, VII.1.10).
+
+     * {rational-functions-factorial}: if `k` is factorial, then so is `k(X)`.
+     * {rational-functions-factorial-n}: if `k` is factorial, then so is `k(X_1, …, X_n)`.
+     The proof goes through Kronecker 2 (`R` factorial ⇒ `R[X]` factorial) and {factorial-fractions}.
+-}
+
+\import Algebra.Domain.Factorial
+\import Algebra.Domain.Kronecker2
+\import Algebra.Field
+\import Algebra.Field.Factorial
+\import Algebra.Field.Factorial.Fractions
+\import Algebra.Ring.Localization
+
+-- | MRR VII.1.10: if `k` is factorial, then so is the field of rational functions `k(X)`.
+\lemma rational-functions-factorial {k : DiscreteField} (fac : IsFactorial k)
+  : IsFactorial (FieldOfQuotients (PolyUFD (FieldUFD k) fac))
+  => factorial-fractions (kronecker2 {FieldUFD k} fac)
+
+-- | If `k` is factorial, then so is the field of rational functions `k(X_1, …, X_n)`.
+\lemma rational-functions-factorial-n.{u} {k : DiscreteField.{u}} (fac : IsFactorial k) (n : Nat)
+  : IsFactorial (FieldOfQuotients (iterPolyUFD (FieldUFD k) fac n).1)
+  => factorial-fractions (iterPolyUFD (FieldUFD k) fac n).2

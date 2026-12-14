@@ -1,0 +1,220 @@
+{- | The content of a polynomial and Gauss's lemma (Mines–Richman–Ruitenburg, §IV.4).
+
+     * `IsContent f c` (MRR IV.4.1): `c` is a greatest common divisor of the coefficients of `f`.
+       `IsPrimitivePoly f`: every common divisor of the coefficients of `f` is a unit.
+     * `content-exists`: over a GCD-domain, every polynomial has a content.
+     * `content_*c`: `cont(a f) = a cont(f)`.
+     * `primitive-decomposition`: a polynomial with nonzero content `c` is `c` times a primitive polynomial.
+     * **Gauss's lemma** (MRR IV.4.3): `gauss-primitive` (a product of primitive polynomials is primitive) and
+       `gauss` (`cont(f g) = cont(f) cont(g)`).
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.GCD
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Poly
+\import Algebra.Semiring
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Set
+\open Monoid
+
+-- | `d` divides every coefficient of `f`.
+\type DivCoefs {R : CRing} (d : R) (f : Poly R) : \Prop
+  => \Pi (n : Nat) -> TruncP (LDiv d (polyCoef f n))
+
+-- | `c` is a content of `f`, that is, a greatest common divisor of its coefficients (MRR IV.4.1).
+\type IsContent {R : CRing} (f : Poly R) (c : R) : \Prop
+  => \Sigma (DivCoefs c f) (\Pi (d : R) -> DivCoefs d f -> TruncP (LDiv d c))
+
+-- | `f` is primitive: every common divisor of its coefficients is a unit.
+\type IsPrimitivePoly {R : CRing} (f : Poly R) : \Prop
+  => \Pi (d : R) -> DivCoefs d f -> Inv d
+
+\lemma divCoefs-trans {R : CRing} {d e : R} {f : Poly R} (d|e : LDiv d e) (ef : DivCoefs e f) : DivCoefs d f
+  => \lam n => TruncP.map (ef n) (LDiv.trans d|e)
+
+\lemma primitive->content {R : CRing} {f : Poly R} (fp : IsPrimitivePoly f) : IsContent f 1
+  => (\lam n => inP LDiv.ide-div, \lam d df => inP $ LDiv.make (fp d df).inv (fp d df).inv-right)
+
+\lemma content->primitive {R : CRing} {f : Poly R} {u : R} (ui : Inv u) (fc : IsContent f u) : IsPrimitivePoly f
+  => \lam d df => \case fc.2 d df \with {
+    | inP d|u => Inv.Inv_LDiv ui d|u
+  }
+
+-- | If `0` divides all coefficients of `f`, then they vanish.
+\lemma divCoefs-zro {R : CRing} {f : Poly R} (z : DivCoefs 0 f) (n : Nat) : polyCoef f n = 0
+  => \case z n \with {
+    | inP d => inv d.inv-right *> zro_*-left
+  }
+
+-- | A polynomial with content `0` is zero.
+\lemma content-zro-pzero {R : CRing} {f : Poly R} (fc : IsContent f 0) : f = pzero
+  => degree<0 \lam {k} _ => divCoefs-zro fc.1 k
+
+\lemma content-pzero {R : CRing} : IsContent {R} pzero 0
+  => (\lam n => inP (LDiv.make 0 zro_*-left), \lam d _ => inP (LDiv.make 0 zro_*-right))
+
+-- | The content of `padd f b` is the GCD of the content of `f` and `b`.
+\lemma content-padd {R : CRing} {f : Poly R} {b cf c : R} (fc : IsContent f cf) (g : GCD cf b c) : IsContent (padd f b) c
+  => (\lam n => \case \elim n \with {
+        | 0 => inP g.res|val2
+        | suc n => TruncP.map (fc.1 n) (LDiv.trans g.res|val1)
+      },
+      \lam d dfb => \case fc.2 d (\lam n => dfb (suc n)), dfb 0 \with {
+        | inP d|cf, inP d|b => inP (g.res-univ d d|cf d|b)
+      })
+
+-- | In a discrete domain, a truncated divisibility can be untruncated.
+\func ldiv-untrunc {R : IntegralDomain.Dec} {x y : R} (t : TruncP (LDiv x y)) : LDiv x y
+  => \case R.decideEq x 0 \with {
+    | yes x=0 => LDiv.make 0 $ zro_*-right *> inv (\case t \with {
+      | inP x|y => inv x|y.inv-right *> pmap (`* _) x=0 *> zro_*-left
+    })
+    | no x/=0 => LDiv.fromTruncP (\lam {a} {b} => R.nonZero-cancel-left x/=0) t
+  }
+
+\lemma content-padd-gcd {R : IntegralDomain.Dec} {f : Poly R} {b cf c : R} (fc : IsContent f cf) (fbc : IsContent (padd f b) c) : TruncP (GCD cf b c)
+  => \case fc.2 c (\lam n => fbc.1 (suc n)), fbc.1 0 \with {
+    | inP c|cf, inP c|b => inP \new GCD {
+      | res|val1 => c|cf
+      | res|val2 => c|b
+      | res-univ g g|cf g|b => ldiv-untrunc $ fbc.2 g \lam n => \case \elim n \with {
+        | 0 => inP g|b
+        | suc n => TruncP.map (fc.1 n) (LDiv.trans g|cf)
+      }
+    }
+  }
+
+-- | Over a GCD-domain, every polynomial has a content.
+\lemma content-exists {R : GCDDomain.Dec} (f : Poly R) : ∃ (c : R) (IsContent f c) \elim f
+  | pzero => inP (0, content-pzero)
+  | padd f b => \case content-exists f \with {
+    | inP (cf, fc) => \case R.isGCD cf b \with {
+      | inP (g : GCD) => inP (g.res, content-padd fc g)
+    }
+  }
+
+-- | `cont(k f) = k cont(f)`.
+\lemma content_*c {R : GCDDomain.Dec} {f : Poly R} {c : R} (k : R) (fc : IsContent f c) : IsContent (k PolyRing.*c f) (k * c) \elim f
+  | pzero => \case fc.2 0 (\lam n => inP (LDiv.make 0 zro_*-left)) \with {
+    | inP z|c => transportInv (IsContent pzero) (pmap (k *) (inv z|c.inv-right *> zro_*-left) *> zro_*-right) content-pzero
+  }
+  | padd f b => \case content-exists f \with {
+    | inP (cf, fc') => \case content-padd-gcd fc' fc \with {
+      | inP g => \case R.gcd-ldistr k g \with {
+        | inP g' => content-padd (content_*c k fc') g'
+      }
+    }
+  }
+
+-- | Two contents of the same polynomial divide each other.
+\lemma content-unique {R : CRing} {f : Poly R} {c c' : R} (fc : IsContent f c) (fc' : IsContent f c') : TruncP (LDiv c c')
+  => fc'.2 c fc.1
+
+-- | Dividing all coefficients by a nonzero common divisor.
+\lemma divide-coefs {R : IntegralDomain.Dec} {a : R} (a/=0 : a /= 0) {f : Poly R} (df : DivCoefs a f) : ∃ (f1 : Poly R) (f = a PolyRing.*c f1) \elim f
+  | pzero => inP (pzero, idp)
+  | padd f b => \case divide-coefs a/=0 (\lam n => df (suc n)), df 0 \with {
+    | inP (f1, e), inP (a|b : LDiv) => inP (padd f1 a|b.inv, pmap2 padd e (inv a|b.inv-right))
+  }
+
+-- | A polynomial with a nonzero content `a` is `a` times a primitive polynomial (MRR IV.4.2 over `R`).
+\lemma primitive-decomposition {R : GCDDomain.Dec} {f : Poly R} {a : R} (fc : IsContent f a) (a/=0 : a /= 0)
+  : ∃ (f1 : Poly R) (f = a PolyRing.*c f1) (IsPrimitivePoly f1) (\Pi {n : Nat} -> degree< f n -> degree< f1 n)
+  => \case divide-coefs a/=0 fc.1 \with {
+    | inP (f1, f=af1) => inP (f1, f=af1,
+        \lam d df1 => \case fc.2 (a * d) (\lam n => TruncP.map (df1 n) \lam (d|c : LDiv d (polyCoef f1 n)) => LDiv.make {R} {a * d} {polyCoef f n} d|c.inv $ *-assoc *> pmap (a *) d|c.inv-right *> inv (polyCoef_*c {R} {a} {f1} {n}) *> pmap (polyCoef __ n) (inv f=af1)) \with {
+          | inP (ad|a : LDiv) => Inv.rmake ad|a.inv $ R.nonZero-cancel-left a/=0 $ inv *-assoc *> ad|a.inv-right *> inv ide-right
+        },
+        \lam df {k} s => R.nonZero-left a/=0 $ inv polyCoef_*c *> pmap (polyCoef __ k) (inv f=af1) *> df s)
+  }
+
+-- | The zero polynomial is not primitive.
+\lemma primitive/=0 {R : NonZeroCRing} {f : Poly R} (fp : IsPrimitivePoly f) : f /= pzero
+  => \lam f=0 => \have i => fp 0 (\lam n => inP $ LDiv.make 0 $ zro_*-left *> inv (pmap (polyCoef __ n) f=0)) \in zro/=ide $ inv zro_*-right *> i.inv-left
+
+-- | **Gauss's lemma** for primitive polynomials (MRR IV.4.3).
+\lemma gauss-primitive {R : GCDDomain.Dec} {f g : Poly R} (fp : IsPrimitivePoly f) (gp : IsPrimitivePoly g) : IsPrimitivePoly (f * g)
+  => \case degree<-exists f, degree<-exists g \with {
+    | inP (n, df), inP (m, dg) => gauss-aux (n + m) <=-refl df dg fp gp
+  }
+  \where {
+    \lemma divCoefs-lift {R : GCDDomain.Dec} {f g : Poly R} {n : Nat} (df : degree< f n)
+                         (IH : \Pi {h : Poly R} -> degree< h n -> IsPrimitivePoly h -> IsPrimitivePoly (h * g))
+                         {w : R} (wfg : DivCoefs w (f * g)) : DivCoefs w f
+      => \case content-exists f \with {
+        | inP (a, fc) => \case R.decideEq a 0 \with {
+          | yes a=0 => \lam k => inP $ LDiv.make 0 $ zro_*-right *> inv (divCoefs-zro (transport (DivCoefs __ f) a=0 fc.1) k)
+          | no a/=0 => \case primitive-decomposition fc a/=0 \with {
+            | inP (f1, f=af1, f1p, df1) =>
+              \have hc : IsContent (f * g) (a * 1) => transportInv (IsContent __ (a * 1)) (pmap (`* g) f=af1 *> inv PolyRing.*c-comm-left) $ content_*c a $ primitive->content $ IH (df1 df) f1p
+              \in \case hc.2 w wfg \with {
+                | inP w|a1 => divCoefs-trans (transport (LDiv w) ide-right w|a1) fc.1
+              }
+          }
+        }
+      }
+
+    \lemma coprime-step {R : GCDDomain.Dec} {f g : Poly R} {a0 : R} {n : Nat} (df : degree< f n)
+                        (IH : \Pi {h : Poly R} -> degree< h n -> IsPrimitivePoly h -> IsPrimitivePoly (h * g))
+                        (fp : IsPrimitivePoly (padd f a0)) {z : R} (zfg : DivCoefs z (padd f a0 * g)) : IsCoprime z a0
+      => \lam w w|z w|a0 => fp w \lam k => \case \elim k \with {
+        | 0 => inP w|a0
+        | suc k => divCoefs-lift df IH (\lam j => \case zfg (suc j) \with {
+          | inP (z|c : LDiv) => inP $ LDiv.make (LDiv.inv {LDiv.trans w|z z|c} - w|a0.inv * polyCoef g (suc j)) $
+              R.ldistr_- *> pmap2 (-) (LDiv.inv-right {LDiv.trans w|z z|c}) (inv *-assoc *> pmap (`* _) w|a0.inv-right) *>
+              pmap (`- _) (polyCoef_+ *> pmap (_ +) polyCoef_*c) *> simplify
+        }) k
+      }
+
+    \lemma poly-comm {R : GCDDomain.Dec} {p q : Poly R} : p * q = q * p
+      => *-comm {PolyAlgebra R}
+
+    \lemma gauss-aux {R : GCDDomain.Dec} (N : Nat) {f g : Poly R} {n m : Nat} (nm : n + m <= N) (df : degree< f n) (dg : degree< g m)
+                     (fp : IsPrimitivePoly f) (gp : IsPrimitivePoly g) : IsPrimitivePoly (f * g) \elim N, f, g
+      | _, pzero, _ => absurd (primitive/=0 fp idp)
+      | _, _, pzero => absurd (primitive/=0 gp idp)
+      | 0, padd f a0, padd g b0 => \case \elim n, \elim m, df, dg, nm \with {
+        | 0, _, df, _, _ => absurd (primitive/=0 fp (degree<0 df))
+        | suc n, _, _, _, nm => absurd linarith
+      }
+      | suc N, padd f a0, padd g b0 => \case \elim n, \elim m, df, dg, nm \with {
+        | 0, _, df, _, _ => absurd (primitive/=0 fp (degree<0 df))
+        | _, 0, _, dg, _ => absurd (primitive/=0 gp (degree<0 dg))
+        | suc n, suc m, df, dg, nm => \lam z zfg =>
+          \have | c1 => coprime-step (degree<_padd.conv df) (\lam dh hp => gauss-aux N {_} {padd g b0} {n} {suc m} linarith dh dg hp gp) fp zfg
+                 | c2 => coprime-step (degree<_padd.conv dg) (\lam dh hp => gauss-aux N {_} {padd f a0} {m} {suc n} linarith dh df hp fp) gp
+                           (transport (DivCoefs z) (poly-comm {R} {padd f a0} {padd g b0}) zfg)
+          \in \case zfg 0 \with {
+            | inP z|ab => \case R.coprime_*_div (transport (LDiv z) (lastCoef_* {R} {padd f a0} {padd g b0}) z|ab) c1 \with {
+              | inP z|b => c2 z LDiv.id-div z|b
+            }
+          }
+      }
+  }
+
+-- | **Gauss's lemma** (MRR IV.4.3): `cont(f g) = cont(f) cont(g)`.
+\lemma gauss {R : GCDDomain.Dec} {f g : Poly R} {a b : R} (fc : IsContent f a) (gc : IsContent g b) : IsContent (f * g) (a * b)
+  => \case R.decideEq a 0, R.decideEq b 0 \with {
+    | yes a=0, _ => \have f=0 : f = pzero => degree<0 \lam {k} _ => divCoefs-zro (transport (DivCoefs __ f) a=0 fc.1) k
+                    \in transport2 IsContent (inv (pmap (`* g) f=0)) (inv (pmap (`* b) a=0 *> zro_*-left)) content-pzero
+    | _, yes b=0 => \have g=0 : g = pzero => degree<0 \lam {k} _ => divCoefs-zro (transport (DivCoefs __ g) b=0 gc.1) k
+                    \in transport2 IsContent (inv (pmap (f *) g=0 *> zro_*-right)) (inv (pmap (a *) b=0 *> zro_*-right)) content-pzero
+    | no a/=0, no b/=0 => \case primitive-decomposition fc a/=0, primitive-decomposition gc b/=0 \with {
+      | inP (f1, f=af1, f1p, _), inP (g1, g=bg1, g1p, _) =>
+        transport2 IsContent (inv (pmap2 (*) f=af1 g=bg1 *> mul-lem)) ide-right $ content_*c (a * b) $ primitive->content $ gauss-primitive f1p g1p
+    }
+  }
+  \where
+    \lemma mul-lem {R : CRing} {a b : R} {f g : Poly R} : (a PolyRing.*c f) * (b PolyRing.*c g) = (a * b) PolyRing.*c (f * g)
+      => inv PolyRing.*c-comm-left *> pmap (a PolyRing.*c) (*-comm *> inv PolyRing.*c-comm-left *> pmap (b PolyRing.*c) *-comm) *> inv PolyRing.*c-assoc

@@ -1,0 +1,136 @@
+{- | Kronecker's theorems (Mines–Richman–Ruitenburg, IV.4.8–4.9).
+
+     * `kronecker1` (MRR IV.4.8): an infinite UFD with finitely many units is factorial.
+     * `IntUFD`, `int-factorial`: `ℤ` is a factorial UFD.
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.FractionField
+\import Algebra.Domain.Euclidean
+\import Algebra.Domain.Factorial
+\import Algebra.Domain.UFD
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Ring.Poly.Divisibility
+\import Algebra.Ring.Poly.Interpolation
+\import Arith.Int
+\import Arith.Nat
+\import Data.Fin
+\import Data.Or
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Set.Fin.Pi
+\open Monoid
+
+-- | MRR IV.4.8 (Kronecker 1): an infinite UFD with finitely many units is factorial.
+\lemma kronecker1 {R : UFD} (s : Nat -> R) (s-inj : IsInj s) (us : Array R) (usAll : \Pi (u : Inv {R}) -> ∃ (j : Fin us.len) (us j = u))
+  : IsFactorial R
+  => factorial-from-split \lam f fp => split s s-inj us usAll f fp
+  \where {
+    -- | Membership in the image of `R` in its field of fractions is decidable.
+    \lemma frac-dec {R : UFD} (z : FieldOfQuotients R) : Dec (∃ (r : R) (frac r = z))
+      => \case frac.surj z \with {
+        | inP (a, t, t/=0, zt=a) => \case R.div-dec t a \with {
+          | yes (inP t|a) => yes $ inP (t|a.inv, Domain.nonZero-cancel-right {FieldOfQuotients R} (frac.nonZero t/=0) $
+                               *-comm *> inv frac.func-* *> pmap frac t|a.inv-right *> inv zt=a)
+          | no n => no \lam (inP (r, fr=z)) => n $ inP $ LDiv.make r $ frac.inj $ frac.func-* *> *-comm *> pmap (`* _) fr=z *> zt=a
+        }
+      }
+
+    \lemma polyMap_polyShift {f : AddPointedHom} {p : Poly f.Dom} : polyMap f (polyShift p) = polyShift (polyMap f p) \elim p
+      | pzero => idp
+      | padd p e => idp
+
+    -- | Whether a polynomial over the field of fractions has coefficients in `R` is decidable.
+    \lemma poly-frac-dec {R : UFD} (G : Poly (FieldOfQuotients R)) : Dec (∃ (g : Poly R) (polyMap frac g = G)) \elim G
+      | pzero => yes $ inP (pzero, idp)
+      | padd G e => \case poly-frac-dec G, frac-dec e \with {
+        | yes (inP (g, p)), yes (inP (r, q)) => yes $ inP (padd g r, pmap2 padd p q)
+        | no n, _ => no \lam (inP (g, p)) => n $ inP (polyShift g, polyMap_polyShift *> pmap polyShift p)
+        | _, no n => no \lam (inP (g, p)) => n $ inP (polyCoef g 0, inv polyCoef_polyMap *> pmap (polyCoef __ 0) p)
+      }
+
+    -- | Existence over a finite set is decidable.
+    \lemma dec-exists {A : FinSet} (P : A -> \Prop) (d : \Pi (a : A) -> Dec (P a)) : Dec (∃ (a : A) (P a))
+      => \case A.finEq \with {
+        | inP e => \case FinSet.searchFin-equiv e P d \with {
+          | inl p => yes (inP p)
+          | inr q => no \lam (inP (a, pa)) => q a pa
+        }
+      }
+
+    \lemma linear-degree {R : IntegralDomain.Dec} (a : R) : degree (padd 1 a) = 1
+      => \have | t : degree (padd 1 a) <= 1 => degree<=_degree {R} {padd 1 a} {1} idp
+               | u : degree (padd 1 a) /= 0 => \lam d0 => R.zro/=ide $ inv $ pmap (polyCoef __ 1) (degree=0-lem {_} {padd 1 a} d0)
+         \in \case degree (padd 1 a) \as d, idp : degree (padd 1 a) = d \with {
+           | 0, p => absurd (u p)
+           | 1, p => p
+           | suc (suc k), p => absurd $ t (rewrite p (NatOrder.suc<suc NatOrder.zero<suc))
+         }
+
+    \lemma split {R : UFD} (s : Nat -> R) (s-inj : IsInj s) (us : Array R) (usAll : \Pi (u : Inv {R}) -> ∃ (j : Fin us.len) (us j = u))
+                 (f : Poly R) (fp : IsPrimitivePoly f) : Dec (∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f))
+      => \case LinearOrder.dec<_<= (1 : Nat) (degree f) \with {
+        | inr n<=1 => no \lam (inP (g, _, p, q)) => <-irreflexive (p <∘l <_suc_<= (q <∘l n<=1))
+        | inl n>1 => \case FinSet.searchFin (\lam (i : Fin (degree f)) => polyEval f (s i) = 0) (\lam i => decideEq _ _) \with {
+          | inl (i, root, _) => yes $ inP (padd 1 (negative (s i)), LDiv.make (deflate f (s i)) $
+              *-comm *> inv zro-right *> pmap (_ +) (inv (pmap (padd pzero) root *> peq)) *> inv deflate-eq,
+              rewrite (linear-degree {R} (negative (s i))) NatOrder.zero<suc, rewrite (linear-degree {R} (negative (s i))) n>1)
+          | inr noroot => main s s-inj us usAll f noroot
+        }
+      }
+
+    \lemma main {R : UFD} (s : Nat -> R) (s-inj : IsInj s) (us : Array R) (usAll : \Pi (u : Inv {R}) -> ∃ (j : Fin us.len) (us j = u))
+                (f : Poly R) (noroot : \Pi (i : Fin (degree f)) -> Not (polyEval f (s i) = 0))
+      : Dec (∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f))
+      => \case FinSet.finiteAC (\lam (i : Fin (degree f)) => R.divisors-finite us usAll (noroot i)) \with {
+        | inP DS =>
+          \let | a-inj : IsInj (\lam (i : Fin (degree f)) => frac (s i)) => \lam e => nat_fin_= (s-inj (frac.inj e))
+               | G (t : \Pi (i : Fin (degree f)) -> Fin (DS i).1.len) => interpolate (\lam i => frac (s i)) a-inj (\lam i => frac ((DS i).1 (t i)))
+               | Test (t : \Pi (i : Fin (degree f)) -> Fin (DS i).1.len) : \Prop => ∃ (g : Poly R) (polyMap frac g = (G t).1) (LDiv g f) (0 < degree g) (degree g < degree f)
+          \in \case dec-exists {PiFin (FinFin (degree f)) (\lam i => FinFin (DS i).1.len)} Test (\lam t => test-dec f (G t).1) \with {
+            | yes (inP (t, inP (g, _, g|f, d1, d2))) => yes $ inP (g, g|f, d1, d2)
+            | no nt => no \lam (inP (g, g|f, d1, d2)) =>
+              \case FinSet.finiteAC (\lam (i : Fin (degree f)) => (DS i).2 ((polyEvalRingHom (s i)).func-LDiv g|f)) \with {
+                | inP T => nt $ inP (\lam i => (T i).1, inP (g, interpolate-unique (\lam i => frac (s i)) a-inj
+                    (degree<_polyMap (degree_degree< d2)) (G (\lam i => (T i).1)).2
+                    (\lam i => polyEval_polyMap *> pmap frac (inv (T i).2) *> inv ((G (\lam i => (T i).1)).3 i)), g|f, d1, d2))
+              }
+          }
+      }
+
+    \lemma test-dec {R : UFD} (f : Poly R) (G : Poly (FieldOfQuotients R))
+      : Dec (∃ (g : Poly R) (polyMap frac g = G) (LDiv g f) (0 < degree g) (degree g < degree f))
+      => \case poly-frac-dec G \with {
+        | no q => no \lam (inP (g, p, _, _, _)) => q (inP (g, p))
+        | yes (inP (g, p)) =>
+          \have uniq {g' : Poly R} (p' : polyMap frac g' = G) : g' = g => polyMap-inj frac.inj (p' *> inv p)
+          \in \case poly-div-dec R.div-dec g f, LinearOrder.dec<_<= 0 (degree g), LinearOrder.dec<_<= (degree g) (degree f) \with {
+            | yes g|f, inl d1, inl d2 => yes $ inP (g, p, ldiv-untrunc g|f, d1, d2)
+            | no n, _, _ => no \lam (inP (g', p', g'|f, _, _)) => n $ inP $ transport (LDiv __ f) (uniq p') g'|f
+            | _, inr n, _ => no \lam (inP (g', p', _, d1, _)) => n (rewriteI (uniq p') d1)
+            | _, _, inr n => no \lam (inP (g', p', _, _, d2)) => n (rewriteI (uniq p') d2)
+          }
+      }
+  }
+
+-- | `ℤ` is factorial (Kronecker 1).
+\lemma int-factorial : IsFactorial IntDomain
+  => \case IntUFD.int-divisors {1} (\case __) \with {
+    | (ds, dsAll) => kronecker1 {IntUFD} pos (\lam p => pmap iabs p) ds \lam u => dsAll (LDiv.make u.inv u.inv-right)
+  }

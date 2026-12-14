@@ -1,0 +1,199 @@
+{- | Factorial domains (Mines–Richman–Ruitenburg, §IV.2).
+
+     A GCD-domain `R` is *factorial* if every nonzero polynomial over `R` is a unit times a product of irreducible polynomials.
+     Since `R[X]` is then a GCD-domain too (MRR IV.4.7), this says that `R[X]` is a UFD, which is MRR IV.2.1.
+
+     * `factorial-ufd` (MRR IV.2.3(i)): a factorial GCD-domain is a UFD.
+     * `const-irr`: an irreducible element of `R` is irreducible in `R[X]`.
+     * `factorial-from-split`: a UFD is factorial if one can decide whether a primitive polynomial has a divisor
+       of degree strictly between `0` and its degree. This is the common core of Kronecker's theorems (MRR IV.4.8–4.9).
+     * `factorial-split`: conversely, over a factorial UFD this is decidable.
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.GCD
+\import Algebra.Domain.UFD
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid (Inv, LDiv)
+
+-- | {R} is factorial if every nonzero polynomial over {R} is a unit times a product of irreducible polynomials.
+\func IsFactorial (R : CRing) : \Prop
+  => HasFactorizations (PolyAlgebra R)
+
+-- | A factorial GCD-domain is a UFD (MRR IV.2.3(i)).
+\func factorial-ufd (R : GCDDomain.Dec) (fac : IsFactorial R) : UFD { | GCDDomain.Dec => R } \cowith
+  | factorization {a} a/=0 => \case fac {padd pzero a} (\lam p => a/=0 $ pmap lastCoef p) \with {
+    | inP (u, l, a=ul) => \case polyInv u \with {
+      | inP (r, u=r, ri) => \case const-factors l a/=0 a=ul \with {
+        | inP (l', e) => inP (ri, l', e *> pmap (`* _) (pmap lastCoef u=r))
+      }
+    }
+  }
+  \where {
+    -- | A product of irreducible polynomials that is a nonzero constant is a product of irreducible constants.
+    \lemma const-factors {R : IntegralDomain.Dec} {q : Poly R} (l : Array (Irr {PolyAlgebra R})) {c : R} (c/=0 : c /= 0) (e : padd pzero c = q * irrProd l)
+      : ∃ (l' : Array (Irr {R})) (c = lastCoef q * irrProd l') \elim l
+      | nil => inP (nil, pmap lastCoef e *> lastCoef_*)
+      | p :: l =>
+        \have | e' : padd pzero c = q * (p.e * irrProd l) => e
+               | c'/=0 : padd pzero c /= 0 => \lam t => c/=0 (pmap lastCoef t)
+               | p|c : LDiv p.e (padd pzero c) => LDiv.make (q * irrProd l) $ inv (e' *> inv *-assoc *> pmap (`* _) *-comm *> *-assoc)
+               | dp : degree p.e = 0 => \have t => degree_LDiv p|c c'/=0 \in linarith
+               | p=c : p.e = padd pzero (lastCoef p.e) => degree=0-lem dp *> pmap (padd pzero) (leadCoef_polyCoef *> pmap (polyCoef p.e) dp)
+               | p0/=0 : lastCoef p.e /= 0 => \lam t => irr/=0 p (p=c *> pmap (padd pzero) t *> polyHom.func-zro)
+               | p0irr : Irr (lastCoef p.e) => domain-irr p0/=0
+                   (\lam i => p.notInv $ transportInv Inv p=c $ polyHom.func-Inv i)
+                   (\lam {x} {y} t => \case p.isIrr (p=c *> pmap (padd pzero) t *> polyHom.func-*) \with {
+                     | byLeft xi => byLeft (const-inv xi)
+                     | byRight yi => byRight (const-inv yi)
+                   })
+        \in \case const-factors {R} {q * p} l c/=0 (e' *> inv *-assoc) \with {
+          | inP (l', c=) => inP (p0irr :: l', c= *> pmap (`* _) lastCoef_* *> *-assoc)
+        }
+
+    \lemma const-inv {R : StrictDomain} {x : R} (i : Inv (padd pzero x)) : Inv x
+      => \case polyInv i \with {
+        | inP (r, t, ri) => transportInv Inv (pmap lastCoef t) ri
+      }
+  }
+
+-- | An irreducible element of `R` is irreducible as a constant polynomial.
+\lemma const-irr {R : IntegralDomain.Dec} (p : Irr {R}) : Irr {PolyAlgebra R} (padd pzero p) (\lam i => p.notInv (factorial-ufd.const-inv i))
+  => domain-irr {PolyDecIntegralDomain R} (\lam t => irr/=0 p (pmap lastCoef t)) (\lam i => p.notInv (factorial-ufd.const-inv i)) \lam {x} {y} e =>
+      \have | c/=0 : padd pzero p.e /= 0 => \lam t => irr/=0 p (pmap lastCoef t)
+            | t1 => degree_*_= c/=0 e
+            | t2 => degree<=_degree {R} {padd pzero p.e} {0} idp
+            | x= : x = padd pzero (leadCoef x) => degree=0-lem linarith
+            | y= : y = padd pzero (leadCoef y) => degree=0-lem linarith
+      \in \case p.isIrr (pmap lastCoef (e *> pmap2 (*) x= y= *> inv polyHom.func-*)) \with {
+        | byLeft xi => byLeft $ transportInv Inv x= (polyHom.func-Inv xi)
+        | byRight yi => byRight $ transportInv Inv y= (polyHom.func-Inv yi)
+      }
+
+-- | A UFD is factorial if one can decide whether a primitive polynomial has a divisor of intermediate degree.
+\lemma factorial-from-split {R : UFD}
+  (split : \Pi (f : Poly R) -> IsPrimitivePoly f -> Dec (∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f)))
+  : IsFactorial R
+  => \lam {f} f/=0 => \case content-exists f \with {
+    | inP (c, fc) =>
+      \have c/=0 : c /= 0 => \lam c=0 => f/=0 (content-zro-pzero (transport (IsContent f) c=0 fc))
+      \in \case primitive-decomposition fc c/=0, R.factorization c/=0 \with {
+        | inP (f1, f=cf1, f1p, _), inP (u, l, c=ul) => \case prim-fact split (suc (degree f1)) f1 f1p id<suc \with {
+          | inP (v, l1, f1=vl1) =>
+            \have | l' => map (\lam (p : Irr {R}) => (const-irr p : Irr {PolyAlgebra R})) l
+                  | cc : padd pzero c = padd pzero u.val * irrProd l' => pmap (padd pzero) c=ul *> polyHom.func-* *> pmap (padd pzero u.val *) (MonoidHom.func-BigProd {polyHom} {\lam j => Irr.e {l j}})
+            \in inP (Inv.product (polyHom.func-Inv u) v, l' ++ l1,
+                    f=cf1 *> PolyRing.*c_* *> pmap2 (*) cc f1=vl1 *> mul-lem {PolyAlgebra R} {padd pzero u.val} {irrProd l'} {v.val} {irrProd l1} *> pmap (_ *) (inv (irrProd_++ {PolyAlgebra R} {l'} {l1})))
+        }
+      }
+  }
+  \where {
+    \lemma mul-lem {R : CRing} {u i v j : R} : (u * i) * (v * j) = (u * v) * (i * j)
+      => equation.cMonoid
+
+    -- | A primitive polynomial `x y` with `deg x = 0` has `x` a unit.
+    \lemma const-factor-inv {R : GCDDomain.Dec} {f x y : Poly R} (fp : IsPrimitivePoly f) (e : f = x * y) (dx : degree x = 0) : Inv x
+      => \have | x= => degree=0-lem dx
+               | ri => fp (leadCoef x) \lam n => inP $ LDiv.make (polyCoef y n) $ inv $ pmap (polyCoef __ n) (e *> pmap (`* y) x= *> inv PolyRing.*c_*) *> polyCoef_*c
+         \in transportInv Inv x= (polyHom.func-Inv ri)
+
+    \lemma prim-fact {R : UFD}
+      (split : \Pi (f : Poly R) -> IsPrimitivePoly f -> Dec (∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f)))
+      (N : Nat) (f : Poly R) (fp : IsPrimitivePoly f) (d : degree f < N)
+      : ∃ (u : Inv {PolyAlgebra R}) (l : Array (Irr {PolyAlgebra R})) (f = Inv.val {u} * irrProd l) \elim N
+      | 0 => \case d
+      | suc N => \case decideEq (degree f) 0 \with {
+        | yes d0 => inP (const-factor-inv fp (inv ide-right) d0, nil, inv ide-right)
+        | no d/=0 =>
+          \have f/=0 : f /= 0 => primitive/=0 fp
+          \in \case split f fp \with {
+            | yes (inP (g, g|f, dg>0, dg<df)) =>
+              \have | e : f = g * g|f.inv => inv g|f.inv-right
+                    | t => degree_*_= f/=0 e
+                    | dn : degree f <= N => <_suc_<= d
+              \in \case content-exists g, content-exists g|f.inv \with {
+                | inP (cg, gc), inP (ch, hc) => \case content-unique (transport (IsContent __ _) (inv e) (gauss gc hc)) (primitive->content fp) \with {
+                  | inP cgh|1 =>
+                    \have i => Inv.ldiv cgh|1
+                    \in \case prim-fact split N g (content->primitive (Inv.cfactor-left i) gc) linarith,
+                              prim-fact split N g|f.inv (content->primitive (Inv.cfactor-right i) hc) linarith \with {
+                      | inP (ug, lg, g=), inP (uh, lh, h=) => inP (Inv.product ug uh, lg ++ lh, e *> pmap2 (*) g= h= *> mul-lem *> pmap (_ *) (inv (irrProd_++ {PolyAlgebra R} {lg} {lh})))
+                    }
+                }
+              }
+            | no ns => inP (Inv.ide-isInv, domain-irr {PolyDecIntegralDomain R} f/=0 (\lam i => d/=0 $ \case polyInv i \with {
+                | inP (r, f=r, _) => \have t => degree<=_degree {R} {padd pzero r} {0} idp \in rewrite f=r linarith
+              }) (\lam {x} {y} e =>
+                \have t => degree_*_= f/=0 e
+                \in \case decideEq (degree x) 0, decideEq (degree y) 0 \with {
+                  | yes dx, _ => byLeft (const-factor-inv fp e dx)
+                  | _, yes dy => byRight (const-factor-inv fp (e *> *-comm) dy)
+                  | no dx, no dy => absurd $ ns $ inP (x, LDiv.make y (inv e), nonZero>0 dx, linarith (nonZero>0 dy))
+                }) :: nil, rewrite (ide-left {PolyAlgebra R}) (inv ide-right))
+          }
+      }
+  }
+
+-- | Conversely, over a factorial UFD one can decide whether a primitive polynomial has a divisor of intermediate degree.
+\lemma factorial-split {R : UFD} (fac : IsFactorial R) (f : Poly R) (fp : IsPrimitivePoly f)
+  : Dec (∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f))
+  => \case fac (primitive/=0 fp) \with {
+    | inP (u, l, f=ul) => split-aux fp u l f=ul \lam i =>
+        \case decideEq (degree (l i).e) 0 \with {
+          | yes d0 => absurd $ (l i).notInv $ factorial-from-split.const-factor-inv fp
+              (inv $ LDiv.inv-right {LDiv.trans (CMonoid.LDiv_BigProd {PolyAlgebra R} {map (\lam (p : Irr {PolyAlgebra R}) => p.e) l} i) (LDiv.make u.val (*-comm *> inv f=ul))}) d0
+          | no d/=0 => nonZero>0 d/=0
+        }
+  }
+  \where {
+    \lemma const-degree {R : Ring.Dec} (r : R) : degree (padd pzero r) = 0
+      => <=-antisymmetric (degree<=_degree {R} {padd pzero r} {0} idp) zero<=_
+
+    \lemma unit-degree {R : UFD} {p : Poly R} (pi : Inv p) : degree p = 0
+      => \case polyInv pi \with {
+        | inP (r, p=r, _) => pmap degree p=r *> const-degree r
+      }
+
+    \private \lemma split-aux {R : UFD} {f : Poly R} (fp : IsPrimitivePoly f) (u : Inv {PolyAlgebra R}) (l : Array (Irr {PolyAlgebra R}))
+                              (f=ul : f = u.val * irrProd l) (pos : \Pi (i : Fin l.len) -> 0 < degree (l i).e)
+      : Dec (∃ (g : Poly R) (LDiv g f) (0 < degree g) (degree g < degree f)) \elim l
+      | nil => no \lam (inP (g, _, _, dg<df)) => \case rewrite (unit-degree {R} {f} (transportInv Inv (f=ul *> ide-right) u)) dg<df \with {}
+      | p :: nil => no \lam (inP (g, g|f, dg>0, dg<df)) =>
+        \have | f/=0 : f /= 0 => primitive/=0 fp
+              | e : f = g * g|f.inv => inv g|f.inv-right
+              | dsum => degree_*_= f/=0 e
+              | p= : p.e = (u.inv * g) * g|f.inv => inv ide-left *> pmap (`* p.e) (inv u.inv-left) *> *-assoc *> pmap (u.inv *) (inv (pmap (u.val *) ide-right) *> inv f=ul *> e) *> inv *-assoc
+        \in \case p.isIrr p= \with {
+              | byLeft i => \case rewrite (unit-degree {R} {g} (Inv.cfactor-right i)) dg>0 \with {}
+              | byRight i => \case rewrite (unit-degree {R} {g|f.inv} i) dsum \with {
+                | dsum' => <-irreflexive $ transport (degree g <) (dsum' *> zro-right {NatSemiring}) dg<df
+              }
+            }
+      | p :: q :: rest =>
+        \let s => u.val * (q.e * irrProd rest)
+        \in \have | f/=0 : f /= 0 => primitive/=0 fp
+                  | e : f = p.e * s => f=ul *> equation.cMonoid
+                  | s/=0 : s /= 0 => \lam s=0 => f/=0 $ e *> pmap (p.e *) s=0 *> zro_*-right
+                  | ds => degree_*_= s/=0 (equation.cMonoid : s = q.e * (u.val * irrProd rest))
+                  | df => degree_*_= f/=0 e
+                  | dq>0 : 0 < degree q.e => pos 1
+        \in yes $ inP (p.e, LDiv.make s (inv e), pos 0, rewrite (df, ds) linarith)
+  }
