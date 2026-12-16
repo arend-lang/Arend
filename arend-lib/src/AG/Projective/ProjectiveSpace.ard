@@ -1,0 +1,134 @@
+{- | The projective space over a commutative ring `R`.
+ -   It is the projective spectrum of the ring of polynomials in `n + 1` variables over `R`,
+ -   and it is presented by a scheme site whose elements are non-empty subsets of `{ 0, ..., n }` ({projectiveSpace-iso}).
+ -   The sections over the singleton `{ i }` form the ring of polynomials in the fractions `x_j / x_i` for `j /= i` ({projectiveSpace-chart}).
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Scheme
+\import AG.SchemeSite
+\import AG.SchemeSite.DenseSite
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Dehomogenize
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open Monoid
+\open SubMonoid
+
+-- | The projective space of dimension `n` over `R`.
+\func projectiveSpace.{u} (n : Nat) (R : CRing.{u}) : Scheme.{u}
+  => Proj (GradedMPoly (Fin (suc n)) R)
+
+-- | The variables as elements of the graded ring of polynomials.
+\func projVars.{u} {n : Nat} {R : CRing.{u}} : Array (GradedMPoly (Fin n) R) n
+  => \new Array (MPoly (Fin n) R) n \lam j => mVar j
+
+-- | The finite scheme site presenting the projective space.
+\func projectiveSpaceSite.{u} (n : Nat) (R : CRing.{u}) : SchemeSite.{u} (FacePreorder (suc n))
+  => finiteProjSite (GradedMPoly (Fin (suc n)) R) projVars GradedMPoly.var-homogen
+
+\func projectiveSpace-iso.{u} (n : Nat) (R : CRing.{u})
+  : Iso {SatSchemeSitePrecat.{u}} {Proj.site (GradedMPoly (Fin (suc n)) R)} {SatSite (projectiveSpaceSite n R)}
+        (denseHom (projectiveSpaceSite n R) (faceIncl-top {GradedMPoly (Fin (suc n)) R} {suc n} {projVars} {GradedMPoly.var-homogen} GradedMPoly.generated) (finiteProj-iso.meet {GradedMPoly (Fin (suc n)) R} {suc n} {projVars} {GradedMPoly.var-homogen}))
+  => finiteProj-iso (GradedMPoly (Fin (suc n)) R) projVars GradedMPoly.var-homogen GradedMPoly.generated
+
+{- | The homomorphism from the ring of polynomials in `n` variables that maps the variables to the fractions `x_j / x_i` for `j /= i`.
+ -   The argument `p` makes it possible to replace `x_i` with the product of variables over the singleton `{ i }`.
+ -}
+\func chartHom {n : Nat} {R : CRing} (i : Fin (suc n)) {a : GradedMPoly (Fin (suc n)) R} (p : a = mVar i) : RingHom (MPoly (Fin n) R) (HomogenLocRing (powers a))
+  => dehomogenize constHom (\lam j => GradedMPoly.var-homogen (sface i j)) (varHomogen p)
+  \where {
+    \func constHom {J : \Set} {R : CRing} : RingHom R (ICRing (GradedCRing.degreeZero {GradedMPoly J R}))
+      => ICRing.corestrict mPolyHom GradedMPoly.const-homogen
+
+    \lemma varHomogen {J : \Set} {R : CRing} {i : J} {a : GradedMPoly J R} (p : a = mVar i) : GradedCRing.isHomogen a 1
+      => transportInv (GradedCRing.isHomogen {GradedMPoly J R} __ 1) p (GradedMPoly.var-homogen i)
+  }
+
+{- | The degree 0 part of the localization of the ring of polynomials in `n + 1` variables at a variable is the ring of polynomials in `n` variables.
+ -   The inverse is given by the substitution of 1 for `x_i`.
+ -}
+\func chart-equiv {n : Nat} {R : CRing} (i : Fin (suc n)) {a : GradedMPoly (Fin (suc n)) R} (p : a = mVar i) : QEquiv (chartHom i p) \cowith
+  | ret z => chartRet p z.1
+  | ret_f q => ret_f p q
+  | f_sec z => \case homogenLoc-numerator (chartHom.varHomogen p) z \with {
+    | inP (y,m,yh,z=y/a) =>
+      \have e : z = chartHom i p (setOne i y) => ext (z=y/a *> inv (dehomogenize.on-homogen {_} {_} {_} {chartHom.constHom} {\lam j => mVar j} {GradedMPoly.var-homogen} {a} {chartHom.varHomogen p} yh *>
+                  ~-lequiv1 {_} {powers a} {_, pow a m, inP (m,idp)} {y, pow a m, inP (m,idp)} (pmap (* pow a m) (eval-vars y)))) *> inv (setOne-chartHom p y)
+      \in pmap (\lam z => chartHom i p (chartRet p z.1)) e *> pmap (chartHom i p) (ret_f p (setOne i y)) *> inv e
+  }
+  \where {
+    -- | The substitution of 1 for `x_i`.
+    \func setOne {n : Nat} {R : CRing} (i : Fin (suc n)) : RingHom (MPoly (Fin (suc n)) R) (MPoly (Fin n) R)
+      => mPolyMapEvalRingHom mPolyHom (value i)
+      \where {
+        \func value {n : Nat} {R : CRing} (i j : Fin (suc n)) : MPoly (Fin n) R
+          => \case decideEq i j \with {
+            | yes _ => 1
+            | no i/=j => mVar (FinSet.skip i j i/=j)
+          }
+      }
+
+    \lemma eval-vars {J : \Set} {R : CRing} (y : MPoly J R)
+      : mPolyMapEvalRingHom (ICRing.embed {_} {GradedCRing.degreeZero {GradedMPoly J R}} RingHom.∘ chartHom.constHom) (\lam j => mVar j) y = y
+      => mPolyRingHom-unique (mPolyMapEvalRingHom (ICRing.embed {_} {GradedCRing.degreeZero {GradedMPoly J R}} RingHom.∘ chartHom.constHom) (\lam j => mVar j)) RingHom.id
+          (mPolyMapEval-const (ICRing.embed {_} {GradedCRing.degreeZero {GradedMPoly J R}} RingHom.∘ chartHom.constHom) (\lam j => mVar j))
+          (mPolyMapEval-var (ICRing.embed {_} {GradedCRing.degreeZero {GradedMPoly J R}} RingHom.∘ chartHom.constHom) (\lam j => mVar j)) y
+
+    \lemma setOne-var {n : Nat} {R : CRing} {i : Fin (suc n)} : setOne {n} {R} i (mVar i) = 1
+      => mPolyMapEval-var mPolyHom (setOne.value i) i *> unfold setOne.value (rewrite (decideEq=_reduce {_} {i} idp) idp)
+
+    \lemma setOne-var/= {n : Nat} {R : CRing} {i j : Fin (suc n)} (i/=j : i /= j) : setOne {n} {R} i (mVar j) = mVar (FinSet.skip i j i/=j)
+      => mPolyMapEval-var mPolyHom (setOne.value i) j *> unfold setOne.value (rewrite (decideEq/=_reduce i/=j) idp)
+
+    \lemma setOne-const {n : Nat} {R : CRing} {i : Fin (suc n)} (r : R) : setOne {n} {R} i (mConst r) = mConst r
+      => mPolyMapEval-const mPolyHom (setOne.value i) r
+
+    \func chartRet {n : Nat} {R : CRing} {i : Fin (suc n)} {a : GradedMPoly (Fin (suc n)) R} (p : a = mVar i) : RingHom (LocRing (powers a)) (MPoly (Fin n) R)
+      => RingLocalization.liftHom1 LocRing.isLocalization (setOne i) (transportInv Inv (pmap (setOne i) p *> setOne-var) Inv.ide-isInv)
+
+    \lemma ret_f {n : Nat} {R : CRing} {i : Fin (suc n)} {a : GradedMPoly (Fin (suc n)) R} (p : a = mVar i) (q : MPoly (Fin n) R) : chartRet p (chartHom i p q).1 = q
+      => mPolyRingHom-unique (chartRet p RingHom.∘ ICRing.embed {_} {HomogenLocRing.subRing} RingHom.∘ chartHom i p) RingHom.id
+          (\lam r => pmap (\lam z => chartRet p z.1) (dehomogenize.on-const {_} {_} {_} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {a} {chartHom.varHomogen p} r) *> Localization.lift_inL *> setOne-const {_} {_} {i} r)
+          (\lam j => pmap (\lam z => chartRet p z.1) (dehomogenize.on-var {_} {_} {_} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {a} {chartHom.varHomogen p} j) *> Localization.lift-quot-char {LocRing.isLocalization {_} {powers a}} (mVar (sface i j)) a powers-id
+              (~-lequiv1 {_} {powers a} {mVar (sface i j) * a, a * 1, _} {mVar (sface i j), 1, _} equation.cMonoid)
+              (pmap (mVar j *) (pmap (setOne i) p *> setOne-var) *> Monoid.ide-right {MPoly (Fin n) R} *> inv (setOne-var/= (\lam q => sface-skip (inv q)) *> pmap mVar FinSet.skip_sface))) q
+
+    \lemma setOne-chartHom {n : Nat} {R : CRing} {i : Fin (suc n)} {a : GradedMPoly (Fin (suc n)) R} (p : a = mVar i) (q : MPoly (Fin (suc n)) R)
+      : chartHom i p (setOne i q) = dehomogenize chartHom.constHom GradedMPoly.var-homogen (chartHom.varHomogen p) q
+      => mPolyRingHom-unique (chartHom i p RingHom.∘ setOne i) (dehomogenize chartHom.constHom GradedMPoly.var-homogen (chartHom.varHomogen p))
+          (\lam r => pmap (chartHom i p) (setOne-const {_} {_} {i} r) *> dehomogenize.on-const {_} {_} {_} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {a} {chartHom.varHomogen p} r *> inv (dehomogenize.on-const {_} {_} {_} {chartHom.constHom} {\lam j => mVar j} {GradedMPoly.var-homogen} {a} {chartHom.varHomogen p} r))
+          (\lam j => \case decideEq i j \with {
+            | yes i=j => pmap (\lam j => chartHom i p (setOne i (mVar j))) (inv i=j) *> pmap (chartHom i p) setOne-var *> func-ide *>
+                inv (dehomogenize.on-var {_} {_} {_} {chartHom.constHom} {\lam j => mVar j} {GradedMPoly.var-homogen} {a} {chartHom.varHomogen p} j *> ext (~-lequiv1 {_} {powers a} {mVar j, a, powers-id} {1, 1, _} $ Monoid.ide-right {MPoly (Fin (suc n)) R} *> pmap mVar (inv i=j) *> inv p *> inv (Monoid.ide-left {MPoly (Fin (suc n)) R})))
+            | no i/=j => pmap (chartHom i p) (setOne-var/= i/=j) *> dehomogenize.on-var {_} {_} {_} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {a} {chartHom.varHomogen p} (FinSet.skip i j i/=j) *> homogenFrac.numerator {_} {a} {mVar (sface i (FinSet.skip i j i/=j))} {mVar j} (pmap mVar (FinSet.sface_skip {n} {i} {j} {i/=j})) *> inv (dehomogenize.on-var {_} {_} {_} {chartHom.constHom} {\lam j => mVar j} {GradedMPoly.var-homogen} {a} {chartHom.varHomogen p} j)
+          }) q
+  }
+
+-- | The ring of sections of {projectiveSpaceSite} over the singleton `{ i }` is the ring of polynomials in the fractions `x_j / x_i` for `j /= i`.
+\func projectiveSpace-chart.{u} {n : Nat} {R : CRing.{u}} (i : Fin (suc n))
+  : QEquiv {MPoly (Fin n) R} {SchemeSite.R {projectiveSpaceSite n R} (Face.single i)} (chartHom i (faceProd.single {GradedMPoly (Fin (suc n)) R} {suc n} {projVars} {i}))
+  => chart-equiv i (faceProd.single {GradedMPoly (Fin (suc n)) R} {suc n} {projVars} {i})

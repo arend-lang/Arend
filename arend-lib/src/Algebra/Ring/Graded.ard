@@ -3,6 +3,7 @@
 \import Algebra.Monoid
 \import Algebra.Pointed
 \import Algebra.Ring
+\import Algebra.Ring.SubRing
 \import Arith.Nat
 \import Data.Array
 \import Data.Fin (fsuc/=, nat_fin_=)
@@ -81,6 +82,15 @@
   \lemma homogen-pow {a : E} {n : Nat} (ah : isHomogen a n) {m : Nat} : isHomogen (pow a m) (n Nat.* m) \elim m
     | 0 => homogen-ide
     | suc m => homogen-* (homogen-pow ah) ah
+
+  -- | The subring of homogeneous elements of degree 0
+  \func degreeZero : SubRing \this \cowith
+    | contains x => isHomogen x 0
+    | contains_zro => homogen-zro
+    | contains_+ => homogen-+
+    | contains_ide => homogen-ide
+    | contains_* => homogen-*
+    | contains_negative => homogen-negative
 
   \lemma homogen-BigSum {l : Array E} {n : Nat} (p : ∀ (a : l) (isHomogen a n)) : isHomogen (BigSum l) n \elim l
     | nil => homogen-zro

@@ -1,0 +1,191 @@
+{- | Dense subsites of saturated scheme sites.
+ -   {subSite} restricts a saturated scheme site along a monotone map whose image is closed under intersections.
+ -   {dense-iso} says that the saturation of a dense subsite is isomorphic to the original scheme site.
+ -   It is a convenient tool for recognizing that a (small) scheme site presents a given scheme.
+ -}
+
+\import AG.RingedLocale.RingedLocaleCat
+\import AG.SchemeSite
+\import AG.SchemeSite.LRLSchemeSiteHom
+\import AG.SchemeSite.SchemeEquiv
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category
+\import Category.Functor
+\import Category.Topos.Sheaf.DenseExtend
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice.CompleteLattice
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+\open CompleteLattice (SJoin-univ)
+
+{- | The restriction of the structure presheaf of a saturated scheme site along a monotone map
+ -   is a scheme site if the image of the map is closed under intersections of elements with a common upper bound.
+ -}
+\func subSite.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} (incl : PreorderHom P X)
+                  (meet : \Pi {a b c : P} -> b <= a -> c <= a -> ∃ (d : P) (d <= b) (d <= c) ∀ {x : X} (x <= incl b) (x <= incl c) (Cover1 {X.toSite} x (incl d)))
+  : SchemeSite.{u} P (Comp X.R incl.op) \cowith
+  | loc-stable {a'} {a} {b} a'a ba => \case meet a'a ba, X.loc-restrict (incl.func-<= ba) \with {
+    | inP (b',b'a',b'b,bc), inP (x,xl) => \case X.loc-stable-forall (incl.func-<= a'a) (incl.func-<= ba) xl \with {
+      | inP (d,da',db,dl) => inP (b', b'a', b'b, x, xl, isLocalization (incl.func-<= b'a') da' dl (bc da' db) $
+          X.inv-cover da' (incl.func-<= b'a') dl $ transport Inv
+            (inv (path \lam i => X.R.Func-o i x) *> pmap (X.R.Func __ x) prop-pi *> path \lam i => X.R.Func-o i x) $
+            (X.R.Func (incl.func-<= b'b)).func-Inv $ xl.localization-inv powers-id)
+    }
+  }
+  \where {
+    -- | Equivalent elements have the same ring of sections.
+    \lemma isLocalization.{u} {X : SatSchemeSite.{u}} {a b c : X} (ba : b <= a) (ca : c <= a) {x : X.R a} (cl : X.IsLocalizationAt ca x)
+                              (cb : Cover1 {X.toSite} c b) (bc : Cover1 {X.toSite} b c) : X.IsLocalizationAt ba x
+      => Localization.equiv-transport1 cl MonoidHom.id (inP idEquiv) (X.Func-Cover1 bc)
+          (inP \new QEquiv {
+            | ret => X.Func-Cover1 cb
+            | ret_f y => X.Func-Cover1-o *> pmap (X.Func-Cover1 __ y) prop-pi *> X.Func-Cover1_<= {_} {_} {<=-refl} *> path (\lam i => X.R.Func-id i y)
+            | f_sec y => X.Func-Cover1-o *> pmap (X.Func-Cover1 __ y) prop-pi *> X.Func-Cover1_<= {_} {_} {<=-refl} *> path (\lam i => X.R.Func-id i y)
+          })
+          \lam y => inv $ pmap (X.Func-Cover1 bc) (inv X.Func-Cover1_<=) *> X.Func-Cover1-o *> pmap (X.Func-Cover1 __ y) prop-pi *> X.Func-Cover1_<=
+  }
+
+-- | Every element is covered by the image of `incl`.
+\type IsDenseTop.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} (incl : PreorderHom P X) : \Prop
+  => \Pi (a : X) -> Cover {X.toSite} a (TSetIm incl)
+
+-- | The intersection of two elements of the image of `incl` is covered by the image of `incl`.
+\type IsDenseMeet.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} (incl : PreorderHom P X) : \Prop
+  => \Pi {b c : P} {x : X} -> x <= incl b -> x <= incl c -> Cover {X.toSite} x (SetIm incl \lam d => \Sigma (d <= b) (d <= c))
+
+-- | The restriction to a dense subsite. An element `a` is mapped into `c` if `a <= incl c`.
+\func densePrehom.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X} (X' : SchemeSite.{u} P (Comp X.R incl.op))
+                      (dt : IsDenseTop incl) (dm : IsDenseMeet incl) : SchemeSitePrehom X X' \cowith
+  | <=f* a c => a <= incl c
+  | <=f*-left => <=∘
+  | <=f*-right ac cc' => ac <=∘ incl.func-<= cc'
+  | f# p => X.R.Func p
+  | f#-left b'b ba b'a {x} => inv (path \lam i => X.R.Func-o i x) *> pmap (X.R.Func __ x) prop-pi
+  | f#-right aa' ba ba' {x} => inv (path \lam i => X.R.Func-o i x) *> pmap (X.R.Func __ x) prop-pi
+  | <=f*-top {b} => cover-sub (dt b) \lam {y} => TSetIm-elim \lam c => inP $ later (c, <=-refl)
+  | <=f*-meet p q => cover-sub (dm p q) \lam {y} => SetIm-elim $ later \lam {c} s => inP (c, s.1, s.2, <=-refl)
+  | <=f*-loc a'a ba => cover-refl (ba, X.loc-stable ba (incl.func-<= a'a))
+
+-- | The morphism to the saturation of a dense subsite induced by {densePrehom}.
+\func denseHom.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X} (X' : SchemeSite.{u} P (Comp X.R incl.op))
+                   (dt : IsDenseTop incl) (dm : IsDenseMeet incl) : SchemeSiteHom X (SatSite X')
+  => satLift (satPrehom (densePrehom X' dt dm))
+
+-- | The saturation of a dense subsite is isomorphic to the original scheme site.
+\lemma dense-iso.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X} (X' : SchemeSite.{u} P (Comp X.R incl.op))
+                     (dt : IsDenseTop incl) (dm : IsDenseMeet incl) : Iso {SatSchemeSitePrecat.{u}} {X} {SatSite X'} (denseHom X' dt dm)
+  => transport (\lam h => Iso {SatSchemeSitePrecat.{u}} {X} {SatSite X'} h) (SchemeSiteFunctor.inverse-left {X} {SatSite X'} {denseHom X' dt dm}) $
+      SchemeSiteFunctor.inverse-iso {X} {SatSite X'} (LocallyRingedLocaleCat.iso-char.1 (isIso {X} {P} {incl} {X'} {dt} {dm}))
+  \where {
+    \open LRLSchemeSiteHom
+
+    -- | `g` is the principal open of `s.2` in `incl s.1`.
+    \type IsChart.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} (incl : PreorderHom P X) (s : \Sigma (c : P) (X.R (incl c))) (g : X) : \Prop
+      => Given (gs : g <= incl s.1) (X.IsLocalizationAt gs s.2)
+
+    \lemma hasChart.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X} (s : \Sigma (c : P) (X.R (incl c))) : ∃ (g : X) (IsChart incl s g)
+      => \case X.loc-exists s.2 \with {
+        | inP (g,gs,gl) => inP (g,(gs,gl))
+      }
+
+    \lemma f#-eval.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X}
+                       {X' : SchemeSite.{u} P (Comp X.R incl.op)} {dt : IsDenseTop incl} {dm : IsDenseMeet incl}
+                       {c : P} {a : X} (ac : Cover {X.toSite} a (<= incl c)) {b : X} (ba : b <= a) (bc : b <= incl c) {y : X.R (incl c)}
+      : X.R.Func ba (SchemeSitePrehom.f# {satPrehom (densePrehom X' dt dm)} ac y) = X.R.Func bc y
+      => SchemeSitePrehom.f#-left {satPrehom (densePrehom X' dt dm)} ba ac (cover-refl bc) *> SchemeSitePrehom.f#-cover_f# {densePrehom X' dt dm} bc
+
+    \lemma fromChart.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X}
+                          {X' : SchemeSite.{u} P (Comp X.R incl.op)} {dt : IsDenseTop incl} {dm : IsDenseMeet incl}
+                          {s : SatSite X'} {g : X} (gc : IsChart incl s g) : g SchemeSitePrehom.<=f* {denseHom X' dt dm} s
+      => (cover-refl gc.1, transportInv Inv (SchemeSitePrehom.f#-cover_f# {densePrehom X' dt dm} gc.1) $ gc.2.localization-inv powers-id)
+
+    \lemma toChart.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X}
+                        {X' : SchemeSite.{u} P (Comp X.R incl.op)} {dt : IsDenseTop incl} {dm : IsDenseMeet incl}
+                        {s : SatSite X'} {g : X} (gc : IsChart incl s g) {a : X} (as : a SchemeSitePrehom.<=f* {denseHom X' dt dm} s) : Cover1 {X.toSite} a g
+      => cover-trans* (cover-down as.1) \lam {b} (inP (z,zs,bz,ba)) => X.inv-cover gc.1 (bz <=∘ zs) gc.2 $
+          transport Inv (f#-eval {_} {_} {_} {X'} {dt} {dm} as.1 ba (bz <=∘ zs)) $ (X.R.Func ba).func-Inv as.2
+
+    \lemma chart-equiv.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X}
+                            {X' : SchemeSite.{u} P (Comp X.R incl.op)} {dt : IsDenseTop incl} {dm : IsDenseMeet incl}
+                            {s : SatSite X'} {g : X} (gc : IsChart incl s g) (gs : g SchemeSitePrehom.<=f* {denseHom X' dt dm} s)
+      : IsEquiv (SchemeSitePrehom.f# {denseHom X' dt dm} gs)
+      => Localization.localizations-equiv1 LocRing.isLocalization gc.2 {SchemeSitePrehom.f# {denseHom X' dt dm} gs}
+          (\lam x => Localization.lift_inL *> pmap (SchemeSitePrehom.f# {satPrehom (densePrehom X' dt dm)} __ x) (prop-pi {_} {gs.1} {cover-refl gc.1}) *> SchemeSitePrehom.f#-cover_f# {densePrehom X' dt dm} gc.1)
+          (inP (1, inP (1, ide-left *> inv ide-right)))
+
+    -- | Coverings in `X` by elements which are mapped into `U` induce coverings in the saturation.
+    \lemma reflects-cover.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X}
+                               {X' : SchemeSite.{u} P (Comp X.R incl.op)} {dt : IsDenseTop incl} {dm : IsDenseMeet incl}
+                               {s : SatSite X'} {U : Set (SatSite X')} (U<=s : \Pi {t : SatSite X'} -> U t -> t <= {(SatSite X').P} s) {d : X} (dc : IsChart incl s d)
+                               (c : Cover {X.toSite} d \lam g => ∃ (t : U) (g SchemeSitePrehom.<=f* {denseHom X' dt dm} t)) : Cover {(SatSite X').toSite} s U
+      => \let | c' : Cover {X.toSite} d \lam g => ∃ (t : U) (gt : g <= incl t.1) (Inv (X.R.Func gt t.2)) (g <= d)
+                    => cover-trans* (cover-down c) \lam {y} (inP (z,inP (t,Ut,zt),yz,yd)) => cover-sub (cover-down $ cover-left yz zt.1)
+                        \lam {g} (inP (x,xt,gx,gy)) => inP (t, Ut, gx <=∘ xt, transport Inv (f#-eval {_} {_} {_} {X'} {dt} {dm} zt.1 (gy <=∘ yz) (gx <=∘ xt)) $ (X.R.Func (gy <=∘ yz)).func-Inv zt.2, gy <=∘ yd)
+               | ds => fromChart {_} {_} {_} {X'} {dt} {dm} {s} dc
+               | phi : RingHom ((SatSite X').R s) (X.R d) => SchemeSitePrehom.f# {denseHom X' dt dm} {s} ds
+               | phi-e : IsEquiv phi => chart-equiv {_} {_} {_} {X'} {dt} {dm} {s} dc ds
+               | psi : Iso {CRingCat.{u}} phi => (CRingCat.Iso<->IsEquiv.{u} {(SatSite X').R s} {X.R d} {phi}).2 phi-e
+         \in cover-basic $ transport (Ideal.sclosure _) psi.hinv.func-ide $ Ideal.sclosure-mono
+              (SetIm-elim $ later \lam {z} (inP (g,inP (t,Ut,gt,ti,gd),gd',gl)) => \case X.loc-restrict gt \with {
+                | inP (w,wl) =>
+                  \let | gl' : X.IsLocalizationAt gt (w * t.2) => Localization.transportSubMonoid1 wl
+                                  (\case wl.inv-char.1 ti \with {
+                                    | inP (c, inP (n,q)) => inP (suc n, LDiv.make c $ equation.cMonoid {q})
+                                  })
+                                  (inP (1, LDiv.make t.2 $ inv ide-left))
+                        | t' : SatSite X' => (t.1, w * t.2)
+                        | t't : t' <= {(SatSite X').P} t => (<=-refl, inP $ LDiv.make w $ pmap (* w) (path \lam i => X'.R.Func-id i t.2) *> *-comm)
+                        | t's : t' <= {(SatSite X').P} s => <=-transitive {(SatSite X').P} {t'} {t} {s} t't (U<=s Ut)
+                        | gt' => fromChart {_} {_} {_} {X'} {dt} {dm} {t'} (gt,gl')
+                  \in inP (t', t, t't, Ut, t's, Localization.equiv-transport1.reverse phi phi-e
+                        (transport (\lam x => Localization (powers x) _ _) (inv $ path \lam i => psi.f_hinv i z) gl)
+                        (SchemeSitePrehom.f# {denseHom X' dt dm} {t'} gt') (chart-equiv {_} {_} {_} {X'} {dt} {dm} {t'} (gt,gl') gt')
+                        \lam x => SchemeSitePrehom.f#-natural {denseHom X' dt dm} {s} {t'} gd' t's {ds} {gt'})
+              }) $ PseudoRingHom.func-Ideal_sclosure psi.hinv (X.Cover_Ideal_<= {d} (\lam {_} (inP s) => s.5) c')
+  
+    \lemma embedProj-equiv.{u} {X : SchemeSite.{u}} {d : X} {V : SiteLocale X.toSite} (p : V = SiteLocale.embed d) (Vd : V.1 d)
+      : IsEquiv (LimitCRing.limProj {_} {SiteLocaleSheaf.extend.limFunctor {X.toSite} {CRingBicat} {X.R} V} (later (d,Vd))) \elim V, p
+      | V, idp => CRingCat.Iso<->IsEquiv.1 (SiteLocaleSheaf.embed-iso {X.toSite} {CRingBicat} {X.R} X.toRLSite.R-sheaf {d})
+
+    \lemma isIso.{u} {X : SatSchemeSite.{u}} {P : Preorder.{u}} {incl : PreorderHom P X}
+                     {X' : SchemeSite.{u} P (Comp X.R incl.op)} {dt : IsDenseTop incl} {dm : IsDenseMeet incl} : (fromSchemeSiteHom (denseHom X' dt dm)).toLRLHom.IsIso
+      => (fromSchemeSiteHom (denseHom X' dt dm)).toLRLHom-iso
+          (\lam {s} {U} U<=s h => \case hasChart s \with {
+            | inP (d,dc) => reflects-cover {_} {_} {_} {X'} {dt} {dm} {s} {U} (\lam Ut => U<=s Ut) dc $ cover-sub (h (fromChart {_} {_} {_} {X'} {dt} {dm} dc))
+                \lam {g} (inP (V, inP ((t,Ut),p), Vg)) => inP (t, Ut, transportInv (\lam (W : SiteLocale.Opens X.toSite) => W.1 g) p Vg)
+          })
+          (\lam b => inP (\lam s => (fromSchemeSiteHom (denseHom X' dt dm)).f* s <= b, <=-antisymmetric
+            (\lam {a} ba => cover-trans* (cover-down (dt a)) \lam {e} (inP (_, inP (c,idp), ec, ea)) => \case X.loc-restrict ec \with {
+              | inP (y,yl) => cover-refl $ inP ((fromSchemeSiteHom (denseHom X' dt dm)).f* (c,y),
+                  SetIm-con $ later \lam {g} gs => b.2 $ cover-trans1 (toChart {_} {_} {_} {X'} {dt} {dm} {c,y} (ec,yl) gs) (cover-inj ea ba),
+                  fromChart {_} {_} {_} {X'} {dt} {dm} {c,y} (ec,yl))
+            })
+            (SJoin-univ \lam p => p)))
+          \lam s => \case hasChart s \with {
+            | inP (d,dc) =>
+              \let | ds => fromChart {_} {_} {_} {X'} {dt} {dm} {s} dc
+                   | sd : Set.Total ((fromSchemeSiteHom (denseHom X' dt dm)).f* s).1 => (d,ds)
+              \in IsEquiv.leftFactor (embedProj-equiv {X} {d} {(fromSchemeSiteHom (denseHom X' dt dm)).f* s}
+                    (<=-antisymmetric (\lam gs => toChart {_} {_} {_} {X'} {dt} {dm} {s} dc gs) (SiteLocale.embed-univ ds)) ds) (chart-equiv {_} {_} {_} {X'} {dt} {dm} {s} dc sd.2)
+          }
+  }

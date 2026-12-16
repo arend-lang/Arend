@@ -1,0 +1,116 @@
+{- | The grading on the ring of polynomials in several variables.
+ -   A polynomial `p` is homogeneous of degree `n` if the substitution of `x_j * T` for `x_j` maps it to `p * T^n` ({MPolyIsHomogen}).
+ -   This definition does not require the set of variables or the ring of coefficients to have decidable equality.
+ -}
+
+\import Algebra.Monoid
+\import Algebra.Monoid.PermSet
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Relation.Equivalence
+\import Set
+
+-- | The homomorphism that maps each variable `x_j` to `x_j * T`.
+\func gradingHom {J : \Set} {R : CRing} : RingHom (MPoly J R) (PolyAlgebra (MPoly J R))
+  => mPolyMapEvalRingHom (polyHom {MPoly J R} RingHom.∘ mPolyHom) \lam j => monomial (mVar j) 1
+  \where {
+    \lemma on-const {J : \Set} {R : CRing} (r : R) : gradingHom {J} {R} (mConst r) = monomial (mConst r) 0
+      => zro-right {PolyAlgebra (MPoly J R)} *> Monoid.ide-right {PolyAlgebra (MPoly J R)}
+
+    \lemma on-var {J : \Set} {R : CRing} (j : J) : gradingHom {J} {R} (mVar j) = monomial (mVar j) 1
+      => mPolyMapEval-var (polyHom {MPoly J R} RingHom.∘ mPolyHom) (\lam j => monomial (mVar j) 1) j
+
+    \lemma eval {J : \Set} {R : CRing} (p : MPoly J R) : polyEval (gradingHom p) 1 = p
+      => mPolyRingHom-unique (polyEvalRingHom 1 RingHom.∘ gradingHom) RingHom.id
+          (\lam r => pmap (polyEval __ 1) (on-const r) *> polyEval_monomial {MPoly J R} {mConst r} {1} {0} *> Monoid.ide-right {MPoly J R})
+          (\lam j => pmap (polyEval __ 1) (on-var j) *> polyEval_monomial {MPoly J R} {mVar j} {1} {1} *> pmap (mVar j *) (Monoid.pow_ide {MPoly J R} {1}) *> Monoid.ide-right {MPoly J R}) p
+  }
+
+-- | `p` is a homogeneous polynomial of degree `n`.
+\func MPolyIsHomogen {J : \Set} {R : CRing} (p : MPoly J R) (n : Nat) : \Prop
+  => gradingHom p = {Poly (MPoly J R)} monomial p n
+
+-- | Every polynomial is the sum of its homogeneous components.
+\lemma homogen-components {J : \Set} {R : CRing} (p : MPoly J R) : ∃ (n : Nat) (p = AddMonoid.BigSum {MPoly J R} (\lam (i : Fin n) => polyCoef (gradingHom p) i))
+  => \case degree<-exists (gradingHom p) \with {
+    | inP (n,d) => inP (n, inv (gradingHom.eval p) *> polyEval_polyCoef d *>
+        path (\lam i => AddMonoid.BigSum \lam (j : Fin n) => (pmap (polyCoef (gradingHom p) j *) (Monoid.pow_ide {MPoly J R} {j}) *> Monoid.ide-right {MPoly J R} {polyCoef (gradingHom p) j}) i))
+  }
+
+\lemma monomial-homogen {J : \Set} {R : CRing} (r : R) (l : Array J) : MPolyIsHomogen (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))) l.len
+  => gradingHom.func-* *> pmap2 (*) (gradingHom.on-const r) (product l) *> inv (monomial_* {MPoly J R} {mConst r} {Monoid.BigProd {MPoly J R} \lam j => mVar (l j)} {0} {l.len})
+  \where {
+    \lemma product {J : \Set} {R : CRing} (l : Array J) : MPolyIsHomogen {J} {R} (Monoid.BigProd {MPoly J R} \lam j => mVar (l j)) l.len \elim l
+      | nil => gradingHom.func-ide
+      | a :: l => gradingHom.func-* {mVar a} {Monoid.BigProd {MPoly J R} \lam j => mVar (l j)} *> pmap2 (*) (gradingHom.on-var a) (product l) *> inv (monomial_* {MPoly J R} {mVar a} {Monoid.BigProd {MPoly J R} \lam j => mVar (l j)} {1} {l.len}) *> pmap (monomial _) (NatSemiring.+-comm {1} {l.len})
+  }
+
+-- | If a predicate is closed under sums and holds for monomials, then it holds for homogeneous components of all polynomials.
+\lemma homogen-ind {J : \Set} {R : CRing} (P : MPoly J R -> Nat -> \Prop) (P0 : \Pi {n : Nat} -> P 0 n) (P+ : \Pi {n : Nat} {p q : MPoly J R} -> P p n -> P q n -> P (p + q) n)
+                    (Pm : \Pi (r : R) (l : Array J) -> P (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))) l.len) (p : MPoly J R) (i : Nat) : P (polyCoef (gradingHom p) i) i \elim p
+  | in~ l => transport (\lam p => P (polyCoef (gradingHom p) i) i) msMonomial_BigSum-split $ sum {_} {_} {P} P0 P+ Pm l i
+  \where {
+    \lemma coef {J : \Set} {R : CRing} {P : MPoly J R -> Nat -> \Prop} (P0 : \Pi {n : Nat} -> P 0 n) {p : MPoly J R} {n : Nat} (ph : MPolyIsHomogen p n) (Pp : P p n) (i : Nat) : P (polyCoef (gradingHom p) i) i
+      => \case decideEq n i \with {
+        | yes n=i => transportInv (P __ i) (pmap (polyCoef __ i) (ph *> pmap (monomial p) n=i) *> polyCoef_monomial) $ transport (P p) n=i Pp
+        | no n/=i => transportInv (P __ i) (pmap (polyCoef __ i) ph *> polyCoef_monomial/= n/=i) P0
+      }
+
+    \lemma split {J : \Set} {R : CRing} {r : R} {l : Array J} : mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j)) = {MPoly J R} msMonomial r (PermSet.inPS l)
+      => pmap (msMonomial r ide *) (msMonomial_BigProd_ide *> pmap (msMonomial 1) permSet-split) *> msMonomial-split {PermSetMonoid J} {R} {r} {PermSet.inPS l}
+
+    \lemma single {J : \Set} {R : CRing} {P : MPoly J R -> Nat -> \Prop} (P0 : \Pi {n : Nat} -> P 0 n)
+                  (Pm : \Pi (r : R) (l : Array J) -> P (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))) l.len) (r : R) (m : PermSet J) (i : Nat)
+      : P (polyCoef (gradingHom (msMonomial r m)) i) i \elim m
+      | in~ l => transport (\lam p => P (polyCoef (gradingHom p) i) i) split $ coef {_} {_} {P} P0 (monomial-homogen r l) (Pm r l) i
+
+    \lemma sum {J : \Set} {R : CRing} {P : MPoly J R -> Nat -> \Prop} (P0 : \Pi {n : Nat} -> P 0 n) (P+ : \Pi {n : Nat} {p q : MPoly J R} -> P p n -> P q n -> P (p + q) n)
+               (Pm : \Pi (r : R) (l : Array J) -> P (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))) l.len) (l : Array (\Sigma R (PermSet J))) (i : Nat)
+      : P (polyCoef (gradingHom (AddMonoid.BigSum (map (\lam s => msMonomial s.1 s.2) l))) i) i \elim l
+      | nil => transportInv (\lam p => P (polyCoef p i) i) gradingHom.func-zro P0
+      | s :: l => transportInv (P __ i) (pmap (polyCoef __ i) (gradingHom.func-+ {msMonomial s.1 s.2} {AddMonoid.BigSum (map (\lam s => msMonomial s.1 s.2) l)}) *> polyCoef_+) $
+          P+ (single {_} {_} {P} P0 Pm s.1 s.2 i) (sum {_} {_} {P} P0 P+ Pm l i)
+  }
+
+\instance GradedMPoly (J : \Set) (R : CRing) : GradedCRing (MPoly J R)
+  | CRing => MonoidAlgebra (PermSetMonoid J) R
+  | isHomogen => MPolyIsHomogen
+  | homogen-zro => gradingHom.func-zro *> inv monomial_zro
+  | homogen-+ p q => gradingHom.func-+ *> pmap2 (+) p q *> inv monomial_+
+  | homogen-* p q => gradingHom.func-* *> pmap2 (*) p q *> inv monomial_*
+  | homogen-decomp p => \case homogen-components p \with {
+    | inP (n,q) => inP (\new Array _ n \lam i => polyCoef (gradingHom p) i, \lam i => coef-homogen p i, inv q)
+  }
+  | homogen-unique l lh s i => inv (coef-sum l lh i) *> pmap (\lam p => polyCoef (gradingHom p) i) s *> pmap (polyCoef __ i) gradingHom.func-zro
+  \where {
+    \lemma coef-homogen {J : \Set} {R : CRing} (p : MPoly J R) (i : Nat) : MPolyIsHomogen (polyCoef (gradingHom p) i) i
+      => homogen-ind MPolyIsHomogen (\lam {n} => gradingHom.func-zro *> inv monomial_zro) (\lam p q => gradingHom.func-+ *> pmap2 (+) p q *> inv monomial_+) monomial-homogen p i
+
+    \lemma coef-sum {J : \Set} {R : CRing} (l : Array (MPoly J R)) (lh : \Pi (j : Fin l.len) -> MPolyIsHomogen (l j) j) (i : Fin l.len)
+      : polyCoef (gradingHom (AddMonoid.BigSum l)) i = l i
+      => pmap (polyCoef __ i) (gradingHom.func-BigSum {l} *> path (\lam i => AddMonoid.BigSum \lam j => lh j i)) *> polyCoef_BigSum *>
+          AddMonoid.BigSum-unique {_} {\lam j => polyCoef (monomial (l j) j) i} i (\lam j i/=j => polyCoef_monomial/= \lam j=i => i/=j $ fin_nat-inj $ inv j=i) *> polyCoef_monomial
+
+    \lemma var-homogen {J : \Set} {R : CRing} (j : J) : GradedCRing.isHomogen {GradedMPoly J R} (mVar j) 1
+      => gradingHom.on-var j
+
+    \lemma const-homogen {J : \Set} {R : CRing} (r : R) : GradedCRing.isHomogen {GradedMPoly J R} (mConst r) 0
+      => gradingHom.on-const r
+
+    -- | Polynomials in finitely many variables are generated by the variables over the degree 0 part.
+    \lemma generated {n : Nat} {R : CRing} : RingHom.isAlgebraGenerated (ICRing.embed {_} {GradedCRing.degreeZero {GradedMPoly (Fin n) R}}) (\new Array (MPoly (Fin n) R) n mVar)
+      => \lam p => inP (mPoly-mapHom (ICRing.corestrict mPolyHom const-homogen) p,
+          mPolyRingHom-unique RingHom.id (mPolyMapEvalRingHom ICRing.embed (\lam j => mVar j) RingHom.∘ mPoly-mapHom (ICRing.corestrict mPolyHom const-homogen)) (\lam r => inv $ zro-right {MPoly (Fin n) R} *> Monoid.ide-right {MPoly (Fin n) R}) (\lam j => inv $ mPolyMapEval-var (ICRing.embed {_} {GradedCRing.degreeZero {GradedMPoly (Fin n) R}}) (\lam j => mVar j) j) p)
+  }

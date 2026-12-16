@@ -1,14 +1,24 @@
 \import AG.SchemeSite
 \import AG.SchemeSite.SchemeSiteHom
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
 \import Category
 \import Category.Adjoint
 \import Category.Functor
 \import Category.Subcat
 \import Function.Meta
+\import Equiv
 \import Logic
+\import Logic.Meta
 \import Order.PartialOrder
 \import Paths
+\import Topology.Locale.PreorderSite
 \open SchemeSitePrehom
+\open Cover
+\open SubMonoid
 
 \func SchemeSitePrehomPrecat.{u} : Precat SchemeSite.{u} \cowith
   | Hom => SchemeSitePrehom
@@ -60,3 +70,107 @@
   | eta_epsilon-left {Y} => satCounit.isMono $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) satCounit_satFunc *> SchemeSitePrecat.o-assoc
       *> pmap (satCounit SchemeSiteHom.∘) (satCounit_satLift {SatSite Y})
   | eta_epsilon-right {X} => satCounit_satLift {X}
+
+{- | An isomorphism between the preorders of scheme sites together with a natural isomorphism between the structure presheaves
+ -   induces an isomorphism of scheme sites.
+ -}
+\func orderIso-iso.{u} {X Y : SchemeSite.{u}} (e : X -> Y) (e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)) (e-surj : \Pi (y : Y) -> ∃ (x : X) (e x = y))
+                       (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a))
+                       (phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x))
+  : Iso {SchemeSitePrecat.{u}} {X} {Y} (satPrehom (toPrehom e e-char e-surj phi phi-e phi-natural)) \cowith
+  | hinv => satPrehom (fromPrehom e e-char e-surj phi phi-e phi-natural)
+  | hinv_f => SchemeSiteHom.satPrehom_o *> pmap satPrehom from_to
+  | f_hinv => SchemeSiteHom.satPrehom_o *> pmap satPrehom to_from
+  \where {
+    \func phi-hinv.{u} {R S : CRing.{u}} (f : RingHom R S) (fe : IsEquiv f) : RingHom S R
+      => Iso.hinv {CRingCat.Iso<->IsEquiv.{u}.2 fe}
+
+    \func phi-inv.{u} {X Y : SchemeSite.{u}} {e : X -> Y} (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a)) (a : X)
+      : RingHom (Y.R (e a)) (X.R a)
+      => phi-hinv (phi a) (phi-e a)
+
+    \lemma inv_phi.{u} {X Y : SchemeSite.{u}} {e : X -> Y} (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a)) (a : X) {x : X.R a}
+      : phi-inv phi phi-e a (phi a x) = x
+      => path \lam i => Iso.hinv_f {CRingCat.Iso<->IsEquiv.{u}.2 (phi-e a)} i x
+
+    \lemma phi_inv.{u} {X Y : SchemeSite.{u}} {e : X -> Y} (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a)) (a : X) {y : Y.R (e a)}
+      : phi a (phi-inv phi phi-e a y) = y
+      => path \lam i => Iso.f_hinv {CRingCat.Iso<->IsEquiv.{u}.2 (phi-e a)} i y
+
+    \lemma inv-equiv.{u} {X Y : SchemeSite.{u}} {e : X -> Y} (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a)) (a : X) : IsEquiv (phi-inv phi phi-e a)
+      => inP \new QEquiv {
+        | ret => phi a
+        | ret_f y => phi_inv phi phi-e a
+        | f_sec x => inv_phi phi phi-e a
+      }
+
+    \lemma func-comp.{u} {Y : SchemeSite.{u}} {a b c : Y} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : Y.R a} : Y.R.Func cb (Y.R.Func ba x) = Y.R.Func ca x
+      => inv (path \lam i => Y.R.Func-o i x) *> pmap (Y.R.Func __ x) prop-pi
+
+    \lemma inv-natural.{u} {X Y : SchemeSite.{u}} {e : X -> Y} {e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)}
+                           (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a))
+                           (phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x))
+                           {a b : X} (ba : b <= a) (y : Y.R (e a))
+      : X.R.Func ba (phi-inv phi phi-e a y) = phi-inv phi phi-e b (Y.R.Func (e-char.1 ba) y)
+      => inv (inv_phi phi phi-e b) *> pmap (phi-inv phi phi-e b) (inv (phi-natural ba _) *> pmap (Y.R.Func _) (phi_inv phi phi-e a))
+
+    \func toPrehom.{u} {X Y : SchemeSite.{u}} (e : X -> Y) (e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)) (e-surj : \Pi (y : Y) -> ∃ (x : X) (e x = y))
+                       (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a))
+                       (phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x)) : SchemeSitePrehom X Y \cowith
+      | <=f* b y => e b <= y
+      | <=f*-left b'b by => e-char.1 b'b <=∘ by
+      | <=f*-right => <=∘
+      | f# {y} {b} by => phi-inv phi phi-e b RingHom.∘ Y.R.Func by
+      | f#-left b'b by b'y {x} => inv-natural {X} {Y} {e} {e-char} phi phi-e phi-natural b'b _ *> pmap (phi-inv phi phi-e _) (func-comp (e-char.1 b'b) by b'y)
+      | f#-right yy' {b} by by' {x} => pmap (phi-inv phi phi-e b) (func-comp by yy' by')
+      | <=f*-top {b} => cover-refl $ inP (e b, <=-refl)
+      | <=f*-meet {_} {_} {b} p q => cover-refl $ inP (e b, p, q, <=-refl)
+      | <=f*-loc {y} {y'} y'y {b} by => \case Y.loc-stable by y'y \with {
+        | inP (d,db,dy',x,xl,dl) => \case \elim d, e-surj d, \elim db, \elim dy', \elim dl \with {
+          | _, inP (c,idp), cb, cy', cl => cover-refl (by, inP (c, e-char.2 cb, cy', x, xl,
+              Localization.equiv-transport1 cl (phi-inv phi phi-e b) (inv-equiv phi phi-e b) (phi-inv phi phi-e c) (inv-equiv phi phi-e c)
+                \lam z => inv-natural {X} {Y} {e} {e-char} phi phi-e phi-natural (e-char.2 cb) z *> pmap (phi-inv phi phi-e c) (pmap (Y.R.Func __ z) prop-pi)))
+        }
+      }
+
+    \func fromPrehom.{u} {X Y : SchemeSite.{u}} (e : X -> Y) (e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)) (e-surj : \Pi (y : Y) -> ∃ (x : X) (e x = y))
+                         (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a))
+                         (phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x)) : SchemeSitePrehom Y X \cowith
+      | <=f* y a => y <= e a
+      | <=f*-left => <=∘
+      | <=f*-right ya aa' => ya <=∘ e-char.1 aa'
+      | f# {a} {y} ya => Y.R.Func ya RingHom.∘ phi a
+      | f#-left y'y ya y'a {x} => func-comp y'y ya y'a
+      | f#-right {a} {a'} aa' {y} ya ya' {x} => pmap (Y.R.Func ya) (inv $ phi-natural aa' x) *> func-comp ya (e-char.1 aa') ya'
+      | <=f*-top {y} => \case e-surj y \with {
+        | inP (a,p) => cover-refl $ inP (a, transportInv (_ <=) p <=-refl)
+      }
+      | <=f*-meet {a1} {a2} {y} => \case \elim y, e-surj y \with {
+        | _, inP (c,idp) => \lam p q => cover-refl $ inP (c, e-char.2 p, e-char.2 q, <=-refl)
+      }
+      | <=f*-loc {a} {a'} a'a {y} => \case \elim y, e-surj y \with {
+        | _, inP (c,idp) => \lam ca => \case X.loc-stable (e-char.2 ca) a'a \with {
+          | inP (d,dc,da',x,xl,dl) => cover-refl (ca, inP (e d, e-char.1 dc, e-char.1 da', x, xl,
+              transport (\lam z => Localization (powers z) _ _) (inv (phi-natural (e-char.2 ca) x) *> pmap (Y.R.Func __ _) prop-pi) $
+                Localization.equiv-transport1 dl (phi c) (phi-e c) (phi d) (phi-e d) \lam z => phi-natural dc z))
+        }
+      }
+
+    \lemma from_to.{u} {X Y : SchemeSite.{u}} {e : X -> Y} {e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)} {e-surj : \Pi (y : Y) -> ∃ (x : X) (e x = y)}
+                        {phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))} {phi-e : \Pi (a : X) -> IsEquiv (phi a)}
+                        {phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x)}
+      : fromPrehom e e-char e-surj phi phi-e phi-natural SchemeSitePrehom.∘ toPrehom e e-char e-surj phi phi-e phi-natural = SchemeSitePrehom.id
+      => SchemeSitePrehom.equals {X} {X} {fromPrehom e e-char e-surj phi phi-e phi-natural SchemeSitePrehom.∘ toPrehom e e-char e-surj phi phi-e phi-natural} {SchemeSitePrehom.id}
+        (\lam b a => (\lam (inP (y,by,ya)) => e-char.2 (by <=∘ ya), \lam ba => inP (e b, <=-refl, e-char.1 ba)))
+        \lam a b (inP (y,by,ya)) ba x => compose.f#-eval *> pmap (phi-inv phi phi-e b) (func-comp by ya (e-char.1 ba) *> phi-natural ba x) *> inv_phi phi phi-e b
+
+    \lemma to_from.{u} {X Y : SchemeSite.{u}} {e : X -> Y} {e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)} {e-surj : \Pi (y : Y) -> ∃ (x : X) (e x = y)}
+                        {phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))} {phi-e : \Pi (a : X) -> IsEquiv (phi a)}
+                        {phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x)}
+      : toPrehom e e-char e-surj phi phi-e phi-natural SchemeSitePrehom.∘ fromPrehom e e-char e-surj phi phi-e phi-natural = SchemeSitePrehom.id
+      => SchemeSitePrehom.equals {Y} {Y} {toPrehom e e-char e-surj phi phi-e phi-natural SchemeSitePrehom.∘ fromPrehom e e-char e-surj phi phi-e phi-natural} {SchemeSitePrehom.id}
+        (\lam y z => (\lam (inP (a,ya,az)) => ya <=∘ az, \lam yz => \case e-surj y \with {
+          | inP (a,p) => inP (a, transportInv (_ <=) p <=-refl, transportInv (<= _) p yz)
+        }))
+        \lam z y (inP (a,ya,az)) yz x => compose.f#-eval *> pmap (Y.R.Func ya) (phi_inv phi phi-e a) *> func-comp ya az yz
+  }

@@ -1,0 +1,121 @@
+{- | Generators of the degree 0 part of a localization of a graded ring.
+ -   If `a` is an element of degree 1 of a graded ring `B`, then {dehomogenize} maps polynomials over the degree 0 part
+ -   to the degree 0 part of the localization of `B` at `a` by substituting the fractions `x_j / a` for variables.
+ -   The value of this homomorphism at a homogeneous polynomial `q` of degree `n` is `q(x) / a^n` ({dehomogenize.on-homogen}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\open Monoid
+\open SubMonoid
+
+-- | Elements of degree 0 as fractions with the denominator 1.
+\func homogenLocConst {B : GradedCRing} {S : SubMonoid B} : RingHom (ICRing B.degreeZero) (HomogenLocRing S)
+  => ICRing.corestrict {_} {HomogenLocRing.subRing {B} {S}} (locR {B} {S} RingHom.∘ ICRing.embed {_} {B.degreeZero}) \lam b => inP ((b.1, 1, S.contains_ide), idp, 0, b.2, B.homogen-ide)
+
+-- | The fraction `y / a`, where `y` and `a` are homogeneous of the same degree.
+\func homogenFrac {B : GradedCRing} {a y : B} {n : Nat} (ah : isHomogen a n) (yh : isHomogen y n) : HomogenLocRing (powers a)
+  => HomogenLocRing.fromSType {B} {powers a} (y, a, powers-id) yh ah
+  \where {
+    \lemma numerator {B : GradedCRing} {a y y' : B} {n : Nat} {ah : isHomogen a n} {yh : isHomogen y n} {yh' : isHomogen y' n} (p : y = y')
+      : homogenFrac ah yh = homogenFrac ah yh'
+      => ext (pmap (\lam y => inl~ {B} {powers a} (y, a, powers-id)) p)
+  }
+
+-- | The substitution of `x_j / a` for variables.
+\func dehomogenize {B : GradedCRing} {J : \Set} {R : CRing} (f : RingHom R (ICRing B.degreeZero)) {x : J -> B} (xh : \Pi (j : J) -> isHomogen (x j) 1)
+                   {a : B} (ah : isHomogen a 1) : RingHom (MPoly J R) (HomogenLocRing (powers a))
+  => mPolyMapEvalRingHom (homogenLocConst RingHom.∘ f) \lam j => homogenFrac ah (xh j)
+  \where {
+    \lemma on-const {B : GradedCRing} {J : \Set} {R : CRing} {f : RingHom R (ICRing B.degreeZero)} {x : J -> B} {xh : \Pi (j : J) -> isHomogen (x j) 1}
+                    {a : B} {ah : isHomogen a 1} (r : R) : dehomogenize f xh ah (mConst r) = homogenLocConst (f r)
+      => mPolyMapEval-const (homogenLocConst RingHom.∘ f) (\lam j => homogenFrac ah (xh j)) r
+
+    \lemma on-var {B : GradedCRing} {J : \Set} {R : CRing} {f : RingHom R (ICRing B.degreeZero)} {x : J -> B} {xh : \Pi (j : J) -> isHomogen (x j) 1}
+                  {a : B} {ah : isHomogen a 1} (j : J) : dehomogenize f xh ah (mVar j) = homogenFrac ah (xh j)
+      => mPolyMapEval-var (homogenLocConst RingHom.∘ f) (\lam j => homogenFrac ah (xh j)) j
+
+    \lemma on-homogen {B : GradedCRing} {J : \Set} {R : CRing} {f : RingHom R (ICRing B.degreeZero)} {x : J -> B} {xh : \Pi (j : J) -> isHomogen (x j) 1}
+                      {a : B} {ah : isHomogen a 1} {q : MPoly J R} {n : Nat} (qh : MPolyIsHomogen q n)
+      : (dehomogenize f xh ah q).1 = inl~ (mPolyMapEvalRingHom (ICRing.embed {_} {B.degreeZero} RingHom.∘ f) x q, pow a n, inP (n,idp))
+      => \let | L => LocRing (powers a)
+              | v : L => inl~ (1, a, powers-id)
+              | pi => mPolyMapEvalRingHom (ICRing.embed {_} {B.degreeZero} RingHom.∘ f) x
+              | E : RingHom (PolyRing (MPoly J R)) L => polyMapEvalRingHom (locR {B} {powers a} RingHom.∘ pi) v
+              | ev {p : MPoly J R} {k : Nat} : E (monomial p k) = inl~ {B} {powers a} (pi p, pow a k, inP (k,idp)) =>
+                  polyMapEval_monomial-coef {locR RingHom.∘ pi} {p} {v} {k} *> pmap (locR (pi p) *) (pow-inv k) *> ~-lequiv1 {_} {powers a} {pi p * 1, 1 * pow a k, _} equation.cMonoid
+         \in mPolyRingHom-unique (ICRing.embed {L} {HomogenLocRing.subRing} RingHom.∘ dehomogenize f xh ah) (E RingHom.∘ gradingHom)
+              (\lam r => pmap __.1 (on-const {_} {_} {_} {f} {x} {xh} {a} {ah} r) *> inv (pmap E (gradingHom.on-const r) *> ev {mConst r} {0} *> ~-lequiv1 {_} {powers a} {pi (mConst r), 1, inP (0,idp)} {(f r).1, 1, _} (pmap (* 1) $ mPolyMapEval-const (ICRing.embed {_} {B.degreeZero} RingHom.∘ f) x r)))
+              (\lam j => pmap __.1 (on-var {_} {_} {_} {f} {x} {xh} {a} {ah} j) *> inv (pmap E (gradingHom.on-var j) *> ev {mVar j} {1} *>
+                  ~-lequiv1 {_} {powers a} {pi (mVar j), pow a 1, inP (1,idp)} {x j, a, _} (pmap2 (*) (mPolyMapEval-var (ICRing.embed {_} {B.degreeZero} RingHom.∘ f) x j) (inv ide-left)))) q *> pmap E qh *> ev
+
+    \lemma pow-inv {B : CRing} {a : B} (n : Nat) : pow {LocRing (powers a)} (inl~ (1, a, powers-id)) n = inl~ (1, pow a n, inP (n,idp)) \elim n
+      | 0 => ~-lequiv1 {_} {powers a} {1, 1, _} {1, 1, _} idp
+      | suc n => pmap (* _) (pow-inv n) *> ~-lequiv1 {_} {powers a} {1 * 1, pow a n * a, _} equation.cMonoid
+  }
+
+-- | Every element of the degree 0 part of the localization at an element `a` of degree 1 is of the form `y / a^n`, where `y` is homogeneous of degree `n`.
+\lemma homogenLoc-numerator {B : GradedCRing} {a : B} (ah : isHomogen a 1) (z : HomogenLocRing (powers a))
+  : ∃ (y : B) (n : Nat) (isHomogen y n) (z.1 = inl~ (y, pow a n, inP (n,idp)))
+  => \case z.2 \with {
+    | inP ((y, s, inP (m,p)), z=y/s, n, yh, sh) => \case B.degree-unique sh (transport2 isHomogen p NatSemiring.ide-left $ B.homogen-pow ah {m}) \with {
+      | inl s=0 => inP (0, 0, homogen-zro, z=y/s *> ~-lequiv {_} {powers a} {y, s, _} {0, 1, _} s (later $ inP (m,p))
+                    (pmap (_ *) s=0 *> B.zro_*-right *> inv (pmap (_ *) s=0 *> B.zro_*-right)))
+      | inr n=m => inP (y, n, yh, z=y/s *> ~-lequiv1 {_} {powers a} {y, s, _} {y, pow a n, _} (pmap (y *) (pmap (pow a) n=m *> p)))
+    }
+  }
+
+-- | If `B` is generated over its degree 0 part by elements `x_j` of degree 1 and `a` is an element of degree 1,
+--   then the degree 0 part of the localization of `B` at `a` is generated over the degree 0 part of `B` by the fractions `x_j / a`.
+\lemma homogenLoc-generated {B : GradedCRing} {x : Array B} (xh : \Pi (j : Fin x.len) -> isHomogen (x j) 1) (gen : RingHom.isAlgebraGenerated (ICRing.embed {_} {B.degreeZero}) x)
+                            {a : B} (ah : isHomogen a 1) : RingHom.isAlgebraGenerated (homogenLocConst {B} {powers a}) (\new Array _ x.len \lam j => homogenFrac ah (xh j))
+  => \lam z => \case homogenLoc-numerator ah z \with {
+    | inP (y, n, yh, z=y/a) => \case gen y \with {
+      | inP (q,y=q) => \case homogen-components q \with {
+        | inP (N,q=s) =>
+          \let | pi => mPolyMapEvalRingHom (ICRing.embed {_} {B.degreeZero}) x
+               | c (i : Fin N) => polyCoef (gradingHom q) i
+               | y=s : B.BigSum (\lam i => pi (c i)) = y => inv (y=q *> pmap pi q=s *> RingHom.func-BigSum {pi} {\lam i => c i})
+          \in \case B.homogenSum-unique (\lam i => homogen-ind (\lam q n => isHomogen (pi q) n) (\lam {n} => transportInv (isHomogen __ n) pi.func-zro homogen-zro)
+                  (\lam ph qh => transportInv (isHomogen __ _) pi.func-+ $ homogen-+ ph qh) (eval-monomial {_} {_} xh) q i) (transportInv (isHomogen __ n) y=s yh) \with {
+            | inl (i,t,i=n) => inP (c i, ext $ z=y/a *> ~-lequiv1 {_} {powers a} {y, pow a n, inP (n,idp)} {pi (c i), pow a i, inP (i,idp)} (pmap2 (*) (inv y=s *> t) (pmap (pow a) i=n))
+                *> inv (dehomogenize.on-homogen {_} {_} {_} {RingHom.id} {x} {xh} {a} {ah} (GradedMPoly.coef-homogen q i)))
+            | inr y=0 => inP (0, ext $ z=y/a *> ~-lequiv1 {_} {powers a} {y, pow a n, inP (n,idp)} {0, 1, _} (B.ide-right *> inv y=s *> y=0 *> inv B.zro_*-left))
+          }
+      }
+    }
+  }
+  \where {
+    \lemma eval-monomial {B : GradedCRing} {J : \Set} {x : J -> B} (xh : \Pi (j : J) -> isHomogen (x j) 1) (r : ICRing B.degreeZero) (l : Array J)
+      : isHomogen (mPolyMapEvalRingHom (ICRing.embed {_} {B.degreeZero}) x (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J (ICRing B.degreeZero)} (\lam j => mVar (l j)))) l.len
+      => transportInv (isHomogen __ _) (RingHom.func-* {mPolyMapEvalRingHom (ICRing.embed {_} {B.degreeZero}) x} {mConst r} *>
+            pmap2 (*) (mPolyMapEval-const ICRing.embed x r) (RingHom.func-BigProd {mPolyMapEvalRingHom (ICRing.embed {_} {B.degreeZero}) x} {\lam j => mVar (l j)} *>
+              path (\lam i => B.BigProd \lam j => mPolyMapEval-var (ICRing.embed {_} {B.degreeZero}) x (l j) i))) $
+          homogen-* r.2 (product {B} {\lam j => x (l j)} \lam j => xh (l j))
+
+    \lemma product {B : GradedCRing} {l : Array B} (lh : \Pi (j : Fin l.len) -> isHomogen (l j) 1) : isHomogen (B.BigProd l) l.len \elim l
+      | nil => B.homogen-ide
+      | a :: l => transport (isHomogen _) (NatSemiring.+-comm {1} {l.len}) $ homogen-* (lh 0) $ product \lam j => lh (suc j)
+  }

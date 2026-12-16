@@ -1,0 +1,358 @@
+{- | Schemes glued from two affine pieces along a common principal open.
+ -   {glueSite} is the scheme site with three elements `chart1`, `chart2`, and `overlap`, where `overlap <= chart1` and `overlap <= chart2`.
+ -   It presents the affine line with a doubled origin ({doubledLine}) and the projective line ({projectiveLine}).
+ -   The latter is isomorphic to the finite presentation of the projective space of dimension 1 ({projectiveLine-iso}).
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.ProjectiveSpace
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded.Dehomogenize
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category
+\import Category.Functor
+\import Data.Bool
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open Monoid
+\open SubMonoid
+\open Localization
+
+\data GluePoint
+  | chart1
+  | chart2
+  | overlap
+
+\instance GluePreorder : Preorder GluePoint
+  | <= => below
+  | <=-refl {x} => \case \elim x \with {
+    | chart1 => ()
+    | chart2 => ()
+    | overlap => ()
+  }
+  | <=-transitive {x} {y} {z} p q => \case \elim x, \elim y, \elim z, p, q \with {
+    | overlap, _, _, _, _ => ()
+    | chart1, chart1, chart1, _, _ => ()
+    | chart2, chart2, chart2, _, _ => ()
+  }
+  \where {
+    \func below (x y : GluePoint) : \Prop
+      | overlap, _ => \Sigma
+      | chart1, chart1 => \Sigma
+      | chart2, chart2 => \Sigma
+      | _, _ => Empty
+  }
+
+-- | The presheaf on {GluePoint} determined by two ring homomorphisms with a common codomain.
+\func gluePresheaf.{u} {A1 A2 C : CRing.{u}} (f1 : RingHom A1 C) (f2 : RingHom A2 C) : Functor (Preorder.op {GluePreorder}) CRingBicat.{u} \cowith
+  | F => sections A1 A2 C
+  | Func {x} {y} p => restrict f1 f2 p
+  | Func-id {x} => \case \elim x \with {
+    | chart1 => idp
+    | chart2 => idp
+    | overlap => idp
+  }
+  | Func-o {x} {y} {z} {p} {q} => \case \elim x, \elim y, \elim z, \elim p, \elim q \with {
+    | chart1, chart1, chart1, _, _ => idp
+    | chart1, chart1, overlap, _, _ => idp
+    | chart1, overlap, overlap, _, _ => idp
+    | chart2, chart2, chart2, _, _ => idp
+    | chart2, chart2, overlap, _, _ => idp
+    | chart2, overlap, overlap, _, _ => idp
+    | overlap, overlap, overlap, _, _ => idp
+  }
+  \where {
+    \func sections.{u} (A1 A2 C : CRing.{u}) (x : GluePoint) : CRing.{u} \elim x
+      | chart1 => A1
+      | chart2 => A2
+      | overlap => C
+
+    \func restrict.{u} {A1 A2 C : CRing.{u}} (f1 : RingHom A1 C) (f2 : RingHom A2 C) {x y : GluePoint} (p : y <= x) : RingHom (sections A1 A2 C x) (sections A1 A2 C y) \elim x, y
+      | chart1, chart1 => RingHom.id
+      | chart1, overlap => f1
+      | chart2, chart2 => RingHom.id
+      | chart2, overlap => f2
+      | overlap, overlap => RingHom.id
+  }
+
+-- | The scheme site obtained by gluing two affine pieces along a common principal open.
+\func glueSite.{u} {A1 A2 C : CRing.{u}} {f1 : RingHom A1 C} {f2 : RingHom A2 C} {x1 : A1} (l1 : Localization (powers x1) C f1) {x2 : A2} (l2 : Localization (powers x2) C f2)
+  : SchemeSite.{u} GluePreorder (gluePresheaf f1 f2) \cowith
+  | loc-stable {a'} {a} {b} r p => \case \elim a, \elim a', \elim b, \elim r, \elim p \with {
+    | chart1, chart1, chart1, _, _ => inP (chart1, (), (), 1, id1, id1)
+    | chart1, chart1, overlap, _, _ => inP (overlap, (), (), x1, l1, l1)
+    | chart1, overlap, chart1, _, _ => inP (overlap, (), (), 1, id1, locUnit $ f1.func-Inv Inv.ide-isInv)
+    | chart1, overlap, overlap, _, _ => inP (overlap, (), (), x1, l1, locUnit $ l1.localization-inv powers-id)
+    | chart2, chart2, chart2, _, _ => inP (chart2, (), (), 1, id1, id1)
+    | chart2, chart2, overlap, _, _ => inP (overlap, (), (), x2, l2, l2)
+    | chart2, overlap, chart2, _, _ => inP (overlap, (), (), 1, id1, locUnit $ f2.func-Inv Inv.ide-isInv)
+    | chart2, overlap, overlap, _, _ => inP (overlap, (), (), x2, l2, locUnit $ l2.localization-inv powers-id)
+    | overlap, overlap, overlap, _, _ => inP (overlap, (), (), 1, id1, id1)
+  }
+  \where {
+    \lemma locUnit {R : CRing} {x : R} (xi : Inv x) : Localization (powers x) R MonoidHom.id
+      => transportSubMonoid1 id1 (inP (1, LDiv.make xi.inv $ xi.inv-right *> inv ide-left)) (inP (1, LDiv.make x idp))
+  }
+
+-- | The ring of Laurent polynomials.
+\func LaurentRing.{u} (R : CRing.{u}) : CRing.{u}
+  => LocRing {PolyAlgebra R} (powers {PolyAlgebra R} (var {R}))
+  \where {
+    \func var.{u} {R : CRing.{u}} : PolyAlgebra R
+      => padd 1 0
+
+    \func varInv.{u} {R : CRing.{u}} : LaurentRing R
+      => inl~ {PolyAlgebra R} {powers {PolyAlgebra R} var} (1, var, powers-id {PolyAlgebra R})
+
+    \func const.{u} {R : CRing.{u}} : RingHom R (LaurentRing R)
+      => locR {PolyAlgebra R} {powers {PolyAlgebra R} var} RingHom.∘ polyHom
+
+    \func embed.{u} {R : CRing.{u}} : RingHom (PolyAlgebra R) (LaurentRing R)
+      => locR {PolyAlgebra R} {powers {PolyAlgebra R} var}
+
+    \lemma isLoc.{u} {R : CRing.{u}} : Localization {PolyAlgebra R} (powers {PolyAlgebra R} (var {R})) (LaurentRing R) embed
+      => LocRing.isLocalization {PolyAlgebra R} {powers {PolyAlgebra R} var}
+
+    \lemma fraction-right.{u} {R : CRing.{u}} {a : R} : locR {R} {powers a} a * inl~ {R} {powers a} (1, a, powers-id) = 1
+      => ~-lequiv1 {_} {powers a} {a * 1, 1 * a, _} {1, 1, _} equation.cMonoid
+
+    \lemma var-right.{u} {R : CRing.{u}} : embed {R} var * varInv = 1
+      => fraction-right {PolyAlgebra R} {var}
+
+    \lemma varInv-isInv.{u} {R : CRing.{u}} : Inv (varInv {R})
+      => Inv.lmake {LaurentRing R} {varInv {R}} (embed {R} var) (var-right {R})
+
+    -- | Homomorphisms from the ring of Laurent polynomials are determined by the values at constants and at the variable.
+    \lemma unique.{u} {R T : CRing.{u}} (f g : RingHom (LaurentRing R) T) (p : \Pi (r : R) -> f (const r) = g (const r)) (q : f (embed var) = g (embed var)) (x : LaurentRing R) : f x = g x
+      => Localization.isEpi {isLoc {R}} f g (polyMapEval-unique (f RingHom.∘ embed) (g RingHom.∘ embed) p q)
+  }
+
+-- | The homomorphism `R[s] -> R[t,t^{ -1 }]` that maps `s` to `t^{ -1 }`.
+\func inverseVar.{u} {R : CRing.{u}} : RingHom (PolyAlgebra R) (LaurentRing R)
+  => polyMapEvalRingHom LaurentRing.const LaurentRing.varInv
+  \where {
+    \open LaurentRing (var, varInv, const, embed, var-right, varInv-isInv, unique)
+
+    \lemma on-const.{u} {R : CRing.{u}} (r : R) : inverseVar (polyHom r) = const r
+      => polyMapEval-const const varInv r
+
+    \lemma on-var.{u} {R : CRing.{u}} : inverseVar {R} var = varInv
+      => polyMapEval-var const varInv
+
+    -- | The automorphism of the ring of Laurent polynomials that maps `t` to `t^{ -1 }`.
+    \func swap.{u} {R : CRing.{u}} : RingHom (LaurentRing R) (LaurentRing R)
+      => RingLocalization.liftHom1 (LaurentRing.isLoc {R}) (inverseVar {R}) $ transportInv Inv on-var varInv-isInv
+
+    \lemma swap_embed.{u} {R : CRing.{u}} (p : PolyAlgebra R) : swap (embed p) = inverseVar p
+      => Localization.lift_inL {LaurentRing.isLoc {R}}
+
+    \lemma swap_varInv.{u} {R : CRing.{u}} : swap {R} varInv = embed var
+      => (varInv-isInv {R}).inv-cancel-right $
+          *-comm {LaurentRing R} *> pmap (* swap varInv) (inv $ swap_embed var *> on-var) *> inv (swap {R}).func-* *> pmap swap var-right *> (swap {R}).func-ide *> inv var-right
+
+    \lemma swap_swap.{u} {R : CRing.{u}} (x : LaurentRing R) : swap (swap x) = x
+      => unique (swap RingHom.∘ swap) RingHom.id
+          (\lam r => pmap swap (swap_embed _ *> on-const r) *> swap_embed _ *> on-const r)
+          (pmap swap (swap_embed var *> on-var) *> swap_varInv) x
+
+    \lemma isLoc.{u} {R : CRing.{u}} : Localization {PolyAlgebra R} (powers {PolyAlgebra R} (var {R})) (LaurentRing R) inverseVar
+      => Localization.equiv-transport1 (LaurentRing.isLoc {R}) MonoidHom.id (inP idEquiv) swap
+          (inP \new QEquiv { | ret => swap | ret_f => swap_swap | f_sec => swap_swap }) \lam p => inv (swap_embed p)
+  }
+
+-- | The affine line with a doubled origin: two copies of `R[t]` glued along `R[t,t^{ -1 }]`.
+\func doubledLine.{u} (R : CRing.{u}) : SchemeSite.{u}
+  => glueSite {_} {_} {_} {LaurentRing.embed} {LaurentRing.embed} (LaurentRing.isLoc {R}) (LaurentRing.isLoc {R})
+
+-- | The projective line: `R[t]` and `R[s]` glued along `R[t,t^{ -1 }]`, where `s` is mapped to `t^{ -1 }`.
+\func projectiveLine.{u} (R : CRing.{u}) : SchemeSite.{u}
+  => glueSite {_} {_} {_} {LaurentRing.embed} {inverseVar} (LaurentRing.isLoc {R}) (inverseVar.isLoc {R})
+
+{- | The projective line is isomorphic to the finite presentation of the projective space of dimension 1.
+ -   The elements `chart1`, `chart2`, and `overlap` correspond to the subsets `{ 0 }`, `{ 1 }`, and `{ 0, 1 }`,
+ -   and the variables `t` and `s` correspond to the fractions `x_1 / x_0` and `x_0 / x_1`.
+ -}
+\func projectiveLine-iso.{u} (R : CRing.{u})
+  : Iso {SchemeSitePrecat.{u}} {projectiveLine R} {projectiveSpaceSite 1 R} (satPrehom (orderIso-iso.toPrehom {projectiveLine R} {projectiveSpaceSite 1 R} face face-char face-surj ringIso ringIso-equiv ringIso-natural))
+  => orderIso-iso {projectiveLine R} {projectiveSpaceSite 1 R} face face-char face-surj ringIso ringIso-equiv ringIso-natural
+  \where {
+    \open LaurentRing (var, varInv, embed)
+
+    \func full : Face 2
+      => (\lam _ => true, inP (0, idp))
+
+    \func face (p : GluePoint) : Face 2
+      | chart1 => Face.single 0
+      | chart2 => Face.single 1
+      | overlap => full
+
+    \lemma face-char {a b : GluePoint} : (a <= b) <-> (face a <= {FacePreorder 2} face b) \elim a, b
+      | overlap, _ => (\lam _ {_} _ => idp, \lam _ => ())
+      | chart1, chart1 => (\lam _ {_} p => p, \lam _ => ())
+      | chart2, chart2 => (\lam _ {_} p => p, \lam _ => ())
+      | chart1, chart2 => (absurd, \lam p => \case p {1} idp)
+      | chart1, overlap => (absurd, \lam p => \case p {1} idp)
+      | chart2, chart1 => (absurd, \lam p => \case p {0} idp)
+      | chart2, overlap => (absurd, \lam p => \case p {0} idp)
+
+    \lemma face-surj (S : Face 2) : ∃ (p : GluePoint) (face p = S)
+      => cases (S.1 0 arg addPath, S.1 1 arg addPath) \with {
+        | true, p, true, q => inP (overlap, ext $ ext $ later \case \elim __ \with { | 0 => inv p | 1 => inv q })
+        | true, p, false, q => inP (chart1, ext $ ext $ later \case \elim __ \with { | 0 => inv p | 1 => inv q })
+        | false, p, true, q => inP (chart2, ext $ ext $ later \case \elim __ \with { | 0 => inv p | 1 => inv q })
+        | false, p, false, q => \case S.2 \with {
+          | inP (0,r) => \case inv p *> r
+          | inP (1,r) => \case inv q *> r
+        }
+      }
+
+    -- | Polynomials in one variable.
+    \func toMPoly.{u} {R : CRing.{u}} : RingHom (PolyAlgebra R) (MPoly (Fin 1) R)
+      => polyMapEvalRingHom mPolyHom (mVar (0 : Fin 1))
+
+    \func toMPoly-equiv.{u} {R : CRing.{u}} : QEquiv (toMPoly {R}) \cowith
+      | ret => fromMPoly
+      | ret_f => polyMapEval-unique (fromMPoly RingHom.∘ toMPoly) RingHom.id
+          (\lam r => pmap fromMPoly (polyMapEval-const mPolyHom (mVar (0 : Fin 1)) r) *> mPolyMapEval-const {Fin 1} polyHom (\lam _ => padd 1 0) r)
+          (pmap fromMPoly (polyMapEval-var mPolyHom (mVar (0 : Fin 1))) *> mPolyMapEval-var {Fin 1} polyHom (\lam _ => padd 1 0) 0)
+      | f_sec => mPolyRingHom-unique (toMPoly RingHom.∘ fromMPoly) RingHom.id
+          (\lam r => pmap toMPoly (mPolyMapEval-const {Fin 1} polyHom (\lam _ => padd 1 0) r) *> polyMapEval-const mPolyHom (mVar (0 : Fin 1)) r)
+          (\case \elim __ \with { | 0 => pmap toMPoly (mPolyMapEval-var {Fin 1} polyHom (\lam _ => padd 1 0) 0) *> polyMapEval-var mPolyHom (mVar (0 : Fin 1)) })
+      \where
+        \func fromMPoly.{u} {R : CRing.{u}} : RingHom (MPoly (Fin 1) R) (PolyAlgebra R)
+          => mPolyMapEvalRingHom polyHom (\lam _ => padd 1 0)
+
+    \lemma single-prod.{u} {R : CRing.{u}} (i : Fin 2) : faceProd {GradedMPoly (Fin 2) R} {2} projVars (i ==) = mVar i
+      => faceProd.single {GradedMPoly (Fin 2) R} {2} {projVars} {i}
+
+    -- | The homomorphism `R[t] -> O_{i}` that maps `t` to `x_{1 - i} / x_i`.
+    \func chart.{u} {R : CRing.{u}} (i : Fin 2) : RingHom (PolyAlgebra R) (SchemeSite.R {projectiveSpaceSite 1 R} (Face.single i))
+      => chartHom i (single-prod i) RingHom.∘ toMPoly
+      \where {
+        \lemma isEquiv.{u} {R : CRing.{u}} (i : Fin 2) : IsEquiv (chart {R} i)
+          => inP $ transQEquiv toMPoly-equiv (projectiveSpace-chart {1} {R} i)
+
+        \lemma on-const.{u} {R : CRing.{u}} (i : Fin 2) (r : R) : chart {R} i (polyHom r) = homogenLocConst (chartHom.constHom r)
+          => pmap (chartHom i (single-prod i)) (polyMapEval-const mPolyHom (mVar (0 : Fin 1)) r) *> dehomogenize.on-const {_} {_} {_} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {faceProd projVars (i ==)} {chartHom.varHomogen (single-prod i)} r
+
+        \lemma on-var.{u} {R : CRing.{u}} (i : Fin 2) : (chart {R} i var).1 = inl~ (mVar (sface i (0 : Fin 1)), faceProd projVars (i ==), powers-id)
+          => pmap __.1 (pmap (chartHom i (single-prod i)) (polyMapEval-var mPolyHom (mVar (0 : Fin 1))) *> dehomogenize.on-var {_} {_} {_} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {faceProd projVars (i ==)} {chartHom.varHomogen (single-prod i)} (0 : Fin 1))
+      }
+
+    \lemma full<= (i : Fin 2) : full <= {FacePreorder 2} Face.single i
+      => \lam _ => idp
+
+    -- | The ring of sections over `{ 0, 1 }`.
+    \func FullRing.{u} (R : CRing.{u}) : CRing.{u}
+      => SchemeSite.R {projectiveSpaceSite 1 R} full
+
+    \func restr.{u} {R : CRing.{u}} (i : Fin 2) : RingHom (SchemeSite.R {projectiveSpaceSite 1 R} (Face.single i)) (FullRing R)
+      => Functor.Func {SchemeSite.R {projectiveSpaceSite 1 R}} {Face.single i} {full} (full<= i)
+
+    \lemma chart-loc.{u} {R : CRing.{u}} : Localization (powers {SchemeSite.R {projectiveSpaceSite 1 R} (Face.single 0)} (chart {R} 0 var)) (FullRing R) (restr 0)
+      => finiteProjSite.restrict-loc {GradedMPoly (Fin 2) R} {2} {projVars} {GradedMPoly.var-homogen} {Face.single 0} {full} (full<= 0) {0} idp {1} {chart 0 var} $
+          pmap (\lam (z : LocRing (powers (faceProd {GradedMPoly (Fin 2) R} {2} projVars ((0 : Fin 2) ==)))) => z * locR (1 * mVar (0 : Fin 2))) (chart.on-var 0) *> frac-cancel (single-prod {R} 0 *> inv ide-left) *> pmap locR (inv $ ide-left {GradedMPoly (Fin 2) R} *> ide-right {GradedMPoly (Fin 2) R} {mVar (1 : Fin 2)})
+
+    \lemma frac-cancel {S : CRing} {a b y : S} (p : a = b) : inl~ {S} {powers a} (y, a, powers-id) * locR b = locR y
+      => ~-lequiv1 {_} {powers a} {y * b, a * 1, _} {y, 1, _} $ equation.cMonoid {p}
+
+    \lemma loc-inv {S T : CRing} {f : RingHom S T} {a : S} (L : Localization (powers a) T f) : Inv (f a)
+      => L.localization-inv powers-id
+
+    \func liftLoc {S A B T : CRing} {f : RingHom S A} {a : S} (L : Localization (powers a) A f) (c : RingHom S B) (g : RingHom B T) (ci : Inv (g (c a))) : RingHom A T
+      => RingLocalization.liftHom1 L (g RingHom.∘ c) ci
+
+    \lemma liftLoc_inL {S A B T : CRing} {f : RingHom S A} {a : S} (L : Localization (powers a) A f) {c : RingHom S B} {g : RingHom B T} {ci : Inv (g (c a))} {x : S}
+      : liftLoc L c g ci (f x) = g (c x)
+      => Localization.lift_inL {L}
+
+    \lemma liftLoc-equiv {S A B T : CRing} {f : RingHom S A} {a : S} (L : Localization (powers a) A f) {c : RingHom S B} (ce : IsEquiv c) {g : RingHom B T}
+                         (M : Localization (powers (c a)) T g) {ci : Inv (g (c a))} : IsEquiv (liftLoc L c g ci)
+      => Localization.localizations-equiv1 L
+          (Localization.equiv-transport1.reverse c ce M MonoidHom.id (inP idEquiv) {g RingHom.∘ c} \lam _ => idp)
+          {liftLoc L c g ci} (\lam x => liftLoc_inL L) (inP (1, inP (1, ide-left *> inv ide-right)))
+
+    \lemma chart-inv.{u} {R : CRing.{u}} : Inv {FullRing R} (restr {R} 0 (chart 0 var))
+      => loc-inv {SchemeSite.R {projectiveSpaceSite 1 R} (Face.single 0)} {FullRing R} (chart-loc {R})
+
+    \func ringIso.{u} {R : CRing.{u}} (a : GluePoint) : RingHom (SchemeSite.R {projectiveLine R} a) (SchemeSite.R {projectiveSpaceSite 1 R} (face a)) \elim a
+      | chart1 => chart 0
+      | chart2 => chart 1
+      | overlap => liftLoc {PolyAlgebra R} {LaurentRing R} {SchemeSite.R {projectiveSpaceSite 1 R} (Face.single 0)} {FullRing R} (LaurentRing.isLoc {R}) (chart 0) (restr 0) chart-inv
+
+    \lemma ringIso-embed.{u} {R : CRing.{u}} (p : PolyAlgebra R) : ringIso {R} overlap (embed p) = restr 0 (chart 0 p)
+      => liftLoc_inL {PolyAlgebra R} {LaurentRing R} {SchemeSite.R {projectiveSpaceSite 1 R} (Face.single 0)} {FullRing R} (LaurentRing.isLoc {R})
+
+    \lemma ringIso-equiv.{u} {R : CRing.{u}} (a : GluePoint) : IsEquiv (ringIso {R} a) \elim a
+      | chart1 => chart.isEquiv 0
+      | chart2 => chart.isEquiv 1
+      | overlap => liftLoc-equiv {PolyAlgebra R} {LaurentRing R} {SchemeSite.R {projectiveSpaceSite 1 R} (Face.single 0)} {FullRing R} (LaurentRing.isLoc {R}) (chart.isEquiv 0) (chart-loc {R})
+
+    \lemma restr-const.{u} {R : CRing.{u}} (i : Fin 2) (r : R) : restr i (chart i (polyHom r)) = homogenLocConst (chartHom.constHom r)
+      => pmap (restr i) (chart.on-const i r) *> ext (Localization.lift_inL {LocRing.isLocalization {_} {powers (faceProd {GradedMPoly (Fin 2) R} {2} projVars (i ==))}})
+
+    -- | The restriction of `x_{1 - i} / x_i` to `{ 0, 1 }`.
+    \lemma restr-frac.{u} {R : CRing.{u}} (i : Fin 2) : (restr {R} i (chart i var)).1 * locR (mVar i) = locR (mVar (sface i (0 : Fin 1)))
+      => \let | incl => faceIncl {GradedMPoly (Fin 2) R} {2} projVars GradedMPoly.var-homogen
+              | a => faceProd {GradedMPoly (Fin 2) R} {2} projVars (i ==)
+              | restrL : RingHom (LocRing (powers a)) (LocRing (powers (faceProd {GradedMPoly (Fin 2) R} {2} projVars full.1)))
+                  => Functor.Func {Proj.SpecStructureSheaf {GradedMPoly (Fin 2) R}} {incl (Face.single i)} {incl full} (incl.func-<= {full} {Face.single i} (full<= i))
+              | onLoc (y : GradedMPoly (Fin 2) R) : restrL (locR y) = locR y => Localization.lift_inL {LocRing.isLocalization {_} {powers a}}
+         \in pmap2 (*) (pmap restrL (chart.on-var i)) (inv $ onLoc _) *> inv restrL.func-* *>
+              pmap restrL (frac-cancel $ single-prod {R} i) *> onLoc _
+
+    \lemma restr-inverse.{u} {R : CRing.{u}} : restr {R} 1 (chart 1 var) * {FullRing R} restr 0 (chart 0 var) = Pointed.ide {FullRing R}
+      => ext $ swap-cancel {LocRing (powers (faceProd {GradedMPoly (Fin 2) R} {2} projVars full.1))} (restr-frac {R} 0) (restr-frac {R} 1) full-inv
+
+    \lemma full-inv.{u} {R : CRing.{u}} : Inv {LocRing (powers (faceProd {GradedMPoly (Fin 2) R} {2} projVars full.1))} (locR (mVar (0 : Fin 2)) * locR (mVar (1 : Fin 2)))
+      => product-inv {GradedMPoly (Fin 2) R} {faceProd {GradedMPoly (Fin 2) R} {2} projVars full.1} {mVar (0 : Fin 2)} {mVar (1 : Fin 2)} $ pmap (mVar (0 : Fin 2) *) $ ide-right {GradedMPoly (Fin 2) R} {mVar (1 : Fin 2)}
+
+    \lemma product-inv {S : CRing} {a x y : S} (p : a = x * y) : Inv {LocRing (powers a)} (locR x * locR y)
+      => transport (Inv {LocRing (powers a)}) (pmap locR p *> locR.func-*) $ loc-inv $ LocRing.isLocalization {S} {powers a}
+
+    \lemma swap-cancel {T : CRing} {v0 v1 y0 y1 : T} (p : v0 * y0 = y1) (q : v1 * y1 = y0) (yi : Inv (y0 * y1)) : v1 * v0 = 1
+      => yi.inv-cancel-right $ equation.cMonoid {p, q}
+
+    \lemma func-prop.{u} {X : SchemeSite.{u}} {a b : X} (p q : b <= a) {x : X.R a} : X.R.Func p x = X.R.Func q x
+      => pmap (X.R.Func __ x) prop-pi
+
+    \lemma func-self.{u} {X : SchemeSite.{u}} {a : X} (p : a <= a) {x : X.R a} : X.R.Func p x = x
+      => pmap (X.R.Func __ x) prop-pi *> path (\lam i => X.R.Func-id i x)
+
+    \lemma ringIso-natural.{u} {R : CRing.{u}} {a b : GluePoint} (ba : b <= a) (x : SchemeSite.R {projectiveLine R} a)
+      : Functor.Func {SchemeSite.R {projectiveSpaceSite 1 R}} {face a} {face b} (face-char.1 ba) (ringIso {R} a x) = ringIso {R} b (Functor.Func {SchemeSite.R {projectiveLine R}} {a} {b} ba x) \elim a, b
+      | chart1, chart1 => func-self {projectiveSpaceSite 1 R} {Face.single 0} _
+      | chart1, overlap => func-prop {projectiveSpaceSite 1 R} {Face.single 0} {full} _ (full<= 0) *> inv (ringIso-embed x)
+      | chart2, chart2 => func-self {projectiveSpaceSite 1 R} {Face.single 1} _
+      | chart2, overlap => func-prop {projectiveSpaceSite 1 R} {Face.single 1} {full} _ (full<= 1) *>
+          polyMapEval-unique (restr 1 RingHom.∘ chart 1) (ringIso {R} overlap RingHom.∘ inverseVar)
+            (\lam r => restr-const {R} 1 r *> inv (pmap (ringIso {R} overlap) (inverseVar.on-const r) *> ringIso-embed (polyHom r) *> restr-const 0 r))
+            ((chart-inv {R}).inv-cancel-right $ restr-inverse {R} *> inv (
+              pmap2 (*) (pmap (ringIso {R} overlap) inverseVar.on-var) (inv $ ringIso-embed var) *> inv (RingHom.func-* {ringIso {R} overlap}) *>
+              pmap (ringIso {R} overlap) (*-comm {LaurentRing R} {varInv} {embed var} *> LaurentRing.var-right) *> RingHom.func-ide {ringIso {R} overlap})) x
+      | overlap, overlap => func-self {projectiveSpaceSite 1 R} {full} _
+  }

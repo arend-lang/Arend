@@ -23,6 +23,7 @@
 \import Paths
 \import Paths.Meta
 \import Relation.Equivalence
+\import Topology.Locale.PreorderSite
 \open SubMonoid
 \open Monoid
 \open LocRing(isLocalization \as LR)
@@ -126,5 +127,46 @@
             (inP (1, LDiv.make (inl~ (pow d an * pow c dn, _, later $ inP (suc dn, idp))) $ inv $ ide-left *>
               LR.lift-quot-char (pow d (suc an)) _ (later $ inP (dn,idp)) (~-lequiv1 simplify)
                 (later $ ~-lequiv1 $ simplify $ equation.cMonoid {a'=ac, pmap (pow __ dn) a'=ac *> R.pow_*-comm}))))
+      }
+  
+    -- | If `b = a * y`, then the restriction from `a` to `b` is the localization at any element which differs from `y / 1` by a unit, up to powers.
+    \lemma product-loc.{u} {R : GradedCRing.{u}} {a b : ProjCarrier R} (ba : b <= a) {y : R} (b=ay : b.1 = a.1 * y) {z : StructureSheaf a}
+                           (zy : ∃ (n : Nat) (LDiv z.1 (locR (pow y n)))) (yz : ∃ (n : Nat) (LDiv (locR y) (pow z.1 n))) : Localization (powers z) (StructureSheaf b) (StructureSheaf.Func ba)
+      => \have | ai : Inv {LocRing (powers a.1)} (locR a.1) => LR.localization-inv powers-id
+               | q : locR {R} {powers a.1} b.1 = locR a.1 * locR y => pmap locR b=ay *> locR.func-*
+               | L : Localization (powers (locR {R} {powers a.1} b.1)) (LocRing (powers b.1)) (SpecStructureSheaf.Func ba) => factor-right1 LR LR \lam x => LR.lift_inL
+         \in StructureSheaf-loc $ transportSubMonoid1 L
+              (TruncP.map zy \lam (n,d) => (n, LDiv.trans d $ LDiv.make (pow (locR a.1) n) $ pmap (* _) locR.func-pow *> *-comm *> inv (pmap (pow __ n) q *> CMonoid.pow_*-comm {LocRing (powers a.1)} {locR a.1} {locR y} {n})))
+              (TruncP.map yz \lam (n,d) => (n, LDiv.trans (LDiv.make ai.inv $ pmap (* _) (q *> *-comm {LocRing (powers a.1)} {locR a.1} {locR y}) *> *-assoc *> pmap (_ *) ai.inv-right *> ide-right) d))
+
+    -- | The fraction `y^n / a^m`, where `n` is the degree of `a` and `m` is the degree of `y`.
+    \func degreeFrac.{u} {R : GradedCRing.{u}} {a y : R} {n m : Nat} (ah : isHomogen a n) (yh : isHomogen y m) : HomogenLocRing (powers a)
+      => HomogenLocRing.fromSType {R} {powers a} (pow y n, pow a m, later $ inP (m,idp)) (R.homogen-pow yh) $ transport (isHomogen _) *-comm $ R.homogen-pow ah
+
+    \lemma degreeFrac-loc.{u} {R : GradedCRing.{u}} {a b : ProjCarrier R} (ba : b <= a) {y : R} (b=ay : b.1 = a.1 * y)
+                              {n m : Nat} (ah : isHomogen a.1 (suc n)) (yh : isHomogen y m)
+      : Localization (powers (degreeFrac ah yh)) (StructureSheaf b) (StructureSheaf.Func ba)
+      => product-loc ba b=ay {degreeFrac ah yh}
+          (inP (suc n, LDiv.make (locR (pow a.1 m)) $ later $ ~-lequiv1 {_} {powers a.1} {pow y (suc n) * pow a.1 m, pow a.1 m * R.ide, _} {pow y (suc n), R.ide, _} equation.cMonoid))
+          (inP (1, LDiv.make (inl~ (pow y n, pow a.1 m, inP (m,idp))) $ later (~-lequiv1 {_} {powers a.1} {y * pow y n, R.ide * pow a.1 m, _} {pow y (suc n), pow a.1 m, inP (m,idp)} equation.cMonoid) *> inv (ide-left {LocRing (powers a.1)} {(degreeFrac ah yh).1})))
+
+    -- | If `y` divides a power of `a`, then the fraction `y^n / a^m` is invertible.
+    \lemma degreeFrac-inv.{u} {R : GradedCRing.{u}} {a y : R} {n m : Nat} (ah : isHomogen a n) (yh : isHomogen y m) {k : Nat} (y|a : TruncP (LDiv y (pow a k)))
+      : Inv (degreeFrac ah yh) \elim y|a
+      | inP y|a =>
+        \have ai : Inv {LocRing (powers a)} (locR a) => LR.localization-inv powers-id
+        \in HomogenLocRing.homogen-Inv1 (inP (n,ah)) $ Inv.Inv_LDiv (Inv.Inv_pow {_} {pow (locR a) k} (Inv.Inv_pow ai {k}) {n}) $
+              LDiv.make (locR (pow y|a.inv n * pow a m)) $ later (~-lequiv1 {_} {powers a} {pow y n * (pow y|a.inv n * pow a m), pow a m * R.ide, _} {pow (pow a k) n, R.ide, _} $
+                equation.cMonoid {inv (pmap (pow __ n) y|a.inv-right) *> R.pow_*-comm {y} {y|a.inv} {n}}) *> locR.func-pow *> pmap (pow __ n) locR.func-pow
+
+    -- | An element is covered by every element which divides its power.
+    \lemma pow-cover.{u} {R : GradedCRing.{u}} {d e : ProjCarrier R} {k : Nat} (e|d : TruncP (LDiv e.1 (pow d.1 k))) : Cover1 {(site R).toSite} d e
+      => \case d.2, e.2 \with {
+        | inP (n,dh), inP (m,eh) =>
+          \let | c : ProjCarrier R => (d.1 * e.1, inP (_, homogen-* dh eh))
+               | cd : c <= d => inP $ LDiv.make e.1 idp
+               | ce : c <= e => inP $ LDiv.make d.1 *-comm
+               | dd : d <= {ProjPreorder R} d => inP LDiv.id-div
+          \in Cover.cover-trans1 {(site R).toSite} ((site R).inv-cover {d} {d} {c} cd dd (degreeFrac-loc cd idp dh eh) $ (StructureSheaf.Func {d} {d} dd).func-Inv $ degreeFrac-inv dh eh e|d) (Cover.cover-inj ce idp)
       }
   }

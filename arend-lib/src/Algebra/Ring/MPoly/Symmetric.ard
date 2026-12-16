@@ -120,9 +120,6 @@
 
 -- # General facts about univariate polynomials
 
-\lemma polyMapEval-const {R : Ring} {S : CRing} (f : RingHom R S) (a : S) (c : R) : polyMapEvalRingHom f a (padd pzero c) = f c
-  => simplify
-
 \lemma polyEval-const {R : Ring} (c a : R) : polyEval (padd pzero c) a = c
   => simplify
 

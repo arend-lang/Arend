@@ -1,0 +1,201 @@
+{- | Coproducts of scheme sites.
+ -   The coproduct of a family of scheme sites is their disjoint union {CoproductSite}:
+ -   the preorder and the structure presheaf are defined componentwise.
+ -   Coverings in the disjoint union are also computed componentwise ({coproduct-cover}),
+ -   which implies the universal property {coproductSite-isCoproduct}.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category.Functor
+\import Category.Limit
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open Cover
+\open SubMonoid
+
+-- | The disjoint union of a family of preorders.
+\func CoproductPreorder.{u} {J : \Set u} (P : J -> Preorder.{u}) : Preorder.{u} (\Sigma (j : J) (P j)) \cowith
+  | <= x y => \Sigma (p : x.1 = y.1) (transport (\lam j => P j) p x.2 <= y.2)
+  | <=-refl => (idp, <=-refl)
+  | <=-transitive {x} {y} {z} => trans
+  \where {
+    \lemma trans {J : \Set} {P : J -> Preorder} {x y z : \Sigma (j : J) (P j)} (s : \Sigma (p : x.1 = y.1) (transport (\lam j => P j) p x.2 <= y.2)) (t : \Sigma (p : y.1 = z.1) (transport (\lam j => P j) p y.2 <= z.2))
+      : \Sigma (p : x.1 = z.1) (transport (\lam j => P j) p x.2 <= z.2) \elim x, y, z, s, t
+      | (_,x), (_,y), (j,z), (idp,xy), (idp,yz) => (idp, xy <=∘ yz)
+  }
+
+-- | The disjoint union of the structure presheaves.
+\func coproductPresheaf.{u} {J : \Set u} (X : J -> SchemeSite.{u}) : Functor (Preorder.op {CoproductPreorder \lam j => X j}) CRingBicat.{u} \cowith
+  | F x => (X x.1).R x.2
+  | Func {x} {y} s => restrict {J} {X} s.1 s.2
+  | Func-id {x} => restrict-eq {_} {_} {x} {x} _ (idp, <=-refl) *> (X x.1).R.Func-id {x.2}
+  | Func-o {x} {y} {z} {s} {t} => restrict_o {_} {_} {x} {y} {z} s t
+  \where {
+    \func restrict.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {i j : J} (p : i = j) {a : X i} {b : X j} (ab : transport (\lam j => X j) p a <= b)
+      : RingHom ((X j).R b) ((X i).R a) \elim p
+      | idp => (X i).R.Func ab
+
+    \lemma restrict-eq.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {x y : \Sigma (j : J) (X j)} (s t : x <= {CoproductPreorder \lam j => X j} y)
+      : restrict {J} {X} {x.1} {y.1} s.1 {x.2} {y.2} s.2 = restrict {J} {X} {x.1} {y.1} t.1 {x.2} {y.2} t.2
+      => pmap (\lam (s : x <= {CoproductPreorder \lam j => X j} y) => restrict {J} {X} {x.1} {y.1} s.1 {x.2} {y.2} s.2) prop-pi
+
+    \lemma restrict_o.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {x y z : \Sigma (j : J) (X j)} (s : z <= {CoproductPreorder \lam j => X j} y) (t : y <= {CoproductPreorder \lam j => X j} x)
+      : restrict {J} {X} (<=-transitive {CoproductPreorder \lam j => X j} s t).1 (<=-transitive {CoproductPreorder \lam j => X j} s t).2 = restrict {J} {X} s.1 s.2 RingHom.∘ restrict {J} {X} t.1 t.2 \elim x, y, z, s, t
+      | (j,x), (_,y), (_,z), (idp,zy), (idp,yx) => restrict-eq {_} {_} {j,z} {j,x} _ (idp, zy <=∘ yx) *> (X j).R.Func-o {x} {y} {z} {zy} {yx}
+  }
+
+-- | The disjoint union of a family of scheme sites.
+\func CoproductSite.{u} {J : \Set u} (X : J -> SchemeSite.{u}) : SchemeSite.{u} (CoproductPreorder \lam j => X j) (coproductPresheaf X) \cowith
+  | loc-stable r p => stable r p
+  \where {
+    \lemma stable.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {a' a b : \Sigma (j : J) (X j)} (r : a' <= {CoproductPreorder \lam j => X j} a) (p : b <= {CoproductPreorder \lam j => X j} a)
+      : ∃ (b' : \Sigma (j : J) (X j)) (p' : b' <= {CoproductPreorder \lam j => X j} a') (b' <= {CoproductPreorder \lam j => X j} b) (x : (X a.1).R a.2)
+          (Localization (powers x) ((X b.1).R b.2) (Functor.Func {coproductPresheaf X} {a} {b} p)) (Localization (powers (Functor.Func {coproductPresheaf X} {a} {a'} r x)) ((X b'.1).R b'.2) (Functor.Func {coproductPresheaf X} {a'} {b'} p')) \elim a', a, b, r, p
+      | (_,a'), (j,a), (_,b), (idp,r), (idp,p) => \case (X j).loc-stable r p \with {
+        | inP (b',p',b'b,x,xl,xl') => inP ((j,b'), (idp,p'), (idp,b'b), x, xl, xl')
+      }
+  }
+
+-- | Coverings in the disjoint union are computed componentwise.
+\lemma coproduct-cover.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j : J} {a : X j} {U : Set (CoproductSite X)}
+  : Cover {(CoproductSite X).toSite} (j,a) U <-> Cover {(X j).toSite} a \lam b => U (j,b)
+  => (fromCoproduct __, toCoproduct)
+  \where {
+    \lemma sub.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j : J} {a : X j} {V : Set (X j)} {U : Set (CoproductSite X)}
+                   (c : Cover {(X j).toSite} a V) (VU : \Pi {b : X j} -> V b -> U (j,b)) : Cover {(CoproductSite X).toSite} (j,a) U
+      => toCoproduct {_} {X} {j} {a} {U} (cover-sub c \lam {b} Vb => VU Vb)
+
+    \lemma fromCoproduct.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {x : CoproductSite X} {U : Set (CoproductSite X)} (c : Cover {(CoproductSite X).toSite} x U)
+      : Cover {(X x.1).toSite} x.2 \lam b => U (x.1,b) \elim c
+      | cover-inj {t} x<=t Ut => single x<=t Ut
+      | cover-trans {T} x<=T T<=U => cover-trans {_} {_} {_} {\lam b => T (x.1,b)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) => basic bc Tc ba bl) x<=T) \lam {t} Tt => fromCoproduct (T<=U Tt)
+
+    \lemma single.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {x t : CoproductSite X} {U : Set (CoproductSite X)} (x<=t : x <= {CoproductPreorder \lam j => X j} t) (Ut : U t)
+      : Cover {(X x.1).toSite} x.2 \lam b => U (x.1,b) \elim x, t, x<=t
+      | (_,x), (j,t), (idp,xt) => cover-inj xt Ut
+
+    \lemma basic.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {a b c : CoproductSite X} {T : Set (CoproductSite X)} {x : (X a.1).R a.2}
+                     (bc : b <= {CoproductPreorder \lam j => X j} c) (Tc : T c) (ba : b <= {CoproductPreorder \lam j => X j} a) (bl : (CoproductSite X).IsLocalizationAt ba x)
+      : ∃ (b' c' : X a.1) (b' <= c') (T (a.1,c')) (ba' : b' <= a.2) ((X a.1).IsLocalizationAt ba' x) \elim a, b, c, bc, ba
+      | (j,a), (_,b), (j',c), bc, (idp,ba) => aux {_} {_} {_} {_} bc.1 {a} {b} {c} {T} bc.2 Tc ba bl
+      \where
+        \private \lemma aux.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j j' : J} (p : j = j') {a b : X j} {c : X j'} {T : Set (CoproductSite X)} {x : (X j).R a}
+                       (bc : transport (\lam j => X j) p b <= c) (Tc : T (j',c)) (ba : b <= a) (bl : (X j).IsLocalizationAt ba x)
+          : ∃ (b' c' : X j) (b' <= c') (T (j,c')) (ba' : b' <= a) ((X j).IsLocalizationAt ba' x) \elim p
+          | idp => inP (b,c,bc,Tc,ba,bl)
+
+    \lemma toCoproduct.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j : J} {a : X j} {U : Set (CoproductSite X)} (c : Cover {(X j).toSite} a \lam b => U (j,b))
+      : Cover {(CoproductSite X).toSite} (j,a) U \elim c
+      | cover-inj {t} a<=t Ut => cover-inj {(CoproductSite X).toSite} {j,a} {U} {j,t} (idp,a<=t) Ut
+      | cover-trans {T} a<=T T<=U => cover-trans {(CoproductSite X).toSite} {j,a} {U} {\lam s => Given (p : s.1 = j) (T (transport (\lam j => X j) p s.2))}
+          (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) => inP ((j,b), (j,c), (idp,bc), (idp,Tc), (idp,ba), bl)) a<=T)
+          \lam {t} s => toCoproduct' s.1 (\lam Tb => toCoproduct (T<=U Tb)) s.2
+
+    \lemma toCoproduct'.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j : J} {T : Set (X j)} {U : Set (CoproductSite X)} {t : CoproductSite X} (p : t.1 = j)
+                            (h : \Pi {b : X j} -> T b -> Cover {(CoproductSite X).toSite} (j,b) U) (Tt : T (transport (\lam j => X j) p t.2)) : Cover {(CoproductSite X).toSite} t U \elim t, p
+      | (_,t), idp => h Tt
+  }
+
+-- | The inclusion of a component into the disjoint union.
+\func coproductIncl.{u} {J : \Set u} {X : J -> SchemeSite.{u}} (j : J) : SchemeSiteHom (X j) (CoproductSite X)
+  => satPrehom prehom
+  \where {
+    \func prehom.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j : J} : SchemeSitePrehom (X j) (CoproductSite X) \cowith
+      | <=f* b a => (j,b) <= {(CoproductSite X).P} a
+      | <=f*-left {b'} {b} {a} b'b ba => <=-transitive {(CoproductSite X).P} {j,b'} {j,b} {a} (idp,b'b) ba
+      | <=f*-right {b} {a} {a'} ba aa' => <=-transitive {(CoproductSite X).P} {j,b} {a} {a'} ba aa'
+      | f# {a} {b} ba => (CoproductSite X).R.Func {a} {j,b} ba
+      | f#-left {a} {b} {b'} b'b ba b'a {x} => inv (path \lam i => (CoproductSite X).R.Func-o {a} {j,b} {j,b'} {idp,b'b} {ba} i x) *> pmap (\lam s => (CoproductSite X).R.Func {a} {j,b'} s x) prop-pi
+      | f#-right {a} {a'} aa' {b} ba ba' {x} => inv (path \lam i => (CoproductSite X).R.Func-o {a'} {a} {j,b} {ba} {aa'} i x) *> pmap (\lam s => (CoproductSite X).R.Func {a'} {j,b} s x) prop-pi
+      | <=f*-top {b} => cover-refl $ inP ((j,b), (idp,<=-refl))
+      | <=f*-meet {a1} {a2} {b} ba1 ba2 => cover-refl $ inP ((j,b), ba1, ba2, (idp,<=-refl))
+      | <=f*-loc {a} {a'} a'a {b} ba => cover-refl (ba, loc a'a ba)
+
+    \lemma loc.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {j : J} {a a' : CoproductSite X} (a'a : a' <= {(CoproductSite X).P} a) {b : X j} (ba : (j,b) <= {(CoproductSite X).P} a)
+      : ∃ (b' : X j) (b'b : b' <= b) (b'a' : (j,b') <= {(CoproductSite X).P} a') (x : (CoproductSite X).R a) ((CoproductSite X).IsLocalizationAt a'a x)
+          ((X j).IsLocalizationAt b'b ((CoproductSite X).R.Func {a} {j,b} ba x)) \elim a, a', a'a, ba
+      | (_,a), (_,a'), (idp,a'a), (idp,ba) => \case (X j).loc-stable ba a'a \with {
+        | inP (b',b'b,b'a',x,al,bl) => inP (b',b'b,(idp,b'a'),x,al,bl)
+      }
+  }
+
+-- | The morphism out of the disjoint union induced by a family of morphisms.
+\func coproductLift.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} (f : \Pi (j : J) -> SchemeSiteHom (X j) Z) : SchemeSiteHom (CoproductSite X) Z \cowith
+  | <=f* b a => b.2 SchemeSitePrehom.<=f* {f b.1} a
+  | <=f*-cover-left {b} c => SchemeSiteHom.<=f*-cover-left {f b.1} (coproduct-cover.1 c)
+  | <=f*-right {b} ba aa' => SchemeSitePrehom.<=f*-right {f b.1} ba aa'
+  | f# {a} {b} ba => SchemeSitePrehom.f# {f b.1} ba
+  | f#-left {a} {b} {b'} b'b ba b'a {x} => left {_} {_} {_} {f} {a} {b} {b'} b'b ba b'a
+  | f#-right {a} {a'} aa' {b} ba ba' => SchemeSitePrehom.f#-right {f b.1} aa' ba ba'
+  | <=f*-top {b} => coproduct-cover.2 (SchemeSitePrehom.<=f*-top {f b.1})
+  | <=f*-meet {a1} {a2} {b} ba1 ba2 => coproduct-cover.2 (SchemeSitePrehom.<=f*-meet {f b.1} ba1 ba2)
+  | <=f*-loc a'a {b} ba => coproduct-cover.sub (SchemeSitePrehom.<=f*-loc {f b.1} a'a ba) \lam {b0} (b0a, inP (b',b'b0,b'a',x,xl,bl)) =>
+      (b0a, inP ((b.1,b'), (idp,b'b0), b'a', x, xl, bl))
+  \where {
+    \lemma left.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} {f : \Pi (j : J) -> SchemeSiteHom (X j) Z} {a : Z} {b b' : CoproductSite X}
+                    (b'b : b' <= {(CoproductSite X).P} b) (ba : b.2 SchemeSitePrehom.<=f* {f b.1} a) (b'a : b'.2 SchemeSitePrehom.<=f* {f b'.1} a) {x : Z.R a}
+      : (CoproductSite X).R.Func {b} {b'} b'b (SchemeSitePrehom.f# {f b.1} ba x) = SchemeSitePrehom.f# {f b'.1} b'a x \elim b, b', b'b
+      | (j,b), (_,b'), (idp,b'b) => SchemeSitePrehom.f#-left {f j} b'b ba b'a
+  }
+
+-- | The disjoint union is the coproduct in the category of scheme sites, that is, the product in the opposite category.
+\func coproductSite-isCoproduct.{u} {J : \Set u} (X : J -> SchemeSite.{u}) : Product {J} {SchemeSitePrecat.op} X (CoproductSite X) \cowith
+  | proj => coproductIncl
+  | tupleMap => coproductLift
+  | tupleBeta {Z} {f} {j} => coproductSite-isCoproduct.beta f
+  | tupleEq {Z} {h1} {h2} p => SchemeSiteHom.equals {_} {_} {h1} {h2}
+      (\lam b z => (comp-<= {_} {_} {_} {h1} {h2} p, comp-<= {_} {_} {_} {h2} {h1} (\lam j => inv (p j))))
+      (\lam z b bz1 bz2 x => inv (eval {_} {_} {_} {h1} bz1) *> (SchemeSiteHom.unequals {_} {_} {h1 SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {b.1}} {h2 SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {b.1}} $ comp-equals {_} {_} {_} {h1} {h2} $ p b.1).2 z b.2 _ _ x *> eval {_} {_} {_} {h2} bz2)
+  \where {
+    \lemma incl-o.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} {h : SchemeSiteHom (CoproductSite X) Z} {j : J}
+      : h SchemeSiteHom.∘ coproductIncl j = satPrehom (h SchemeSitePrehom.∘ coproductIncl.prehom {_} {X} {j})
+      => SchemeSiteHom.satPrehom_o-right {X j} {CoproductSite X} {Z} {h} {coproductIncl.prehom}
+
+    \lemma beta.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} (f : \Pi (j : J) -> SchemeSiteHom (X j) Z) {j : J}
+      : coproductLift f SchemeSiteHom.∘ coproductIncl j = f j
+      => incl-o {_} {X} {Z} {coproductLift f} {j} *> SchemeSiteHom.satPrehom-equals {X j} {Z} {coproductLift f SchemeSitePrehom.∘ coproductIncl.prehom {_} {X} {j}} {f j}
+          (later \lam {b} {a} (inP (c,bc,ca)) => cover-refl $ SchemeSitePrehom.<=f*-left {coproductLift f} {j,b} {c} {a} bc ca)
+          (\lam {b} {a} ba => cover-refl $ inP ((j,b), (idp,<=-refl), ba))
+          (later \lam {b} {a} (inP (c,bc,ca)) ba {x} => SchemeSitePrehom.compose.f#-eval {X j} {CoproductSite X} *> SchemeSitePrehom.f#-left {coproductLift f} {a} {c} {j,b} bc ca ba) *> satPrehom.isIdempotent
+
+    \lemma comp-equals.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} {h1 h2 : SchemeSiteHom (CoproductSite X) Z} {j : J}
+                           (p : h1 SchemeSiteHom.∘ coproductIncl j = h2 SchemeSiteHom.∘ coproductIncl j)
+      : h1 SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {j} = h2 SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {j}
+      => inv (incl-o {_} {X} {Z} {h1} {j}) *> p *> incl-o {_} {X} {Z} {h2} {j}
+
+    \lemma comp-<=.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} {h1 h2 : SchemeSiteHom (CoproductSite X) Z}
+                      (p : \Pi (j : J) -> h1 SchemeSiteHom.∘ coproductIncl j = h2 SchemeSiteHom.∘ coproductIncl j) {b : CoproductSite X} {z : Z} (bz : b h1.<=f* z) : b h2.<=f* z
+      => h2.<=f*-cover-left $ coproduct-cover.sub (((SchemeSiteHom.unequals {_} {_} {h1 SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {b.1}} {h2 SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {b.1}} $ comp-equals {_} {_} {_} {h1} {h2} $ p b.1).1 b.2 z).1 $ cover-refl $ inP (b, (idp,<=-refl), bz))
+          \lam {d} (inP (e,de,ez)) => SchemeSitePrehom.<=f*-left {h2} {b.1,d} {e} {z} de ez
+
+    \lemma eval.{u} {J : \Set u} {X : J -> SchemeSite.{u}} {Z : SchemeSite.{u}} {h : SchemeSiteHom (CoproductSite X) Z} {b : CoproductSite X} {z : Z} (bz : b h.<=f* z) {x : Z.R z}
+      : SchemeSitePrehom.f# {h SchemeSiteHom.∘ coproductIncl.prehom {_} {X} {b.1}} {z} {b.2} (cover-refl $ inP (b, (idp,<=-refl), bz)) x = h.f# bz x
+      => SchemeSitePrehom.f#-cover_f# {h SchemeSitePrehom.∘ coproductIncl.prehom {_} {X} {b.1}} (inP (b, (idp,<=-refl), bz)) *> SchemeSitePrehom.compose.f#-eval {X b.1} {CoproductSite X} *> path (\lam i => (X b.1).R.Func-id i _)
+  }
+
+-- | The disjoint union of saturated scheme sites is saturated.
+\func CoproductSatSite.{u} {J : \Set u} (X : J -> SatSchemeSite.{u}) : SatSchemeSite.{u} \cowith
+  | SchemeSite => CoproductSite X
+  | loc-exists {a} x => \case SatSchemeSite.loc-exists {X a.1} x \with {
+    | inP (b,ba,bl) => inP ((a.1,b), (idp,ba), bl)
+  }
+
+-- | The disjoint union of saturated scheme sites is their coproduct in the category of saturated scheme sites.
+\func coproductSatSite-isCoproduct.{u} {J : \Set u} (X : J -> SatSchemeSite.{u}) : Product {J} {SatSchemeSitePrecat.op} X (CoproductSatSite X) \cowith
+  | proj j => coproductIncl {_} {X} j
+  | tupleMap {Z} f => coproductLift {_} {X} {Z} f
+  | tupleBeta {Z} {f} => Product.tupleBeta {coproductSite-isCoproduct X} {Z} {f}
+  | tupleEq {Z} p => Product.tupleEq {coproductSite-isCoproduct X} {Z} p

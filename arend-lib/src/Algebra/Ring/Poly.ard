@@ -186,6 +186,12 @@
   | 0 => idp
   | suc n => polyCoef_monomial
 
+\lemma polyCoef_monomial/= {R : AddPointed} {c : R} {n k : Nat} (n/=k : n /= k) : polyCoef (monomial c n) k = 0 \elim n, k
+  | 0, 0 => absurd (n/=k idp)
+  | 0, suc k => idp
+  | suc n, 0 => idp
+  | suc n, suc k => polyCoef_monomial/= \lam p => n/=k (pmap suc p)
+
 \lemma polyMap_monomial {f : AddPointedHom} {c : f.Dom} {n : Nat} : polyMap f (monomial c n) = monomial (f c) n \elim n
   | 0 => idp
   | suc n => pmap2 padd polyMap_monomial func-zro
@@ -196,6 +202,9 @@
 
 \lemma polyMapEval_monomial {f : RingHom} {a : f.Cod} {n : Nat} : polyMapEval f (monomial 1 n) a = pow a n
   => pmap (polyEval __ a) polyMap_monomial *> polyEval_monomial *> pmap (* _) func-ide *> ide-left
+
+\lemma polyMapEval_monomial-coef {f : RingHom} {c : f.Dom} {a : f.Cod} {n : Nat} : polyMapEval f (monomial c n) a = f c * pow a n
+  => pmap (polyEval __ a) polyMap_monomial *> polyEval_monomial
 
 \lemma monomial_zro {R : AddPointed} {n : Nat} : monomial R.zro n = pzero \elim n
   | 0 => peq
@@ -473,6 +482,19 @@
   }
   \where \open PolyRing
 
+\lemma monomial_+ {R : Ring} {a b : R} {n : Nat} : monomial (a + b) n = monomial a n + monomial b n \elim n
+  | 0 => idp
+  | suc n => pmap2 padd monomial_+ (inv R.zro-left)
+
+\lemma monomial_* {R : Ring} {a b : R} {n m : Nat} : monomial (a * b) (n Nat.+ m) = monomial a n * monomial b m \elim m
+  | 0 => zero-case
+  | suc m => pmap (padd __ 0) monomial_* *> inv PolyRing.padd0_*-comm
+  \where {
+    \private \lemma zero-case {n : Nat} : monomial (a * b) n = monomial a n * padd pzero b \elim n
+      | 0 => pmap (padd pzero) (inv zro-left)
+      | suc n => pmap (padd __ 0) zero-case *> inv (pmap (padd (monomial a n * padd pzero b) 0 +) (PolyRing.zro_*c {_} {padd pzero b}) *> zro-right {PolyRing R})
+  }
+
 \lemma factorHom_polyMapEval {R : CRing} {I : Ideal (PolyAlgebra R)} {p : Poly R} : polyMapEval (factorHom {I} RingHom.∘ polyHom) p (in~ (padd 1 0)) = in~ p
   => pmap (polyEval __ _) (inv (later $ polyMap-comp _ _)) *> polyEval_polyMap *> pmap factorHom polyHom_polyMapEval
 
@@ -667,6 +689,12 @@
   \where
     \lemma polyMapEval_*c {R : Ring} {S : CRing} {f : RingHom R S} {x : R} {a : S} {p : Poly R} : polyMapEval f (x PolyRing.*c p) a = f x * polyMapEval f p a
       => pmap (polyEval __ a) polyMapRingHom.polyMap_*c *> polyEvalRingHom.polyEval_*c
+
+\lemma polyMapEval-const {R : Ring} {S : CRing} (f : RingHom R S) (a : S) (r : R) : polyMapEvalRingHom f a (padd pzero r) = f r
+  => pmap (+ _) S.zro_*-left *> S.zro-left
+
+\lemma polyMapEval-var {R : Ring} {S : CRing} (f : RingHom R S) (a : S) : polyMapEvalRingHom f a (padd 1 0) = a
+  => polyMapEval_monomial {f} {a} {1} *> S.ide-left
 
 \func polyMapEval-unique {R S : Ring} (f g : RingHom (PolyRing R) S) (p : \Pi (r : R) -> f (padd pzero r) = g (padd pzero r)) (q : f (padd 1 0) = g (padd 1 0)) (x : PolyRing R) : f x = g x \elim x
   | pzero => f.func-zro *> inv g.func-zro
