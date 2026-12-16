@@ -1,0 +1,196 @@
+{- | Finite presentations of quasi-compact and quasi-separated schemes.
+ -   The main result is {qcqs-char}: a saturated scheme site is quasi-compact and quasi-separated if and only if it is the saturation of a finite scheme site.
+ -
+ -   The finite scheme site is constructed as follows.
+ -   A quasi-compact and quasi-separated scheme is covered by a finite family of affine opens which is closed under intersections in the sense of {FiniteAtlas}.
+ -   The elements of the scheme site are subsets of this family which are connected with respect to the relation of having a common upper bound.
+ -   Such a subset represents the intersection of its elements, which is affine ({FiniteAtlas.connectedMeet-affine}).
+ -}
+
+\import AG.RingedLocale
+\import AG.Scheme
+\import AG.SchemeSite
+\import AG.SchemeSite.DenseSite
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SchemeEquiv
+\import AG.SchemeSite.SchemeSitePrecat
+\import Category
+\import Category.Functor
+\import Data.Bool
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Set
+\import Set.Fin
+\import Set.Fin.ConnectedSubset
+\import Set.Fin.Instances
+\import Topology.Locale.PreorderSite
+\open SiteLocale
+
+{- | A finite family of affine opens which covers a scheme together with a relation such that
+ -   related opens are principal in a common affine open, and the intersection of any two opens is covered by opens related to both of them.
+ -}
+\record FiniteAtlas.{u} (S : Scheme.{u}) (G : FinSet.{0}) (chart : G -> maxSchemeSite S) (Adj : G -> G -> \Prop) {
+  | adj-dec (g h : G) : Dec (Adj g h)
+  | adj-refl {g : G} : Adj g g
+  | adj-sym {g h : G} : Adj g h -> Adj h g
+  | adj-bound {g h : G} : Adj g h -> ∃ (a : maxSchemeSite S) (chart g <= {(maxSchemeSite S).P} a) (chart h <= {(maxSchemeSite S).P} a)
+  | chart-top : S.L.top <= S.L.IJoin \lam g => (chart g).1
+  | chart-meet (g h : G) : (chart g).1 ∧ (chart h).1 <= S.L.SJoin (\lam k => (chart k).1) (\lam k => \Sigma (Adj g k) (Adj k h))
+
+  -- | The intersection of a subset of the atlas.
+  \func subsetMeet (T : G -> Bool) : S.L
+    => S.L.SMeet (\lam g => (chart g).1) (\lam g => T g = true)
+
+  \lemma subsetMeet-cond {T : G -> Bool} {g : G} (Tg : T g = true) : subsetMeet T <= (chart g).1
+    => S.L.SMeet-cond {_} {\lam g => (chart g).1} {\lam g => T g = true} Tg
+
+  \lemma subsetMeet-univ {T : G -> Bool} {a : S.L} (p : \Pi {g : G} -> T g = true -> a <= (chart g).1) : a <= subsetMeet T
+    => S.L.SMeet-univ {_} {\lam g => (chart g).1} {\lam g => T g = true} \lam {g} => p
+
+  \lemma subsetMeet-union {T V : G -> Bool} : subsetMeet (subsetUnion T V) = subsetMeet T ∧ subsetMeet V
+    => <=-antisymmetric
+        (meet-univ (subsetMeet-univ \lam p => subsetMeet-cond $ or.fromOr $ byLeft p) (subsetMeet-univ \lam p => subsetMeet-cond $ or.fromOr $ byRight p))
+        (subsetMeet-univ \lam p => \case or.toOr p \with {
+          | byLeft q => meet-left <=∘ subsetMeet-cond q
+          | byRight q => meet-right <=∘ subsetMeet-cond q
+        })
+
+  \lemma subsetMeet-single {g : G} : subsetMeet (subsetSingle g) = (chart g).1
+    => <=-antisymmetric (subsetMeet-cond $ subsetSingle.char.2 idp) (subsetMeet-univ \lam p => =_<= $ pmap (\lam h => (chart h).1) $ subsetSingle.char.1 p)
+
+  -- | If the intersection of a non-empty subset is affine, then the intersection of every larger connected subset is principal in it.
+  \lemma subsetMeet-principal {V : G -> Bool} (Vc : IsConnectedSubset Adj V) {T : G -> Bool} (TV : \Pi {g : G} -> T g = true -> V g = true) {g : G} (Tg : T g = true)
+                              (Ta : S.IsAffineOpen (subsetMeet T)) : IsPrincipalAffine {S} (subsetMeet T) (subsetMeet V)
+    => connected-induction adj-dec Vc (\lam W => IsPrincipalAffine {S} (subsetMeet T) (subsetMeet W))
+        (\lam {W} g h Wg Vh gh p => transportInv (IsPrincipalAffine {S} (subsetMeet T)) (subsetMeet-union *> pmap (_ ∧) subsetMeet-single) \case adj-bound gh \with {
+          | inP (d,gd,hd) => IsPrincipalAffine.meet Ta p (subsetMeet-cond Wg <=∘ gd.1) hd.1 hd.2
+        }) TV Tg (<=-refl, Ta, inP (_, S.principal-id {subsetMeet T}))
+
+  \lemma connectedMeet-affine (V : ConnectedSubset Adj) : S.IsAffineOpen (subsetMeet V.1)
+    => \case V.2.1 \with {
+      | inP (g,Vg) => (subsetMeet-principal V.2 {subsetSingle g} (\lam p => transport (V.1 __ = true) (subsetSingle.char.1 p) Vg) (subsetSingle.char.2 idp) $
+          transportInv S.IsAffineOpen subsetMeet-single (chart g).2).2
+    }
+
+  -- | Every connected subset determines an affine open.
+  \func atlasIncl : PreorderHom (ConnectedSubsetPreorder Adj) (maxSchemeSite S) \cowith
+    | func V => (subsetMeet V.1, connectedMeet-affine V)
+    | func-<= {V} {T} VT => \case T.2.1 \with {
+      | inP (g,Tg) => \have p => subsetMeet-principal V.2 (\lam {g} => VT g) Tg (connectedMeet-affine T) \in (p.1,p.3)
+    }
+
+  \func atlasUnion (V T : ConnectedSubset Adj) {g h : G} (Vg : V.1 g = true) (Th : T.1 h = true) (gh : Adj g h) : ConnectedSubset Adj
+    => (subsetUnion V.1 T.1, connected-union adj-sym V.2 T.2 Vg Th gh)
+
+  -- | The finite scheme site of connected subsets of the atlas.
+  \func atlasSite : SchemeSite.{u} (ConnectedSubsetPreorder Adj) (Comp (SchemeSite.R {maxSchemeSite S}) atlasIncl.op)
+    => subSite {maxSchemeSite S} atlasIncl \lam {a} {b} {c} ba ca => \case a.2.1 \with {
+      | inP (g,ag) => inP (atlasUnion b c (ba g ag) (ca g ag) adj-refl, \lam h p => or.fromOr $ byLeft p, \lam h p => or.fromOr $ byRight p,
+          \lam {x} xb xc => SchemeSite.cover-lower {maxSchemeSite S} $ maxSchemeSite-restrict {S} {atlasIncl b} {x} {atlasIncl $ atlasUnion b c (ba g ag) (ca g ag) adj-refl} xb (atlasIncl.func-<= {atlasUnion b c (ba g ag) (ca g ag) adj-refl} {b} \lam h p => or.fromOr $ byLeft p).1 $
+            meet-univ xb.1 xc.1 <=∘ =_<= (inv subsetMeet-union))
+    }
+
+  \lemma atlasSite-finite : IsFiniteSite atlasSite
+    => (ConnectedSubsetFin adj-dec, \lam a b => connectedSubset-dec {G} {Adj} a b)
+
+  \lemma atlas-denseTop : IsDenseTop {maxSchemeSite S} atlasIncl
+    => \lam a => LRL->SchemeSiteHom.reflects-cover $ top-univ <=∘ chart-top <=∘ S.L.IJoin-univ \lam g =>
+        =_<= (inv subsetMeet-single) <=∘ S.L.SJoin-cond {_} {\lam (b : maxSchemeSite S) => b.1} {TSetIm atlasIncl} (TSetIm-con {_} {_} {atlasIncl} (subsetSingle g, connected-single g))
+
+  \lemma atlas-denseMeet : IsDenseMeet {maxSchemeSite S} atlasIncl
+    => \lam {b} {c} {x} xb xc => \case b.2.1, c.2.1 \with {
+      | inP (g,bg), inP (h,ch) => LRL->SchemeSiteHom.reflects-cover $
+          meet-univ <=-refl (meet-univ (xb.1 <=∘ subsetMeet-cond bg) (xc.1 <=∘ subsetMeet-cond ch) <=∘ chart-meet g h) <=∘ S.L.SJoin-ldistr>= <=∘ S.L.SJoin-univ (later \lam {k} s =>
+            \let | V => atlasUnion b (subsetSingle k, connected-single k) bg (subsetSingle.char.2 idp) s.1
+                 | W => atlasUnion V c {k} {h} (or.fromOr $ byRight $ subsetSingle.char.2 idp) ch s.2
+            \in (meet-univ (meet-univ (meet-left <=∘ xb.1) (meet-right <=∘ =_<= (inv $ subsetMeet-single {_} {k})) <=∘ =_<= (inv subsetMeet-union)) (meet-left <=∘ xc.1) <=∘ =_<= (inv subsetMeet-union)) <=∘
+                  S.L.SJoin-cond {_} {\lam (b : maxSchemeSite S) => b.1} (SetIm-con {_} {_} {atlasIncl} {\lam d => \Sigma (d <= b) (d <= c)} {W} $ later
+                    (\lam e p => or.fromOr $ byLeft $ or.fromOr $ byLeft p, \lam e p => or.fromOr $ byRight p)))
+    }
+
+  \lemma atlasSite-iso : Iso {SatSchemeSitePrecat.{u}} {maxSchemeSite S} {SatSite atlasSite} (denseHom {maxSchemeSite S} {ConnectedSubsetPreorder Adj} {atlasIncl} atlasSite atlas-denseTop atlas-denseMeet)
+    => dense-iso {maxSchemeSite S} {ConnectedSubsetPreorder Adj} {atlasIncl} atlasSite atlas-denseTop atlas-denseMeet
+} \where {
+  -- | `b` is an affine open which is principal in `a`.
+  \type IsPrincipalAffine.{u} {S : RingedLocale.{u}} (a b : S) : \Prop
+    => Given (ba : b <= a) (S.IsAffineOpen b) ∃ (x : S.R a) (S.IsPrincipalOpenAt ba x)
+    \where {
+      \lemma meet.{u} {S : RingedLocale.{u}} {a b c d : S} (aa : S.IsAffineOpen a) (p : IsPrincipalAffine {S} a b) (bd : b <= d) (cd : c <= d) (cp : ∃ (y : S.R d) (S.IsPrincipalOpenAt cd y))
+        : IsPrincipalAffine {S} a (b ∧ c)
+        => \case p.3, cp \with {
+          | inP (x,xl), inP (y,yl) => \have r => S.principal_meet-left bd cd yl \in (meet-left <=∘ p.1, S.principal-affine p.2 r, S.principal-o aa r xl)
+        }
+    }
+
+  \lemma maxSchemeSite-restrict.{u} {S : RingedLocale.{u}} {a b c : maxSchemeSite S} (ba : b <= {(maxSchemeSite S).P} a) (ca : c.1 <= a.1) (bc : b.1 <= c.1) : b <= {(maxSchemeSite S).P} c
+    => (bc, \case ba.2 \with {
+      | inP (x,xl) => inP (S.R.F.Func ca x, S.principal-factor-right $ transport (S.IsPrincipalOpenAt __ x) prop-pi xl)
+    })
+}
+
+-- | The scheme corresponding to a quasi-compact and quasi-separated scheme site has a finite atlas.
+\lemma qcqs-atlas.{u} {S : Scheme.{u}} (Sc : IsQuasiCompact (maxSchemeSite S)) (Ss : IsQuasiSeparated (maxSchemeSite S))
+  : ∃ (G : FinSet.{0}) (chart : G -> maxSchemeSite S) (Adj : G -> G -> \Prop) (FiniteAtlas S G chart Adj)
+  => \case Sc \with {
+    | inP (a,ac) => \case FinSet.choice {ProdFin (FinFin a.len) (FinFin a.len)} (\lam s => quasiCompact-lowerBounds (Ss (a s.1) (a s.2))) \with {
+      | inP l => inP (SigmaFin (ProdFin (FinFin a.len) (FinFin a.len)) \lam s => FinFin (l s).1.len, indexChart.{u} a l, IndexAdj.{u} a l, atlas a l ac)
+    }
+  }
+  \where {
+    -- | A finite set of lower bounds of `b` and `c` which covers their intersection.
+    \func LowerBounds.{u} {X : SchemeSite.{u}} (b c : X)
+      => \Sigma (l : Array X) (\Pi (j : Fin l.len) -> \Sigma (l j <= b) (l j <= c)) (\Pi {d : X} -> d <= b -> d <= c -> Cover {X.toSite} d (TSetIm l))
+
+    -- | Finite sets of lower bounds for all pairs of elements of `a`.
+    \func PairBounds.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S))
+      => \Pi (s : \Sigma (Fin a.len) (Fin a.len)) -> LowerBounds.{u} {maxSchemeSite S} (a s.1) (a s.2)
+
+    \func Index.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a)
+      => \Sigma (s : \Sigma (Fin a.len) (Fin a.len)) (Fin (l s).1.len)
+
+    \func indexChart.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a) (g : Index.{u} a l) : maxSchemeSite S
+      => (l g.1).1 g.2
+
+    \func HasLabel {n : Nat} (s : \Sigma (Fin n) (Fin n)) (i : Fin n) : \Prop
+      => (s.1 = i) || (s.2 = i)
+
+    -- | Two indices are adjacent if they have a common label.
+    \func IndexAdj.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a) (g h : Index.{u} a l) : \Prop
+      => ∃ (i : Fin a.len) (\Sigma (HasLabel g.1 i) (HasLabel h.1 i))
+
+    \lemma label-dec {n : Nat} (s : \Sigma (Fin n) (Fin n)) (i : Fin n) : Dec (HasLabel s i)
+      => Dec_|| (decideEq s.1 i) (decideEq s.2 i)
+
+    \lemma chart-label.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a) (g : Index.{u} a l) {i : Fin a.len} (p : HasLabel g.1 i) : indexChart.{u} a l g <= {(maxSchemeSite S).P} a i \elim p
+      | byLeft q => transport (\lam i => indexChart.{u} a l g <= {(maxSchemeSite S).P} a i) q ((l g.1).2 g.2).1
+      | byRight q => transport (\lam i => indexChart.{u} a l g <= {(maxSchemeSite S).P} a i) q ((l g.1).2 g.2).2
+
+    \lemma atlas.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a) (ac : (SiteLocale (maxSchemeSite S).toSite).top = closure {(maxSchemeSite S).toSite} (TSetIm a))
+      : FiniteAtlas S (SigmaFin (ProdFin (FinFin a.len) (FinFin a.len)) \lam s => FinFin (l s).1.len) (indexChart.{u} a l) (IndexAdj.{u} a l) \cowith
+      | adj-dec g h => \case FinDecExists {FinFin a.len} (\lam i => Decide.decide {ProductDecide (dec_decide $ label-dec g.1 i) (dec_decide $ label-dec h.1 i)}) \with {
+        | yes p => yes p
+        | no q => no \lam p => q p
+      }
+      | adj-refl {g} => inP (g.1.1, (byLeft idp, byLeft idp))
+      | adj-sym p => TruncP.map p \lam s => (s.1, (s.2.2, s.2.1))
+      | adj-bound {g} {h} (inP (i,(gi,hi))) => inP (a i, chart-label a l g gi, chart-label a l h hi)
+      | chart-top => S.isLocallyAffine <=∘ S.L.Join-univ \lam {b} ba => LRL->SchemeSiteHom.preserves-cover {S} {b,ba} (=_<= {SiteLocale (maxSchemeSite S).toSite} ac {b,ba} ()) <=∘
+          S.L.SJoin-univ (TSetIm-elim \lam i => LRL->SchemeSiteHom.preserves-cover ((l (i,i)).3 (<=-refl {(maxSchemeSite S).P} {a i}) (<=-refl {(maxSchemeSite S).P} {a i})) <=∘
+            S.L.SJoin-univ (TSetIm-elim \lam k => S.L.IJoin-cond {_} {\lam (g : Index.{u} a l) => (indexChart.{u} a l g).1} (((i,i),k) : Index.{u} a l)))
+      | chart-meet g h => MeetSemilattice.meet-monotone (chart-label a l g {g.1.1} $ byLeft idp).1 (chart-label a l h {h.1.1} $ byLeft idp).1 <=∘
+          LRL->SchemeSiteHom.isLRLSchemeSiteHom-meet {a g.1.1} {a h.1.1} <=∘ S.L.SJoin-univ (later \lam {c} s => LRL->SchemeSiteHom.preserves-cover ((l (g.1.1,h.1.1)).3 {c} s.1 s.2) <=∘
+            S.L.SJoin-univ (TSetIm-elim \lam k => S.L.SJoin-cond {_} {\lam g => (indexChart.{u} a l g).1} {\lam k => \Sigma (IndexAdj.{u} a l g k) (IndexAdj.{u} a l k h)} {(g.1.1,h.1.1),k}
+              (inP (g.1.1, (byLeft idp, byLeft idp)), inP (h.1.1, (byRight idp, byLeft idp)))))
+  }
+
+-- | A saturated scheme site is quasi-compact and quasi-separated if and only if it is the saturation of a finite scheme site.
+\lemma qcqs-char.{u} {X : SatSchemeSite.{u}}
+  : (\Sigma (IsQuasiCompact X) (IsQuasiSeparated X)) <-> ∃ (F : SchemeSite.{u}) (IsFiniteSite F) (Iso {SatSchemeSitePrecat.{u}} {X} {SatSite F})
+  => (\lam (Xc,Xs) => \case qcqs-atlas (quasiCompact-iso (maxSchemeSite-iso X) Xc) (quasiSeparated-iso (maxSchemeSite-iso X) Xs) \with {
+      | inP (G,chart,Adj,A) => inP (FiniteAtlas.atlasSite {A}, FiniteAtlas.atlasSite-finite {A}, oIso {SatSchemeSitePrecat.{u}} (maxSchemeSite-iso X) (FiniteAtlas.atlasSite-iso {A}))
+    }, \lam (inP (F,Ff,e)) => (quasiCompact-iso (Iso.reverse {e}) (finiteSite-quasiCompact Ff), quasiSeparated-iso (Iso.reverse {e}) (finiteSite-quasiSeparated Ff)))

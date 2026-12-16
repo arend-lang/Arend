@@ -46,23 +46,11 @@
   : SchemeSite.{u} P (Comp X.R incl.op) \cowith
   | loc-stable {a'} {a} {b} a'a ba => \case meet a'a ba, X.loc-restrict (incl.func-<= ba) \with {
     | inP (b',b'a',b'b,bc), inP (x,xl) => \case X.loc-stable-forall (incl.func-<= a'a) (incl.func-<= ba) xl \with {
-      | inP (d,da',db,dl) => inP (b', b'a', b'b, x, xl, isLocalization (incl.func-<= b'a') da' dl (bc da' db) $
+      | inP (d,da',db,dl) => inP (b', b'a', b'b, x, xl, X.loc-equivalent (incl.func-<= b'a') da' dl (bc da' db) $
           X.inv-cover da' (incl.func-<= b'a') dl $ transport Inv
             (inv (path \lam i => X.R.Func-o i x) *> pmap (X.R.Func __ x) prop-pi *> path \lam i => X.R.Func-o i x) $
             (X.R.Func (incl.func-<= b'b)).func-Inv $ xl.localization-inv powers-id)
     }
-  }
-  \where {
-    -- | Equivalent elements have the same ring of sections.
-    \lemma isLocalization.{u} {X : SatSchemeSite.{u}} {a b c : X} (ba : b <= a) (ca : c <= a) {x : X.R a} (cl : X.IsLocalizationAt ca x)
-                              (cb : Cover1 {X.toSite} c b) (bc : Cover1 {X.toSite} b c) : X.IsLocalizationAt ba x
-      => Localization.equiv-transport1 cl MonoidHom.id (inP idEquiv) (X.Func-Cover1 bc)
-          (inP \new QEquiv {
-            | ret => X.Func-Cover1 cb
-            | ret_f y => X.Func-Cover1-o *> pmap (X.Func-Cover1 __ y) prop-pi *> X.Func-Cover1_<= {_} {_} {<=-refl} *> path (\lam i => X.R.Func-id i y)
-            | f_sec y => X.Func-Cover1-o *> pmap (X.Func-Cover1 __ y) prop-pi *> X.Func-Cover1_<= {_} {_} {<=-refl} *> path (\lam i => X.R.Func-id i y)
-          })
-          \lam y => inv $ pmap (X.Func-Cover1 bc) (inv X.Func-Cover1_<=) *> X.Func-Cover1-o *> pmap (X.Func-Cover1 __ y) prop-pi *> X.Func-Cover1_<=
   }
 
 -- | Every element is covered by the image of `incl`.

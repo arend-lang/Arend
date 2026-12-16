@@ -153,6 +153,10 @@
         | suc j => IJoin-cond j <=∘ join-right
       }) $ compact_join (ac 0) $ compact_IJoin \lam j => ac (suc j)
 
+  -- | The meet of two finite joins is compact if the meets of their summands are.
+  \lemma compact_IJoin-meet {l m : Array E} (c : \Pi (i : Fin l.len) (j : Fin m.len) -> IsCompactOpen (l i ∧ m j)) : IsCompactOpen (IJoin l ∧ IJoin m)
+    => transportInv IsCompactOpen IJoin-rdistr $ compact_IJoin {_} {\lam i => l i ∧ IJoin m} \lam i => transportInv IsCompactOpen IJoin-ldistr $ compact_IJoin {_} {\lam j => l i ∧ m j} (c i)
+
   \func IsCompact => IsCompactOpen top
 
   \type IsLocallyCompact => \Pi (x : E) -> x <= Join (<< x)

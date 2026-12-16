@@ -104,9 +104,6 @@
         | f_sec x => inv_phi phi phi-e a
       }
 
-    \lemma func-comp.{u} {Y : SchemeSite.{u}} {a b c : Y} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : Y.R a} : Y.R.Func cb (Y.R.Func ba x) = Y.R.Func ca x
-      => inv (path \lam i => Y.R.Func-o i x) *> pmap (Y.R.Func __ x) prop-pi
-
     \lemma inv-natural.{u} {X Y : SchemeSite.{u}} {e : X -> Y} {e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)}
                            (phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))) (phi-e : \Pi (a : X) -> IsEquiv (phi a))
                            (phi-natural : \Pi {a b : X} (ba : b <= a) (x : X.R a) -> Y.R.Func (e-char.1 ba) (phi a x) = phi b (X.R.Func ba x))
@@ -121,8 +118,8 @@
       | <=f*-left b'b by => e-char.1 b'b <=∘ by
       | <=f*-right => <=∘
       | f# {y} {b} by => phi-inv phi phi-e b RingHom.∘ Y.R.Func by
-      | f#-left b'b by b'y {x} => inv-natural {X} {Y} {e} {e-char} phi phi-e phi-natural b'b _ *> pmap (phi-inv phi phi-e _) (func-comp (e-char.1 b'b) by b'y)
-      | f#-right yy' {b} by by' {x} => pmap (phi-inv phi phi-e b) (func-comp by yy' by')
+      | f#-left b'b by b'y {x} => inv-natural {X} {Y} {e} {e-char} phi phi-e phi-natural b'b _ *> pmap (phi-inv phi phi-e _) (Y.restrict-comp (e-char.1 b'b) by b'y)
+      | f#-right yy' {b} by by' {x} => pmap (phi-inv phi phi-e b) (Y.restrict-comp by yy' by')
       | <=f*-top {b} => cover-refl $ inP (e b, <=-refl)
       | <=f*-meet {_} {_} {b} p q => cover-refl $ inP (e b, p, q, <=-refl)
       | <=f*-loc {y} {y'} y'y {b} by => \case Y.loc-stable by y'y \with {
@@ -140,8 +137,8 @@
       | <=f*-left => <=∘
       | <=f*-right ya aa' => ya <=∘ e-char.1 aa'
       | f# {a} {y} ya => Y.R.Func ya RingHom.∘ phi a
-      | f#-left y'y ya y'a {x} => func-comp y'y ya y'a
-      | f#-right {a} {a'} aa' {y} ya ya' {x} => pmap (Y.R.Func ya) (inv $ phi-natural aa' x) *> func-comp ya (e-char.1 aa') ya'
+      | f#-left y'y ya y'a {x} => Y.restrict-comp y'y ya y'a
+      | f#-right {a} {a'} aa' {y} ya ya' {x} => pmap (Y.R.Func ya) (inv $ phi-natural aa' x) *> Y.restrict-comp ya (e-char.1 aa') ya'
       | <=f*-top {y} => \case e-surj y \with {
         | inP (a,p) => cover-refl $ inP (a, transportInv (_ <=) p <=-refl)
       }
@@ -162,7 +159,7 @@
       : fromPrehom e e-char e-surj phi phi-e phi-natural SchemeSitePrehom.∘ toPrehom e e-char e-surj phi phi-e phi-natural = SchemeSitePrehom.id
       => SchemeSitePrehom.equals {X} {X} {fromPrehom e e-char e-surj phi phi-e phi-natural SchemeSitePrehom.∘ toPrehom e e-char e-surj phi phi-e phi-natural} {SchemeSitePrehom.id}
         (\lam b a => (\lam (inP (y,by,ya)) => e-char.2 (by <=∘ ya), \lam ba => inP (e b, <=-refl, e-char.1 ba)))
-        \lam a b (inP (y,by,ya)) ba x => compose.f#-eval *> pmap (phi-inv phi phi-e b) (func-comp by ya (e-char.1 ba) *> phi-natural ba x) *> inv_phi phi phi-e b
+        \lam a b (inP (y,by,ya)) ba x => compose.f#-eval *> pmap (phi-inv phi phi-e b) (Y.restrict-comp by ya (e-char.1 ba) *> phi-natural ba x) *> inv_phi phi phi-e b
 
     \lemma to_from.{u} {X Y : SchemeSite.{u}} {e : X -> Y} {e-char : \Pi {a b : X} -> (a <= b) <-> (e a <= e b)} {e-surj : \Pi (y : Y) -> ∃ (x : X) (e x = y)}
                         {phi : \Pi (a : X) -> RingHom (X.R a) (Y.R (e a))} {phi-e : \Pi (a : X) -> IsEquiv (phi a)}
@@ -172,5 +169,5 @@
         (\lam y z => (\lam (inP (a,ya,az)) => ya <=∘ az, \lam yz => \case e-surj y \with {
           | inP (a,p) => inP (a, transportInv (_ <=) p <=-refl, transportInv (<= _) p yz)
         }))
-        \lam z y (inP (a,ya,az)) yz x => compose.f#-eval *> pmap (Y.R.Func ya) (phi_inv phi phi-e a) *> func-comp ya az yz
+        \lam z y (inP (a,ya,az)) yz x => compose.f#-eval *> pmap (Y.R.Func ya) (phi_inv phi phi-e a) *> Y.restrict-comp ya az yz
   }

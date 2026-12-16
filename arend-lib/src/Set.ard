@@ -65,6 +65,11 @@
     | byRight b => q' b
   }
 
+\lemma Dec_-> {A B : \Prop} (d : Dec A) (e : Dec B) : Dec (A -> B) \elim d, e
+  | no q, _ => yes \lam a => absurd (q a)
+  | _, yes b => yes \lam _ => b
+  | yes a, no q => no \lam f => q (f a)
+
 \func SigmaDecide {A : Decide} (B : A -> Decide) : Decide (\Sigma (a : A) (B a)) \cowith
   | decide => \case A.decide \with {
     | yes a => \case decide {B a} \with {

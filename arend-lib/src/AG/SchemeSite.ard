@@ -24,7 +24,6 @@
 \import Function.Meta
 \import Logic
 \import Logic.Meta
-\import Logic.Unique
 \import Meta
 \import Order.Lattice
 \import Order.PartialOrder
@@ -76,6 +75,30 @@
         | inP (c',Uc',cc') => inP (b, c', bc <=∘ cc', Uc', ba', bl)
       }) a'<=V
     }
+
+  \lemma restrict-comp {a b c : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} : R.Func cb (R.Func ba x) = R.Func ca x
+    => inv (path \lam i => R.Func-o i x) *> pmap (R.Func __ x) prop-pi
+
+  \lemma cover-lower {a b : P} (ba : b <= a) : Cover1 {toSite} b a
+    => cover-inj ba idp
+
+  -- | Every covering has a finite subcovering.
+  \lemma toSite-algebraic : toSite.IsAlgebraic
+    => \lam {a} {U} (inP (l,p)) => \case FinSet.finiteAC (\lam j => (l j).2.2) \with {
+      | inP h => inP (\lam j => (h j).2, \lam j => (h j).4, cover-basic $ inP (mkArray \lam j => later ((l j).1, ((l j).2.1,
+                    inP ((h j).1, (h j).2, (h j).3, TSetIm-con j, (h j).5, (h j).6))), p))
+    }
+
+  -- | Equivalent elements have the same ring of sections.
+  \lemma loc-equivalent {a b c : P} (ba : b <= a) (ca : c <= a) {x : R a} (cl : IsLocalizationAt ca x)
+                         (cb : Cover1 {toSite} c b) (bc : Cover1 {toSite} b c) : IsLocalizationAt ba x
+    => Localization.equiv-transport1 cl MonoidHom.id (inP idEquiv) (Func-Cover1 bc)
+        (inP \new QEquiv {
+          | ret => Func-Cover1 cb
+          | ret_f y => Func-Cover1-o *> pmap (Func-Cover1 __ y) prop-pi *> Func-Cover1_<= {_} {_} {_} {<=-refl} *> path (\lam i => R.Func-id i y)
+          | f_sec y => Func-Cover1-o *> pmap (Func-Cover1 __ y) prop-pi *> Func-Cover1_<= {_} {_} {_} {<=-refl} *> path (\lam i => R.Func-id i y)
+        })
+        \lam y => inv $ pmap (Func-Cover1 bc) (inv Func-Cover1_<=) *> Func-Cover1-o *> pmap (Func-Cover1 __ y) prop-pi *> Func-Cover1_<=
 
   \protected \func toLocale : Locale
     => SiteLocale toSite

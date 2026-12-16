@@ -1,0 +1,135 @@
+{- | Connected subsets of a finite graph.
+ -   Subsets are represented by functions to {Bool}, and edges are given by a decidable symmetric relation `R`.
+ -   The set of connected subsets is finite ({ConnectedSubsetFin}), the union of adjacent connected subsets is connected ({connected-union}),
+ -   and a connected subset can be obtained from its non-empty subset by adding adjacent elements one by one ({connected-induction}).
+ -}
+
+\import Arith.Nat
+\import Order.Biordered
+\import Data.Bool
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Set.Fin.Instances
+\import Set.Fin.Pi
+
+\func subsetUnion {G : \Type} (S T : G -> Bool) : G -> Bool
+  => \lam g => S g or T g
+
+\func subsetSingle {G : DecSet} (g : G) : G -> Bool
+  => g ==
+  \where {
+    \lemma char {G : DecSet} {g h : G} : subsetSingle g h = true <-> g = h
+      => decToBool-char
+  }
+
+-- | `T` is closed under `R` in `S`.
+\type IsClosedSubset {G : \Set} (R : G -> G -> \Prop) (S T : G -> Bool) : \Prop
+  => \Pi (g h : G) -> T g = true -> S h = true -> R g h -> T h = true
+
+-- | A subset `S` is connected if it is non-empty and every `T` which meets `S` and is closed under `R` in `S` contains `S`.
+\type IsConnectedSubset {G : \Set} (R : G -> G -> \Prop) (S : G -> Bool) : \Prop
+  => \Sigma (∃ (g : G) (S g = true)) (\Pi (T : G -> Bool) (g : G) -> S g = true -> T g = true -> IsClosedSubset R S T -> \Pi (h : G) -> S h = true -> T h = true)
+
+\lemma connected-dec {G : FinSet} {R : G -> G -> \Prop} (Rd : \Pi (g h : G) -> Dec (R g h)) (S : G -> Bool) : Dec (IsConnectedSubset R S)
+  => \let | closedDec T : Dec (IsClosedSubset R S T) => \case piDec (\lam g => piDec \lam h => Dec_-> (decideEq (T g) true) $ Dec_-> (decideEq (S h) true) $ Dec_-> (Rd g h) $ decideEq (T h) true) \with {
+              | yes c => yes c
+              | no q => no \lam c => q c
+            }
+          | closureDec => piDec {FunFin G BoolFin} \lam T => piDec {G} \lam g => Dec_-> (decideEq (S g) true) $ Dec_-> (decideEq (T g) true) $
+              Dec_-> (closedDec T) $ piDec {G} \lam h => Dec_-> (decideEq (S h) true) $ decideEq (T h) true
+     \in \case FinDecExists {G} (\lam g => decideEq (S g) true), closureDec \with {
+       | yes p, yes q => yes (p,q)
+       | no p, _ => no \lam c => p c.1
+       | _, no q => no \lam c => q c.2
+     }
+  \where {
+    \lemma piDec {A : FinSet} {B : A -> \Prop} (d : \Pi (a : A) -> Dec (B a)) : Dec (\Pi (a : A) -> B a)
+      => Decide.decide {FinDec {A} \lam a => dec_decide (d a)}
+  }
+
+\lemma connected-single {G : DecSet} {R : G -> G -> \Prop} (g : G) : IsConnectedSubset R (subsetSingle g)
+  => (inP (g, subsetSingle.char.2 idp), \lam T g' p q _ h r => transport (T __ = true) (inv (subsetSingle.char.1 p) *> subsetSingle.char.1 r) q)
+
+-- | The union of two connected subsets is connected if some of their elements are adjacent.
+\lemma connected-union {G : \Set} {R : G -> G -> \Prop} (Rsym : \Pi {g h : G} -> R g h -> R h g) {S T : G -> Bool}
+                       (Sc : IsConnectedSubset R S) (Tc : IsConnectedSubset R T) {s t : G} (Ss : S s = true) (Tt : T t = true) (st : R s t)
+  : IsConnectedSubset R (subsetUnion S T)
+  => \have | left {S T : G -> Bool} (Sc : IsConnectedSubset R S) (Tc : IsConnectedSubset R T) {s t : G} (Ss : S s = true) (Tt : T t = true) (st : R s t)
+                  (V : G -> Bool) (g : G) (Sg : S g = true) (Vg : V g = true) (VS : IsClosedSubset R S V) (VT : IsClosedSubset R T V)
+               : \Sigma (\Pi (h : G) -> S h = true -> V h = true) (\Pi (h : G) -> T h = true -> V h = true)
+             => \have Sh => Sc.2 V g Sg Vg VS
+                \in (Sh, Tc.2 V t Tt (VT s t (Sh s Ss) Tt st) VT)
+     \in (TruncP.map Sc.1 \lam (g,p) => (g, or.fromOr $ byLeft p), \lam V g STg Vg c =>
+            \have | VS : IsClosedSubset R S V => \lam g h p q => c g h p (or.fromOr $ byLeft q)
+                  | VT : IsClosedSubset R T V => \lam g h p q => c g h p (or.fromOr $ byRight q)
+            \in \lam h STh => \case or.toOr STg, or.toOr STh \with {
+              | byLeft p, byLeft q => (left Sc Tc Ss Tt st V g p Vg VS VT).1 h q
+              | byLeft p, byRight q => (left Sc Tc Ss Tt st V g p Vg VS VT).2 h q
+              | byRight p, byLeft q => (left Tc Sc Tt Ss (Rsym st) V g p Vg VT VS).2 h q
+              | byRight p, byRight q => (left Tc Sc Tt Ss (Rsym st) V g p Vg VT VS).1 h q
+            })
+
+-- | A connected subset `S` can be obtained from its non-empty subset by adding adjacent elements one by one.
+\lemma connected-induction {G : FinSet} {R : G -> G -> \Prop} (Rd : \Pi (g h : G) -> Dec (R g h)) {S : G -> Bool} (Sc : IsConnectedSubset R S)
+                           (P : (G -> Bool) -> \Prop) (step : \Pi {T : G -> Bool} (g h : G) -> T g = true -> S h = true -> R g h -> P T -> P (subsetUnion T (subsetSingle h)))
+                           {T : G -> Bool} (TS : \Pi {g : G} -> T g = true -> S g = true) {g : G} (Tg : T g = true) (PT : P T) : P S
+  => aux (suc (complementFin T).card) T TS Tg PT id<suc
+  \where {
+    \lemma complementFin {G : FinSet} (T : G -> Bool) : FinSet (\Sigma (g : G) (T g = false))
+      => SigmaFin G \lam g => DecFin (decideEq (T g) false)
+
+    \private \lemma aux (n : Nat) (T : G -> Bool) (TS : \Pi {g : G} -> T g = true -> S g = true) {g : G} (Tg : T g = true) (PT : P T) (c : (complementFin T).card < n) : P S \elim n
+      | 0 => \case c
+      | suc n => \case FinDecExists {ProdFin G G} {\lam s => \Sigma (T s.1 = true) (\Sigma (S s.2 = true) (\Sigma (R s.1 s.2) (T s.2 = false)))}
+                        (\lam s => Decide.decide {ProductDecide (dec_decide (decideEq (T s.1) true)) (ProductDecide (dec_decide (decideEq (S s.2) true)) (ProductDecide (dec_decide (Rd s.1 s.2)) (dec_decide (decideEq (T s.2) false))))}) \with {
+        | yes (inP ((t,h),(Tt,(Sh,(th,Th))))) => aux n (subsetUnion T (subsetSingle h))
+            (\lam p => \case or.toOr p \with {
+              | byLeft q => TS q
+              | byRight q => transport (S __ = true) (subsetSingle.char.1 q) Sh
+            }) (or.fromOr $ byLeft Tg) (step t h Tt Sh th PT) $
+            card_inj-strict {complementFin (subsetUnion T (subsetSingle h))} {complementFin T}
+              (\lam s => (s.1, or.false-left s.2)) (\lam p => ext (pmap __.1 p)) (h,Th)
+              (\lam s p => true/=false $ inv (subsetSingle.char.2 $ inv $ pmap __.1 p) *> or.false-right s.2) <∘l <_suc_<= c
+        | no q => transport P (ext \lam g' => bool-ext TS $ Sc.2 T g (TS Tg) Tg (\lam t h Tt Sh th => \case decideEq (T h) true \with {
+            | yes e => e
+            | no e => absurd $ q $ inP ((t,h), (Tt, (Sh, (th, not-true e))))
+          }) g') PT
+      }
+
+    \lemma not-true {b : Bool} (p : b /= true) : b = false \elim b
+      | true => absurd (p idp)
+      | false => idp
+  }
+
+{- | The type of connected subsets.
+ -   It is ordered by the reverse inclusion.
+ -}
+\type ConnectedSubset {G : \Set} (R : G -> G -> \Prop) => \Sigma (S : G -> Bool) (IsConnectedSubset R S)
+
+\lemma ConnectedSubsetFin {G : FinSet} {R : G -> G -> \Prop} (Rd : \Pi (g h : G) -> Dec (R g h)) : TruncP (FinSet (ConnectedSubset R))
+  => inP $ FinSet-transport (SigmaFin (FunFin G BoolFin) \lam S => DecFin (connected-dec Rd S)) $ later \new QEquiv {
+    | f s => s
+    | ret s => s
+    | ret_f => idpe
+    | f_sec => idpe
+  }
+
+\instance ConnectedSubsetPreorder {G : \Set} (R : G -> G -> \Prop) : Preorder (ConnectedSubset R)
+  | <= S T => \Pi (g : G) -> T.1 g = true -> S.1 g = true
+  | <=-refl _ p => p
+  | <=-transitive ST TU g p => ST g (TU g p)
+
+\lemma connectedSubset-dec {G : FinSet} {R : G -> G -> \Prop} (S T : ConnectedSubset R) : Dec (S <= T)
+  => \case connected-dec.piDec (\lam g => Dec_-> (decideEq (T.1 g) true) (decideEq (S.1 g) true)) \with {
+    | yes p => yes p
+    | no q => no \lam p => q p
+  }

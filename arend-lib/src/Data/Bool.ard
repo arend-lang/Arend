@@ -52,6 +52,12 @@
       | false, true, _ => idp
       | false, false, byLeft ()
       | false, false, byRight ()
+
+    \lemma false-left {x y : Bool} (p : x or y = false) : x = false \elim x, p
+      | false, _ => idp
+
+    \lemma false-right {x y : Bool} (p : x or y = false) : y = false \elim x, p
+      | false, p => p
   }
 
 \func \infixl 2 xor (a b : Bool) : Bool \with
