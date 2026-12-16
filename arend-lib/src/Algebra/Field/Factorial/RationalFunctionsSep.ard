@@ -1,0 +1,357 @@
+{- | **Theorem VII.1.10, separable case** (Mines–Richman–Ruitenburg): if `k` is separably factorial, then so is `k(X)`.
+
+     MRR interpolate a root of a monic polynomial over `k[X]` from its values at many points of `k`, which need not
+     exist when `k` is finite. We take the points in a separably factorial extension `L` of `k` with a basis: either `L = k`,
+     or a splitting field of $X^q - X$ (Corollary VII.2.4), where $q = 0$ in `k`; see {natCoef-points} and {splitting-points}.
+
+     * {rational-roots-points}: the root test for a primitive `g ∈ k[X][Y]`, by interpolating `a·z` for a root `z` from its values in `L`;
+     * {rational-roots-dec}: the root test for a primitive `g ∈ k[X][Y]`;
+     * {rational-functions-sepRootTest}, {rational-functions-sepFactorial}: the theorem.
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.DVR.FractionField
+\import Algebra.Field
+\import Algebra.Field.Factorial
+\import Algebra.Field.Factorial.FieldPolyDomain
+\import Algebra.Field.Factorial.FiniteExtension
+\import Algebra.Field.Factorial.Separable
+\import Algebra.Field.Factorial.Splitting
+\import Algebra.Field.Factorial.UFDQuotient
+\import Algebra.Field.Galois.Group
+\import Algebra.Field.Splitting
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Characteristic
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Content
+\import Algebra.Ring.Poly.ContentFraction
+\import Algebra.Ring.Poly.Derivative
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.Poly.Interpolation
+\import Algebra.Domain.Kronecker
+\import Algebra.Ring.Poly.LinearFactors
+\import Algebra.Ring.Poly.Separable
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Arith.Prime
+\import Data.Fin
+\import Data.Or
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Set.Fin.Pi
+\open Monoid
+
+-- | Either the first `M` natural numbers are distinct in `k`, or $q = 0$ in `k` for some $q > M$.
+\lemma natCoef-points {k : DiscreteField} (M : Nat) : IsInj (\lam (i : Fin M) => k.natCoef i) || (∃ (q : Nat) (M < q) (1 < q) (k.natCoef q = 0))
+  => \case FinSet.searchFin (\lam (i : Fin M) => ∃ (j : Fin M) (i < j) (k.natCoef i = k.natCoef j))
+             (\lam i => \case FinSet.searchFin (\lam (j : Fin M) => \Sigma (i < j) (k.natCoef i = k.natCoef j))
+                                (\lam j => \case LinearOrder.dec<_<= i j, decideEq (k.natCoef i) (k.natCoef j) \with {
+                                  | inl i<j, yes e => yes (i<j, e)
+                                  | inr j<=i, _ => no \lam r => j<=i r.1
+                                  | _, no n => no \lam r => n r.2
+                                }) \with {
+               | inl (j, r, _) => yes (inP (j, r.1, r.2))
+               | inr n => no \lam (inP (j, i<j, e)) => n j (i<j, e)
+             }) \with {
+    | inr none => byLeft \lam {i} {j} e => \case LinearOrder.trichotomy i j \with {
+        | less i<j => absurd (none i (inP (j, i<j, e)))
+        | equals i=j => fin_nat-inj i=j
+        | greater j<i => absurd (none j (inP (i, j<i, inv e)))
+      }
+    | inl (i, inP (j, i<j, e), _) =>
+      \case natCoef-zero-prime {k} (\lam q => <-irreflexive (transport (0 <) q (<_-' i<j))) (char-diff i<j e) \with {
+        | inP (p, pp, pz) =>
+          byRight $ inP (pow p (suc M), lt-pow (prime>1 pp) <∘ lt-pow-suc (prime>1 pp), suc_<_<= (zero<=_ <∘r lt-pow {p} {M} (prime>1 pp)) <∘r lt-pow-suc (prime>1 pp),
+                         roots-small.natCoef-pow-zero NatOrder.zero<suc pz)
+      }
+  }
+  \where {
+    \lemma char-diff {k : DiscreteField} {i j : Nat} (i<j : i < j) (e : k.natCoef i = k.natCoef j) : k.natCoef (j -' i) = 0
+      => \have h : k.natCoef i + k.natCoef (j -' i) = k.natCoef i + 0 => inv Semiring.natCoef_+ *> pmap k.natCoef (<=_exists (LinearOrder.<_<= i<j)) *> inv e *> inv zro-right
+         \in inv zro-left *> pmap (`+ _) (inv negative-left) *> +-assoc *> pmap (negative _ +) h *> inv +-assoc *> pmap (`+ 0) negative-left *> zro-left
+
+    \lemma lt-pow {p n : Nat} (p>1 : 1 < p) : n < pow p n \elim n
+      | 0 => NatOrder.zero<suc
+      | suc n => suc_<_<= (lt-pow {p} {n} p>1) <∘r lt-pow-suc {p} {n} p>1
+
+    \lemma lt-pow-suc {p n : Nat} (p>1 : 1 < p) : pow p n < pow p (suc n) \elim n
+      | 0 => transportInv (__ < _) (NatSemiring.ide-left {1}) (transportInv (1 <) (NatSemiring.ide-left {p}) p>1)
+      | suc n => NatSemiring.<_*_positive-left (lt-pow-suc {p} {n} p>1) (NatOrder.zero<suc <∘ p>1)
+  }
+
+-- | If $q = 0$ in `k`, where $q > 1$, then a splitting field of $X^q - X$ over `k` has `q` distinct elements.
+\lemma splitting-points {k L : DiscreteField} {q : Nat} (q>1 : 1 < q) (qz : k.natCoef q = 0) {h : RingHom k L} (s : IsSplittingField (roots-small.xq q) h)
+  : ∃ (pts : Array L q) (IsInj pts) \elim s
+  | inP (l, c, _, qe) =>
+    \let ls => \new Array L l.len (\lam j => l j)
+    \in \have | xqs : IsSeparable (roots-small.xq {k} q) => roots-small.xq-separable qz
+              | qe' : polyMap h (roots-small.xq q) = c PolyRing.*c prodLin ls => qe *> pmap (c PolyRing.*c) (prodLin_BigProd ls)
+              | xq/=0 : polyMap h (roots-small.xq {k} q) /= 0 => separable/=0-field (IsSeparable_polyMap xqs)
+              | c/=0 : c /= 0 => \lam c=0 => xq/=0 (qe' *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c)
+              | dl : l.len = q => splitting-length {k} {L} {h} (separable/=0-field xqs) qe *> xq-degree q>1
+              | ls-sep : IsSeparable (prodLin ls) => transport IsSeparable (inv PolyRing.*c-assoc *> pmap (PolyRing.`*c _) (L.finv-left c/=0) *> PolyRing.ide_*c)
+                                                     (separable_*c (L.nonZero-Inv (L.finv/=0 c/=0)) (rewriteI qe' (IsSeparable_polyMap {h} xqs)))
+    \in transport (\lam n => ∃ (pts : Array L n) (IsInj pts)) dl $ inP (ls, prodLin-separable-inj ls-sep (\lam p => L.zro/=ide p))
+  \where {
+    \lemma xq-degree {k : DiscreteField} {q : Nat} (q>1 : 1 < q) : degree (roots-small.xq {k} q) = q
+      => \have | X/=0 : padd {k} 1 0 /= 0 => \lam e => k.zro/=ide (inv (pmap (polyCoef __ 1) e))
+               | nX/=0 : negative (padd {k} 1 0) /= 0 => \lam e => X/=0 (inv AddGroup.negative-isInv *> pmap negative e *> AddGroup.negative_zro)
+               | dX : degree< (padd {k} 1 0) 2 => degree_degree< (transportInv (__ < 2) (kronecker1.linear-degree {k} 0) id<suc)
+               | dm : degree (monomial {k} 1 q) = q => degree_monomial (\lam p => k.zro/=ide (inv p))
+         \in degree_+ (transportInv (_ <) dm (degree<_degree nX/=0 (degree<_negative dX) <∘l suc_<_<= q>1)) *> dm
+  }
+
+-- | Among `n + deg P` distinct points, `n` distinct ones are not roots of a nonzero `P`.
+\lemma avoid-roots {L : DiscreteField} {P : Poly L} (P/=0 : P /= 0) {n : Nat} (pts : Array L) (big : n Nat.+ degree P <= pts.len) (inj : IsInj pts)
+  : ∃ (y : Array L n) (IsInj y) (\Pi (j : Fin n) -> polyEval P (y j) /= 0)
+  => TruncP.map (aux (\new Array L pts.len (\lam j => pts j)) inj P/=0 big) \lam t => (t.1, t.2, t.3)
+  \where {
+    \lemma aux {L : DiscreteField} {m : Nat} (pts : Array L m) (inj : IsInj pts) {P : Poly L} (P/=0 : P /= 0) {n : Nat} (big : n Nat.+ degree P <= m)
+      : ∃ (y : Array L n) (IsInj y) (\Pi (j : Fin n) -> polyEval P (y j) /= 0) (\Pi (j : Fin n) -> ∃ (i : Fin m) (y j = pts i)) \elim m, pts, n
+      | _, _, 0 => inP (nil, \lam {i} => \case i \with {}, \lam j => \case j \with {}, \lam j => \case j \with {})
+      | 0, nil, suc n => absurd (big NatOrder.zero<suc)
+      | suc m, x :: pts, suc n => \have inj' : IsInj pts => \lam e => unfsuc (inj e)
+        \in \case decideEq (polyEval P x) 0 \with {
+          | no Px/=0 => \case aux pts inj' P/=0 {n} (\lam c => big (NatOrder.suc<suc c)) \with {
+            | inP (y, yi, yP, ym) => inP (x :: y, inj-cons yi \lam j e => \case ym j \with {
+                | inP (i, yj=) => fsuc/=0 (inv (inj {0} {suc i} (e *> yj=)))
+              }, \case \elim __ \with {
+                | 0 => Px/=0
+                | suc j => yP j
+              }, \case \elim __ \with {
+                | 0 => inP (0, idp)
+                | suc j => TruncP.map (ym j) \lam t => (suc t.1, t.2)
+              })
+          }
+          | yes Px=0 =>
+            \let Q => rootDiv P x
+            \in \have | P= : P = Q * padd 1 (negative x) => rootDiv_* Px=0
+                      | Q/=0 : Q /= 0 => \lam e => P/=0 (P= *> pmap (`* _) e *> Semiring.zro_*-left {PolyRing L} {padd 1 (negative x)})
+                      | dP : degree P = suc (degree Q) => rootPolyDivision_degree P/=0 Px=0 {0}
+            \in \case aux pts inj' Q/=0 {suc n} (\lam c => big (transport (\lam d => suc m < suc n Nat.+ d) (inv dP) (NatOrder.suc<suc c))) \with {
+              | inP (y, yi, yQ, ym) => inP (y, yi, \lam j e => \case ym j \with {
+                  | inP (i, yj=) => \case L.zeroProduct (inv (polyEvalRingHom (y j)).func-* *> pmap (polyEval __ (y j)) (inv P=) *> e) \with {
+                    | byLeft Qy=0 => yQ j Qy=0
+                    | byRight lin=0 => fsuc/=0 $ inv $ inj {0} {suc i} (inv (AddGroup.fromZero (inv (roots-finite.linear-eval x (y j)) *> lin=0)) *> yj=)
+                  }
+                }, \lam j => TruncP.map (ym j) \lam t => (suc t.1, t.2))
+            }
+        }
+
+    \lemma inj-cons {A : \Set} {n : Nat} {x : A} {l : Array A n} (li : IsInj l) (nx : \Pi (j : Fin n) -> x /= l j) : IsInj (x :: l)
+      => \lam {i} {j} => \case \elim i, \elim j \with {
+        | 0, 0 => \lam _ => idp
+        | 0, suc j => \lam e => absurd (nx j e)
+        | suc i, 0 => \lam e => absurd (nx i (inv e))
+        | suc i, suc j => \lam e => pmap fsuc (li e)
+      }
+  }
+
+
+-- | Whether a polynomial of degree `< N` over `L` comes from `k` is decidable if membership in the image of `k` is.
+\lemma polyMap-image-dec {k L : DiscreteField} (h : RingHom k L) (img : \Pi (y : L) -> Dec (∃ (c : k) (h c = y))) {N : Nat} {W : Poly L}
+  (dW : degree< W N) : Dec (∃ (w : Poly k) (polyMap h w = W))
+  => \case FinSet.searchFin (\lam (i : Fin N) => Not (∃ (c : k) (h c = polyCoef W i))) (\lam i => \case img (polyCoef W i) \with {
+    | yes e => no \lam n => n e
+    | no n => yes n
+  }) \with {
+    | inl (i, ni, _) => no \lam (inP (w, e)) => ni (inP (polyCoef w i, inv polyCoef_polyMap *> pmap (polyCoef __ i) e))
+    | inr all => yes \case FinSet.finiteAC (\lam (i : Fin N) => \case img (polyCoef W i) \with {
+      | yes e => e
+      | no n => absurd (all i n)
+    }) \with {
+      | inP cs =>
+        \let arr => \new Array k N (\lam i => (cs i).1)
+        \in inP (Poly.fromArray arr, poly-ext \lam m => \case LinearOrder.dec<_<= m N \with {
+          | inl m<N => polyCoef_polyMap *> pmap (\lam j => h (polyCoef (Poly.fromArray arr) j)) (inv toFin=id)
+                         *> pmap h (polyCoef_fromArray {k} {arr} {toFin m m<N}) *> (cs (toFin m m<N)).2 *> pmap (polyCoef W) toFin=id
+          | inr N<=m => polyCoef_polyMap *> pmap h (fromArray_degree< {k} {arr} N<=m) *> h.func-zro *> inv (dW N<=m)
+        })
+    }
+  }
+
+-- | Clearing denominators in a Bezout identity for separability: $U g + V g' = d$ with $d \neq 0$ in `R`.
+\lemma sep-clear {R : IntegralDomain.Dec} {g : Poly R} (gs : IsSeparable (polyMap frac g))
+  : ∃ (U V : Poly R) (d : R) (d /= 0) (U * g + V * polyDeriv g = padd pzero d) \elim gs
+  | inP (u, v, e) => \case clear-denominators u, clear-denominators v \with {
+    | inP (du, du/=0, U0, U0=), inP (dv, dv/=0, V0, V0=) =>
+      inP (dv PolyRing.*c U0, du PolyRing.*c V0, du * dv, R.nonZero_* du/=0 dv/=0, polyMap-inj frac.inj $
+        \have | m : polyMap frac (dv PolyRing.*c U0 * g + du PolyRing.*c V0 * polyDeriv g)
+                      = (frac dv PolyRing.*c polyMap frac U0) * polyMap frac g + (frac du PolyRing.*c polyMap frac V0) * polyDeriv (polyMap frac g)
+                  => (polyMapRingHom frac).func-+ *> pmap2 (+) ((polyMapRingHom frac).func-* *> pmap (`* _) polyMapRingHom.polyMap_*c)
+                        ((polyMapRingHom frac).func-* *> pmap2 (*) polyMapRingHom.polyMap_*c (inv polyDeriv_polyMap))
+              | m2 : (frac dv PolyRing.*c polyMap frac U0) * polyMap frac g + (frac du PolyRing.*c polyMap frac V0) * polyDeriv (polyMap frac g)
+                       = polyHom (frac du) * polyHom (frac dv) * (u * polyMap frac g + v * polyDeriv (polyMap frac g))
+                  => pmap2 (\lam A B => A * polyMap frac g + B * polyDeriv (polyMap frac g))
+                       (pmap (frac dv PolyRing.*c) (inv U0=) *> PolyRing.*c_* *> pmap (polyHom (frac dv) *) (PolyRing.*c_* {_} {frac du} {u}))
+                       (pmap (frac du PolyRing.*c) (inv V0=) *> PolyRing.*c_* *> pmap (polyHom (frac du) *) (PolyRing.*c_* {_} {frac dv} {v}))
+                     *> scale-lem {PolyAlgebra (FieldOfQuotients R)} {polyHom (frac du)} {polyHom (frac dv)} {u} {v}
+        \in m *> m2 *> pmap (_ *) e *> ide-right *> inv polyHom.func-* *> pmap polyHom (inv frac.func-*))
+  }
+  \where
+    \lemma scale-lem {E : CRing} {a b u v x y : E} : b * (a * u) * x + a * (b * v) * y = a * b * (u * x + v * y)
+      => equation.cRing
+
+-- | A Bezout identity $U g + V g' = d$ over `k[X]` specializes to a separable polynomial at every `x` with $d(x) \neq 0$.
+\lemma eval-separable {k L : DiscreteField} (h : RingHom k L) (x : L) {g U V : Poly (PolyRing k)} {d : Poly k}
+  (UV= : U * g + V * polyDeriv g = padd pzero d) (dx : polyMapEval h d x /= 0) : IsSeparable (polyMap (polyMapEvalRingHom h x) g)
+  => \let | ev => polyMapEvalRingHom h x
+          | P => polyMapRingHom ev
+     \in inP (polyHom (finv (ev d)) * P U, polyHom (finv (ev d)) * P V,
+          \have e : P U * P g + P V * polyDeriv (P g) = polyHom (ev d)
+                  => pmap2 (+) (inv P.func-*) (pmap (_ *) polyDeriv_polyMap *> inv P.func-*) *> inv P.func-+ *> pmap P UV=
+          \in inv-lem {PolyAlgebra L} {P U} {P V} {P g} {polyDeriv (P g)} {polyHom (ev d)} {polyHom (finv (ev d))} e (inv polyHom.func-* *> pmap polyHom (L.finv-left dx) *> polyHom.func-ide))
+  \where
+    \lemma inv-lem {E : CRing} {a b x y c ci : E} (e : a * x + b * y = c) (ic : ci * c = 1) : ci * a * x + ci * b * y = 1
+      => (equation.cRing : ci * a * x + ci * b * y = ci * (a * x + b * y)) *> pmap (ci *) e *> ic
+
+{- | **Separable root test for `k(X)`.** Let `g ∈ k[X][Y]` be primitive with $g(0) \neq 0$ and $U g + V g' = d \neq 0$. A
+     root of `g` in `k(X)` is `-s/t` with `tY + s | g`; then $w = a(-s/t)$ (`a` the leading coefficient of `g`) lies in
+     `k[X]`, has degree at most $\deg g(0) + \deg a$, and its value at a point `x` with $a(x) d(x) \neq 0$ is $a(x)$ times
+     a root of the separable $g(x, Y)$. So `w` can be found by interpolation in any extension `L` of `k` with a separable root test,
+     decidable image of `k`, and sufficiently many points. -}
+\lemma rational-roots-points {k L : DiscreteField} (h : RingHom k L) (rt : HasSepRootTest L) (img : \Pi (y : L) -> Dec (∃ (c : k) (h c = y)))
+  {g : Poly (FieldPolyDomain k)} (gp : IsPrimitivePoly g) (g0/=0 : polyCoef g 0 /= 0)
+  {U V : Poly (FieldPolyDomain k)} {d : Poly k} (d/=0 : d /= 0) (UV= : U * g + V * polyDeriv g = padd pzero d)
+  (pts : Array L) (big : suc (degree (polyCoef g 0) Nat.+ degree (leadCoef g)) Nat.+ degree (leadCoef g * d) <= pts.len) (inj : IsInj pts)
+  : Dec (∃ (z : FieldOfQuotients (FieldPolyDomain k)) (polyEval (polyMap frac g) z = 0))
+  => \let | a => leadCoef g
+          | B => a * d
+          | N => suc (degree (polyCoef g 0) Nat.+ degree a)
+     \in \have | a/=0 : a /= 0 => \lam p => primitive/=0 gp (leadCoef=0-lem p)
+               | B/=0 : B /= 0 => (FieldPolyDomain k).nonZero_* a/=0 d/=0
+               | h-inj : IsInj h => RingHom.field-isInj {k} {L} {h}
+               | BL/=0 : polyMap h B /= 0 => \lam e => B/=0 (polyMap-inj h-inj e)
+     \in \case avoid-roots BL/=0 {N} pts (transportInv (\lam n => N Nat.+ n <= pts.len) (degree_polyMap h-inj) big) inj \with {
+       | inP (y, yi, yB) =>
+         \let ev (j : Fin N) => polyMapEvalRingHom h (y j)
+         \in \have | ad/=0 (j : Fin N) : \Sigma (ev j a /= 0) (ev j d /= 0)
+                       => \have e : ev j a * ev j d /= 0 => \lam p => yB j ((ev j).func-* *> p)
+                          \in (\lam p => e (pmap (`* _) p *> zro_*-left), \lam p => e (pmap (_ *) p *> zro_*-right))
+                   | gjs (j : Fin N) : IsSeparable (polyMap (ev j) g) => eval-separable h (y j) UV= (ad/=0 j).2
+         \in \case roots-finite-sepProduct rt {BigProd (\new Array (Poly L) N (\lam j => polyMap (ev j) g))} (inP (\new Array (Poly L) N (\lam j => polyMap (ev j) g), gjs, idp)) \with {
+           | inP (Bs, BsR) => \case FinSet.finEq {FunFin (FinFin N) (FinFin Bs.len)} \with {
+             | inP E =>
+               \let W (n : Fin (FunFin (FinFin N) (FinFin Bs.len)).card) => interpolate y yi (\lam j => ev j a * Bs (E n j))
+               \in \case FinSet.finiteAC (\lam (n : Fin (FunFin (FinFin N) (FinFin Bs.len)).card) =>
+                     \case polyMap-image-dec h img (W n).2 \return ∃ (z : FieldOfQuotients (FieldPolyDomain k)) (\Pi (w : Poly k) -> polyMap h w = (W n).1 -> z = frac w * finv (frac a)) \with {
+                       | yes (inP (w0, e0)) => inP (frac w0 * finv (frac a), \lam w e => pmap (\lam w' => frac w' * finv (frac a)) (polyMap-inj h-inj (e0 *> inv e)))
+                       | no n => inP (0, \lam w e => absurd (n (inP (w, e))))
+                     }) \with {
+                 | inP cands => \case FinSet.searchFin (\lam n => polyEval (polyMap frac g) (cands n).1 = 0) (\lam n => decideEq _ _) \with {
+                   | inl (n, e, _) => yes (inP ((cands n).1, e))
+                   | inr none => no \lam (inP (z, gz)) => \case rational-root-test.linear-factor gz gp \with {
+                     | inP (s, t, s|g0, t|a, z=st, Lg) =>
+                       \let | u => t|a.inv
+                            | w : Poly k => negative (s * u)
+                       \in \have | a=tu : t * u = a => t|a.inv-right
+                                 | u/=0 : u /= 0 => \lam e => a/=0 (inv a=tu *> pmap (t *) e *> Semiring.zro_*-right {PolyRing k} {t})
+                                 | t/=0 : t /= 0 => \lam e => a/=0 (inv a=tu *> pmap (`* u) e *> Semiring.zro_*-left {PolyRing k} {u})
+                                 | dw : degree< w N => degree<_negative \case decideEq s 0 \with {
+                                   | yes s=0 => transportInv (degree< __ N) (pmap (`* u) s=0 *> Semiring.zro_*-left {PolyRing k} {u}) (\lam _ => idp)
+                                   | no s/=0 => degree_degree< {k} {s * u} {N} $ rewrite (degree_* s/=0 u/=0) $
+                                       NatSemiring.<=_+ (degree_LDiv s|g0 g0/=0) (degree_LDiv (LDiv.make t (*-comm *> a=tu)) a/=0) <∘r id<suc
+                                 }
+                                 | zw : frac w * finv (frac a) = z => pmap2 (\lam x y => x * finv y) (frac.func-negative *> pmap negative frac.func-*) (inv (pmap frac a=tu) *> frac.func-*)
+                                     *> pmap (_ *) (DiscreteField.finv_* {_} {frac t} {frac u}) *> cancel-lem (finv-right (frac.nonZero u/=0))
+                                     *> pmap (`* _) (inv frac.func-negative) *> inv z=st
+                                 | rho (j : Fin N) : ∃ (s' : Fin Bs.len) (ev j a * Bs s' = ev j w)
+                                     => \have | T/=0 : ev j t /= 0 => \lam e => (ad/=0 j).1 (pmap (ev j) (inv a=tu) *> (ev j).func-* *> pmap (`* _) e *> zro_*-left)
+                                              | TTi : ev j t * finv (ev j t) = 1 => finv-right T/=0
+                                              | rr : polyEval (polyMap (ev j) g) (negative (ev j s) * finv (ev j t)) = 0
+                                                  => \let | rho => negative (ev j s) * finv (ev j t)
+                                                          | Lt => padd (padd pzero t) s
+                                                     \in pmap (\lam P => polyEval (polyMap (ev j) P) rho) (inv Lg.inv-right)
+                                                      *> pmap (polyEval __ rho) ((polyMapRingHom (ev j)).func-* {Lt} {Lg.inv})
+                                                      *> (polyEvalRingHom rho).func-* {polyMap (ev j) Lt} {polyMap (ev j) Lg.inv}
+                                                      *> pmap (`* _) (lin-root {L} {ev j s} {ev j t} {finv (ev j t)} TTi) *> zro_*-left
+                                        \in TruncP.map (BsR ((polyEvalRingHom (negative (ev j s) * finv (ev j t))).func-BigProd {\new Array (Poly L) N (\lam i => polyMap (ev i) g)} *> L.BigProd_zro {\new Array L N (\lam i => polyEval (polyMap (ev i) g) (negative (ev j s) * finv (ev j t)))} j rr))
+                                              \lam q => (q.1, pmap (ev j a *) q.2 *> pmap (`* _) (pmap (ev j) (inv a=tu) *> (ev j).func-*) *> val-lem TTi
+                                                              *> inv (RingHom.func-negative {ev j} *> pmap negative (ev j).func-*))
+                       \in \case FinSet.finiteAC rho \with {
+                         | inP ch =>
+                           \let n => E.ret (\lam j => (ch j).1)
+                           \in \have Wn : (W n).1 = polyMap h w => interpolate-unique y yi (W n).2 (degree<_polyMap dw) \lam i =>
+                                      (W n).3 i *> pmap (\lam (f : Fin N -> Fin Bs.len) => ev i a * Bs (f i)) (E.f_sec _) *> (ch i).2
+                           \in none n (pmap (polyEval (polyMap frac g)) ((cands n).2 w (inv Wn) *> zw) *> gz)
+                       }
+                   }
+                 }
+               }
+           }
+         }
+     }
+  \where {
+    \lemma cancel-lem {E : CRing} {S Uu X Y : E} (UX : Uu * X = 1) : negative (S * Uu) * (X * Y) = negative S * Y
+      => (equation.cRing : negative (S * Uu) * (X * Y) = negative S * Y * (Uu * X)) *> pmap (_ *) UX *> ide-right
+
+    \lemma lin-root {E : CRing} {S T Ti : E} (TTi : T * Ti = 1) : (0 * (negative S * Ti) + T) * (negative S * Ti) + S = 0
+      => (equation.cRing : (0 * (negative S * Ti) + T) * (negative S * Ti) + S = negative S * (T * Ti) + S) *> pmap (negative S * __ + S) TTi *> equation.cRing
+
+    \lemma val-lem {E : CRing} {S T Ti Uu : E} (TTi : T * Ti = 1) : T * Uu * (negative S * Ti) = negative (S * Uu)
+      => (equation.cRing : T * Uu * (negative S * Ti) = negative (S * Uu) * (T * Ti)) *> pmap (_ *) TTi *> ide-right
+  }
+
+{- | The separable root test for primitive polynomials over `k[X]`. The points for {rational-roots-points} are taken either in `k`,
+     or in a splitting field of $X^q - X$, where $q = 0$ in `k`. -}
+\lemma rational-roots-dec {k : DiscreteField} (fac : IsSeparablyFactorial k) {g : Poly (FieldPolyDomain k)} (gp : IsPrimitivePoly g)
+  (g0/=0 : polyCoef g 0 /= 0) {U V : Poly (FieldPolyDomain k)} {d : Poly k} (d/=0 : d /= 0) (UV= : U * g + V * polyDeriv g = padd pzero d)
+  : Dec (∃ (z : FieldOfQuotients (FieldPolyDomain k)) (polyEval (polyMap frac g) z = 0))
+  => \let M => suc (degree (polyCoef g 0) Nat.+ degree (leadCoef g)) Nat.+ degree (leadCoef g * d)
+     \in \case natCoef-points {k} M \with {
+       | byLeft inj => rational-roots-points RingHom.id (sepFactorial-sepRootTest fac) (\lam y => yes (inP (y, idp))) gp g0/=0 d/=0 UV=
+                         (\new Array k M (\lam i => k.natCoef i)) <=-refl inj
+       | byRight (inP (q, M<q, q>1, qz)) => \case sepFactorial-splittingIdeal fac (roots-small.xq-separable qz) \with {
+         | inP (I, Im, s, Lfac, inP (bl, bb)) => \case splitting-points q>1 qz s \with {
+           | inP (pts, inj) => rational-roots-points {k} {FactorField Im} (countableSplittingIdeal.quotHom Im) (sepFactorial-sepRootTest Lfac) (findim-image-dec {k} {FactorField Im} bb) gp g0/=0 d/=0 UV=
+                                 pts (LinearOrder.<_<= M<q) inj
+         }
+       }
+     }
+
+-- | MRR VII.1.10, separable case: `k(X)` has a separable root test if `k` is separably factorial.
+\lemma rational-functions-sepRootTest {k : DiscreteField} (fac : IsSeparablyFactorial k)
+  : HasSepRootTest (FieldOfQuotients (FieldPolyDomain k))
+  => \lam F Fs => \case primitive-representation F \with {
+    | inP (c, g, gp, F=cg) =>
+      \have | c/=0 : c /= 0 => \lam c=0 => separable/=0-field Fs $ F=cg *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c
+             | gs : IsSeparable (polyMap frac g) => separable_*c-conv (transport IsSeparable F=cg Fs)
+             | F-root {z : FieldOfQuotients (FieldPolyDomain k)} (gz=0 : polyEval (polyMap frac g) z = 0) : polyEval F z = 0
+               => pmap (polyEval __ z) F=cg *> polyEvalRingHom.polyEval_*c *> pmap (c *) gz=0 *> zro_*-right
+             | g-root {z : FieldOfQuotients (FieldPolyDomain k)} (Fz=0 : polyEval F z = 0) : polyEval (polyMap frac g) z = 0
+               => \case zeroProduct (inv polyEvalRingHom.polyEval_*c *> pmap (polyEval __ z) (inv F=cg) *> Fz=0) \with {
+                    | byLeft c=0 => absurd (c/=0 c=0)
+                    | byRight e => e
+                  }
+      \in \case decideEq (polyCoef g 0) 0 \with {
+        | yes g0=0 => yes $ inP (0, F-root $ rational-root-test.eval-zero _ *> polyCoef_polyMap *> pmap frac g0=0 *> frac.func-zro)
+        | no g0/=0 => \case sep-clear gs \with {
+          | inP (U, V, d, d/=0, UV=) => \case rational-roots-dec fac gp g0/=0 d/=0 UV= \with {
+            | yes (inP (z, gz)) => yes (inP (z, F-root gz))
+            | no n => no \lam (inP (z, Fz)) => n (inP (z, g-root Fz))
+          }
+        }
+      }
+  }
+
+-- | MRR VII.1.10, separable case: if `k` is separably factorial, then so is `k(X)`.
+\lemma rational-functions-sepFactorial {k : DiscreteField} (fac : IsSeparablyFactorial k)
+  : IsSeparablyFactorial (FieldOfQuotients (FieldPolyDomain k))
+  => sepFactorial<->sepRootTest.2 (rational-functions-sepRootTest fac)

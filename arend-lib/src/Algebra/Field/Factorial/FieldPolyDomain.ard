@@ -1,0 +1,13 @@
+{- | The polynomial ring `k[X]` over a discrete field as a Euclidean domain.
+
+     Importing `Algebra.Ring.Poly.Euclidean` brings instances that take over instance search for every `Poly R`; this
+     module exports {FieldPolyDomain} without them.
+-}
+
+\import Algebra.Domain.Euclidean
+\import Algebra.Field
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Euclidean
+
+-- | `k[X]` as a Euclidean domain.
+\func FieldPolyDomain (k : DiscreteField) : EuclideanDomain (Poly k) => PolyEuclideanDomain k

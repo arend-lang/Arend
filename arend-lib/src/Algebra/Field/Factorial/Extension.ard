@@ -1,0 +1,240 @@
+{- | **Extensions of (separably) factorial fields**, part 1 (Mines–Richman–Ruitenburg, VII.2.1–2.2).
+
+     * {triangular-dichotomy} (Lemma VII.2.1): if `θ` satisfies a monic polynomial `m ∈ k[X]` and `a ∈ k[θ]`, then
+       either `θ ∈ k[a]` or `a` satisfies a nonzero polynomial of degree less than `deg m`. Instead of row reduction we
+       decide linear dependence of the coordinate vectors of $1, a, …, a^{n-1}$ ({dependency-dec}); `n` independent
+       vectors in $k^n$ span it ({independent-basis}).
+     * {element-degree-bound} (VI.1.3 for $k[θ]$): every element of $k[θ]$ satisfies a nonzero polynomial of degree at
+       most `deg m`.
+     * {adjoin-separablyClosed} (Theorem VII.2.2): if `k` is separably closed in `K`, then `k[a]` is separably closed in
+       `K[a]`; {adjoin-algClosed}: the same for algebraic closedness when `a` is separable. Both run the same induction
+       on the degree of a polynomial of `a` (`adjoin-separablyClosed.core`), using Corollary VII.1.6 to descend
+       polynomials to `k`.
+-}
+
+\import Algebra.Field
+\import Algebra.Field.Factorial.CoefPoly
+\import Algebra.Field.Factorial.Separable
+\import Algebra.Field.Galois.Basic
+\import Algebra.Field.PrimitiveElement
+\import Algebra.Field.PrimitiveElementExists
+\import Algebra.Field.SeparableCharP
+\import Algebra.Field.SeparableClosure
+\import Algebra.Field.SeparableElements
+\import Algebra.Field.SubField
+\import Algebra.Group
+\import Algebra.Linear.VectorSpace
+\import Algebra.Module
+\import Algebra.Module.FinModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Characteristic
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Integral.MinPoly
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Monic
+\import Algebra.Ring.Poly.Separable
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Or
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open Monoid
+
+-- | **Lemma VII.2.1.** If `θ` satisfies a monic `m ∈ k[X]` and `a ∈ k[θ]`, then `θ ∈ k[a]` or `a` satisfies a nonzero polynomial of degree `< deg m`.
+\lemma triangular-dichotomy {k : DiscreteField} {E : CRing} (f : RingHom k E) {t : E} {m : Poly k} (mm : isMonic m) (mt : polyMapEval f m t = 0)
+  {a : E} (at : polyImage f t a)
+  : polyImage f a t || ∃ (g : Poly k) (g /= 0) (degree g < degree m) (polyMapEval f g a = 0)
+  => \case FinSet.finiteAC (\lam (i : Fin (degree m)) => coords f mm mt ((polyImage f t).contains_pow at {i})), coords f mm mt polyImage-element \with {
+    | inP C, inP (c, t=) =>
+      \let rows : Array (Array k (degree m)) (degree m) => \lam i => (C i).1
+      \in \case dependency-dec {k} {ArrayFinModule (degree m)} rows \with {
+        | inl (inP (l, l0, j, lj/=0)) => byRight $ inP (Poly.fromArray l, \lam p => lj/=0 $ inv polyCoef_fromArray *> pmap (polyCoef __ j) p,
+            degree<_degree (\lam p => lj/=0 $ inv polyCoef_fromArray *> pmap (polyCoef __ j) p) fromArray_degree<,
+            polyMapEval_fromArray *> combine f {t} {a} {degree m} {degree m} {rows} (\lam i => (C i).2) l *> E.BigSum_zro (\lam j => pmap (\lam (z : Array k (degree m)) => f (z j) * pow t j) l0 *> pmap (`* _) f.func-zro *> zro_*-left))
+        | inr ind => \case (independent-basis {k} {_} {degree m} (ArrayFinModule.basis {k} {degree m}) {rows} ind).2 c \with {
+          | inP (l, c=) => byLeft $ inP (Poly.fromArray l, polyMapEval_fromArray *> combine f {t} {a} {degree m} {degree m} {rows} (\lam i => (C i).2) l *> pmap E.BigSum (exts \lam j => pmap (\lam (z : Array k (degree m)) => f (z j) * pow t j) (inv c=)) *> inv t=)
+        }
+      }
+  }
+  \where {
+    -- | Elements of `k[t]` are combinations of $1, t, …, t^{n-1}$, where `n` is the degree of a monic polynomial satisfied by `t`.
+    \lemma coords {k : DiscreteField} {E : CRing} (f : RingHom k E) {t : E} {m : Poly k} (mm : isMonic m) (mt : polyMapEval f m t = 0)
+      {x : E} (xt : polyImage f t x) : ∃ (c : Array k (degree m)) (x = E.BigSum (\lam j => f (c j) * pow t j)) \elim xt
+      | inP (p, px) => \case monicPolyDivision p m (degree m) (degree_degree<= <=-refl) (monic-coef mm) \with {
+        | (q, r, p=, dr) => inP (\lam j => polyCoef r j, inv px *> pmap (polyMapEval f __ t) p= *> (polyMapEvalRingHom f t).func-+
+            *> pmap (`+ _) ((polyMapEvalRingHom f t).func-* *> pmap (_ *) mt *> zro_*-right) *> zro-left
+            *> pmap (polyMapEval f __ t) (fromArray_polyCoef dr) *> polyMapEval_fromArray)
+      }
+
+    -- | If $a^i = \sum_j f(C_{ij}) t^j$, then $\sum_i f(l_i) a^i = \sum_j f((\sum_i l_i C_i)_j) t^j$.
+    \lemma combine {k : Ring} {E : CRing} (f : RingHom k E) {t a : E} {d n : Nat} {C : Array (Array k n) d}
+      (Ca : \Pi (i : Fin d) -> pow a i = E.BigSum (\lam j => f (C i j) * pow t j)) (l : Array k d)
+      : E.BigSum (\lam i => f (l i) * pow a i) = E.BigSum (\lam j => f (AddMonoid.BigSum {ArrayLModule n (RingLModule k)} (\lam i => l i *c C i) j) * pow t j)
+      => pmap E.BigSum (exts \lam i => pmap (f (l i) *) (Ca i) *> E.BigSum-ldistr)
+          *> E.BigSum-transpose (\lam i j => f (l i) * (f (C i j) * pow t j))
+          *> pmap E.BigSum (exts \lam (j : Fin n) => pmap E.BigSum (exts \lam (i : Fin d) => inv *-assoc *> pmap (`* pow t j) (inv f.func-*))
+              *> inv (E.BigSum-rdistr {\lam i => f (l i * C i j)} {pow t j})
+              *> pmap (`* pow t j) (inv f.func-BigSum *> pmap f (inv (ArrayLModule.BigSum-index {k} {n} {RingLModule k} {\lam i => l i *c C i} {j}))))
+  }
+
+-- | If `t` satisfies a monic polynomial `m`, then every `a ∈ k[t]` satisfies a nonzero polynomial of degree at most `deg m` (MRR VI.1.3).
+\lemma element-degree-bound {k : DiscreteField} {E : CRing} (f : RingHom k E) {t : E} {m : Poly k} (mm : isMonic m) (mt : polyMapEval f m t = 0)
+  {a : E} (at : polyImage f t a) : ∃ (g : Poly k) (g /= 0) (degree g <= degree m) (polyMapEval f g a = 0)
+  => \case FinSet.finiteAC (\lam (i : Fin (suc (degree m))) => triangular-dichotomy.coords f mm mt ((polyImage f t).contains_pow at {i})) \with {
+    | inP C =>
+      \let rows : Array (Array k (degree m)) (suc (degree m)) => \lam i => (C i).1
+      \in \case dependency-dec {k} {ArrayFinModule (degree m)} rows \with {
+        | inl (inP (l, l0, j, lj/=0)) => inP (Poly.fromArray l, \lam p => lj/=0 $ inv polyCoef_fromArray *> pmap (polyCoef __ j) p,
+            <_suc_<= $ degree<_degree (\lam p => lj/=0 $ inv polyCoef_fromArray *> pmap (polyCoef __ j) p) (fromArray_degree< {k} {l}),
+            polyMapEval_fromArray {k} {E} {f} {l} {a} *> triangular-dichotomy.combine f {t} {a} {suc (degree m)} {degree m} {rows} (\lam i => (C i).2) l
+              *> E.BigSum_zro (\lam j => pmap (\lam (z : Array k (degree m)) => f (z j) * pow t j) l0 *> pmap (`* _) f.func-zro *> zro_*-left))
+        | inr ind => absurd \case (independent-basis {k} {_} {degree m} (ArrayFinModule.basis {k} {degree m}) {\lam i => rows (suc i)}
+                                    (\lam c e j => ind (0 :: c) (pmap (`+ _) (LModule.*c_zro-left {ArrayFinModule (degree m)}) *> zro-left *> e) (suc j))).2 (rows 0) \with {
+          | inP (l, r0=) => k.zro/=ide $ inv (inv AddGroup.negative-isInv *> pmap negative
+              (ind (negative 1 :: l) (pmap (`+ _) LModule.*c_negative-left *> pmap (\lam x => negative x + _) (LModule.ide_*c {ArrayFinModule (degree m)}) *> pmap (negative __ + _) r0= *> negative-left) 0)
+              *> AddGroup.negative_zro)
+        }
+      }
+  }
+
+-- | Coordinates with respect to $1, t, …, t^{d-1}$ are unique when `m` of degree `d` is a minimal polynomial of `t`.
+\lemma coords-unique {k : DiscreteField} {E : CRing} (f : RingHom k E) {t : E} {m : Poly k} (mmin : isMinPoly f t m)
+  {a b : Array k (degree m)} (e : E.BigSum (\lam j => f (a j) * pow t j) = E.BigSum (\lam j => f (b j) * pow t j)) : a = b
+  => \let D => Poly.fromArray a - Poly.fromArray b
+     \in \have | Dt : polyMapEval f D t = 0 => (polyMapEvalRingHom f t).func-+ *> pmap2 (+) (polyMapEval_fromArray {k} {E} {f})
+                     ((polyMapEvalRingHom f t).func-negative *> pmap negative (polyMapEval_fromArray {k} {E} {f})) *> pmap (`+ _) e *> negative-right
+               | D=0 : D = 0 => \case decideEq D 0 \with {
+                 | yes q => q
+                 | no D/=0 => \case mmin.2 Dt \with {
+                   | inP m|D => absurd $ <-irreflexive $ degree<_degree D/=0 (degree<_+ fromArray_degree< (degree<_negative fromArray_degree<)) <∘l degree_LDiv m|D D/=0
+                 }
+               }
+     \in exts \lam j => inv polyCoef_fromArray *> pmap (polyCoef __ j) (AddGroup.fromZero D=0) *> polyCoef_fromArray
+
+{- | **Theorem VII.2.2** (Mines–Richman–Ruitenburg): if `k ⊆ K` and `k` is separably closed in `K`, then `k[a]` is
+     separably closed in `K[a]` for every `a` algebraic over `k`. Stated elementwise: an element of `K[a]` separable over
+     `k[a]` lies in `k[a]`. -}
+\lemma adjoin-separablyClosed {k K : DiscreteField} {E : DiscreteField} (i : RingHom k K) (j : RingHom K E) (closed : IsSeparablyClosed i)
+  {a : E} (ai : isIntegral (j RingHom.∘ i) a) {b : E} (bK : polyImage j a b)
+  (bs : IsSeparableElement {IDiscreteField (adjoinSubField (j RingHom.∘ i) a ai)} (SubField.embed (adjoinSubField (j RingHom.∘ i) a ai)) b)
+  : polyImage (j RingHom.∘ i) a b
+  => \let | f => j RingHom.∘ i
+          | bi => primitive-element-rel.rel-integral f ai bs
+          | T => adjoinSubField f a ai
+     \in \case separable-power f (integral-algebraic bi) \with {
+       | inP (q0, cq0, bqs) => \case primitive-element-rel.rel-core f ai bs cq0 bqs \with {
+         | inP (t, tab, at, bt) =>
+           \have ti : isIntegral f t => mPolyImage-sub f (a :: b :: nil) (integralClosure-subring f) (\lam c => separable-integral (separableElement-const f c))
+                                          (\case \elim __ \with { | 0 => ai | 1 => bi }) tab
+           \in \case separable-power f (integral-algebraic ti) \with {
+             | inP (q, cq, tqs) =>
+               \have | tK : polyImage j a t => mPolyImage-sub f (a :: b :: nil) (polyImage j a) (\lam c => polyImage-ext j a (i c))
+                                                 (\case \elim __ \with { | 0 => polyImage-element | 1 => bK }) tab
+                     | xy : polyImage f (pow t q) (pow a q) => polyImage-charPow f cq at
+               \in \case separableElement-monic (polyImage_separable tqs xy) \with {
+                 | inP (s, sm, ss, sx) =>
+                   \have | ta : polyImage f (pow a q) (pow t q) => core i j IsSeparable (\lam rm rs Gm G|r => monic-factor-descends-sep i closed rm rs Gm (inP G|r))
+                                                                    (degree s) sm sx <=-refl (separableElement-monic tqs) xy (polyImage-charPow j (IsCharExponent_map i cq) tK)
+                         | bqa : polyImage f a (pow b q) => polyImage-sub f (pow t q) (polyImage f a) (polyImage-ext f a)
+                             (polyImage-sub f (pow a q) (polyImage f a) (polyImage-ext f a) ((polyImage f a).contains_pow polyImage-element) ta)
+                             (polyImage-charPow f cq bt)
+                   \in polyImage-sub (SubField.embed T) (pow b q) T (\lam c => c.2) bqa
+                         (separable-polyImage-pow (SubField.embed T) (IsCharExponent_map (SubField.corestrict T f (polyImage-ext f a)) cq) bs)
+               }
+           }
+       }
+     }
+  \where {
+    -- | A monic polynomial with a root in a field is not constant.
+    \lemma monic-root-degree {F E : DiscreteField} (g : RingHom F E) {s : Poly F} (sm : isMonic s) {x : E} (sx : polyMapEval g s x = 0) : degree s /= 0
+      => \lam d0 => E.zro/=ide $ inv sx *> pmap (polyMapEval g __ x) (degree=0-lem d0 *> pmap (padd pzero) (monic-leadCoef sm))
+                      *> pmap (`+ _) zro_*-left *> zro-left *> g.func-ide
+
+    -- | A common root of `A` and `B` is a root of their monic gcd.
+    \lemma gcd-root {F : DiscreteField} {E : CRing} (g : RingHom F E) {A B : Poly F} (B/=0 : B /= 0) {y : E}
+      (Ay : polyMapEval g A y = 0) (By : polyMapEval g B y = 0)
+      : ∃ (h : Poly F) (isMonic h) (LDiv h A) (LDiv h B) (polyMapEval g h y = 0)
+      => \case monic-gcd A B B/=0 \with {
+        | (h, hm, h|A, h|B, inP (u, v, h=)) => inP (h, hm, h|A, h|B, pmap (polyMapEval g __ y) h= *> (polyMapEvalRingHom g y).func-+
+            *> pmap2 (+) ((polyMapEvalRingHom g y).func-* *> pmap (_ *) Ay *> zro_*-right) ((polyMapEvalRingHom g y).func-* *> pmap (_ *) By *> zro_*-right) *> zro-left)
+      }
+
+    {- | The induction of MRR: `x` is a root of a monic `s` of degree at most `n`, `y` is a root of a monic `r ∈ k[X]`
+         with property `P`, `x ∈ k[y]` and `y ∈ K[x]`. If monic factors in `K[X]` of monic polynomials with `P` are
+         defined over `k`, then `y ∈ k[x]`. -}
+    \lemma core {k K : DiscreteField} {E : DiscreteField} (i : RingHom k K) (j : RingHom K E) (P : Poly k -> \Prop)
+      (desc : \Pi {r : Poly k} -> isMonic r -> P r -> \Pi {G : Poly K} -> isMonic G -> LDiv G (polyMap i r) -> ∃ (g0 : Poly k) (polyMap i g0 = G))
+      (n : Nat) {s : Poly k} (sm : isMonic s) {x : E} (sx : polyMapEval (j RingHom.∘ i) s x = 0) (dn : degree s <= n)
+      {y : E} (yr : ∃ (r : Poly k) (isMonic r) (P r) (polyMapEval (j RingHom.∘ i) r y = 0)) (xy : polyImage (j RingHom.∘ i) y x) (yx : polyImage j x y)
+      : polyImage (j RingHom.∘ i) x y \elim n
+      | 0 => absurd $ monic-root-degree (j RingHom.∘ i) sm sx (<=-antisymmetric dn zero<=_)
+      | suc n =>
+        \have | i-inj : IsInj i => RingHom.field-isInj {k} {K} {i}
+              | eval-comp (p : Poly k) (z : E) : polyMapEval j (polyMap i p) z = polyMapEval (j RingHom.∘ i) p z => pmap (polyEval __ z) (polyMap-comp i j)
+        \in \case element-degree-bound j (polyMap_isMonic sm) (eval-comp s x *> sx) yx, yr \with {
+          | inP (h, h/=0, dh, hy), inP (r, rm, rP, ry) => \case gcd-root j h/=0 (eval-comp r y *> ry) hy \with {
+            | inP (G, Gm, G|r, G|h, Gy) => \case desc rm rP Gm G|r \with {
+              | inP (g0, g0=) =>
+                \have | g0m : isMonic g0 => polyMap_isMonic-conv i-inj (transportInv isMonic g0= Gm)
+                      | g0y : polyMapEval (j RingHom.∘ i) g0 y = 0 => inv (eval-comp g0 y) *> pmap (polyMapEval j __ y) g0= *> Gy
+                      | dg0 : degree g0 <= suc n => =_<= (inv (degree_polyMap i-inj) *> pmap degree g0=) <=∘ degree_LDiv G|h h/=0 <=∘ dh
+                                                      <=∘ =_<= (degree_polyMap i-inj) <=∘ dn
+                \in \case triangular-dichotomy (j RingHom.∘ i) g0m g0y xy \with {
+                  | byLeft yx' => yx'
+                  | byRight (inP (G2, G2/=0, dG2, G2x)) => \case gcd-root (j RingHom.∘ i) (monic-nonzero sm) G2x sx \with {
+                    | inP (s', s'm, s'|G2, _, s'x) => core i j P desc n s'm s'x (<_suc_<= $ degree_LDiv s'|G2 G2/=0 <∘r dG2 <∘l dg0) yr xy yx
+                  }
+                }
+            }
+          }
+        }
+  }
+
+{- | **Theorem VII.2.2**, second part: if `k` is algebraically closed in `K` and `a` is separable over `k`, then `k[a]` is
+     algebraically closed in `K[a]`: an element of `K[a]` integral over `k[a]` lies in `k[a]`. -}
+\lemma adjoin-algClosed {k K : DiscreteField} {E : DiscreteField} (i : RingHom k K) (j : RingHom K E)
+  (closed : \Pi (c : K) -> isIntegral i c -> ∃ (b : k) (i b = c))
+  {a : E} (as : IsSeparableElement (j RingHom.∘ i) a) {b : E} (bK : polyImage j a b)
+  (bi : isIntegral (SubField.embed (adjoinSubField (j RingHom.∘ i) a (separable-integral as))) b)
+  : polyImage (j RingHom.∘ i) a b
+  => \let | f => j RingHom.∘ i
+          | ai => separable-integral as
+          | T => adjoinSubField f a ai
+          | cores => SubField.corestrict T f (polyImage-ext f a)
+          | emb => SubField.embed T
+          | l => b :: a :: nil
+     \in \have | ev (p : Poly k) (x : IDiscreteField T) : emb (polyMapEval cores p x) = polyMapEval f p x.1
+                   => kHom-polyMapEval {k} {IDiscreteField T} {E} {cores} {f} {emb} (\lam _ => idp) p x
+               | Tint : isIntegralExt cores => \lam x => TruncP.map (polyImage_integral f a ai x.2)
+                   \lam t => (t.1, t.2, RingHom.field-isInj {IDiscreteField T} {E} {emb} (ev t.1 x *> t.3 *> inv emb.func-zro))
+               | bif : isIntegral f b => TruncP.map (integral-comp {k} {IDiscreteField T} {E} {cores} {emb} Tint bi)
+                   \lam t => (t.1, t.2, pmap (polyEval __ b) (polyMap-ext {k} {E} {emb RingHom.∘ cores} {f} (\lam _ => idp)) *> t.3)
+               | lK (m : Fin l.len) : polyImage j a (l m) => \case \elim m \with { | 0 => bK | 1 => polyImage-element }
+     \in \case primitive-element f (integral-algebraic bif) as \with {
+       | inP (t, prim) =>
+         \have | prim' {x : E} (xl : mPolyImage f l x) : polyImage f t.1 x
+                   => TruncP.map (prim (x, xl)) \lam g => (g.1, inv (kHom-polyMapEval {k} {ICRing (mPolyImage f l)} {E} {adjoinHom f l} {f} {ICRing.embed} (\lam _ => idp) g.1 t) *> pmap __.1 g.2)
+               | tK : polyImage j a t.1 => mPolyImage-sub f l (polyImage j a) (\lam c => polyImage-ext j a (i c)) lK t.2
+               | ti : isIntegral f t.1 => mPolyImage-sub f l (integralClosure-subring f) (\lam c => integral_image f c)
+                                            (\case \elim __ \with { | 0 => bif | 1 => ai }) t.2
+               | ta : polyImage f a t.1 => \case separableElement-monic as \with {
+                 | inP (s, sm, _, sx) => core i j (\lam _ => \Sigma) (\lam rm _ Gm G|r => monic-factor-descends i closed rm Gm (inP G|r))
+                                           (degree s) sm sx <=-refl (TruncP.map ti \lam r => (r.1, r.2, (), r.3)) (prim' (mPolyImage-element f l 1)) tK
+               }
+         \in polyImage-sub f t.1 (polyImage f a) (polyImage-ext f a) ta (prim' (mPolyImage-element f l 0))
+     }
+  \where \open adjoin-separablyClosed

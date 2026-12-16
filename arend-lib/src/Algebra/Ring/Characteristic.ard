@@ -13,6 +13,7 @@
        (charExp-inj`).
 -}
 
+\import Algebra.Domain
 \import Algebra.Domain.Euclidean
 \import Algebra.Group
 \import Algebra.Monoid
@@ -33,6 +34,7 @@
 \import Logic.Meta
 \import Order.Biordered
 \import Order.LinearOrder
+\import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
@@ -201,3 +203,51 @@
   | ca, byLeft b=1 => rewrite b=1 (transportInv (IsCharExponent R) NatSemiring.ide-right ca)
   | byRight (inP (p, e, pp, pz, ae)), byRight (inP (p1, e1, pp1, pz1, be)) =>
     byRight $ inP (p, suc e Nat.+ e1, pp, pz, pmap2 (Nat.*) ae (be *> pmap (pow __ (suc e1)) (char-prime-unique nt pp1 pp pz1 pz)) *> inv (Monoid.pow_+ {NatSemiring} {p} {suc e} {suc e1}))
+
+-- | In a strict domain, if some `n /= 0` is zero, then so is some prime.
+\lemma natCoef-zero-prime {R : StrictDomain} {n : Nat} (n/=0 : n /= 0) (nz : R.natCoef n = 0) : ∃ (p : Nat) (Prime p) (R.natCoef p = 0)
+  => aux (suc n) n/=0 nz id<suc
+  \where
+    \private \lemma aux {R : StrictDomain} (N : Nat) {n : Nat} (n/=0 : n /= 0) (nz : R.natCoef n = 0) (n<N : n < N) : ∃ (p : Nat) (Prime p) (R.natCoef p = 0) \elim N
+      | 0 => \case n<N
+      | suc N => \case decideEq n 1 \with {
+        | yes n=1 => absurd $ R.zro/=ide $ inv nz *> pmap R.natCoef n=1 *> R.natCoefSuc 0 *> pmap (+ 1) R.natCoefZero *> zro-left
+        | no n/=1 =>
+          \let | (p, pp, p|n) => exists-prime-divisor n/=1
+          \in \case R.zeroProduct (inv R.natCoef_* *> pmap R.natCoef p|n.inv-right *> nz) \with {
+            | byLeft pz => inP (p, pp, pz)
+            | byRight mz =>
+              \have | m/=0 : p|n.inv /= 0 => \lam m=0 => n/=0 $ inv p|n.inv-right *> pmap (p Nat.*) m=0
+                    | m<n : p|n.inv < n => transport2 (<) ide-left p|n.inv-right $ NatSemiring.<_*_positive-left (prime>1 pp) (nonZero>0 m/=0)
+              \in aux N m/=0 mz (m<n <∘l <_suc_<= n<N)
+          }
+      }
+
+-- | Iterated Frobenius: $(x^{p^a})^{p^b} = x^{p^{a+b}}$.
+\lemma frob-pow-+ {R : Monoid} {x : R} {p a b : Nat} : pow (pow x (pow p a)) (pow p b) = pow x (pow p (a Nat.+ b))
+  => inv Monoid.pow_* *> pmap (pow x) (inv (Monoid.pow_+ {NatSemiring}))
+
+-- | Iterated Frobenius is injective in a reduced ring of characteristic `p`.
+\lemma frob-inj {R : ReducedCRing} {p : Nat} (pp : Prime p) (pz : R.natCoef p = 0) {n : Nat} {x y : R}
+  (e : pow x (pow p n) = pow y (pow p n)) : x = y \elim n
+  | 0 => inv ide-left *> e *> ide-left
+  | suc n => charExp-inj (byRight (inP (p, n, pp, pz, idp))) e
+
+-- | If $x^{p^a} = x^{p^{a+s}}$, then $x^{p^s} = x$.
+\lemma frob-collide {R : ReducedCRing} {p : Nat} (pp : Prime p) (pz : R.natCoef p = 0) {x : R} {a s : Nat}
+  (e : pow x (pow p a) = pow x (pow p (a Nat.+ s))) : pow x (pow p s) = x
+  => frob-inj pp pz {a} $ frob-pow-+ *> pmap (\lam n => pow x (pow p n)) NatSemiring.+-comm *> inv e
+
+-- | An element fixed by $x \mapsto x^{p^s}$ is fixed by $x \mapsto x^{p^{sc}}$.
+\lemma frob-periodic {R : Monoid} {p : Nat} {x : R} {s : Nat} (e : pow x (pow p s) = x) (c : Nat) : pow x (pow p (s Nat.* c)) = x \elim c
+  | 0 => ide-left
+  | suc c => inv frob-pow-+ *> pmap (pow __ (pow p s)) (frob-periodic e c) *> e
+
+{- | **Frobenius period.** If $x^{p^{Ti}} = x^{p^{Tj}}$ for some `i < j <= N` in a reduced ring of characteristic `p`,
+     then $x^{p^{T \cdot N!}} = x$. -}
+\lemma frob-period-fac {R : ReducedCRing} {p : Nat} (pp : Prime p) (pz : R.natCoef p = 0) {x : R} {T N i j : Nat}
+  (i<j : i < j) (j<=N : j <= N) (e : pow x (pow p (T Nat.* i)) = pow x (pow p (T Nat.* j))) : pow x (pow p (T Nat.* fac N)) = x
+  => \let dv => fac-div (<_-' i<j) (-'<=id <=∘ j<=N)
+     \in \have xs : pow x (pow p (T Nat.* (j -' i))) = x
+           => frob-collide pp pz {x} {T Nat.* i} $ e *> pmap (\lam n => pow x (pow p (T Nat.* n))) (inv (<=_exists (<=-less i<j))) *> pmap (\lam n => pow x (pow p n)) NatSemiring.ldistr
+     \in pmap (\lam n => pow x (pow p (T Nat.* n))) (inv dv.2) *> pmap (\lam n => pow x (pow p n)) (inv NatSemiring.*-assoc) *> frob-periodic xs dv.1

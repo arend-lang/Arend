@@ -28,6 +28,7 @@
 \import Algebra.Ring.SubRing
 \import Algebra.Semiring
 \import Arith.Nat
+\import Data.Array
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -76,6 +77,10 @@
     \lemma cons {a h : Poly k} (s : IsSeparable a) (hs : IsSeparableProduct h) : IsSeparableProduct (a * h) \elim hs
       | inP (l, ls, e) => inP (a :: l, \case \elim __ \with { | 0 => s | suc j => ls j }, pmap (a *) e)
   }
+
+-- | A product of separable polynomials stays one under a ring homomorphism.
+\lemma separableProduct_polyMap {k K : DiscreteField} (h : RingHom k K) {f : Poly k} (fs : IsSeparableProduct f) : IsSeparableProduct (polyMap h f) \elim fs
+  | inP (l, ls, f=l) => inP (map (polyMap h) l, \lam j => IsSeparable_polyMap (ls j), pmap (polyMap h) f=l *> (polyMapRingHom h).func-BigProd)
 
 \lemma separableProduct-pow {k : DiscreteField} {f : Poly k} (fs : IsSeparableProduct f) (n : Nat) : IsSeparableProduct (pow f n) \elim n
   | 0 => separableProduct-ide

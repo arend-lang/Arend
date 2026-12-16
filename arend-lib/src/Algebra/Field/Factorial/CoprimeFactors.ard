@@ -1,0 +1,164 @@
+{- | **Corollary VII.1.7** (Mines–Richman–Ruitenburg): coefficients of coprime factors are separable.
+
+     Let `k ⊆ E` be discrete fields, `f ∈ k[X]` monic, and `f = gh` in `E[X]` with `g`, `h` monic and strongly relatively
+     prime. Then the coefficients of `g` are separable over `k`.
+
+     The proof is by induction on `deg f`, and uses neither VI.6.3 nor any choice:
+     * if `f` is separable, the coefficients of `g` are roots of a product of separable polynomials (VII.1.5);
+     * if $f' = 0$, then `p = 0` in `k` for a prime `p`, $g' = h' = 0$, and $f = F(X^p)$, $g = G(X^p)$, $h = H(X^p)$
+       with `F = GH` and `G`, `H` strongly relatively prime;
+     * otherwise $e = \gcd(f, f')$ is a proper factor of `f` in `k[X]`, and $e = \gcd(e, g) \gcd(e, h)$, $f/e = (g/\gcd(e,g))(h/\gcd(e,h))$
+       are smaller coprime factorizations.
+-}
+
+\import Algebra.Domain
+\import Algebra.Field
+\import Algebra.Field.Factorial.CoefPoly
+\import Algebra.Field.Factorial.Separable
+\import Algebra.Field.SeparableElements
+\import Algebra.Meta
+\import Algebra.Module.Primary
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Characteristic
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Derivative
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.Poly.Monic
+\import Algebra.Ring.Poly.PurePower
+\import Algebra.Ring.Poly.Separable
+\import Algebra.Ring.Poly.SubRingCoef
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Arith.Prime
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.StrictOrder
+\import Paths
+\import Set
+\open Monoid
+
+-- | **Corollary VII.1.7.** The coefficients of strongly relatively prime monic factors of a monic `f ∈ k[X]` are separable over `k`.
+\lemma coprime-factors-separable {k E : DiscreteField} (i : RingHom k E) {f : Poly k} (fm : isMonic f)
+  {g h : Poly E} (gm : isMonic g) (hm : isMonic h) (fgh : polyMap i f = g * h) (c : IsStronglyCoprime g h) (j : Nat)
+  : IsSeparableElement i (polyCoef g j)
+  => aux i (suc (degree f)) fm gm hm fgh c id<suc j
+  \where {
+    \private \lemma aux {k E : DiscreteField} (i : RingHom k E) (N : Nat) {f : Poly k} (fm : isMonic f)
+      {g h : Poly E} (gm : isMonic g) (hm : isMonic h) (fgh : polyMap i f = g * h) (c : IsStronglyCoprime g h) (df : degree f < N)
+      (j : Nat) : separableSubring i (polyCoef g j) \elim N
+      | 0 => \case df
+      | suc N => \case decideEq (degree f) 0 \with {
+        | yes d0 => sep-case i fm gm fgh (transportInv IsSeparable (monic-unit fm (degree0-Inv d0 (monic-nonzero fm))) one-separable) j
+        | no dn => \case decideEq (polyDeriv f) 0 \with {
+          | yes f'=0 => \case char-of-deriv fm dn f'=0 \with {
+            | inP (p, pp, pz) =>
+              \have | p>0 : 0 < p => NatOrder.zero<suc <∘ prime>1 pp
+                    | pzE : E.natCoef p = 0 => inv i.func-natCoef *> pmap i pz *> i.func-zro
+                    | fgd : polyDeriv g * h + g * polyDeriv h = 0 => inv polyDeriv_* *> pmap polyDeriv (inv fgh) *> polyDeriv_polyMap *> pmap (polyMap i) f'=0
+                    | hgd : polyDeriv h * g + h * polyDeriv g = 0 => +-comm *> pmap2 (+) *-comm *-comm *> fgd
+              \in \case (deriv-zero<->expand pp pz).1 f'=0, (deriv-zero<->expand pp pzE).1 (pure-power-coprime.deriv-zero gm c fgd),
+                        (deriv-zero<->expand pp pzE).1 (pure-power-coprime.deriv-zero hm (IsStronglyCoprime.sym c) hgd), c \with {
+                | inP (F, fe), inP (G, ge), inP (H, he), inP (s, t, st) =>
+                  \have | FGH : polyMap i F = G * H => polyExpand-inj p>0 $ inv (polyMap_expand i F) *> pmap (polyMap i) (inv fe) *> fgh *> pmap2 (*) ge he *> inv (polyExpandHom p).func-*
+                        | cGH : IsStronglyCoprime G H => inP (polyContract p s, polyContract p t,
+                            inv (pmap2 (+) (polyContract_*-expand p>0) (polyContract_*-expand p>0)) *> inv (polyContract_+ p>0)
+                              *> pmap (polyContract p) (pmap2 (\lam x y => s * x + t * y) (inv ge) (inv he) *> st) *> polyContract_ide p>0)
+                        | dfF : degree f = p Nat.* degree F => pmap degree fe *> degree_expand p>0
+                        | dF>0 : 0 < degree F => nonZero>0 \lam dF0 => dn (dfF *> pmap (p Nat.*) dF0)
+                        | dF<df : degree F < degree f => transport2 (<) ide-left (inv dfF) $ NatSemiring.<_*_positive-left (prime>1 pp) dF>0
+                  \in transportInv (\lam x => separableSubring i (polyCoef x j)) ge $ subring-poly-expand (separableSubring i) p
+                        (aux i N (isMonic_unexpand p>0 $ transport isMonic fe fm) (isMonic_unexpand p>0 $ transport isMonic ge gm) (isMonic_unexpand p>0 $ transport isMonic he hm)
+                             FGH cGH (dF<df <∘l <_suc_<= df)) j
+              }
+          }
+          | no f'/=0 =>
+            \case monic-gcd (polyDeriv f) f (monic-nonzero fm) \with { | (e, em, e|f', e|f, uv) => \case decideEq (degree e) 0 \with {
+              | yes de0 => sep-case i fm gm fgh (\case uv \with {
+                | inP (u, v, e=) => inP (v, u, +-comm *> inv e= *> monic-unit em (degree0-Inv de0 (monic-nonzero em)))
+              }) j
+              | no de/=0 =>
+                \let r => e|f.inv
+                \in \have | f/=0 : f /= 0 => monic-nonzero fm
+                      | f=er : f = e * r => inv e|f.inv-right
+                      | rm : isMonic r => monic-cofactor em (transport isMonic f=er fm)
+                      | dsum : degree f = degree e + degree r => degree_*_= f/=0 f=er
+                      | de<df : degree e < degree f => degree_LDiv e|f' f'/=0 <∘r degree_polyDeriv< f'/=0
+                      | dr<df : degree r < degree f => \have de>0 => nonZero>0 de/=0 \in linarith
+                      | Ee=gh : polyMap i e * polyMap i r = g * h => inv (polyMapRingHom i).func-* *> pmap (polyMap i) (inv f=er) *> fgh
+                \in \case coprime-split c (polyMap_isMonic em) (LDiv.make (polyMap i r) Ee=gh) \with {
+                  | inP (a, b, am, bm, a|g, b|h, e=ab) =>
+                    \have | g1m : isMonic a|g.inv => monic-cofactor am (transportInv isMonic a|g.inv-right gm)
+                          | h1m : isMonic b|h.inv => monic-cofactor bm (transportInv isMonic b|h.inv-right hm)
+                          | ab/=0 : a * b /= 0 => monic-nonzero (transport isMonic e=ab (polyMap_isMonic {i} em))
+                          | r=gh1 : polyMap i r = a|g.inv * b|h.inv => Domain.nonZero-cancel-left {PolyDecIntegralDomain E} ab/=0 $
+                              pmap (`* _) (inv e=ab) *> Ee=gh *> inv (pmap2 (*) a|g.inv-right b|h.inv-right) *> equation.cRing
+                          | ca : \Pi (j : Nat) -> separableSubring i (polyCoef a j)
+                              => aux i N em am bm e=ab (coprime-ldiv c a|g b|h) (de<df <∘l <_suc_<= df)
+                          | cg1 : \Pi (j : Nat) -> separableSubring i (polyCoef a|g.inv j)
+                              => aux i N rm g1m h1m r=gh1 (coprime-ldiv c (LDiv.make a (*-comm *> a|g.inv-right)) (LDiv.make b (*-comm *> b|h.inv-right))) (dr<df <∘l <_suc_<= df)
+                    \in transport (\lam x => separableSubring i (polyCoef x j)) a|g.inv-right (subring-poly-* (separableSubring i) ca cg1 j)
+                }
+            } }
+        }
+      }
+
+    -- | The separable case: the coefficients of `g` are roots of a product of separable polynomials (VII.1.5).
+    \lemma sep-case {k E : DiscreteField} (i : RingHom k E) {f : Poly k} (fm : isMonic f) {g h : Poly E} (gm : isMonic g)
+      (fgh : polyMap i f = g * h) (fs : IsSeparable f) (j : Nat) : separableSubring i (polyCoef g j)
+      => monic-subring-coefs (separableSubring i) gm (\lam t<d =>
+          monic-factor-descends-sep.sepProduct-root-separable i (coefPoly-separable fm fs) (coefPoly-root i fm gm (inP (LDiv.make h (inv fgh))) t<d)) j
+
+    \lemma one-separable {R : Ring} : IsSeparable {R} 1
+      => inP (1, 0, pmap2 (+) ide-left (Semiring.zro_*-left {PolyRing R} {polyDeriv {R} 1}) *> zro-right)
+
+    -- | If $f' = 0$ for a monic `f` of positive degree, then `p = 0` for some prime `p`.
+    \lemma char-of-deriv {k : DiscreteField} {f : Poly k} (fm : isMonic f) (dn : degree f /= 0) (f'=0 : polyDeriv f = 0)
+      : ∃ (p : Nat) (Prime p) (k.natCoef p = 0)
+      => \case degree f \as d, idp : degree f = d \return ∃ (p : Nat) (Prime p) (k.natCoef p = 0) \with {
+        | 0, d0 => absurd (dn d0)
+        | suc m, dm => natCoef-zero-prime {k} suc/=0 $ inv ide-right *> pmap (_ *) (inv (pmap (polyCoef f) (inv dm) *> monic-coef fm))
+                         *> inv polyCoef_polyDeriv *> pmap (polyCoef __ m) f'=0
+      }
+
+    -- | Divisors of strongly relatively prime elements are strongly relatively prime.
+    \lemma coprime-ldiv {R : CRing} {g h a b : R} (c : IsStronglyCoprime g h) (a|g : LDiv a g) (b|h : LDiv b h) : IsStronglyCoprime a b \elim c
+      | inP (s, t, st) => inP (s * a|g.inv, t * b|h.inv, equation.cRing {a|g.inv-right, b|h.inv-right, st})
+
+    {- | If `g` and `h` are strongly relatively prime and the monic `e` divides `gh`, then `e = ab` with monic `a | g`
+         and `b | h`, namely $a = \gcd(g, e)$ and $b = \gcd(h, e)$. -}
+    \lemma coprime-split {K : DiscreteField} {g h e : Poly K} (c : IsStronglyCoprime g h) (em : isMonic e) (d : LDiv e (g * h))
+      : ∃ (a b : Poly K) (isMonic a) (isMonic b) (LDiv a g) (LDiv b h) (e = a * b)
+      => \case monic-gcd g e (monic-nonzero em), monic-gcd h e (monic-nonzero em) \with {
+        | (a, am, a|g, a|e, uv), (b, bm, b|h, b|e, uv') => \case uv, uv', coprime-ldiv c a|g b|h \with {
+           | inP (u, v, a=), inP (u', v', b=), inP (s, t, st) =>
+             \let | x => a|e.inv
+                  | y => b|e.inv
+                  | W => u * g * v' + v * (u' * h + v' * e)
+             \in \have
+                   | b|x : LDiv b x => LDiv.make (s * y + x * t) $ (equation.cRing : b * (s * y + x * t) = s * (b * y) + x * (t * b))
+                       *> pmap (\lam z => s * z + x * (t * b)) (b|e.inv-right *> inv a|e.inv-right)
+                       *> (equation.cRing : s * (a * x) + x * (t * b) = x * (s * a + t * b)) *> pmap (x *) st *> ide-right
+                   | ab|e : LDiv (a * b) e => LDiv.make b|x.inv $ *-assoc *> pmap (a *) b|x.inv-right *> a|e.inv-right
+                   | e|ab : LDiv e (a * b) => LDiv.make (u * u' * d.inv + W) $ (equation.cRing : e * (u * u' * d.inv + W) = u * u' * (e * d.inv) + e * W)
+                       *> pmap (\lam z => u * u' * z + e * W) d.inv-right
+                       *> (equation.cRing : u * u' * (g * h) + e * (u * g * v' + v * (u' * h + v' * e)) = (u * g + v * e) * (u' * h + v' * e))
+                       *> inv (pmap2 (*) a= b=)
+             \in inP (a, b, am, bm, a|g, b|h, monic-ldiv-eq em (monic-*- am bm) e|ab ab|e)
+         }
+      }
+
+    -- | Monic polynomials dividing each other are equal.
+    \lemma monic-ldiv-eq {K : DiscreteField} {a b : Poly K} (am : isMonic a) (bm : isMonic b) (a|b : LDiv a b) (b|a : LDiv b a) : a = b
+      => \have | xy=1 : a|b.inv * b|a.inv = 1 => Domain.nonZero-cancel-left {PolyDecIntegralDomain K} (monic-nonzero am) $ equation.cRing {a|b.inv-right, b|a.inv-right}
+               | x=1 : a|b.inv = 1 => monic-unit (monic-cofactor am (transportInv isMonic a|b.inv-right bm)) (Inv.rmake b|a.inv xy=1)
+         \in inv ide-right *> pmap (a *) (inv x=1) *> a|b.inv-right
+
+    \lemma monic-*- {K : DiscreteField} {a b : Poly K} (am : isMonic a) (bm : isMonic b) : isMonic (a * b)
+      => transport isMonic (pmap (a *) ide-right) (monic-BigProd {K} {a :: b :: nil} (\case \elim __ \with { | 0 => am | 1 => bm }))
+  }

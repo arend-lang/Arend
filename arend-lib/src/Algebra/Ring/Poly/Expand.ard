@@ -109,6 +109,28 @@
   | padd f e => (polyMapEvalRingHom h a).func-+ {polyExpand q f * monomial 1 q} {padd pzero e}
       *> pmap2 (+) ((polyMapEvalRingHom h a).func-* *> pmap2 (*) (polyMapEval_expand h) polyMapEval_monomial) (pmap (+ h e) zro_*-left *> zro-left)
 
+-- | Evaluating $f(X^q)$ at `a` is evaluating `f` at $a^q$.
+\lemma polyEval_expand {R : CRing} {q : Nat} {f : Poly R} {a : R} : polyEval (polyExpand q f) a = polyEval f (pow a q)
+  \elim f
+  | pzero => idp
+  | padd f e => (polyEvalRingHom a).func-+ {polyExpand q f * monomial 1 q} {padd pzero e}
+      *> pmap2 (+) ((polyEvalRingHom a).func-* *> pmap2 (*) polyEval_expand (polyEval_monomial *> ide-left)) (pmap (`+ e) zro_*-left *> zro-left)
+
+-- | Evaluating the composite $G(A(X))$ at `a` is evaluating `G` at $A(a)$.
+\lemma polyMapEval_compose {R S : CRing} (h : RingHom R S) {G A : Poly R} {a : S}
+  : polyMapEval h (polyMapEval polyHom G A) a = polyMapEval h G (polyMapEval h A a)
+  \elim G
+  | pzero => idp
+  | padd G e => (polyMapEvalRingHom h a).func-+ {polyMapEval polyHom G A * A} {padd pzero e}
+      *> pmap2 (+) ((polyMapEvalRingHom h a).func-* *> pmap (`* _) (polyMapEval_compose h)) (pmap (+ h e) zro_*-left *> zro-left)
+
+-- | Expansion commutes with mapping the coefficients.
+\lemma polyMap_expand {R S : CRing} (h : RingHom R S) {q : Nat} (f : Poly R) : polyMap h (polyExpand q f) = polyExpand q (polyMap h f)
+  \elim f
+  | pzero => idp
+  | padd f e => (polyMapRingHom h).func-+ {polyExpand q f * monomial 1 q} {padd pzero e}
+      *> pmap (`+ _) ((polyMapRingHom h).func-* *> pmap2 (*) (polyMap_expand h f) (polyMap_monomial *> pmap (monomial __ q) h.func-ide))
+
 -- | $f(X^r)(X^q) = f(X^{rq})$.
 \lemma polyExpand-expand {R : CRing} {q r : Nat} {f : Poly R} : polyExpand q (polyExpand r f) = polyExpand (r Nat.* q) f
   => polyMapEval_expand {R} {PolyAlgebra R} polyHom *> pmap (polyMapEval polyHom f) (pmap (pow __ r) mono-pow *> inv Monoid.pow_* *> pmap (pow (padd 1 0)) NatSemiring.*-comm *> inv mono-pow)

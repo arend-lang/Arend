@@ -57,28 +57,36 @@
 \lemma factorTest-factorial {k : DiscreteField} (ft : HasFactorTest k) : IsFactorial k
   => factorial-from-split {FieldUFD k} \lam f fp => ft f (primitive/=0 {FieldUFD k} fp)
 
--- | With a root test, the roots of a nonzero polynomial can be listed.
-\lemma roots-finite {k : DiscreteField} (rt : HasRootTest k) {q : Poly k} (q/=0 : q /= 0)
+-- | If one can decide whether polynomials with a property `P` (inherited by divisors) have roots, then the roots of a nonzero polynomial with `P` can be listed.
+\lemma roots-finite-of {k : DiscreteField} (P : Poly k -> \Prop) (Pdiv : \Pi {q g : Poly k} -> P q -> LDiv g q -> P g)
+  (rt : \Pi (q : Poly k) -> P q -> Dec (∃ (a : k) (polyEval q a = 0))) {q : Poly k} (Pq : P q) (q/=0 : q /= 0)
   : ∃ (l : Array k) (\Pi {a : k} -> polyEval q a = 0 -> ∃ (j : Fin l.len) (l j = a))
-  => aux rt (suc (degree q)) q/=0 id<suc
+  => aux P Pdiv rt (suc (degree q)) Pq q/=0 id<suc
   \where {
-    \private \lemma aux {k : DiscreteField} (rt : HasRootTest k) (N : Nat) {q : Poly k} (q/=0 : q /= 0) (dq : degree q < N)
+    \private \lemma aux {k : DiscreteField} (P : Poly k -> \Prop) (Pdiv : \Pi {q g : Poly k} -> P q -> LDiv g q -> P g)
+      (rt : \Pi (q : Poly k) -> P q -> Dec (∃ (a : k) (polyEval q a = 0))) (N : Nat) {q : Poly k} (Pq : P q) (q/=0 : q /= 0) (dq : degree q < N)
       : ∃ (l : Array k) (\Pi {a : k} -> polyEval q a = 0 -> ∃ (j : Fin l.len) (l j = a)) \elim N
       | 0 => \case dq \with {}
-      | suc N => \case rt q \with {
+      | suc N => \case rt q Pq \with {
         | yes (inP (a, qa=0)) =>
           \have | q= : q = rootDiv q a * padd 1 (negative a) => rootDiv_* qa=0
                 | q1/=0 : rootDiv q a /= 0 => \lam p => q/=0 $ q= *> pmap (`* padd 1 (negative a)) p *> Semiring.zro_*-left {PolyRing k} {padd 1 (negative a)}
                 | dq1 : degree (rootDiv q a) < N => suc_<=_< $ <_suc_<= $ transport (__ < suc N) (rootPolyDivision_degree {_} {_} q/=0 qa=0 {0}) dq
-          \in \case aux rt N q1/=0 dq1 \with {
+          \in \case aux P Pdiv rt N (Pdiv Pq (LDiv.make (padd 1 (negative a)) (inv q=))) q1/=0 dq1 \with {
             | inP (l, lAll) => inP (a :: l, \lam {b} qb=0 => \case k.zeroProduct (inv (polyEvalRingHom b).func-* *> pmap (polyEval __ b) (inv q=) *> qb=0) \with {
               | byLeft q1b=0 => TruncP.map (lAll q1b=0) \lam s => (suc s.1, s.2)
-              | byRight ab=0 => inP (0, inv $ AddGroup.fromZero $ inv (linear-eval a b) *> ab=0)
+              | byRight ab=0 => inP (0, inv $ AddGroup.fromZero $ inv (roots-finite.linear-eval a b) *> ab=0)
             })
           }
         | no nr => inP (nil, \lam {a} qa=0 => absurd $ nr $ inP (a, qa=0))
       }
+  }
 
+-- | With a root test, the roots of a nonzero polynomial can be listed.
+\lemma roots-finite {k : DiscreteField} (rt : HasRootTest k) {q : Poly k} (q/=0 : q /= 0)
+  : ∃ (l : Array k) (\Pi {a : k} -> polyEval q a = 0 -> ∃ (j : Fin l.len) (l j = a))
+  => roots-finite-of (\lam _ => \Sigma) (\lam _ _ => ()) (\lam q _ => rt q) () q/=0
+  \where {
     \lemma linear-eval {R : Ring} (a b : R) : polyEval (padd 1 (negative a)) b = b - a
       => pmap (`+ negative a) (pmap (`* b) (pmap (`+ 1) zro_*-left *> zro-left) *> ide-left)
   }
@@ -88,20 +96,25 @@
   => \lam f => \case decideEq f 0 \with {
     | yes f=0 => yes $ inP (0, pmap (polyEval __ 0) f=0)
     | no f/=0 => \case fac f/=0 \with {
-      | inP (u, l, f=ul) => \case FinSet.searchFin (\lam (j : Fin l.len) => degree (l j).e = 1) (\lam j => decideEq _ _) \with {
-        | inl (j, dj, _) => \case linear-root dj \with {
-          | inP (a, pa=0) => yes $ inP (a, pmap (polyEval __ a) f=ul *> (polyEvalRingHom a).func-* *> pmap (_ *) ((polyEvalRingHom a).func-BigProd {map (\lam (p : Irr {PolyAlgebra k}) => p.e) l} *> bigProd-zro {k} {\new Array k l.len (\lam i => polyEval (l i).e a)} j pa=0) *> zro_*-right)
-        }
-        | inr none => no \lam (inP (a, fa=0)) =>
-          \have ua/=0 : polyEval u.val a /= 0 => \lam p => k.zro/=ide $ inv zro_*-left *> pmap (`* polyEval u.inv a) (inv p) *> inv (polyEvalRingHom a).func-* *> pmap (polyEval __ a) u.inv-right *> (polyEvalRingHom a).func-ide
-          \in \case k.zeroProduct (inv (polyEvalRingHom a).func-* *> pmap (polyEval __ a) (inv f=ul) *> fa=0) \with {
-            | byLeft ua=0 => ua/=0 ua=0
-            | byRight pa=0 => \case k.zeroBigProd (inv (polyEvalRingHom a).func-BigProd *> pa=0) \with {
-              | inP (j, lja=0) => none j (irr-root-degree (l j) lja=0)
-            }
-          }
-      }
+      | inP (u, l, f=ul) => factorization-rootTest u l f=ul
     }
+  }
+
+-- | If a polynomial is factored into irreducibles, one can decide whether it has a root.
+\lemma factorization-rootTest {k : DiscreteField} {f : Poly k} (u : Inv {PolyAlgebra k}) (l : Array (Irr {PolyAlgebra k})) (f=ul : f = Inv.val {u} * irrProd l)
+  : Dec (∃ (a : k) (polyEval f a = 0))
+  => \case FinSet.searchFin (\lam (j : Fin l.len) => degree (l j).e = 1) (\lam j => decideEq _ _) \with {
+    | inl (j, dj, _) => \case linear-root dj \with {
+      | inP (a, pa=0) => yes $ inP (a, pmap (polyEval __ a) f=ul *> (polyEvalRingHom a).func-* *> pmap (_ *) ((polyEvalRingHom a).func-BigProd {map (\lam (p : Irr {PolyAlgebra k}) => p.e) l} *> bigProd-zro {k} {\new Array k l.len (\lam i => polyEval (l i).e a)} j pa=0) *> zro_*-right)
+    }
+    | inr none => no \lam (inP (a, fa=0)) =>
+      \have ua/=0 : polyEval u.val a /= 0 => \lam p => k.zro/=ide $ inv zro_*-left *> pmap (`* polyEval u.inv a) (inv p) *> inv (polyEvalRingHom a).func-* *> pmap (polyEval __ a) u.inv-right *> (polyEvalRingHom a).func-ide
+      \in \case k.zeroProduct (inv (polyEvalRingHom a).func-* *> pmap (polyEval __ a) (inv f=ul) *> fa=0) \with {
+        | byLeft ua=0 => ua/=0 ua=0
+        | byRight pa=0 => \case k.zeroBigProd (inv (polyEvalRingHom a).func-BigProd *> pa=0) \with {
+          | inP (j, lja=0) => none j (irr-root-degree (l j) lja=0)
+        }
+      }
   }
   \where {
     \lemma bigProd-zro {R : Semiring} {l : Array R} (j : Fin l.len) (lj=0 : l j = 0) : Monoid.BigProd l = 0 \elim l, j
@@ -133,56 +146,65 @@
           => <=-antisymmetric (degree<=_degree {R} {padd 1 a} {1} idp) (degree-coef/=0 {R} {padd 1 a} {1} \lam p => R.zro/=ide (inv p))
   }
 
--- | MRR VII.1.8, the root test: a factorial field has a root test, and a field with a root test has a factor test.
-\lemma rootTest-factorTest.{u} {k : DiscreteField.{u}} (rt : HasRootTest k) : HasFactorTest k
+-- | MRR VII.1.8, the root test: a field with a root test has a factor test.
+\lemma rootTest-factorTest {k : DiscreteField} (rt : HasRootTest k) : HasFactorTest k
   => \lam f f/=0 =>
     \let | c => leadCoef f
-         | n => degree f
+         | F => finv c PolyRing.*c f
     \in \have | c/=0 : c /= 0 => \lam p => f/=0 (leadCoef=0-lem p)
-              | Fm : isMonic (finv c PolyRing.*c f) => leadCoef-monic $ leadCoef_*c *> *-comm *> finv-right c/=0
-    \in \case coefficient-polynomial {k} (finv c PolyRing.*c f) Fm \with {
-      | inP (q, qm, qr) => \case roots-finite rt (monic-nonzero qm) \with {
-        | inP (l, lAll) => \case FinSet.finEq {ProdFin (FinFin n) (FunFin (FinFin n) (FinFin l.len))} \with {
-         | inP en => \case FinSet.searchFin-equiv en (\lam (t : \Sigma (Fin n) (Fin n -> Fin l.len)) => \Sigma (TruncP (LDiv (cand t.1 (aOf l t.2)) f)) (0 < t.1))
-              (\lam t => \case poly-div-dec (FieldUFD k).div-dec (cand t.1 (aOf l t.2)) f, LinearOrder.dec<_<= 0 t.1 \with {
-                | yes d, inl p => yes (d, p)
-                | no nd, _ => no \lam s => nd s.1
-                | _, inr np => no \lam s => np s.2
-              }) \with {
-          | inl ((d, s), (inP d|f, d>0)) => yes $ inP (cand d (aOf l s), d|f, rewrite cand-degree d>0, rewrite cand-degree (fin_< d))
-          | inr none => no \lam (inP (G, G|f, dG>0, dG<n)) =>
-            \let | e => leadCoef G
-                 | G' => finv e PolyRing.*c G
-                 | d => degree G
-            \in \have | G/=0 : G /= 0 => \lam G=0 => <-irreflexive (transport (0 <) (pmap degree G=0) dG>0)
-                      | e/=0 : e /= 0 => \lam p => G/=0 (leadCoef=0-lem p)
-                      | fe/=0 : finv e /= 0 => \lam p => k.zro/=ide $ inv zro_*-right *> pmap (e *) (inv p) *> finv-right e/=0
-                      | G'm : isMonic G' => leadCoef-monic $ leadCoef_*c *> *-comm *> finv-right e/=0
-                      | dG' : degree G' = d => degree_*c fe/=0
-                      | G=eG' : G = e PolyRing.*c G' => inv PolyRing.ide_*c *> pmap (PolyRing.`*c G) (inv (finv-right e/=0)) *> PolyRing.*c-assoc
-                      | G'|f : LDiv G' f => LDiv.trans (LDiv.make (padd pzero e) (*-comm *> inv PolyRing.*c_* *> inv G=eG')) G|f
-                      | G'|F : LDiv G' (polyMap RingHom.id (finv c PolyRing.*c f)) => transportInv (LDiv G') (polyMap-id _) $ LDiv.trans G'|f (LDiv.make (padd pzero (finv c)) (*-comm *> inv PolyRing.*c_*))
-                      | roots {t : Nat} (t<d : t < d) : ∃ (j : Fin l.len) (l j = polyCoef G' t)
-                        => lAll $ transport (\lam P => polyEval P _ = 0) (polyMap-id q) (qr {k} RingHom.id {G'} G'm (inP G'|F) (transportInv (t <) dG' t<d))
-            \in \case FinSet.finiteAC (\lam (t : Fin n) => \case LinearOrder.dec<_<= t d \return TruncP (\Sigma (j : Fin l.len) (t < d -> l j = polyCoef G' t)) \with {
-                   | inl t<d => TruncP.map (roots t<d) \lam s => (s.1, \lam _ => s.2)
-                   | inr d<=t => TruncP.map (roots dG>0) \lam s => (s.1, \lam t<d => absurd (d<=t t<d))
-                 }) \with {
-              | inP s =>
-                \have cand= : cand d (aOf l (\lam t => (s t).1)) = G' => poly-ext \lam t => \case LinearOrder.dec<_<= t d \with {
-                  | inl t<d => cand-coef< t<d *> aOf-eq l (\lam t => (s t).1) (t<d <∘ dG<n) *> (s (toFin t (t<d <∘ dG<n))).2 (transportInv (__ < d) toFin=id t<d) *> pmap (polyCoef G') toFin=id
-                  | inr d<=t => \case LinearOrder.dec<_<= d t \with {
-                    | inl d<t => cand-coef> d<t *> inv (degree_degree< {_} {G'} {suc d} (transportInv (__ < suc d) dG' id<suc) (suc_<_<= d<t))
-                    | inr t<=d => \have t=d : t = d => <=-antisymmetric t<=d d<=t
-                                 \in pmap (polyCoef _) t=d *> cand-coef= *> inv (pmap (polyCoef G') (inv dG') *> monic-coef G'm) *> pmap (polyCoef G') (inv t=d)
-                  }
-                }
-                \in none (toFin d dG<n, \lam t => (s t).1) (transportInv (\lam (x : Nat) => TruncP (LDiv (cand x (aOf l (\lam t => (s t).1))) f)) toFin=id (inP (transportInv (LDiv __ f) cand= G'|f)), transportInv (0 <) toFin=id dG>0)
-            }
-         }
-        }
-      }
+              | Fm : isMonic F => leadCoef-monic $ leadCoef_*c *> *-comm *> finv-right c/=0
+    \in \case roots-finite rt (monic-nonzero (coefPoly-monic F)) \with {
+      | inP (l, lAll) => factorTest-of-candidates f/=0 l \lam gm g|f jd =>
+          lAll $ transport (\lam P => polyEval P _ = 0) (factorTest-of-candidates.polyMap-id (coefPoly F)) $ coefPoly-root RingHom.id Fm gm (inP $ normalize-div (finv c) g|f) jd
     }
+  \where
+    \func normalize-div {k : DiscreteField} (c : k) {g f : Poly k} (g|f : LDiv g f) : LDiv g (polyMap RingHom.id (c PolyRing.*c f))
+      => transportInv (LDiv g) (factorTest-of-candidates.polyMap-id _) $ LDiv.trans g|f (LDiv.make (padd pzero c) (*-comm *> inv PolyRing.*c_*))
+
+{- | If the coefficients of all monic divisors of a nonzero `f` lie in a known finite list, then one can decide whether `f`
+     has a factor of intermediate degree. -}
+\lemma factorTest-of-candidates {k : DiscreteField} {f : Poly k} (f/=0 : f /= 0) (l : Array k)
+  (cands : \Pi {g : Poly k} -> isMonic g -> LDiv g f -> \Pi {j : Nat} -> j < degree g -> ∃ (t : Fin l.len) (l t = polyCoef g j))
+  : Dec (∃ (g : Poly k) (LDiv g f) (0 < degree g) (degree g < degree f))
+  => \let n => degree f
+     \in \case FinSet.finEq {ProdFin (FinFin n) (FunFin (FinFin n) (FinFin l.len))} \with {
+   | inP en => \case FinSet.searchFin-equiv en (\lam (t : \Sigma (Fin n) (Fin n -> Fin l.len)) => \Sigma (TruncP (LDiv (cand t.1 (aOf l t.2)) f)) (0 < t.1))
+        (\lam t => \case poly-div-dec (FieldUFD k).div-dec (cand t.1 (aOf l t.2)) f, LinearOrder.dec<_<= 0 t.1 \with {
+          | yes d, inl p => yes (d, p)
+          | no nd, _ => no \lam s => nd s.1
+          | _, inr np => no \lam s => np s.2
+        }) \with {
+    | inl ((d, s), (inP d|f, d>0)) => yes $ inP (cand d (aOf l s), d|f, rewrite cand-degree d>0, rewrite cand-degree (fin_< d))
+    | inr none => no \lam (inP (G, G|f, dG>0, dG<n)) =>
+      \let | e => leadCoef G
+           | G' => finv e PolyRing.*c G
+           | d => degree G
+      \in \have | G/=0 : G /= 0 => \lam G=0 => <-irreflexive (transport (0 <) (pmap degree G=0) dG>0)
+                | e/=0 : e /= 0 => \lam p => G/=0 (leadCoef=0-lem p)
+                | fe/=0 : finv e /= 0 => \lam p => k.zro/=ide $ inv zro_*-right *> pmap (e *) (inv p) *> finv-right e/=0
+                | G'm : isMonic G' => leadCoef-monic $ leadCoef_*c *> *-comm *> finv-right e/=0
+                | dG' : degree G' = d => degree_*c fe/=0
+                | G=eG' : G = e PolyRing.*c G' => inv PolyRing.ide_*c *> pmap (PolyRing.`*c G) (inv (finv-right e/=0)) *> PolyRing.*c-assoc
+                | G'|f : LDiv G' f => LDiv.trans (LDiv.make (padd pzero e) (*-comm *> inv PolyRing.*c_* *> inv G=eG')) G|f
+                | roots {t : Nat} (t<d : t < d) : ∃ (j : Fin l.len) (l j = polyCoef G' t)
+                  => cands G'm G'|f (transportInv (t <) dG' t<d)
+      \in \case FinSet.finiteAC (\lam (t : Fin n) => \case LinearOrder.dec<_<= t d \return TruncP (\Sigma (j : Fin l.len) (t < d -> l j = polyCoef G' t)) \with {
+             | inl t<d => TruncP.map (roots t<d) \lam s => (s.1, \lam _ => s.2)
+             | inr d<=t => TruncP.map (roots dG>0) \lam s => (s.1, \lam t<d => absurd (d<=t t<d))
+           }) \with {
+        | inP s =>
+          \have cand= : cand d (aOf l (\lam t => (s t).1)) = G' => poly-ext \lam t => \case LinearOrder.dec<_<= t d \with {
+            | inl t<d => cand-coef< t<d *> aOf-eq l (\lam t => (s t).1) (t<d <∘ dG<n) *> (s (toFin t (t<d <∘ dG<n))).2 (transportInv (__ < d) toFin=id t<d) *> pmap (polyCoef G') toFin=id
+            | inr d<=t => \case LinearOrder.dec<_<= d t \with {
+              | inl d<t => cand-coef> d<t *> inv (degree_degree< {_} {G'} {suc d} (transportInv (__ < suc d) dG' id<suc) (suc_<_<= d<t))
+              | inr t<=d => \have t=d : t = d => <=-antisymmetric t<=d d<=t
+                           \in pmap (polyCoef _) t=d *> cand-coef= *> inv (pmap (polyCoef G') (inv dG') *> monic-coef G'm) *> pmap (polyCoef G') (inv t=d)
+            }
+          }
+          \in none (toFin d dG<n, \lam t => (s t).1) (transportInv (\lam (x : Nat) => TruncP (LDiv (cand x (aOf l (\lam t => (s t).1))) f)) toFin=id (inP (transportInv (LDiv __ f) cand= G'|f)), transportInv (0 <) toFin=id dG>0)
+      }
+   }
+  }
   \where {
     \lemma polyMap-id {R : Ring} (p : Poly R) : polyMap RingHom.id p = p \elim p
       | pzero => idp
@@ -223,5 +245,5 @@
   }
 
 -- | MRR VII.1.8: a discrete field is factorial iff it has a root test.
-\lemma factorial<->rootTest.{u} {k : DiscreteField.{u}} : IsFactorial k <-> HasRootTest k
+\lemma factorial<->rootTest {k : DiscreteField} : IsFactorial k <-> HasRootTest k
   => (factorial-rootTest, \lam rt => factorTest-factorial (rootTest-factorTest rt))

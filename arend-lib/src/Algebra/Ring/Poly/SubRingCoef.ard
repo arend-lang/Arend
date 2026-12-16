@@ -1,0 +1,46 @@
+{- | **Polynomials with coefficients in a subring.**
+
+     * {subring-poly-lift}: a polynomial whose coefficients lie in a subring `T` is the image of a polynomial over `T`.
+     * {subring-poly-*}: such polynomials are closed under multiplication.
+-}
+
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.SubRing
+\import Arith.Nat
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.StrictOrder
+\import Paths
+
+-- | A polynomial whose coefficients lie in a subring `T` is the image of a polynomial over `T`.
+\lemma subring-poly-lift {A : CRing.Dec} (T : SubRing A) {a : Poly A} (aT : \Pi (j : Nat) -> T (polyCoef a j))
+  : ∃ (b : Poly (ICRing T)) (polyMap ICRing.embed b = a)
+  => inP (Poly.fromArray (\new Array (ICRing T) (suc (degree a)) (\lam j => (polyCoef a j, aT j))),
+          polyMap_fromArray {ICRing.embed} {\new Array (ICRing T) (suc (degree a)) (\lam j => (polyCoef a j, aT j))} *> inv (fromArray_polyCoef {A} {suc (degree a)} (degree_degree< id<suc)))
+
+-- | Polynomials with coefficients in a subring are closed under multiplication.
+\lemma subring-poly-* {A : CRing.Dec} (T : SubRing A) {a b : Poly A} (aT : \Pi (j : Nat) -> T (polyCoef a j)) (bT : \Pi (j : Nat) -> T (polyCoef b j))
+  (j : Nat) : T (polyCoef (a * b) j)
+  => \case subring-poly-lift T aT, subring-poly-lift T bT \with {
+    | inP (a', a'=a), inP (b', b'=b) => transport T (inv polyCoef_polyMap *> pmap (polyCoef __ j) ((polyMapRingHom ICRing.embed).func-* *> pmap2 (*) a'=a b'=b)) (polyCoef (a' * b') j).2
+  }
+
+-- | If the coefficients of `a` lie in a subring, so do those of $a(X^q)$.
+\lemma subring-poly-expand {A : CRing.Dec} (T : SubRing A) (q : Nat) {a : Poly A} (aT : \Pi (j : Nat) -> T (polyCoef a j))
+  (j : Nat) : T (polyCoef (polyExpand q a) j)
+  => \case subring-poly-lift T aT \with {
+    | inP (a', a'=a) => transport T (inv polyCoef_polyMap *> pmap (polyCoef __ j) (polyMap_expand ICRing.embed a' *> pmap (polyExpand q) a'=a)) (polyCoef (polyExpand q a') j).2
+  }
+
+-- | The coefficients of a monic polynomial lie in a subring as soon as those below the degree do.
+\lemma monic-subring-coefs {A : CRing.Dec} (T : SubRing A) {a : Poly A} (am : isMonic a)
+  (lo : \Pi {j : Nat} -> j < degree a -> T (polyCoef a j)) (j : Nat) : T (polyCoef a j)
+  => \case LinearOrder.trichotomy j (degree a) \with {
+    | less j<d => lo j<d
+    | equals j=d => transportInv T (pmap (polyCoef a) j=d *> monic-coef am) T.contains_ide
+    | greater d<j => transportInv T (degree_degree< id<suc (suc_<_<= d<j)) T.contains_zro
+  }

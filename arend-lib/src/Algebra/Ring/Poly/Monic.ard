@@ -7,6 +7,7 @@
 
 \import Algebra.Domain
 \import Algebra.Domain.Euclidean
+\import Algebra.Group
 \import Algebra.Field
 \import Algebra.Meta
 \import Algebra.Module.Primary
@@ -15,11 +16,15 @@
 \import Algebra.Ring
 \import Algebra.Ring.Poly
 \import Algebra.Ring.Poly.Euclidean()
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.RingHom
 \import Algebra.Semiring
 \import Arith.Nat
+\import Function
 \import Function.Meta
 \import Logic
 \import Logic.Meta
+\import Order.Biordered
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
@@ -70,6 +75,44 @@
       => equation.cRing
   }
 
+-- | The monic gcd `h` of `g` and a non-zero `p`: it divides both and is a combination of them.
+\sfunc monic-gcd {k : DiscreteField} (g p : Poly k) (p/=0 : p /= 0)
+  : \Sigma (h : Poly k) (isMonic h) (LDiv h g) (LDiv h p) (∃ (u v : Poly k) (h = u * g + v * p))
+  => \let | d => gcd g p
+          | d|g : LDiv d g => (gcd-isGCD g p).res|val1
+          | d|p : LDiv d p => (gcd-isGCD g p).res|val2
+          | d/=0 => (LDiv/=0 d|p p/=0).1
+          | c/=0 : leadCoef d /= 0 => \lam c=0 => d/=0 (leadCoef=0-lem c=0)
+          | h|d : LDiv (finv (leadCoef d) *c d) d => \new LDiv {
+              | inv => padd pzero (leadCoef d)
+              | inv-right => pmap (* _) *c_* *> gcd-split.lem {k} {padd pzero (finv (leadCoef d))} {padd pzero (leadCoef d)} {d} *>
+                               pmap (* _) (inv polyHom.func-* *> pmap polyHom (k.finv-right c/=0) *> polyHom.func-ide) *> ide-left
+            }
+     \in (finv (leadCoef d) *c d, field-toMonic d/=0, LDiv.trans h|d d|g, LDiv.trans h|d d|p,
+          inP (finv (leadCoef d) *c (bezout g p).1, finv (leadCoef d) *c (bezout g p).2,
+               pmap (finv (leadCoef d) *c) (inv (bezoutIdentity g p)) *> *c-ldistr *> pmap2 (+) *c-comm-left *c-comm-left))
+  \where \open Algebra.Ring.Poly.Euclidean
+
+-- | Divisibility by a monic polynomial descends along field homomorphisms.
+\sfunc monic-LDiv-reflect {K L : DiscreteField} (h : RingHom K L) {A B : Poly K} (Am : isMonic A) (d : LDiv (polyMap h A) (polyMap h B)) : LDiv A B
+  => \case monicPolyDivision B A (degree A) (degree_degree<= <=-refl) (monic-coef Am) \with {
+    | (Q, R, B=, dR) =>
+      \let ph => polyMapRingHom h
+      \in \have | Y= : ph B = ph Q * ph A + ph R => pmap ph B= *> ph.func-+ *> pmap (`+ _) ph.func-*
+                | hR : LDiv (ph A) (ph R) => LDiv.make (d.inv - ph Q) $ (equation.cRing : ph A * (d.inv - ph Q) = ph A * d.inv - ph Q * ph A)
+                    *> pmap (`- ph Q * ph A) (d.inv-right *> Y=) *> equation.cRing
+                | R=0 : R = 0 => \case decideEq R 0 \with {
+                  | yes R=0 => R=0
+                  | no R/=0 =>
+                    \have | hinj : IsInj h => \lam p => RingHom.field-isInj p
+                          | hR/=0 : ph R /= 0 => \lam p => R/=0 $ poly-ext \lam j => hinj $ inv polyCoef_polyMap *> pmap (polyCoef __ j) p *> inv h.func-zro
+                          | t => degree_LDiv hR hR/=0
+                          | t2 => degree<_degree R/=0 dR
+                    \in absurd $ <-irreflexive $ t2 <∘l transport2 (<=) (degree_polyMap hinj) (degree_polyMap hinj) t
+                }
+         \in LDiv.make Q (*-comm *> inv (B= *> pmap (_ +) R=0 *> zro-right))
+  }
+
 -- | Over a discrete field a monic polynomial is non-zero.
 \lemma monic-nonzero {k : DiscreteField} {p : Poly k} (pm : isMonic p) : p /= 0
   => \lam p=0 => k.zro/=ide (monic/=0 pm p=0)
@@ -80,6 +123,13 @@
            | s : degree t Nat.+ degree i.inv = 0 => inv (degree_* (monic-nonzero m) inv/=0) *> pmap degree i.inv-right *> degree_monomial {k} {1} {0} (\lam p => k.zro/=ide (inv p))
            | d0 : degree t = 0 => linarith
      \in degree=0-lem d0 *> pmap (padd pzero) (monic-leadCoef m)
+
+-- | A monic divisor of a monic polynomial of at most the same degree is equal to it.
+\lemma monic-LDiv-eq-degree {k : DiscreteField} {a b : Poly k} (am : isMonic a) (bm : isMonic b) (a|b : Monoid.LDiv a b) (d : degree b <= degree a) : a = b
+  => \have | wm : isMonic a|b.inv => monic-cofactor am (transportInv isMonic a|b.inv-right bm)
+           | dw : degree a|b.inv = 0 => <=-antisymmetric (\have s : degree a Nat.+ degree a|b.inv <= degree a => rewrite (inv (degree_* (monic-nonzero am) (monic-nonzero wm)), a|b.inv-right) d
+                                                          \in linarith) zero<=_
+     \in inv ide-right *> pmap (a *) (inv (degree=0-lem dw *> pmap (padd pzero) (monic-leadCoef wm))) *> a|b.inv-right
 
 -- | If $x^n$ is a unit for some `n /= 0`, then so is `x`.
 \lemma pow-unit {M : CMonoid} {x : M} {n : Nat} (n/=0 : n /= 0) (i : Monoid.Inv (pow x n)) : Monoid.Inv x \elim n

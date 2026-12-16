@@ -157,6 +157,18 @@
       }
   }
 
+-- | Membership in the span of finitely many vectors of a finite-dimensional space over a discrete field is decidable.
+\lemma span-dec {K : DiscreteField} {U : FinModule K} (l : Array U) (v : U) : Dec (InSpan l v)
+  => \case basis-of-sums.extend {K} {U} {InSpan l} nil (\lam _ _ => \case __) (\case __) l (InSpan.self l) \with {
+    | inP (S, Si, SQ, _, lS) => \case dependency-dec {K} {U} (v :: S) \with {
+      | inl dep => yes (InSpan.trans SQ (InSpan.dependent dep Si))
+      | inr ind => no \lam vl => \case InSpan.trans lS vl \with {
+        | inP (c, v=) => K.zro/=ide $ inv $ inv (AddGroup.negative-isInv {K}) *> pmap negative (ind (\case \elim __ \with { | 0 => negative 1 | suc i => c i })
+            (pmap (_ +) (inv v=) *> pmap (`+ v) (U.*c_negative-left *> pmap negative U.ide_*c) *> negative-left) 0) *> AddGroup.negative_zro {K}
+      }
+    }
+  }
+
 -- # Matrices acting on vectors
 
 -- | The vector $A x$.

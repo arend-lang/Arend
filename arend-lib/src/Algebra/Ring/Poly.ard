@@ -319,6 +319,9 @@
 \lemma polyMap_isMonic {f : RingHom} {p : Poly f.Dom} (m : isMonic p) : isMonic (polyMap f p) \elim m
   | inP t => inP (t.1, degree<=_polyMap t.2, polyCoef_polyMap *> pmap f t.3 *> func-ide)
 
+\lemma polyMap_isMonic-conv {f : RingHom} (inj : IsInj f) {p : Poly f.Dom} (m : isMonic (polyMap f p)) : isMonic p \elim m
+  | inP (N, d, c) => inP (N, degree<_degree<= \lam s => inj $ inv polyCoef_polyMap *> degree<=_degree< d s *> inv f.func-zro, inj $ inv polyCoef_polyMap *> c *> inv f.func-ide)
+
 \lemma monomial-isMonic {R : Ring} (n : Nat) : isMonic (monomial R.ide n)
   => inP (n, degree<=_monomial, polyCoef_monomial)
 

@@ -1,0 +1,160 @@
+{- | **Separably factorial fields** (Mines–Richman–Ruitenburg, VII.1).
+
+     A discrete field `k` is separably factorial if every separable polynomial is a unit times a product of irreducible
+     polynomials ({IsSeparablyFactorial}).
+     * {factorial-sepFactorial}: factorial fields are separably factorial.
+     * {roots-finite-sep}, {roots-finite-sepProduct}: with a separable root test, the roots of a separable polynomial,
+       or of a product of separable polynomials, can be listed.
+     * {sepFactorial<->sepRootTest} (VII.1.8, the separable root test): `k` is separably factorial iff one can decide
+       whether a separable polynomial has a root.
+     * {monic-factor-descends-sep} (VII.1.6, separable case): if `k` is separably closed in `K`, then monic factors in
+       `K[X]` of a monic separable `f ∈ k[X]` are defined over `k`.
+-}
+
+\import Algebra.Domain.Factorial
+\import Algebra.Domain.UFD
+\import Algebra.Field
+\import Algebra.Field.Factorial
+\import Algebra.Field.Factorial.CoefPoly
+\import Algebra.Field.Perfect
+\import Algebra.Field.SeparableClosure
+\import Algebra.Field.SeparableElements
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Monic
+\import Algebra.Ring.Poly.Separable
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+
+-- | Every separable polynomial is a unit times a product of irreducible polynomials.
+\type IsSeparablyFactorial (k : DiscreteField) : \Prop
+  => \Pi {f : Poly k} -> IsSeparable f -> ∃ (u : Inv {PolyAlgebra k}) (l : Array (Irr {PolyAlgebra k})) (f = Inv.val {u} * irrProd l)
+
+-- | One can decide whether a separable polynomial has a root.
+\type HasSepRootTest (k : DiscreteField) : \Prop
+  => \Pi (f : Poly k) -> IsSeparable f -> Dec (∃ (a : k) (polyEval f a = 0))
+
+\lemma factorial-sepFactorial {k : DiscreteField} (fac : IsFactorial k) : IsSeparablyFactorial k
+  => \lam fs => fac (separable/=0-field fs)
+
+\lemma sepFactorial-sepRootTest {k : DiscreteField} (fac : IsSeparablyFactorial k) : HasSepRootTest k
+  => \lam f fs => \case fac fs \with {
+    | inP (u, l, f=ul) => factorization-rootTest u l f=ul
+  }
+
+-- | With a separable root test, the roots of a separable polynomial can be listed.
+\lemma roots-finite-sep {k : DiscreteField} (rt : HasSepRootTest k) {q : Poly k} (qs : IsSeparable q)
+  : ∃ (l : Array k) (\Pi {a : k} -> polyEval q a = 0 -> ∃ (j : Fin l.len) (l j = a))
+  => roots-finite-of IsSeparable (\lam s d => separable_LDiv d s) rt qs (separable/=0-field qs)
+
+-- | With a separable root test, the roots of a product of separable polynomials can be listed.
+\lemma roots-finite-sepProduct {k : DiscreteField} (rt : HasSepRootTest k) {q : Poly k} (qs : IsSeparableProduct q)
+  : ∃ (l : Array k) (\Pi {a : k} -> polyEval q a = 0 -> ∃ (j : Fin l.len) (l j = a)) \elim qs
+  | inP (L, Ls, q=L) => transportInv (\lam q => ∃ (l : Array k) (\Pi {a : k} -> polyEval q a = 0 -> ∃ (j : Fin l.len) (l j = a))) q=L (aux rt L Ls)
+  \where {
+    \private \lemma aux {k : DiscreteField} (rt : HasSepRootTest k) (L : Array (Poly k)) (Ls : \Pi (j : Fin L.len) -> IsSeparable (L j))
+      : ∃ (l : Array k) (\Pi {a : k} -> polyEval (BigProd L) a = 0 -> ∃ (j : Fin l.len) (l j = a)) \elim L
+      | nil => inP (nil, \lam {a} e => absurd $ k.zro/=ide $ inv e *> (polyEvalRingHom a).func-ide)
+      | p :: L => \case roots-finite-sep rt (Ls 0), aux rt L (\lam j => Ls (suc j)) \with {
+        | inP (l1, l1All), inP (l2, l2All) => inP (l1 ++ l2, \lam {a} e => \case k.zeroProduct (inv (polyEvalRingHom a).func-* *> e) \with {
+          | byLeft pa => ++-cover l1 l2 (byLeft (l1All pa))
+          | byRight La => ++-cover l1 l2 (byRight (l2All La))
+        })
+      }
+
+    \lemma ++-cover {A : \Type} (l1 l2 : Array A) {x : A} (c : ∃ (j : Fin l1.len) (l1 j = x) || ∃ (j : Fin l2.len) (l2 j = x))
+      : ∃ (j : Fin (l1 ++ l2).len) ((l1 ++ l2) j = x) \elim l1
+      | nil => \case c \with {
+        | byLeft (inP (j, _)) => \case j
+        | byRight r => r
+      }
+      | a :: l1 => \case c \with {
+        | byLeft (inP (0, e)) => inP (0, e)
+        | byLeft (inP (suc j, e)) => TruncP.map (++-cover l1 l2 (byLeft (inP (j, e)))) \lam s => (suc s.1, s.2)
+        | byRight r => TruncP.map (++-cover l1 l2 (byRight r)) \lam s => (suc s.1, s.2)
+      }
+  }
+
+-- | MRR VII.1.8, separable case: with a separable root test one can decide whether a separable polynomial has a factor of intermediate degree.
+\lemma sepRootTest-sepFactorTest {k : DiscreteField} (rt : HasSepRootTest k) (f : Poly k) (fs : IsSeparable f)
+  : Dec (∃ (g : Poly k) (LDiv g f) (0 < degree g) (degree g < degree f))
+  => \let | c => leadCoef f
+          | F => finv c PolyRing.*c f
+     \in \have | f/=0 : f /= 0 => separable/=0-field fs
+               | c/=0 : c /= 0 => \lam p => f/=0 (leadCoef=0-lem p)
+               | Fm : isMonic F => leadCoef-monic $ leadCoef_*c *> *-comm *> finv-right c/=0
+               | Fs : IsSeparable F => separable_*c (k.nonZero-Inv (k.finv/=0 c/=0)) fs
+     \in \case roots-finite-sepProduct rt (coefPoly-separable Fm Fs) \with {
+       | inP (l, lAll) => factorTest-of-candidates f/=0 l \lam gm g|f jd =>
+           lAll $ transport (\lam P => polyEval P _ = 0) (factorTest-of-candidates.polyMap-id (coefPoly F)) $ coefPoly-root RingHom.id Fm gm (inP $ rootTest-factorTest.normalize-div (finv c) g|f) jd
+     }
+
+-- | If one can decide whether separable polynomials have a factor of intermediate degree, then `k` is separably factorial.
+\lemma sepFactorTest-sepFactorial {k : DiscreteField}
+  (ft : \Pi (f : Poly k) -> IsSeparable f -> Dec (∃ (g : Poly k) (LDiv g f) (0 < degree g) (degree g < degree f)))
+  : IsSeparablyFactorial k
+  => \lam {f} fs => aux ft (suc (degree f)) fs id<suc
+  \where {
+    \private \lemma aux {k : DiscreteField}
+      (ft : \Pi (f : Poly k) -> IsSeparable f -> Dec (∃ (g : Poly k) (LDiv g f) (0 < degree g) (degree g < degree f)))
+      (N : Nat) {f : Poly k} (fs : IsSeparable f) (d : degree f < N)
+      : ∃ (u : Inv {PolyAlgebra k}) (l : Array (Irr {PolyAlgebra k})) (f = Inv.val {u} * irrProd l) \elim N
+      | 0 => \case d
+      | suc N =>
+        \have f/=0 : f /= 0 => separable/=0-field fs
+        \in \case decideEq (degree f) 0 \with {
+          | yes d0 => inP (degree0-Inv d0 f/=0, nil, inv ide-right)
+          | no d/=0 => \case ft f fs \with {
+            | yes (inP (g, g|f, dg>0, dg<df)) =>
+              \have | e : f = g * g|f.inv => inv g|f.inv-right
+                    | t => degree_*_= f/=0 e
+                    | dn : degree f <= N => <_suc_<= d
+              \in \case aux ft N (separable_LDiv g|f fs) linarith, aux ft N (separable_LDiv (LDiv.make g (*-comm *> inv e)) fs) linarith \with {
+                | inP (ug, lg, g=), inP (uh, lh, h=) => inP (Inv.product ug uh, lg ++ lh, e *> pmap2 (*) g= h= *> factorial-from-split.mul-lem *> pmap (_ *) (inv (irrProd_++ {PolyAlgebra k} {lg} {lh})))
+              }
+            | no ns => inP (Inv.ide-isInv, domain-irr {PolyDecIntegralDomain k} f/=0 (\lam i => d/=0 $ \case polyInv i \with {
+                | inP (r, f=r, _) => \have t => degree<=_degree {k} {padd pzero r} {0} idp \in rewrite f=r linarith
+              }) (\lam {x} {y} e =>
+                \have | t => degree_*_= f/=0 e
+                      | x/=0 : x /= 0 => \lam x=0 => f/=0 (e *> pmap (`* y) x=0 *> Semiring.zro_*-left {PolyRing k} {y})
+                      | y/=0 : y /= 0 => \lam y=0 => f/=0 (e *> pmap (x *) y=0 *> Semiring.zro_*-right {PolyRing k} {x})
+                \in \case decideEq (degree x) 0, decideEq (degree y) 0 \with {
+                  | yes dx, _ => byLeft (degree0-Inv dx x/=0)
+                  | _, yes dy => byRight (degree0-Inv dy y/=0)
+                  | no dx, no dy => absurd $ ns $ inP (x, LDiv.make y (inv e), nonZero>0 dx, linarith (nonZero>0 dy))
+                }) :: nil, rewrite (ide-left {PolyAlgebra k}) (inv ide-right))
+          }
+        }
+  }
+
+-- | MRR VII.1.8, separable case: a discrete field is separably factorial iff it has a separable root test.
+\lemma sepFactorial<->sepRootTest {k : DiscreteField} : IsSeparablyFactorial k <-> HasSepRootTest k
+  => (sepFactorial-sepRootTest, \lam rt => sepFactorTest-sepFactorial (sepRootTest-sepFactorTest rt))
+
+-- | MRR VII.1.6, separable case: if `k` is separably closed in `K`, then every monic factor in `K[X]` of a monic separable `f ∈ k[X]` is defined over `k`.
+\lemma monic-factor-descends-sep {k K : DiscreteField} (i : RingHom k K) (closed : IsSeparablyClosed i)
+  {f : Poly k} (fm : isMonic f) (fs : IsSeparable f) {g : Poly K} (gm : isMonic g) (gd : TruncP (LDiv g (polyMap i f)))
+  : ∃ (g0 : Poly k) (polyMap i g0 = g)
+  => monic-factor-descends.descend i gm \lam t<d => closed _ $ sepProduct-root-separable i (coefPoly-separable fm fs) (coefPoly-root i fm gm gd t<d)
+  \where
+    -- | A root of a product of separable polynomials is separable.
+    \lemma sepProduct-root-separable {k : DiscreteField} {K : DiscreteField} (i : RingHom k K) {q : Poly k} (qs : IsSeparableProduct q) {a : K}
+      (qa : polyEval (polyMap i q) a = 0) : IsSeparableElement i a \elim qs
+      | inP (L, Ls, q=L) =>
+        \case K.zeroBigProd {map (polyMapEvalRingHom i a) L} (inv (polyMapEvalRingHom i a).func-BigProd *> pmap (polyMapEvalRingHom i a) (inv q=L) *> qa) \with {
+          | inP (j, Lja) => inP (L j, Ls j, Lja)
+        }

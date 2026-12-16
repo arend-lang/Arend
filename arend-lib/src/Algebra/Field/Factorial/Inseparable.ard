@@ -1,0 +1,222 @@
+{- | **Theorem VII.2.3 for algebraic generators** and **Theorem VII.2.0** (Mines–Richman–Ruitenburg), without choice.
+
+     * {separable-divisor-expand}: a separable divisor of $F(X^p)$ in characteristic `p` has degree at most `deg F`.
+     * {frobenius-roots-step}, {frobenius-roots-descend}: if the roots of $f^{(p^n)}$ can be listed, so can those of a
+       separable `f`.
+     * {sepFactorial-algebraic}, {sepFactorial-adjoin-algebraic}: if `k` is separably factorial and `a` is algebraic,
+       then `k[a]` is separably factorial (VII.2.3).
+     * {sepMinPoly-over-algebraic}: if moreover `b` is separable over `k[a]`, then `b` has a minimal polynomial over
+       `k[a]` (VII.2.0).
+-}
+
+\import Algebra.Domain
+\import Algebra.Domain.Kronecker
+\import Algebra.Field
+\import Algebra.Field.Factorial
+\import Algebra.Field.Factorial.FiniteExtension
+\import Algebra.Field.Factorial.Separable
+\import Algebra.Field.Perfect
+\import Algebra.Field.SeparableCharP
+\import Algebra.Field.SeparableClosure
+\import Algebra.Field.SeparableElements
+\import Algebra.Field.SubField
+\import Algebra.Field.PrimitiveElement
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Prime
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Characteristic
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Integral.MinPoly
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Derivative
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.Poly.LinearDivisor
+\import Algebra.Ring.Poly.Monic
+\import Algebra.Ring.Poly.Separable
+\import Algebra.Ring.Poly.SubRingCoef
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Arith.Prime
+\import Set
+\import Set.Fin
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | $(g^{n+1})' = (n+1) g^n g'$.
+\lemma polyDeriv_pow {R : CRing} {g : Poly R} {n : Nat} : polyDeriv (pow g (suc n)) = (PolyRing R).natCoef (suc n) * (pow g n * polyDeriv g) \elim n
+  | 0 => pmap polyDeriv ide-left *> inv (pmap (`* _) ((PolyRing R).natCoefSuc 0 *> pmap (`+ 1) (PolyRing R).natCoefZero *> zro-left) *> ide-left *> ide-left)
+  | suc n => polyDeriv_* *> pmap (`* g + _) polyDeriv_pow *> step {PolyAlgebra R} {(PolyRing R).natCoef (suc n)} *> pmap (`* _) (inv ((PolyRing R).natCoefSuc (suc n)))
+  \where
+    \private \lemma step {E : CRing} {N x g t : E} : N * (x * t) * g + x * g * t = (N + 1) * (x * g * t)
+      => equation.cRing
+
+-- | A separable monic divisor of $F(X^p)$, where the prime `p` is zero, has degree at most `deg F`.
+\lemma separable-divisor-expand {K : DiscreteField} {p : Nat} (pp : Prime p) (pz : K.natCoef p = 0) {g w : Poly K}
+  (gm : isMonic g) (gs : IsSeparable g) (w/=0 : w /= 0) (d : LDiv g (polyExpand p w)) : degree g <= degree w
+  => \have | p>0 : 0 < p => NatOrder.zero<suc <∘ prime>1 pp
+           | H/=0 : polyExpand p w /= 0 => \lam e => w/=0 (polyExpand-inj p>0 e)
+     \in \case aux pp pz gm gs (polyDeriv_expand pz) d p <=-refl \with {
+       | inP gp => \have | e0 : degree g Nat.* p <= p Nat.* degree w => rewrite (inv (degree_pow-monic gm), inv (degree_expand p>0)) (degree_LDiv gp H/=0)
+                         | e : degree g Nat.* p <= degree w Nat.* p => transport (_ <=) NatSemiring.*-comm e0
+                   \in \case LinearOrder.dec<_<= (degree w) (degree g) \with {
+                     | inl w<g => absurd $ <-irreflexive $ e <∘r NatSemiring.<_*_positive-left w<g p>0
+                     | inr g<=w => g<=w
+                   }
+     }
+  \where \private {
+    \lemma aux {K : DiscreteField} {p : Nat} (pp : Prime p) (pz : K.natCoef p = 0) {g H : Poly K} (gm : isMonic g) (gs : IsSeparable g)
+      (H'=0 : polyDeriv H = 0) (d : LDiv g H) (j : Nat) (j<=p : j <= p) : TruncP (LDiv (pow g j) H) \elim j
+      | 0 => inP (LDiv.make H ide-left)
+      | 1 => inP (LDiv.make d.inv (pmap (`* _) ide-left *> d.inv-right))
+      | suc (suc n) => \case aux pp pz gm gs H'=0 d (suc n) (LinearOrder.<_<= (id<suc <∘l j<=p)), gs \with {
+        | inP gu, inP (a, b, bez) =>
+          \let | u => gu.inv
+               | N => (PolyRing K).natCoef (suc n)
+          \in \have | Ninv : Inv N => natCoef-inv {PolyAlgebra K} pp (inv (SemiringHom.func-natCoef {polyHom {K}}) *> pmap polyHom pz *> polyHom.func-zro)
+                        (ndiv NatOrder.zero<suc (id<suc <∘l j<=p))
+                    | E0 : pow g n * (N * polyDeriv g * u + g * polyDeriv u) = 0
+                      => ring0 {PolyAlgebra K} {N} {pow g n} {g} {polyDeriv g} (polyDeriv_pow {K} {g} {n}) *> inv polyDeriv_* *> pmap polyDeriv gu.inv-right *> H'=0
+                    | E1 : N * polyDeriv g * u + g * polyDeriv u = 0
+                      => Domain.nonZero-cancel-left {PolyDecIntegralDomain K} (monic-nonzero (monic-pow gm)) (E0 *> inv zro_*-right)
+          \in inP (LDiv.make (a * u - b * Ninv.inv * polyDeriv u) (ring1 bez E1 Ninv.inv-left *> gu.inv-right))
+      }
+
+    \lemma ndiv {p m : Nat} (m>0 : 0 < m) (m<p : m < p) (d : LDiv p m) : Empty
+      => \case d.inv \as c, d.inv-right : p Nat.* c = m \with {
+        | 0, e => <-irreflexive (transportInv (0 <) e m>0)
+        | suc c, e => linarith
+      }
+
+    \lemma ring0 {E : CRing} {N x g t u s y : E} (h : y = N * (x * t)) : x * (N * t * u + g * s) = y * u + x * g * s
+      => rewrite h equation.cRing
+
+    \lemma ring1 {E : CRing} {N M x g t u s a b : E} (bez : a * g + b * t = 1) (E1 : N * t * u + g * s = 0) (MN : M * N = 1)
+      : x * g * (a * u - b * M * s) = x * u
+      => \have | z : x * (u * (a * g + b * t - 1) - b * M * (N * t * u + g * s) + b * t * u * (M * N - 1)) = 0 => rewrite (bez, E1, MN) equation.cRing
+                | e : x * g * (a * u - b * M * s) - x * u = x * (u * (a * g + b * t - 1) - b * M * (N * t * u + g * s) + b * t * u * (M * N - 1)) => equation.cRing
+         \in AddGroup.fromZero (e *> z)
+  }
+
+{- | One step down the Frobenius tower: if the roots of $f^{(p)}$ (the coefficients of `f` raised to the `p`-th power)
+     can be listed, then so can the roots of a separable `f`. For a root `b` of `f` with $b^p = γ$, the monic gcd of `f`
+     and $X^p - γ$ is separable and divides $(X - γ)(X^p)$, so it is $X - b$. -}
+\lemma frobenius-roots-step {K : DiscreteField} {p : Nat} (pp : Prime p) (pz : K.natCoef p = 0) {f : Poly K} (fs : IsSeparable f)
+  (c : ∃ (l : Array K) (\Pi {b : K} -> polyEval (polyMap (frobenius pp pz) f) b = 0 -> ∃ (s : Fin l.len) (l s = b)))
+  : ∃ (l : Array K) (\Pi {b : K} -> polyEval f b = 0 -> ∃ (s : Fin l.len) (l s = b)) \elim c
+  | inP (l, lr) =>
+    \let | H (s : Fin l.len) => polyExpand p (padd 1 (negative (l s)))
+         | G (s : Fin l.len) => monic-gcd f (H s) (monic-nonzero (isMonic_expand (NatOrder.zero<suc <∘ prime>1 pp) (linear-monic _)))
+    \in inP (\new Array K l.len (\lam s => negative (polyCoef (G s).1 0)), \lam {b} fb =>
+      \let L => padd 1 (negative b)
+      \in \case lr (polyEval_polyMap {frobenius pp pz} *> pmap (frobenius pp pz) fb *> (frobenius pp pz).func-zro) \with {
+        | inP (s, ls) => \case (G s).5 \with {
+          | inP (u, v, G=) =>
+            \have | L|f : LDiv L f => root-LDiv fb
+                  | L|H : LDiv L (H s) => root-LDiv $ polyEval_expand {K} {p} {padd 1 (negative (l s))} {b} *> roots-finite.linear-eval _ _ *> pmap (_ -) ls *> negative-right
+                  | L|G : LDiv L (G s).1 => transportInv (LDiv L) G= (Semiring.LDiv_+ (LDiv.trans L|f (LDiv.make u *-comm)) (LDiv.trans L|H (LDiv.make v *-comm)))
+                  | dG : degree (G s).1 <= 1 => transport (_ <=) (kronecker1.linear-degree {K} (negative (l s)))
+                      (separable-divisor-expand pp pz {(G s).1} {padd 1 (negative (l s))} (G s).2 (separable_LDiv (G s).3 fs) (\lam e => K.zro/=ide (inv (pmap (polyCoef __ 1) e))) (G s).4)
+                  | L=G : L = (G s).1 => monic-LDiv-eq-degree (linear-monic _) (G s).2 L|G (transportInv (_ <=) (kronecker1.linear-degree {K} (negative b)) dG)
+            \in inP (s, pmap negative (pmap (polyCoef __ 0) (inv L=G)) *> AddGroup.negative-isInv)
+        }
+      })
+  \where
+    \func root-LDiv {R : CRing} {f : Poly R} {b : R} (fb : polyEval f b = 0) : LDiv (padd 1 (negative b)) f
+      => LDiv.make (rootDiv f b) (*-comm *> inv (rootDiv_* fb))
+
+-- | If the roots of $f^{(p^n)}$ (the coefficients of `f` raised to the $p^n$-th power) can be listed, then so can the roots of a separable `f`.
+\lemma frobenius-roots-descend {K : DiscreteField} {p : Nat} (pp : Prime p) (pz : K.natCoef p = 0) {f : Poly K} (fs : IsSeparable f) (n : Nat)
+  (c : ∃ (l : Array K) (\Pi {b : K} -> polyEval (polyMap (frobeniusHom pp pz n) f) b = 0 -> ∃ (s : Fin l.len) (l s = b)))
+  : ∃ (l : Array K) (\Pi {b : K} -> polyEval f b = 0 -> ∃ (s : Fin l.len) (l s = b)) \elim n
+  | 0 => transport (\lam g => ∃ (l : Array K) (\Pi {b : K} -> polyEval g b = 0 -> ∃ (s : Fin l.len) (l s = b)))
+                   (perfect<->charRoots.polyMap-idhom {K} {frobeniusHom pp pz 0} (\lam _ => ide-left)) c
+  | suc n => frobenius-roots-descend pp pz fs n $ frobenius-roots-step pp pz (IsSeparable_polyMap fs) $
+      transport (\lam g => ∃ (l : Array K) (\Pi {b : K} -> polyEval g b = 0 -> ∃ (s : Fin l.len) (l s = b)))
+                (polyMap-ext {K} {K} {frobeniusHom pp pz (suc n)} {frobenius pp pz AddPointedHom.∘ frobeniusHom pp pz n} (\lam _ => Monoid.pow_*)
+                  *> inv (polyMap-comp (frobeniusHom pp pz n) (frobenius pp pz))) c
+
+{- | Let `t` generate `K` over a separably factorial `k`, with $t^q$ separable over `k`. The roots in `K` of a separable
+     polynomial `g` with coefficients in $k[t^q]$ lie in $k[t^q]$, hence can be listed. -}
+\lemma sepPower-roots {k K : DiscreteField} (fac : IsSeparablyFactorial k) (i : RingHom k K) {t : K} (prim : IsPrimitiveElement i t)
+  {q : Nat} (qc : IsCharExponent k q) (ss : IsSeparableElement i (pow t q)) {g : Poly K} (gs : IsSeparable g)
+  (gc : \Pi (m : Nat) -> polyImage i (pow t q) (polyCoef g m))
+  : ∃ (l : Array K) (\Pi {b : K} -> polyEval g b = 0 -> ∃ (s : Fin l.len) (l s = b))
+  => \let | ti => separable-integral ss
+          | T => adjoinSubField i (pow t q) ti
+          | emb => SubField.embed T
+     \in \case subring-poly-lift T gc \with {
+       | inP (G, G=) =>
+         \have Gs : IsSeparable {IDiscreteField T} G => IsSeparable_polyMap-conv emb (transportInv IsSeparable G= gs)
+         \in \case roots-finite-sep (sepFactorial-sepRootTest (sepFactorial-adjoin fac i ss)) Gs \with {
+           | inP (l, lr) => inP (\new Array K l.len (\lam s => (l s).1), \lam {b} gb =>
+             \have | bq : T (pow b q) => polyImage-charPow i qc (prim b)
+                   | bs : IsSeparableElement emb b => inP (G, Gs, pmap (polyEval __ b) G= *> gb)
+                   | bT : T b => polyImage-sub emb (pow b q) T (\lam c => c.2) bq
+                                   (separable-polyImage-pow emb (IsCharExponent_map (adjoin-generator.incl i ti) qc) bs)
+                   | Gb : polyEval G (b, bT) = 0 => RingHom.field-isInj {IDiscreteField T} {K} {emb}
+                                                     (inv polyEval_polyMap *> pmap (polyEval __ b) G= *> gb *> inv emb.func-zro)
+             \in TruncP.map (lr Gb) \lam s => (s.1, pmap __.1 s.2))
+         }
+     }
+
+-- | **Separable root test for `k[t]`, `t` algebraic.** If `k` is separably factorial and `t` is an algebraic primitive element of `K`, then `K` has a separable root test.
+\lemma sepRootTest-algebraic {k K : DiscreteField} (fac : IsSeparablyFactorial k) (i : RingHom k K) {t : K} (ti : isIntegral i t)
+  (prim : IsPrimitiveElement i t) : HasSepRootTest K
+  => \lam f fs => \case candidates fac i ti prim fs \with {
+    | inP (l, lr) => \case FinSet.searchFin (\lam s => polyEval f (l s) = 0) (\lam s => decideEq _ _) \with {
+      | inl (s, e, _) => yes (inP (l s, e))
+      | inr n => no \lam (inP (b, fb)) => \case lr fb \with {
+        | inP (s, ls) => n s (pmap (polyEval f) ls *> fb)
+      }
+    }
+  }
+  \where
+    \lemma candidates {k K : DiscreteField} (fac : IsSeparablyFactorial k) (i : RingHom k K) {t : K} (ti : isIntegral i t)
+      (prim : IsPrimitiveElement i t) {f : Poly K} (fs : IsSeparable f)
+      : ∃ (l : Array K) (\Pi {b : K} -> polyEval f b = 0 -> ∃ (s : Fin l.len) (l s = b))
+      => \case separable-power i (integral-algebraic ti) \with {
+        | inP (q, qc, ss) => \case qc \with {
+          | byLeft q=1 => roots-finite-sep (sepRootTest-simple fac i (transport (IsSeparableElement i) (pmap (pow t) q=1 *> ide-left) ss) prim) fs
+          | byRight (inP (p, e, pp, pz, q=)) =>
+            \have pzK : K.natCoef p = 0 => inv i.func-natCoef *> pmap i pz *> i.func-zro
+            \in frobenius-roots-descend pp pzK fs (suc e) $ sepPower-roots fac i prim qc ss (IsSeparable_polyMap fs) \lam m =>
+                  transportInv (polyImage i (pow t q)) (polyCoef_polyMap {frobeniusHom pp pzK (suc e)} *> pmap (pow _) (inv q=)) (polyImage-charPow i qc (prim _))
+        }
+      }
+
+{- | **Theorem VII.2.3.** If `k` is separably factorial and `t` is an algebraic primitive element of `K` over `k`,
+     then `K` is separably factorial. The proof avoids the countable separable closure used by MRR: with $t^q$
+     separable, the roots of $f^{(q)}$ lie in the separably factorial field $k[t^q]$, and the roots of `f` are found by
+     descending the Frobenius tower one `p`-th root at a time ({frobenius-roots-step}). -}
+\lemma sepFactorial-algebraic {k K : DiscreteField} (fac : IsSeparablyFactorial k) (i : RingHom k K) {t : K} (ti : isIntegral i t)
+  (prim : IsPrimitiveElement i t) : IsSeparablyFactorial K
+  => sepFactorial<->sepRootTest.2 (sepRootTest-algebraic fac i ti prim)
+
+-- | **Theorem VII.2.3, subfield form.** If `k` is separably factorial and `a` is algebraic over `k`, then `k[a]` is separably factorial.
+\lemma sepFactorial-adjoin-algebraic {k E : DiscreteField} (fac : IsSeparablyFactorial k) (i : RingHom k E) {a : E} (ai : isIntegral i a)
+  : IsSeparablyFactorial (IDiscreteField (adjoinSubField i a ai))
+  => sepFactorial-algebraic {k} {IDiscreteField (adjoinSubField i a ai)} fac (adjoin-generator.incl i ai)
+       (TruncP.map ai \lam p => (p.1, p.2, RingHom.field-isInj {IDiscreteField (adjoinSubField i a ai)} {E} {SubField.embed (adjoinSubField i a ai)}
+                                             (adjoin-generator.eval i ai p.1 (adjoin-generator i ai) *> p.3 *> inv (SubField.embed (adjoinSubField i a ai)).func-zro)))
+       (adjoin-generator.primitive i ai)
+
+{- | **Theorem VII.2.0.** If `k` is separably factorial, `a` is algebraic over `k` and `b` is separable over `k[a]`,
+     then `b` satisfies an irreducible (minimal) polynomial over `k[a]`. -}
+\lemma sepMinPoly-over-algebraic {k E : DiscreteField} (fac : IsSeparablyFactorial k) (i : RingHom k E) {a b : E} (ai : isIntegral i a)
+  (bs : IsSeparableElement {IDiscreteField (adjoinSubField i a ai)} (SubField.embed (adjoinSubField i a ai)) b)
+  : ∃ (p : Poly (IDiscreteField (adjoinSubField i a ai))) (isMonicMinPoly (SubField.embed (adjoinSubField i a ai)) b p) (IsSeparable p)
+  => sepElement-minPoly (sepFactorial-adjoin-algebraic fac i ai) (SubField.embed (adjoinSubField i a ai)) bs

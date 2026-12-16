@@ -1,8 +1,6 @@
 \import Algebra.Domain
 \import Algebra.Field
 \import Algebra.Group
-\import Algebra.Group.GroupCat
-\import Algebra.Group.GroupHom
 \import Algebra.Group.SubGroup
 \import Algebra.Linear.Matrix
 \import Algebra.Linear.Matrix.Smith
@@ -18,11 +16,9 @@
 \import Algebra.Ring
 \import Algebra.Semiring
 \import Arith.Nat
-\import Category
 \import Data.Array
 \import Data.Or
-\import Equiv
-\import Function (Image)
+\import Function
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -233,3 +229,20 @@
              \in (a, p, j, q)
        }
      }
+
+-- | An injective linear map between vector spaces with bases of the same length is surjective.
+\lemma inj-surj {K : DiscreteField} {U V : LModule K} {n : Nat} {lu : Array U n} (bu : U.IsBasis lu) {lv : Array V n} (bv : V.IsBasis lv)
+  (f : LinearMap U V) (inj : IsInj f) : IsSurj f
+  => \lam y => \case smith-bases bu bv f \with {
+    | inP (lu', bu', lv', bv', d, fd, _) =>
+      \have | fd' (j : Fin n) : f (lu' j) = d j *c lv' j => fd j *> pmap (d j *c) (fit_< lv' (fin_< j) *> pmap lv' toFin=fin)
+            | d/=0 (j : Fin n) : d j /= 0 => \lam dj=0 => K.zro/=ide $ U.independent-nonZero bu'.1 $ inj $ fd' j *> pmap (`*c _) dj=0 *> V.*c_zro-left *> inv f.func-zro
+      \in \case bv'.2 y \with {
+        | inP (c, y=) => inP (U.BigSum (\lam j => (c j * finv (d j)) *c lu' j), f.func-BigSum *> pmap V.BigSum (exts \lam j =>
+            f.func-*c *> pmap ((c j * finv (d j)) *c) (fd' j) *> inv V.*c-assoc *> pmap (`*c lv' j) (*-assoc *> pmap (c j *) (*-comm *> finv-right (d/=0 j)) *> ide-right)) *> inv y=)
+      }
+  }
+
+-- | `n` independent vectors in a vector space with a basis of length `n` form a basis.
+\lemma independent-basis {K : DiscreteField} {V : LModule K} {n : Nat} {lv : Array V n} (bv : V.IsBasis lv) {l : Array V n} (li : V.IsIndependent l) : V.IsBasis l
+  => (li, arrayLinearMap.surj-char.1 $ inj-surj {K} (ArrayFinModule.basis {K} {n}) bv (arrayLinearMap l) (arrayLinearMap.inj-char.2 li))

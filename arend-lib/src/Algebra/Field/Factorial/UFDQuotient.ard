@@ -61,7 +61,7 @@
                 | inP en => \case FinSet.searchFin-equiv en (\lam (p : \Sigma (Fin ds0.len) (Fin dsn.len)) => polyEval (polyMap frac g) (cand (ds0 p.1) (dsn p.2)) = 0) (\lam p => decideEq _ _) \with {
                   | inl (p, e) => yes $ inP (cand (ds0 p.1) (dsn p.2), F-root e)
                   | inr none => no \lam (inP (z, Fz=0)) => \case linear-factor (g-root Fz=0) gp \with {
-                    | inP (s, t, s|g0, t|lead, z=st) => \case ds0All s|g0, dsnAll t|lead \with {
+                    | inP (s, t, s|g0, t|lead, z=st, _) => \case ds0All s|g0, dsnAll t|lead \with {
                       | inP (i, ds0i=s), inP (j, dsnj=t) => none (i, j) $ transport (\lam x => polyEval (polyMap frac g) x = 0) (z=st *> inv (pmap2 cand ds0i=s dsnj=t)) (g-root Fz=0)
                     }
                   }
@@ -78,14 +78,14 @@
       | pzero => idp
       | padd p e => pmap (`+ e) zro_*-right *> zro-left
 
-    -- | A root `z` of a primitive `g` is `-s/t` with `s | g_0` and `t | lead(g)`.
+    -- | A root `z` of a primitive `g` is `-s/t` with `s | g_0`, `t | lead(g)`, and `tY + s` dividing `g`.
     \lemma linear-factor {R : GCDDomain.Dec} {g : Poly R} {z : FieldOfQuotients R} (gz=0 : polyEval (polyMap frac g) z = 0) (gp : IsPrimitivePoly g)
-      : ∃ (s t : R) (LDiv s (polyCoef g 0)) (LDiv t (leadCoef g)) (z = cand s t)
+      : ∃ (s t : R) (LDiv s (polyCoef g 0)) (LDiv t (leadCoef g)) (z = cand s t) (LDiv (padd (padd pzero t) s) g)
       => \case primitive-representation (padd 1 (negative z)), content-exists g \with {
         | inP (cL, L, Lp, Lz=cL), inP (b, gc) =>
           \have | Lz/=0 : padd 1 (negative z) /= 0 => \lam p => zro/=ide $ inv $ pmap (polyCoef __ 1) p
                 | cL/=0 : cL /= 0 => \lam c=0 => Lz/=0 $ Lz=cL *> pmap (PolyRing.`*c _) c=0 *> PolyRing.zro_*c
-                | dL : degree L = 1 => inv (degree_polyMap factor-transfer.frac-inj) *> inv (degree_*c cL/=0) *> inv (pmap degree Lz=cL) *> factorial-rootTest.irr-root-degree.linear-degree {FieldOfQuotients R} {negative z}
+                | dL : degree L = 1 => inv (degree_polyMap factor-transfer.frac-inj) *> inv (degree_*c cL/=0) *> inv (pmap degree Lz=cL) *> factorization-rootTest.irr-root-degree.linear-degree {FieldOfQuotients R} {negative z}
                 | L= : L = padd (padd pzero (polyCoef L 1)) (polyCoef L 0) => fromArray_polyCoef {R} {2} (degree_degree< $ transportInv (__ < 2) dL id<suc)
                 | t/=0 : polyCoef L 1 /= 0 => degree-lead/=0 (degree-suc/=0 dL) dL
                 | Lz0 : polyEval (polyMap frac L) z = 0 => \case zeroProduct (inv polyEvalRingHom.polyEval_*c *> pmap (polyEval __ z) (inv Lz=cL) *> roots-finite.linear-eval z z *> negative-right) \with {
@@ -105,13 +105,13 @@
             | inP L|g => inP (polyCoef L 0, polyCoef L 1,
                 LDiv.make (polyCoef L|g.inv 0) $ inv (pmap2 (*) (eval-zero L) (eval-zero L|g.inv)) *> inv (polyEvalRingHom 0).func-* *> pmap (polyEval __ 0) L|g.inv-right *> eval-zero g,
                 LDiv.make (leadCoef L|g.inv) $ pmap (`* _) (inv (leadCoef_polyCoef *> pmap (polyCoef L) dL)) *> inv leadCoef_* *> pmap leadCoef L|g.inv-right,
-                z=)
+                z=, transport (LDiv __ g) L= L|g)
           }
       }
   }
 
 -- | MRR VII.1.9: a UFD with finitely many units is factorial.
-\lemma ufd-finite-units-factorial.{u} {R : UFD.{u}} (us : Array R) (usAll : \Pi (u : Inv {R}) -> ∃ (j : Fin us.len) (us j = u)) : IsFactorial R
+\lemma ufd-finite-units-factorial {R : UFD} (us : Array R) (usAll : \Pi (u : Inv {R}) -> ∃ (j : Fin us.len) (us j = u)) : IsFactorial R
   => factorial-from-split \lam f fp =>
     \have | f/=0 : f /= 0 => primitive/=0 fp
           | dF : degree (polyMap frac f) = degree f => degree_polyMap factor-transfer.frac-inj

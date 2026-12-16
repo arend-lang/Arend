@@ -1,9 +1,13 @@
-\import Algebra.Ordered
 \import Arith.Nat
 \import Function.Meta
 \import Logic
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
 \import Order.StrictOrder
+\import Paths
 \import Paths.Meta
+\import Set
 
 \func fac (n : Nat) : Nat
   | 0 => 1
@@ -15,3 +19,12 @@
 
 \lemma fac/=0 {n : Nat} : fac n /= 0
   => NatSemiring.>_/= fac>0
+
+-- | Every `k` with `0 < k <= n` divides `n!`.
+\sfunc fac-div {k n : Nat} (k>0 : 0 < k) (k<=n : k <= n) : \Sigma (c : Nat) (k Nat.* c = fac n) \elim n
+  | 0 => absurd $ <-irreflexive (k>0 <∘l k<=n)
+  | suc n => \case decideEq k (suc n) \with {
+    | yes k=n1 => (fac n, pmap (Nat.* fac n) k=n1)
+    | no k/=n1 => \let r => fac-div k>0 (<_suc_<= (LinearOrder.<=_/= k<=n k/=n1))
+                  \in (suc n Nat.* r.1, inv NatSemiring.*-assoc *> pmap (Nat.* r.1) NatSemiring.*-comm *> NatSemiring.*-assoc *> pmap (suc n Nat.*) r.2)
+  }

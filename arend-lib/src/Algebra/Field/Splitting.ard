@@ -17,6 +17,7 @@
 \import Algebra.Semiring
 \import Arith.Nat
 \import Data.Array
+\import Equiv
 \import Function (IsSurj)
 \import Function.Meta ($)
 \import Logic
@@ -45,6 +46,41 @@
       | equals q => inv pc2 *> pmap (polyCoef _) q *> pc1
       | greater q => absurd $ K.zro/=ide $ pmap (polyCoef __ n) {pzero} (inv $ lq *> pmap (PolyRing.*c _) (inv pc2 *> degree<=.toCoefs _ _ (degree<=_polyMap pd) q) *> PolyRing.zro_*c) *> pc1
     }) *> PolyRing.ide_*c)
+
+-- | The image of a splitting field under a surjective homomorphism of fields is a splitting field.
+\lemma splitting-surj {k K L : DiscreteField} {p : Poly k} {f : RingHom k K} (s : IsSplittingField p f) (g : RingHom K L) (gs : IsSurj g) : IsSplittingField p (g RingHom.∘ f) \elim s
+  | inP (l, c, gen, e) => inP (map g l, g c, \lam x => \case gs x \with {
+      | inP (y, gy=x) => TruncP.map (gen y) \lam (q, y=) => (q, inv gy=x *> pmap g y= *>
+          mPolyRingHom-unique (g RingHom.∘ mPolyMapEvalRingHom f l) (mPolyMapEvalRingHom (g RingHom.∘ f) (map g l)) (\lam r => simplify)
+            (\lam j => pmap g (mPolyMapEval-var f l j) *> inv (mPolyMapEval-var (g RingHom.∘ f) (map g l) j)) q)
+    }, inv (polyMap-comp f g) *> pmap (polyMap g) e *> polyMapRingHom.polyMap_*c *> pmap (g c PolyRing.*c) (
+      (polyMapRingHom g).func-BigProd {map (countableSplittingIdeal.linFactor {K}) l} *>
+      pmap (Monoid.BigProd {PolyRing L}) {mkArray \lam j => polyMap g (countableSplittingIdeal.linFactor {K} (l j))} {map (countableSplittingIdeal.linFactor {L}) (map g l)}
+        (exts \lam j => countableSplittingIdeal.polyMap-linFactor {K} {L} g (l j))))
+
+{- | If a field `K` is generated over `k` by `n` elements, then it is isomorphic to the quotient of `MPoly (Fin n) k` by the ideal of relations
+     between them, which is maximal. -}
+\func relationIdeal {k K : DiscreteField} (f : RingHom k K) {n : Nat} (l : Array K n) : Ideal (MPoly (Fin n) k)
+  => RingHom.KernelC {MPoly (Fin n) k} (mPolyMapEvalRingHom f l)
+  \where {
+    \lemma eval-surj {k K : DiscreteField} {f : RingHom k K} {n : Nat} {l : Array K n} (gen : RingHom.isAlgebraGenerated f l) : IsSurj (mPolyMapEvalRingHom f l)
+      => \lam x => TruncP.map (gen x) \lam s => (s.1, inv s.2)
+
+    \lemma isMaximal {k K : DiscreteField} {f : RingHom k K} {n : Nat} {l : Array K n} (gen : RingHom.isAlgebraGenerated f l) : Ideal.IsMaximal {relationIdeal f l}
+      => kernel-maximal {MPoly (Fin n) k} (mPolyMapEvalRingHom f l) (eval-surj gen)
+
+    -- | The isomorphism from the quotient to `K`.
+    \func toField {k K : DiscreteField} (f : RingHom k K) {n : Nat} (l : Array K n) (Mm : Ideal.IsMaximal {relationIdeal f l}) : RingHom (FactorField Mm) K
+      => factor-lift (mPolyMapEvalRingHom f l) \lam a => a
+
+    \lemma toField-equiv {k K : DiscreteField} {f : RingHom k K} {n : Nat} {l : Array K n} (gen : RingHom.isAlgebraGenerated f l) (Mm : Ideal.IsMaximal {relationIdeal f l})
+      : IsEquiv (toField f l Mm)
+      => IsEquiv.fromInjSurj (RingHom.field-isInj {FactorField Mm} {K} {toField f l Mm}) \lam x => TruncP.map (eval-surj gen x) \lam s => (factorHom s.1, s.2)
+
+    \lemma toField-const {k K : DiscreteField} {f : RingHom k K} {n : Nat} {l : Array K n} (Mm : Ideal.IsMaximal {relationIdeal f l}) (a : k)
+      : toField f l Mm (countableSplittingIdeal.quotHom Mm a) = f a
+      => simplify
+  }
 
 {- | A splitting field of a polynomial over a countable discrete field, presented as a quotient of `MPoly (Fin (degree p)) k` by a maximal ideal.
  -   Unlike {countableSplittingField}, the resulting field `FactorField Mm` lives in the same universe as {k}.
