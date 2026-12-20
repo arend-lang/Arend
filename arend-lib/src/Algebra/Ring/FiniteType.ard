@@ -1,0 +1,135 @@
+{- | Ring homomorphisms of finite type form a local class; see {finiteTypeClass}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Integral
+\import Algebra.Ring.LocalProperty
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Symmetric (mPolyMapEval-const)
+\import Algebra.Ring.PowLinComb
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Fin.Instances
+\open Monoid
+\open SubMonoid
+\open RingHom (isFiniteAlgebra)
+
+-- | A subring which contains the image of `R` and generators contains all values of polynomials in these generators.
+\lemma algebraImage-univ {R E : CRing} {f : RingHom R E} {J : \Set} {l : J -> E} (S : SubRing E) (Sf : \Pi (r : R) -> S (f r)) (Sl : \Pi (j : J) -> S (l j)) (p : MPoly J R)
+  : S (mPolyMapEvalRingHom f l p)
+  => \let | g => ICRing.corestrict {E} {S} f Sf
+          | m (j : J) : ICRing S => (l j, Sl j)
+          | h => mPolyMapEvalRingHom {J} {R} {ICRing S} g m
+     \in transport S (mPolyRingHom-unique {J} {R} {E} (ICRing.embed {E} {S} RingHom.∘ h) (mPolyMapEvalRingHom f l) (\lam r => pmap __.1 (mPolyMapEval-const g m r) *> inv (mPolyMapEval-const f l r))
+          (\lam j => pmap __.1 (mPolyMapEval-var g m j) *> inv (mPolyMapEval-var f l j)) p) (h p).2
+
+-- | A homomorphism `f : R -> E` is of finite type if and only if there is a finite set which is not contained in proper subrings of `E` containing the image of `R`.
+\lemma finiteAlgebra-char {R E : CRing} {f : RingHom R E}
+  : isFiniteAlgebra f <-> ∃ (l : Array E) ∀ (S : SubRing E) (\Pi (r : R) -> S (f r)) (\Pi (j : Fin l.len) -> S (l j)) (x : E) (S x)
+  => (\lam (inP (l,lg)) => inP (l, \lam S Sf Sl => generated-subRing lg S Sf Sl),
+      \lam (inP (l,lg)) => fromFinSet {R} {E} {f} {FinFin l.len} l lg)
+  \where {
+    \lemma generated-subRing {l : Array E} (lg : RingHom.isAlgebraGenerated f l) (S : SubRing E) (Sf : \Pi (r : R) -> S (f r)) (Sl : \Pi (j : Fin l.len) -> S (l j)) (x : E) : S x
+      => \case lg x \with {
+           | inP (p,q) => transportInv S q $ algebraImage-univ {R} {E} {f} {Fin l.len} {l} S Sf Sl p
+         }
+
+    -- | Arbitrary finite sets can be used to show that a homomorphism is of finite type.
+    \lemma fromFinSet {J : FinSet} (g : J -> E) (gg : \Pi (S : SubRing E) -> (\Pi (r : R) -> S (f r)) -> (\Pi (j : J) -> S (g j)) -> \Pi (x : E) -> S x) : isFiniteAlgebra f
+      => \case J.finEq \with {
+        | inP e => \let | l : Array E J.card => \lam j => g (e j)
+                        | S => mPolyImage f l
+                   \in inP (l, \lam x => \case gg S (mPolyImage-ext f l) (\lam j => transport (\lam j => S (g j)) (e.f_ret j) $ mPolyImage-element f l (e.ret j)) x \with {
+                        | inP (p,q) => inP (p, inv q)
+                      })
+      }
+  }
+
+\open finiteAlgebra-char
+
+\lemma finiteAlgebra-comp {A B C : CRing} {f : RingHom A B} {g : RingHom B C} (ff : isFiniteAlgebra f) (gf : isFiniteAlgebra g) : isFiniteAlgebra (g RingHom.∘ f) \elim ff, gf
+  | inP (l,lg), inP (m,mg) => fromFinSet {A} {C} {g RingHom.∘ f} {OrFin (FinFin l.len) (FinFin m.len)} (Or.rec (\lam i => g (l i)) m) \lam S Sf Sl =>
+      generated-subRing mg S (generated-subRing lg (PreimageRing g S) Sf \lam j => Sl (inl j)) \lam j => Sl (inr j)
+
+\lemma finiteAlgebra-cancel {A B C : CRing} {f : RingHom A B} {g : RingHom B C} (gf : isFiniteAlgebra (g RingHom.∘ f)) : isFiniteAlgebra g \elim gf
+  | inP (l,lg) => fromFinSet {B} {C} {g} {FinFin l.len} l \lam S Sg Sl => generated-subRing lg S (\lam r => Sg (f r)) Sl
+
+\lemma finiteAlgebra-loc {A A' : CRing} {a : A} {i : RingHom A A'} (L : Localization (powers a) A' i) : isFiniteAlgebra i
+  => \let ai => L.localization-inv powers-id
+     \in fromFinSet {A} {A'} {i} {FinFin 1} (\lam _ => ai.inv) \lam S Si Sa x => \case Localization.localization-surj1 L x \with {
+       | inP (y,n,p) => transportInv S (inv ide-right *> pmap (x *) (inv $ pmap (* _) i.func-pow *> inv CMonoid.pow_*-comm *> pmap (pow __ n) ai.inv-right *> pow_ide) *> inv *-assoc *> pmap (* pow ai.inv n) p) $
+            S.contains_* (Si y) (S.contains_pow (Sa 0))
+     }
+
+-- | Fractions with numerators in a subring `S` and powers of an element of `S` as denominators.
+\func fractionSubRing {B C : CRing} {b : B} {i : RingHom B C} (L : Localization (powers b) C i) (S : SubRing B) (Sb : S b) : SubRing C \cowith
+  | contains y => ∃ (n : Nat) (s : S.contains) (y * i (pow b n) = i s)
+  | contains_zro => inP (0, 0, S.contains_zro, zro_*-left *> inv i.func-zro)
+  | contains_+ {x} {y} (inP (n,s,Ss,p)) (inP (m,t,St,q)) => inP (n + m, s * pow b m + t * pow b n, S.contains_+ (S.contains_* Ss (S.contains_pow Sb)) (S.contains_* St (S.contains_pow Sb)),
+      pmap (_ *) (pmap i pow_+ *> i.func-*) *> equation.cRing {p,q} *> inv (i.func-+ *> pmap2 (+) i.func-* i.func-*))
+  | contains_ide => inP (0, 1, S.contains_ide, ide-left)
+  | contains_* {x} {y} (inP (n,s,Ss,p)) (inP (m,t,St,q)) => inP (n + m, s * t, S.contains_* Ss St, pmap (_ *) (pmap i pow_+ *> i.func-*) *> equation.cRing {p,q} *> inv i.func-*)
+  | contains_negative {x} (inP (n,s,Ss,p)) => inP (n, negative s, S.contains_negative Ss, Ring.negative_*-left *> pmap negative p *> inv i.func-negative)
+
+\lemma finiteAlgebra-source {A B : CRing} {f : RingHom A B} {l : Array B} (l1 : Ideal.closure l 1)
+                            {C : Fin l.len -> CRing} {i : \Pi (k : Fin l.len) -> RingHom B (C k)} (L : \Pi (k : Fin l.len) -> Localization (powers (l k)) (C k) (i k))
+                            (fl : \Pi (k : Fin l.len) -> isFiniteAlgebra (i k RingHom.∘ f)) : isFiniteAlgebra f
+  => \case Ideal.closureN-lem.1 l1, FinSet.finiteAC {l.len} {\lam k => \Sigma (m : Array (C k)) (RingHom.isAlgebraGenerated (i k RingHom.∘ f) m)} (\lam k => fl k) \with {
+    | inP (t,tl), inP g => \case FinSet.finiteAC (\lam k => FinSet.finiteAC \lam (j : Fin (DArray.len {(g k).1})) => Localization.localization-surj1 (L k) ((g k).1 j)) \with {
+      | inP c => fromFinSet {A} {B} {f} {OrFin (FinFin l.len) (OrFin (FinFin l.len) (SigmaFin (FinFin l.len) \lam k => FinFin (DArray.len {(g k).1})))}
+          (Or.rec t (Or.rec l \lam s => (c s.1 s.2).1)) \lam S Sf Sl x =>
+            \let | Sl1 j : S (t j) => Sl (inl j)
+                 | Sl2 j : S (l j) => Sl (inr (inl j))
+                 | (inP N) => FinSet.finiteAC \lam k => localDenominator (L k) S (Sl2 k) $
+                                generated-subRing (g k).2 (fractionSubRing (L k) S (Sl2 k)) (\lam r => inP (0, f r, Sf r, pmap (_ *) (i k).func-ide *> ide-right))
+                                  (\lam j => inP ((c k j).2, (c k j).1, Sl (inr (inr (k,j))), (c k j).3)) (i k x)
+            \in combination S t Sl1 Sl2 (inv tl) (\lam k => (N k).1) (\lam k => (N k).2)
+    }
+  }
+  \where {
+    \lemma localDenominator {B C : CRing} {b : B} {i : RingHom B C} (L : Localization (powers b) C i) (S : SubRing B) (Sb : S b) {x : B} (Sx : fractionSubRing L S Sb (i x))
+      : ∃ (n : Nat) (S (x * pow b n)) \elim Sx
+      | inP (n,s,Ss,p) => \case Localization.localization-inj1 L {x * pow b n} {s} (i.func-* *> p) \with {
+        | inP (m,q) => inP (n + m, transportInv S (pmap (x *) pow_+ *> inv *-assoc *> q) $ S.contains_* Ss (S.contains_pow Sb))
+      }
+
+    \lemma combination {B : CRing} (S : SubRing B) {l : Array B} (t : Array B l.len) (St : \Pi (j : Fin l.len) -> S (t j)) (Sl : \Pi (j : Fin l.len) -> S (l j))
+                       (tl : B.BigSum (\lam j => t j * l j) = 1) (N : Array Nat l.len) {x : B} (Sx : \Pi (j : Fin l.len) -> S (x * pow (l j) (N j))) : S x
+      => \let | SR => ICRing S
+              | u : Array (\Sigma SR SR) l.len => \lam j => ((t j, St j), (l j, Sl j))
+              | embed => ICRing.embed {B} {S}
+         \in \case pow-lin-comb1 {SR} {u} (ext $ embed.func-BigSum {map (\lam s => s.1 * s.2) u} *> tl) N \with {
+              | inP (ts,q) =>
+                \let | r : Array B l.len => \lam j => (ts j).1 * pow (l j) (N j)
+                     | r1 : B.BigSum r = 1 => pmap B.BigSum (exts \lam j => pmap (_ *) $ inv $ embed.func-pow {l j, Sl j} {N j}) *> inv (embed.func-BigSum {\lam j => ts j * pow (u j).2 (N j)}) *> pmap __.1 q
+                \in transport S (inv (B.BigSum-ldistr {x} {r}) *> pmap (x *) r1 *> ide-right) $
+                      S.contains_BigSum {map (x *) r} \lam j => transport S equation.cMonoid $ S.contains_* (ts j).2 (Sx j)
+            }
+  }
+
+-- | The class of ring homomorphisms of finite type.
+\func finiteTypeClass.{u} : CompLocalRingHomClass.{u} (\lam {A} {B} f => isFiniteAlgebra f) \cowith
+  | holds-comp {A} {B} {C} {f} {g} => finiteAlgebra-comp {A} {B} {C} {f} {g}
+  | holds-loc {A} {A'} {i} {a} => finiteAlgebra-loc {A} {A'} {a} {i}
+  | holds-cancel {A} {A'} {C} {i} {_} _ {g} gi => finiteAlgebra-cancel {A} {A'} {C} {i} {g} gi
+  | local-source {A} {B} {f} {l} l1 Pl => finiteAlgebra-source {A} {B} {f} {l} l1 {\lam k => LocRing (powers (l k))} {\lam k => locR} (\lam k => LocRing.isLocalization) \lam k => Pl k {LocRing (powers (l k))} {locR} LocRing.isLocalization

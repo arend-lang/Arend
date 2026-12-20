@@ -1,0 +1,113 @@
+{- | Classes of ring homomorphisms which are local on the source and on the target.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\open SubMonoid
+
+{- | A class of ring homomorphisms is local if it satisfies the following conditions:
+ -   * {local-loc}: if `f : A -> B` belongs to the class, then so does the induced map `A[1/a] -> B[1/(f(a)b)]`.
+ -   * {local-source}: `f : A -> B` belongs to the class if all composites `A -> B -> B[1/b_j]` do for some `b_j` generating the unit ideal of `B`.
+ -   * {local-target}: `f : A -> B` belongs to the class if all induced maps `A[1/a_j] -> B[1/f(a_j)]` do for some `a_j` generating the unit ideal of `A`.
+ -   Closure under composition with isomorphisms follows from the first condition; see `local-iso`.
+ -}
+\record LocalRingHomClass.{u} (\coerce holds : \Pi {A B : CRing.{u}} -> RingHom A B -> \Prop) {
+  | local-loc {A B A' B' : CRing.{u}} {f : RingHom A B} (Pf : holds f) {a : A} {b : B}
+              {i : RingHom A A'} (Localization (powers a) A' i) {j : RingHom B B'} (Localization (powers (f a * b)) B' j)
+              {f' : RingHom A' B'} (p : \Pi (x : A) -> f' (i x) = j (f x)) : holds f'
+  | local-source {A B : CRing.{u}} {f : RingHom A B} {l : Array B} (l1 : Ideal.closure l 1)
+                 (Pl : \Pi (k : Fin l.len) {B' : CRing.{u}} {j : RingHom B B'} -> Localization (powers (l k)) B' j -> holds (j RingHom.∘ f)) : holds f
+  | local-target {A B : CRing.{u}} {f : RingHom A B} {l : Array A} (l1 : Ideal.closure l 1)
+                 (Pl : \Pi (k : Fin l.len) {A' B' : CRing.{u}} {i : RingHom A A'} -> Localization (powers (l k)) A' i -> \Pi {j : RingHom B B'} -> Localization (powers (f (l k))) B' j ->
+                       \Pi {f' : RingHom A' B'} -> (\Pi (x : A) -> f' (i x) = j (f x)) -> holds f') : holds f
+
+  -- | Local classes are closed under isomorphisms of homomorphisms.
+  \lemma local-iso {A B A' B' : CRing.{u}} {f : RingHom A B} (Pf : holds f) {i : RingHom A A'} (ie : IsEquiv i) {j : RingHom B B'} (je : IsEquiv j)
+                   {f' : RingHom A' B'} (p : \Pi (x : A) -> f' (i x) = j (f x)) : holds f'
+    => local-loc {_} {A} {B} {A'} {B'} {f} Pf {1} {1} (Localization.localization-fromEquiv ie)
+        (transportInv (\lam x => Localization (powers x) B' j) (ide-right *> f.func-ide) $ Localization.localization-fromEquiv je) p
+
+  -- | The converse of {local-iso}.
+  \lemma local-iso-conv {A B A' B' : CRing.{u}} {f : RingHom A B} {i : RingHom A A'} (ie : IsEquiv i) {j : RingHom B B'} (je : IsEquiv j)
+                        {f' : RingHom A' B'} (p : \Pi (x : A) -> f' (i x) = j (f x)) (Pf' : holds f') : holds f
+    => local-iso {_} {A'} {B'} {A} {B} {f'} Pf' {isoInv ie} (isoInv-equiv ie) {isoInv je} (isoInv-equiv je) {f}
+        \lam x => \case IsEquiv.isSurj ie x \with {
+          | inP (a,q) => rewriteI q $ pmap f (isoInv-left ie) *> inv (pmap (isoInv je) (p a) *> isoInv-left je)
+        }
+
+  -- | The map induced on localizations by a homomorphism from a local class belongs to the class.
+  \lemma local-induced {A B A' B' : CRing.{u}} {f : RingHom A B} (Pf : holds f) {a : A} {b : B}
+                       {i : RingHom A A'} (L : Localization (powers a) A' i) {j : RingHom B B'} (M : Localization (powers b) B' j)
+                       {f' : RingHom A' B'} (p : \Pi (x : A) -> f' (i x) = j (f x)) : holds f'
+    => local-loc {_} {A} {B} {A'} {B'} {f} Pf L (Localization.transportSubMonoid1 M
+        (\case M.inv-char.1 $ transport Monoid.Inv (p a) $ f'.func-Inv $ L.localization-inv powers-id \with {
+          | inP (y, inP (n,q)) => inP (suc n, Monoid.LDiv.make y $ equation.cMonoid {q})
+        })
+        (inP (1, Monoid.LDiv.make (f a) $ *-comm *> inv ide-left))) p
+
+  -- | The composite of a homomorphism from a local class with a localization belongs to the class.
+  \lemma local-localize {A B B' : CRing.{u}} {f : RingHom A B} (Pf : holds f) {b : B} {j : RingHom B B'} (L : Localization (powers b) B' j) : holds (j RingHom.∘ f)
+    => local-loc {_} {A} {B} {A} {B'} {f} Pf {1} {b} {RingHom.id} Localization.id1 (transportInv (\lam x => Localization (powers x) B' j) (pmap (* b) f.func-ide *> ide-left) L) \lam x => idp
+
+  -- | A version of {local-source} for arbitrary sets generating the unit ideal.
+  \lemma local-source-set {A B : CRing.{u}} {f : RingHom A B} {U : B -> \Prop} (U1 : Ideal.sclosure U 1)
+                          (PU : \Pi {b : B} -> U b -> ∃ (B' : CRing.{u}) (j : RingHom B B') (Localization (powers b) B' j) (holds (j RingHom.∘ f))) : holds f \elim U1
+    | inP (l,p) => local-source {_} {A} {B} {f} {\lam k => (l k).2.1} (inP (\lam k => ((l k).1, k), p)) \lam k {B'} {j} L => \case PU (l k).2.2 \with {
+      | inP (B1,j1,L1,P1) => local-iso {_} {A} {B1} {A} {B'} {j1 RingHom.∘ f} P1 {RingHom.id} (inP idEquiv) {locMap L1 L} (localizations-equiv L1 L) {j RingHom.∘ f} \lam x => inv $ Localization.lift_inL {RingLocalization.fromLocalization L1} {_} {j} {_} {f x}
+    }
+
+  -- | A version of {local-target} for arbitrary sets generating the unit ideal.
+  \lemma local-target-set {A B : CRing.{u}} {f : RingHom A B} {U : A -> \Prop} (U1 : Ideal.sclosure U 1)
+                          (PU : \Pi {a : A} -> U a -> ∃ (A' B' : CRing.{u}) (i : RingHom A A') (Localization (powers a) A' i) (j : RingHom B B') (Localization (powers (f a)) B' j)
+                                                      (f' : RingHom A' B') (\Pi (x : A) -> f' (i x) = j (f x)) (holds f')) : holds f \elim U1
+    | inP (l,p) => local-target {_} {A} {B} {f} {\lam k => (l k).2.1} (inP (\lam k => ((l k).1, k), p)) \lam k {A'} {B'} {i} L {j} M {f'} q => \case PU (l k).2.2 \with {
+      | inP (A1,B1,i1,L1,j1,M1,f1,q1,P1) => local-iso {_} {A1} {B1} {A'} {B'} {f1} P1 {locMap L1 L} (localizations-equiv L1 L) {locMap M1 M} (localizations-equiv M1 M) {f'}
+          \lam x => Localization.isEpi {L1} (f' RingHom.∘ locMap L1 L) (locMap M1 M RingHom.∘ f1) \lam a => pmap f' Localization.lift_inL *> q a *> inv (pmap (locMap M1 M) (q1 a) *> Localization.lift_inL)
+    }
+} \where {
+  -- | The canonical map between two localizations at the same element.
+  \func locMap {B C D : CRing} {b : B} {g : RingHom B C} (L : Localization (powers b) C g) {h : RingHom B D} (M : Localization (powers b) D h) : RingHom C D
+    => RingLocalization.liftHom1 L h (M.localization-inv powers-id)
+
+  \lemma localizations-equiv {B C D : CRing} {b : B} {g : RingHom B C} (L : Localization (powers b) C g) {h : RingHom B D} (M : Localization (powers b) D h) : IsEquiv (locMap L M)
+    => Localization.localizations-equiv1 L M (\lam x => Localization.lift_inL) (inP (1, transportInv (powers b) ide-right powers-id))
+
+  -- | The inverse of a bijective ring homomorphism.
+  \func isoInv {B C : CRing} {g : RingHom B C} (e : IsEquiv g) : RingHom C B
+    => locMap (Localization.localization-fromEquiv e) {RingHom.id} Localization.id1
+
+  \lemma isoInv-equiv {B C : CRing} {g : RingHom B C} (e : IsEquiv g) : IsEquiv (isoInv e)
+    => localizations-equiv (Localization.localization-fromEquiv e) {RingHom.id} Localization.id1
+
+  \lemma isoInv-left {B C : CRing} {g : RingHom B C} (e : IsEquiv g) {x : B} : isoInv e (g x) = x
+    => Localization.lift_inL {RingLocalization.fromLocalization (Localization.localization-fromEquiv e)}
+}
+
+{- | A class closed under composition is local if it contains localizations, satisfies {local-source}, and `g` belongs to it whenever the composite of `g` with a localization does.
+ -   In this case, {local-target} follows from {local-source}.
+ -}
+\record CompLocalRingHomClass.{u} \extends LocalRingHomClass.{u}
+  | holds-comp {A B C : CRing.{u}} {f : RingHom A B} {g : RingHom B C} : holds f -> holds g -> holds (g RingHom.∘ f)
+  | holds-loc {A A' : CRing.{u}} {i : RingHom A A'} {a : A} : Localization (powers a) A' i -> holds i
+  | holds-cancel {A A' C : CRing.{u}} {i : RingHom A A'} {a : A} (L : Localization (powers a) A' i) {g : RingHom A' C} : holds (g RingHom.∘ i) -> holds g
+  | local-loc {A} {B} {A'} {B'} {f} Pf {a} {b} {i} L {j} M {f'} p =>
+    holds-cancel {_} {A} {A'} {B'} {i} {a} L {f'} $ transport (holds {_} {A} {B'}) (exts \lam x => inv (p x)) $ holds-comp {_} {A} {B} {B'} {f} {j} Pf (holds-loc {_} {B} {B'} {j} M)
+  | local-target {A} {B} {f} {l} l1 Pl => local-source {_} {A} {B} {f} {map f l} (transport (Ideal.closure (map f l)) f.func-ide $ PseudoRingHom.func-Ideal_closure f {_} {l} l1) \lam k {B'} {j} (M : Localization (powers (f (l k))) B' j) =>
+    \let | L => LocRing.isLocalization {A} {powers (l k)}
+         | f' => RingLocalization.liftHom1 L (j RingHom.∘ f) (M.localization-inv powers-id)
+    \in transport (holds {_} {A} {B'}) (exts \lam x => Localization.lift_inL) $ holds-comp {_} {A} {LocRing (powers (l k))} {B'} {locR} {f'} (holds-loc {_} {A} {_} {locR} L) $
+          Pl k {LocRing (powers (l k))} {B'} {locR} L {j} M {f'} \lam x => Localization.lift_inL

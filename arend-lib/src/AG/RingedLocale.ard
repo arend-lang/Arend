@@ -47,6 +47,9 @@
         (Covering.covering-basic $ meet-univ <=-refl a<=U <=∘ Join-ldistr>= <=∘ L.SJoin-univ \lam {c} Uc => Join-cond $ later (meet-left, inP (c, Uc, meet-right)))
         (\lam {b} (inP (c,Uc,b<=c)) => ext \lam _ => p Uc b.2 b<=c) i ()
 
+  \lemma section-comp {a b c : L} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} : R.F.Func cb (R.F.Func ba x) = R.F.Func ca x
+    => inv (path \lam i => R.F.Func-o i x) *> pmap (R.F.Func __ x) prop-pi
+
   \lemma Inv-restrict {a b : L} (b<=a : b <= a) {x : GlobalSections} (xi : Inv (R.F.Func (top-univ {_} {a}) x)) : Inv (R.F.Func (top-univ {_} {b}) x)
     => transport Inv (inv (path \lam i => R.F.Func-o i x) *> pmap (R.F.Func __ x) prop-pi) $ (R.F.Func b<=a).func-Inv xi
 
@@ -238,6 +241,11 @@
 
   | isLRLHomLocal {c : Dom} {a : Cod} (c<=fa : c <= f* a) {x : Cod.R a} : Inv (Dom.R.F.Func c<=fa (f# a x)) ->
       c <= SJoin f* \lam b => \Sigma (b<=a : b <= a) (Inv (Cod.R.F.Func b<=a x))
+
+  -- | The inverse image of a principal open is principal.
+  \lemma principal-inverseImage {a b : Cod} {ba : b <= a} {x : Cod.R a} (xp : Cod.IsPrincipalOpenAt ba x) : Dom.IsPrincipalOpenAt (func-<= ba) (f# a x)
+    => (transport Inv (path \lam i => f#.natural ba i x) $ (f# b).func-Inv xp.1,
+        \lam ca xi => isLRLHomLocal ca xi <=∘ Dom.L.SJoin-univ (later \lam (da,xi') => func-<= (xp.2 da xi')))
 } \where {
   \protected \lemma equals.{u} {L M : LocallyRingedLocale.{u}} {f g : LocallyRingedLocaleHom L M}
                                (p1 : \Pi (a : M) -> f.f* a <= g.f* a) (p2 : \Pi (a : M) -> g.f* a <= f.f* a)

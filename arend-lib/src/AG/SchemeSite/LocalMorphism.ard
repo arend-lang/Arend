@@ -1,0 +1,159 @@
+{- | Properties of morphisms of scheme sites which are defined by local classes of ring homomorphisms.
+ -   Such a property can be checked on an arbitrary presentation of a morphism ({locally-satPrehom}) and is invariant under saturation ({locally-satFunc}).
+ -   It holds for a morphism of scheme sites if and only if it holds for the corresponding morphism of schemes on all affine opens ({locally-affine}).
+ -   Examples of local classes are {finiteTypeClass} and {finitePresentationClass}.
+ -}
+
+\import AG.RingedLocale
+\import AG.SchemeSite
+\import AG.SchemeSite.AffineCover
+\import AG.SchemeSite.LRLSchemeSiteHom
+\import AG.SchemeSite.SchemeSiteHom
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Pointed
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.LocalProperty
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category.Topos.Sheaf.DenseExtend
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale.PreorderSite
+\open SchemeSitePrehom
+\open Cover
+\open SiteLocale
+\open SiteLocaleSheaf
+
+-- | A morphism `f : X -> Y` of scheme sites is locally `P` if the maps `O_a -> O_b` belong to `P` whenever `b <=f* a`.
+\type IsLocally.{u} (P : LocalRingHomClass.{u}) {X Y : SchemeSite.{u}} (f : SchemeSiteHom X Y) : \Prop
+  => \Pi {a : Y} {b : X} (ba : b f.<=f* a) -> P.holds (f.f# ba)
+
+-- | The map `O_a -> O_b` belongs to `P` if this is true for the maps `O_a -> O_c` for elements `c` covering `b`.
+\lemma locally-cover.{u} (P : LocalRingHomClass.{u}) {X Y : SchemeSite.{u}} (f : SchemeSiteHom X Y) {a : Y} {b : X} (ba : b f.<=f* a)
+                         (c : Cover {X.toSite} b \lam c => Given (ca : c f.<=f* a) (P.holds (f.f# ca))) : P.holds (f.f# ba)
+  => P.local-source-set {Y.R a} {X.R b} {f.f# ba} (X.Cover_Ideal c) \lam {x} (inP (d,e,de,(ea,Pea),db,dl)) => \case X.loc-restrict de \with {
+    | inP (y,yl) => inP (X.R d, X.R.Func db, dl, transport (P.holds {Y.R a} {X.R d}) (exts \lam z => f.f#_f*-left *> pmap (f.f# __ z) prop-pi *> inv f.f#_f*-left) $
+        P.local-localize {Y.R a} {X.R e} {X.R d} {f.f# ea} Pea yl)
+  }
+
+-- | If the maps `O_a -> O_b` of a premorphism belong to `P`, then the morphism represented by it is locally `P`.
+\lemma locally-satPrehom.{u} (P : LocalRingHomClass.{u}) {X Y : SchemeSite.{u}} {p : SchemeSitePrehom X Y}
+                             (Pp : \Pi {a : Y} {b : X} (ba : b p.<=f* a) -> P.holds (p.f# ba)) : IsLocally P (satPrehom p)
+  => \lam {a} {b} ba => locally-cover P (satPrehom p) ba $ cover-sub ba \lam {c} ca =>
+      (cover-refl ca, transport (P.holds {Y.R a} {X.R c}) (exts \lam x => inv (f#-cover_f# ca)) (Pp ca))
+
+-- | A morphism of scheme sites is locally `P` if and only if its saturation is.
+\lemma locally-satFunc.{u} (P : LocalRingHomClass.{u}) {X Y : SchemeSite.{u}} {f : SchemeSiteHom X Y} : IsLocally P f <-> IsLocally P (satFunc f)
+  => (\lam Pf {a} {b} ba => locally-cover P (satFunc f) ba $ cover-trans* (cover-down ba.1) \lam {c} (inP (d, inP (b',db',b'a), cd, cb)) =>
+        cover-down-sub (cover-left cd db') \lam {c'} {e} eb' c'e c'c =>
+          \let c'a => (satFunc f).<=f*-left (<=-transitive {(SatSite X).P} c'c cb) ba
+          \in (c'a, P.local-induced {Y.R a.1} {X.R c'.1} {SatSite.R a} {SatSite.R c'} {f.f# _} (Pf (f.<=f*-left (c'e.1 <=∘ eb') b'a)) {a.2} {c'.2}
+                {locR} LocRing.isLocalization {locR} LocRing.isLocalization \lam x => Localization.lift_inL *> counit-eval _ c'a.1),
+      \lam Pf {a} {b} ba =>
+        \let | r => counit-le {X} {Y} {f} {a} {b,1} ba
+             | r' : (SchemeSitePrehom.<=f*) {satFunc f} (b,1) (a,1) => (r, transportInv Monoid.Inv (RingHom.func-ide {SchemeSitePrehom.f# {f SchemeSiteHom.∘ satCounit {X}} r}) Monoid.Inv.ide-isInv)
+        \in P.local-iso-conv {Y.R a} {X.R b} {SatSite.R {Y} (a,1)} {SatSite.R {X} (b,1)} {f.f# ba}
+              {locR} (inP $ Localization.localization1-equiv LocRing.isLocalization) {locR} (inP $ Localization.localization1-equiv LocRing.isLocalization)
+              {SchemeSitePrehom.f# {satFunc f} {a,1} {b,1} r'} (\lam x => Localization.lift_inL *> counit-eval ba r) (Pf {a,1} {b,1} r'))
+  \where {
+    -- | The relation of the composite of `f` and the counit.
+    \lemma counit-le {a : Y} {b : SatSite X} (ba : b.1 f.<=f* a) : (SchemeSitePrehom.<=f*) {f SchemeSiteHom.∘ satCounit {X}} b a
+      => cover-refl $ inP (b.1, cover-refl <=-refl, ba)
+
+    -- | The value of the composite of `f` and the counit.
+    \lemma counit-eval {a : Y} {b : SatSite X} (ba : b.1 f.<=f* a) (ba' : (SchemeSitePrehom.<=f*) {f SchemeSiteHom.∘ satCounit {X}} b a) {x : Y.R a}
+      : SchemeSitePrehom.f# {f SchemeSiteHom.∘ satCounit {X}} ba' x = locR (f.f# ba x)
+      => f#-cover_f# {f SchemeSitePrehom.∘ satCounit {X}} {_} {_} {ba'} (inP (b.1, cover-refl <=-refl, ba)) *> SchemeSitePrehom.compose.f#-eval *>
+          f#-cover_f# {satCounit.prehom {X}} {_} {_} {cover-refl <=-refl} <=-refl *> pmap locR (path \lam i => X.R.Func-id i _)
+  }
+
+-- | A morphism `g : S -> T` of schemes is locally `P` if the maps `O_V -> O_U` belong to `P` for all affine opens `U` and `V` such that `U <= g^*(V)`.
+\type IsLocallyOnAffines.{u} (P : LocalRingHomClass.{u}) {S T : LocallyRingedLocale.{u}} (g : LocallyRingedLocaleHom S T) : \Prop
+  => \Pi {V : T.L} (T.IsAffineOpen V) {U : S.L} (S.IsAffineOpen U) (UV : U <= g.f* V) -> P.holds {T.R V} {S.R U} (S.R.F.Func UV RingHom.∘ g.f# V)
+
+-- | The map `O_V -> O_U` belongs to `P` if this is true for the maps `O_V -> O_c`, where `c` are principal opens of `U` generating the unit ideal.
+\lemma affines-source.{u} (P : LocalRingHomClass.{u}) {S T : LocallyRingedLocale.{u}} (g : LocallyRingedLocaleHom S T)
+                          {V : T.L} {U : S.L} (Ua : S.IsAffineOpen U) (UV : U <= g.f* V) {W : S.L -> \Prop}
+                          (W1 : Ideal.sclosure {S.R U} (\lam u => ∃ (c : S.L) (W c) (cU : c <= U) (S.IsPrincipalOpenAt cU u)) 1)
+                          (PW : \Pi {c : S.L} -> W c -> \Pi (cV : c <= g.f* V) -> P.holds {T.R V} {S.R c} (S.R.F.Func cV RingHom.∘ g.f# V))
+  : P.holds {T.R V} {S.R U} (S.R.F.Func UV RingHom.∘ g.f# V)
+  => P.local-source-set {T.R V} {S.R U} {S.R.F.Func UV RingHom.∘ g.f# V} W1 \lam (inP (c,Wc,cU,cp)) =>
+      inP (S.R c, S.R.F.Func cU, S.principal-localization Ua cp, transport (P.holds {T.R V} {S.R c}) (exts \lam x => inv $ S.section-comp _ _ _) (PW Wc (cU <=∘ UV)))
+
+-- | The map `O_V -> O_U` belongs to `P` if this is true for the maps `O_c -> O_U'`, where `c` are principal opens of `V` generating the unit ideal and `U'` are affine.
+\lemma affines-target.{u} (P : LocalRingHomClass.{u}) {S T : LocallyRingedLocale.{u}} (g : LocallyRingedLocaleHom S T)
+                          {V : T.L} (Va : T.IsAffineOpen V) {U : S.L} (Ua : S.IsAffineOpen U) (UV : U <= g.f* V) {W : T.L -> \Prop}
+                          (W1 : Ideal.sclosure {T.R V} (\lam v => ∃ (c : T.L) (W c) (cV : c <= V) (T.IsPrincipalOpenAt cV v)) 1)
+                          (PW : \Pi {c : T.L} -> W c -> \Pi {U' : S.L} -> S.IsAffineOpen U' -> \Pi (Uc : U' <= g.f* c) -> P.holds {T.R c} {S.R U'} (S.R.F.Func Uc RingHom.∘ g.f# c))
+  : P.holds {T.R V} {S.R U} (S.R.F.Func UV RingHom.∘ g.f# V)
+  => P.local-target-set {T.R V} {S.R U} {S.R.F.Func UV RingHom.∘ g.f# V} W1 \lam {v} (inP (c,Wc,cV,cp)) =>
+      \let gcp => S.principal_meet-left UV (func-<= {g.f*} cV) (g.principal-inverseImage cp)
+      \in inP (T.R c, S.R (S.L.meet U (g.f* c)), T.R.F.Func cV, T.principal-localization Va cp, S.R.F.Func S.L.meet-left, S.principal-localization Ua gcp,
+               S.R.F.Func S.L.meet-right RingHom.∘ g.f# c,
+               \lam x => pmap (S.R.F.Func _) (path \lam i => g.f#.natural cV i x) *> S.section-comp _ _ (S.L.meet-left <=∘ UV) *> inv (S.section-comp _ _ _),
+               PW Wc (S.principal-affine Ua gcp) S.L.meet-right)
+
+-- | A morphism of saturated scheme sites is locally `P` if and only if the corresponding morphism of schemes is.
+\lemma locally-affine.{u} (P : LocalRingHomClass.{u}) {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y}
+  : IsLocally P f <-> IsLocallyOnAffines P (LRLSchemeSiteHom.fromSchemeSiteHom f).toLRLHom
+  => (\lam Pf {V} Va {U} Ua UV => affines-target P (schemeHom f) {V} Va {U} Ua UV
+        (affineCover {Y} {V} Va {\lam _ => \Sigma} $ =_<= element_SJoin <=∘ Y.toScheme.L.SJoin-univ \lam {a} _ => Y.toScheme.L.SJoin-cond ())
+        \lam (inP (a,_,_,_,c=a)) => basic-holds P {X} {Y} {f} Pf c=a,
+      \lam Pg {a} {b} ba => (locally-embed P {X} {Y} {f} ba (embed-le {X} {Y} {f} ba)).2 (Pg Y.basis-affineOpen X.basis-affineOpen (embed-le {X} {Y} {f} ba)))
+  \where {
+    \func schemeHom.{u} {X Y : SatSchemeSite.{u}} (f : SchemeSiteHom X Y) : LocallyRingedLocaleHom X.toScheme Y.toScheme
+      => (LRLSchemeSiteHom.fromSchemeSiteHom f).toLRLHom
+
+    -- | The canonical isomorphism between the ring of sections over a basic open and the corresponding ring.
+    \func proj.{u} {X : SatSchemeSite.{u}} (a : X.P) : RingHom (X.toScheme.R (embed {X.toSite} a)) (X.R a)
+      => embedProj {X.toSite} {CRingBicat} {X.R} a
+
+    \lemma proj-equiv.{u} {X : SatSchemeSite.{u}} (a : X.P) : IsEquiv (proj a)
+      => CRingCat.Iso<->IsEquiv.1 (embed-iso {X.toSite} X.toLRLSite.R-sheaf)
+
+    \lemma embed-le.{u} {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y} {a : Y.P} {b : X.P} (ba : b f.<=f* a)
+      : embed {X.toSite} b <= {X.toScheme.L} (schemeHom f).f* (embed {Y.toSite} a)
+      => embed-univ {X.toSite} $ transportInv (\lam U => U.1 b) (inverseImage-embed {X} {Y} {f} {a}) ba
+
+    \lemma inverseImage-embed.{u} {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y} {a : Y.P}
+      : (schemeHom f).f* (embed {Y.toSite} a) = {X.toScheme.L} LRLSchemeSiteHom.f* {LRLSchemeSiteHom.fromSchemeSiteHom f} a
+      => LocaleSite.adjointMap_embed {Y.toSite} {X.toScheme.L} {(LRLSchemeSiteHom.fromSchemeSiteHom f).toPreorderSiteHom}
+
+    \lemma schemeHom-char.{u} {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y} {a : Y.P} {b : X.P} (ba : b f.<=f* a)
+                              (ba' : embed {X.toSite} b <= {X.toScheme.L} (schemeHom f).f* (embed {Y.toSite} a)) (x : Y.toScheme.R (embed {Y.toSite} a))
+      : proj b (X.toScheme.R.F.Func ba' ((schemeHom f).f# (embed {Y.toSite} a) x)) = {X.R b} f.f# ba (proj a x)
+      => \let | fa => LRLSchemeSiteHom.f* {LRLSchemeSiteHom.fromSchemeSiteHom f} a
+              | fa<= : fa <= {X.toScheme.L} (schemeHom f).f* (embed {Y.toSite} a) => =_<= {X.toScheme.L} $ inv (inverseImage-embed {X} {Y} {f} {a})
+              | q : X.toScheme.R.F.Func fa<= ((schemeHom f).f# (embed {Y.toSite} a) x) = {X.toScheme.R fa} (LRLSchemeSiteHom.f# {LRLSchemeSiteHom.fromSchemeSiteHom f} a) (proj a x)
+                  => path \lam i => (LRLSchemeSiteHom.toLRLHom.glue {LRLSchemeSiteHom.fromSchemeSiteHom f} (embed {Y.toSite} a)).2 i (a, cover-refl idp) x
+         \in pmap (proj b) (inv (X.toScheme.section-comp (embed-univ {X.toSite} {b} {fa} ba) fa<= ba') *> pmap (X.toScheme.R.F.Func (embed-univ {X.toSite} {b} {fa} ba)) q) *> pmap (f.f# __ _) prop-pi
+
+    -- | For basic opens, the map `O_V -> O_U` belongs to `P` if and only if the map `O_a -> O_b` does.
+    \lemma locally-embed.{u} (P : LocalRingHomClass.{u}) {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y} {a : Y.P} {b : X.P} (ba : b f.<=f* a)
+                             (ba' : embed {X.toSite} b <= {X.toScheme.L} (schemeHom f).f* (embed {Y.toSite} a))
+      : P.holds (f.f# ba) <-> P.holds {Y.toScheme.R (embed {Y.toSite} a)} {X.toScheme.R (embed {X.toSite} b)} (X.toScheme.R.F.Func ba' RingHom.∘ (schemeHom f).f# (embed {Y.toSite} a))
+      => (P.local-iso-conv {Y.toScheme.R (embed {Y.toSite} a)} {X.toScheme.R (embed {X.toSite} b)} {Y.R a} {X.R b} {X.toScheme.R.F.Func ba' RingHom.∘ (schemeHom f).f# (embed {Y.toSite} a)}
+            {proj a} (proj-equiv a) {proj b} (proj-equiv b) {f.f# ba} \lam x => inv (schemeHom-char {X} {Y} {f} ba ba' x),
+          \lam Pg => P.local-iso {Y.toScheme.R (embed {Y.toSite} a)} {X.toScheme.R (embed {X.toSite} b)} {Y.R a} {X.R b} {X.toScheme.R.F.Func ba' RingHom.∘ (schemeHom f).f# (embed {Y.toSite} a)} Pg
+            {proj a} (proj-equiv a) {proj b} (proj-equiv b) {f.f# ba} \lam x => inv (schemeHom-char {X} {Y} {f} ba ba' x))
+
+    -- | The case of a basic open `V`.
+    \lemma basic-holds.{u} (P : LocalRingHomClass.{u}) {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y} (Pf : IsLocally P f)
+                           {a : Y.P} {V : Y.toScheme.L} (p : V = embed {Y.toSite} a) {U : X.toScheme.L} (Ua : X.toScheme.IsAffineOpen U) (UV : U <= (schemeHom f).f* V)
+      : P.holds {Y.toScheme.R V} {X.toScheme.R U} (X.toScheme.R.F.Func UV RingHom.∘ (schemeHom f).f# V) \elim p
+      | idp => affines-source P (schemeHom f) {V} {U} Ua UV
+          (affineCover {X} {U} Ua {f.<=f* a} $ UV <=∘ =_<= {X.toScheme.L} (inverseImage-embed {X} {Y} {f} {a}) <=∘ =_<= {X.toScheme.L} element_SJoin)
+          \lam (inP (d,b,ba,db,p)) => both-basic P {X} {Y} {f} Pf {a} {d} (f.<=f*-left db ba) p
+
+    \lemma both-basic.{u} (P : LocalRingHomClass.{u}) {X Y : SatSchemeSite.{u}} {f : SchemeSiteHom X Y} (Pf : IsLocally P f) {a : Y.P} {b : X.P} (ba : b f.<=f* a)
+                          {U : X.toScheme.L} (p : U = embed {X.toSite} b) (UV : U <= (schemeHom f).f* (embed {Y.toSite} a))
+      : P.holds {Y.toScheme.R (embed {Y.toSite} a)} {X.toScheme.R U} (X.toScheme.R.F.Func UV RingHom.∘ (schemeHom f).f# (embed {Y.toSite} a)) \elim p
+      | idp => (locally-embed P {X} {Y} {f} ba UV).1 (Pf ba)
+  }
