@@ -7,6 +7,7 @@
 \import Algebra.Ring
 \import Data.Array
 \import Data.Array.EPerm
+\import Equiv
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -174,3 +175,177 @@
 \lemma tensorLift_*c {R : CRing} {A B C : LModule R} (f : BilinearMap A B C) {r : R} {x : TensorProduct A B}
   : tensorLift (r *c f) x = r *c tensorLift f x
   => tensorLift-unique (tensorLift (r *c f)) (linearMap_*c {R} (tensorLift f)) \lam a b => simplify
+
+\lemma tensor_zro-left {R : CRing} {A B : LModule R} {b : B} : tensor (0 : A) b = {TensorProductModule A B} 0
+  => (tensor-linear-left {R} {A} {B} {b}).func-zro
+
+\lemma tensor_zro-right {R : CRing} {A B : LModule R} {a : A} : tensor a (0 : B) = {TensorProductModule A B} 0
+  => (tensor-linear-right {R} {A} {B} {a}).func-zro
+
+-- | A property of elements of a tensor product follows from the corresponding property of pure tensors if it is closed under addition.
+\lemma tensor-induction {R : CRing} {A B : LModule R} (P : TensorProduct A B -> \Prop) (P0 : P 0) (P+ : \Pi {x y : TensorProduct A B} -> P x -> P y -> P (x + y))
+                        (Pt : \Pi (a : A) (b : B) -> P (tensor a b)) (x : TensorProduct A B) : P x
+  => \case tensor-repr x \with {
+    | inP (l,q) => transportInv P q $ (TensorProductModule A B).BigSum-pred {P} P0 P+ \lam j => Pt _ _
+  }
+
+-- | A linear map is a left inverse of another one if this holds for pure tensors.
+\lemma tensor-left-inverse {R : CRing} {A B C : LModule R} (f : LinearMap (TensorProductModule A B) C) (g : LinearMap C (TensorProductModule A B))
+                           (p : \Pi (a : A) (b : B) -> g (f (tensor a b)) = tensor a b) {x : TensorProduct A B} : g (f x) = x
+  => tensorLift-unique {R} {A} {B} {TensorProductModule A B} (LinearMap.compose {R} {TensorProductModule A B} {C} {TensorProductModule A B} g f) (LinearMap.id {R} {TensorProductModule A B}) p
+
+-- | The functorial action of tensor products.
+\func tensorMap {R : CRing} {A A' B B' : LModule R} (f : LinearMap A A') (g : LinearMap B B') : LinearMap (TensorProductModule A B) (TensorProductModule A' B')
+  => tensorLift {R} {A} {B} {TensorProductModule A' B'} (tensorMap-bilinear f g)
+  \where {
+    \lemma tensorMap-bilinear {R : CRing} {A A' B B' : LModule R} (f : LinearMap A A') (g : LinearMap B B') : BilinearMap A B (TensorProductModule A' B') (\lam a b => tensor (f a) (g b)) \cowith
+      | linear-left => \new LinearMap {
+        | func-+ => pmap (tensor __ _) f.func-+ *> tensor_+-left
+        | func-*c => pmap (tensor __ _) f.func-*c
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => pmap (tensor _) g.func-+ *> tensor_+-right
+        | func-*c => pmap (tensor _) g.func-*c *> tensor_*c-right
+      }
+  }
+
+\lemma tensorMap_tensor {R : CRing} {A A' B B' : LModule R} (f : LinearMap A A') (g : LinearMap B B') {a : A} {b : B} : tensorMap f g (tensor a b) = tensor (f a) (g b)
+  => tensorLift_tensor {R} {A} {B} {TensorProductModule A' B'} {tensorMap.tensorMap-bilinear f g} {a} {b}
+
+\lemma tensorMap-equiv {R : CRing} {A A' B B' : LModule R} {f : LinearMap A A'} {g : LinearMap B B'} (fe : IsEquiv f) (ge : IsEquiv g) : IsEquiv (tensorMap f g)
+  => \let | f' => linearMap-inverse f fe
+          | g' => linearMap-inverse g ge
+     \in inP \new QEquiv {
+       | ret => tensorMap f' g'
+       | ret_f x => tensor-left-inverse (tensorMap f g) (tensorMap f' g') \lam a b =>
+          pmap (tensorMap f' g') (tensorMap_tensor f g) *> tensorMap_tensor f' g' *> pmap2 tensor (IsEquiv.ret_f fe) (IsEquiv.ret_f ge)
+       | f_sec x => tensor-left-inverse (tensorMap f' g') (tensorMap f g) \lam a b =>
+          pmap (tensorMap f g) (tensorMap_tensor f' g') *> tensorMap_tensor f g *> pmap2 tensor (IsEquiv.f_ret fe) (IsEquiv.f_ret ge)
+     }
+
+-- | The base ring is the unit of the tensor product.
+\func tensorUnit {R : CRing} (A : LModule R) : LinearMap (TensorProductModule (RingLModule R) A) A
+  => tensorLift {R} {RingLModule R} {A} {A} (unit-bilinear A)
+  \where {
+    \lemma unit-bilinear {R : CRing} (A : LModule R) : BilinearMap (RingLModule R) A A (*c) \cowith
+      | linear-left => \new LinearMap {
+        | func-+ => A.*c-rdistr
+        | func-*c => A.*c-assoc
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => A.*c-ldistr
+        | func-*c => inv A.*c-assoc *> pmap (A.`*c _) *-comm *> A.*c-assoc
+      }
+  }
+
+\lemma tensorUnit_tensor {R : CRing} {A : LModule R} {r : R} {a : A} : tensorUnit A (tensor {R} {RingLModule R} {A} r a) = r *c a
+  => tensorLift_tensor {R} {RingLModule R} {A} {A} {tensorUnit.unit-bilinear A} {r} {a}
+
+\lemma tensorUnit-equiv {R : CRing} {A : LModule R} : IsEquiv (tensorUnit A)
+  => inP \new QEquiv {
+    | ret => tensor {R} {RingLModule R} {A} 1
+    | ret_f x => tensor-left-inverse {R} {RingLModule R} {A} (tensorUnit A) (tensor-linear-right {R} {RingLModule R} {A} {1}) \lam a b =>
+        pmap (tensor {R} {RingLModule R} {A} 1) tensorUnit_tensor *> tensor_*c-right {R} {RingLModule R} {A} *> pmap (tensor {R} {RingLModule R} {A} __ b) ide-right
+    | f_sec a => tensorUnit_tensor *> ide_*c
+  }
+
+-- | The tensor product is commutative.
+\func tensorComm {R : CRing} (A B : LModule R) : LinearMap (TensorProductModule A B) (TensorProductModule B A)
+  => tensorLift {R} {A} {B} {TensorProductModule B A} (comm-bilinear A B)
+  \where {
+    \lemma comm-bilinear {R : CRing} (A B : LModule R) : BilinearMap A B (TensorProductModule B A) (\lam a b => tensor b a) \cowith
+      | linear-left => tensor-linear-right
+      | linear-right => tensor-linear-left
+  }
+
+\lemma tensorComm_tensor {R : CRing} {A B : LModule R} {a : A} {b : B} : tensorComm A B (tensor a b) = tensor b a
+  => tensorLift_tensor {R} {A} {B} {TensorProductModule B A} {tensorComm.comm-bilinear A B} {a} {b}
+
+\lemma tensorComm_tensorComm {R : CRing} {A B : LModule R} {x : TensorProduct A B} : tensorComm B A (tensorComm A B x) = x
+  => tensor-left-inverse (tensorComm A B) (tensorComm B A) \lam a b => pmap (tensorComm B A) tensorComm_tensor *> tensorComm_tensor
+
+\lemma tensorComm-equiv {R : CRing} {A B : LModule R} : IsEquiv (tensorComm A B)
+  => inP \new QEquiv {
+    | ret => tensorComm B A
+    | ret_f x => tensorComm_tensorComm
+    | f_sec x => tensorComm_tensorComm
+  }
+
+-- | The tensor product is associative.
+\func tensorAssoc {R : CRing} (A B C : LModule R) : LinearMap (TensorProductModule (TensorProductModule A B) C) (TensorProductModule A (TensorProductModule B C))
+  => tensorLift {R} {TensorProductModule A B} {C} {TensorProductModule A (TensorProductModule B C)} (assoc-bilinear A B C)
+  \where {
+    \lemma inner-bilinear {R : CRing} (A B C : LModule R) (c : C) : BilinearMap A B (TensorProductModule A (TensorProductModule B C)) (\lam a b => tensor a (tensor b c)) \cowith
+      | linear-left => tensor-linear-left {R} {A} {TensorProductModule B C}
+      | linear-right {a} => LinearMap.compose {R} {B} {TensorProductModule B C} {TensorProductModule A (TensorProductModule B C)} (tensor-linear-right {R} {A} {TensorProductModule B C} {a}) (tensor-linear-left {R} {B} {C} {c})
+
+    \func inner {R : CRing} (A B C : LModule R) (c : C) : LinearMap (TensorProductModule A B) (TensorProductModule A (TensorProductModule B C))
+      => tensorLift {R} {A} {B} {TensorProductModule A (TensorProductModule B C)} (inner-bilinear A B C c)
+
+    \lemma inner_tensor {R : CRing} {A B C : LModule R} {c : C} {a : A} {b : B} : inner A B C c (tensor a b) = tensor a (tensor b c)
+      => tensorLift_tensor {R} {A} {B} {TensorProductModule A (TensorProductModule B C)} {inner-bilinear A B C c} {a} {b}
+
+    \lemma assoc-bilinear {R : CRing} (A B C : LModule R) : BilinearMap (TensorProductModule A B) C (TensorProductModule A (TensorProductModule B C)) (\lam x c => inner A B C c x) \cowith
+      | linear-left {c} => inner A B C c
+      | linear-right {x} => \new LinearMap {
+        | func-+ {c} {c'} => tensorLift-unique {R} {A} {B} {TensorProductModule A (TensorProductModule B C)} (inner A B C (c + c')) (linearMap_+ {R} (inner A B C c) (inner A B C c')) \lam a b =>
+            inner_tensor *> pmap (tensor {R} {A} {TensorProductModule B C} a) tensor_+-right *> tensor_+-right {R} {A} {TensorProductModule B C} *> inv (pmap2 (+) (inner_tensor {R} {A} {B} {C}) (inner_tensor {R} {A} {B} {C}))
+        | func-*c {r} {c} => tensorLift-unique {R} {A} {B} {TensorProductModule A (TensorProductModule B C)} (inner A B C (r *c c)) (linearMap_*c {R} (inner A B C c)) \lam a b =>
+            inner_tensor *> pmap (tensor {R} {A} {TensorProductModule B C} a) tensor_*c-right *> tensor_*c-right {R} {A} {TensorProductModule B C} *> inv (pmap (r *c) (inner_tensor {R} {A} {B} {C}))
+      }
+  }
+
+\lemma tensorAssoc_tensor {R : CRing} {A B C : LModule R} {a : A} {b : B} {c : C}
+  : tensorAssoc A B C (tensor {R} {TensorProductModule A B} {C} (tensor a b) c) = tensor {R} {A} {TensorProductModule B C} a (tensor b c)
+  => tensorLift_tensor {R} {TensorProductModule A B} {C} {TensorProductModule A (TensorProductModule B C)} {tensorAssoc.assoc-bilinear A B C} {tensor a b} {c} *> tensorAssoc.inner_tensor
+
+-- | The inverse of the associativity isomorphism.
+\func tensorAssoc-inv {R : CRing} (A B C : LModule R) : LinearMap (TensorProductModule A (TensorProductModule B C)) (TensorProductModule (TensorProductModule A B) C)
+  => \let | BC => TensorProductModule B C
+          | CB => TensorProductModule C B
+          | AB => TensorProductModule A B
+          | BA => TensorProductModule B A
+     \in LinearMap.compose {R} {TensorProductModule A BC} {TensorProductModule BC A} {TensorProductModule AB C}
+          (LinearMap.compose {R} {TensorProductModule BC A} {TensorProductModule CB A} {TensorProductModule AB C}
+            (LinearMap.compose {R} {TensorProductModule CB A} {TensorProductModule C BA} {TensorProductModule AB C}
+              (LinearMap.compose {R} {TensorProductModule C BA} {TensorProductModule C AB} {TensorProductModule AB C} (tensorComm C AB) (tensorMap {R} {C} {C} {BA} {AB} (LinearMap.id {R} {C}) (tensorComm B A)))
+              (tensorAssoc C B A))
+            (tensorMap {R} {BC} {CB} {A} {A} (tensorComm B C) (LinearMap.id {R} {A})))
+          (tensorComm A BC)
+
+\lemma tensorAssoc-inv_tensor {R : CRing} {A B C : LModule R} {a : A} {b : B} {c : C}
+  : tensorAssoc-inv A B C (tensor {R} {A} {TensorProductModule B C} a (tensor b c)) = tensor {R} {TensorProductModule A B} {C} (tensor a b) c
+  => \let | BC => TensorProductModule B C
+          | CB => TensorProductModule C B
+          | AB => TensorProductModule A B
+          | BA => TensorProductModule B A
+          | f1 => tensorComm C AB
+          | f2 => tensorMap {R} {C} {C} {BA} {AB} (LinearMap.id {R} {C}) (tensorComm B A)
+          | f3 => tensorAssoc C B A
+          | f4 => tensorMap {R} {BC} {CB} {A} {A} (tensorComm B C) (LinearMap.id {R} {A})
+     \in pmap (\lam x => f1 (f2 (f3 (f4 x)))) (tensorComm_tensor {R} {A} {BC} {a} {tensor b c}) *>
+         pmap (\lam x => f1 (f2 (f3 x))) (tensorMap_tensor {R} {BC} {CB} {A} {A} (tensorComm B C) (LinearMap.id {R} {A}) {tensor b c} {a} *> pmap (tensor {R} {CB} {A} __ a) (tensorComm_tensor {R} {B} {C} {b} {c})) *>
+         pmap (\lam x => f1 (f2 x)) (tensorAssoc_tensor {R} {C} {B} {A} {c} {b} {a}) *>
+         pmap f1 (tensorMap_tensor {R} {C} {C} {BA} {AB} (LinearMap.id {R} {C}) (tensorComm B A) {c} {tensor b a} *> pmap (tensor {R} {C} {AB} c) (tensorComm_tensor {R} {B} {A} {b} {a})) *>
+         tensorComm_tensor {R} {C} {AB}
+
+\lemma tensorAssoc-equiv {R : CRing} {A B C : LModule R} : IsEquiv (tensorAssoc A B C)
+  => \let | AB-C => TensorProductModule (TensorProductModule A B) C
+          | A-BC => TensorProductModule A (TensorProductModule B C)
+          | f => tensorAssoc A B C
+          | g => tensorAssoc-inv A B C
+     \in inP \new QEquiv {
+      | ret => g
+      | ret_f => tensor-induction {R} {TensorProductModule A B} {C} (\lam x => g (f x) = x) (pmap g f.func-zro *> g.func-zro)
+          (\lam p q => pmap g f.func-+ *> g.func-+ *> pmap2 (AB-C.+) p q)
+          \lam x c => tensor-induction {R} {A} {B} (\lam x => g (f (tensor {R} {TensorProductModule A B} {C} x c)) = tensor {R} {TensorProductModule A B} {C} x c)
+            (pmap (\lam x => g (f x)) (tensor_zro-left {R} {TensorProductModule A B} {C} {c}) *> pmap g f.func-zro *> g.func-zro *> inv (tensor_zro-left {R} {TensorProductModule A B} {C}))
+            (\lam {x} {y} p q => pmap (\lam x => g (f x)) (tensor_+-left {R} {TensorProductModule A B} {C} {x} {y} {c}) *> pmap g (f.func-+ {tensor {R} {TensorProductModule A B} {C} x c} {tensor {R} {TensorProductModule A B} {C} y c}) *> g.func-+ *> pmap2 (AB-C.+) p q *> inv (tensor_+-left {R} {TensorProductModule A B} {C}))
+            (\lam a b => pmap g tensorAssoc_tensor *> tensorAssoc-inv_tensor) x
+      | f_sec => tensor-induction {R} {A} {TensorProductModule B C} (\lam x => f (g x) = x) (pmap f g.func-zro *> f.func-zro)
+          (\lam p q => pmap f g.func-+ *> f.func-+ *> pmap2 (A-BC.+) p q)
+          \lam a x => tensor-induction {R} {B} {C} (\lam x => f (g (tensor {R} {A} {TensorProductModule B C} a x)) = tensor {R} {A} {TensorProductModule B C} a x)
+            (pmap (\lam x => f (g x)) (tensor_zro-right {R} {A} {TensorProductModule B C} {a}) *> pmap f g.func-zro *> f.func-zro *> inv (tensor_zro-right {R} {A} {TensorProductModule B C}))
+            (\lam {x} {y} p q => pmap (\lam x => f (g x)) (tensor_+-right {R} {A} {TensorProductModule B C} {a} {x} {y}) *> pmap f (g.func-+ {tensor {R} {A} {TensorProductModule B C} a x} {tensor {R} {A} {TensorProductModule B C} a y}) *> f.func-+ *> pmap2 (A-BC.+) p q *> inv (tensor_+-right {R} {A} {TensorProductModule B C}))
+            (\lam b c => pmap f tensorAssoc-inv_tensor *> tensorAssoc_tensor) x
+     }

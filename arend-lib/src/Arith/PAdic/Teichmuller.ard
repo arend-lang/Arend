@@ -21,6 +21,7 @@
 \import Algebra.Group.GroupHom
 \import Algebra.Group.Product
 \import Algebra.Group.SubGroup
+\import Algebra.Group.InvGroup
 \import Algebra.Meta
 \import Algebra.Monoid
 \import Algebra.Monoid.MonoidHom
@@ -35,7 +36,6 @@
 \import Algebra.Semiring
 \import Arith.Fin
 \import Arith.Nat
-\import Arith.Nat.EulerTotient
 \import Arith.Nat.Fermat
 \import Arith.Prime (prime>1)
 \import Arith.PAdic.Int

@@ -23,6 +23,7 @@
 \import Algebra.Ring.Graded.Localization
 \import Algebra.Ring.Ideal
 \import Algebra.Ring.Localization
+\import Algebra.Ring.PowLinComb
 \import Algebra.Ring.RingHom
 \import Algebra.Ring.SubRing
 \import Algebra.Semiring
@@ -209,7 +210,7 @@
               inv (pmap (T.`* locR (pow h N)) (RingHom.func-BigSum {ICRing.embed {T} {HomogenLocRing.subRing {R} {powers h}}} {f}) *> T.BigSum-rdistr)
 
     \lemma closure-pow {R : CRing} {n : Nat} {x : Array R n} {h : R} (c : Ideal.closure x h) (d : Nat) : ∃ (N : Nat) (Ideal.sclosure (TSetIm \lam j => pow (x j) d) (pow h N)) \elim c
-      | inP (l,p) => \case SchemeSite.pow-lin-comb (map (\lam s => s.1 * x s.2) l) (\lam _ => d) \with {
+      | inP (l,p) => \case pow-lin-comb (map (\lam s => s.1 * x s.2) l) (\lam _ => d) \with {
         | inP (ts,k,q) => inP (k, transportInv (Ideal.sclosure _) (pmap (pow __ k) p *> q) $ Ideal.contains_BigSum {Ideal.sclosure (TSetIm \lam j => pow (x j) d)} {\lam j => ts j * pow ((l j).1 * x (l j).2) d} \lam j =>
             Ideal.ideal-left {Ideal.sclosure _} {ts j} $ transportInv (Ideal.sclosure _) (R.pow_*-comm {(l j).1} {x (l j).2} {d}) $ Ideal.ideal-left {Ideal.sclosure _} $ Ideal.sclosure-superset $ TSetIm-con (l j).2)
       }

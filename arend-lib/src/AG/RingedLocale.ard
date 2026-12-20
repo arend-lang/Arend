@@ -20,8 +20,6 @@
 \import Category.Topos.Sheaf.Site
 \import Data.Array
 \import Equiv
-\import Equiv.Path
-\import Equiv.Sigma
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -33,11 +31,10 @@
 \import Paths.Meta
 \import Set.Set
 \import Topology.Locale
-\import Topology.Locale.LocaleCat
 \import Topology.Locale.PreorderSite
 \open SiteLocale
 \open Monoid
-\open SubMonoid(powers)
+\open SubMonoid
 \open CompleteLattice
 \open Cover
 
@@ -319,7 +316,7 @@
           \lam {c} (cb, inP (x,xp)) => inP (embed c, (embed-univ $ U.2 $ cover-inj cb Ub, inP (IsEquiv.ret (proj-eq a) x,
             IsPrincipalOpenAt_toLocale (cb <=∘ ba) (_ <=∘ U<=a) $ transportInv (IsPrincipalOpenAt _) (IsEquiv.f_ret (proj-eq a)) xp)), cover-refl idp)))
 } \where {
-  \open SiteLocaleSheaf
+  \open SiteLocaleSheaf \using (extend)
 
   \private \lemma ideal-iso.{u} {R S : CRing.{u}} (iso : Iso {CRingCat.{u}} {R} {S}) {U : Set R} {V : Set S} (p : ∀ {x} (V (iso.f x)) (U x)) {x : R}
                                 (Ufx : (Ideal.sclosure V).radical (iso.f x)) : (Ideal.sclosure U).radical x \elim Ufx

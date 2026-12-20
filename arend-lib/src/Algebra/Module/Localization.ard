@@ -1,0 +1,375 @@
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open Monoid
+\open SubMonoid
+\open LModule
+
+{- | An abstract characterization of localizations of modules.
+ -   The map `g` from an `A`-module `M` to a `B`-module `N` is a localization at a submonoid `S` of `A` if elements of `S` are invertible in `B`
+ -   and `g` satisfies the usual two conditions. If `f` is the identity map, then the first condition is not needed for the universal property
+ -   only if elements of `S` act invertibly on `N`; in applications, `f` is the localization of `A` at `S`.
+ -}
+\record ModuleLocalization {A B : CRing} (S : SubMonoid A) (f : RingHom A B) {M : LModule A} {N : LModule B} (g : LinearMap M (pullback f N)) {
+  | moduleLoc-inv {s : A} : S s -> Inv (f s)
+  | moduleLoc-inj {m : M} : g m = 0 -> ∃ (s : A) (S s) (s *c m = 0)
+  | moduleLoc-surj (n : N) : ∃ (m : M) (s : A) (S s) (f s *c n = g m)
+
+  \lemma moduleLoc-inj2 {m m' : M} (p : g m = g m') : ∃ (s : A) (S s) (s *c m = s *c m')
+    => \case \this.moduleLoc-inj {m + negative m'} $ g.func-minus *> AddGroup.toZero p \with {
+      | inP (s,Ss,q) => inP (s, Ss, AddGroup.fromZero $ inv M.*c-ldistr_- *> q)
+    }
+
+  \lemma moduleLoc-cancel {s : A} (Ss : S s) {n n' : N} (p : f s *c n = f s *c n') : n = n'
+    => N.cancel (moduleLoc-inv Ss) p
+} \where {
+  \lemma moduleLoc-inj1 {A B : CRing} {x : A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                        (L : ModuleLocalization (powers x) f {M} {N} g) {m m' : M} (p : g m = g m') : ∃ (n : Nat) (pow x n *c m = pow x n *c m')
+    => \case L.moduleLoc-inj2 p \with {
+      | inP (_, inP (n,idp), q) => inP (n,q)
+    }
+
+  \lemma moduleLoc-surj1 {A B : CRing} {x : A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                         (L : ModuleLocalization (powers x) f {M} {N} g) (y : N) : ∃ (m : M) (n : Nat) (f (pow x n) *c y = g m)
+    => \case L.moduleLoc-surj y \with {
+      | inP (m, _, inP (n,idp), q) => inP (m,n,q)
+    }
+
+  -- | An isomorphism of modules over an isomorphism of rings is a localization at 1.
+  \lemma fromEquiv {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)} (e : IsEquiv g)
+    : ModuleLocalization (powers 1) f {M} {N} g \cowith
+    | moduleLoc-inv {_} (inP (n,idp)) => transportInv Inv (pmap f A.pow_ide *> f.func-ide) Inv.ide-isInv
+    | moduleLoc-inj p => inP (1, inP (0,idp), M.ide_*c *> IsEquiv.isInj e (p *> inv g.func-zro))
+    | moduleLoc-surj n => inP (IsEquiv.ret e n, 1, inP (0,idp), pmap (N.`*c n) f.func-ide *> N.ide_*c *> inv (IsEquiv.f_ret e))
+
+  -- | A localization at an element which is already invertible is an isomorphism.
+  \lemma toEquiv {A B : CRing} {x : A} (xi : Inv x) {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                 (L : ModuleLocalization (powers x) f {M} {N} g) : IsEquiv g
+    => IsEquiv.fromInjSurj
+        (\lam p => \case moduleLoc-inj1 L p \with {
+          | inP (n,q) => M.cancel (Inv.Inv_pow xi {n}) q
+        })
+        \lam y => \case moduleLoc-surj1 L y \with {
+          | inP (m,n,q) =>
+            \have xni => Inv.Inv_pow xi {n}
+            \in inP (xni.inv *c m, g.func-*c *> pmap (f xni.inv N.*c) (inv q) *> inv N.*c-assoc *> pmap (N.`*c y) (inv f.func-* *> pmap f xni.inv-left *> f.func-ide) *> N.ide_*c)
+        }
+
+  -- | If a map is a localization over `A'`, then it is a localization over any ring `A` mapping to `A'`.
+  \lemma restrict-dom {A A' B : CRing} {e : RingHom A A'} {f : RingHom A' B} {k : RingHom A B} (k=fe : \Pi (a : A) -> k a = f (e a)) {x : A} {M : LModule A'} {N : LModule B}
+                      {g : LinearMap M (pullback f N)} {w : LinearMap (pullback e M) (pullback k N)} (w=g : \Pi (m : M) -> w m = g m)
+                      (L : ModuleLocalization (powers (e x)) f {M} {N} g) : ModuleLocalization (powers x) k {pullback e M} {N} w \cowith
+    | moduleLoc-inv {_} (inP (n,idp)) => transportInv Inv (k=fe _ *> pmap f e.func-pow) $ L.moduleLoc-inv $ inP (n,idp)
+    | moduleLoc-inj {m} p => \case moduleLoc-inj1 L {m} {0} (inv (w=g m) *> p *> inv g.func-zro) \with {
+      | inP (n,q) => inP (pow x n, inP (n,idp), pmap (M.`*c m) e.func-pow *> q *> M.*c_zro-right)
+    }
+    | moduleLoc-surj y => \case moduleLoc-surj1 L y \with {
+      | inP (m,n,q) => inP (m, pow x n, inP (n,idp), pmap (N.`*c y) (k=fe _ *> pmap f e.func-pow) *> q *> inv (w=g m))
+    }
+
+  -- | If a map is a localization over `B`, then it is a localization over any ring `B'` mapping to `B` in which the elements of `S` are invertible.
+  \lemma restrict-cod {A B B' : CRing} {f : RingHom A B'} {e : RingHom B' B} {k : RingHom A B} (k=ef : \Pi (a : A) -> k a = e (f a)) {S : SubMonoid A} (inv : \Pi {s : A} -> S s -> Inv (f s))
+                      {M : LModule A} {N : LModule B} {g : LinearMap M (pullback k N)} {w : LinearMap M (pullback f (pullback e N))} (w=g : \Pi (m : M) -> w m = g m)
+                      (L : ModuleLocalization S k {M} {N} g) : ModuleLocalization S f {M} {pullback e N} w \cowith
+    | moduleLoc-inv => inv
+    | moduleLoc-inj {m} p => L.moduleLoc-inj (Paths.inv (w=g m) *> p)
+    | moduleLoc-surj y => \case L.moduleLoc-surj y \with {
+      | inP (m,s,Ss,q) => inP (m, s, Ss, pmap (N.`*c y) (Paths.inv (k=ef s)) *> q *> Paths.inv (w=g m))
+    }
+
+  -- | Localizations are invariant under isomorphisms of rings and modules.
+  \lemma equiv-transport {A A' B B' : CRing} {al : RingHom A' A} (ale : IsEquiv al) {be : RingHom B' B} (bee : IsEquiv be) {f' : RingHom A' B'} {f : RingHom A B} (fp : \Pi (a : A') -> be (f' a) = f (al a)) {x : A'}
+                          {M' : LModule A'} {M : LModule A} (ph : LinearMap M' (pullback al M)) (phe : IsEquiv ph) {N' : LModule B'} {N : LModule B} (ps : LinearMap N' (pullback be N)) (pse : IsEquiv ps)
+                          {g' : LinearMap M' (pullback f' N')} {g : LinearMap M (pullback f N)} (gp : \Pi (m : M') -> ps (g' m) = g (ph m))
+                          (L : ModuleLocalization (powers (al x)) f {M} {N} g) : ModuleLocalization (powers x) f' {M'} {N'} g' \cowith
+    | moduleLoc-inv {_} (inP (n,idp)) => be.equiv-Inv bee $ transportInv Inv (fp _ *> pmap f al.func-pow) $ L.moduleLoc-inv (inP (n,idp))
+    | moduleLoc-inj {m} p => \case moduleLoc-inj1 L {ph m} {0} (inv (gp m) *> pmap ps p *> ps.func-zro *> inv g.func-zro) \with {
+      | inP (n,q) => inP (pow x n, inP (n,idp), IsEquiv.isInj phe $ ph.func-*c *> pmap (M.`*c _) al.func-pow *> q *> M.*c_zro-right *> inv ph.func-zro)
+    }
+    | moduleLoc-surj y => \case moduleLoc-surj1 L (ps y) \with {
+      | inP (m,n,q) => inP (IsEquiv.ret phe m, pow x n, inP (n,idp), IsEquiv.isInj pse $ ps.func-*c *> pmap (N.`*c _) (fp _ *> pmap f al.func-pow) *> q *> pmap g (inv $ IsEquiv.f_ret phe) *> inv (gp _))
+    }
+
+  -- | Two localizations at the same submonoid are isomorphic.
+  \lemma lift-equiv {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : Localization S B f) {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                    {K : LModule B} {w : LinearMap M (pullback f K)} (W : ModuleLocalization S f {M} {K} w) : IsEquiv (liftHom L U {RingHom.id} {f} (\lam _ => idp) {K} w)
+    => \let | g => liftHom L U {RingHom.id} {f} (\lam _ => idp) {K} w
+            | h => liftHom L W {RingHom.id} {f} (\lam _ => idp) {N} u
+       \in inP \new QEquiv {
+         | ret => h
+         | ret_f y => isEpi U {RingHom.id} {N} (LinearMap.compose {B} {N} {K} {N} h g) (LinearMap.id {B} {N}) \lam m => pmap h (lift-unit {_} {_} {_} {_} {_} {M} {N} {u} {U} {RingHom.id} {f} {\lam _ => idp} {K} {w}) *> lift-unit {_} {_} {_} {_} {_} {M} {K} {w} {W} {RingHom.id} {f} {\lam _ => idp} {N} {u}
+         | f_sec y => isEpi W {RingHom.id} {K} (LinearMap.compose {B} {K} {N} {K} g h) (LinearMap.id {B} {K}) \lam m => pmap g (lift-unit {_} {_} {_} {_} {_} {M} {K} {w} {W} {RingHom.id} {f} {\lam _ => idp} {N} {u}) *> lift-unit {_} {_} {_} {_} {_} {M} {N} {u} {U} {RingHom.id} {f} {\lam _ => idp} {K} {w}
+       }
+
+  \lemma transportSubMonoid {A B : CRing} {S T : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                            (L : ModuleLocalization S f {M} {N} g) (S<=T : \Pi {s : A} -> S s -> ∃ (t : A) (T t) (LDiv s t))
+                            (T<=S : \Pi {t : A} -> T t -> ∃ (s : A) (S s) (LDiv t s)) : ModuleLocalization T f {M} {N} g \cowith
+    | moduleLoc-inv Tt => \case T<=S Tt \with {
+      | inP (s,Ss,d) => Inv.Inv_LDiv (L.moduleLoc-inv Ss) (f.func-LDiv d)
+    }
+    | moduleLoc-inj {m} p => \case L.moduleLoc-inj p \with {
+      | inP (s,Ss,q) => \case S<=T Ss \with {
+        | inP (t,Tt,d) => inP (t, Tt, pmap (*c m) (inv d.inv-right *> *-comm) *> M.*c-assoc *> pmap (d.inv *c) q *> M.*c_zro-right)
+      }
+    }
+    | moduleLoc-surj n => \case L.moduleLoc-surj n \with {
+      | inP (m,s,Ss,q) => \case S<=T Ss \with {
+        | inP (t,Tt,d) => inP (d.inv *c m, t, Tt, pmap (N.`*c n) (pmap f (inv d.inv-right *> *-comm) *> f.func-*) *> N.*c-assoc *> pmap (f d.inv N.*c) q *> inv g.func-*c)
+      }
+    }
+
+  \lemma transportSubMonoid1 {A B : CRing} {x y : A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                             (L : ModuleLocalization (powers x) f {M} {N} g) (y|x : ∃ (n : Nat) (LDiv y (pow x n))) (x|y : ∃ (n : Nat) (LDiv x (pow y n)))
+    : ModuleLocalization (powers y) f {M} {N} g
+    => \have lem {x y : A} (x|y : ∃ (n : Nat) (LDiv x (pow y n))) {s : A} (Ss : powers x s) : ∃ (t : A) (powers y t) (LDiv s t) => \case x|y, \elim s, Ss \with {
+         | inP (n,d), _, inP (k,idp) => inP (pow y (n Nat.* k), inP (_,idp), LDiv.make (pow d.inv k) $ inv A.pow_*-comm *> pmap (pow __ k) d.inv-right *> inv A.pow_*)
+       }
+       \in transportSubMonoid {A} {B} {powers x} {powers y} L (lem x|y) (lem y|x)
+
+  -- | If a ring homomorphism is a localization at two elements, then the conditions for a localization of modules at these elements are equivalent.
+  \lemma transportLocalization {A B : CRing} {x y : A} {f : RingHom A B} (fx : Localization (powers x) B f) (fy : Localization (powers y) B f)
+                               {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)} (L : ModuleLocalization (powers x) f {M} {N} g)
+    : ModuleLocalization (powers y) f {M} {N} g
+    => transportSubMonoid1 L (Localization.subMonoid-compare1 fy fx) (Localization.subMonoid-compare1 fx fy)
+
+  -- | The composite of localizations at `a` and at the image of `b` is a localization at `a * b`.
+  \lemma comp1 {A B C : CRing} {f : RingHom A B} {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a))
+               {M : LModule A} {N : LModule B} {K : LModule C} {u : LinearMap M (pullback f N)} {v : LinearMap N (pullback h K)} {w : LinearMap M (pullback k K)}
+               (w=vu : \Pi (m : M) -> w m = v (u m)) {a b : A}
+               (U : ModuleLocalization (powers a) f {M} {N} u) (V : ModuleLocalization (powers (f b)) h {N} {K} v) : ModuleLocalization (powers (a * b)) k {M} {K} w \cowith
+    | moduleLoc-inv {_} (inP (n,idp)) => transportInv Inv (k=hf _ *> pmap h (pmap f A.pow_*-comm *> f.func-*) *> h.func-*) $
+        Inv.Inv_* (h.func-Inv $ U.moduleLoc-inv $ inP (n,idp)) $ transportInv Inv (pmap h f.func-pow) $ V.moduleLoc-inv $ inP (n,idp)
+    | moduleLoc-inj {m} p => \case moduleLoc-inj1 V (inv (w=vu m) *> p *> inv v.func-zro) \with {
+      | inP (n,q) => \case moduleLoc-inj1 U {pow b n *c m} {0} $ u.func-*c *> pmap (N.`*c _) f.func-pow *> q *> N.*c_zro-right *> inv u.func-zro \with {
+        | inP (j,r) => inP (pow (a * b) (j + n), inP (_,idp), pmap (*c m) pow-split *>
+            M.*c-assoc *> pmap (_ *c) (M.*c-assoc *> r *> M.*c_zro-right) *> M.*c_zro-right)
+      }
+    }
+    | moduleLoc-surj z => \case moduleLoc-surj1 V z \with {
+      | inP (y,n,p) => \case moduleLoc-surj1 U y \with {
+        | inP (x,j,q) => inP (pow a n * pow b j *c x, pow (a * b) (j + n), inP (_,idp),
+            pmap (K.`*c z) (k=hf _ *> pmap h (pmap f (pow-split *> inv *-assoc) *> f.func-* *> pmap (_ *) f.func-pow) *> h.func-*) *>
+              K.*c-assoc *> pmap (_ K.*c) p *> inv v.func-*c *> pmap v (pmap (N.`*c y) f.func-* *> N.*c-assoc *> pmap (_ N.*c) q *> inv u.func-*c) *> inv (w=vu _))
+      }
+    }
+
+    \where {
+      \lemma pow-split {A : CMonoid} {a b : A} {j n : Nat} : pow (a * b) (j + n) = pow a n * pow b j * (pow a j * pow b n)
+        => A.pow_*-comm *> pmap2 (*) A.pow_+ A.pow_+ *> equation.cMonoid
+    }
+
+  -- | If the composite of a localization and `v` is a localization at `x`, then `v` is a localization at the image of `x`.
+  \lemma factor-right1 {A B C : CRing} {f : RingHom A B} {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a))
+                       {M : LModule A} {N : LModule B} {K : LModule C} {u : LinearMap M (pullback f N)} {v : LinearMap N (pullback h K)} {w : LinearMap M (pullback k K)}
+                       (w=vu : \Pi (m : M) -> w m = v (u m)) {S : SubMonoid A} {x : A}
+                       (U : ModuleLocalization S f {M} {N} u) (W : ModuleLocalization (powers x) k {M} {K} w) : ModuleLocalization (powers (f x)) h {N} {K} v \cowith
+    | moduleLoc-inv {_} (inP (n,idp)) => transport Inv (k=hf _ *> pmap h f.func-pow) $ W.moduleLoc-inv $ inP (n,idp)
+    | moduleLoc-inj {y} p => \case U.moduleLoc-surj y \with {
+      | inP (m,s,Ss,q) => \case moduleLoc-inj1 W {m} {0} $ w=vu m *> pmap v (inv q) *> v.func-*c *> pmap (_ K.*c) p *> K.*c_zro-right *> inv w.func-zro \with {
+        | inP (n,r) => inP (pow (f x) n, inP (n,idp), U.moduleLoc-cancel Ss $ inv N.*c-assoc *> pmap (N.`*c y) (*-comm *> pmap (* _) (inv f.func-pow)) *> N.*c-assoc *> pmap (_ N.*c) q *>
+            inv u.func-*c *> pmap u (r *> M.*c_zro-right) *> u.func-zro *> inv N.*c_zro-right)
+      }
+    }
+    | moduleLoc-surj z => \case moduleLoc-surj1 W z \with {
+      | inP (m,n,p) => inP (u m, pow (f x) n, inP (n,idp), pmap (K.`*c z) (pmap h (inv f.func-pow) *> inv (k=hf _)) *> p *> w=vu m)
+    }
+
+  -- | An additive map between modules over a localization of `A` is linear if it is linear over `A`.
+  \lemma isLinear {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : Localization S B f) {M N : LModule B} (g : LinearMap (pullback f M) (pullback f N))
+                  {r : B} {x : M} : g (r *c x) = r *c {N} g x
+    => \case L.localization-surj r \with {
+      | inP (a,s,Ss,p) => N.cancel (L.localization-inv Ss) $ inv g.func-*c *> pmap g (inv M.*c-assoc *> pmap (M.`*c x) (*-comm *> p)) *> g.func-*c *> pmap (N.`*c g x) (inv p *> *-comm) *> N.*c-assoc
+    }
+
+  -- | Homomorphisms out of a localization are determined by their restrictions.
+  \lemma isEpi {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+               {h : RingHom B C} {K : LModule C} (v v' : LinearMap N (pullback h K)) (p : \Pi (m : M) -> v (u m) = v' (u m)) {y : N} : v y = v' y
+    => \case U.moduleLoc-surj y \with {
+      | inP (m,s,Ss,q) => K.cancel (h.func-Inv $ U.moduleLoc-inv Ss) $ inv v.func-*c *> pmap v q *> p m *> pmap v' (inv q) *> v'.func-*c
+    }
+
+  -- | The universal property of localizations.
+  \sfunc lift {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+              {h : RingHom B C} {k : RingHom A C} (\property k=hf : \Pi (a : A) -> k a = h (f a)) {K : LModule C} (w : LinearMap M (pullback k K)) (y : N) : K
+    => (lift-contr U k=hf w y).1
+    \where {
+      \lemma lift-contr {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                        {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a)) {K : LModule C} (w : LinearMap M (pullback k K)) (y : N)
+        : \Sigma (z : K) (∃ (m : M) (s : A) (S s) (f s N.*c y = u m) (k s K.*c z = w m))
+        \level lift-unique U k=hf w y
+        => \case U.moduleLoc-surj y \with {
+          | inP (m,s,Ss,p) => \let i => invertible U k=hf Ss \in (i.inv K.*c w m, inP (m, s, Ss, p, inv K.*c-assoc *> pmap (K.`*c w m) i.inv-right *> K.ide_*c))
+        }
+
+      \lemma lift-unique {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                         {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a)) {K : LModule C} (w : LinearMap M (pullback k K)) (y : N)
+        : isProp (\Sigma (z : K) (∃ (m : M) (s : A) (S s) (f s N.*c y = u m) (k s K.*c z = w m)))
+        => \lam t t' => ext \case t.2, t'.2 \with {
+          | inP (m,s,Ss,p,q), inP (m',s',Ss',p',q') => \case U.moduleLoc-inj2 {s' *c m} {s *c m'} $
+              u.func-*c *> pmap (f s' N.*c) (inv p) *> inv N.*c-assoc *> pmap (N.`*c y) *-comm *> N.*c-assoc *> pmap (f s N.*c) p' *> inv u.func-*c \with {
+            | inP (c,Sc,r) => K.cancel (invertible U k=hf $ contains_* Sc $ contains_* Ss' Ss) $ scale w q c s' *> pmap w r *> inv (scale w q' c s) *> pmap (\lam a => k (c * a) K.*c t'.1) *-comm
+          }
+        }
+
+      \lemma invertible {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                        {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a)) {s : A} (Ss : S s) : Inv (k s)
+        => transportInv Inv (k=hf s) $ h.func-Inv (U.moduleLoc-inv Ss)
+
+      \private \lemma scale {A : CRing} {M K : LModule A} (w : LinearMap M K) {m : M} {s : A} {z : K} (q : s *c z = w m) (c s' : A) : (c * (s' * s)) *c z = w (c *c (s' *c m))
+        => *c-assoc *> pmap (c *c) (*c-assoc *> pmap (s' *c) q) *> inv (w.func-*c *> pmap (c *c) w.func-*c)
+    }
+
+  \lemma lift-char {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} {U : ModuleLocalization S f {M} {N} u}
+                   {h : RingHom B C} {k : RingHom A C} {k=hf : \Pi (a : A) -> k a = h (f a)} {K : LModule C} {w : LinearMap M (pullback k K)} {y : N}
+                   {m : M} {s : A} (Ss : S s) (p : f s *c y = u m) {z : K} (q : k s *c z = w m) : lift U k=hf w y = z
+    => (\peval lift U k=hf w y) *> pmap __.1 (lift.lift-unique U k=hf w y (lift.lift-contr U k=hf w y) (z, inP (m,s,Ss,p,q)))
+
+  \lemma lift-unit {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} {U : ModuleLocalization S f {M} {N} u}
+                   {h : RingHom B C} {k : RingHom A C} {k=hf : \Pi (a : A) -> k a = h (f a)} {K : LModule C} {w : LinearMap M (pullback k K)} {m : M} : lift U k=hf w (u m) = w m
+    => lift-char {_} {_} {_} {_} {_} {_} {_} {_} {U} {h} {k} {k=hf} {K} {w} S.contains_ide (pmap (N.`*c _) f.func-ide *> N.ide_*c) (pmap (K.`*c _) k.func-ide *> K.ide_*c)
+
+  -- | The universal property of localizations as a linear map.
+  \func liftHom {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} (L : Localization S B f) {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a)) {K : LModule C} (w : LinearMap M (pullback k K)) : LinearMap N (pullback h K) \cowith
+    | func => lift U k=hf w
+    | func-+ {y} {y'} => \case lift-prop U k=hf w y, lift-prop U k=hf w y' \with {
+      | inP (m,s,Ss,p,q), inP (m',s',Ss',p',q') => lift-char {_} {_} {_} {_} {_} {_} {_} {_} {U} {h} {k} {k=hf} {K} {w} {y N.+ y'} {s' *c m + s *c m'} (contains_* Ss Ss')
+        (add-lemma f u p p') (add-lemma k w q q')
+    }
+    | func-*c {b} {y} => \case lift-prop U k=hf w y, L.localization-surj b \with {
+      | inP (m,s,Ss,p,q), inP (a,c,Sc,r) => lift-char {_} {_} {_} {_} {_} {_} {_} {_} {U} {h} {k} {k=hf} {K} {w} {b N.*c y} {a *c m} (contains_* Sc Ss)
+        (scale-lemma f u (*-comm *> r) p) (scale-lemma k w (pmap (* _) (k=hf c) *> inv h.func-* *> pmap h (*-comm *> r) *> inv (k=hf a)) q)
+    }
+    \where {
+      \lemma lift-prop {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                       {h : RingHom B C} {k : RingHom A C} (k=hf : \Pi (a : A) -> k a = h (f a)) {K : LModule C} (w : LinearMap M (pullback k K)) (y : N)
+        : ∃ (m : M) (s : A) (S s) (f s N.*c y = u m) (k s K.*c lift U k=hf w y = w m)
+        => transportInv (\lam z => ∃ (m : M) (s : A) (S s) (f s N.*c y = u m) (k s K.*c z = w m)) (\peval lift U k=hf w y) (lift.lift-contr U k=hf w y).2
+
+      \lemma add-lemma {A B : CRing} (f : RingHom A B) {M : LModule A} {N : LModule B} (u : LinearMap M (pullback f N)) {m m' : M} {s s' : A} {y y' : N}
+                       (p : f s *c y = u m) (p' : f s' *c y' = u m') : f (s * s') *c (y + y') = u (s' *c m + s *c m')
+        => N.*c-ldistr *> pmap2 (N.+) (pmap (N.`*c y) (pmap f *-comm *> f.func-*) *> N.*c-assoc *> pmap (f s' N.*c) p *> inv u.func-*c)
+            (pmap (N.`*c y') f.func-* *> N.*c-assoc *> pmap (f s N.*c) p' *> inv u.func-*c) *> inv u.func-+
+
+      \lemma scale-lemma {A B : CRing} (f : RingHom A B) {M : LModule A} {N : LModule B} (u : LinearMap M (pullback f N)) {m : M} {a c s : A} {b : B} {y : N}
+                         (r : f c * b = f a) (p : f s *c y = u m) : f (c * s) *c (b *c y) = u (a *c m)
+        => inv N.*c-assoc *> pmap (N.`*c y) (pmap (* b) f.func-* *> *-assoc *> pmap (_ *) *-comm *> inv *-assoc *> pmap (* _) r) *> N.*c-assoc *> pmap (f a N.*c) p *> inv u.func-*c
+    }
+
+  \lemma lift-scale {A B C : CRing} {S : SubMonoid A} {f : RingHom A B} (L : Localization S B f) {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} {U : ModuleLocalization S f {M} {N} u}
+                    {h : RingHom B C} {k : RingHom A C} {k=hf : \Pi (a : A) -> k a = h (f a)} {K : LModule C} {w : LinearMap M (pullback k K)} {y : N}
+                    {m : M} {a : A} (p : f a *c y = u m) : k a *c lift U k=hf w y = w m
+    => pmap (K.`*c _) (k=hf a) *> inv (liftHom L U k=hf w).func-*c *> pmap (lift U k=hf w) p *> lift-unit
+}
+
+-- | The type of fractions with numerators in a module `M` and denominators in `S`.
+\type LocModuleType {A : CRing} (S : SubMonoid A) (M : LModule A) => Quotient (fracEquivalence S M).~
+  \where {
+    \func fracEquivalence {A : CRing} (S : SubMonoid A) (M : LModule A) : Equivalence (\Sigma (m : M) (s : A) (S s)) \cowith
+      | ~ a b => ∃ (c : A) (S c) (c * b.2 *c a.1 = c * a.2 *c b.1)
+      | ~-transitive {x} {y} {z} (inP (c,Sc,p)) (inP (d,Sd,q)) => inP (c * d * y.2, contains_* (contains_* Sc Sd) y.3,
+          pmap (M.`*c x.1) equation.cRing *> M.*c-assoc {d * z.2} {c * y.2} *> pmap (_ *c) p *> inv M.*c-assoc *> pmap (M.`*c y.1) equation.cRing *> M.*c-assoc {c * x.2} {d * z.2} *>
+          pmap (_ *c) q *> inv M.*c-assoc *> pmap (M.`*c z.1) equation.cRing)
+      | ~-reflexive => inP (1, S.contains_ide, idp)
+      | ~-symmetric (inP (c,Sc,p)) => inP (c, Sc, inv p)
+  }
+
+\func fracModule {A : CRing} {S : SubMonoid A} {M : LModule A} (a : \Sigma (m : M) (s : A) (S s)) : LocModuleType S M
+  => in~ a
+
+\lemma fracModule_=1 {A : CRing} {S : SubMonoid A} {M : LModule A} {a b : \Sigma (m : M) (s : A) (S s)} {c : A} (Sc : S c) (p : c * b.2 *c a.1 = c * a.2 *c b.1) : fracModule a = {LocModuleType S M} fracModule b
+  => path (~-equiv _ _ (inP (c, Sc, p)) __)
+
+\lemma fracModule_= {A : CRing} {S : SubMonoid A} {M : LModule A} {a b : \Sigma (m : M) (s : A) (S s)} (p : b.2 *c a.1 = a.2 *c b.1) : fracModule a = {LocModuleType S M} fracModule b
+  => fracModule_=1 S.contains_ide $ *c-assoc *> pmap (1 *c) p *> inv *c-assoc
+
+\lemma fracModule-char {A : CRing} {S : SubMonoid A} {M : LModule A} {a b : \Sigma (m : M) (s : A) (S s)} (p : fracModule a = {LocModuleType S M} fracModule b) : ∃ (c : A) (S c) (c * b.2 *c a.1 = c * a.2 *c b.1)
+  => Quotient.equalityEquiv (LocModuleType.fracEquivalence S M) $ path (p __)
+
+-- | The canonical localization of a module.
+\instance LocModule {A : CRing} (S : SubMonoid A) (M : LModule A) : LModule (LocRing S) (LocModuleType S M) \cowith
+  | zro => in~ (0, 1, S.contains_ide)
+  | + => add
+  | zro-left {in~ a} => fracModule_= $ pmap (_ M.*c) (pmap2 (M.+) M.*c_zro-right M.ide_*c *> M.zro-left) *> pmap (M.`*c _) (inv ide-left)
+  | +-assoc {in~ a} {in~ b} {in~ c} => fracModule_= $ expand3 *> pmap2 (M.+) (pmap2 (M.+) (pmap (M.`*c _) equation.cRing) (pmap (M.`*c _) equation.cRing)) (pmap (M.`*c _) equation.cRing) *> M.+-assoc *> inv expand3'
+  | +-comm {in~ a} {in~ b} => fracModule_= $ expand2 *> M.+-comm *> pmap2 (M.+) (pmap (M.`*c _) equation.cRing) (pmap (M.`*c _) equation.cRing) *> inv expand2
+  | negative => neg
+  | negative-left {in~ a} => fracModule_= $ M.ide_*c *> inv M.*c-ldistr *> pmap (_ M.*c) M.negative-left *> M.*c_zro-right *> inv M.*c_zro-right
+  | *c => act
+  | *c-assoc {in~ a} {in~ b} {in~ c} => fracModule_= $ inv M.*c-assoc *> pmap (M.`*c _) equation.cRing *> M.*c-assoc *> M.*c-assoc
+  | *c-ldistr {in~ a} {in~ b} {in~ c} => fracModule_= $ inv M.*c-assoc *> expand2 *> pmap2 (M.+) (pmap (M.`*c _) equation.cRing *> M.*c-assoc) (pmap (M.`*c _) equation.cRing *> M.*c-assoc) *> inv expand2
+  | *c-rdistr {in~ a} {in~ b} {in~ c} => fracModule_= $ inv M.*c-assoc *> pmap (M.`*c _) equation.cRing *> M.*c-rdistr *> pmap2 (M.+) M.*c-assoc M.*c-assoc *> inv expand2
+  | ide_*c {in~ a} => fracModule_= $ pmap (_ M.*c) M.ide_*c *> pmap (M.`*c _) (inv ide-left)
+  \where {
+    \func add (x y : LocModuleType S M) : LocModuleType S M
+      | in~ (m,s,Ss), in~ (m',s',Ss') => in~ (s' *c m + s *c m', s * s', contains_* Ss Ss')
+      | ~-equiv x y p, in~ z => \case p \with { | inP (c,Sc,p) => fracModule_=1 Sc $ expand2 *> pmap2 (+) (rescale {_} {M} {c} {y.2} {x.2} {x.1} {y.1} (z.2 * z.2) p equation.cRing equation.cRing) (pmap (*c z.1) equation.cRing) *> inv expand2 }
+      | in~ x, ~-equiv y z p => \case p \with { | inP (c,Sc,p) => fracModule_=1 Sc $ expand2 *> pmap2 (+) (pmap (*c x.1) equation.cRing) (rescale {_} {M} {c} {z.2} {y.2} {y.1} {z.1} (x.2 * x.2) p equation.cRing equation.cRing) *> inv expand2 }
+
+    \func neg (x : LocModuleType S M) : LocModuleType S M
+      | in~ (m,s,Ss) => in~ (negative m, s, Ss)
+      | ~-equiv x y p => \case p \with { | inP (c,Sc,p) => fracModule_=1 {_} {S} {M} {negative x.1, x.2, x.3} {negative y.1, y.2, y.3} Sc $ M.*c_negative-right *> pmap M.negative p *> inv M.*c_negative-right }
+
+    \func act (r : LocType S) (x : LocModuleType S M) : LocModuleType S M
+      | in~ (a,c,Sc), in~ (m,s,Ss) => in~ (a *c m, c * s, contains_* Sc Ss)
+      | ~-equiv x y p, in~ z => fracModule_= $ inv *c-assoc *> pmap (*c z.1) (equation.cRing {p}) *> *c-assoc
+      | in~ x, ~-equiv y z p => \case p \with { | inP (c,Sc,p) => fracModule_=1 Sc $ inv *c-assoc *> rescale {_} {M} {c} {z.2} {y.2} {y.1} {z.1} (x.1 * x.2) p equation.cRing equation.cRing *> *c-assoc }
+
+    \lemma expand2 {A : Ring} {M : LModule A} {r a b : A} {m n : M} : r *c (a *c m + b *c n) = r * a *c m + r * b *c n
+      => *c-ldistr *> pmap2 (+) (inv *c-assoc) (inv *c-assoc)
+
+    \lemma expand3 {A : Ring} {M : LModule A} {r d a b c : A} {m n k : M} : r *c (d *c (a *c m + b *c n) + c *c k) = r * d * a *c m + r * d * b *c n + r * c *c k
+      => expand2 *> pmap (M.`+ _) expand2
+
+    \lemma expand3' {A : Ring} {M : LModule A} {r d a b c : A} {m n k : M} : r *c (c *c m + d *c (a *c n + b *c k)) = r * c *c m + (r * d * a *c n + r * d * b *c k)
+      => expand2 *> pmap (_ M.+) expand2
+
+    \lemma rescale {A : CRing} {M : LModule A} {c a b : A} {m n : M} (d : A) (p : c * a *c m = c * b *c n) {u v : A} (q : u = d * (c * a)) (r : v = d * (c * b)) : u *c m = v *c n
+      => pmap (*c m) q *> *c-assoc *> pmap (d *c) p *> inv *c-assoc *> pmap (*c n) (inv r)
+  }
+
+-- | The map from a module to its localization.
+\func locModuleMap {A : CRing} {S : SubMonoid A} {M : LModule A} : LinearMap M (pullback locR (LocModule S M)) \cowith
+  | func m => fracModule (m, 1, S.contains_ide)
+  | func-+ => fracModule_= $ pmap2 (*c) ide-left (inv $ pmap2 (+) M.ide_*c M.ide_*c)
+  | func-*c => fracModule_= $ pmap (*c _) ide-left
+
+\lemma LocModule-isLocalization {A : CRing} {S : SubMonoid A} {M : LModule A} : ModuleLocalization S locR {M} {LocModule S M} locModuleMap \cowith
+  | moduleLoc-inv => LocRing.isLocalization.localization-inv
+  | moduleLoc-inj {m} p => \case fracModule-char p \with {
+    | inP (c,Sc,q) => inP (c, Sc, pmap (*c m) (inv ide-right) *> q *> M.*c_zro-right)
+  }
+  | moduleLoc-surj => \case \elim __ \with {
+    | in~ (m,s,Ss) => inP (m, s, Ss, fracModule_= $ M.ide_*c *> pmap (*c m) equation.cRing)
+  }
+
+-- | A linear map out of the localization of `M` determined by a linear map out of `M`.
+\func locModuleLift {A C : CRing} (S : SubMonoid A) (M : LModule A) (h : RingHom (LocRing S) C) (K : LModule C) (w : LinearMap M (pullback (h RingHom.∘ locR) K)) : LinearMap (LocModule S M) (pullback h K)
+  => ModuleLocalization.liftHom LocRing.isLocalization (LocModule-isLocalization {A} {S} {M}) {h} {h RingHom.∘ locR} (\lam _ => idp) {K} w
+
+\lemma locModuleLift_unit {A C : CRing} (S : SubMonoid A) (M : LModule A) (h : RingHom (LocRing S) C) (K : LModule C) (w : LinearMap M (pullback (h RingHom.∘ locR) K)) {m : M} : locModuleLift S M h K w (locModuleMap {A} {S} {M} m) = w m
+  => ModuleLocalization.lift-unit {A} {LocRing S} {C} {S} {locR} {M} {LocModule S M} {locModuleMap} {LocModule-isLocalization} {h} {h RingHom.∘ locR} {\lam _ => idp} {K} {w}
+
+\lemma locModule-isEpi {A C : CRing} (S : SubMonoid A) (M : LModule A) (h : RingHom (LocRing S) C) (K : LModule C) (v v' : LinearMap (LocModule S M) (pullback h K)) (p : \Pi (m : M) -> v (locModuleMap {A} {S} {M} m) = v' (locModuleMap {A} {S} {M} m)) {y : LocModule S M} : v y = v' y
+  => ModuleLocalization.isEpi {A} {LocRing S} {C} {S} {locR} {M} {LocModule S M} {locModuleMap} LocModule-isLocalization {h} {K} v v' p
+
+-- | The map from the localization of `M` to another localization is an equivalence.
+\lemma locModuleLift-equiv {A : CRing} (S : SubMonoid A) (M : LModule A) (K : LModule (LocRing S)) (w : LinearMap M (pullback locR K)) (W : ModuleLocalization S locR {M} {K} w) : IsEquiv (locModuleLift S M RingHom.id K w)
+  => ModuleLocalization.lift-equiv {A} {LocRing S} {S} {locR} LocRing.isLocalization {M} {LocModule S M} {locModuleMap} LocModule-isLocalization {K} {w} W

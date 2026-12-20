@@ -1,0 +1,246 @@
+{- | Quasi-coherent modules on a saturated scheme site are the same as quasi-coherent sheaves on the corresponding scheme ({qcoh-equiv}).
+ -
+ -  The sheaf corresponding to a module `M` is defined by `U |-> lim_{b ∈ U} M_b` ({extendModule}).
+ -  The module corresponding to a sheaf `F` consists of the sections of `F` over basic opens ({restrictModule}).
+ -}
+
+\import AG.QuasiCoherentSheaf
+\import AG.SchemeSite
+\import AG.SchemeSite.AffineCover
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category
+\import Category.Adjoint
+\import Category.Functor
+\import Category.Topos.Sheaf (VSheaf)
+\import Category.Topos.Sheaf.DenseExtend
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.Lattice.CompleteLattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Set.SetCategory
+\import Topology.Locale.PreorderSite
+\open LModule(pullback)
+\open SubMonoid(powers)
+\open Cover
+\open SiteLocale(embed,embed-univ,element_SJoin_<=2,Opens)
+\open SiteLocaleSheaf(extend \as sheafExtend, embedProj, embed-iso)
+
+-- | The module of compatible families of sections over an open set.
+\func limitModule.{u} {P : PreorderSite.{u}} {R : Functor P.op CRingBicat.{u}} (M : ModulePresheaf.{u} {P} R) (U : Opens P) : LModule (sheafExtend {P} {CRingBicat} {R} U) \cowith
+  | E => sheafExtend {P} {SetBicat} {M.toSetPresheaf} U
+  | zro => (\lam j => 0, \lam h => (M.restrict h).func-zro)
+  | + l l' => (\lam j => l.1 j + l'.1 j, \lam h => (M.restrict h).func-+ *> pmap2 (+) (l.2 h) (l'.2 h))
+  | negative l => (\lam j => negative (l.1 j), \lam h => (M.restrict h).func-negative *> pmap negative (l.2 h))
+  | zro-left => ext $ ext \lam j => zro-left
+  | +-assoc => ext $ ext \lam j => +-assoc
+  | +-comm => ext $ ext \lam j => +-comm
+  | negative-left => ext $ ext \lam j => negative-left
+  | *c r l => (\lam j => r.1 j *c l.1 j, \lam h => M.restrict_*c *> pmap2 (*c) (r.2 h) (l.2 h))
+  | *c-assoc => ext $ ext \lam j => *c-assoc
+  | *c-ldistr => ext $ ext \lam j => *c-ldistr
+  | *c-rdistr => ext $ ext \lam j => *c-rdistr
+  | ide_*c => ext $ ext \lam j => ide_*c
+
+{- | The quasi-coherent sheaf corresponding to a quasi-coherent module `M`.
+ -   Its sections over an open set `U` are compatible families of elements of `M_b` for `b ∈ U`.
+ -}
+\func extendModule.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) : QuasiCoherentSheaf.{u} X.toScheme \cowith
+  | ModuleSheaf => extendSheaf M
+  | isQuasiCoherentSheaf {U} aff {V} VU {x} xp => quasiCoherent-local {X.toScheme} (extendSheaf M) {\lam c => ∃ (d : X.P) (c = embed {X.toSite} d)}
+      (\lam {c} {_} (inP (d,p)) => \case \elim c, p \with { | _, idp => \lam dc yp => TruncP.map (principal-basic {X} {d} {_} {dc} yp) \lam s => (s.1,s.3) })
+      (\lam {c} {_} (inP (d,p)) => \case \elim c, p \with { | _, idp => \lam dc yp => basic-loc M dc yp })
+      (principalCover-ideal.mono {X.toScheme} {U} {\lam c => ∃ (d b : X.P) (\Sigma) (d <= b) (c = embed {X.toSite} d)} {\lam c => ∃ (d : X.P) (c = embed {X.toSite} d)} (\lam (inP (d,_,_,_,p)) => inP (d,p)) $ affineCover {X} {U} aff {\lam _ => \Sigma} \lam {t} _ => cover-refl $ inP (embed t, SetIm-con (), cover-refl idp)) VU xp
+  \where {
+    \func extendSheaf.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) : ModuleSheaf.{u} X.toScheme \cowith
+      | sections U => limitModule M U
+      | restrict {V} {U} VU => restrictMap M {V} {U} VU
+      | restrict-id {U} {l} => path \lam i => (sheafExtend {X.toSite} {SetBicat} {M.toSetPresheaf}).Func-id {U} i l
+      | restrict-o WV VU {l} => inv $ path \lam i => (sheafExtend {X.toSite} {SetBicat} {M.toSetPresheaf}).Func-o {_} {_} {_} {WV} {VU} i l
+      | isSheaf => \lam {U} {W} c {D} => VSheaf.isSheaf {SiteLocaleSheaf.{u} {X.toSite} {SetBicat.{u}} M.toSetPresheaf (quasiCoherent-sheaf M)} {U} {W} c {D}
+
+    \func restrictMap.{u} {P : PreorderSite.{u}} {R : Functor P.op CRingBicat.{u}} (M : ModulePresheaf.{u} {P} R) {V U : Opens P} (VU : V SiteLocale.<= U)
+      : LinearMap (limitModule M U) (pullback ((sheafExtend {P} {CRingBicat} {R}).Func {U} {V} VU) (limitModule M V)) \cowith
+      | func => (sheafExtend {P} {SetBicat} {M.toSetPresheaf}).Func {U} {V} VU
+      | func-+ => ext idp
+      | func-*c => ext idp
+
+    -- | The component of a compatible family over a basic open.
+    \func project.{u} {P : PreorderSite.{u}} {R : Functor P.op CRingBicat.{u}} (M : ModulePresheaf.{u} {P} R) (a : P) : LinearMap (limitModule M (embed a)) (pullback (embedProj {P} {CRingBicat} {R} a) (M.sections a)) \cowith
+      | func l => l.1 (a, cover-refl idp)
+      | func-+ => idp
+      | func-*c => idp
+
+    \lemma iso-equiv.{u} {A B : \Set u} {f : A -> B} (e : Iso {SetCat.{u}} {A} {B} f) : IsEquiv f
+      => inP \new QEquiv {
+        | ret => e.hinv
+        | ret_f x => path \lam i => e.hinv_f i x
+        | f_sec y => path \lam i => e.f_hinv i y
+      }
+
+    \lemma project-equiv.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) (a : X.P) : IsEquiv (project {X.toSite} M a)
+      => iso-equiv $ embed-iso {X.toSite} {SetBicat} {M.toSetPresheaf} (quasiCoherent-sheaf M)
+
+    -- | The restriction maps of the extension of `M` from basic opens to their principal opens are localizations.
+    \lemma basic-loc.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {a : X.P} {V : X.toScheme.L} (Va : V <= embed {X.toSite} a) {x : X.toScheme.R (embed {X.toSite} a)} (xp : X.toScheme.IsPrincipalOpenAt Va x)
+      : ModuleLocalization (powers {X.toScheme.R (embed {X.toSite} a)} x) (X.toScheme.R.F.Func Va) {limitModule M (embed a)} {limitModule M V} (restrictMap M Va)
+      => \case principal-basic {X} {a} {V} {Va} xp \with {
+        | inP (b,ba,p,bl) => basic-loc1 M ba p Va bl
+      }
+
+    \lemma basic-loc1.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} (ba : b <= a) {V : X.toScheme.L} (p : V = embed {X.toSite} b) (Va : V <= embed {X.toSite} a)
+                          {x : X.toScheme.R (embed {X.toSite} a)} (bl : X.IsLocalizationAt ba (embedProj {X.toSite} {CRingBicat} {X.R} a x))
+      : ModuleLocalization (powers {X.toScheme.R (embed {X.toSite} a)} x) (X.toScheme.R.F.Func Va) {limitModule M (embed a)} {limitModule M V} (restrictMap M Va) \elim V, p
+      | _, idp => ModuleLocalization.equiv-transport {X.R a} {X.toScheme.R (embed a)} {X.R b} {X.toScheme.R (embed b)} {embedProj {X.toSite} {CRingBicat} {X.R} a} (proj-equiv a) {embedProj {X.toSite} {CRingBicat} {X.R} b} (proj-equiv b) {X.toScheme.R.F.Func Va} {X.R.Func ba}
+              (\lam r => inv $ r.2 {a, cover-refl idp} {b, Va $ cover-refl idp} ba) {x} {limitModule M (embed a)} {M.sections a} (project M a) (project-equiv M a) {limitModule M (embed b)} {M.sections b} (project M b) (project-equiv M b) {restrictMap M Va} {M.restrict ba}
+              (\lam m => inv $ m.2 {a, cover-refl idp} {b, Va $ cover-refl idp} ba) (M.isQuasiCoherent ba bl)
+
+    \lemma proj-equiv.{u} {X : SchemeSite.{u}} (a : X.P) : IsEquiv (embedProj {X.toSite} {CRingBicat} {X.R} a)
+      => CRingCat.Iso<->IsEquiv.1 (embed-iso {X.toSite} {CRingBicat} {X.R} X.toRLSite.R-sheaf)
+  }
+
+-- | The quasi-coherent module corresponding to a quasi-coherent sheaf `F`.
+--   Its module over `a` consists of the sections of `F` over the basic open corresponding to `a`.
+\func restrictModule.{u} {X : SatSchemeSite.{u}} (F : QuasiCoherentSheaf.{u} X.toScheme) : QuasiCoherentModule.{u} X \cowith
+  | sections a => pullback (sectionsMap a) (F.sections (embed a))
+  | restrict ba => restrictMap F ba
+  | restrict-id => F.restrict-refl
+  | restrict-o cb ba => F.restrict-any _ _ _
+  | isQuasiCoherent {b} {a} ba {x} xl =>
+    \let | S => X.toScheme
+         | f => S.R.F.Func (basic-mono ba)
+         | k => f RingHom.∘ sectionsMap a
+         | g => F.restrict (basic-mono ba)
+         | g' : LinearMap (pullback (sectionsMap a) (F.sections (embed a))) (pullback k (F.sections (embed b))) => \new LinearMap {
+           | func => g
+           | func-+ => g.func-+
+           | func-*c => g.func-*c
+         }
+    \in ModuleLocalization.restrict-cod {X.R a} {S.R (embed b)} {X.R b} {X.R.Func ba} {sectionsMap b} {k} (\lam r => sectionsMap-natural ba) xl.localization-inv
+          {pullback (sectionsMap a) (F.sections (embed a))} {F.sections (embed b)} {g'} {restrictMap F ba} (\lam m => idp) $
+        ModuleLocalization.restrict-dom {X.R a} {S.R (embed a)} {S.R (embed b)} {sectionsMap a} {f} {k} (\lam r => idp) {x} {F.sections (embed a)} {F.sections (embed b)} {g} {g'} (\lam m => idp) $
+          F.isQuasiCoherentSheaf X.basis-affineOpen (basic-mono ba) $ X.toLRLSite.IsPrincipalOpenAt_toLocale ba (basic-mono ba) $ X.loc-principal.2 $
+            transportInv (X.IsLocalizationAt ba) (project_sectionsMap x) xl
+  \where {
+    \lemma basic-mono.{u} {X : SchemeSite.{u}} {b a : X.P} (ba : b <= a) : embed {X.toSite} b SiteLocale.<= embed {X.toSite} a
+      => embed-univ $ cover-inj ba idp
+
+    \func sectionsMap.{u} {X : SchemeSite.{u}} (a : X.P) : RingHom (X.R a) (sheafExtend {X.toSite} {CRingBicat} {X.R} (embed a))
+      => Iso.hinv {embed-iso {X.toSite} {CRingBicat} {X.R} X.toRLSite.R-sheaf {a}}
+
+    \lemma project_sectionsMap.{u} {X : SchemeSite.{u}} {a : X.P} (x : X.R a) : embedProj {X.toSite} {CRingBicat} {X.R} a (sectionsMap a x) = x
+      => path \lam i => Iso.f_hinv {embed-iso {X.toSite} {CRingBicat} {X.R} X.toRLSite.R-sheaf {a}} i x
+
+    \lemma sectionsMap_project.{u} {X : SchemeSite.{u}} {a : X.P} (x : sheafExtend {X.toSite} {CRingBicat} {X.R} (embed a)) : sectionsMap a (embedProj {X.toSite} {CRingBicat} {X.R} a x) = x
+      => path \lam i => Iso.hinv_f {embed-iso {X.toSite} {CRingBicat} {X.R} X.toRLSite.R-sheaf {a}} i x
+
+    \lemma sectionsMap-natural.{u} {X : SchemeSite.{u}} {b a : X.P} (ba : b <= a) {x : X.R a}
+      : (sheafExtend {X.toSite} {CRingBicat} {X.R}).Func {embed a} {embed b} (basic-mono ba) (sectionsMap a x) = sectionsMap b (X.R.Func ba x)
+      => inv (sectionsMap_project _) *> pmap (sectionsMap b) (inv ((sectionsMap a x).2 {a, cover-refl idp} {b, basic-mono ba $ cover-refl idp} ba) *> pmap (X.R.Func ba) (project_sectionsMap x))
+
+    \func restrictMap.{u} {X : SatSchemeSite.{u}} (F : ModuleSheaf.{u} X.toScheme) {b a : X.P} (ba : b <= a)
+      : LinearMap (pullback (sectionsMap a) (F.sections (embed a))) (pullback (X.R.Func ba) (pullback (sectionsMap b) (F.sections (embed b)))) \cowith
+      | func => F.restrict (basic-mono ba)
+      | func-+ => (F.restrict (basic-mono ba)).func-+
+      | func-*c {r} {m} => (F.restrict (basic-mono ba)).func-*c *> pmap (\lam z => z *c {F.sections (embed b)} F.restrict (basic-mono ba) m) (sectionsMap-natural ba)
+  }
+
+\func ExtendModuleFunctor.{u} (X : SatSchemeSite.{u}) : Functor (QMod.{u} X) (QCoh.{u} X.toScheme) (extendModule {X}) \cowith
+  | Func f => extendHom {X} f
+  | Func-id {M} => ModulePresheafHom.equals.{u} {X.toScheme.L} {X.toScheme.R.F} {extendModule M} {extendModule M} \lam U l => ext $ ext \lam j => idp
+  | Func-o {M} {N} {K} {g} {f} => ModulePresheafHom.equals.{u} {X.toScheme.L} {X.toScheme.R.F} {extendModule M} {extendModule K} {extendHom {X} (g ∘ {QMod X} f)} {extendHom {X} g ∘ {QCoh X.toScheme} extendHom {X} f} \lam U l => ext $ ext \lam j => idp
+  \where {
+    \func limitMap.{u} {X : SatSchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) (U : Opens X.toSite) : LinearMap (limitModule {X.toSite} M U) (limitModule {X.toSite} N U) \cowith
+      | func l => (\lam j => f j.1 (l.1 j), \lam {j} {j'} h => inv (f.hom-natural h) *> pmap (f j'.1) (l.2 {j} {j'} h))
+      | func-+ => ext $ ext \lam j => (f j.1).func-+
+      | func-*c => ext $ ext \lam j => (f j.1).func-*c
+
+    \func extendHom.{u} {X : SatSchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) : ModulePresheafHom (extendModule M) (extendModule N) (limitMap {X} f) \cowith
+      | hom-natural VU {m} => ext $ ext \lam j => idp
+  }
+
+\func RestrictModuleFunctor.{u} (X : SatSchemeSite.{u}) : Functor (QCoh.{u} X.toScheme) (QMod.{u} X) (restrictModule {X}) \cowith
+  | Func f => restrictHom f
+  | Func-id => idp
+  | Func-o => idp
+  \where {
+    \open restrictModule
+
+    \func restrictHom.{u} {X : SatSchemeSite.{u}} {F G : QuasiCoherentSheaf.{u} X.toScheme} (f : ModulePresheafHom F G) : ModulePresheafHom (restrictModule F) (restrictModule G) \cowith
+      | hom a => pullback-linear (sectionsMap a) (f (embed a))
+      | hom-natural ba => f.hom-natural (basic-mono ba)
+  }
+
+-- | The category of quasi-coherent modules on a saturated scheme site is equivalent to the category of quasi-coherent sheaves on the corresponding scheme.
+\func qcoh-equiv.{u} (X : SatSchemeSite.{u}) : CatEquiv (QCoh.{u} X.toScheme) (QMod.{u} X) \cowith
+  | LAdj => RestrictModuleFunctor X
+  | RAdj => ExtendModuleFunctor X
+  | eta => \new NatTrans {
+    | trans F => unit F
+    | natural {F} {G} f => ModulePresheafHom.equals.{u} {X.toScheme.L} {X.toScheme.R.F} {F} {extendModule (restrictModule G)} \lam U m => ext $ ext \lam j => inv $ ModulePresheafHom.hom-natural {f} (embed-univ j.2)
+  }
+  | epsilon => \new NatTrans {
+    | trans M => counit M
+    | natural {M} {N} f => ModulePresheafHom.equals.{u} {X.P} {X.R} {restrictModule (extendModule M)} {N} \lam a l => idp
+  }
+  | eta_epsilon-left {M} => ModulePresheafHom.equals.{u} {X.toScheme.L} {X.toScheme.R.F} {extendModule M} {extendModule M} \lam U l => ext $ ext \lam j => idp
+  | eta_epsilon-right {F} => ModulePresheafHom.equals.{u} {X.P} {X.R} {restrictModule F} {restrictModule F} \lam a m => F.restrict-refl
+  | eta-iso {F} => quasiCoherentSheaf-iso.{u} {X.toScheme} {F} {extendModule (restrictModule F)} (unit F) (unitMap-equiv F)
+  | epsilon-iso {M} => quasiCoherent-iso.{u} {X} {restrictModule (extendModule M)} {M} (counit M) (extendModule.project-equiv M)
+  \where {
+    \open restrictModule
+
+    \func unitMap.{u} {X : SatSchemeSite.{u}} (F : QuasiCoherentSheaf.{u} X.toScheme) (U : Opens X.toSite) : LinearMap (F.sections U) (limitModule {X.toSite} (restrictModule F) U) \cowith
+      | func m => (\lam j => F.restrict (embed-univ j.2) m, \lam h => F.restrict-any _ _ _)
+      | func-+ => ext $ ext \lam j => (F.restrict (embed-univ j.2)).func-+
+      | func-*c {r} {m} => ext $ ext \lam j => F.restrict_*c *> pmap (\lam z => z *c {F.sections (embed j.1)} F.restrict (embed-univ j.2) m) (inv $ sectionsMap_project _)
+
+    \func unit.{u} {X : SatSchemeSite.{u}} (F : QuasiCoherentSheaf.{u} X.toScheme) : ModulePresheafHom F (extendModule (restrictModule F)) (unitMap F) \cowith
+      | hom-natural VU {m} => ext $ ext \lam j => F.restrict-any _ _ _
+
+    \lemma unitMap-equiv.{u} {X : SatSchemeSite.{u}} (F : QuasiCoherentSheaf.{u} X.toScheme) (U : Opens X.toSite) : IsEquiv (unitMap F U)
+      => \let cov : U <= {X.toScheme.L} Join {X.toScheme.L} (TSetIm {Set.Total U.1} \lam j => embed j.1) => \lam {x} Ux => cover-refl $ inP (embed x, TSetIm-con {_} {_} {\lam (j : Set.Total U.1) => embed j.1} (x,Ux), cover-refl idp)
+         \in IsEquiv.fromInjSurj
+              (\lam {m} {m'} p => F.separated cov \lam {b} {c} (inP (j,q)) bc bU =>
+                \let bj => bc <=∘ {X.toScheme.L} =_<= (inv q)
+                \in inv (F.restrict-any bj (embed-univ j.2) bU) *> pmap (F.restrict bj) (path \lam i => (p i).1 j) *> F.restrict-any bj (embed-univ j.2) bU)
+              \lam l => TruncP.map (F.glue {Set.Total U.1} {U} (\lam j => embed j.1) (\lam j => embed-univ j.2) cov l.1 \lam i j =>
+                F.separated (element_SJoin_<=2 {X.toSite} {embed i.1 ∧ {X.toScheme.L} embed j.1} {i.1} {j.1} (X.toScheme.L.meet-left {embed i.1} {embed j.1}) (X.toScheme.L.meet-right {embed i.1} {embed j.1})) (later \lam {b} {c} (inP ((k,(_,ki,kj)),q)) bk bij =>
+                  compat F l ki kj (bk <=∘ {X.toScheme.L} =_<= (inv q)) bij)) \lam s => (s.1, ext $ ext s.2)
+
+    \lemma compat.{u} {X : SatSchemeSite.{u}} (F : QuasiCoherentSheaf.{u} X.toScheme) {U : Opens X.toSite} (l : LModule.E {limitModule {X.toSite} (restrictModule F) U}) {i j : Set.Total U.1} {k : X.P} (ki : k <= i.1) (kj : k <= j.1)
+                      {b : X.toScheme.L} (bk : b <= embed k) (bij : b <= embed i.1 ∧ {X.toScheme.L} embed j.1)
+      : F.restrict bij (F.restrict (X.toScheme.L.meet-left {embed i.1} {embed j.1}) (l.1 i)) = F.restrict bij (F.restrict (X.toScheme.L.meet-right {embed i.1} {embed j.1}) (l.1 j))
+      => \let Uk => U.2 $ cover-inj ki i.2
+         \in F.restrict-any2 *> pmap (F.restrict bk) (l.2 {i} {k,Uk} ki *> inv (l.2 {j} {k,Uk} kj)) *> F.restrict-any2
+
+    \func counitMap.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) (a : X.P) : LinearMap ((restrictModule (extendModule M)).sections a) (M.sections a) \cowith
+      | func => extendModule.project {X.toSite} M a
+      | func-+ => idp
+      | func-*c {r} {l} => pmap (\lam z => z *c {M.sections a} extendModule.project {X.toSite} M a l) (project_sectionsMap r)
+
+    \func counit.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) : ModulePresheafHom (restrictModule (extendModule M)) M (counitMap M) \cowith
+      | hom-natural {b} {a} ba {l} => inv $ l.2 {a, cover-refl idp} {b, basic-mono ba $ cover-refl idp} ba
+  }
+
+-- | Quasi-coherent modules on any scheme site are the same as quasi-coherent sheaves on the scheme presented by it.
+\func qcoh-sat-equiv.{u} (X : SchemeSite.{u}) : CatEquiv (QMod.{u} X) (QCoh.{u} (SatSite X).toScheme)
+  => CatEquiv.trans (SatModule-equiv X) (CatEquiv.reverse {qcoh-equiv (SatSite X)})

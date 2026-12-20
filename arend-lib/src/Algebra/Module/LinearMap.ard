@@ -1,7 +1,6 @@
 \import Algebra.Group
 \import Algebra.Group.GroupHom
 \import Algebra.Linear.Matrix
-\import Algebra.Linear.Matrix.Smith (M~)
 \import Algebra.Meta
 \import Algebra.Module
 \import Algebra.Monoid
@@ -9,10 +8,9 @@
 \import Algebra.Pointed
 \import Algebra.Pointed.PointedHom
 \import Algebra.Ring
+\import Algebra.Ring.RingHom
 \import Algebra.Semiring
-\import Arith.Fin.Order
 \import Arith.Nat
-\import Category
 \import Data.Array
 \import Data.Array.Perm
 \import Data.Fin (nat_fin_=)
@@ -345,3 +343,15 @@
                       BigSum_zro (\lam j => pmap (_ *c) (later $ pmap f insert_zro *> aux (\lam r => f (l j :: r)) (isMultiLinear.reduce f fl) l Ag a (\lam c => p (j :: c))) *> B.*c_zro-right)
       }
   }
+
+-- | The inverse of a bijective linear map.
+\func linearMap-inverse {R : Ring} {U V : LModule R} (f : LinearMap U V) (e : IsEquiv f) : LinearMap V U \cowith
+  | func => IsEquiv.ret e
+  | func-+ => IsEquiv.isInj e $ IsEquiv.f_ret e *> inv (pmap2 (+) (IsEquiv.f_ret e) (IsEquiv.f_ret e)) *> inv f.func-+
+  | func-*c => IsEquiv.isInj e $ IsEquiv.f_ret e *> pmap (_ *c) (inv $ IsEquiv.f_ret e) *> inv f.func-*c
+
+-- | A linear map is linear after the restriction of scalars.
+\func pullback-linear (f : RingHom) {M N : LModule f.Cod} (g : LinearMap M N) : LinearMap (LModule.pullback f M) (LModule.pullback f N) \cowith
+  | func => g
+  | func-+ => g.func-+
+  | func-*c => g.func-*c

@@ -2,7 +2,6 @@
      Graham Manuell, Uniform locales and their constructive aspects, 2021, https://arxiv.org/abs/2106.00678
  -}
 
-\import Algebra.Meta
 \import Category
 \import Category.Factorization
 \import Category.Meta
@@ -339,7 +338,7 @@
     \open Cover
 
     \func presentation {L M : UniformLocale} (f : UniformHom M L) : PreorderSiteHom (CompletionSite M) (LocaleSite (Completion L)) \cowith
-      | func a => closure \lam c => ∃ (b : M) (b <=u a) (c = f b)
+      | func a => SiteLocale.closure \lam c => ∃ (b : M) (b <=u a) (c = f b)
       | func-<= x<=y => closure-univ $ later \lam {_} (inP (b,b<=<x,idp)) => cover-refl $ inP (b, <=u-trans-left b b<=<x x<=y, idp)
       | func-basicCover {x} {C} => \case \elim C, \elim __ \with {
         | _, inP (0, idp) => cover-trans* __ \lam {_} (inP (y,y<=<x,idp)) => cover-trans (inP (0,idp)) \lam {z} (fy>0,z<fy) =>

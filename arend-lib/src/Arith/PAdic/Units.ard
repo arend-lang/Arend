@@ -17,6 +17,7 @@
 
 \import Algebra.Group
 \import Algebra.Group.GroupHom
+\import Algebra.Group.InvGroup
 \import Algebra.Group.Product
 \import Algebra.Group.SubGroup
 \import Algebra.Meta
@@ -36,7 +37,6 @@
 \import Arith.Conat.Pow
 \import Arith.Fin
 \import Arith.Nat
-\import Arith.Nat.EulerTotient
 \import Arith.PAdic.Banach
 \import Arith.PAdic.ExpLog
 \import Arith.PAdic.Field

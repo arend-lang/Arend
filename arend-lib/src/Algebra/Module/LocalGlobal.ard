@@ -1,0 +1,90 @@
+{- | Local-to-global principles for modules: here `l` is a sequence of pairs `(t_j, u_j)`
+ -   such that the sum of `t_j * u_j` equals 1, so that the elements `u_j` generate the unit ideal.
+ -}
+
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.PowLinComb
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Data.Array
+\import Equiv
+\import Function (IsInj, IsSurj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Fin.Instances
+\open Monoid
+\open SubMonoid
+
+-- | Two elements are equal if they are equal locally.
+\lemma local-equals {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M : LModule R} {x y : M}
+                    (p : \Pi (j : Fin l.len) -> ∃ (n : Nat) (pow (l j).2 n *c x = pow (l j).2 n *c y)) : x = y
+  => \let | (inP h) => FinSet.finiteAC p
+          | (inP (ts,q)) => pow-lin-comb1 lc (\lam j => (h j).1)
+          | lem (z : M) : z = M.BigSum (\lam j => ts j *c (pow (l j).2 (h j).1 *c z)) => inv M.ide_*c *> pmap (M.`*c z) (inv q) *> M.*c_BigSum-rdistr *> pmap M.BigSum (exts \lam j => M.*c-assoc)
+     \in lem x *> pmap M.BigSum (exts \lam j => pmap (ts j *c) (h j).2) *> inv (lem y)
+
+-- | An element is zero if it is zero locally.
+\lemma local-zero {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M : LModule R} {x : M}
+                  (p : \Pi (j : Fin l.len) -> ∃ (n : Nat) (pow (l j).2 n *c x = 0)) : x = 0
+  => local-equals lc \lam j => TruncP.map (p j) \lam s => (s.1, s.2 *> inv M.*c_zro-right)
+
+-- | Elements given locally can be glued if they agree on overlaps.
+--   Here, the element `m j` represents the fraction `m j / u_j ^ n j`.
+\lemma local-merge {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M : LModule R} (m : Array M l.len) (n : Array Nat l.len)
+                   (p : \Pi (i j : Fin l.len) -> ∃ (e : Nat) (pow ((l i).2 * (l j).2) e * pow (l j).2 (n j) *c m i = pow ((l i).2 * (l j).2) e * pow (l i).2 (n i) *c m j))
+  : ∃ (x : M) (k : Nat) ∀ (j : Fin l.len) (pow (l j).2 (k + n j) *c x = pow (l j).2 k *c m j)
+  => \let | (inP h) => (ProdFin (FinFin l.len) (FinFin l.len)).choice \lam s => p s.1 s.2
+          | k => NatBSemilattice.FinJoin \lam ij => (h ij).1
+          | q i j : pow ((l i).2 * (l j).2) k * pow (l j).2 (n j) *c m i = pow ((l i).2 * (l j).2) k * pow (l i).2 (n i) *c m j
+            => \let | e => (h (i,j)).1
+                     | k=d+e : k = k -' e + e => inv (<=_exists $ NatBSemilattice.FinJoin-cond (i,j)) *> NatSemiring.+-comm
+                     | s {z : R} {x : M} : pow ((l i).2 * (l j).2) k * z *c x = pow ((l i).2 * (l j).2) (k -' e) *c (pow ((l i).2 * (l j).2) e * z *c x)
+                       => pmap (*c x) (pmap (* z) (pmap (pow _) k=d+e *> pow_+) *> *-assoc) *> *c-assoc
+               \in s *> pmap (_ *c) (h (i,j)).2 *> inv s
+          | (inP (ts,r)) => pow-lin-comb1 lc (\lam j => k + n j)
+     \in inP (M.BigSum \lam j => ts j * pow (l j).2 k *c m j, k, \lam i =>
+          M.*c_BigSum-ldistr *> pmap M.BigSum (exts \lam j =>
+            inv *c-assoc *> pmap (*c m j) (pmap (* _) pow_+ *> equation.cRing *> pmap (\lam z => ts j * (z * _)) (inv R.pow_*-comm)) *>
+            *c-assoc *> pmap (ts j *c) (inv $ q i j) *> inv *c-assoc *> pmap (*c m i) (pmap (\lam z => ts j * (z * _)) R.pow_*-comm *> equation.cRing *> pmap (\lam z => pow (l i).2 k * (ts j * z)) (inv pow_+))
+          ) *> inv M.*c_BigSum-rdistr *> pmap (*c m i) (inv R.BigSum-ldistr *> pmap (_ *) r *> ide-right))
+
+-- | A linear map is injective if it is injective locally.
+\lemma local-inj {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M N : LModule R} (f : LinearMap M N)
+                 (p : \Pi {x : M} -> f x = 0 -> \Pi (j : Fin l.len) -> ∃ (n : Nat) (pow (l j).2 n *c x = 0)) : IsInj f
+  => AddGroupHom.injective {f} \lam q => local-zero lc (p q)
+
+-- | A linear map is surjective if it is surjective locally.
+\lemma local-surj {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M N : LModule R} (f : LinearMap M N)
+                  (p : \Pi (y : N) (j : Fin l.len) -> ∃ (x : M) (n : Nat) (f x = pow (l j).2 n *c y)) : IsSurj f
+  => \lam y =>
+      \let | (inP h) => FinSet.finiteAC (p y)
+           | (inP (ts,q)) => pow-lin-comb1 lc (\lam j => (h j).2)
+      \in inP (M.BigSum \lam j => ts j *c (h j).1, f.func-BigSum *> pmap N.BigSum (exts \lam j => f.func-*c *> pmap (ts j *c) (h j).3 *> inv *c-assoc) *> inv N.*c_BigSum-rdistr *> pmap (*c y) q *> N.ide_*c)
+
+-- | A linear map is an isomorphism if it becomes an isomorphism after localization.
+\lemma local-equiv {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M N : LModule R} (f : LinearMap M N)
+                   {B : Fin l.len -> CRing} {h : \Pi (j : Fin l.len) -> RingHom R (B j)} {M' N' : \Pi (j : Fin l.len) -> LModule (B j)}
+                   {g : \Pi (j : Fin l.len) -> LinearMap M (LModule.pullback (h j) (M' j))} (U : \Pi (j : Fin l.len) -> ModuleLocalization (powers (l j).2) (h j) {M} {M' j} (g j))
+                   {k : \Pi (j : Fin l.len) -> LinearMap N (LModule.pullback (h j) (N' j))} (V : \Pi (j : Fin l.len) -> ModuleLocalization (powers (l j).2) (h j) {N} {N' j} (k j))
+                   (f' : \Pi (j : Fin l.len) -> LinearMap (M' j) (N' j)) (p : \Pi (j : Fin l.len) (x : M) -> f' j (g j x) = k j (f x)) (e : \Pi (j : Fin l.len) -> IsEquiv (f' j)) : IsEquiv f
+  => IsEquiv.fromInjSurj
+      (local-inj lc f \lam {x} q j => \case (U j).moduleLoc-inj {x} $ IsEquiv.isInj (e j) $ p j x *> pmap (k j) q *> (k j).func-zro *> inv (f' j).func-zro \with {
+        | inP (_, inP (n,idp), r) => inP (n,r)
+      })
+      (local-surj lc f \lam y j => \case ModuleLocalization.moduleLoc-surj1 (U j) (IsEquiv.ret (e j) (k j y)) \with {
+        | inP (x,n,q) => \case ModuleLocalization.moduleLoc-inj1 (V j) {f x} {pow (l j).2 n *c y} $ inv (p j x) *> pmap (f' j) (inv q) *> (f' j).func-*c *> pmap (_ *c) (IsEquiv.f_ret (e j)) *> inv (k j).func-*c \with {
+          | inP (m,r) => inP (pow (l j).2 m *c x, m + n, f.func-*c *> r *> inv *c-assoc *> pmap (*c y) (inv pow_+))
+        }
+      })

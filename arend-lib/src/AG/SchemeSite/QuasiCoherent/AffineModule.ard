@@ -1,0 +1,87 @@
+{- | Quasi-coherent modules on affine schemes are the same as modules over a ring.
+ -}
+
+\import AG.AffineScheme
+\import AG.QuasiCoherentSheaf
+\import AG.SchemeSite.QuasiCoherent.Equivalence
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.ModuleCat
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring
+\import Category
+\import Category.Adjoint
+\import Category.Functor
+\import Equiv
+\import Logic
+\import Paths
+\import Topology.Locale.PreorderSite
+\open SubMonoid
+\open Cover
+\open SiteLocale
+
+-- | The quasi-coherent module on the one-point site `Spec.site R` corresponding to an `R`-module.
+\func pointModule.{u} {R : CRing.{u}} (M : LModule.{u} R) : QuasiCoherentModule.{u} (Spec.site R) \cowith
+  | sections _ => M
+  | restrict _ => \new LinearMap {
+    | func m => m
+    | func-+ => idp
+    | func-*c => idp
+  }
+  | restrict-id => idp
+  | restrict-o _ _ => idp
+  | isQuasiCoherent _ {x} xl => \new ModuleLocalization {
+    | moduleLoc-inv => xl.localization-inv
+    | moduleLoc-inj p => inP (R.ide, SubMonoid.contains_ide {powers x}, M.ide_*c *> p)
+    | moduleLoc-surj m => inP (m, R.ide, SubMonoid.contains_ide {powers x}, M.ide_*c)
+  }
+
+\func PointModuleFunctor.{u} (R : CRing.{u}) : Functor (LModuleCat.{u} R) (QMod.{u} (Spec.site R)) pointModule \cowith
+  | Func f => \new ModulePresheafHom {
+    | hom _ => f
+    | hom-natural _ {m} => idp
+  }
+  | Func-id => idp
+  | Func-o => idp
+
+\func SectionsFunctor.{u} (R : CRing.{u}) : Functor (QMod.{u} (Spec.site R)) (LModuleCat.{u} R) (\lam M => M.sections ()) \cowith
+  | Func f => ModulePresheafHom.hom {f} ()
+  | Func-id => idp
+  | Func-o => idp
+
+-- | Modules over `R` are the same as quasi-coherent modules on `Spec.site R`.
+\func pointModule-equiv.{u} (R : CRing.{u}) : CatEquiv (LModuleCat.{u} R) (QMod.{u} (Spec.site R)) \cowith
+  | LAdj => PointModuleFunctor R
+  | RAdj => SectionsFunctor R
+  | eta => NatTrans.id
+  | epsilon => \new NatTrans {
+    | trans M => counit M
+    | natural f => idp
+  }
+  | eta_epsilon-left => idp
+  | eta_epsilon-right => idp
+  | eta-iso => idIso
+  | epsilon-iso {M} => quasiCoherent-iso {Spec.site R} {pointModule (M.sections ())} {M} (counit M) \lam _ => inP idEquiv
+  \where
+    \func counit.{u} {R : CRing.{u}} (M : QuasiCoherentModule.{u} (Spec.site R)) : ModulePresheafHom (pointModule (M.sections ())) M (\lam _ => LinearMap.id) \cowith
+      | hom-natural _ {m} => inv M.restrict-refl
+
+{- | Modules over `R` are the same as quasi-coherent modules on the saturated site of the spectrum of `R`.
+ -   The module corresponding to `M` consists of localizations `M[a⁻¹]`, and the inverse equivalence maps `N` to `N_1`.
+ -}
+\func affineModule-equiv.{u} (R : CRing.{u}) : CatEquiv (LModuleCat.{u} R) (QMod.{u} (Spec.satSite R))
+  => CatEquiv.trans (pointModule-equiv R) (SatModule-equiv (Spec.site R))
+
+-- | Modules over `R` are the same as quasi-coherent sheaves on the spectrum of `R`.
+\func affineSheaf-equiv.{u} (R : CRing.{u}) : CatEquiv (LModuleCat.{u} R) (QCoh.{u} (Spec R))
+  => CatEquiv.trans (pointModule-equiv R) (qcoh-sat-equiv (Spec.site R))
+  \where {
+    -- | Sections of the sheaf corresponding to `M` over the principal open `D(a)` are elements of `M[a⁻¹]`.
+    \lemma sections-char.{u} {R : CRing.{u}} (M : LModule.{u} R) (a : R)
+      : IsEquiv {LModule.E {ModulePresheaf.sections {CatEquiv.LAdj {affineSheaf-equiv.{u} R} M} (embed {Spec.preSite} ((),a))}} {LocModule (powers a) M} (\lam l => l.1 (((),a), cover-refl idp))
+      => extendModule.project-equiv (SatModule (pointModule M)) ((),a)
+  }

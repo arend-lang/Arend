@@ -1,0 +1,113 @@
+{- | Presheaves of modules over a presheaf of rings on a preorder.
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Ring.RingCat
+\import Category
+\import Category.Functor
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.SetCategory
+\open LModule
+\open Monoid
+
+-- | A presheaf of modules over a presheaf of rings `R`.
+\record ModulePresheaf.{u} {P : Preorder.{u}} (R : Functor P.op CRingCat.{u}) {
+  | sections (a : P) : LModule.{u} (R a)
+  | restrict {b a : P} (ba : b <= a) : LinearMap (sections a) (pullback (R.Func ba) (sections b))
+  | restrict-id {a : P} {m : sections a} : restrict <=-refl m = m
+  | restrict-o {c b a : P} (cb : c <= b) (ba : b <= a) {m : sections a} : restrict cb (restrict ba m) = restrict (cb <=∘ ba) m
+
+  -- | Any two ways to restrict an element are equal.
+  \lemma restrict-any {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {m : sections a} : restrict cb (restrict ba m) = restrict ca m
+    => restrict-o cb ba *> pmap (restrict __ m) prop-pi
+
+  \lemma restrict-any2 {c b b' a : P} {cb : c <= b} {ba : b <= a} {cb' : c <= b'} {b'a : b' <= a} {m : sections a} : restrict cb (restrict ba m) = restrict cb' (restrict b'a m)
+    => restrict-any cb ba (cb <=∘ ba) *> inv (restrict-any cb' b'a (cb <=∘ ba))
+
+  \lemma restrict-refl {a : P} {aa : a <= a} {m : sections a} : restrict aa m = m
+    => pmap (restrict __ m) prop-pi *> restrict-id
+
+  \lemma restrict_*c {b a : P} {ba : b <= a} {r : R a} {m : sections a} : restrict ba (r *c m) = R.Func ba r *c restrict ba m
+    => (restrict ba).func-*c
+
+  \lemma restrict-ring {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {r : R a} : R.Func cb (R.Func ba r) = R.Func ca r
+    => inv (path \lam i => R.Func-o {_} {_} {_} {cb} {ba} i r) *> pmap (R.Func __ r) prop-pi
+
+  -- | The restriction of a multiple of an element by a power of a restricted function.
+  \lemma restrict-pow {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} {n : Nat} {m : sections b} : restrict cb (pow (R.Func ba x) n *c m) = pow (R.Func ca x) n *c restrict cb m
+    => restrict_*c *> pmap (*c {sections c} restrict cb m) ((R.Func cb).func-pow *> pmap (pow __ n) (restrict-ring cb ba ca))
+
+  \lemma restrict-pow1 {b a : P} (ba : b <= a) {x : R a} {n : Nat} {m : sections a} : restrict ba (pow x n *c m) = pow (R.Func ba x) n *c restrict ba m
+    => restrict_*c *> pmap (*c {sections b} restrict ba m) (R.Func ba).func-pow
+
+  -- | If an element is a fraction, then so is its restriction.
+  \lemma restrict-frac {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {r : R a} {m : sections a} {n : sections b} (p : R.Func ba r *c n = restrict ba m)
+    : R.Func ca r *c restrict cb n = restrict ca m
+    => pmap (*c {sections c} restrict cb n) (inv $ restrict-ring cb ba ca) *> inv (restrict_*c {_} {_} {_} {cb}) *> pmap (restrict cb) p *> restrict-any cb ba ca
+
+  -- | The underlying presheaf of sets.
+  \func toSetPresheaf : Functor P.op SetBicat.{u} \cowith
+    | F a => sections a
+    | Func ba => restrict ba
+    | Func-id => ext \lam m => restrict-id
+    | Func-o => ext \lam m => inv $ restrict-o _ _
+}
+
+-- | Morphisms of presheaves of modules.
+\record ModulePresheafHom.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (Dom Cod : ModulePresheaf.{u} R) (\coerce hom : \Pi (a : P) -> LinearMap (Dom.sections a) (Cod.sections a)) {
+  | hom-natural {b a : P} (ba : b <= a) {m : Dom.sections a} : hom b (Dom.restrict ba m) = Cod.restrict ba (hom a m)
+
+  \func toNatTrans : NatTrans Dom.toSetPresheaf Cod.toSetPresheaf \cowith
+    | trans a => hom a
+    | natural ba => ext \lam m => hom-natural ba
+} \where {
+  \lemma equals.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {Dom Cod : ModulePresheaf.{u} R} {f g : ModulePresheafHom Dom Cod} (p : \Pi (a : P) (m : Dom.sections a) -> f a m = g a m) : f = g
+    => exts \lam a => exts \lam m => p a m
+}
+
+\instance ModulePresheafPrecat.{u} {P : Preorder.{u}} (R : Functor P.op CRingCat.{u}) : Precat (ModulePresheaf.{u} R)
+  | Hom => ModulePresheafHom
+  | id {M} => \new ModulePresheafHom M M (\lam a => LinearMap.id) {
+    | hom-natural ba {m} => idp
+  }
+  | o {M} {N} {K} (g : ModulePresheafHom N K) (f : ModulePresheafHom M N) => \new ModulePresheafHom M K (\lam a => g a LinearMap.∘ f a) {
+    | hom-natural ba {m} => pmap (g _) (f.hom-natural ba) *> g.hom-natural ba
+  }
+  | id-left => idp
+  | id-right => idp
+  | o-assoc => idp
+
+-- | A morphism of presheaves of modules is an isomorphism if all of its components are bijective.
+\lemma modulePresheaf-iso.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M N : ModulePresheaf.{u} R} (f : ModulePresheafHom M N) (e : \Pi (a : P) -> IsEquiv (f a)) : Iso f \cowith
+  | hinv => \new ModulePresheafHom {
+    | hom a => linearMap-inverse (f a) (e a)
+    | hom-natural {b} ba {m} => IsEquiv.isInj (e b) $ IsEquiv.f_ret (e b) {N.restrict ba m} *> pmap (N.restrict ba) (inv $ IsEquiv.f_ret (e _)) *> inv (f.hom-natural ba)
+  }
+  | hinv_f => ModulePresheafHom.equals \lam a m => IsEquiv.ret_f (e a)
+  | f_hinv => ModulePresheafHom.equals \lam a m => IsEquiv.f_ret (e a)
+
+-- | The presheaf of rings itself is a presheaf of modules.
+\func structurePresheaf.{u} {P : Preorder.{u}} (R : Functor P.op CRingCat.{u}) : ModulePresheaf R \cowith
+  | sections a => RingLModule (R a)
+  | restrict ba => \new LinearMap {
+    | func => R.Func ba
+    | func-+ => func-+
+    | func-*c => func-*
+  }
+  | restrict-id {_} {m} => path \lam i => R.Func-id i m
+  | restrict-o cb ba {m} => inv (path \lam i => R.Func-o {_} {_} {_} {cb} {ba} i m)
+
+-- | The restriction of a presheaf of modules along a monotone map.
+\func ModulePresheaf-restriction.{u} {P Q : Preorder.{u}} (f : PreorderHom Q P) {R : Functor P.op CRingCat.{u}} (M : ModulePresheaf R) : ModulePresheaf {Q} (Comp R (PreorderHom.op {f})) \cowith
+  | sections a => M.sections (f a)
+  | restrict ba => M.restrict (f.func-<= ba)
+  | restrict-id => M.restrict-refl
+  | restrict-o cb ba => M.restrict-any _ _ _

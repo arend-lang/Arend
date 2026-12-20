@@ -1,0 +1,202 @@
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open LModule
+\open Monoid
+
+-- | If `B` is a localization of `A` at `S`, then every `A`-module has a localization at `S` which is a `B`-module.
+\func LocModuleOver {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (M : LModule A) : LModule B
+  => pullback (comparison L) (LocModule S M)
+  \where {
+    \func comparison {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) : RingHom B (LocRing S)
+      => L.liftHom locR \box LocRing.isLocalization.localization-inv
+
+    \lemma comparison_f {A B : CRing} {S : SubMonoid A} {f : RingHom A B} {L : RingLocalization S B f} {a : A} : comparison L (f a) = locR a
+      => L.lift_inL {_} {locR} {\box LocRing.isLocalization.localization-inv}
+
+    \func unit {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (M : LModule A) : LinearMap M (pullback f (LocModuleOver L M)) \cowith
+      | func => locModuleMap {A} {S} {M}
+      | func-+ => locModuleMap.func-+
+      | func-*c {r} {m} => (locModuleMap {A} {S} {M}).func-*c *> pmap (\lam z => z *c {LocModule S M} locModuleMap m) (inv comparison_f)
+
+    \lemma isLocalization {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (M : LModule A) : ModuleLocalization S f {M} {LocModuleOver L M} (unit L M) \cowith
+      | moduleLoc-inv => L.localization-inv
+      | moduleLoc-inj => LocModule-isLocalization.moduleLoc-inj
+      | moduleLoc-surj n => \case LocModule-isLocalization.moduleLoc-surj n \with {
+        | inP (m,s,Ss,p) => inP (m, s, Ss, pmap (\lam z => z *c {LocModule S M} n) comparison_f *> p)
+      }
+  }
+
+-- | The map `B ⊗ M -> N` corresponding to a map `M -> N` which is linear over a ring homomorphism `A -> B`.
+\func baseChangeMap {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} (g : LinearMap M (pullback f N)) : LinearMap (TensorProductModule (homLModule f) M) (pullback f N)
+  => tensorLift {A} {homLModule f} {M} {pullback f N} (bilinear g)
+  \where {
+    \lemma bilinear {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} (g : LinearMap M (pullback f N)) : BilinearMap (homLModule f) M (pullback f N) (\lam b m => b N.*c g m) \cowith
+      | linear-left => \new LinearMap {
+        | func-+ => N.*c-rdistr
+        | func-*c => N.*c-assoc
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => pmap (_ N.*c) g.func-+ *> N.*c-ldistr
+        | func-*c => pmap (_ N.*c) g.func-*c *> inv N.*c-assoc *> pmap (N.`*c _) *-comm *> N.*c-assoc
+      }
+  }
+
+\lemma baseChangeMap_tensor {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)} {b : B} {m : M}
+  : baseChangeMap {_} {_} {f} {M} {N} g (tensor {A} {homLModule f} {M} b m) = b N.*c g m
+  => tensorLift_tensor {A} {homLModule f} {M} {pullback f N} {baseChangeMap.bilinear g} {b} {m}
+
+-- | A map is a localization if and only if the induced map from the base change is an isomorphism.
+\lemma baseChange-char {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+  : ModuleLocalization S f {M} {N} g <-> IsEquiv (baseChangeMap {_} {_} {f} {M} {N} g)
+  => \let | B*M => TensorProductModule (homLModule f) M
+          | h : LinearMap B*M (pullback f N) => baseChangeMap {_} {_} {f} {M} {N} g
+          | h_tensor {m} : h (tensor {A} {homLModule f} {M} 1 m) = g m => baseChangeMap_tensor *> N.ide_*c
+     \in (\lam U => IsEquiv.fromInjSurj
+        (AddGroupHom.injective {h} \lam {x} p => \case common-denominator L M x \with {
+          | inP (s,Ss,m,q) => \case U.moduleLoc-inj {m} $ inv h_tensor *> pmap h (inv q) *> h.func-*c *> pmap (f s N.*c) p *> N.*c_zro-right \with {
+            | inP (t,St,r) => tensor-cancel L M (contains_* St Ss) $ B*M.*c-assoc *> pmap (t B*M.*c) q *> inv (tensor_*c-right {A} {homLModule f} {M}) *> pmap (tensor {A} {homLModule f} {M} 1) r *> tensor_zro-right {A} {homLModule f} {M}
+          }
+        })
+        \lam n => \case U.moduleLoc-surj n \with {
+          | inP (m,s,Ss,p) => \let i => L.localization-inv Ss \in inP (tensor {A} {homLModule f} {M} i.inv m,
+              baseChangeMap_tensor *> pmap (_ N.*c) (inv p) *> inv N.*c-assoc *> pmap (N.`*c n) i.inv-left *> N.ide_*c)
+        },
+      \lam e => \new ModuleLocalization {
+        | moduleLoc-inv => L.localization-inv
+        | moduleLoc-inj {m} p => (LocModuleOver.isLocalization L M).moduleLoc-inj $ inv (LModule.ide_*c {LocModuleOver L M}) *> inv (baseChangeMap_tensor {A} {B} {f} {M} {LocModuleOver L M}) *>
+            pmap (baseChangeMap {A} {B} {f} {M} {LocModuleOver L M} (LocModuleOver.unit L M)) (IsEquiv.isInj e {tensor {A} {homLModule f} {M} 1 m} {B*M.zro} $ h_tensor *> p *> inv h.func-zro) *> (baseChangeMap {A} {B} {f} {M} {LocModuleOver L M} (LocModuleOver.unit L M)).func-zro
+        | moduleLoc-surj n => \case common-denominator L M (IsEquiv.ret e n) \with {
+          | inP (s,Ss,m,q) => inP (m, s, Ss, pmap (f s N.*c) (inv $ IsEquiv.f_ret e) *> inv h.func-*c *> pmap h q *> h_tensor)
+        }
+      })
+  \where {
+    \lemma common-denominator {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (M : LModule A) (x : TensorProduct (homLModule f) M)
+      : ∃ (s : A) (S s) (m : M) (s *c {TensorProductModule (homLModule f) M} x = tensor {A} {homLModule f} {M} 1 m)
+      => tensor-induction {A} {homLModule f} {M} (\lam x => ∃ (s : A) (S s) (m : M) (s *c {TensorProductModule (homLModule f) M} x = tensor {A} {homLModule f} {M} 1 m))
+          (inP (1, S.contains_ide, 0, LModule.ide_*c {TensorProductModule (homLModule f) M} *> inv (tensor_zro-right {A} {homLModule f} {M})))
+          (\lam (inP (s,Ss,m,p)) (inP (t,St,m',q)) => inP (s * t, contains_* Ss St, t *c m + s *c m', common-add (tensor-linear-right {A} {homLModule f} {M} {1}) p q))
+          (\lam b m => \case L.localization-surj b \with {
+            | inP (a,s,Ss,p) => inP (s, Ss, a *c m, pmap (tensor {A} {homLModule f} {M} __ m) (*-comm *> p *> inv ide-right) *> inv (tensor_*c-right {A} {homLModule f} {M}))
+          }) x
+
+    \lemma common-add {A : CRing} {M K : LModule A} (u : LinearMap M K) {m m' : M} {s t : A} {x y : K} (p : s *c x = u m) (q : t *c y = u m') : s * t *c (x + y) = u (t *c m + s *c m')
+      => *c-ldistr *> pmap2 (+) (pmap (*c x) *-comm *> *c-assoc *> pmap (t *c) p *> inv u.func-*c) (*c-assoc *> pmap (s *c) q *> inv u.func-*c) *> inv u.func-+
+
+    -- | Elements of `S` act injectively on the base change.
+    \lemma tensor-cancel {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (M : LModule A) {s : A} (Ss : S s) {x : TensorProduct (homLModule f) M}
+                         (p : s *c {TensorProductModule (homLModule f) M} x = zro {TensorProductModule (homLModule f) M}) : x = zro {TensorProductModule (homLModule f) M}
+      => \let | i => L.localization-inv Ss
+              | mult : LinearMap (homLModule f) (homLModule f) => \new LinearMap {
+                | func b => i.inv * b
+                | func-+ => B.ldistr
+                | func-*c => equation.cRing
+              }
+              | h => tensorMap {A} {homLModule f} {homLModule f} {M} {M} mult (LinearMap.id {A} {M})
+         \in inv (tensor-induction {A} {homLModule f} {M} (\lam x => h (s *c {TensorProductModule (homLModule f) M} x) = x) (pmap h (LModule.*c_zro-right {TensorProductModule (homLModule f) M} {s}) *> h.func-zro)
+                    (\lam p q => pmap h (LModule.*c-ldistr {TensorProductModule (homLModule f) M}) *> h.func-+ *> pmap2 (AddMonoid.+ {TensorProductModule (homLModule f) M}) p q)
+                    (\lam b m => tensorMap_tensor {A} {homLModule f} {homLModule f} {M} {M} mult (LinearMap.id {A} {M}) {f s * b} {m} *>
+                                 pmap (tensor {A} {homLModule f} {M} __ m) (inv *-assoc *> pmap (* b) i.inv-left *> ide-left)) x) *> pmap h p *> h.func-zro
+  }
+
+-- | A map out of a tensor product of modules over different rings.
+\func tensorMapOver {A B : CRing} {f : RingHom A B} {M N : LModule A} {M' N' : LModule B} (g : LinearMap M (pullback f M')) (h : LinearMap N (pullback f N'))
+  : LinearMap (TensorProductModule M N) (pullback f (TensorProductModule M' N'))
+  => tensorLift {A} {M} {N} {pullback f (TensorProductModule M' N')} (bilinear g h)
+  \where {
+    \lemma bilinear {A B : CRing} {f : RingHom A B} {M N : LModule A} {M' N' : LModule B} (g : LinearMap M (pullback f M')) (h : LinearMap N (pullback f N'))
+      : BilinearMap M N (pullback f (TensorProductModule M' N')) (\lam m n => tensor {B} {M'} {N'} (g m) (h n)) \cowith
+      | linear-left => \new LinearMap {
+        | func-+ => pmap (tensor {B} {M'} {N'} __ _) g.func-+ *> tensor_+-left {B} {M'} {N'}
+        | func-*c => pmap (tensor {B} {M'} {N'} __ _) g.func-*c
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => pmap (tensor {B} {M'} {N'} _) h.func-+ *> tensor_+-right {B} {M'} {N'}
+        | func-*c => pmap (tensor {B} {M'} {N'} _) h.func-*c *> tensor_*c-right {B} {M'} {N'}
+      }
+  }
+
+\lemma tensorMapOver_tensor {A B : CRing} {f : RingHom A B} {M N : LModule A} {M' N' : LModule B} {g : LinearMap M (pullback f M')} {h : LinearMap N (pullback f N')} {m : M} {n : N}
+  : tensorMapOver {_} {_} {f} {M} {N} {M'} {N'} g h (tensor {A} {M} {N} m n) = tensor {B} {M'} {N'} (g m) (h n)
+  => tensorLift_tensor {A} {M} {N} {pullback f (TensorProductModule M' N')} {tensorMapOver.bilinear g h} {m} {n}
+
+-- | A bilinear map extends to localizations.
+\func bilinearLift {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M N : LModule A} {M' N' : LModule B}
+                   {g : LinearMap M (pullback f M')} (U : ModuleLocalization S f {M} {M'} g) {h : LinearMap N (pullback f N')} (V : ModuleLocalization S f {N} {N'} h)
+                   {K : LModule B} {func : M -> N -> K} (b : BilinearMap M N (pullback f K) func) : BilinearMap M' N' K \cowith
+  | func x y => ModuleLocalization.lift U {RingHom.id} {f} (\lam _ => idp) {K} (right L V b y) x
+  | linear-left {y} => ModuleLocalization.liftHom L U {RingHom.id} {f} (\lam _ => idp) {K} (right L V b y)
+  | linear-right {x} => \case U.moduleLoc-surj x \with {
+    | inP (m,s,Ss,p) =>
+      \have scale {y : N'} => ModuleLocalization.lift-scale L {M} {M'} {g} {U} {RingHom.id} {f} {\lam _ => idp} {K} {right L V b y} p
+      \in \new LinearMap {
+        | func-+ {y} {y'} => K.cancel (L.localization-inv Ss) $ scale *> (left L V b m).func-+ *> inv (K.*c-ldistr *> pmap2 (K.+) scale scale)
+        | func-*c {r} {y} => K.cancel (L.localization-inv Ss) $ scale *> (left L V b m).func-*c *> pmap (r K.*c) (inv scale) *> inv K.*c-assoc *> pmap (K.`*c _) *-comm *> K.*c-assoc
+      }
+  }
+  \where \protected {
+    \func left {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M N : LModule A} {N' : LModule B}
+               {h : LinearMap N (pullback f N')} (V : ModuleLocalization S f {N} {N'} h) {K : LModule B} {func : M -> N -> K} (b : BilinearMap M N (pullback f K) func) (m : M) : LinearMap N' K
+      => ModuleLocalization.liftHom L V {RingHom.id} {f} (\lam _ => idp) {K} (b.linear-right {m})
+
+    \func right {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M N : LModule A} {N' : LModule B}
+                {h : LinearMap N (pullback f N')} (V : ModuleLocalization S f {N} {N'} h) {K : LModule B} {func : M -> N -> K} (b : BilinearMap M N (pullback f K) func) (y : N') : LinearMap M (pullback f K) \cowith
+      | func m => left L V b m y
+      | func-+ => \case V.moduleLoc-surj y \with {
+        | inP (n,t,St,p) =>
+          \have scale {m : M} => ModuleLocalization.lift-scale L {N} {N'} {h} {V} {RingHom.id} {f} {\lam _ => idp} {K} {b.linear-right {m}} p
+          \in K.cancel (L.localization-inv St) $ scale *> b.linear-left.func-+ *> inv (K.*c-ldistr *> pmap2 (K.+) scale scale)
+      }
+      | func-*c {r} {m} => \case V.moduleLoc-surj y \with {
+        | inP (n,t,St,p) =>
+          \have scale {m : M} => ModuleLocalization.lift-scale L {N} {N'} {h} {V} {RingHom.id} {f} {\lam _ => idp} {K} {b.linear-right {m}} p
+          \in K.cancel (L.localization-inv St) $ scale *> b.linear-left.func-*c *> pmap (f r K.*c) (inv $ scale {m}) *> inv K.*c-assoc *> pmap (K.`*c _) *-comm *> K.*c-assoc
+      }
+  }
+
+\lemma bilinearLift_unit {A B : CRing} {S : SubMonoid A} {f : RingHom A B} {L : RingLocalization S B f} {M N : LModule A} {M' N' : LModule B}
+                         {g : LinearMap M (pullback f M')} {U : ModuleLocalization S f {M} {M'} g} {h : LinearMap N (pullback f N')} {V : ModuleLocalization S f {N} {N'} h}
+                         {K : LModule B} {func : M -> N -> K} {b : BilinearMap M N (pullback f K) func} {m : M} {n : N} : bilinearLift L U V {K} b (g m) (h n) = func m n
+  => ModuleLocalization.lift-unit {_} {_} {_} {_} {_} {M} {M'} {g} {U} {RingHom.id} {f} {\lam _ => idp} {K} {bilinearLift.right L V b (h n)} {m} *>
+      ModuleLocalization.lift-unit {_} {_} {_} {_} {_} {N} {N'} {h} {V} {RingHom.id} {f} {\lam _ => idp} {K} {b.linear-right {m}} {n}
+
+-- | The tensor product of localizations is a localization.
+\lemma tensor-localization {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M N : LModule A} {M' N' : LModule B}
+                           {g : LinearMap M (pullback f M')} (U : ModuleLocalization S f {M} {M'} g) {h : LinearMap N (pullback f N')} (V : ModuleLocalization S f {N} {N'} h)
+  : ModuleLocalization S f {TensorProductModule M N} {TensorProductModule M' N'} (tensorMapOver {_} {_} {f} {M} {N} {M'} {N'} g h) \cowith
+  | moduleLoc-inv => L.localization-inv
+  | moduleLoc-inj {x} p => (LocModuleOver.isLocalization L (TensorProductModule M N)).moduleLoc-inj {x} $
+      \let | T => LocModuleOver L (TensorProductModule M N)
+           | u : LinearMap (TensorProductModule M N) (pullback f T) => LocModuleOver.unit L (TensorProductModule M N)
+           | b : BilinearMap M N (pullback f T) (\lam m n => u (tensor {A} {M} {N} m n)) => \new BilinearMap {
+             | linear-left {n} => LinearMap.compose {A} {M} {TensorProductModule M N} {pullback f T} u (tensor-linear-left {A} {M} {N} {n})
+             | linear-right {m} => LinearMap.compose {A} {N} {TensorProductModule M N} {pullback f T} u (tensor-linear-right {A} {M} {N} {m})
+           }
+           | k => tensorLift {B} {M'} {N'} {T} (bilinearLift L U V {T} b)
+           | w => tensorMapOver {_} {_} {f} {M} {N} {M'} {N'} g h
+      \in inv (tensorLift-unique {A} {M} {N} {pullback f T} (LinearMap.compose {A} {TensorProductModule M N} {pullback f (TensorProductModule M' N')} {pullback f T} (pullback-linear f {TensorProductModule M' N'} {T} k) w) u \lam m n =>
+            pmap k (tensorMapOver_tensor {_} {_} {f} {M} {N} {M'} {N'} {g} {h}) *> tensorLift_tensor {B} {M'} {N'} {T} {bilinearLift L U V {T} b} {g m} {h n} *> bilinearLift_unit {_} {_} {_} {f} {L} {M} {N} {M'} {N'} {g} {U} {h} {V} {T} {_} {b}) *> pmap k p *> k.func-zro
+  | moduleLoc-surj => tensor-induction {B} {M'} {N'} (\lam y => ∃ (x : TensorProduct M N) (s : A) (S s) (f s *c {TensorProductModule M' N'} y = tensorMapOver {_} {_} {f} {M} {N} {M'} {N'} g h x))
+      (inP (LModule.zro {TensorProductModule M N}, 1, S.contains_ide, LModule.*c_zro-right {TensorProductModule M' N'} {f 1} *> inv (tensorMapOver {_} {_} {f} {M} {N} {M'} {N'} g h).func-zro))
+      (\lam (inP (m,s,Ss,p)) (inP (m',t,St,q)) => inP (_, s * t, contains_* Ss St, ModuleLocalization.liftHom.add-lemma f {TensorProductModule M N} {TensorProductModule M' N'} (tensorMapOver {_} {_} {f} {M} {N} {M'} {N'} g h) p q))
+      (\lam m' n' => \case U.moduleLoc-surj m', V.moduleLoc-surj n' \with {
+        | inP (m,s,Ss,p), inP (n,t,St,q) => inP (tensor {A} {M} {N} m n, s * t, contains_* Ss St,
+          pmap (\lam z => tensor {B} {M'} {N'} (z *c m') n') f.func-* *> pmap (tensor {B} {M'} {N'} __ n') (pmap (M'.`*c m') *-comm *> M'.*c-assoc *> pmap (f t M'.*c) p) *>
+          inv (tensor_*c-right {B} {M'} {N'}) *> pmap (tensor {B} {M'} {N'} (g m)) q *> inv (tensorMapOver_tensor {_} {_} {f} {M} {N} {M'} {N'} {g} {h}))
+      })

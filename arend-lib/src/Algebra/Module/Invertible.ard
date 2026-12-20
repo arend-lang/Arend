@@ -1,0 +1,426 @@
+{- | Modules which are locally free of rank 1 are the same as invertible modules.
+ -   Both conditions are equivalent to the existence of a rank one system ({IsRankOne}), that is
+ -   a finite sequence of pairs `(e_j, f_j)`, where `e_j` is an element of `M` and `f_j` is a linear function on `M`,
+ -   such that the sum of `f_j(e_j)` is equal to 1 and `f_j(m) * e_j = f_j(e_j) * m` for every `m`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Linear.Matrix
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.Instances
+\import Algebra.Module.LinearMap
+\import Algebra.Module.LocalGlobal
+\import Algebra.Module.Localization
+\import Algebra.Module.Presentation
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.PowLinComb
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.TFAE
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Fin.Instances
+\open Monoid
+\open SubMonoid
+\open LModule
+
+-- | The dual module.
+\func DualModule {A : CRing} (M : LModule A)
+  => LinearMapLModule M (RingLModule A)
+
+-- | The evaluation map.
+\func dualEvaluation {A : CRing} (M : LModule A) : LinearMap (TensorProductModule M (DualModule M)) (RingLModule A)
+  => tensorLift {A} {M} {DualModule M} {RingLModule A} (bilinear M)
+  \where {
+    \lemma bilinear {A : CRing} (M : LModule A) : BilinearMap M (DualModule M) (RingLModule A) (\lam m g => g m) \cowith
+      | linear-left {g} => \new LinearMap {
+        | func-+ => g.func-+
+        | func-*c => g.func-*c
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => idp
+        | func-*c => idp
+      }
+
+    \lemma tensor_eval {A : CRing} {M : LModule A} {m : M} {g : DualModule M} : dualEvaluation M (tensor {A} {M} {DualModule M} m g) = g m
+      => tensorLift_tensor {A} {M} {DualModule M} {RingLModule A} {bilinear M}
+  }
+
+{- | A module `M` is locally free of rank 1 if there are elements `u_1`, ... `u_n` generating the unit ideal such that `M[u_j⁻¹]` is isomorphic to `A[u_j⁻¹]`.
+ -   Here, `l` consists of pairs `(t_j, u_j)` such that the sum of `t_j * u_j` is equal to 1.
+ -}
+\type IsLocallyFree1 {A : CRing} (M : LModule A) : \Prop
+  => ∃ (l : Array (\Sigma A A)) (A.BigSum (map (\lam s => s.1 * s.2) l) = 1) ∀ (j : Fin l.len) (IsFreeAt M (l j).2)
+  \where {
+    \func IsFreeAt {A : CRing} (M : LModule A) (u : A) : \Prop
+      => ∃ (f : LinearMap (RingLModule (LocRing (powers u))) (LocModule (powers u) M)) (IsEquiv f)
+
+    -- | `M[u⁻¹]` is free of rank 1 if and only if there is an element `e` of `M` which generates `M` and has the zero annihilator up to powers of `u`.
+    \lemma isFreeAt-char {A : CRing} {M : LModule A} {u : A}
+      : IsFreeAt M u <-> ∃ (e : M) (∀ m ∃ (n : Nat) (a : A) (pow u n *c m = a *c e)) (\Pi {a : A} -> a *c e = 0 -> ∃ (n : Nat) (pow u n * a = 0))
+      => isFree-char LocRing.isLocalization {M} {LocModule (powers u) M} LocModule-isLocalization
+
+    \lemma isFree-char {A B : CRing} {u : A} {h : RingHom A B} (RL : RingLocalization (powers u) B h) {M : LModule A} {M' : LModule B} {g : LinearMap M (pullback h M')} (L : ModuleLocalization (powers u) h {M} {M'} g)
+      : ∃ (f : LinearMap (RingLModule B) M') (IsEquiv f) <-> ∃ (e : M) (∀ m ∃ (n : Nat) (a : A) (pow u n *c m = a *c e)) (\Pi {a : A} -> a *c e = 0 -> ∃ (n : Nat) (pow u n * a = 0))
+      => (\lam (inP (f,fe)) =>
+        \let e' => f 1
+        \in \case ModuleLocalization.moduleLoc-surj1 L e' \with {
+          | inP (e,k,ep) =>
+            \have | val (a : A) : f (h a * h (pow u k)) = g (a *c e)
+                      => pmap f (inv $ ide-right) *> f.func-*c *> M'.*c-assoc {h a} {h (pow u k)} {e'} *> pmap (h a *c {M'}) ep *> inv g.func-*c
+            \in inP (e, \lam m => \case IsEquiv.isSurj fe (g m) \with {
+                  | inP (b,bp) => \case Localization.localization-surj1 RL b \with {
+                    | inP (a,n,q) => \case ModuleLocalization.moduleLoc-inj1 L {pow u k * pow u n *c m} {a *c e} $
+                          g.func-*c *> pmap (*c {M'} _) (h.func-* *> *-comm) *> pmap (_ *c {M'}) (inv bp) *> inv f.func-*c *>
+                          pmap f (equation.cRing {q}) *> val a \with {
+                      | inP (r,t) => inP (r + (k + n), pow u r * a, pmap (*c m) (pow_+ *> pmap (_ *) pow_+) *> *c-assoc *> t *> inv *c-assoc)
+                    }
+                  }
+                }, \lam {a} ae=0 => \case Localization.localization-inj1 RL {a * pow u k} {0} $
+                      IsEquiv.isInj fe $ pmap f h.func-* *> val a *> pmap g ae=0 *> g.func-zro *> inv f.func-zro *> pmap f (inv h.func-zro) \with {
+                  | inP (r,t) => inP (k + r, pmap (* a) pow_+ *> equation.cMonoid *> t *> A.zro_*-left)
+                })
+        }, \lam (inP (e,gen,ann)) =>
+          \let f : LinearMap (RingLModule B) M' => \new LinearMap {
+            | func b => b *c {M'} g e
+            | func-+ => M'.*c-rdistr
+            | func-*c => M'.*c-assoc
+          }
+          \in inP (f, IsEquiv.fromInjSurj
+              (AddGroupHom.injective {f} \lam {b} fb=0 => \case Localization.localization-surj1 RL b \with {
+                | inP (a,n,q) => \case ModuleLocalization.moduleLoc-inj1 L {a *c e} {0} $
+                      g.func-*c *> pmap (*c {M'} _) (inv q *> *-comm) *> M'.*c-assoc {h (pow u n)} {b} {g e} *>
+                      pmap (h (pow u n) *c {M'}) fb=0 *> M'.*c_zro-right *> inv g.func-zro \with {
+                  | inP (r,t) => \case ann $ *c-assoc *> t *> M.*c_zro-right \with {
+                    | inP (k,z) => Monoid.Inv.inv-cancel-right {RL.localization-inv {pow u n} $ inP (n,idp)} $ q *> RL.zro-char.2 (inP (pow u k * pow u r, contains_* {powers u} (inP (k,idp)) (inP (r,idp)), *-comm *> *-assoc *> z)) *> inv B.zro_*-left
+                  }
+                }
+              })
+              \lam y => \case ModuleLocalization.moduleLoc-surj1 L y \with {
+                | inP (m,n,q) => \case gen m \with {
+                  | inP (r,a,t) =>
+                    \have i : Monoid.Inv (h (pow u r * pow u n)) => RL.localization-inv $ contains_* {powers u} (inP (r,idp)) (inP (n,idp))
+                    \in inP (i.inv * h a, M'.cancel i $ inv (M'.*c-assoc {h (pow u r * pow u n)} {i.inv * h a} {g e}) *>
+                        pmap (*c {M'} _) (inv *-assoc *> pmap (* _) i.inv-right *> ide-left) *> inv g.func-*c *> pmap g (inv t) *>
+                        g.func-*c *> pmap (_ *c {M'}) (inv q) *> inv (M'.*c-assoc {h (pow u r)} {h (pow u n)} {y}) *> pmap (*c {M'} y) (inv h.func-*))
+                  }
+                }))
+  }
+
+{- | A module `M` is invertible if the evaluation map from the tensor product of `M` and its dual to `A` is an isomorphism.
+ -   This holds if and only if there is a module `N` such that the tensor product of `M` and `N` is isomorphic to `A` (see {IsInvertibleModule.fromTensor}).
+ -}
+\type IsInvertibleModule {A : CRing} (M : LModule A) : \Prop
+  => IsEquiv (dualEvaluation M)
+  \where {
+    -- | If the tensor product of `M` and some module `N` is isomorphic to `A`, then `M` is invertible.
+    \lemma fromTensor {A : CRing} {M N : LModule A} (f : LinearMap (TensorProductModule M N) (RingLModule A)) (fe : IsEquiv f) : IsInvertibleModule M
+      => IsRankOne.toInvertible (IsRankOne.fromTensor f fe)
+  }
+
+\type IsRankOne {A : CRing} (M : LModule A) : \Prop
+  => ∃ (l : Array (\Sigma M (DualModule M))) (A.BigSum (map (\lam s => s.2 s.1) l) = 1) ∀ (s : l) (m : M) (s.2 m *c s.1 = s.2 s.1 *c m)
+  \where {
+    -- | `M` is finitely generated and projective: every element `m` of `M` is equal to the sum of `f_j(m) * e_j`.
+    \lemma dualBasis {A : CRing} {M : LModule A} {l : Array (\Sigma M (DualModule M))} (p : A.BigSum (map (\lam s => s.2 s.1) l) = 1) (q : ∀ (s : l) (m : M) (s.2 m *c s.1 = s.2 s.1 *c m))
+                     {m : M} : m = M.BigSum (map (\lam s => s.2 m *c s.1) l)
+      => inv M.ide_*c *> pmap (*c m) (inv p) *> M.*c_BigSum-rdistr *> pmap M.BigSum (exts \lam j => inv $ q j m)
+
+    \lemma evaluation-equiv {A : CRing} {M : LModule A} (r : IsRankOne M) : IsEquiv (dualEvaluation M) \elim r
+      | inP (l,p,q) =>
+        \let | M^ => DualModule M
+             | T => TensorProductModule M M^
+             | t (m : M) (g : M^) : T => tensor {A} {M} {M^} m g
+             | u j => (l j).2 (l j).1
+        \in IsEquiv.fromInjSurj
+              (local-inj {A} {map (\lam s => (A.ide, s.2 s.1)) l} (pmap A.BigSum (exts \lam j => ide-left) *> p) {T} {RingLModule A} (dualEvaluation M) \lam {x} x=0 j => inP (2,
+                 local-formula (q j) *> pmap (__ *c {T} (u j *c {T} t (l j).1 (l j).2)) x=0 *> T.*c_zro-left {u j *c {T} t (l j).1 (l j).2}))
+              \lam a => inP (a *c {T} T.BigSum (map (\lam s => t s.1 s.2) l),
+                (dualEvaluation M).func-*c *> pmap (a *) ((dualEvaluation M).func-BigSum *> pmap A.BigSum (exts \lam j => dualEvaluation.tensor_eval) *> p) *> ide-right)
+
+    \lemma local-formula {A : CRing} {M : LModule A} {e : M} {f : DualModule M} (q : \Pi (m : M) -> f m *c e = f e *c m) {x : TensorProduct M (DualModule M)}
+      : pow (f e) 2 *c {TensorProductModule M (DualModule M)} x = dualEvaluation M x *c {TensorProductModule M (DualModule M)} (f e *c {TensorProductModule M (DualModule M)} tensor {A} {M} {DualModule M} e f)
+      => \let | M^ => DualModule M
+              | T => TensorProductModule M M^
+              | w : T => f e *c {T} tensor {A} {M} {M^} e f
+              | h : LinearMap T T (pow (f e) 2 *c {T}) => \new LinearMap {
+                | func-+ => T.*c-ldistr
+                | func-*c => inv T.*c-assoc *> pmap (\lam z => z *c {T} _) *-comm *> T.*c-assoc
+              }
+              | k : LinearMap T T (\lam x => dualEvaluation M x *c {T} w) => \new LinearMap {
+                | func-+ {x} {y} => pmap (__ *c {T} w) (dualEvaluation M).func-+ *> T.*c-rdistr {dualEvaluation M x} {dualEvaluation M y} {w}
+                | func-*c {r} {x} => pmap (__ *c {T} w) (dualEvaluation M).func-*c *> T.*c-assoc {r} {dualEvaluation M x} {w}
+              }
+         \in tensorLift-unique {A} {M} {M^} {T} h k \lam m g =>
+              pmap (\lam z => tensor {A} {M} {M^} z g) (pmap (*c m) (*-assoc *> ide-left) *> *c-assoc *> pmap (f e *c) (inv $ q m) *> inv *c-assoc) *> inv (tensor_*c-right {A} {M} {M^}) *>
+              pmap (tensor {A} {M} {M^} e) (exts \lam x => dual-formula q) *> tensor_*c-right {A} {M} {M^} {g m * f e} {e} {f} *> T.*c-assoc {g m} {f e} {tensor {A} {M} {M^} e f} *> inv (pmap (__ *c {T} w) dualEvaluation.tensor_eval)
+
+    \lemma dual-formula {A : CRing} {M : LModule A} {e : M} {f : DualModule M} (q : \Pi (m : M) -> f m *c e = f e *c m) {g : DualModule M} {m x : M}
+      : f e * f m * g x = g m * f e * f x
+      => \have g' {y : M} : f e * g y = f y * g e => inv g.func-*c *> pmap g (inv $ q y) *> g.func-*c
+         \in equation.cRing {g' {x}, g' {m}}
+  
+    \lemma toLocallyFree {A : CRing} {M : LModule A} (r : IsRankOne M) : IsLocallyFree1 M \elim r
+      | inP (l,p,q) => inP (map (\lam s => (A.ide, s.2 s.1)) l, pmap A.BigSum (exts \lam j => ide-left) *> p, \lam j => IsLocallyFree1.isFreeAt-char.2 $ inP ((l j).1,
+          \lam m => inP (1, (l j).2 m, pmap (*c m) ide-left *> inv (q j m)),
+          \lam {a} t => inP (1, pmap (* a) ide-left *> *-comm *> inv (l j).2.func-*c *> pmap (l j).2 t *> (l j).2.func-zro)))
+
+    \lemma toInvertible {A : CRing} {M : LModule A} (r : IsRankOne M) : IsInvertibleModule M
+      => evaluation-equiv r
+
+    \lemma fromInvertible {A : CRing} {M : LModule A} (i : IsInvertibleModule M) : IsRankOne M
+      => fromTensor (dualEvaluation M) i
+
+    \lemma fromTensor {A : CRing} {M N : LModule A} (f : LinearMap (TensorProductModule M N) (RingLModule A)) (fe : IsEquiv f) : IsRankOne M
+      => \case invertible-data f fe \with {
+        | inP (l,p) => inP (map (\lam s => (s.2, linearMap_*c {A} {M} {RingLModule A} {s.1 * f (tensor s.2 s.3)} (leftMap f s.3))) l,
+            pmap A.BigSum (exts \lam j => *-assoc) *> p, \lam j m => pmap (*c _) *-assoc *> *c-assoc *> pmap (_ *c) (inv (tensor-swap f (IsEquiv.isInj fe) m)) *> inv *c-assoc *> pmap (*c m) (inv *-assoc))
+      }
+
+    -- | If `x ⊗ y` is mapped to `u`, then `u^2 * m = u * f(m ⊗ y) * x`.
+    \lemma tensor-swap {A : CRing} {M N : LModule A} (f : LinearMap (TensorProductModule M N) (RingLModule A)) (fi : IsInj f) {x : M} {y : N} (m : M)
+      : f (tensor x y) * f (tensor x y) *c m = f (tensor x y) * f (tensor m y) *c x
+      => \let | u => f (tensor x y)
+              | k => u *c m - f (tensor m y) *c x
+              | T => TensorProductModule M N
+              | p : tensor k y = {T} 0 => fi $ (leftMap f y).func-minus *> pmap2 (-) (leftMap f y).func-*c (leftMap f y).func-*c *> pmap (_ -) *-comm *> negative-right *> inv f.func-zro
+              | bl : BilinearMap M N M (\lam m n => f (tensor x n) *c m) => \new BilinearMap {
+                | linear-left => \new LinearMap {
+                  | func-+ => *c-ldistr
+                  | func-*c => inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc
+                }
+                | linear-right => \new LinearMap {
+                  | func-+ => pmap (*c _) (rightMap f x).func-+ *> *c-rdistr
+                  | func-*c => pmap (*c _) (rightMap f x).func-*c *> *c-assoc
+                }
+              }
+              | q : u *c k = 0 => inv (tensorLift_tensor {A} {M} {N} {M} {bl}) *> pmap (tensorLift {A} {M} {N} {M} bl) p *> (tensorLift {A} {M} {N} {M} bl).func-zro
+         \in *c-assoc *> AddGroup.fromZero (inv M.*c-ldistr_- *> q) *> inv *c-assoc
+
+    \func leftMap {A : CRing} {M N K : LModule A} (f : LinearMap (TensorProductModule M N) K) (n : N) : LinearMap M K
+      => LinearMap.compose {A} {M} {TensorProductModule M N} {K} f (tensor-linear-left {A} {M} {N} {n})
+
+    \func rightMap {A : CRing} {M N K : LModule A} (f : LinearMap (TensorProductModule M N) K) (m : M) : LinearMap N K
+      => LinearMap.compose {A} {N} {TensorProductModule M N} {K} f (tensor-linear-right {A} {M} {N} {m})
+
+    -- | A sequence of triples `(t_j, x_j, y_j)` such that the sum of `t_j * f(x_j ⊗ y_j)^2` is equal to 1.
+    \lemma invertible-data {A : CRing} {M N : LModule A} (f : LinearMap (TensorProductModule M N) (RingLModule A)) (fe : IsEquiv f)
+      : ∃ (l : Array (\Sigma A M N)) (A.BigSum (map (\lam s => s.1 * (f (tensor s.2 s.3) * f (tensor s.2 s.3))) l) = 1)
+      => \case IsEquiv.isSurj fe 1 \with {
+        | inP (z,fz=1) => \case tensor-repr z \with {
+          | inP (l,z=l) => \case pow-lin-comb1 {A} {map (\lam s => (A.ide, f (tensor s.1 s.2))) l} (pmap A.BigSum (exts \lam j => ide-left) *> inv f.func-BigSum *> pmap f (inv z=l) *> fz=1) (\lam _ => 2) \with {
+            | inP (ts,q) => inP (\lam j => (ts j, (l j).1, (l j).2), pmap A.BigSum (exts \lam j => pmap (ts j *) (inv $ pmap (* _) ide-left)) *> q)
+          }
+        }
+      }
+  }
+
+-- | If the tensor product of `M` and `N` is isomorphic to `A`, then `N` is isomorphic to the dual of `M`.
+\func invertibleDual {A : CRing} {M N : LModule A} (f : LinearMap (TensorProductModule M N) (RingLModule A)) : LinearMap N (DualModule M) \cowith
+  | func n => IsRankOne.leftMap f n
+  | func-+ => exts \lam m => (IsRankOne.rightMap f m).func-+
+  | func-*c => exts \lam m => (IsRankOne.rightMap f m).func-*c
+
+\lemma invertibleDual-equiv {A : CRing} {M N : LModule A} (f : LinearMap (TensorProductModule M N) (RingLModule A)) (fe : IsEquiv f) : IsEquiv (invertibleDual f)
+  => \case IsRankOne.invertible-data f fe \with {
+    | inP (l,p) =>
+      \let | u j => f (tensor (l j).2 (l j).3)
+           | f' => LinearMap.compose {A} {TensorProductModule N M} {TensorProductModule M N} {RingLModule A} f (tensorComm N M)
+           | f'_tensor {m : M} {n : N} : f' (tensor n m) = f (tensor m n) => pmap f tensorComm_tensor
+           | f'i : IsInj f' => \lam q => IsEquiv.isInj tensorComm-equiv (IsEquiv.isInj fe q)
+           | swap (n : N) j : u j * u j *c n = u j * f (tensor (l j).2 n) *c (l j).3
+               => pmap (*c n) (pmap2 (*) (inv f'_tensor) (inv f'_tensor)) *> IsRankOne.tensor-swap f' f'i n *> pmap (*c _) (pmap2 (*) f'_tensor f'_tensor)
+           | split (n : N) : n = N.BigSum (\lam j => (l j).1 * (u j * f (tensor (l j).2 n)) *c (l j).3)
+               => inv N.ide_*c *> pmap (*c n) (inv p) *> N.*c_BigSum-rdistr *> pmap N.BigSum (exts \lam j => N.*c-assoc *> pmap (_ *c) (swap n j) *> inv N.*c-assoc)
+      \in IsEquiv.fromInjSurj
+            (AddGroupHom.injective {invertibleDual f} \lam {n} q => split n *> N.BigSum_zro \lam j => later $ pmap (\lam z => (l j).1 * (u j * z) *c (l j).3) (path \lam i => q i (l j).2) *> pmap (*c _) (pmap (_ *) A.zro_*-right *> A.zro_*-right) *> N.*c_zro-left)
+            \lam g => inP (N.BigSum (\lam j => (l j).1 * (u j * g (l j).2) *c (l j).3), exts \lam m =>
+              (IsRankOne.rightMap f m).func-BigSum *> pmap A.BigSum (exts \lam j => (IsRankOne.rightMap f m).func-*c *>
+                \have q : u j * u j * g m = u j * f (tensor m (l j).3) * g (l j).2 => inv g.func-*c *> pmap g (IsRankOne.tensor-swap f (IsEquiv.isInj fe) m) *> g.func-*c
+                \in (equation.cRing {q} : (l j).1 * (u j * g (l j).2) * f (tensor m (l j).3) = (l j).1 * (u j * u j) * g m)) *>
+              inv A.BigSum-rdistr *> pmap (* g m) p *> ide-left)
+  }
+
+-- | Invertible modules are finitely presented: the relations between generators `e_j` are generated by rows of the matrix `1 - (f_j(e_i))`.
+\lemma rankOne-presentation {A : CRing} {M : LModule A} (r : IsRankOne M) : ∃ (n : Nat) (x : Array M n) (B : Matrix A n n) (IsPresentation x B) \elim r
+  | inP (l,p,q) =>
+    \let | e j => (l j).1
+         | f j => (l j).2
+         | B : Matrix A l.len l.len => \new Array (Array A l.len) l.len \lam i => \new Array A l.len \lam j => MatrixRing.ide i j - f j (e i)
+         | comb (r : Array A l.len) (j : Fin l.len) : rowComb r B j = r j - f j (M.BigSum (\lam i => r i *c e i))
+             => pmap A.BigSum (exts \lam i => A.ldistr_-) *> A.BigSum_- {l.len} {\lam i => r i * MatrixRing.ide i j} {\lam i => r i * f j (e i)} *> pmap2 (-) (path \lam i => rowComb.ide {A} {_} {r} i j) (inv $ (f j).func-BigSum {\lam i => r i *c e i} *> pmap A.BigSum (exts \lam i => (f j).func-*c))
+    \in inP (l.len, \lam j => e j, B, (\lam m => inP (\lam j => f j m, IsRankOne.dualBasis p q),
+          \lam r => (\lam s => inP (r, exts \lam j => inv $ comb r j *> pmap (\lam z => r j - f j z) s *> pmap (r j -) (f j).func-zro *> pmap (r j +) A.negative_zro *> zro-right),
+                    \lam (inP (s,t)) =>
+                      \let z => M.BigSum (\lam i => s i *c e i)
+                      \in pmap M.BigSum (exts \lam j => pmap (*c e j) (path (\lam i => t i j) *> comb s j) *> M.*c-rdistr_-) *> M.BigSum_- {l.len} {\lam j => s j *c e j} {\lam j => f j z *c e j} *> pmap (z -) (inv $ IsRankOne.dualBasis {_} {_} {l} p q {z}) *> negative-right)))
+
+{- | A module is locally free of rank 1 if and only if it is invertible.
+ -   In this case, it is finitely presented, the evaluation map is an isomorphism, and any module `N` such that the tensor product of `M` and `N` is isomorphic to `A` is isomorphic to the dual of `M`
+ -   (see {rankOne-presentation}, {IsRankOne.evaluation-equiv}, and {invertibleDual-equiv}).
+ -}
+\lemma locallyFree1<->invertible {A : CRing} {M : LModule A} : TFAE (
+    IsLocallyFree1 M,
+    IsInvertibleModule M,
+    IsRankOne M
+  ) => TFAE.cycle (
+    \lam c => IsRankOne.toInvertible $ locallyFree-rankOne c,
+    IsRankOne.fromInvertible,
+    IsRankOne.toLocallyFree)
+
+\lemma locallyFree-rankOne {A : CRing} {M : LModule A} (c : IsLocallyFree1 M) : IsRankOne M \elim c
+  | inP (l,lc,c) => \case FinSet.finiteAC (\lam j => IsLocallyFree1.isFreeAt-char.1 (c j)) \with {
+    | inP h => \case (ProdFin (FinFin l.len) (FinFin l.len)).choice (\lam s => (h s.1).2 (h s.2).1) \with {
+      | inP g =>
+        \let | s => NatBSemilattice.FinJoin \lam ij => (g ij).1
+             | u j => (l j).2
+        \in uniform lc (\lam j => (h j).1) (\lam j => (h j).2) (\lam j => (h j).3) s (\lam i j => pow (u i) (s -' (g (i,j)).1) * (g (i,j)).2) \lam i j =>
+              pmap (*c _) (pmap (pow (u i)) (inv (<=_exists $ NatBSemilattice.FinJoin-cond (i,j)) *> NatSemiring.+-comm) *> pow_+) *> *c-assoc *> pmap (_ *c) (g (i,j)).3 *> inv *c-assoc
+    }
+  }
+  \where {
+    \lemma uniform {A : CRing} {M : LModule A} {l : Array (\Sigma A A)} (lc : A.BigSum (map (\lam s => s.1 * s.2) l) = 1) (e : Fin l.len -> M)
+                   (gen : \Pi (j : Fin l.len) (m : M) -> ∃ (n : Nat) (a : A) (pow (l j).2 n *c m = a *c e j)) (ann : \Pi (j : Fin l.len) {a : A} -> a *c e j = 0 -> ∃ (n : Nat) (pow (l j).2 n * a = 0))
+                   (s : Nat) (b : Fin l.len -> Fin l.len -> A) (bp : \Pi (i j : Fin l.len) -> pow (l i).2 s *c e j = b i j *c e i) : IsRankOne M
+      => \let | u j => (l j).2
+              | f (k : Fin l.len) => function (pow (u k) s) (e k) (annihilator lc e ann s b bp k) (generator lc e gen s b bp k)
+         \in \case pow-lin-comb1 lc (\lam _ => s Nat.+ s) \with {
+           | inP (ts,q) => inP (\lam k => (e k, linearMap_*c {A} {M} {RingLModule A} {ts k} (f k)),
+              pmap A.BigSum (exts \lam k => pmap (ts k *) $ function.function_gen *> inv pow_+) *> q, \lam k m => *c-assoc *> pmap (ts k *c) (function.function_*c {_} {_} {_} {_} {_} {generator lc e gen s b bp k} *> pmap (*c m) (inv function.function_gen)) *> inv *c-assoc)
+         }
+
+    -- | The annihilator of `e k` is killed by `u k ^ s`.
+    \lemma annihilator {A : CRing} {M : LModule A} {l : Array (\Sigma A A)} (lc : A.BigSum (map (\lam s => s.1 * s.2) l) = 1) (e : Fin l.len -> M)
+                       (ann : \Pi (j : Fin l.len) {a : A} -> a *c e j = 0 -> ∃ (n : Nat) (pow (l j).2 n * a = 0))
+                       (s : Nat) (b : Fin l.len -> Fin l.len -> A) (bp : \Pi (i j : Fin l.len) -> pow (l i).2 s *c e j = b i j *c e i) (k : Fin l.len) {d : A} (dk : d *c e k = 0) : pow (l k).2 s * d = 0
+      => \let u j => (l j).2
+         \in local-zero lc {RingLModule A} {pow (u k) s * d} \lam j =>
+              \case ann j {b j k * d} (pmap (*c _) *-comm *> *c-assoc *> pmap (d *c) (inv $ bp j k) *> inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc *> pmap (_ *c) dk *> M.*c_zro-right),
+                    ann j {b k j * b j k - pow (u k) s * pow (u j) s} (M.*c-rdistr_- *> pmap (_ -) (pmap (*c _) *-comm *> *c-assoc *> pmap (_ *c) (bp k j) *> inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc *> pmap (_ *c) (bp j k) *> inv *c-assoc) *> negative-right) \with {
+                | inP (n,p), inP (m,q) => inP (n Nat.+ m Nat.+ s, pmap (* _) (pow_+ *> pmap (* _) pow_+) *> combine p q)
+              }
+
+    \lemma combine {A : CRing} {x y z w b c d : A} (p : x * (b * d) = 0) (q : y * (c * b - w * z) = 0) : x * y * z * (w * d) = 0
+      => (equation.cRing : x * y * z * (w * d) = y * c * (x * (b * d)) - x * d * (y * (c * b - w * z))) *> pmap2 (\lam p q => y * c * p - x * d * q) p q *> simplify
+
+    \lemma generator {A : CRing} {M : LModule A} {l : Array (\Sigma A A)} (lc : A.BigSum (map (\lam s => s.1 * s.2) l) = 1) (e : Fin l.len -> M)
+                     (gen : \Pi (j : Fin l.len) (m : M) -> ∃ (n : Nat) (a : A) (pow (l j).2 n *c m = a *c e j))
+                     (s : Nat) (b : Fin l.len -> Fin l.len -> A) (bp : \Pi (i j : Fin l.len) -> pow (l i).2 s *c e j = b i j *c e i) (k : Fin l.len) (m : M) : ∃ (a : A) (pow (l k).2 s *c m = a *c e k)
+      => \let | (inP g) => FinSet.finiteAC (\lam j => gen j m)
+              | (inP (ts,q)) => pow-lin-comb1 lc (\lam j => (g j).1)
+         \in inP (A.BigSum (\lam j => ts j * (g j).2 * b k j),
+              pmap (_ *c) (inv M.ide_*c *> pmap (*c m) (inv q) *> M.*c_BigSum-rdistr) *> M.*c_BigSum-ldistr *>
+              pmap M.BigSum (exts \lam j => pmap (_ *c) (*c-assoc *> pmap (ts j *c) (g j).3 *> inv *c-assoc) *> inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc *> pmap (_ *c) (bp k j) *> inv *c-assoc) *> inv M.*c_BigSum-rdistr)
+
+    -- | If `v` kills the annihilator of `e` and the image of multiplication by `v` is generated by `e`, then there is a linear function `f` such that `f(m) * e = v^2 * m`.
+    \func function {A : CRing} {M : LModule A} (v : A) (e : M) (\property ann : \Pi {d : A} -> d *c e = 0 -> v * d = 0) (\property gen : \Pi (m : M) -> ∃ (a : A) (v *c m = a *c e)) : LinearMap M (RingLModule A) \cowith
+      | func m => (value v e ann gen m).1
+      | func-+ {m} {m'} => \case (value v e ann gen m).2, (value v e ann gen m').2 \with {
+        | inP (a,p,q), inP (a',p',q') => value-unique (*c-ldistr *> pmap2 (+) p p' *> inv *c-rdistr) *> ldistr *> inv (pmap2 (+) q q')
+      }
+      | func-*c {r} {m} => \case (value v e ann gen m).2 \with {
+        | inP (a,p,q) => value-unique (inv *c-assoc *> pmap (*c m) *-comm *> *c-assoc *> pmap (r *c) p *> inv *c-assoc) *> equation.cMonoid *> inv (pmap (r *) q)
+      }
+      \where {
+        \lemma value {A : CRing} {M : LModule A} (v : A) (e : M) (ann : \Pi {d : A} -> d *c e = 0 -> v * d = 0) (gen : \Pi (m : M) -> ∃ (a : A) (v *c m = a *c e)) (m : M)
+          : \Sigma (w : A) (∃ (a : A) (v *c m = a *c e) (w = v * a))
+          \level \lam s t => ext \case s.2, t.2 \with {
+            | inP (a,p,q), inP (a',p',q') => q *> AddGroup.fromZero (inv A.ldistr_- *> ann (M.*c-rdistr_- *> AddGroup.toZero (inv p *> p'))) *> inv q'
+          }
+          => \case gen m \with {
+            | inP (a,p) => (v * a, inP (a,p,idp))
+          }
+
+        \lemma value-unique {A : CRing} {M : LModule A} {v : A} {e : M} {ann : \Pi {d : A} -> d *c e = 0 -> v * d = 0} {gen : \Pi (m : M) -> ∃ (a : A) (v *c m = a *c e)} {m : M} {a : A} (p : v *c m = a *c e) : (value v e ann gen m).1 = v * a
+          => \case (value v e ann gen m).2 \with {
+            | inP (a',p',q') => q' *> AddGroup.fromZero (inv A.ldistr_- *> ann (M.*c-rdistr_- *> AddGroup.toZero (inv p' *> p)))
+          }
+
+        \lemma function_*c {A : CRing} {M : LModule A} {v : A} {e : M} {ann : \Pi {d : A} -> d *c e = 0 -> v * d = 0} {gen : \Pi (m : M) -> ∃ (a : A) (v *c m = a *c e)} {m : M} : function v e ann gen m *c e = v * v *c m
+          => \case (value v e ann gen m).2 \with {
+            | inP (a,p,q) => pmap (*c e) q *> *c-assoc *> pmap (v *c) (inv p) *> inv *c-assoc
+          }
+
+        \lemma function_gen {A : CRing} {M : LModule A} {v : A} {e : M} {ann : \Pi {d : A} -> d *c e = 0 -> v * d = 0} {gen : \Pi (m : M) -> ∃ (a : A) (v *c m = a *c e)} : function v e ann gen e = v * v
+          => value-unique idp
+      }
+  }
+
+-- | The tensor product of invertible modules is invertible.
+\lemma tensor-invertible {A : CRing} {M M' : LModule A} (i : IsInvertibleModule M) (i' : IsInvertibleModule M') : IsInvertibleModule (TensorProductModule M M')
+  => \let | N => DualModule M
+         | N' => DualModule M'
+         | R => RingLModule A
+         | K => TensorProductModule N' N
+         | MN => TensorProductModule M N
+         | M'N' => TensorProductModule M' N'
+         | RN => TensorProductModule R N
+         | M'N'_N => TensorProductModule M'N' N
+         | M'_K => TensorProductModule M' K
+         | MM'_K => TensorProductModule (TensorProductModule M M') K
+         | M_M'K => TensorProductModule M M'_K
+         | h1 => linearMap-inverse {A} {M'N'_N} {M'_K} (tensorAssoc M' N' N) tensorAssoc-equiv
+         | h2 : LinearMap M'N'_N RN => tensorMap {A} {M'N'} {R} {N} {N} (dualEvaluation M') (LinearMap.id {A} {N})
+         | h2e : IsEquiv h2 => tensorMap-equiv {A} {M'N'} {R} {N} {N} {dualEvaluation M'} {LinearMap.id {A} {N}} i' (inP idEquiv)
+         | h : LinearMap M'_K N => LinearMap.compose {A} {M'_K} {RN} {N} (tensorUnit N) (LinearMap.compose {A} {M'_K} {M'N'_N} {RN} h2 h1)
+         | he : IsEquiv h => IsEquiv.trans (IsEquiv.trans (IsEquiv.ret-equiv tensorAssoc-equiv) h2e) tensorUnit-equiv
+         | k : LinearMap M_M'K MN => tensorMap {A} {M} {M} {M'_K} {N} (LinearMap.id {A} {M}) h
+         | ke : IsEquiv k => tensorMap-equiv {A} {M} {M} {M'_K} {N} {LinearMap.id {A} {M}} {h} (inP idEquiv) he
+    \in IsInvertibleModule.fromTensor {A} {TensorProductModule M M'} {K}
+          (LinearMap.compose {A} {MM'_K} {MN} {R} (dualEvaluation M) (LinearMap.compose {A} {MM'_K} {M_M'K} {MN} k (tensorAssoc M M' K)))
+          (IsEquiv.trans (IsEquiv.trans tensorAssoc-equiv ke) i)
+
+-- | The dual of an invertible module is invertible.
+\lemma dual-invertible {A : CRing} {M : LModule A} (i : IsInvertibleModule M) : IsInvertibleModule (DualModule M)
+  => IsInvertibleModule.fromTensor {A} {DualModule M} {M} (LinearMap.compose {A} {TensorProductModule (DualModule M) M} {TensorProductModule M (DualModule M)} {RingLModule A} (dualEvaluation M) (tensorComm (DualModule M) M)) $
+      IsEquiv.trans (tensorComm-equiv {A} {DualModule M} {M}) i
+
+-- | The ring itself is an invertible module.
+\lemma ring-invertible {A : CRing} : IsInvertibleModule (RingLModule A)
+  => IsInvertibleModule.fromTensor (tensorUnit (RingLModule A)) tensorUnit-equiv
+
+-- | A free module of rank 1 is invertible.
+\lemma free-invertible {A : CRing} {M : LModule A} (f : LinearMap (RingLModule A) M) (fe : IsEquiv f) : IsInvertibleModule M
+  => \let g => linearMap-inverse {A} {RingLModule A} {M} f fe
+     \in IsInvertibleModule.fromTensor {A} {M} {RingLModule A} (LinearMap.compose {A} {TensorProductModule M (RingLModule A)} {TensorProductModule (RingLModule A) (RingLModule A)} {RingLModule A}
+          (tensorUnit (RingLModule A)) (tensorMap {A} {M} {RingLModule A} {RingLModule A} {RingLModule A} g (LinearMap.id {A} {RingLModule A})))
+          (IsEquiv.trans (tensorMap-equiv {A} {M} {RingLModule A} {RingLModule A} {RingLModule A} {g} {LinearMap.id {A} {RingLModule A}} (IsEquiv.ret-equiv fe) (inP idEquiv)) tensorUnit-equiv)
+
+-- | If `M` and `N` are generated by `e` and `e'` and `K` is free with basis `b e e'`, then `b` induces an isomorphism between the tensor product of `M` and `N` and `K`.
+\lemma tensorLift-free-equiv {A : CRing} {M N K : LModule A} (b : BilinearMap M N K) {e : M} {e' : N} (gen : \Pi (m : M) -> ∃ (a : A) (m = a *c e)) (gen' : \Pi (n : N) -> ∃ (a : A) (n = a *c e'))
+                             (be : IsEquiv \lam a => a *c b e e') : IsEquiv (tensorLift b)
+  => \let | T => TensorProductModule M N
+          | f => tensorLift b
+          | t : T => tensor {A} {M} {N} e e'
+          | rep (z : T) : ∃ (a : A) (z = a *c {T} t) => tensor-induction {A} {M} {N} (\lam z => ∃ (a : A) (z = a *c {T} t)) (inP (0, inv $ T.*c_zro-left {t}))
+              (\lam (inP (a,p)) (inP (a',p')) => inP (a + a', pmap2 (T.+) p p' *> inv (T.*c-rdistr {a} {a'} {t}))) (\lam m n => \case gen m, gen' n \with {
+                | inP (a,p), inP (a',p') => inP (a * a', pmap2 (tensor {A} {M} {N}) p p' *> tensor_*c-right {A} {M} {N} {a'} {a *c e} {e'} *> inv (T.*c-assoc {a'} {a} {t}) *> pmap (\lam z => z *c {T} t) *-comm)
+              }) z
+          | f_t {a : A} : f (a *c {T} t) = a *c b e e' => f.func-*c {a} {t} *> pmap (a *c) (tensorLift_tensor {A} {M} {N} {K} {b} {e} {e'})
+     \in IsEquiv.fromInjSurj
+          (AddGroupHom.injective {f} \lam {z} q => \case rep z \with {
+            | inP (a,p) => p *> pmap (\lam z => z *c {T} t) (IsEquiv.isInj be $ inv f_t *> pmap f (inv p) *> q *> inv K.*c_zro-left) *> T.*c_zro-left {t}
+          })
+          \lam k => \case IsEquiv.isSurj be k \with {
+            | inP (a,p) => inP (a *c {T} t, f_t *> p)
+          }

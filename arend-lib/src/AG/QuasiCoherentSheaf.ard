@@ -1,0 +1,130 @@
+{- | Quasi-coherent sheaves of modules on ringed locales.
+ -}
+
+\import AG.RingedLocale
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import Algebra.Module
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Arith.Nat
+\import Category
+\import Category.Functor
+\import Category.Subcat
+\import Category.Topos.Sheaf
+\import Category.Topos.Sheaf.Site
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.Lattice.CompleteLattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Set
+\import Set.SetCategory
+\open SubMonoid
+\open Monoid
+
+-- | A sheaf of modules on a ringed locale.
+\record ModuleSheaf.{u} (L : RingedLocale.{u}) \extends ModulePresheaf.{u} {
+  | P => L.L
+  | R => L.R.F
+  | isSheaf : IsSheaf {L.L} toSetPresheaf
+
+  -- | Sections are equal if they are equal locally.
+  \lemma separated {a : L} {U : Set L} (a<=U : a <= Join U) {m m' : sections a} (p : \Pi {b c : L} (Uc : U c) (bc : b <= c) (ba : b <= a) -> restrict ba m = restrict ba m') : m = m'
+    => path \lam i => SeparatedVPresheaf.separated-locale_<= (IsSheaf.makeSheaf {L.L} {SetBicat} {toSetPresheaf} isSheaf) a<=U {\Sigma} {\lam _ => m} {\lam _ => m'} (\lam Uy zy zx => ext \lam _ => p Uy zy zx) i ()
+
+  -- | Compatible sections over a covering can be glued.
+  \lemma glue {J : \Set u} {a : L} (P : J -> L) (Pa : \Pi (j : J) -> P j <= a) (a<=P : a <= Join (TSetIm P)) (s : \Pi (j : J) -> sections (P j))
+              (sc : \Pi (i j : J) -> restrict meet-left (s i) = restrict meet-right (s j)) : ∃ (m : sections a) (\Pi (j : J) -> restrict (Pa j) m = s j)
+    => \have r => (IsSheaf.makeSheaf {L.L} {SetBicat} {toSetPresheaf} isSheaf).sheaf-matchingFamily-surj {J} {a} {\lam j => (P j, Pa j)} (Covering.covering-basic $ a<=P <=∘ Join-univ (TSetIm-elim \lam j => Join-cond $ later (Pa j, TSetIm-con j))) {\Sigma} \new MatchingFamily {
+         | family j _ => s j
+         | isMatching {j} {j'} {z} {g} {g'} _ => ext \lam _ => inv (restrict-any (meet-univ g g') meet-left g) *> pmap (restrict _) (sc j j') *> restrict-any (meet-univ g g') meet-right g'
+       }
+       \in inP (r.1 (), \lam j => path \lam i => r.2 j i ())
+}
+
+-- | A sheaf of modules is quasi-coherent if its restrictions from affine opens to their principal opens are localizations.
+\record QuasiCoherentSheaf \extends ModuleSheaf
+  | isQuasiCoherentSheaf {a : L} (aff : L.IsAffineOpen a) {b : L} (ba : b <= a) {x : L.R a}
+    : L.IsPrincipalOpenAt ba x -> ModuleLocalization (powers x) (L.R.F.Func ba) {sections a} {sections b} (restrict ba)
+
+\instance QCoh.{u} (L : RingedLocale.{u}) : Precat (QuasiCoherentSheaf.{u} L)
+  => subPrecat {ModulePresheafPrecat L.R.F} (\lam (M : QuasiCoherentSheaf L) => M)
+
+-- | A morphism of quasi-coherent sheaves is an isomorphism if all of its components are bijective.
+\lemma quasiCoherentSheaf-iso.{u} {L : RingedLocale.{u}} {M N : QuasiCoherentSheaf.{u} L} (f : ModulePresheafHom M N) (e : \Pi (a : L) -> IsEquiv (f a)) : Iso {QCoh L} {M} {N} f
+  => \let i => modulePresheaf-iso f e \in \new Iso { | hinv => i.hinv | hinv_f => i.hinv_f | f_hinv => i.f_hinv }
+
+{- | Let `G` be a set of opens closed under principal opens such that the restriction maps of `F` from elements of `G` to their principal opens are localizations.
+ -   If the principal opens of `a` which belong to `G` generate the unit ideal, then the restriction maps of `F` from `a` to its principal opens are also localizations.
+ -}
+\lemma quasiCoherent-local.{u} {S : LocallyRingedLocale.{u}} (F : ModuleSheaf.{u} S) {G : S.L -> \Prop}
+  (Gp : \Pi {c d : S.L} (Gc : G c) (dc : d <= c) {y : S.R c} -> S.IsPrincipalOpenAt dc y -> G d)
+  (Gl : \Pi {c d : S.L} (Gc : G c) (dc : d <= c) {y : S.R c} -> S.IsPrincipalOpenAt dc y -> ModuleLocalization (powers y) (S.R.F.Func dc) {F.sections c} {F.sections d} (F.restrict dc))
+  {a : S.L} (aG : Ideal.sclosure {S.R a} (\lam u => ∃ (c : S.L) (G c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) 1)
+  {b : S.L} (ba : b <= a) {x : S.R a} (bx : S.IsPrincipalOpenAt ba x) : ModuleLocalization (powers x) (S.R.F.Func ba) {F.sections a} {F.sections b} (F.restrict ba) \elim aG
+  | inP (l,lc) =>
+    \let | (inP h) => FinSet.finiteAC (\lam j => (l j).2.2)
+         | c (j : Fin l.len) : S.L => (h j).1
+         | ca (j : Fin l.len) : c j <= a => (h j).3
+         | a<=c : a <= Join (TSetIm c) => S.locallyRinged-split_ide {a} {\new Array _ l.len \lam j => (l j).1 * (l j).2.1} (inv lc) <=∘ Join-univ
+                  \lam {e} (ea, inP (j,ei)) => (h j).4.2 ea (Inv.cfactor-right $ transport Inv func-* ei) <=∘ Join-cond (TSetIm-con j)
+         | L (j : Fin l.len) => Gl (h j).2 meet-left (S.principal_meet-left (ca j) ba bx)
+         | Cc j => F.sections (c j)
+         | R => S.R.F
+    \in \new ModuleLocalization {
+      | moduleLoc-inv {_} (inP (n,idp)) => transportInv Inv (MonoidHom.func-pow {R.Func ba}) $ Inv.Inv_pow bx.1
+      | moduleLoc-inj {m} p =>
+        \have (inP (k,q)) => uniform (\lam j k => pow (R.Func (ca j) x) k *c {Cc j} F.restrict (ca j) m = pow (R.Func (ca j) x) k *c {Cc j} 0) (\lam j k => pow-suc {_} {Cc j}) \lam j =>
+                ModuleLocalization.moduleLoc-inj1 (L j) $ F.restrict-any2 {_} {_} {b} {_} {_} {_} {meet-right} {ba} *> pmap (F.restrict meet-right) p *> (F.restrict meet-right).func-zro *> inv (F.restrict meet-left).func-zro
+        \in inP (pow x k, inP (k,idp), F.separated a<=c \lam {d} {e} (inP (j,cj=e)) de da =>
+              \let dc => de <=∘ =_<= (inv cj=e)
+              \in inv (F.restrict-any dc (ca j) da) *> pmap (F.restrict dc) (F.restrict-pow1 (ca j) *> q j *> LModule.*c_zro-right {Cc j}) *> (F.restrict dc).func-zro *> inv (F.restrict da).func-zro)
+      | moduleLoc-surj s =>
+        \let | Q j k => ∃ (m : Cc j) (R.Func meet-left (pow (R.Func (ca j) x) k) *c {F.sections (c j ∧ b)} F.restrict meet-right s = F.restrict meet-left m)
+             | (inP (k,q)) => uniform Q (\lam j k (inP (m,p)) => inP (R.Func (ca j) x *c {Cc j} m, pmap (*c {F.sections (c j ∧ b)} F.restrict meet-right s) (pmap (R.Func meet-left) *-comm *> (R.Func meet-left).func-*) *> *c-assoc {F.sections (c j ∧ b)} *> pmap (_ *c {F.sections (c j ∧ b)}) p *> inv F.restrict_*c))
+                  \lam j => \case ModuleLocalization.moduleLoc-surj1 (L j) (F.restrict meet-right s) \with {
+                    | inP (m,n,p) => inP (n, inP (m,p))
+                  }
+             | (inP t) => FinSet.finiteAC q
+             | n j : Cc j => (t j).1
+             | n-restrict (j : Fin l.len) {e : S.L} (ec : e <= c j) (eb : e <= b) (ea : e <= a) : F.restrict ec (n j) = pow (R.Func ea x) k *c {F.sections e} F.restrict eb s
+               => inv (F.restrict-any (meet-univ ec eb) meet-left ec) *> pmap (F.restrict (meet-univ ec eb)) (inv (t j).2) *> F.restrict_*c *>
+                   pmap2 (*c {F.sections e}) (F.restrict-ring (meet-univ ec eb) meet-left ec *> (R.Func ec).func-pow *> pmap (pow __ k) (F.restrict-ring ec (ca j) ea)) (F.restrict-any (meet-univ ec eb) meet-right eb)
+             | ov i j : c i ∧ c j <= a => meet-left <=∘ ca i
+             | Q2 i j e => pow (R.Func (ov i j) x) e *c {F.sections (c i ∧ c j)} F.restrict meet-left (n i) = pow (R.Func (ov i j) x) e *c {F.sections (c i ∧ c j)} F.restrict meet-right (n j)
+             | (inP (e,r)) => uniform (\lam i e => \Pi (j : Fin l.len) -> Q2 i j e) (\lam i e p j => pow-suc {_} {F.sections (c i ∧ c j)} (p j)) \lam i =>
+                  uniform (\lam j e => Q2 i j e) (\lam j e p => pow-suc {_} {F.sections (c i ∧ c j)} p) \lam j =>
+                    ModuleLocalization.moduleLoc-inj1 (Gl (Gp (h i).2 meet-left (S.principal_meet-left (ca i) (ca j) (h j).4)) meet-left (S.principal_meet-left (ov i j) ba bx)) $
+                      F.restrict-any meet-left meet-left (meet-left <=∘ meet-left) *> n-restrict i (meet-left <=∘ meet-left) meet-right (meet-left <=∘ ov i j) *>
+                      inv (F.restrict-any meet-left meet-right (meet-left <=∘ meet-right) *> n-restrict j (meet-left <=∘ meet-right) meet-right (meet-left <=∘ ov i j))
+             | (inP (m,mp)) => F.glue c ca a<=c (\lam j => pow (R.Func (ca j) x) e *c {Cc j} n j) \lam i j => F.restrict-pow meet-left (ca i) (ov i j) *> r i j *> inv (F.restrict-pow meet-right (ca j) (ov i j))
+        \in inP (m, pow x (e Nat.+ k), inP (_, idp), F.separated (ba <=∘ a<=c) \lam {d} {e'} (inP (j,cj=e')) de db =>
+              \let | dc => de <=∘ =_<= (inv cj=e')
+                   | da => db <=∘ ba
+                   | Fd => F.sections d
+              \in F.restrict_*c *> pmap (*c {Fd} F.restrict db s) (F.restrict-ring db ba da *> (R.Func da).func-pow *> Monoid.pow_+) *> *c-assoc {Fd} *> pmap (_ *c {Fd}) (inv $ n-restrict j dc db da) *>
+                  inv (F.restrict-any db ba da *> inv (F.restrict-any dc (ca j) da) *> pmap (F.restrict dc) (mp j) *> F.restrict-pow dc (ca j) da))
+    }
+  \where {
+    \lemma uniform {n : Nat} (P : Fin n -> Nat -> \Prop) (Ps : \Pi (j : Fin n) (k : Nat) -> P j k -> P j (suc k)) (Pe : \Pi (j : Fin n) -> ∃ (k : Nat) (P j k)) : ∃ (k : Nat) (\Pi (j : Fin n) -> P j k)
+      => \have (inP h) => FinSet.finiteAC Pe
+         \in inP (NatBSemilattice.FinJoin \lam j => (h j).1, \lam j => transport (P j) (<=_exists $ NatBSemilattice.FinJoin-cond j {\lam j => (h j).1}) $ add (Ps j) (h j).2)
+
+    \lemma add {P : Nat -> \Prop} (Ps : \Pi (k : Nat) -> P k -> P (suc k)) {k d : Nat} (p : P k) : P (k Nat.+ d) \elim d
+      | 0 => p
+      | suc d => Ps _ (add Ps p)
+
+    \lemma pow-suc {R : CRing} {M : LModule R} {x : R} {k : Nat} {u v : M} (p : pow x k *c u = pow x k *c v) : pow x (suc k) *c u = pow x (suc k) *c v
+      => pmap (*c u) *-comm *> *c-assoc *> pmap (x *c) p *> inv (pmap (*c v) *-comm *> *c-assoc)
+  }

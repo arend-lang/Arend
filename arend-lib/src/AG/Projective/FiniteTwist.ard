@@ -1,0 +1,128 @@
+{- | Twisting sheaves on finite projective scheme sites.
+ -   They are line bundles: {finiteTwistingSheaf} over a face `T` is free with basis `x_t^k` for every `t` in `T` ({faceBasis-equiv}),
+ -   and the transition functions between such bases are `(x_t / x_{t'})^k` ({faceBasis-transition}).
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.Twist
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.Tensor
+\import Algebra.Group
+\import Algebra.Group.InvGroup
+\import Algebra.Module
+\import Algebra.Module.Invertible
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Algebra.Ring.SubRing
+\import Arith.Int
+\import Category
+\import Data.Bool
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+\open SubMonoid
+
+-- | The element `x_t` for `t` in `T`, considered as an invertible element of the localization at `x_T`.
+\func faceUnit {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) : InvGroup (LocRing (powers (faceProd x T.1)))
+  => (locR (x t), \case inverse xh Tt \with {
+    | inP (y,yt,p) => Inv.rmake y p
+  })
+  \where {
+    \lemma inverse {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true)
+      : ∃ (y : LocRing (powers (faceProd x T.1))) (IsTwisted -1 y) (locR (x t) * y = 1)
+      => twist-inverse (inP (_, faceProd.isHomogen xh T.1)) (xh t) (faceProd.divides-elem Tt)
+
+    \lemma twisted {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) : IsTwisted 1 (faceUnit xh {T} Tt).1
+      => inP ((x t, 1, SubMonoid.contains_ide {powers _}), idp, 0, R.homogen-ide, xh t)
+
+    \lemma twisted-inv {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) : IsTwisted -1 (faceUnit xh {T} Tt).2.inv
+      => \case inverse xh {T} Tt \with {
+        | inP (y,yt,p) => transport (IsTwisted -1) (Inv.inv-isUnique (Inv.rmake y p) (faceUnit xh {T} Tt).2 idp) yt
+      }
+  }
+
+-- | The `k`-th twisting sheaf on a finite projective scheme site.
+\func finiteTwistingSheaf.{u} (R : GradedCRing.{u}) {n : Nat} (x : Array R n) (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) (k : Int) : LineBundle.{u} (finiteProjSite R x xh) \cowith
+  | ModulePresheaf => ModulePresheaf-restriction (faceIncl x xh) (twistingSheaf R k)
+  | isQuasiCoherent ba xl => QuasiCoherentModule.isQuasiCoherent {twistingSheaf R k} ((faceIncl x xh).func-<= ba) xl
+  | isLineBundle T => \case T.2 \with {
+    | inP (t,Tt) => locallyFree1<->invertible 1 0 $ sections-invertible xh {T} Tt
+  }
+  \where {
+    \lemma sections-invertible {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) {k : Int}
+      : IsInvertibleModule (TwistModule (powers (faceProd x T.1)) k)
+      => free-invertible {HomogenLocRing (powers (faceProd x T.1))} {TwistModule (powers (faceProd x T.1)) k} (twistBasis.generatorMap {_} {TwistModule (powers (faceProd x T.1)) k} (faceBasis xh {T} Tt k)) (faceBasis-equiv xh {T} Tt)
+  }
+
+-- | The basis `x_t^k` of the module of sections of `O(k)` over `T`.
+\func faceBasis {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) (k : Int) : TwistModule (powers (faceProd x T.1)) k
+  => twistBasis (faceUnit xh {T} Tt) (faceUnit.twisted xh {T} Tt) (faceUnit.twisted-inv xh {T} Tt) k
+
+-- | The module of sections of `O(k)` over `T` is free of rank 1 with basis `x_t^k`.
+\lemma faceBasis-equiv {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) {k : Int}
+  : IsEquiv (\lam (a : HomogenLocRing (powers (faceProd x T.1))) => a *c {TwistModule (powers (faceProd x T.1)) k} faceBasis xh {T} Tt k)
+  => twistBasis.equiv
+
+-- | The fraction `x_t / x_{t'}`.
+\func faceFraction {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t t' : Fin n} (Tt : T.1 t = true) (Tt' : T.1 t' = true) : InvGroup (HomogenLocRing (powers (faceProd x T.1)))
+  => (elem xh {T} Tt Tt', HomogenLocRing.homogen-Inv1 (inP (_, faceProd.isHomogen xh T.1)) $ Inv.product (faceUnit xh {T} Tt).2 (Group.inverse {InvGroup _} (faceUnit xh {T} Tt')).2)
+  \where {
+    \func elem {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t t' : Fin n} (Tt : T.1 t = true) (Tt' : T.1 t' = true) : HomogenLocRing (powers (faceProd x T.1))
+      => ((faceUnit xh {T} Tt).1 * (faceUnit xh {T} Tt').2.inv, \case IsTwisted.product {_} {_} {1} {neg 1} (faceUnit.twisted xh {T} Tt) (faceUnit.twisted-inv xh {T} Tt') \with {
+        | inP (y,p,k,y2h,y1h) => inP (y,p,k,y1h,y2h)
+      })
+  }
+
+-- | The fraction `x_t / x_{t'}` is characterized by the equation `x_t / x_{t'} * x_{t'} = x_t`.
+\lemma faceFraction-char {R : GradedCRing} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {T : Face n} {t t' : Fin n} {Tt : T.1 t = true} {Tt' : T.1 t' = true}
+  : (faceFraction xh {T} Tt Tt').1.1 * locR (x t') = locR (x t)
+  => *-assoc *> pmap (_ *) (faceUnit xh {T} Tt').2.inv-left *> ide-right
+
+-- | The transition function between the bases `x_t^k` and `x_{t'}^k` is `(x_t / x_{t'})^k`.
+\lemma faceBasis-transition {R : GradedCRing} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {T : Face n} {t t' : Fin n} {Tt : T.1 t = true} {Tt' : T.1 t' = true} {k : Int}
+  : faceBasis xh {T} Tt k = invPow (faceFraction xh {T} Tt Tt') k *c {TwistModule (powers (faceProd x T.1)) k} faceBasis xh {T} Tt' k
+  => \let | u : InvGroup (LocRing (powers (faceProd x T.1))) => ((faceFraction.elem xh {T} Tt Tt').1, Inv.product (faceUnit xh {T} Tt).2 (Group.inverse {InvGroup _} (faceUnit xh {T} Tt')).2)
+          | p : faceUnit xh {T} Tt = u Semigroup.* {InvGroup _} faceUnit xh {T} Tt' => ext $ inv $ faceFraction-char {_} {_} {_} {xh} {T} {_} {_} {Tt} {Tt'}
+     \in ext $ pmap (invPow __ k) p *> invPow_* {_} {u} {faceUnit xh {T} Tt'} {k} *>
+          pmap (* _) (inv $ func-invPow (ICRing.embed {_} {HomogenLocRing.subRing {R} {powers (faceProd x T.1)}}) {faceFraction xh {T} Tt Tt'} {u} idp)
+
+-- | Restriction maps preserve the bases.
+\lemma faceBasis-restrict.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {T U : Face n} (UT : U <= T) {t : Fin n} {Tt : T.1 t = true} {k : Int}
+  : (finiteTwistingSheaf R x xh k).restrict {U} {T} (\lam {_} => UT) (faceBasis xh {T} Tt k) = faceBasis xh {U} (UT Tt) k
+  => ext $ func-invPow (Proj.SpecStructureSheaf.Func ((faceIncl x xh).func-<= {U} {T} \lam {_} => UT)) $ twistingSheaf.Func_locR ((faceIncl x xh).func-<= {U} {T} \lam {_} => UT)
+
+-- | The multiplication map `O(k) ⊗ O(m) -> O(k + m)`.
+\func finiteTwistingSheaf-product.{u} (R : GradedCRing.{u}) {n : Nat} (x : Array R n) (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) (k m : Int)
+  : ModulePresheafHom (tensorModule (finiteTwistingSheaf R x xh k) (finiteTwistingSheaf R x xh m)) (finiteTwistingSheaf R x xh (k + m)) \cowith
+  | hom T => (twistingSheaf-product R k m).hom (faceIncl x xh T)
+  | hom-natural {b} {a} ba {z} => (twistingSheaf-product R k m).hom-natural {faceIncl x xh b} {faceIncl x xh a} ((faceIncl x xh).func-<= ba) {z}
+
+-- | The multiplication map is an isomorphism.
+\lemma finiteTwistingSheaf-product-iso.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {k m : Int}
+  : Iso {QMod (finiteProjSite R x xh)} {tensorModule (finiteTwistingSheaf R x xh k) (finiteTwistingSheaf R x xh m)} {finiteTwistingSheaf R x xh (k + m)} (finiteTwistingSheaf-product R x xh k m)
+  => quasiCoherent-iso {finiteProjSite R x xh} {tensorModule (finiteTwistingSheaf R x xh k) (finiteTwistingSheaf R x xh m)} {finiteTwistingSheaf R x xh (k + m)} (finiteTwistingSheaf-product R x xh k m) \lam T => \case T.2 \with {
+    | inP (t,Tt) => product-equiv xh {T} Tt
+  }
+  \where {
+    \lemma product-equiv {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true) {k m : Int}
+      : IsEquiv (tensorLift {_} {TwistModule (powers (faceProd x T.1)) k} {TwistModule (powers (faceProd x T.1)) m} {TwistModule (powers (faceProd x T.1)) (k + m)} (TwistModule.productMap (powers (faceProd x T.1)) k m))
+      => tensorLift-free-equiv {_} {TwistModule (powers (faceProd x T.1)) k} {TwistModule (powers (faceProd x T.1)) m} {TwistModule (powers (faceProd x T.1)) (k + m)} (TwistModule.productMap (powers (faceProd x T.1)) k m)
+          {faceBasis xh {T} Tt k} {faceBasis xh {T} Tt m}
+          (\lam y => TruncP.map (IsEquiv.isSurj (faceBasis-equiv xh {T} Tt) y) \lam s => (s.1, inv s.2))
+          (\lam y => TruncP.map (IsEquiv.isSurj (faceBasis-equiv xh {T} Tt) y) \lam s => (s.1, inv s.2))
+          (transportInv (\lam e => IsEquiv (\lam a => a *c {TwistModule (powers (faceProd x T.1)) (k + m)} e)) twistBasis.product $ faceBasis-equiv xh {T} Tt)
+  }

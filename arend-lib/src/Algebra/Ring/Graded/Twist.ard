@@ -1,0 +1,265 @@
+{- | Homogeneous elements of localizations of graded rings of an arbitrary integer degree.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.InvGroup
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open Monoid
+\open SubMonoid
+\open LModule(pullback)
+\open LocRing(isLocalization \as LR)
+
+-- | Homogeneous elements of an integer degree: there are no non-zero elements of negative degrees.
+\func HomogenInt {R : GradedCRing} (a : R) (n : Int) : \Prop \elim n
+  | pos n => R.isHomogen a n
+  | neg (suc _) => a = 0
+  \where {
+    \lemma zero {R : GradedCRing} {n : Int} : HomogenInt {R} 0 n \elim n
+      | pos n => homogen-zro
+      | neg (suc n) => idp
+
+    \lemma ofZero {R : GradedCRing} {a : R} (p : a = 0) {n : Int} : HomogenInt a n
+      => transportInv (HomogenInt __ n) p zero
+
+    \lemma sum {R : GradedCRing} {n : Int} {a b : R} (ah : HomogenInt a n) (bh : HomogenInt b n) : HomogenInt (a + b) n \elim n
+      | pos n => homogen-+ ah bh
+      | neg (suc n) => pmap2 (+) ah bh *> zro-left
+
+    \lemma neg' {R : GradedCRing} {n : Int} {a : R} (ah : HomogenInt a n) : HomogenInt (negative a) n \elim n
+      | pos n => R.homogen-negative ah
+      | neg (suc n) => pmap negative ah *> R.negative_zro
+
+    \lemma product {R : GradedCRing} {n m : Int} {a b : R} (ah : HomogenInt a n) (bh : HomogenInt b m) : HomogenInt (a * b) (n + m) \elim n, m
+      | pos n, pos m => homogen-* ah bh
+      | neg (suc n), _ => ofZero $ pmap (* b) ah *> R.zro_*-left
+      | pos n, neg (suc m) => ofZero $ pmap (a *) bh *> R.zro_*-right
+
+    \lemma isNat {R : GradedCRing} {n : Int} {a : R} (ah : HomogenInt a n) : (a = 0) || (\Sigma (k : Nat) (n = pos k) (R.isHomogen a k)) \elim n
+      | pos n => byRight (n, idp, ah)
+      | neg (suc n) => byLeft ah
+  }
+
+-- | Elements of the localization of a graded ring that can be presented as `x / y` with `deg(x) = n + deg(y)`.
+\type IsTwisted {R : GradedCRing} {S : SubMonoid R} (n : Int) (x : LocRing S) : \Prop
+  => ∃ (y : \Sigma (x y : R) (S y)) (x = inl~ y) (k : Nat) (isHomogen y.2 k) (HomogenInt y.1 (n + pos k))
+  \where {
+    \lemma zero {R : GradedCRing} {S : SubMonoid R} {n : Int} : IsTwisted {R} {S} n 0
+      => inP ((0, 1, S.contains_ide), idp, 0, R.homogen-ide, HomogenInt.zero)
+
+    \lemma product {R : GradedCRing} {S : SubMonoid R} {n m : Int} {x y : LocRing S} (xt : IsTwisted n x) (yt : IsTwisted m y) : IsTwisted (n + m) (x * y) \elim xt, yt
+      | inP (x',x~x',k,x2h,x1h), inP (y',y~y',l,y2h,y1h) => inP ((x'.1 * y'.1, x'.2 * y'.2, contains_* x'.3 y'.3), pmap2 (*) x~x' y~y', k Nat.+ l, homogen-* x2h y2h,
+          transport (HomogenInt _) (equation.abGroup : (n + pos k) + (m + pos l) = (n + m) + (pos k + pos l)) $ HomogenInt.product x1h y1h)
+
+    \lemma ofHomogen {R : GradedCRing} {S : SubMonoid R} {x : HomogenLocRing S} : IsTwisted 0 x.1
+      => \case x.2 \with {
+        | inP (y,p,k,y1h,y2h) => inP (y, p, k, y2h, y1h)
+      }
+  }
+
+-- | The submodule of homogeneous fractions of degree `n`.
+\func twistSubmodule {R : GradedCRing} (S : SubMonoid R) (n : Int) : SubLModule (HomogenLocRing S) (pullback (ICRing.embed {LocRing S} {HomogenLocRing.subRing}) (RingLModule (LocRing S))) \cowith
+  | contains => IsTwisted n
+  | contains_zro => IsTwisted.zero
+  | contains_+ (inP (x',x~x',k,x2h,x1h)) (inP (y',y~y',l,y2h,y1h)) => inP ((x'.1 * y'.2 + y'.1 * x'.2, x'.2 * y'.2, contains_* x'.3 y'.3), pmap2 (+) x~x' y~y', k Nat.+ l, homogen-* x2h y2h,
+      HomogenInt.sum (transport (HomogenInt _) (IntRing.+-assoc {n} {pos k} {pos l}) $ HomogenInt.product {R} {_} {pos l} x1h y2h)
+                     (transport (HomogenInt _) (equation.abGroup : (n + pos l) + pos k = n + (pos k + pos l)) $ HomogenInt.product {R} {_} {pos k} y1h x2h))
+  | contains_negative (inP (x',x~x',k,x2h,x1h)) => inP ((negative x'.1, x'.2, x'.3), pmap negative x~x', k, x2h, HomogenInt.neg' x1h)
+  | contains_*c {a} bt => transport (IsTwisted __ _) zro-left $ IsTwisted.product IsTwisted.ofHomogen bt
+
+-- | The module of homogeneous fractions of degree `n`.
+\func TwistModule {R : GradedCRing} (S : SubMonoid R) (n : Int) : LModule (HomogenLocRing S)
+  => IModule (twistSubmodule S n)
+  \where {
+    -- | Fractions of degree 0 are precisely the elements of the homogeneous localization.
+    \func zeroTwist {R : GradedCRing} (S : SubMonoid R) : LinearMap (RingLModule (HomogenLocRing S)) (TwistModule S 0) \cowith
+      | func x => (x.1, IsTwisted.ofHomogen)
+      | func-+ => idp
+      | func-*c => idp
+
+    \lemma zeroTwist-equiv {R : GradedCRing} {S : SubMonoid R} (Sh : \Pi {y : R} -> S y -> ∃ (k : Nat) (isHomogen y k)) : IsEquiv (zeroTwist S)
+      => IsEquiv.fromInjSurj (\lam p => ext $ pmap __.1 p) \lam (x,xt) => \case xt \with {
+        | inP (y,p,k,y2h,y1h) => inP ((x, inP (y,p,k,y1h,y2h)), idp)
+      }
+
+    -- | The product of fractions of degrees `n` and `m`.
+    \func productMap {R : GradedCRing} (S : SubMonoid R) (n m : Int) : BilinearMap (TwistModule S n) (TwistModule S m) (TwistModule S (n + m)) \cowith
+      | func x y => (x.1 * y.1, IsTwisted.product x.2 y.2)
+      | linear-left => \new LinearMap {
+        | func-+ => ext rdistr
+        | func-*c => ext *-assoc
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => ext ldistr
+        | func-*c => ext $ inv *-assoc *> pmap (* _) *-comm *> *-assoc
+      }
+  }
+
+-- | If the image of a fraction under the canonical map `R[a⁻¹] -> R[b⁻¹]` is homogeneous of degree `n`, then it is the image of such a fraction.
+\lemma twist-conv {R : GradedCRing} {a b : R} (ah : R.IsHomogen a) (bh : R.IsHomogen b) (a|b : TruncP (LDiv a b))
+                  {f : RingHom (LocRing (powers a)) (LocRing (powers b))} (fl : \Pi (r : R) -> f (locR r) = locR r)
+                  {n : Int} {x : LocRing (powers a)} (xt : IsTwisted n (f x))
+  : ∃ (y : LocRing (powers a)) (IsTwisted n y) (f x = f y) \elim ah, bh, a|b, x, xt
+  | inP (an,ah), inP (bn,bh), inP a|b, in~ (x',_,inP (k,idp)), inP (y,p,l,y2h,y1h) => \case HomogenInt.isNat y1h \with {
+    | byLeft q => inP (0, IsTwisted.zero, p *> ~-lequiv1 {_} {powers b} {y} {0, 1, SubMonoid.contains_ide {powers b}} (pmap (* 1) q *> R.zro_*-left *> inv R.zro_*-left) *> inv f.func-zro)
+    | byRight (d,dp,yh) =>
+      \have | fq (r : R) : f (inl~ (r, pow a k, inP (k,idp))) * locR (pow a k) = locR r
+                => pmap (_ *) (inv $ fl _) *> inv f.func-* *> pmap f (~-lequiv1 {_} {powers a} {r * pow a k, pow a k * 1, _} {r, 1, _} equation.cMonoid) *> fl r
+            | ai : Inv {LocRing (powers b)} (locR (pow a k)) => transportInv Inv locR.func-pow $ Inv.Inv_pow $ Inv.Inv_LDiv (Localization.localization-inv {LR {R} {powers b}} powers-id) (RingHom.func-LDiv {locR {_} {powers b}} a|b)
+      \in \case ~-unlequiv $ pmap (* locR (pow a k)) (inv p) *> fq x' \with {
+        | inP (_, inP (m,idp), q) => \case R.homogen-factor {y.2 * pow b m} {y.1 * pow a k * pow b m} (LDiv.make x' $ equation.cMonoid {q})
+                                            (inP (_, homogen-* (homogen-* yh $ R.homogen-pow ah) $ R.homogen-pow bh)) (inP (_, homogen-* y2h $ R.homogen-pow bh)) \with {
+          | inP (c,j,ch,cp) => \case R.degree-unique (homogen-* (homogen-* yh $ R.homogen-pow ah {k}) $ R.homogen-pow bh {m}) $ transportInv (isHomogen __ _) cp $ homogen-* (homogen-* y2h $ R.homogen-pow bh {m}) ch \with {
+            | inl z => inP (0, IsTwisted.zero, p *> localization-zro-char.2 (inP (pow b (k Nat.+ m), later $ inP (k Nat.+ m, idp),
+                pmap (y.1 *) (pow_+ *> pmap (* _) (pmap (pow __ k) (inv a|b.inv-right) *> R.pow_*-comm)) *> equation.cMonoid *> pmap (* pow a|b.inv k) z *> R.zro_*-left)) *> inv f.func-zro)
+            | inr e => inP (inl~ (c, pow a k, inP (k,idp)), inP (_, idp, an Nat.* k, R.homogen-pow ah, transport (HomogenInt c) (degree-eq dp e) ch),
+                p *> ai.inv-cancel-right {inl~ y} {f (inl~ (c, pow a k, inP (k,idp)))} (~-lequiv (pow b m) (later $ inP (m,idp)) (equation.cMonoid {cp}) *> inv (fq c)))
+          }
+        }
+      }
+  }
+  \where {
+    \lemma degree-eq {n : Int} {d l s t j : Nat} (p : n + pos l = pos d) (e : d Nat.+ s Nat.+ t = l Nat.+ t Nat.+ j) : pos j = n + pos s
+      => \have q : pos d + pos s + pos t = pos l + pos t + pos j => pmap pos e
+         \in linarith
+  }
+
+-- | If the map `R[a⁻¹]_0 -> R[b⁻¹]_0` is a localization, then the map `R[a⁻¹] -> R[b⁻¹]` is a localization at the same element.
+\lemma homogenLoc-full {R : GradedCRing} {a b : R} {an bn : Nat} (ah : isHomogen a (suc an)) (bh : isHomogen b bn)
+                       {f : RingHom (LocRing (powers a)) (LocRing (powers b))} (fl : \Pi (r : R) -> f (locR r) = locR r)
+                       {f0 : RingHom (HomogenLocRing (powers a)) (HomogenLocRing (powers b))} (ff : \Pi (x : HomogenLocRing (powers a)) -> (f0 x).1 = f x.1)
+                       {x : HomogenLocRing (powers a)} (L : Localization (powers x) (HomogenLocRing (powers b)) f0)
+  : Localization (powers x.1) (LocRing (powers b)) f
+  => \let | L0 : Localization (powers (locR b)) (LocRing (powers b)) f => Localization.factor-right1 LR LR fl
+           | eta : HomogenLocRing (powers a) => HomogenLocRing.fromSType {R} {powers a} (pow b (suc an), pow a bn, later $ inP (bn,idp)) (R.homogen-pow bh {suc an}) $ transport (isHomogen _) *-comm $ R.homogen-pow ah {bn}
+     \in Localization.transportSubMonoid1 L0
+          (\case L0.inv-char.1 (transport Inv (ff x) $ (ICRing.embed {_} {HomogenLocRing.subRing {R} {powers b}}).func-Inv $ L.localization-inv powers-id) \with {
+            | inP (y, inP (n,p)) => inP (n, LDiv.make y $ inv p)
+          })
+          (\case L.inv-char.1 (eta-inv {R} {a} {b} {suc an} {bn} (inP (bn,bh)) fl {f0} ff {eta} idp) \with {
+            | inP (y, inP (n,p)) => inP (n, LDiv.make (inl~ (pow b an, pow a bn, later $ inP (bn,idp)) * y.1) $ inv *-assoc *>
+                pmap (* y.1) (~-lequiv1 {_} {powers a} {b * pow b an, 1 * pow a bn, _} {pow b (suc an), pow a bn, _} equation.cMonoid) *> inv (pmap __.1 p) *> (ICRing.embed {_} {HomogenLocRing.subRing {R} {powers a}}).func-pow)
+          })
+  \where {
+    \lemma eta-inv {R : GradedCRing} {a b : R} {n m : Nat} (bh : R.IsHomogen b)
+                   {f : RingHom (LocRing (powers a)) (LocRing (powers b))} (fl : \Pi (r : R) -> f (locR r) = locR r)
+                   {f0 : RingHom (HomogenLocRing (powers a)) (HomogenLocRing (powers b))} (ff : \Pi (x : HomogenLocRing (powers a)) -> (f0 x).1 = f x.1)
+                   {x : HomogenLocRing (powers a)} (xp : x.1 = inl~ (pow b n, pow a m, inP (m,idp))) : Inv (f0 x)
+      => \have | p : f x.1 * locR (pow a m) = pow (locR b) n => pmap (f __ * _) xp *> pmap (_ *) (inv $ fl _) *> inv f.func-* *>
+                        pmap f (~-lequiv1 {_} {powers a} {pow b n * pow a m, pow a m * 1, _} {pow b n, 1, _} equation.cMonoid) *> fl _ *> locR.func-pow
+               | i : Inv {LocRing (powers b)} (pow (locR b) n) => Inv.Inv_pow $ Localization.localization-inv {LR {R} {powers b}} powers-id
+         \in HomogenLocRing.homogen-Inv1 bh $ transportInv Inv (ff x) $ Inv.Inv_LDiv i $ LDiv.make _ p
+  }
+
+-- | The restriction of a canonical map between localizations of a graded ring to homogeneous fractions of degree `n`.
+\func twistMap {R : GradedCRing} {S T : SubMonoid R} {f : RingHom (LocRing S) (LocRing T)} {f0 : RingHom (HomogenLocRing S) (HomogenLocRing T)} (\property ff : \Pi (x : HomogenLocRing S) -> (f0 x).1 = f x.1)
+               (n : Int) (\property ft : \Pi {x : LocRing S} -> IsTwisted n x -> IsTwisted n (f x)) : LinearMap (TwistModule S n) (pullback f0 (TwistModule T n)) \cowith
+  | func x => (f x.1, ft x.2)
+  | func-+ => ext f.func-+
+  | func-*c {r} {x} => ext $ f.func-* *> pmap (* f x.1) (inv $ ff r)
+
+-- | If `b = a * c`, then the canonical map `R[a⁻¹] -> R[b⁻¹]` preserves homogeneous fractions of degree `n`.
+\lemma twist-func {R : GradedCRing} {a b : R} (ah : R.IsHomogen a) (bh : R.IsHomogen b) (a|b : TruncP (LDiv a b))
+                  {f : RingHom (LocRing (powers a)) (LocRing (powers b))} (fl : \Pi (r : R) -> f (locR r) = locR r)
+                  {n : Int} {x : LocRing (powers a)} (xt : IsTwisted n x) : IsTwisted n (f x) \elim ah, a|b, xt
+  | inP (an,ah), inP a|b, inP ((x,_,inP (k,idp)), p, l, akh, xh) => \case R.homogen-factor a|b bh (inP (an,ah)) \with {
+    | inP (c,cn,ch,q) =>
+      \have ai : Inv {LocRing (powers b)} (locR (pow a k)) => transportInv Inv locR.func-pow $ Inv.Inv_pow $ Inv.Inv_LDiv (Localization.localization-inv {LR {R} {powers b}} powers-id) (RingHom.func-LDiv {locR {_} {powers b}} a|b)
+      \in inP ((x * pow c k, pow b k, inP (k,idp)),
+            ai.inv-cancel-right $ pmap (f __ * _) p *> pmap (_ *) (inv $ fl _) *> inv f.func-* *> pmap f (~-lequiv1 {_} {powers a} {x * pow a k, pow a k * 1, _} {x, 1, _} equation.cMonoid) *> fl x *>
+              ~-lequiv1 {_} {powers b} {x, 1, _} {x * pow c k * pow a k, pow b k * 1, _} (equation.cMonoid {pmap (pow __ k) q *> R.pow_*-comm {a} {c} {k}}),
+            l Nat.+ cn Nat.* k, transportInv (isHomogen __ _) (pmap (pow __ k) q *> R.pow_*-comm) $ homogen-* akh $ R.homogen-pow ch,
+            transport (HomogenInt _) (IntRing.+-assoc {n} {pos l} {pos (cn Nat.* k)}) $ HomogenInt.product {R} {_} {pos (cn Nat.* k)} xh (R.homogen-pow ch))
+  }
+
+-- | If the map `R[a⁻¹]_0 -> R[b⁻¹]_0` is a localization, then so is the map `R[a⁻¹]_n -> R[b⁻¹]_n`.
+\lemma twist-localization {R : GradedCRing} {a b : R} {an bn : Nat} (ah : isHomogen a (suc an)) (bh : isHomogen b bn) (a|b : TruncP (LDiv a b))
+                          {f : RingHom (LocRing (powers a)) (LocRing (powers b))} (fl : \Pi (r : R) -> f (locR r) = locR r)
+                          {f0 : RingHom (HomogenLocRing (powers a)) (HomogenLocRing (powers b))} (ff : \Pi (x : HomogenLocRing (powers a)) -> (f0 x).1 = f x.1)
+                          {x : HomogenLocRing (powers a)} (L : Localization (powers x) (HomogenLocRing (powers b)) f0) {n : Int} (ft : \Pi {x : LocRing (powers a)} -> IsTwisted n x -> IsTwisted n (f x))
+  : ModuleLocalization (powers x) f0 {TwistModule (powers a) n} {TwistModule (powers b) n} (twistMap {R} {powers a} {powers b} {f} {f0} ff n ft) \cowith
+  | moduleLoc-inv => L.localization-inv
+  | moduleLoc-inj {m} p => \case Localization.localization-inj1 (homogenLoc-full ah bh fl ff L) {m.1} {0} (pmap __.1 p *> inv f.func-zro) \with {
+    | inP (k,q) => inP (pow x k, inP (k,idp), ext $ pmap (* m.1) (ICRing.embed {_} {HomogenLocRing.subRing {R} {powers a}}).func-pow *> *-comm *> q *> Ring.zro_*-left)
+  }
+  | moduleLoc-surj y => \case Localization.localization-surj1 (homogenLoc-full ah bh fl ff L) y.1 \with {
+    | inP (z,k,q) =>
+      \have | p : (f0 (pow x k)).1 = f (pow x.1 k) => ff _ *> pmap f (ICRing.embed {_} {HomogenLocRing.subRing {R} {powers a}}).func-pow
+            | q' : (f0 (pow x k)).1 * y.1 = f z => pmap (* y.1) p *> *-comm *> q
+      \in \case twist-conv (inP (_,ah)) (inP (_,bh)) a|b fl {n} {z} (transport (IsTwisted n) q' $ SubLModule.contains_*c {twistSubmodule (powers b) n} {f0 (pow x k)} y.2) \with {
+        | inP (w,wt,r) => inP ((w,wt), pow x k, inP (k,idp), ext $ q' *> r)
+      }
+  }
+
+-- | A homogeneous divisor of `a` is invertible in `R[a⁻¹]`, and its inverse is homogeneous of the opposite degree.
+\lemma twist-inverse {R : GradedCRing} {a t : R} {d : Nat} (ah : R.IsHomogen a) (th : isHomogen t d) (t|a : TruncP (LDiv t a))
+  : ∃ (y : LocRing (powers a)) (IsTwisted (neg d) y) (locR t * y = 1) \elim t|a
+  | inP t|a => \case R.homogen-factor t|a ah (inP (d,th)) \with {
+    | inP (c,m,ch,p) => inP (inl~ (c, a, powers-id),
+        inP (_, idp, d Nat.+ m, transportInv (isHomogen __ _) p $ homogen-* th ch, transport (HomogenInt c) (equation.abGroup : pos m = neg d + (pos d + pos m)) ch),
+        ~-lequiv1 {_} {powers a} {t * c, 1 * a, _} {1, 1, _} $ ide-right *> inv p *> inv ide-left *> inv ide-left)
+  }
+
+-- | Integer powers of an invertible element of degree 1 are homogeneous of the corresponding degree.
+\lemma twist-invPow {R : GradedCRing} {S : SubMonoid R} {x : InvGroup (LocRing S)} (xt : IsTwisted 1 x.1) (xt' : IsTwisted -1 x.2.inv) {n : Int} : IsTwisted n (invPow x n) \elim n
+  | pos n => twist-pow xt
+  | neg n => twist-pow' xt'
+  \where {
+    \lemma twist-pow {R : GradedCRing} {S : SubMonoid R} {x : InvGroup (LocRing S)} (xt : IsTwisted 1 x.1) {n : Nat} : IsTwisted (pos n) (pow {InvGroup (LocRing S)} x n).1 \elim n
+      | 0 => IsTwisted.ofHomogen {_} {_} {1}
+      | suc n => IsTwisted.product {_} {_} {pos n} {1} (twist-pow xt) xt
+
+    \lemma twist-pow' {R : GradedCRing} {S : SubMonoid R} {x : InvGroup (LocRing S)} (xt : IsTwisted -1 x.1) {n : Nat} : IsTwisted (neg n) (pow {InvGroup (LocRing S)} x n).1 \elim n
+      | 0 => IsTwisted.ofHomogen {_} {_} {1}
+      | suc n => IsTwisted.product {_} {_} {neg n} {neg 1} (twist-pow' xt) xt
+  }
+
+-- | If `R[S⁻¹]` has an invertible element `x` of degree 1, then the module of fractions of degree `n` is free with basis `x^n`.
+\func twistBasis {R : GradedCRing} {S : SubMonoid R} (x : InvGroup (LocRing S)) (\property xt : IsTwisted 1 x.1) (\property xt' : IsTwisted -1 x.2.inv) (n : Int) : TwistModule S n
+  => (invPow x n, twist-invPow xt xt')
+  \where {
+    \func generatorMap {A : CRing} {M : LModule A} (e : M) : LinearMap (RingLModule A) M \cowith
+      | func => *c e
+      | func-+ => *c-rdistr
+      | func-*c => *c-assoc
+
+    \lemma equiv {R : GradedCRing} {S : SubMonoid R} {x : InvGroup (LocRing S)} {xt : IsTwisted 1 x.1} {xt' : IsTwisted -1 x.2.inv} {n : Int}
+      : IsEquiv (generatorMap {HomogenLocRing S} {TwistModule S n} (twistBasis x xt xt' n))
+      => \have e-inv : invPow x n * invPow x (negative n) = 1 => invPow_negative
+         \in IsEquiv.fromInjSurj
+              (\lam {a} {b} p => ext $ inv ide-right *> pmap (a.1 *) (inv e-inv) *> inv *-assoc *> pmap (* _) (pmap __.1 p) *> *-assoc *> pmap (b.1 *) e-inv *> ide-right)
+              \lam y => \case transport (IsTwisted __ _) IntRing.negative-right $ IsTwisted.product y.2 (twist-invPow {_} {_} {x} xt xt' {negative n}) \with {
+                | inP (z,p,k,y2h,y1h) => inP ((y.1 * invPow x (negative n), inP (z,p,k,y1h,y2h)), ext $ *-assoc *> pmap (y.1 *) (*-comm *> e-inv) *> ide-right)
+              }
+
+    \lemma product {R : GradedCRing} {S : SubMonoid R} {x : InvGroup (LocRing S)} {xt : IsTwisted 1 x.1} {xt' : IsTwisted -1 x.2.inv} {n m : Int}
+      : TwistModule.productMap S n m (twistBasis x xt xt' n) (twistBasis x xt xt' m) = twistBasis x xt xt' (n + m)
+      => ext $ inv invPow_+
+  }

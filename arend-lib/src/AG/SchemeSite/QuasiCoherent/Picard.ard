@@ -1,0 +1,78 @@
+{- | The Picard group of a scheme site.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.Tensor
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Category
+\import Logic
+\import Paths
+\import Relation.Equivalence
+\open Equivalence(Closure,cin,crefl,csym,ctrans)
+
+-- | Two line bundles are equivalent if they are isomorphic as quasi-coherent modules.
+\type LineBundleIso.{u} {X : SchemeSite.{u}} (M N : LineBundle.{u} X) : \Prop
+  => TruncP (Iso {QMod X} {M} {N})
+
+-- | The Picard group: the type of isomorphism classes of line bundles.
+\type Pic.{u} (X : SchemeSite.{u})
+  => Quotient {LineBundle.{u} X} LineBundleIso
+
+-- | The isomorphism class of a line bundle.
+\func linePic.{u} {X : SchemeSite.{u}} (M : LineBundle.{u} X) : Pic.{u} X
+  => in~ {LineBundle.{u} X} {LineBundleIso} M
+  \where {
+    \lemma equality.{u} {X : SchemeSite.{u}} (M N : LineBundle.{u} X) (f : Iso {QMod X} {M} {N}) : linePic M = linePic N
+      => path \lam i => ~-equiv {LineBundle.{u} X} {LineBundleIso} M N (inP f) i
+
+    -- | Line bundles represent the same element of the Picard group if and only if they are isomorphic.
+    \lemma char.{u} {X : SchemeSite.{u}} {M N : LineBundle.{u} X} : (linePic M = linePic N) <-> TruncP (Iso {QMod X} {M} {N})
+      => (\lam p => closure (Quotient.equality {LineBundle.{u} X} {LineBundleIso} {M} {N} (path \lam i => p i)), \lam (inP f) => equality M N f)
+
+    \lemma closure.{u} {X : SchemeSite.{u}} {M N : LineBundle.{u} X} (c : Closure {LineBundle.{u} X} LineBundleIso M N) : TruncP (Iso {QMod X} {M} {N}) \elim c
+      | cin r => r
+      | crefl p => transport (\lam (K : LineBundle.{u} X) => TruncP (Iso {QMod X} {M} {K})) p (inP idIso)
+      | csym c => \case closure c \with {
+        | inP f => inP (Iso.reverse {f})
+      }
+      | ctrans c d => \case closure c, closure d \with {
+        | inP f, inP g => inP (oIso f g)
+      }
+  }
+
+\instance PicardMonoid.{u} (X : SchemeSite.{u}) : CMonoid (Pic.{u} X)
+  | ide => linePic (structureBundle X)
+  | * (x y : Pic.{u} X) : Pic.{u} X \with {
+    | in~ M, in~ N => linePic (tensorBundle M N)
+    | in~ M, ~-equiv N N' f => product-equality M M N N' (inP idIso) f
+    | ~-equiv M M' f, in~ N => product-equality M M' N N f (inP idIso)
+  }
+  | ide-left {in~ M} => linePic.equality (tensorBundle (structureBundle X) M) M tensorModuleUnit-iso
+  | *-comm {in~ M} {in~ N} => linePic.equality (tensorBundle M N) (tensorBundle N M) tensorModuleComm-iso
+  | *-assoc {in~ M} {in~ N} {in~ K} => linePic.equality (tensorBundle (tensorBundle M N) K) (tensorBundle M (tensorBundle N K)) tensorModuleAssoc-iso
+  \where {
+    \lemma product-equality.{u} {X : SchemeSite.{u}} (M M' N N' : LineBundle.{u} X) (f : LineBundleIso M M') (g : LineBundleIso N N') : linePic (tensorBundle M N) = linePic (tensorBundle M' N') \elim f, g
+      | inP f, inP g => linePic.equality (tensorBundle M N) (tensorBundle M' N') (tensorModuleMap-iso f g)
+  }
+
+\instance PicardGroup.{u} (X : SchemeSite.{u}) : CGroup (Pic.{u} X)
+  | CMonoid => PicardMonoid X
+  | inverse (x : Pic.{u} X) : Pic.{u} X \with {
+    | in~ M => linePic (dualBundle M)
+    | ~-equiv M N f => inverse-equality M N f
+  }
+  | inverse-left {in~ M} => inverse-product M
+  \where {
+    \lemma inverse-product.{u} {X : SchemeSite.{u}} (M : LineBundle.{u} X) : linePic (dualBundle M) PicardMonoid.* linePic M = linePic (structureBundle X)
+      => *-comm {PicardMonoid X} {linePic (dualBundle M)} {linePic M} *> linePic.equality (tensorBundle M (dualBundle M)) (structureBundle X) evaluationHom-iso
+
+    \lemma inverse-equality.{u} {X : SchemeSite.{u}} (M N : LineBundle.{u} X) (f : LineBundleIso M N) : linePic (dualBundle M) = linePic (dualBundle N)
+      => inverse-unique (PicardMonoid X) {linePic M} {linePic N} {linePic (dualBundle M)} {linePic (dualBundle N)} (linePic.char.2 f) (inverse-product M) (inverse-product N)
+
+    \lemma inverse-unique (A : CMonoid) {m n m' n' : A} (p : m = n) (q : m' * m = 1) (q' : n' * n = 1) : m' = n'
+      => inv ide-right *> pmap (m' *) (inv q' *> *-comm *> pmap (* n') (inv p)) *> inv *-assoc *> pmap (* n') q *> ide-left
+  }

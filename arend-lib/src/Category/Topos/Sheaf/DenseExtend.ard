@@ -3,7 +3,6 @@
 \import Category.Limit
 \import Category.Slice
 \import Category.Subcat
-\import Category.Topos.Presheaf
 \import Category.Topos.Sheaf
 \import Category.Topos.Sheaf.Site
 \import Category.Topos.Sheaf.SiteHom
@@ -61,7 +60,7 @@
   \where {
     \open SiteLocale
 
-    \func extend : Functor (SiteLocale P).op D \cowith
+    \protected \func extend : Functor (SiteLocale P).op D \cowith
       | F b => lim b
       | Func {a} {b} b<=a => (lim b).limMap (cone b<=a)
       | Func-id {b} => (lim b).limUniqueBeta \lam j => inv id-right

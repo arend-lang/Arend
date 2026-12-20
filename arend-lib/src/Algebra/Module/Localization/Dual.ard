@@ -1,0 +1,69 @@
+{- | Localizations of dual modules.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open Monoid
+\open SubMonoid
+\open LModule
+
+-- | Linear maps from a localization are equal if they are equal on elements of the original module.
+\lemma localization-linear-equals {A B : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} u)
+                                  {K : LModule B} {v v' : LinearMap N K} (p : \Pi (m : M) -> v (u m) = v' (u m)) : v = v'
+  => exts \lam y => ModuleLocalization.isEpi {_} {_} {_} {_} {_} {M} {N} {u} U {RingHom.id} {K} v v' p
+
+-- | If `M` is invertible and `M'` is its localization, then the dual of `M'` is the localization of the dual of `M`.
+\lemma dual-localization.{u} {A B : CRing.{u}} {x : A} {f : RingHom A B} (RL : RingLocalization (powers x) B f) {M : LModule.{u} A} {M' : LModule.{u} B} {g : LinearMap M (pullback f M')}
+                         (L : ModuleLocalization (powers x) f {M} {M'} g) (r : IsRankOne M) (D : LinearMap (DualModule M) (pullback f (DualModule M')))
+                         (Dp : \Pi (h : DualModule M) (m : M) -> LinearMap.func {D h} (g m) = f (h m))
+  : ModuleLocalization (powers x) f {DualModule M} {DualModule M'} D \cowith
+  | moduleLoc-inv => L.moduleLoc-inv
+  | moduleLoc-inj {h} Dh=0 => \case r \with {
+    | inP (l,p,q) => \case FinSet.finiteAC (\lam j => Localization.localization-inj1 RL {h (l j).1} {0} $ inv (Dp h _) *> path (\lam i => LinearMap.func {Dh=0 i} _) *> inv f.func-zro) \with {
+      | inP c =>
+        \let n => NatBSemilattice.FinJoin \lam j => (c j).1
+        \in inP (pow x n, inP (n,idp), exts \lam m => pmap (_ *) (pmap h (IsRankOne.dualBasis p q) *> h.func-BigSum) *> A.BigSum-ldistr *> A.BigSum_zro \lam j => later $
+              pmap (_ *) h.func-*c *> inv *-assoc *> pmap (* _) *-comm *> *-assoc *> pmap (_ *) (*-comm *> pow-le (NatBSemilattice.FinJoin-cond j) ((c j).2 *> A.zro_*-left)) *> A.zro_*-right)
+    }
+  }
+  | moduleLoc-surj h => \case r \with {
+    | inP (l,p,q) => \case FinSet.finiteAC (\lam j => Localization.localization-surj1 RL (h (g (l j).1))) \with {
+      | inP c =>
+        \let | n => NatBSemilattice.FinJoin \lam j => (c j).2
+             | c' j => (c j).1 * pow x (n -' (c j).2)
+             | c'p j : f (pow x n) * h (g (l j).1) = f (c' j)
+               => pmap (f __ * _) (pmap (pow x) (inv $ <=_exists $ NatBSemilattice.FinJoin-cond {FinFin l.len} j) *> pow_+) *> pmap (* _) f.func-* *> equation.cRing {(c j).3} *> inv f.func-*
+             | k : DualModule M => AddMonoid.BigSum {DualModule M} \lam j => c' j *c {DualModule M} (l j).2
+        \in inP (k, pow x n, inP (n,idp), localization-linear-equals L {RingLModule B} \lam m =>
+              pmap (_ *) (pmap (\lam z => h (g z)) (IsRankOne.dualBasis p q) *> pmap h g.func-BigSum *> h.func-BigSum) *> B.BigSum-ldistr *>
+              pmap B.BigSum (exts \lam j => pmap (_ *) (pmap h g.func-*c *> h.func-*c) *> equation.cRing {c'p j} *> inv f.func-*) *>
+              inv (Dp k m *> pmap f (eval-BigSum {_} {_} {\lam j => c' j *c {DualModule M} (l j).2}) *> f.func-BigSum))
+    }
+  }
+  \where {
+    \lemma pow-le {A : CRing} {x a : A} {n m : Nat} (p : n <= m) (q : a * pow x n = 0) : a * pow x m = 0
+      => pmap (\lam z => a * pow x z) (inv $ <=_exists p) *> pmap (a *) pow_+ *> inv *-assoc *> pmap (* _) q *> A.zro_*-left
+  
+    \lemma eval-BigSum.{u} {A : CRing.{u}} {M : LModule.{u} A} {l : Array (DualModule M)} {m : M} : LinearMap.func {AddMonoid.BigSum {DualModule M} l} m = A.BigSum (\lam j => LinearMap.func {l j} m)
+      => (BilinearMap.linear-right {dualEvaluation.bilinear M} {m}).func-BigSum
+  }

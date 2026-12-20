@@ -29,7 +29,6 @@
 \import Set.Fin.ConnectedSubset
 \import Set.Fin.Instances
 \import Topology.Locale.PreorderSite
-\open SiteLocale
 
 {- | A finite family of affine opens which covers a scheme together with a relation such that
  -   related opens are principal in a common affine open, and the intersection of any two opens is covered by opens related to both of them.
@@ -170,7 +169,7 @@
       | byLeft q => transport (\lam i => indexChart.{u} a l g <= {(maxSchemeSite S).P} a i) q ((l g.1).2 g.2).1
       | byRight q => transport (\lam i => indexChart.{u} a l g <= {(maxSchemeSite S).P} a i) q ((l g.1).2 g.2).2
 
-    \lemma atlas.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a) (ac : (SiteLocale (maxSchemeSite S).toSite).top = closure {(maxSchemeSite S).toSite} (TSetIm a))
+    \lemma atlas.{u} {S : Scheme.{u}} (a : Array (maxSchemeSite S)) (l : PairBounds.{u} a) (ac : (SiteLocale (maxSchemeSite S).toSite).top = SiteLocale.closure {(maxSchemeSite S).toSite} (TSetIm a))
       : FiniteAtlas S (SigmaFin (ProdFin (FinFin a.len) (FinFin a.len)) \lam s => FinFin (l s).1.len) (indexChart.{u} a l) (IndexAdj.{u} a l) \cowith
       | adj-dec g h => \case FinDecExists {FinFin a.len} (\lam i => Decide.decide {ProductDecide (dec_decide $ label-dec g.1 i) (dec_decide $ label-dec h.1 i)}) \with {
         | yes p => yes p

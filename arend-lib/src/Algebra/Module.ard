@@ -269,7 +269,7 @@
   \func IsFaithful : \Prop
     => \Pi (r : R) -> (\Pi (m : E) -> r *c m = 0) -> r = 0
 } \where {
-  \func count {R : Semiring} {J : DecSet} (l : Array (\Sigma R J)) (j : J) : R
+  \protected \func count {R : Semiring} {J : DecSet} (l : Array (\Sigma R J)) (j : J) : R
     => R.BigSum (map __.1 $ keep (\lam s => decideEq j s.2) l)
 
   \lemma count_zro {R : Semiring} {J : DecSet} {l : Array (\Sigma R J)} (j : J) (p : \Pi (k : Fin l.len) -> j /= (l k).2) : count {R} l j = 0

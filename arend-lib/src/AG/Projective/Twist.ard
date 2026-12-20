@@ -1,0 +1,74 @@
+{- | Twisting sheaves on projective spectra.
+ -}
+
+\import AG.Projective
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.Tensor
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Arith.Int
+\import Category
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open Proj
+\open SubMonoid(powers)
+
+-- | The `n`-th twisting sheaf: its module over `a` consists of homogeneous fractions in `R[a⁻¹]` of degree `n`.
+\func twistingSheaf.{u} (R : GradedCRing.{u}) (n : Int) : QuasiCoherentModule.{u} (Proj.site R) \cowith
+  | sections a => TwistModule (powers a.1) n
+  | restrict ba => restrictMap n ba
+  | restrict-id {a} {m} => ext $ path \lam i => SpecStructureSheaf.Func-id {a} i m.1
+  | restrict-o cb ba {m} => ext $ inv $ path \lam i => SpecStructureSheaf.Func-o {_} {_} {_} {cb} {ba} i m.1
+  | isQuasiCoherent {b} {a} ba xl => \case a.2, b.2 \with {
+    | inP (an,ah), inP (bn,bh) => twist-localization ah bh ba {SpecStructureSheaf.Func ba} (\lam r => Func_locR ba) {StructureSheaf.Func ba} (\lam x => idp) xl (Func-twisted n ba)
+  }
+  \where {
+    \lemma Func_locR.{u} {R : GradedCRing.{u}} {b a : ProjCarrier R} (ba : b <= a) {r : R} : SpecStructureSheaf.Func ba (locR {R} {powers a.1} r) = locR {R} {powers b.1} r
+      => LocRing.isLocalization.lift_inL
+
+    \lemma Func-twisted.{u} {R : GradedCRing.{u}} (n : Int) {b a : ProjCarrier R} (ba : b <= a) {x : LocRing (powers a.1)} (xt : IsTwisted n x) : IsTwisted n (SpecStructureSheaf.Func ba x)
+      => twist-func (ProjCarrier.homogen a) (ProjCarrier.homogen b) ba {SpecStructureSheaf.Func ba} (\lam r => Func_locR ba) xt
+
+    -- | If the restriction of a fraction is homogeneous of degree `n`, then it is the restriction of such a fraction.
+    \lemma Func-twisted-conv.{u} {R : GradedCRing.{u}} (n : Int) {b a : ProjCarrier R} (ba : b <= a) {x : LocRing (powers a.1)} (xt : IsTwisted n (SpecStructureSheaf.Func ba x))
+      : ∃ (y : LocRing (powers a.1)) (IsTwisted n y) (SpecStructureSheaf.Func ba x = SpecStructureSheaf.Func ba y)
+      => twist-conv (ProjCarrier.homogen a) (ProjCarrier.homogen b) ba {SpecStructureSheaf.Func ba} (\lam r => Func_locR ba) xt
+
+    \func restrictMap.{u} {R : GradedCRing.{u}} (n : Int) {b a : ProjCarrier R} (ba : b <= a) : LinearMap (TwistModule (powers a.1) n) (LModule.pullback (StructureSheaf.Func ba) (TwistModule (powers b.1) n))
+      => twistMap {R} {powers a.1} {powers b.1} {SpecStructureSheaf.Func ba} {StructureSheaf.Func ba} (\lam x => idp) n (Func-twisted n ba)
+  }
+
+-- | The sheaf `O(0)` is the structure sheaf.
+\func twistingSheafZero.{u} (R : GradedCRing.{u}) : ModulePresheafHom (structureModule (Proj.site R)) (twistingSheaf R 0) (\lam a => TwistModule.zeroTwist (powers a.1)) \cowith
+  | hom-natural ba {m} => idp
+
+\lemma twistingSheafZero-iso.{u} {R : GradedCRing.{u}} : Iso {QMod (Proj.site R)} {structureModule (Proj.site R)} {twistingSheaf R 0} (twistingSheafZero R)
+  => quasiCoherent-iso {Proj.site R} {structureModule (Proj.site R)} {twistingSheaf R 0} (twistingSheafZero R) \lam a =>
+      TwistModule.zeroTwist-equiv {R} {powers a.1} \lam {y} (inP (k,p)) => transport R.IsHomogen p $ R.IsHomogen_pow (ProjCarrier.homogen a)
+
+-- | The multiplication map `O(n) ⊗ O(m) -> O(n + m)`.
+\func twistingSheaf-product.{u} (R : GradedCRing.{u}) (n m : Int) : ModulePresheafHom (tensorModule (twistingSheaf R n) (twistingSheaf R m)) (twistingSheaf R (n + m))
+  => tensorPresheaf-hom {_} {_} {twistingSheaf R n} {twistingSheaf R m} {twistingSheaf R (n + m)}
+      (\lam a => tensorLift {_} {TwistModule (powers a.1) n} {TwistModule (powers a.1) m} {TwistModule (powers a.1) (n + m)} (TwistModule.productMap (powers a.1) n m)) \lam {b} {a} ba x y =>
+        product_tensor {_} {_} {_} {_} {twistingSheaf.restrictMap n ba x} {twistingSheaf.restrictMap m ba y} *> product_restrict ba *> inv (pmap (twistingSheaf.restrictMap (n + m) ba) $ product_tensor {_} {_} {_} {_} {x} {y})
+  \where {
+    \lemma product_tensor {R : GradedCRing} {S : SubMonoid R} {n m : Int} {x : TwistModule S n} {y : TwistModule S m}
+      : tensorLift {_} {TwistModule S n} {TwistModule S m} {TwistModule S (n + m)} (TwistModule.productMap S n m) (tensor {_} {TwistModule S n} {TwistModule S m} x y) = TwistModule.productMap S n m x y
+      => tensorLift_tensor {_} {TwistModule S n} {TwistModule S m} {TwistModule S (n + m)}
+
+    \lemma product_restrict.{u} {R : GradedCRing.{u}} {n m : Int} {b a : ProjCarrier R} (ba : b <= a) {x : TwistModule (powers a.1) n} {y : TwistModule (powers a.1) m}
+      : TwistModule.productMap (powers b.1) n m (twistingSheaf.restrictMap n ba x) (twistingSheaf.restrictMap m ba y) = twistingSheaf.restrictMap (n + m) ba (TwistModule.productMap (powers a.1) n m x y)
+      => ext $ inv $ (SpecStructureSheaf.Func ba).func-* {x.1} {y.1}
+  }

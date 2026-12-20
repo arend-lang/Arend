@@ -12,6 +12,7 @@
 \import Algebra.Ring
 \import Algebra.Ring.Ideal
 \import Algebra.Ring.Localization
+\import Algebra.Ring.PowLinComb
 \import Algebra.Ring.RingCat
 \import Algebra.Ring.RingHom
 \import Algebra.Semiring
@@ -214,35 +215,6 @@
        \in cover-trans lem \lam c => c
 } \where {
   \open CRingCat (forget)
-
-  \lemma pow-lin-comb-pair {R : CRing} (x y : R) (n m : Nat) : ∃ (t s : R) (k : Nat) (pow (x + y) k = t * pow x n + s * pow y m) \elim n
-    | 0 => inP (1, 0, 0, simplify)
-    | suc n => \case pow-lin-comb-pair x y n m, sum-factor m \with {
-      | inP (t,s,k,p), inP (c,q) => inP (t * c, pow (x + y) k + s * c * x, k Nat.+ m, pow_+ *> equation.cRing {p,q})
-    }
-    \where {
-      \protected \lemma sum-factor (m : Nat) : ∃ (c : R) (pow (x + y) m = c * x + pow y m) \elim m
-        | 0 => inP (0, simplify)
-        | suc m => \case sum-factor m \with {
-          | inP (c,p) => inP (c * y + pow (x + y) m, equation.cRing {p})
-        }
-    }
-
-  \lemma pow-lin-comb {R : CRing} (l : Array R) (ns : Array Nat l.len)
-    : ∃ (ts : Array R l.len) (k : Nat) (pow (R.BigSum l) k = R.BigSum (\lam j => ts j * pow (l j) (ns j))) \elim l, ns
-    | nil, nil => inP (nil, 1, ide-left)
-    | a :: l, n :: ns => \case pow-lin-comb l ns \with {
-      | inP (ts,k,p) => \case pow-lin-comb-pair a (R.BigSum l) n k \with {
-        | inP (t,s,m,q) => inP (t :: map (s *) ts, m, q *> pmap (_ +) (pmap (s *) p *> R.BigSum-ldistr *> pmap R.BigSum (exts \lam j => inv *-assoc)))
-      }
-    }
-
-  \lemma pow-lin-comb1 {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) (ns : Array Nat l.len)
-    : ∃ (ts : Array R l.len) (R.BigSum (\lam j => ts j * pow (l j).2 (ns j)) = 1)
-    => \case pow-lin-comb (map (\lam s => s.1 * s.2) l) ns \with {
-      | inP (ts,k,p) => inP (\lam j => ts j * pow (l j).1 (ns j),
-        pmap R.BigSum (exts \lam j => *-assoc *> pmap (_ *) (inv R.pow_*-comm)) *> inv p *> pmap (pow __ k) lc *> pow_ide)
-    }
 
   \lemma localization-merge-unique {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1)
                                    (L : \Pi (j : Fin l.len) -> Localization (powers (l j).2))

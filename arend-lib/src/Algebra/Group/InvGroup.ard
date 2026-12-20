@@ -1,0 +1,54 @@
+{- | The group of invertible elements of a monoid.
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Arith.Int
+\import Function.Meta
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+\instance InvSubMonoid (M : Monoid) : SubMonoid M
+  | contains x => Inv x
+  | contains_ide => Inv.ide-isInv
+  | contains_* xi yi => Inv.product xi yi
+
+\instance InvGroup (M : Monoid) : Group
+  | Monoid => IMonoid (InvSubMonoid M)
+  | inverse (x,xi) => (xi.inv, \new Inv {
+    | inv => x
+    | inv-left => Inv.inv-right
+    | inv-right => Inv.inv-left
+  })
+  | inverse-left {x} => ext x.2.inv-left
+
+\func InvCGroup (M : CMonoid) : CGroup \cowith
+  | Group => InvGroup M
+  | *-comm => ext *-comm
+
+-- | Integer powers of an invertible element.
+\func invPow {M : Monoid} (x : InvGroup M) (n : Int) : M
+  => (Group.ipow {InvGroup M} x n).1
+
+\lemma invPow_+ {M : Monoid} {x : InvGroup M} {n m : Int} : invPow x (n + m) = invPow x n * invPow x m
+  => pmap __.1 $ Group.ipow_+ {InvGroup M} {x} {n} {m}
+
+\lemma invPow_negative {M : Monoid} {x : InvGroup M} {n : Int} : invPow x n * invPow x (negative n) = 1
+  => inv (invPow_+ {M} {x} {n} {negative n}) *> pmap (invPow x) IntRing.negative-right
+
+\lemma invPow_* {M : CMonoid} {x y : InvGroup M} {n : Int} : invPow (x Semigroup.* {InvGroup M} y) n = invPow x n * invPow y n
+  => pmap __.1 $ CGroup.ipow_*-comm {InvCGroup M} {x} {y} {n}
+
+-- | Homomorphisms of monoids preserve integer powers of invertible elements.
+\lemma func-invPow {M N : Monoid} (f : MonoidHom M N) {x : InvGroup M} {y : InvGroup N} (p : f x.1 = y.1) {n : Int} : f (invPow x n) = invPow y n \elim n
+  | pos n => lem f p
+  | neg n => lem f {Group.inverse {InvGroup M} x} {Group.inverse {InvGroup N} y} $ Inv.inv-isUnique (f.func-Inv x.2) y.2 p
+  \where {
+    \lemma lem {M N : Monoid} (f : MonoidHom M N) {x : InvGroup M} {y : InvGroup N} (p : f x.1 = y.1) {n : Nat} : f (Monoid.pow {InvGroup M} x n).1 = (Monoid.pow {InvGroup N} y n).1 \elim n
+      | 0 => f.func-ide
+      | suc n => f.func-* *> pmap2 (*) (lem f p) p
+  }

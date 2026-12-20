@@ -1,0 +1,144 @@
+{- | Quasi-coherent modules on scheme sites.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.LocalGlobal
+\import Algebra.Module.Localization
+\import Algebra.Module.Localization.Tensor
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Arith.Nat
+\import Category
+\import Category.Subcat
+\import Category.Topos.Sheaf
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open SubMonoid
+\open Monoid
+\open Cover
+
+-- | A quasi-coherent module on a scheme site is a presheaf of modules such that its restriction maps are localizations whenever the corresponding maps of rings are.
+\record QuasiCoherentModule.{u} (X : SchemeSite.{u}) \extends ModulePresheaf.{u}
+  | P => X.P
+  | R => X.R
+  | isQuasiCoherent {b a : X.P} (ba : b <= a) {x : X.R a} : X.IsLocalizationAt ba x -> ModuleLocalization (powers x) (X.R.Func ba) {sections a} {sections b} (restrict ba)
+
+-- | The category of quasi-coherent modules.
+\instance QMod.{u} (X : SchemeSite.{u}) : Precat (QuasiCoherentModule.{u} X)
+  => subPrecat {ModulePresheafPrecat X.R} (\lam (M : QuasiCoherentModule X) => M)
+
+-- | A morphism of quasi-coherent modules is an isomorphism if all of its components are bijective.
+\lemma quasiCoherent-iso.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) (e : \Pi (a : X) -> IsEquiv (f a)) : Iso {QMod X} {M} {N} f
+  => \let i => modulePresheaf-iso f e \in \new Iso { | hinv => i.hinv | hinv_f => i.hinv_f | f_hinv => i.f_hinv }
+
+-- | The components of an isomorphism of quasi-coherent modules are bijective.
+\lemma quasiCoherent-isoEquiv.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : Iso {QMod X} {M} {N}) (a : X) : IsEquiv (ModulePresheafHom.hom {f.f} a)
+  => inP \new QEquiv {
+    | ret => ModulePresheafHom.hom {f.hinv} a
+    | ret_f m => path \lam i => ModulePresheafHom.hom {f.hinv_f i} a m
+    | f_sec m => path \lam i => ModulePresheafHom.hom {f.f_hinv i} a m
+  }
+
+-- | A presheaf of modules is quasi-coherent if and only if the maps `O_b ⊗ M_a -> M_b` are isomorphisms.
+\lemma quasiCoherent-char.{u} {X : SchemeSite.{u}} {M : ModulePresheaf.{u} X.R}
+  : (\Pi {b a : X.P} (ba : b <= a) {x : X.R a} -> X.IsLocalizationAt ba x -> ModuleLocalization (powers x) (X.R.Func ba) {M.sections a} {M.sections b} (M.restrict ba))
+      <-> (\Pi {b a : X.P} (ba : b <= a) -> IsEquiv (baseChangeMap {_} {_} {X.R.Func ba} {M.sections a} {M.sections b} (M.restrict ba)))
+  => (\lam h {b} {a} ba => \case X.loc-restrict ba \with {
+        | inP (x,xl) => (baseChange-char (RingLocalization.fromLocalization xl) {M.sections a} {M.sections b}).1 (h ba xl)
+      },
+      \lam e {b} {a} ba xl => (baseChange-char (RingLocalization.fromLocalization xl) {M.sections a} {M.sections b}).2 (e ba))
+
+-- | Elements of a quasi-coherent module are equal if they are equal locally.
+\lemma quasiCoherent-separated.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {a : X.P} {U : Set X.P} (a<=U : Cover {X.toSite} a U) {m m' : M.sections a}
+                               (p : \Pi {c b : X.P} (Ub : U b) (cb : c <= b) (ca : c <= a) -> M.restrict ca m = M.restrict ca m') : m = m'
+  => \case X.Cover_Ideal a<=U \with {
+    | inP (l,q) => \case FinSet.finiteAC (\lam j => (l j).2.2) \with {
+      | inP h => local-equals {_} {map (\lam s => (s.1, s.2.1)) l} (inv q) \lam j =>
+          ModuleLocalization.moduleLoc-inj1 (M.isQuasiCoherent (h j).5 (h j).6) $ p (h j).4 (h j).3 (h j).5
+    }
+  }
+
+-- | Quasi-coherent modules satisfy the sheaf condition for all coverings.
+\lemma quasiCoherent-glue.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {a : X.P} {U : Set X.P} (a<=U : Cover {X.toSite} a U) (U<=a : \Pi {b : X.P} -> U b -> b <= a)
+                          (s : \Pi {b : X.P} -> U b -> M.sections b)
+                          (sc : \Pi {c b b' : X.P} (Ub : U b) (Ub' : U b') (cb : c <= b) (cb' : c <= b') -> M.restrict cb (s Ub) = M.restrict cb' (s Ub'))
+  : Contr (\Sigma (m : M.sections a) (\Pi {b : X.P} (Ub : U b) -> M.restrict (U<=a Ub) m = s Ub))
+  => \let | (inP (l,q)) => X.Cover_Ideal_<= (\lam {b} => U<=a {b}) a<=U
+          | (inP h) => FinSet.finiteAC (\lam j => (l j).2.2)
+          | lc => inv q
+          | l' => map (\lam s => (s.1, s.2.1)) l
+          | x (j : Fin l.len) : X.R a => (l j).2.1
+          | f (j : Fin l.len) => X.R.Func (h j).3
+          | g (j : Fin l.len) => M.restrict (h j).3
+          | v (j : Fin l.len) => s (h j).2
+          | L (j : Fin l.len) => M.isQuasiCoherent (h j).3 (h j).4
+          | (inP v') => FinSet.finiteAC \lam j => ModuleLocalization.moduleLoc-surj1 (L j) (v j)
+          | overlap (i j : Fin l.len) : ∃ (e : Nat) (pow (x i * x j) e * pow (x j) (v' j).2 *c (v' i).1 = pow (x i * x j) e * pow (x i) (v' i).2 *c (v' j).1)
+            => \case X.loc-stable-forall (h i).3 (h j).3 (h j).4 \with {
+              | inP (c,ci,cj,cl) =>
+                \let | ca => ci <=∘ (h i).3
+                     | T => ModuleLocalization.comp1 {X.R a} {X.R (h i).1} {X.R c} {f i} {X.R.Func ci} {X.R.Func ca} (\lam r => inv $ M.restrict-ring ci (h i).3 ca)
+                              {M.sections a} {M.sections (h i).1} {M.sections c} {g i} {M.restrict ci} {M.restrict ca} (\lam m => inv $ M.restrict-any ci (h i).3 ca) (L i) (M.isQuasiCoherent ci cl)
+                     | Mc => M.sections c
+                     | F => X.R.Func ca
+                \in TruncP.map (ModuleLocalization.moduleLoc-inj1 T {pow (x j) (v' j).2 *c (v' i).1} {pow (x i) (v' i).2 *c (v' j).1} $
+                      M.restrict_*c *> pmap (_ Mc.*c) (inv $ M.restrict-frac ci (h i).3 ca (v' i).3) *> inv Mc.*c-assoc *> pmap2 (Mc.*c) *-comm (sc (h i).2 (h j).2 ci cj) *> Mc.*c-assoc *>
+                      pmap (_ Mc.*c) (M.restrict-frac cj (h j).3 ca (v' j).3) *> inv M.restrict_*c)
+                    \lam s => (s.1, *c-assoc *> s.2 *> inv *c-assoc)
+            }
+          | glued (j : Fin l.len) (m : M.sections a) (k : Nat) (mp : pow (x j) (k + (v' j).2) *c m = pow (x j) k *c (v' j).1) : g j m = v j
+            => \let N => M.sections (h j).1
+               \in N.cancel ((L j).moduleLoc-inv (inP (k + (v' j).2, idp))) $ inv (g j).func-*c *> pmap (g j) mp *> (g j).func-*c *> pmap (_ N.*c) (inv (v' j).3) *> inv N.*c-assoc *>
+                    pmap (N.`*c _) (inv (f j).func-* *> pmap (f j) (inv pow_+))
+          | (inP (m,k,mp)) => local-merge {_} {l'} lc (\lam j => (v' j).1) (\lam j => (v' j).2) overlap
+     \in isProp=>isContr
+          (\lam t t' => ext $ quasiCoherent-separated M a<=U \lam {c} {b} Ub cb ca => inv (M.restrict-any cb (U<=a Ub) ca) *> pmap (M.restrict cb) (t.2 Ub *> inv (t'.2 Ub)) *> M.restrict-any cb (U<=a Ub) ca)
+          (m, \lam {b} Ub =>
+            \let  | F => X.R.Func (U<=a Ub)
+                  | (inP c) => FinSet.finiteAC (\lam j => X.loc-stable-forall (U<=a Ub) (h j).3 (h j).4)
+            \in local-equals {_} {map (\lam s => (F s.1, F s.2.1)) l}
+                  (pmap AddMonoid.BigSum (exts \lam j => inv F.func-*) *> inv AddMonoidHom.func-BigSum *> pmap F lc *> F.func-ide) \lam j =>
+                ModuleLocalization.moduleLoc-inj1 (M.isQuasiCoherent (c j).2 (c j).4) $ M.restrict-any (c j).2 (U<=a Ub) ((c j).3 <=∘ (h j).3) *> inv (M.restrict-any (c j).3 (h j).3 _) *>
+                  pmap (M.restrict (c j).3) (glued j m k (mp j)) *> sc (h j).2 Ub (c j).3 (c j).2)
+
+-- | Every quasi-coherent module is a sheaf.
+\lemma quasiCoherent-sheaf.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) : IsPreorderSheaf {X.toSite} M.toSetPresheaf
+  => \lam {a} {U} a<=U U<=a {D} => IsPreorderSheaf.SetSheafCond a U $ IsEquiv.fromInjSurj
+      (\lam {f} {g} q => ext \lam _ => quasiCoherent-separated M (cover-basic a<=U) \lam {c} {b} Ub cb ca =>
+        inv (M.restrict-any cb (U<=a Ub) ca) *> pmap (M.restrict cb) (path \lam i => q i ((b, U<=a Ub), Ub) ()) *> M.restrict-any cb (U<=a Ub) ca)
+      \lam mf =>
+        \have r => Contr.center {quasiCoherent-glue M (cover-basic a<=U) U<=a (\lam {b} Ub => mf ((b, U<=a Ub), Ub) ()) \lam {c} {b} {b'} Ub Ub' cb cb' =>
+                      path \lam i => mf.isMatching {(b, U<=a Ub), Ub} {(b', U<=a Ub'), Ub'} {c} {cb} {cb'} prop-pi i ()}
+        \in inP (\lam _ => r.1, exts \lam j => ext \lam _ => path (\lam i => M.restrict {j.1.1} {a} (prop-isProp j.1.2 (U<=a j.2) i) r.1) *> r.2 j.2 *> path (\lam i => mf ((j.1.1, prop-isProp (U<=a j.2) j.1.2 i), j.2) ()))
+
+-- | The structure presheaf is a quasi-coherent module.
+\func structureModule.{u} (X : SchemeSite.{u}) : QuasiCoherentModule.{u} X \cowith
+  | ModulePresheaf => structurePresheaf X.R
+  | isQuasiCoherent ba {x} xl => \new ModuleLocalization {
+    | moduleLoc-inv => xl.localization-inv
+    | moduleLoc-inj {m} p => \case xl.localization-inj {m} {0} (p *> inv func-zro) \with {
+      | inP (s,Ss,q) => inP (s, Ss, *-comm *> q *> Ring.zro_*-left)
+    }
+    | moduleLoc-surj n => \case xl.localization-surj n \with {
+      | inP (m,s,Ss,p) => inP (m, s, Ss, *-comm *> p)
+    }
+  }

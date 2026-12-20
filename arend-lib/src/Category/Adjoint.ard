@@ -153,6 +153,11 @@
     | eta-iso => epsilon-iso.reverse
     | epsilon-iso => eta-iso.reverse
 } \where {
+  \protected \func trans {C D E : Precat} (A : CatEquiv C D) (B : CatEquiv D E) : CatEquiv C E \cowith
+    | Adjunction => Adjunction.comp A B
+    | eta-iso => oIso A.eta-iso (A.RAdj.Func-iso B.eta-iso)
+    | epsilon-iso => oIso (B.LAdj.Func-iso A.epsilon-iso) B.epsilon-iso
+
   -- | A fully faithful functor which is split essentially surjective on objects is an equivalence.
   \sfunc fromFF-splitEssSurj {C D : Precat} (F : FullyFaithfulFunctor C D) (s : \Pi (y : D) -> \Sigma (x : C) (Iso {D} {F x} {y})) : CatEquiv C D F
     => \have A : Adjunction C D F => \new Adjunction.FromCoreflector {

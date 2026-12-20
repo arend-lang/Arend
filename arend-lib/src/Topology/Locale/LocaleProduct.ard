@@ -36,7 +36,7 @@
       }
 
     \func proj1 : LocaleHom (ProductLocale X Y) X \cowith
-      | func x => closure \lam s => s.1 = x
+      | func x => SiteLocale.closure \lam s => s.1 = x
       | func-<= {x} {x'} x<=x' => closure-univ \lam {s} p => mkcon cover-inj {x',top} (later (p =<= x<=x', top-univ)) idp
       | func-top>= {s} _ => mkcon cover-inj {top,top} (later (top-univ,top-univ)) idp
       | func-meet>= {x} {x'} {s} (c1,c2) => cover-refine (cover-inter c1 c2)
@@ -45,7 +45,7 @@
         unfolds $ SetIm-elim \lam {x} Cx => inP $ later (_, SetIm-con Cx, cover-refl idp)
 
     \func proj2 : LocaleHom (ProductLocale X Y) Y \cowith
-      | func y => closure \lam s => s.2 = y
+      | func y => SiteLocale.closure \lam s => s.2 = y
       | func-<= {y} {y'} y<=y' => closure-univ \lam {s} p => mkcon cover-inj {top,y'} (later (top-univ, p =<= y<=y')) idp
       | func-top>= {s} _ => mkcon cover-inj {top,top} (later (top-univ,top-univ)) idp
       | func-meet>= {y} {y'} {s} (c1,c2) => cover-refine (cover-inter c1 c2)

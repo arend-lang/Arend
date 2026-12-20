@@ -1,0 +1,136 @@
+{- | Tensor products of quasi-coherent modules.
+ -   They are computed elementwise since localizations of modules commute with tensor products.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization.Tensor
+\import Algebra.Module.TensorProduct
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingCat
+\import Category
+\import Category.Functor
+\import Function.Meta
+\import Order.PartialOrder
+\import Paths
+\open LModule
+
+-- | The elementwise tensor product of presheaves of modules.
+\func tensorPresheaf.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N : ModulePresheaf.{u} R) : ModulePresheaf.{u} R \cowith
+  | sections a => TensorProductModule (M.sections a) (N.sections a)
+  | restrict ba => restrictMap M N ba
+  | restrict-id {a} {x} => tensorLift-unique {R a} {M.sections a} {N.sections a} {pullback (R.Func <=-refl) (TensorProductModule (M.sections a) (N.sections a))} (restrictMap M N <=-refl) (idMap M N)
+      (\lam m n => restrictMap_tensor *> pmap2 (tensor {R a} {M.sections a} {N.sections a}) M.restrict-id N.restrict-id)
+  | restrict-o {c} {b} {a} cb ba {x} => tensorLift-unique {R a} {M.sections a} {N.sections a} {pullback (R.Func (cb <=∘ ba)) (TensorProductModule (M.sections c) (N.sections c))} (compMap M N cb ba) (restrictMap M N (cb <=∘ ba))
+      (\lam m n => pmap (restrictMap M N cb) restrictMap_tensor *> restrictMap_tensor *> pmap2 (tensor {R c} {M.sections c} {N.sections c}) (M.restrict-o _ _) (N.restrict-o _ _) *> inv restrictMap_tensor)
+  \where {
+    \func restrictMap.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N : ModulePresheaf.{u} R) {b a : P} (ba : b <= a)
+      : LinearMap (TensorProductModule (M.sections a) (N.sections a)) (pullback (R.Func ba) (TensorProductModule (M.sections b) (N.sections b)))
+      => tensorMapOver {_} {_} {R.Func ba} {M.sections a} {N.sections a} {M.sections b} {N.sections b} (M.restrict ba) (N.restrict ba)
+
+    \lemma restrictMap_tensor.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M N : ModulePresheaf.{u} R} {b a : P} {ba : b <= a} {m : M.sections a} {n : N.sections a}
+      : restrictMap M N ba (tensor {R a} {M.sections a} {N.sections a} m n) = tensor {R b} {M.sections b} {N.sections b} (M.restrict ba m) (N.restrict ba n)
+      => tensorMapOver_tensor {_} {_} {R.Func ba} {M.sections a} {N.sections a} {M.sections b} {N.sections b}
+
+    \func idMap.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N : ModulePresheaf.{u} R) {a : P}
+      : LinearMap (TensorProductModule (M.sections a) (N.sections a)) (pullback (R.Func <=-refl) (TensorProductModule (M.sections a) (N.sections a))) \cowith
+      | func x => x
+      | func-+ => idp
+      | func-*c {r} {x} => pmap (\lam z => z *c {TensorProductModule (M.sections a) (N.sections a)} x) $ inv (path \lam i => R.Func-id i r)
+
+    \func compMap.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N : ModulePresheaf.{u} R) {c b a : P} (cb : c <= b) (ba : b <= a)
+      : LinearMap (TensorProductModule (M.sections a) (N.sections a)) (pullback (R.Func (cb <=∘ ba)) (TensorProductModule (M.sections c) (N.sections c))) \cowith
+      | func x => restrictMap M N cb (restrictMap M N ba x)
+      | func-+ => pmap (restrictMap M N cb) (restrictMap M N ba).func-+ *> (restrictMap M N cb).func-+
+      | func-*c {r} {x} => pmap (restrictMap M N cb) (restrictMap M N ba).func-*c *> (restrictMap M N cb).func-*c *>
+          pmap (\lam z => z *c {TensorProductModule (M.sections c) (N.sections c)} restrictMap M N cb (restrictMap M N ba x)) (M.restrict-ring cb ba (cb <=∘ ba))
+  }
+
+-- | The tensor product of quasi-coherent modules.
+\func tensorModule.{u} {X : SchemeSite.{u}} (M N : QuasiCoherentModule.{u} X) : QuasiCoherentModule.{u} X \cowith
+  | ModulePresheaf => tensorPresheaf M N
+  | isQuasiCoherent {b} {a} ba xl => tensor-localization (RingLocalization.fromLocalization xl) {M.sections a} {N.sections a} {M.sections b} {N.sections b} (M.isQuasiCoherent ba xl) (N.isQuasiCoherent ba xl)
+
+-- | To define a morphism from a tensor product, it is enough to check that it is natural on pure tensors.
+\func tensorPresheaf-hom.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M N K : ModulePresheaf.{u} R} (k : \Pi (a : P) -> LinearMap (TensorProductModule (M.sections a) (N.sections a)) (K.sections a))
+                             (kn : \Pi {b a : P} (ba : b <= a) (m : M.sections a) (n : N.sections a) -> k b (tensor {R b} {M.sections b} {N.sections b} (M.restrict ba m) (N.restrict ba n)) = K.restrict ba (k a (tensor {R a} {M.sections a} {N.sections a} m n)))
+  : ModulePresheafHom (tensorPresheaf M N) K k \cowith
+  | hom-natural {b} {a} ba {x} => tensorLift-unique {R a} {M.sections a} {N.sections a} {pullback (R.Func ba) (K.sections b)}
+      (LinearMap.compose {R a} {TensorProductModule (M.sections a) (N.sections a)} {pullback (R.Func ba) (TensorProductModule (M.sections b) (N.sections b))} {pullback (R.Func ba) (K.sections b)}
+        (pullback-linear (R.Func ba) {TensorProductModule (M.sections b) (N.sections b)} {K.sections b} (k b)) (tensorPresheaf.restrictMap M N ba))
+      (LinearMap.compose {R a} {TensorProductModule (M.sections a) (N.sections a)} {K.sections a} {pullback (R.Func ba) (K.sections b)} (K.restrict ba) (k a))
+      \lam m n => pmap (k b) tensorPresheaf.restrictMap_tensor *> kn ba m n
+
+-- | The tensor product of morphisms of presheaves of modules.
+\func tensorPresheafMap.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M M' N N' : ModulePresheaf.{u} R} (f : ModulePresheafHom M M') (g : ModulePresheafHom N N')
+  : ModulePresheafHom (tensorPresheaf M N) (tensorPresheaf M' N')
+  => tensorPresheaf-hom {P} {R} {M} {N} {tensorPresheaf M' N'} (\lam a => tensorMap {R a} {M.sections a} {M'.sections a} {N.sections a} {N'.sections a} (f a) (g a)) \lam {b} {a} ba m n =>
+      tensorMap_tensor {R b} {M.sections b} {M'.sections b} {N.sections b} {N'.sections b} (f b) (g b) *>
+      pmap2 (tensor {R b} {M'.sections b} {N'.sections b}) (f.hom-natural ba) (g.hom-natural ba) *>
+      inv (pmap (tensorPresheaf.restrictMap M' N' ba) (tensorMap_tensor {R a} {M.sections a} {M'.sections a} {N.sections a} {N'.sections a} (f a) (g a)) *> tensorPresheaf.restrictMap_tensor)
+  \where {
+    \lemma hom-equals.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M N K : ModulePresheaf.{u} R} {f g : ModulePresheafHom (tensorPresheaf M N) K}
+                          (p : \Pi (a : P) (m : M.sections a) (n : N.sections a) -> f a (tensor {R a} {M.sections a} {N.sections a} m n) = g a (tensor {R a} {M.sections a} {N.sections a} m n)) : f = g
+      => ModulePresheafHom.equals \lam a x => tensorLift-unique {R a} {M.sections a} {N.sections a} {K.sections a} (f a) (g a) (p a)
+
+    \lemma func-id.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M N : ModulePresheaf.{u} R}
+      : tensorPresheafMap.{u} (id {ModulePresheafPrecat R} {M}) (id {ModulePresheafPrecat R} {N}) = id {ModulePresheafPrecat R} {tensorPresheaf M N}
+      => hom-equals {P} {R} {M} {N} {tensorPresheaf M N} {tensorPresheafMap.{u} (id {ModulePresheafPrecat R} {M}) (id {ModulePresheafPrecat R} {N})} {id {ModulePresheafPrecat R} {tensorPresheaf M N}} \lam a m n => tensorMap_tensor {R a} {M.sections a} {M.sections a} {N.sections a} {N.sections a} LinearMap.id LinearMap.id {m} {n}
+
+    \lemma func-o.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M M' M'' N N' N'' : ModulePresheaf.{u} R}
+                      {f' : ModulePresheafHom M' M''} {f : ModulePresheafHom M M'} {g' : ModulePresheafHom N' N''} {g : ModulePresheafHom N N'}
+      : tensorPresheafMap (f' ∘ {ModulePresheafPrecat R} f) (g' ∘ {ModulePresheafPrecat R} g) = tensorPresheafMap f' g' ∘ {ModulePresheafPrecat R} tensorPresheafMap f g
+      => hom-equals {P} {R} {M} {N} {tensorPresheaf M'' N''} {tensorPresheafMap (f' ∘ {ModulePresheafPrecat R} f) (g' ∘ {ModulePresheafPrecat R} g)} {tensorPresheafMap f' g' ∘ {ModulePresheafPrecat R} tensorPresheafMap f g} \lam a m n =>
+          tensorMap_tensor {R a} {M.sections a} {M''.sections a} {N.sections a} {N''.sections a} (f' a LinearMap.∘ f a) (g' a LinearMap.∘ g a) *>
+          inv (pmap (tensorPresheafMap f' g' a) (tensorMap_tensor {R a} {M.sections a} {M'.sections a} {N.sections a} {N'.sections a} (f a) (g a)) *>
+            tensorMap_tensor {R a} {M'.sections a} {M''.sections a} {N'.sections a} {N''.sections a} (f' a) (g' a))
+  }
+
+-- | The structure presheaf is the unit of the tensor product.
+\func tensorPresheafUnit.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M : ModulePresheaf.{u} R) : ModulePresheafHom (tensorPresheaf (structurePresheaf R) M) M
+  => tensorPresheaf-hom {P} {R} {structurePresheaf R} {M} {M} (\lam a => tensorUnit (M.sections a)) \lam ba r m =>
+      tensorUnit_tensor *> inv (pmap (M.restrict ba) tensorUnit_tensor *> M.restrict_*c)
+
+-- | The tensor product is symmetric.
+\func tensorPresheafComm.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N : ModulePresheaf.{u} R) : ModulePresheafHom (tensorPresheaf M N) (tensorPresheaf N M)
+  => tensorPresheaf-hom {P} {R} {M} {N} {tensorPresheaf N M} (\lam a => tensorComm (M.sections a) (N.sections a)) \lam {b} {a} ba m n =>
+      tensorComm_tensor {R b} {M.sections b} {N.sections b} *> inv (pmap (tensorPresheaf.restrictMap N M ba) (tensorComm_tensor {R a} {M.sections a} {N.sections a}) *> tensorPresheaf.restrictMap_tensor)
+
+-- | The tensor product is associative.
+\func tensorPresheafAssoc.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N K : ModulePresheaf.{u} R)
+  : ModulePresheafHom (tensorPresheaf (tensorPresheaf M N) K) (tensorPresheaf M (tensorPresheaf N K)) (\lam a => tensorAssoc (M.sections a) (N.sections a) (K.sections a)) \cowith
+  | hom-natural {b} {a} ba {x} => natural M N K ba x
+  \where {
+    \lemma natural.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (M N K : ModulePresheaf.{u} R) {b a : P} (ba : b <= a)
+                       (x : TensorProduct (TensorProductModule (M.sections a) (N.sections a)) (K.sections a))
+      : tensorAssoc (M.sections b) (N.sections b) (K.sections b) (tensorPresheaf.restrictMap (tensorPresheaf M N) K ba x)
+          = tensorPresheaf.restrictMap M (tensorPresheaf N K) ba (tensorAssoc (M.sections a) (N.sections a) (K.sections a) x)
+      => \let | MN (a : P) => TensorProductModule (M.sections a) (N.sections a)
+              | NK (a : P) => TensorProductModule (N.sections a) (K.sections a)
+              | MN-K (a : P) => TensorProductModule (MN a) (K.sections a)
+              | M-NK (a : P) => TensorProductModule (M.sections a) (NK a)
+              | T => pullback (R.Func ba) (M-NK b)
+              | f : LinearMap (MN-K a) T => LinearMap.compose {R a} {MN-K a} {pullback (R.Func ba) (MN-K b)} {T} (pullback-linear (R.Func ba) {MN-K b} {M-NK b} (tensorAssoc (M.sections b) (N.sections b) (K.sections b))) (tensorPresheaf.restrictMap (tensorPresheaf M N) K ba)
+              | g : LinearMap (MN-K a) T => LinearMap.compose {R a} {MN-K a} {M-NK a} {T} (tensorPresheaf.restrictMap M (tensorPresheaf N K) ba) (tensorAssoc (M.sections a) (N.sections a) (K.sections a))
+         \in tensorLift-unique {R a} {MN a} {K.sections a} {T} f g \lam y k =>
+              tensorLift-unique {R a} {M.sections a} {N.sections a} {T}
+                (LinearMap.compose {R a} {MN a} {MN-K a} {T} f (tensor-linear-left {R a} {MN a} {K.sections a} {k}))
+                (LinearMap.compose {R a} {MN a} {MN-K a} {T} g (tensor-linear-left {R a} {MN a} {K.sections a} {k}))
+                (\lam m n => pmap (tensorAssoc (M.sections b) (N.sections b) (K.sections b)) (tensorPresheaf.restrictMap_tensor {P} {R} {tensorPresheaf M N} {K} {b} {a} {ba} {tensor {R a} {M.sections a} {N.sections a} m n} {k} *> pmap (tensor {R b} {MN b} {K.sections b} __ (K.restrict ba k)) (tensorPresheaf.restrictMap_tensor {P} {R} {M} {N} {b} {a} {ba} {m} {n})) *> tensorAssoc_tensor *>
+                    inv (pmap (tensorPresheaf.restrictMap M (tensorPresheaf N K) ba) tensorAssoc_tensor *> tensorPresheaf.restrictMap_tensor {P} {R} {M} {tensorPresheaf N K} {b} {a} {ba} {m} {tensor {R a} {N.sections a} {K.sections a} n k} *> pmap (tensor {R b} {M.sections b} {NK b} (M.restrict ba m)) (tensorPresheaf.restrictMap_tensor {P} {R} {N} {K} {b} {a} {ba} {n} {k}))) {y}
+  }
+
+\lemma tensorModuleUnit-iso.{u} {X : SchemeSite.{u}} {M : QuasiCoherentModule.{u} X} : Iso {QMod X} {tensorModule (structureModule X) M} {M} (tensorPresheafUnit M)
+  => quasiCoherent-iso {X} {tensorModule (structureModule X) M} {M} (tensorPresheafUnit M) \lam a => tensorUnit-equiv
+
+\lemma tensorModuleComm-iso.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} : Iso {QMod X} {tensorModule M N} {tensorModule N M} (tensorPresheafComm M N)
+  => quasiCoherent-iso {X} {tensorModule M N} {tensorModule N M} (tensorPresheafComm M N) \lam a => tensorComm-equiv
+
+\lemma tensorModuleAssoc-iso.{u} {X : SchemeSite.{u}} {M N K : QuasiCoherentModule.{u} X} : Iso {QMod X} {tensorModule (tensorModule M N) K} {tensorModule M (tensorModule N K)} (tensorPresheafAssoc M N K)
+  => quasiCoherent-iso {X} {tensorModule (tensorModule M N) K} {tensorModule M (tensorModule N K)} (tensorPresheafAssoc M N K) \lam a => tensorAssoc-equiv
+
+\lemma tensorModuleMap-iso.{u} {X : SchemeSite.{u}} {M M' N N' : QuasiCoherentModule.{u} X} (f : Iso {QMod X} {M} {M'}) (g : Iso {QMod X} {N} {N'}) : Iso {QMod X} {tensorModule M N} {tensorModule M' N'} (tensorPresheafMap f.f g.f)
+  => quasiCoherent-iso {X} {tensorModule M N} {tensorModule M' N'} (tensorPresheafMap f.f g.f) \lam a => tensorMap-equiv (quasiCoherent-isoEquiv f a) (quasiCoherent-isoEquiv g a)

@@ -2,6 +2,7 @@
 \import Algebra.Domain.Euclidean
 \import Algebra.Group
 \import Algebra.Group.CyclicSub
+\import Algebra.Group.InvGroup
 \import Algebra.Monoid.Prime
 \import Algebra.Meta
 \import Algebra.Monoid
@@ -28,20 +29,6 @@
 
 \func coPrimes (n : Nat) : FinSet
   => SigmaFin (FinFin (suc n)) \lam k => DecFin $ decideEq (NatEuclidean.gcd k (suc n)) 1
-
-\instance InvSubMonoid (M : Monoid) : SubMonoid M
-  | contains x => Inv x
-  | contains_ide => Inv.ide-isInv
-  | contains_* xi yi => Inv.product xi yi
-
-\instance InvGroup (M : Monoid) : Group
-  | Monoid => IMonoid (InvSubMonoid M)
-  | inverse (x,xi) => (xi.inv, \new Inv {
-    | inv => x
-    | inv-left => Inv.inv-right
-    | inv-right => Inv.inv-left
-  })
-  | inverse-left {x} => ext x.2.inv-left
 
 \func coPrimes-eq (n : Nat) (n>0 : 0 NatOrder.< n) : QEquiv {coPrimes n} {InvGroup (FinRing {n})} \cowith
   | f (k, p) =>

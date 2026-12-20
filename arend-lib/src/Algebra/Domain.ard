@@ -19,7 +19,6 @@
 \import Relation.Equivalence
 \import Set
 \import Set.Fin
-\import Set.SubSet
 \open Monoid
 
 {- | Domain is a ring with a tight apartness relation such that elements apart from {zro} are closed under finite products.
@@ -152,7 +151,7 @@
   \lemma regulars-char {r : E} : regulars r <-> r /= zro
     => IsRegular_/=0
 } \where {
-  \open DivQuotient
+  \open DivQuotient \using (map)
 
   \class Dec \extends IntegralDomain, Domain.Dec, CRing.Dec, StrictIntegralDomain, PPRing {
     | isPPRing a => inP \case decideEq a 0 \with {
