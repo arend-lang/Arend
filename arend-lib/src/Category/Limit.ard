@@ -464,6 +464,41 @@
     | pbBeta2 => o-assoc *> pmap (_ ∘) (inv o-assoc *> pmap (∘ _) e.f_hinv *> id-left) *> pbBeta2
     | pbEta s1 s2 => e.isMono $ pbEta (inv o-assoc *> s1 *> o-assoc) (inv o-assoc *> s2 *> o-assoc)
 
+  -- | The pullback of a map isomorphic over `z` to `f'` is the pullback of `f'`.
+  \func fromIsoOver {D : Precat} {x x' y z : D} {f' : Hom x' z} {g : Hom y z} (P : Pullback f' g) (e : Iso {D} {x} {x'}) {f : Hom x z} (p : f' ∘ e.f = f) : Pullback f g P \cowith
+    | pbProj1 => e.hinv ∘ P.pbProj1
+    | pbProj2 => P.pbProj2
+    | pbCoh => inv o-assoc *> pmap (∘ _) (pmap (∘ _) (inv p) *> o-assoc *> pmap (f' ∘) e.f_hinv *> id-right) *> P.pbCoh
+    | pbMap p1 p2 c => P.pbMap (e.f ∘ p1) p2 (inv o-assoc *> pmap (∘ p1) p *> c)
+    | pbBeta1 {_} {p1} {p2} {c} => o-assoc *> pmap (_ ∘) (P.pbBeta1 {_} {e.f ∘ p1} {p2} {inv o-assoc *> pmap (∘ p1) p *> c}) *> inv o-assoc *> pmap (∘ _) e.hinv_f *> id-left
+    | pbBeta2 {_} {p1} {p2} {c} => P.pbBeta2 {_} {e.f ∘ p1} {p2} {inv o-assoc *> pmap (∘ p1) p *> c}
+    | pbEta s1 s2 => P.pbEta (cancel e *> pmap (e.f ∘) (inv o-assoc *> s1 *> o-assoc) *> inv (cancel e)) s2
+    \where {
+      \lemma cancel {D : Precat} {x y w : D} (e : Iso {D} {x} {y}) {h : Hom w y} : h = e.f ∘ (e.hinv ∘ h)
+        => inv id-left *> pmap (∘ h) (inv e.f_hinv) *> o-assoc
+    }
+
+  -- | Isomorphisms are stable under pullbacks.
+  \func proj1-iso (P : Pullback {}) (e : Iso P.g) : Iso P.pbProj1 \cowith
+    | hinv => pbMap id (e.hinv ∘ P.f) coh
+    | hinv_f => pbEta (inv o-assoc *> pmap (∘ _) pbBeta1 *> id-left *> inv id-right) $
+        inv o-assoc *> pmap (∘ _) pbBeta2 *> o-assoc *> pmap (_ ∘) pbCoh *> inv o-assoc *> pmap (∘ _) e.hinv_f *> id-left *> inv id-right
+    | f_hinv => pbBeta1
+    \where {
+      \lemma coh {P : Pullback {}} {e : Iso P.g} : P.f ∘ id = P.g ∘ (e.hinv ∘ P.f)
+        => id-right *> inv (inv o-assoc *> pmap (∘ _) e.f_hinv *> id-left)
+    }
+
+  -- | A constructor of pullbacks of monomorphisms: it is enough to lift maps along the second projection.
+  \func fromMono {D : Precat} {x y z w : D} {f : Hom x z} {g : Hom y z} (p1 : Hom w x) (p2 : Hom w y) (coh : f ∘ p1 = g ∘ p2)
+                 (fm : \Pi {a : D} {h1 h2 : Hom a x} -> f ∘ h1 = f ∘ h2 -> h1 = h2) (p2m : \Pi {a : D} {h1 h2 : Hom a w} -> p2 ∘ h1 = p2 ∘ h2 -> h1 = h2)
+                 (map : \Pi {a : D} (q1 : Hom a x) (q2 : Hom a y) -> f ∘ q1 = g ∘ q2 -> Hom a w)
+                 (beta : \Pi {a : D} {q1 : Hom a x} {q2 : Hom a y} {c : f ∘ q1 = g ∘ q2} -> p2 ∘ map q1 q2 c = q2) : Pullback f g w p1 p2 coh \cowith
+    | pbMap => map
+    | pbBeta1 {_} {_} {_} {c} => fm $ inv o-assoc *> pmap (∘ _) coh *> o-assoc *> pmap (g ∘) beta *> inv c
+    | pbBeta2 => beta
+    | pbEta _ q => p2m q
+
   \func unique {D : Precat} {x y z : D} (f : Hom x z) (g : Hom y z) (P P' : Pullback f g) : Iso {D} {P} {P'}
   \cowith
     | f => p-map P P'

@@ -24,12 +24,12 @@
 
 -- | A line bundle is a quasi-coherent module such that all of its modules are locally free of rank 1.
 \record LineBundle.{u} \extends QuasiCoherentModule.{u} {
-  | isLineBundle (a : X.P) : IsLocallyFree1 (sections a)
+  | isLineBundle (a : X.P) : IsLocallyFree1 (mod-sections a)
 
-  \lemma isInvertible (a : X.P) : IsInvertibleModule (sections a)
+  \lemma isInvertible (a : X.P) : IsInvertibleModule (mod-sections a)
     => locallyFree1<->invertible 0 1 (isLineBundle a)
 
-  \lemma isRankOne (a : X.P) : IsRankOne (sections a)
+  \lemma isRankOne (a : X.P) : IsRankOne (mod-sections a)
     => locallyFree1<->invertible 0 2 (isLineBundle a)
 }
 
@@ -39,52 +39,52 @@
 
 \func tensorBundle.{u} {X : SchemeSite.{u}} (M N : LineBundle.{u} X) : LineBundle.{u} X \cowith
   | QuasiCoherentModule => tensorModule M N
-  | isLineBundle a => locallyFree1<->invertible 1 0 $ tensor-invertible {X.R a} {M.sections a} {N.sections a} (M.isInvertible a) (N.isInvertible a)
+  | isLineBundle a => locallyFree1<->invertible 1 0 $ tensor-invertible {X.R a} {M.mod-sections a} {N.mod-sections a} (M.isInvertible a) (N.isInvertible a)
 
 -- | The dual of a line bundle is computed elementwise.
 \func dualBundle.{u} {X : SchemeSite.{u}} (M : LineBundle.{u} X) : LineBundle.{u} X \cowith
-  | sections a => DualModule (M.sections a)
-  | restrict ba => restrictMap M ba
-  | restrict-id {a} {g} => restrict-unique M \lam m => restrictMap_restrict *> path (\lam i => X.R.Func-id i (g m)) *> pmap g (inv M.restrict-id)
-  | restrict-o {c} {b} {a} cb ba {g} => inv $ restrict-unique M \lam m => restrictMap_restrict *> inv (M.restrict-ring cb ba _) *> pmap (X.R.Func cb) (inv restrictMap_restrict) *> inv restrictMap_restrict *> pmap (LinearMap.func {restrictMap M cb (restrictMap M ba g)}) (M.restrict-o _ _)
-  | isQuasiCoherent {b} {a} ba xl => dual-localization (RingLocalization.fromLocalization xl) {M.sections a} {M.sections b} (M.isQuasiCoherent ba xl) (M.isRankOne a) (restrictMap M ba) \lam h m => restrictMap_restrict
-  | isLineBundle a => locallyFree1<->invertible 1 0 $ dual-invertible {X.R a} {M.sections a} (M.isInvertible a)
+  | mod-sections a => DualModule (M.mod-sections a)
+  | mod-restrict ba => restrictMap M ba
+  | mod-restrict-id {a} {g} => restrict-unique M \lam m => restrictMap_restrict *> path (\lam i => X.R.Func-id i (g m)) *> pmap g (inv M.mod-restrict-id)
+  | mod-restrict-o {c} {b} {a} cb ba {g} => inv $ restrict-unique M \lam m => restrictMap_restrict *> inv (M.restrict-ring cb ba _) *> pmap (X.R.Func cb) (inv restrictMap_restrict) *> inv restrictMap_restrict *> pmap (LinearMap.func {restrictMap M cb (restrictMap M ba g)}) (M.mod-restrict-o _ _)
+  | isQuasiCoherent {b} {a} ba xl => dual-localization (RingLocalization.fromLocalization xl) {M.mod-sections a} {M.mod-sections b} (M.isQuasiCoherent ba xl) (M.isRankOne a) (restrictMap M ba) \lam h m => restrictMap_restrict
+  | isLineBundle a => locallyFree1<->invertible 1 0 $ dual-invertible {X.R a} {M.mod-sections a} (M.isInvertible a)
   \where {
-    \lemma restrict-unique.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} {ba : b <= a} {h h' : DualModule (M.sections b)}
-                               (p : \Pi (m : M.sections a) -> LinearMap.func {h} (M.restrict ba m) = LinearMap.func {h'} (M.restrict ba m)) : h = h'
+    \lemma restrict-unique.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} {ba : b <= a} {h h' : DualModule (M.mod-sections b)}
+                               (p : \Pi (m : M.mod-sections a) -> LinearMap.func {h} (M.mod-restrict ba m) = LinearMap.func {h'} (M.mod-restrict ba m)) : h = h'
       => \case X.loc-restrict ba \with {
-        | inP (x,xl) => localization-linear-equals {_} {_} {_} {_} {M.sections a} {M.sections b} (M.isQuasiCoherent ba xl) {RingLModule (X.R b)} p
+        | inP (x,xl) => localization-linear-equals {_} {_} {_} {_} {M.mod-sections a} {M.mod-sections b} (M.isQuasiCoherent ba xl) {RingLModule (X.R b)} p
       }
 
     -- | A linear function on `M_a` extends uniquely to a linear function on `M_b`.
-    \lemma restrict-value.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} (ba : b <= a) (g : DualModule (M.sections a))
-      : \Sigma (h : DualModule (M.sections b)) (\Pi (m : M.sections a) -> LinearMap.func {h} (M.restrict ba m) = X.R.Func ba (LinearMap.func {g} m))
+    \lemma restrict-value.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} (ba : b <= a) (g : DualModule (M.mod-sections a))
+      : \Sigma (h : DualModule (M.mod-sections b)) (\Pi (m : M.mod-sections a) -> LinearMap.func {h} (M.mod-restrict ba m) = X.R.Func ba (LinearMap.func {g} m))
       \level \lam s t => ext $ restrict-unique M {_} {_} {ba} \lam m => s.2 m *> inv (t.2 m)
       => \case X.loc-restrict ba \with {
-        | inP (x,xl) => (ModuleLocalization.liftHom xl {M.sections a} {M.sections b} (M.isQuasiCoherent ba xl) {RingHom.id} {X.R.Func ba} (\lam _ => idp) {RingLModule (X.R b)} (pullMap g),
-                         \lam m => ModuleLocalization.lift-unit {_} {_} {X.R b} {_} {_} {M.sections a} {M.sections b} {_} {M.isQuasiCoherent ba xl} {RingHom.id} {X.R.Func ba} {\lam _ => idp} {RingLModule (X.R b)} {pullMap g} {m})
+        | inP (x,xl) => (ModuleLocalization.liftHom xl {M.mod-sections a} {M.mod-sections b} (M.isQuasiCoherent ba xl) {RingHom.id} {X.R.Func ba} (\lam _ => idp) {RingLModule (X.R b)} (pullMap g),
+                         \lam m => ModuleLocalization.lift-unit {_} {_} {X.R b} {_} {_} {M.mod-sections a} {M.mod-sections b} {_} {M.isQuasiCoherent ba xl} {RingHom.id} {X.R.Func ba} {\lam _ => idp} {RingLModule (X.R b)} {pullMap g} {m})
       }
 
-    \func pullMap.{u} {X : SchemeSite.{u}} {M : QuasiCoherentModule.{u} X} {b a : X.P} {ba : b <= a} (g : DualModule (M.sections a)) : LinearMap (M.sections a) (pullback (X.R.Func ba) (RingLModule (X.R b))) \cowith
+    \func pullMap.{u} {X : SchemeSite.{u}} {M : QuasiCoherentModule.{u} X} {b a : X.P} {ba : b <= a} (g : DualModule (M.mod-sections a)) : LinearMap (M.mod-sections a) (pullback (X.R.Func ba) (RingLModule (X.R b))) \cowith
       | func m => X.R.Func ba (LinearMap.func {g} m)
       | func-+ => pmap (X.R.Func ba) (LinearMap.func-+ {g}) *> (X.R.Func ba).func-+
       | func-*c => pmap (X.R.Func ba) (LinearMap.func-*c {g}) *> (X.R.Func ba).func-*
 
-    \func restrictMap.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} (ba : b <= a) : LinearMap (DualModule (M.sections a)) (pullback (X.R.Func ba) (DualModule (M.sections b))) \cowith
+    \func restrictMap.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {b a : X.P} (ba : b <= a) : LinearMap (DualModule (M.mod-sections a)) (pullback (X.R.Func ba) (DualModule (M.mod-sections b))) \cowith
       | func g => (restrict-value M ba g).1
       | func-+ {g} {g'} => restrict-unique M {_} {_} {ba} \lam m => (restrict-value M ba _).2 m *> (X.R.Func ba).func-+ *> inv (pmap2 (+) ((restrict-value M ba g).2 m) ((restrict-value M ba g').2 m))
       | func-*c {r} {g} => restrict-unique M {_} {_} {ba} \lam m => (restrict-value M ba _).2 m *> (X.R.Func ba).func-* *> inv (pmap (_ *) ((restrict-value M ba g).2 m))
 
-    \lemma restrictMap_restrict.{u} {X : SchemeSite.{u}} {M : QuasiCoherentModule.{u} X} {b a : X.P} {ba : b <= a} {g : DualModule (M.sections a)} {m : M.sections a}
-      : LinearMap.func {restrictMap M ba g} (M.restrict ba m) = X.R.Func ba (LinearMap.func {g} m)
+    \lemma restrictMap_restrict.{u} {X : SchemeSite.{u}} {M : QuasiCoherentModule.{u} X} {b a : X.P} {ba : b <= a} {g : DualModule (M.mod-sections a)} {m : M.mod-sections a}
+      : LinearMap.func {restrictMap M ba g} (M.mod-restrict ba m) = X.R.Func ba (LinearMap.func {g} m)
       => (restrict-value M ba g).2 m
   }
 
 -- | The evaluation map.
 \func evaluationHom.{u} {X : SchemeSite.{u}} (M : LineBundle.{u} X) : ModulePresheafHom (tensorModule M (dualBundle M)) (structureModule X)
-  => tensorPresheaf-hom {X.P} {X.R} {M} {dualBundle M} {structureModule X} (\lam a => dualEvaluation (M.sections a)) \lam {b} {a} ba m g =>
-      dualEvaluation.tensor_eval {X.R b} {M.sections b} *> dualBundle.restrictMap_restrict *> inv (pmap (X.R.Func ba) $ dualEvaluation.tensor_eval {X.R a} {M.sections a})
+  => tensorPresheaf-hom {X.P} {X.R} {M} {dualBundle M} {structureModule X} (\lam a => dualEvaluation (M.mod-sections a)) \lam {b} {a} ba m g =>
+      dualEvaluation.tensor_eval {X.R b} {M.mod-sections b} *> dualBundle.restrictMap_restrict *> inv (pmap (X.R.Func ba) $ dualEvaluation.tensor_eval {X.R a} {M.mod-sections a})
 
 -- | The dual of a line bundle is its inverse.
 \lemma evaluationHom-iso.{u} {X : SchemeSite.{u}} {M : LineBundle.{u} X} : Iso {QMod X} {tensorModule M (dualBundle M)} {structureModule X} (evaluationHom M)
-  => quasiCoherent-iso {X} {tensorModule M (dualBundle M)} {structureModule X} (evaluationHom M) \lam a => IsRankOne.evaluation-equiv {X.R a} {M.sections a} (M.isRankOne a)
+  => quasiCoherent-iso {X} {tensorModule M (dualBundle M)} {structureModule X} (evaluationHom M) \lam a => IsRankOne.evaluation-equiv {X.R a} {M.mod-sections a} (M.isRankOne a)

@@ -208,6 +208,11 @@
       \elim p
       | idp => (\lam b a => <->refl, \lam a b b<=fa b<=ga x => pmap (f.f# __ x) prop-pi)
 
+    -- | The value of the composite of two morphisms.
+    \lemma compose-eval.{u} {S T U : SchemeSite.{u}} {g : SchemeSitePrehom T U} {f : SchemeSitePrehom S T} {c : S} {b : T} {a : U} (cb : c f.<=f* b) (ba : b g.<=f* a)
+                            {ca : Cover {S.toSite} c \lam d => ∃ (b : T) (d f.<=f* b) (b g.<=f* a)} {x : U.R a} : SchemeSitePrehom.f# {g ∘ f} ca x = f.f# cb (g.f# ba x)
+      => SchemeSitePrehom.f#-cover_f# (inP $ later (b,cb,ba)) *> SchemeSitePrehom.compose.f#-eval
+
     \lemma unequals_square.{u} {T S S' U : SchemeSite.{u}} {f : SchemeSitePrehom S U} {h : SchemeSitePrehom T S} {g : SchemeSitePrehom S' U} {k : SchemeSitePrehom T S'}
       (p : f ∘ h = g ∘ k) {a : U} {c : T} {b : S} {b' : S'} (cb : c h.<=f* b) (ba : b f.<=f* a) (cb' : c k.<=f* b') (b'a : b' g.<=f* a) {x : U.R a}
       : h.f# cb (f.f# ba x) = k.f# cb' (g.f# b'a x)

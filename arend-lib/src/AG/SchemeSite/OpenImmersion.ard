@@ -1,0 +1,226 @@
+{- | Open immersions of scheme sites.
+ -   The restriction of a scheme site to an open `U` is {OpenSite}. A morphism factors through the inclusion {openIncl} if and only if
+ -   the inverse image of `U` covers its domain ({openLift}, {open-factor}).
+ -   Open immersions are closed under composition ({open-comp}) and stable under pullbacks ({openPullback}, {open-pullback}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingCat
+\import Category
+\import Category.Functor
+\import Category.Limit
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open Cover
+\open SiteLocale
+\open SchemeSitePrehom
+
+-- | Opens are closed downwards.
+\lemma open-down {P : PreorderSite} (U : Opens P) {b a : P} (ba : b <= a) (Ua : U.1 a) : U.1 b
+  => U.2 (cover-inj ba Ua)
+
+\func OpenPreorder {P : PreorderSite} (U : Opens P) : Preorder (\Sigma (a : P) (U.1 a)) \cowith
+  | <= a b => a.1 <= b.1
+  | <=-refl => <=-refl
+  | <=-transitive => <=-transitive
+
+-- | The restriction of the structure presheaf to an open.
+\func openPresheaf.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : Functor (OpenPreorder U).op CRingBicat.{u} \cowith
+  | F a => X.R a.1
+  | Func p => X.R.Func p
+  | Func-id => X.R.Func-id
+  | Func-o {a} {b} {c} => X.R.Func-o {a.1} {b.1} {c.1}
+
+-- | The restriction of a scheme site to an open.
+\func OpenSite.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : SchemeSite.{u} (OpenPreorder U) (openPresheaf U) \cowith
+  | loc-stable {a'} {a} {b} a'a ba => \case X.loc-stable a'a ba \with {
+    | inP (b',b'a',b'b,x,xl,bl) => inP ((b', open-down U b'b b.2), b'a', b'b, x, xl, bl)
+  }
+
+-- | The restriction of a saturated scheme site is saturated.
+\func OpenSatSite.{u} {X : SatSchemeSite.{u}} (U : Opens X.toSite) : SatSchemeSite.{u} \cowith
+  | SchemeSite => OpenSite U
+  | loc-exists {a} x => \case X.loc-exists x \with {
+    | inP (b,ba,bl) => inP ((b, open-down U ba a.2), ba, bl)
+  }
+
+-- | Coverings in the restriction are the same as coverings in the original site.
+\lemma openSite-cover.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} {a : OpenSite U} {V : Set (OpenSite U)}
+  : Cover {(OpenSite U).toSite} a V <-> Cover {X.toSite} a.1 (\lam b => ∃ (v : V) (b = v.1))
+  => (toSite, \lam c => cover-trans* (fromSite <=-refl a.2 c) \lam {b} (inP (_, inP (v,Vv,idp), bv)) => cover-inj bv Vv)
+  \where {
+    \lemma toSite {a : OpenSite U} {V : Set (OpenSite U)} (c : Cover {(OpenSite U).toSite} a V) : Cover {X.toSite} a.1 (\lam b => ∃ (v : V) (b = v.1)) \elim c
+      | cover-inj {t} at Vt => cover-inj at $ inP (t,Vt,idp)
+      | cover-trans {T} c d => cover-trans {_} {_} {_} {\lam b => ∃ (v : T) (b = v.1)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) => inP (b.1, c.1, bc, inP (c,Tc,idp), ba, bl)) c)
+          \lam (inP (v,Tv,p)) => transportInv (Cover __ _) p $ toSite (d Tv)
+
+    \lemma fromSite {a c : X} (ac : a <= c) (Ua : U.1 a) {V : Set X} (d : Cover {X.toSite} c V) : Cover {(OpenSite U).toSite} (a,Ua) (\lam b => ∃ (v : V) (b.1 <= v)) \elim d
+      | cover-inj {t} ct Vt => cover-refl $ inP (t, Vt, ac <=∘ ct)
+      | cover-trans {T} c d => cover-trans {_} {_} {_} {\lam (b : \Sigma (a : X) (U.1 a)) => ∃ (v : T) (b.1 <= v)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) =>
+          \let b' : \Sigma (a : X) (U.1 a) => (b, open-down U ba Ua) \in inP (b', b', <=-refl, inP (c,Tc,bc), ba, bl)) $ X.basicCover-stable ac c)
+          \lam {b : \Sigma (a : X) (U.1 a)} (inP (v,Tv,bv)) => fromSite bv b.2 (d Tv)
+  }
+
+\func openPrehom.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : SchemeSitePrehom (OpenSite U) X \cowith
+  | <=f* b a => b.1 <= a
+  | <=f*-left => <=∘
+  | <=f*-right => <=∘
+  | f# => X.R.Func
+  | f#-left => X.restrict-comp
+  | f#-right aa' ba ba' => X.restrict-comp ba aa' ba'
+  | <=f*-top {b} => cover-refl $ inP (b.1, <=-refl)
+  | <=f*-meet {_} {_} {b} p q => cover-refl $ inP (b.1, p, q, <=-refl)
+  | <=f*-loc a'a {b} ba => \case X.loc-stable ba a'a \with {
+    | inP (b',b'b,b'a',x,xl,bl) => cover-refl (ba, inP ((b', open-down U b'b b.2), b'b, b'a', x, xl, bl))
+  }
+
+-- | The inclusion of the restriction of a scheme site to an open.
+\func openIncl.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : SchemeSiteHom (OpenSite U) X
+  => satPrehom (openPrehom U)
+
+-- | The inclusion of an open is a monomorphism.
+\lemma openIncl-isMono.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} {T : SchemeSite.{u}} {g g' : SchemeSiteHom T (OpenSite U)}
+                           (p : openIncl U SchemeSiteHom.∘ g = openIncl U SchemeSiteHom.∘ g') : g = g'
+  => SchemeSiteHom.equals {T} {OpenSite U} (\lam t a => (lem {X} {U} {T} {g} {g'} p, lem {X} {U} {T} {g'} {g} (inv p))) \lam a t ta ta' x =>
+      \have q => SchemeSitePrehom.f#-cover_f# {openPrehom U} {a} {a.1} <=-refl {x} *> path \lam i => X.R.Func-id i x
+      \in pmap (g.f# ta) (inv q) *> SchemeSiteHom.unequals_compose {T} {OpenSite U} {X} {g} {g'} {openIncl U} p a.1 t ta ta' (cover-refl <=-refl) *> pmap (g'.f# ta') q
+  \where {
+    \private \lemma lem.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} {T : SchemeSite.{u}} {g g' : SchemeSiteHom T (OpenSite U)}
+                            (p : openIncl U SchemeSiteHom.∘ g = openIncl U SchemeSiteHom.∘ g') {t : T} {a : OpenSite U} (ta : t g.<=f* a) : t g'.<=f* a
+      => g'.<=f*-cover-left $ cover-trans* (((SchemeSiteHom.unequals {T} {X} {openIncl U SchemeSiteHom.∘ g} {openIncl U SchemeSiteHom.∘ g'} p).1 t a.1).1 $ cover-refl $ inP (a, ta, cover-refl <=-refl))
+          \lam (inP (b,yb,ba)) => cover-sub (g'.<=f*_Cover yb ba) \lam (inP (c,ca,zc)) => g'.<=f*-right zc ca
+  }
+
+-- | The inverse image of an open.
+\func openPreimage.{u} {T X : SchemeSite.{u}} (f : SchemeSiteHom T X) (U : Opens X.toSite) : Opens T.toSite
+  => SiteLocale.closure (\lam t => ∃ (a : X) (U.1 a) (t f.<=f* a))
+
+-- | If the inverse image of `U` contains all elements, then the morphism factors through `U`.
+\func openLift.{u} {T X : SchemeSite.{u}} (f : SchemeSiteHom T X) {U : Opens X.toSite} (fU : \Pi (t : T) -> (openPreimage f U).1 t) : SchemeSiteHom T (OpenSite U) \cowith
+  | <=f* t a => t f.<=f* a.1
+  | <=f*-cover-left => f.<=f*-cover-left
+  | <=f*-right => f.<=f*-right
+  | f# => f.f#
+  | f#-left => f.f#-left
+  | f#-right => f.f#-right
+  | <=f*-top {t} => cover-sub (fU t) \lam (inP (a,Ua,ta)) => inP ((a,Ua),ta)
+  | <=f*-meet {a1} p q => cover-sub (f.<=f*-meet p q) \lam (inP (b,ba1,ba2,tb)) => inP ((b, open-down U ba1 a1.2), ba1, ba2, tb)
+  | <=f*-loc => f.<=f*-loc
+
+\lemma openLift-comp.{u} {T X : SchemeSite.{u}} {f : SchemeSiteHom T X} {U : Opens X.toSite} {fU : \Pi (t : T) -> (openPreimage f U).1 t} : openIncl U SchemeSiteHom.∘ openLift f fU = f
+  => SchemeSiteHom.satPrehom_o-left {T} {OpenSite U} {X} {openPrehom U} {openLift f fU} *> SchemeSiteHom.satPrehom-equals {T} {X} {openPrehom U SchemeSitePrehom.∘ openLift f fU} {f}
+      (\lam (inP (b,tb,ba)) => cover-refl $ f.<=f*-right tb ba)
+      (\lam {t} {a} ta => cover-trans* (cover-down (fU t)) \lam {t'} (inP (t1, inP (b,Ub,t1b), t't1, t't)) =>
+          cover-sub (f.<=f*-meet (f.<=f*-left t't ta) (f.<=f*-left t't1 t1b)) \lam (inP (c,ca,cb,sc)) => inP ((c, open-down U cb Ub), sc, ca))
+      (\lam {_} {_} (inP (b,tb,ba)) ta {x} => compose.f#-eval {T} {OpenSite U} {X} *> f.f#-right ba tb ta) *> satPrehom.isIdempotent
+
+-- | A morphism factors through `U` if and only if the inverse image of `U` contains all elements. The factorization is unique by {openIncl-isMono}.
+\lemma open-factor.{u} {T X : SchemeSite.{u}} {f : SchemeSiteHom T X} {U : Opens X.toSite}
+  : (\Pi (t : T) -> (openPreimage f U).1 t) <-> ∃ (g : SchemeSiteHom T (OpenSite U)) (openIncl U SchemeSiteHom.∘ g = f)
+  => (\lam fU => inP (openLift f fU, openLift-comp), \lam (inP (g,p)) => transport (\lam (f : SchemeSiteHom T X) => \Pi (t : T) -> (openPreimage f U).1 t) p \lam t => factor)
+  \where {
+    \lemma factor.{u} {T X : SchemeSite.{u}} {U : Opens X.toSite} {g : SchemeSiteHom T (OpenSite U)} {t : T} : (openPreimage (openIncl U SchemeSiteHom.∘ g) U).1 t
+      => cover-sub g.<=f*-top \lam (inP (a,ta)) => inP (a.1, a.2, cover-refl $ inP (a, ta, cover-refl <=-refl))
+  }
+
+-- | The pullback of the restriction to `U` is the restriction to the inverse image of `U`.
+\func openPullback.{u} {T X : SchemeSite.{u}} (U : Opens X.toSite) (g : SchemeSiteHom T X)
+  : Pullback {SchemeSitePrecat.{u}} {OpenSite U} {T} {X} (openIncl U) g (OpenSite (openPreimage g U))
+  => \let V => openPreimage g U
+     \in Pullback.fromMono {SchemeSitePrecat.{u}} {OpenSite U} {T} {X} {OpenSite V} {openIncl U} {g}
+          (openLift (g SchemeSiteHom.∘ openIncl V) (proj-preimage {T} {X} {U} {g}))
+          (openIncl V)
+          (openLift-comp {OpenSite V} {X} {g SchemeSiteHom.∘ openIncl V} {U} {proj-preimage {T} {X} {U} {g}})
+          (\lam {W} => openIncl-isMono {X} {U} {W}) (\lam {W} => openIncl-isMono {T} {V} {W})
+          (\lam {W} k h p => openLift h (map-preimage {T} {X} {U} {g} {W} {k} {h} p))
+          (\lam {W} {k} {h} {p} => openLift-comp {W} {T} {h} {V} {map-preimage {T} {X} {U} {g} {W} {k} {h} p})
+  \where {
+    \lemma proj-preimage.{u} {T X : SchemeSite.{u}} {U : Opens X.toSite} {g : SchemeSiteHom T X} (t : OpenSite (openPreimage g U))
+      : (openPreimage (g SchemeSiteHom.∘ openIncl (openPreimage g U)) U).1 t
+      => cover-sub (openSite-cover.fromSite {T} {openPreimage g U} <=-refl t.2 t.2) \lam {b} (inP (s, inP (a,Ua,sa), bs)) => inP (a, Ua, cover-refl $ inP (b.1, cover-refl <=-refl, g.<=f*-left bs sa))
+
+    \lemma map-preimage.{u} {T X : SchemeSite.{u}} {U : Opens X.toSite} {g : SchemeSiteHom T X} {W : SchemeSite.{u}} {k : SchemeSiteHom W (OpenSite U)} {h : SchemeSiteHom W T}
+                            (p : openIncl U SchemeSiteHom.∘ k = g SchemeSiteHom.∘ h) (w : W) : (openPreimage h (openPreimage g U)).1 w
+      => cover-trans* (open-factor.factor {W} {X} {U} {k} {w}) \lam (inP (a,Ua,ya)) => cover-sub (((SchemeSiteHom.unequals {W} {X} {openIncl U SchemeSiteHom.∘ k} {g SchemeSiteHom.∘ h} p).1 _ a).1 ya)
+          \lam (inP (t,zt,ta)) => inP (t, cover-refl $ inP (a,Ua,ta), zt)
+  }
+
+-- | A morphism is an open immersion if it is isomorphic to the inclusion of an open.
+\type IsOpenImmersion.{u} {Y X : SchemeSite.{u}} (f : SchemeSiteHom Y X) : \Prop
+  => ∃ (U : Opens X.toSite) (e : Iso {SchemeSitePrecat.{u}} {Y} {OpenSite U}) (openIncl U SchemeSiteHom.∘ e.f = f)
+
+-- | An open of the restriction to `U` considered as an open of the original scheme site.
+\func openTotal.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite) : Opens X.toSite
+  => (\lam a => Given (Ua : U.1 a) (V.1 (a,Ua)), \lam {a} c =>
+        \let Ua => U.2 $ cover-sub c \lam s => s.1
+        \in (Ua, V.2 $ cover-sub (openSite-cover.fromSite {X} {U} <=-refl Ua c) \lam {b} (inP (v,(Uv,Vv),bv)) => open-down {(OpenSite U).toSite} V {b} {v,Uv} bv Vv))
+
+-- | The restriction to an open of the restriction to `U` is the restriction to the corresponding open of the original scheme site.
+\func openSite-iso.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite)
+  : Iso {SchemeSitePrecat.{u}} {OpenSite {OpenSite U} V} {OpenSite (openTotal V)} (openLift (openIncl U SchemeSiteHom.∘ openIncl {OpenSite U} V) toTotal)
+  => mono-iso {SchemeSitePrecat.{u}} {OpenSite {OpenSite U} V} {OpenSite (openTotal V)} {X} {openIncl U SchemeSiteHom.∘ openIncl {OpenSite U} V} {openIncl (openTotal V)}
+       (\lam {T} {h} {h'} p => openIncl-isMono {OpenSite U} {V} {T} $ openIncl-isMono {X} {U} {T} $ inv (SchemeSitePrecat.o-assoc {T} {OpenSite {OpenSite U} V} {OpenSite U} {X}) *> p *> SchemeSitePrecat.o-assoc {T} {OpenSite {OpenSite U} V} {OpenSite U} {X})
+       (\lam {T} => openIncl-isMono {X} {openTotal V} {T})
+       (openLift-comp {OpenSite {OpenSite U} V} {X} {openIncl U SchemeSiteHom.∘ openIncl {OpenSite U} V} {openTotal V} {toTotal}) {openLift (toOpen V) (toNested V)}
+       (SchemeSitePrecat.o-assoc {OpenSite (openTotal V)} {OpenSite {OpenSite U} V} {OpenSite U} {X} *> pmap (openIncl U SchemeSiteHom.∘) (openLift-comp {OpenSite (openTotal V)} {OpenSite U} {toOpen V} {V} {toNested V}) *> openLift-comp {OpenSite (openTotal V)} {X} {openIncl (openTotal V)} {U} {toFirst V})
+  \where {
+    \lemma mono-iso {C : Precat} {A B X : C} {i : Hom A X} {j : Hom B X} (im : \Pi {T : C} {h h' : Hom T A} -> i C.∘ h = i C.∘ h' -> h = h') (jm : \Pi {T : C} {h h' : Hom T B} -> j C.∘ h = j C.∘ h' -> h = h')
+                    {f : Hom A B} (p : j C.∘ f = i) {g : Hom B A} (q : i C.∘ g = j) : Iso f \cowith
+      | hinv => g
+      | hinv_f => im $ inv o-assoc *> pmap (∘ f) q *> p *> inv id-right
+      | f_hinv => jm $ inv o-assoc *> pmap (∘ g) p *> q *> inv id-right
+
+    \lemma toTotal.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} {V : Opens (OpenSite U).toSite} (t : OpenSite {OpenSite U} V) : (openPreimage (openIncl U SchemeSiteHom.∘ openIncl {OpenSite U} V) (openTotal V)).1 t
+      => cover-refl $ inP (t.1.1, (t.1.2,t.2), cover-refl $ inP (t.1, cover-refl <=-refl, cover-refl <=-refl))
+
+    \lemma toFirst.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite) (t : OpenSite (openTotal V)) : (openPreimage (openIncl (openTotal V)) U).1 t
+      => cover-refl $ inP (t.1, t.2.1, cover-refl <=-refl)
+
+    \func toOpen.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite) : SchemeSiteHom (OpenSite (openTotal V)) (OpenSite U)
+      => openLift (openIncl (openTotal V)) (toFirst V)
+
+    \lemma toNested.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite) (t : OpenSite (openTotal V)) : (openPreimage (toOpen V) V).1 t
+      => cover-refl $ inP ((t.1,t.2.1), t.2.2, cover-refl <=-refl)
+  }
+
+-- | Open immersions are closed under composition.
+\lemma open-comp.{u} {Z Y X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {g : SchemeSiteHom Z Y} (fo : IsOpenImmersion f) (go : IsOpenImmersion g) : IsOpenImmersion (f SchemeSiteHom.∘ g) \elim fo, go
+  | inP (U,e,p), inP (V,d,q) =>
+    \let | P => openPullback V e.hinv
+         | W => openPreimage e.hinv V
+         | r => Iso.reverse {Pullback.proj1-iso P (Iso.reverse {e})}
+         | s => openSite-iso W
+    \in inP (openTotal W, Iso.composite d (Iso.composite r s),
+             comp {SchemeSitePrecat.{u}} {Z} {Y} {X} {OpenSite U} {OpenSite V} {OpenSite {OpenSite U} W} {OpenSite (openTotal W)} p q (P.pbBeta2 {OpenSite V}) (openLift-comp {OpenSite {OpenSite U} W} {X} {openIncl U SchemeSiteHom.∘ openIncl {OpenSite U} W} {openTotal W} {openSite-iso.toTotal}))
+  \where {
+    \lemma comp {C : Precat} {Z Y X U V W T : C} {f : Hom Y X} {g : Hom Z Y} {i : Hom U X} {e : Hom Y U} (p : i C.∘ e = f) {j : Hom V Y} {d : Hom Z V} (q : j C.∘ d = g)
+                {k : Hom W U} {r : Hom V W} (kr : k C.∘ r = e C.∘ j) {t : Hom T X} {s : Hom W T} (ts : t C.∘ s = i C.∘ k) : t C.∘ ((s C.∘ r) C.∘ d) = f C.∘ g
+      => inv o-assoc *> pmap (∘ d) (inv o-assoc *> pmap (∘ r) ts *> o-assoc *> pmap (i ∘) kr *> inv o-assoc *> pmap (∘ j) p) *> o-assoc *> pmap (f ∘) q
+  }
+
+-- | Open immersions are stable under pullbacks.
+\lemma open-pullback.{u} {Y T X : SchemeSite.{u}} {f : SchemeSiteHom Y X} (fo : IsOpenImmersion f) {g : SchemeSiteHom T X} (P : Pullback {SchemeSitePrecat.{u}} {Y} {T} {X} f g) : IsOpenImmersion P.pbProj2 \elim fo
+  | inP (U,e,p) => \let Q => Pullback.fromIsoOver (openPullback U g) e p
+                   \in inP (openPreimage g U, Pullback.unique {SchemeSitePrecat.{u}} {Y} {T} {X} f g P Q, Q.pbBeta2 {P} {P.pbProj1} {P.pbProj2} {P.pbCoh})
+
+-- | Open immersions are monomorphisms.
+\lemma open-isMono.{u} {Y X : SchemeSite.{u}} {f : SchemeSiteHom Y X} (fo : IsOpenImmersion f) {T : SchemeSite.{u}} {g g' : SchemeSiteHom T Y} (p : f SchemeSiteHom.∘ g = f SchemeSiteHom.∘ g') : g = g' \elim fo
+  | inP (U,e,q) => e.isMono {T} $ openIncl-isMono {X} {U} {T} $ lem {SchemeSitePrecat.{u}} {T} {Y} {OpenSite U} {X} q *> p *> inv (lem {SchemeSitePrecat.{u}} {T} {Y} {OpenSite U} {X} q)
+  \where {
+    \private \lemma lem {C : Precat} {T Y U X : C} {f : Hom Y X} {i : Hom U X} {e : Hom Y U} (q : i C.∘ e = f) {g : Hom T Y} : i C.∘ (e C.∘ g) = f C.∘ g
+      => inv o-assoc *> pmap (∘ g) q
+  }
+
+-- | The pullback of the restriction to `U` in the category of saturated scheme sites.
+\func openSatPullback.{u} {T X : SatSchemeSite.{u}} (U : Opens X.toSite) (g : SchemeSiteHom T X)
+  : Pullback {SatSchemeSitePrecat.{u}} {OpenSatSite U} {T} {X} (openIncl U) g (OpenSatSite (openPreimage g U))
+  => satPullback {OpenSatSite U} {T} {X} {OpenSatSite (openPreimage g U)} (openPullback U g)

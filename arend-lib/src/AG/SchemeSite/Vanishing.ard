@@ -1,0 +1,307 @@
+{- | The closed subsite `V(I)` corresponding to a quasi-coherent ideal `I` and strict closed immersions.
+ -   A morphism factors through the inclusion `V(I) -> X` if and only if it vanishes on `I` ({vanishingLift}, {vanishing-factor}).
+ -   Strict closed immersions into `X` correspond to quasi-coherent ideals on `X` ({strictClosed-iso}).
+ -   This construction commutes with the saturation ({satVanishing-iso}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.QuasiCoherentIdeal
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category
+\import Category.Functor
+\import Equiv
+\import Function (IsSurj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+\open SchemeSitePrehom
+\open FactorRing (inF, fequiv0, unfequiv0)
+
+-- | The presheaf of quotients `O_a / I_a`.
+\func vanishingPresheaf.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : Functor X.P.op CRingBicat.{u} \cowith
+  | F a => FactorRing (I a)
+  | Func ba => factor-map (X.R.Func ba) (I.ideal-restrict ba)
+  | Func-id {a} => exts \lam x => \case \elim x \with {
+    | in~ x => path \lam i => inF {I a} (X.R.Func-id i x)
+  }
+  | Func-o {a} {b} {c} {cb} {ba} => exts \lam x => \case \elim x \with {
+    | in~ x => path \lam i => inF {I c} (X.R.Func-o {_} {_} {_} {cb} {ba} i x)
+  }
+
+-- | The closed subsite corresponding to a quasi-coherent ideal.
+\func VanishingSite.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : SchemeSite.{u} X.P (vanishingPresheaf I) \cowith
+  | loc-stable r p => \case X.loc-stable r p \with {
+    | inP (b',b'a',b'b,x,bl,b'l) => inP (b', b'a', b'b, inF x, isLoc p bl, isLoc b'a' b'l)
+  }
+  \where {
+    \lemma isLoc.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} {b a : X} (ba : b <= a) {x : X.R a} (xl : X.IsLocalizationAt ba x)
+      : Localization (powers {FactorRing (I a)} (inF x)) (FactorRing (I b)) (factor-map (X.R.Func ba) (I.ideal-restrict ba))
+      => factor-localization xl (I.ideal-restrict ba) (I.ideal-generated ba)
+  }
+
+-- | If `X` is saturated, then so is `V(I)`.
+\func VanishingSatSite.{u} {X : SatSchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : SatSchemeSite.{u} \cowith
+  | SchemeSite => VanishingSite I
+  | loc-exists {a} x => \case \elim x \with {
+    | in~ x => \case X.loc-exists x \with {
+      | inP (b,ba,bl) => inP (b, ba, VanishingSite.isLoc ba bl)
+    }
+  }
+
+-- | A premorphism between scheme sites with the same underlying preorder is a strict closed immersion if its relation is the order relation and its components are surjective.
+\record StrictClosedPrehom.{u} (X : SchemeSite.{u}) (RZ : Functor X.P.op CRingBicat.{u}) (Z : SchemeSite.{u} X.P RZ) \extends SchemeSitePrehom.{u} {
+  | Dom => Z
+  | Cod => X
+  | <=f* (b a : X.P) => b <= a
+  | <=f*-left b'b ba => b'b <=∘ ba
+  | <=f*-right ba aa' => ba <=∘ aa'
+  | <=f*-top {b} => cover-refl $ inP (b, <=-refl)
+  | <=f*-meet {_} {_} {b} p q => cover-refl $ inP (b, p, q, <=-refl)
+  | strict-surj (a : X.P) : IsSurj (f# {\this} {a} {a} <=-refl)
+}
+
+-- | The inclusion of `V(I)` into `X`.
+\func vanishingPrehom.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : StrictClosedPrehom.{u} X (vanishingPresheaf I) (VanishingSite I) \cowith
+  | f# {a} {b} ba => factorHom {I b} RingHom.∘ X.R.Func ba
+  | f#-left {_} {_} {b'} b'b ba b'a {x} => pmap (inF {I b'}) (X.restrict-comp b'b ba b'a)
+  | f#-right aa' {b} ba ba' {x} => pmap (inF {I b}) (X.restrict-comp ba aa' ba')
+  | <=f*-loc a'a ba => \case X.loc-stable ba a'a \with {
+    | inP (b',b'b,b'a',x,xl,bl) => cover-refl (ba, inP (b', b'b, b'a', x, xl, VanishingSite.isLoc b'b bl))
+  }
+  | strict-surj a (in~ x) => inP (x, path \lam i => inF {I a} (X.R.Func-id i x))
+
+\func vanishingIncl.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : SchemeSiteHom (VanishingSite I) X
+  => satPrehom (vanishingPrehom I)
+
+-- | Strict closed immersions are monomorphisms.
+\lemma strictClosed-isMono.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X)
+                               {T : SchemeSite.{u}} {g g' : SchemeSiteHom T i.Z} (p : satPrehom i SchemeSiteHom.∘ g = satPrehom i SchemeSiteHom.∘ g') : g = g'
+  => SchemeSiteHom.equals {T} {i.Z} (\lam t a => (lem {X} {i} {T} {g} {g'} p, lem {X} {i} {T} {g'} {g} (inv p))) \lam a t ta ta' x => \case i.strict-surj a x \with {
+    | inP (y,q) => pmap (g.f# ta) (inv $ f#-cover_f# {i} {a} {a} <=-refl *> q) *> SchemeSiteHom.unequals_compose {T} {i.Z} {X} {g} {g'} {satPrehom i} p a t ta ta' (cover-refl <=-refl) *> pmap (g'.f# ta') (f#-cover_f# {i} {a} {a} <=-refl *> q)
+  }
+  \where {
+    \private \lemma lem.{u} {X : SchemeSite.{u}} {i : StrictClosedPrehom.{u} X}
+                            {T : SchemeSite.{u}} {g g' : SchemeSiteHom T i.Z} (p : satPrehom i SchemeSiteHom.∘ g = satPrehom i SchemeSiteHom.∘ g') {t : T} {a : i.Z} (ta : t g.<=f* a) : t g'.<=f* a
+      => g'.<=f*-cover-left $ cover-trans* (SchemeSiteHom.cover_square {T} {i.Z} {i.Z} {X} {satPrehom i} {g} {satPrehom i} {g'} p {a} {t} {a} ta (cover-refl <=-refl)) \lam (inP (b,db,ba)) =>
+          cover-sub (g'.<=f*_Cover db ba) \lam (inP (c,ca,xc)) => g'.<=f*-right xc ca
+  }
+
+\lemma vanishingIncl-isMono.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} {T : SchemeSite.{u}} {g g' : SchemeSiteHom T (VanishingSite I)}
+                                (p : vanishingIncl I SchemeSiteHom.∘ g = vanishingIncl I SchemeSiteHom.∘ g') : g = g'
+  => strictClosed-isMono (vanishingPrehom I) p
+
+-- | A morphism vanishes on a quasi-coherent ideal if its ring homomorphisms map elements of the ideal to 0.
+\type IsVanishing.{u} {T X : SchemeSite.{u}} (f : SchemeSitePrehom T X) (I : QuasiCoherentIdeal.{u} X) : \Prop
+  => \Pi {a : X} {t : T} (ta : t f.<=f* a) {r : X.R a} -> I a r -> f.f# ta r = 0
+
+-- | Morphisms that vanish on `I` factor through `V(I)`.
+\func vanishingLift.{u} {T X : SchemeSite.{u}} (f : SchemeSiteHom T X) {I : QuasiCoherentIdeal.{u} X} (fz : IsVanishing f I) : SchemeSiteHom T (VanishingSite I) \cowith
+  | <=f* => f.<=f*
+  | <=f*-cover-left => f.<=f*-cover-left
+  | <=f*-right => f.<=f*-right
+  | f# {a} ta => factor-lift {I a} (f.f# ta) (fz ta)
+  | f#-left t't ta t'a {x} => \case \elim x \with {
+    | in~ x => f.f#-left t't ta t'a
+  }
+  | f#-right aa' ta ta' {x} => \case \elim x \with {
+    | in~ x => f.f#-right aa' ta ta'
+  }
+  | <=f*-top => f.<=f*-top
+  | <=f*-meet => f.<=f*-meet
+  | <=f*-loc a'a ta => cover-sub (f.<=f*-loc a'a ta) \lam (b0a, inP (b',b'b0,b'a',x,xl,bl)) => (b0a, inP (b', b'b0, b'a', inF x, VanishingSite.isLoc a'a xl, bl))
+
+\lemma vanishingLift-comp.{u} {T X : SchemeSite.{u}} {f : SchemeSiteHom T X} {I : QuasiCoherentIdeal.{u} X} {fz : IsVanishing f I} : vanishingIncl I SchemeSiteHom.∘ vanishingLift f fz = f
+  => SchemeSiteHom.satPrehom_o-left {T} {VanishingSite I} {X} {vanishingPrehom I} {vanishingLift f fz} *> SchemeSiteHom.satPrehom-equals {T} {X} {vanishingPrehom I SchemeSitePrehom.∘ vanishingLift f fz} {f}
+      (\lam (inP (b,tb,ba)) => cover-refl $ f.<=f*-right tb ba)
+      (\lam {_} {a} ta => cover-refl $ inP (a,ta,<=-refl))
+      (\lam {_} {_} (inP (b,tb,ba)) ta {x} => compose.f#-eval {T} {VanishingSite I} {X} *> f.f#-right ba tb ta) *> satPrehom.isIdempotent
+
+-- | Morphisms that factor through `V(I)` vanish on `I`.
+\lemma vanishing-factor.{u} {T X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} {f : SchemeSiteHom T X} {g : SchemeSiteHom T (VanishingSite I)} (p : vanishingIncl I SchemeSiteHom.∘ g = f) : IsVanishing f I
+  => transport (IsVanishing __ I) p $ satPrehom-vanishing {T} {X} {vanishingIncl I SchemeSitePrehom.∘ g} {I} \lam {a} {t} (inP (b,tb,ba)) Ir => compose.f#-eval {T} {VanishingSite I} {X} *> pmap (g.f# tb) (incl-vanishing ba Ir) *> func-zro
+  \where {
+    \lemma satPrehom-vanishing.{u} {T X : SchemeSite.{u}} {f : SchemeSitePrehom T X} {I : QuasiCoherentIdeal.{u} X} (fz : IsVanishing f I) : IsVanishing (satPrehom f) I
+      => \lam {a} {t} ta {r} Ir => T.toRLSite.R-equals ta \lam {c} {d} da ct cd => path (\lam i => (f.f#-cover ta).2 da ct cd i r) *> pmap (T.R.Func cd) (fz da Ir) *> func-zro *> inv func-zro
+
+    \lemma incl-vanishing.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : IsVanishing (vanishingIncl I) I
+      => satPrehom-vanishing {VanishingSite I} {X} {vanishingPrehom I} {I} \lam {a} {b} ba Ir => fequiv0 (I.ideal-restrict ba Ir)
+  }
+
+-- | A morphism that vanishes on `I` locally vanishes on `I`.
+\lemma vanishing-char.{u} {T X : SchemeSite.{u}} {f : SchemeSiteHom T X} {I : QuasiCoherentIdeal.{u} X}
+  : IsVanishing f I <-> ∃ (g : SchemeSiteHom T (VanishingSite I)) (vanishingIncl I SchemeSiteHom.∘ g = f)
+  => (\lam fz => inP (vanishingLift f fz, vanishingLift-comp), \lam (inP (g,p)) => vanishing-factor p)
+
+-- | The restriction maps of the domain of a strict closed immersion are localizations at the images of elements.
+\lemma strictClosed-localization.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X)
+                                     {b a : X} (ba : b <= a) {x : X.R a} (xl : X.IsLocalizationAt ba x) : i.Z.IsLocalizationAt ba (i.f# {a} {a} <=-refl x)
+  => \case i.Z.loc-restrict ba \with {
+    | inP (z,zl) =>
+      \let | x' : i.RZ a => i.f# {a} {a} <=-refl x
+           | Y => SatSite i.Z
+           | t : Y => (a,x')
+           | eps => satCounit {i.Z}
+           | h : SchemeSiteHom Y X => satPrehom i SchemeSiteHom.∘ eps
+           | taa : t eps.<=f* a => cover-refl <=-refl
+           | ta : t h.<=f* a => cover-refl $ inP (a, taa, cover-refl <=-refl)
+           | heq {r : X.R a} : h.f# ta r = locR (i.f# {a} {a} <=-refl r) => f#-cover_f# (inP $ later (a, taa, cover-refl <=-refl)) *> compose.f#-eval {Y} {i.Z} {X} *> pmap (eps.f# taa) (f#-cover_f# {i} {a} {a} <=-refl) *> f#-cover_f# <=-refl *> path (\lam j => locR (i.Z.R.Func-id j _))
+           | tb : t h.<=f* b => (h.<=f*-restrict ba).2 (ta, inP (x, xl, transportInv Inv heq $ LocRing.isLocalization.localization-inv powers-id))
+           | b1 : Y => (b,1)
+           | a1 : Y => (a,1)
+           | b1a1 : b1 <= {Y.P} a1 => (ba, \box inP $ LDiv.make 1 $ ide-right *> func-ide)
+           | ta1 : t <= {Y.P} a1 => (<=-refl, \box inP $ transportInv (LDiv __ _) func-ide LDiv.ide-div)
+           | tb1 : Cover1 {Y.toSite} t b1 => cover-trans* (cover-trans* tb \lam {s} (inP (c,sc,cb)) => eps.<=f*_Cover sc cb) \lam {s} (inP (d,db,sd)) =>
+               cover-trans* sd \lam {s'} s'd => cover-inj {Y.toSite} {s'} {single b1} {b1} (s'd <=∘ db, \box inP $ transportInv (LDiv __ _) func-ide LDiv.ide-div) idp
+           | zi : Inv (locR {i.Z.R a} {powers x'} z) =>
+               transport Inv (pmap (Y.Func-Cover1 tb1) (inv (SatIdeal.restrict_locR {i.Z} {b1} {a1} b1a1) *> inv (Y.Func-Cover1_<= {b1} {a1} {b1a1})) *> Y.Func-Cover1-o *>
+                   pmap (Y.Func-Cover1 __ _) prop-pi *> Y.Func-Cover1_<= {t} {a1} {ta1} *> SatIdeal.restrict_locR {i.Z} {t} {a1} ta1 *> path (\lam j => locR (i.Z.R.Func-id j z))) $
+                 (Y.Func-Cover1 tb1).func-Inv $ locR.func-Inv $ zl.localization-inv powers-id
+      \in Localization.transportSubMonoid1 zl
+            (toDiv $ zl.inv-char.1 (transport Inv (i.f#-right ba {b} <=-refl ba *> inv (i.f#-left ba <=-refl ba)) $ (i.f# {b} {b} <=-refl).func-Inv $ xl.localization-inv powers-id))
+            (toDiv $ LocRing.isLocalization.inv-char.1 zi)
+  }
+  \where {
+    \lemma toDiv {M : CMonoid} {x y : M} (p : ∃ (c : M) (powers y (x * c))) : ∃ (n : Nat) (LDiv x (pow y n)) \elim p
+      | inP (c, inP (n,q)) => inP (n, LDiv.make c (inv q))
+  }
+
+-- | The quasi-coherent ideal corresponding to a strict closed immersion.
+\func strictClosedIdeal.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : QuasiCoherentIdeal.{u} X \cowith
+  | ideal a => RingHom.KernelC (i.f# {a} {a} <=-refl)
+  | ideal-restrict ba {r} ir=0 => natural i ba *> pmap (i.Z.R.Func ba) ir=0 *> func-zro
+  | ideal-generated {b} {a} ba {r} ir=0 => \case X.loc-restrict ba \with {
+    | inP (x,xl) => kernel-localization xl {i.f# {a} {a} <=-refl} {i.f# {b} {b} <=-refl} (strictClosed-localization i ba xl) (\lam r => natural i ba) ir=0
+  }
+  \where {
+    \lemma natural.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) {b a : X} (ba : b <= a) {r : X.R a}
+      : i.f# {b} {b} <=-refl (X.R.Func ba r) = i.Z.R.Func ba (i.f# {a} {a} <=-refl r)
+      => i.f#-right ba {b} <=-refl ba *> inv (i.f#-left ba <=-refl ba)
+  }
+
+-- | The ideal corresponding to the inclusion of `V(I)` is `I`.
+\lemma strictClosedIdeal-vanishing.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : strictClosedIdeal (vanishingPrehom I) = I
+  => QuasiCoherentIdeal.equals {X} {strictClosedIdeal (vanishingPrehom I)} {I}
+      (\lam {a} {r} p => transport (I a) (path \lam i => X.R.Func-id i r) (unfequiv0 p))
+      (\lam {a} {r} Ir => fequiv0 $ transportInv (I a) (path \lam i => X.R.Func-id i r) Ir)
+
+-- | Strict closed immersions vanish on the corresponding ideal.
+\lemma strictClosed-vanishing.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : IsVanishing (satPrehom i) (strictClosedIdeal i)
+  => vanishing-factor.satPrehom-vanishing {i.Z} {X} {i} {strictClosedIdeal i} \lam {a} {b} ba {r} ir=0 => inv (i.f#-left ba <=-refl ba) *> pmap (i.Z.R.Func ba) ir=0 *> func-zro
+
+{- | Every strict closed immersion is isomorphic to the inclusion of `V(I)`, where `I` is its kernel.
+ -   This isomorphism is compatible with the morphisms to `X` by {vanishingLift-comp}.
+ -}
+\func strictClosed-iso.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X)
+  : Iso {SchemeSitePrecat.{u}} {i.Z} {VanishingSite (strictClosedIdeal i)} (vanishingLift (satPrehom i) (strictClosed-vanishing i)) \cowith
+  | hinv => Iso.f {orderIso i}
+  | hinv_f => pmap (Iso.f {orderIso i} SchemeSiteHom.∘) (inv $ hinv-char i) *> Iso.f_hinv {orderIso i}
+  | f_hinv => pmap (SchemeSiteHom.∘ Iso.f {orderIso i}) (inv $ hinv-char i) *> Iso.hinv_f {orderIso i}
+  \where {
+    \func component.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) (a : X.P) : RingHom (SchemeSite.R {VanishingSite (strictClosedIdeal i)} a) (i.RZ a)
+      => factor-lift (i.f# {a} {a} <=-refl) \lam p => p
+
+    \lemma component-equiv.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) (a : X.P) : IsEquiv (component i a)
+      => IsEquiv.fromInjSurj
+          (AddGroupHom.injective {component i a} \lam {x} => \case \elim x \with {
+            | in~ x => \lam p => fequiv0 p
+          })
+          \lam z => \case i.strict-surj a z \with {
+            | inP (x,p) => inP (inF x, p)
+          }
+
+    \lemma component-natural.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) {a b : X} (ba : b <= a) (x : FactorRing (strictClosedIdeal i a))
+      : i.Z.R.Func ba (component i a x) = component i b (factor-map (X.R.Func ba) (QuasiCoherentIdeal.ideal-restrict {strictClosedIdeal i} ba) x) \elim x
+      | in~ x => inv $ strictClosedIdeal.natural i ba
+
+    \func orderIso.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) => orderIso-iso.{u} {VanishingSite (strictClosedIdeal i)} {i.Z} (\lam a => a) (\lam {a} {b} => (\lam p => p, \lam p => p)) (\lam a => inP (a,idp)) (component i) (component-equiv i) (component-natural i)
+
+    \lemma hinv-char.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : Iso.hinv {orderIso i} = vanishingLift (satPrehom i) (strictClosed-vanishing i)
+      => vanishingIncl-isMono {X} {strictClosedIdeal i} {i.Z} $ SchemeSiteHom.satPrehom_o {i.Z} {VanishingSite (strictClosedIdeal i)} {X} *>
+          SchemeSiteHom.satPrehom-equals {i.Z} {X} {vanishingPrehom (strictClosedIdeal i) SchemeSitePrehom.∘ orderIso-iso.fromPrehom {VanishingSite (strictClosedIdeal i)} {i.Z} (\lam a => a) (\lam {a} {b} => (\lam p => p, \lam p => p)) (\lam a => inP (a,idp)) (component i) (component-equiv i) (component-natural i)} {i}
+            (\lam (inP (b,tb,ba)) => cover-refl (tb <=∘ ba))
+            (\lam {_} {a} ta => cover-refl $ inP (a,ta,<=-refl))
+            (\lam {t} {a} (inP (b,tb,ba)) ta {x} => compose.f#-eval {i.Z} {VanishingSite (strictClosedIdeal i)} {X} *> i.f#-left tb <=-refl tb *> i.f#-right ba tb ta) *> inv (vanishingLift-comp {i.Z} {X} {satPrehom i} {strictClosedIdeal i} {strictClosed-vanishing i})
+  }
+
+{- | The saturation of the inclusion of `V(I)` is isomorphic to the inclusion of `V(Sat(I))`.
+ -   This isomorphism is compatible with the morphisms to `Sat(X)` by {vanishingLift-comp}.
+ -}
+\func satVanishing-iso.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X)
+  : Iso {SatSchemeSitePrecat.{u}} {SatSite (VanishingSite I)} {VanishingSatSite (SatIdeal I)} (vanishingLift (satFunc (vanishingIncl I)) (satFunc-vanishing {X} {I})) \cowith
+  | hinv => inverse I
+  | hinv_f =>
+    \let k : SchemeSiteHom (SatSite (VanishingSite I)) (VanishingSite (SatIdeal I)) => vanishingLift (satFunc (vanishingIncl I)) (satFunc-vanishing {X} {I})
+    \in satFunc-isMono {VanishingSite I} {X} {vanishingIncl I} (vanishingIncl-isMono {X} {I}) {_} {inverse I SchemeSiteHom.∘ k} {SchemeSiteHom.id} $ inv SchemeSitePrecat.o-assoc *>
+          pmap (SchemeSiteHom.∘ k) inverse-comp *> vanishingLift-comp {_} {SatSite X} {_} {SatIdeal I} *> inv SchemeSitePrecat.id-right
+  | f_hinv => inverse-right {X} {I}
+  \where {
+    -- | The saturation of a monomorphism is a monomorphism.
+    \lemma satFunc-isMono.{u} {X Y : SchemeSite.{u}} {f : SchemeSiteHom X Y} (fm : \Pi {T : SchemeSite.{u}} {g g' : SchemeSiteHom T X} -> f SchemeSiteHom.∘ g = f SchemeSiteHom.∘ g' -> g = g')
+                              {T : SchemeSite.{u}} {g g' : SchemeSiteHom T (SatSite X)} (p : satFunc f SchemeSiteHom.∘ g = satFunc f SchemeSiteHom.∘ g') : g = g'
+      => satCounit.isMono {T} {X} {g} {g'} (fm {T} {satCounit {X} SchemeSiteHom.∘ g} {satCounit {X} SchemeSiteHom.∘ g'} $ inv counit-comp *> pmap (satCounit {Y} SchemeSiteHom.∘) p *> counit-comp)
+
+    \lemma counit-comp.{u} {X Y T : SchemeSite.{u}} {f : SchemeSiteHom X Y} {g : SchemeSiteHom T (SatSite X)} : satCounit {Y} SchemeSiteHom.∘ (satFunc f SchemeSiteHom.∘ g) = f SchemeSiteHom.∘ (satCounit {X} SchemeSiteHom.∘ g)
+      => inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ g) satCounit_satFunc *> SchemeSitePrecat.o-assoc
+
+    \lemma satFunc-vanishing.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : IsVanishing (satFunc (vanishingIncl I)) (SatIdeal I)
+      => \lam {a} {t} ta Ir => extIdeal.univ {_} {_} {locR} {I a.1} {RingHom.KernelC ((satFunc (vanishingIncl I)).f# ta)}
+          (\lam {r} Ir =>
+            \let | e : SchemeSiteHom (SatSite X) X => satCounit {X}
+                 | h : SchemeSiteHom (SatSite (VanishingSite I)) (SatSite X) => satFunc (vanishingIncl I)
+                 | aa : a e.<=f* a.1 => cover-refl <=-refl
+                 | ta' : Cover {(SatSite (VanishingSite I)).toSite} t (\lam d => ∃ (b : SatSite X) (d h.<=f* b) (b e.<=f* a.1)) => cover-refl $ inP (a, ta, aa)
+            \in pmap (h.f# ta) (inv $ f#-cover_f# {satCounit.prehom {X}} {a} {a.1} <=-refl *> path (\lam i => locR (X.R.Func-id i r))) *>
+                inv (SchemeSiteHom.compose-eval {_} {_} {_} {e} {h} ta aa) *>
+                vanishing-factor {SatSite (VanishingSite I)} {X} {I} {e SchemeSiteHom.∘ h} {satCounit {VanishingSite I}} (inv $ satCounit_satFunc {VanishingSite I} {X} {vanishingIncl I}) ta' Ir) Ir
+
+    \func inverse.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : SchemeSiteHom (VanishingSite (SatIdeal I)) (SatSite (VanishingSite I))
+      => satLift {VanishingSatSite (SatIdeal I)} $ vanishingLift (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) {I} comp-vanishing
+
+    \lemma comp-vanishing.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : IsVanishing (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) I
+      => vanishing-factor.satPrehom-vanishing {VanishingSite (SatIdeal I)} {X} {satCounit SchemeSitePrehom.∘ vanishingIncl (SatIdeal I)} {I} \lam {a} {t} (inP (s,ts,sa)) {r} Ir =>
+          compose.f#-eval {VanishingSite (SatIdeal I)} {SatSite X} {X} *> vanishing-factor.incl-vanishing {SatSite X} {SatIdeal I} ts (counit-ideal sa Ir)
+
+    -- | The counit maps `I` to `Sat(I)`.
+    \lemma counit-ideal.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} {a : X} {s : SatSite X} (sa : (SchemeSitePrehom.<=f*) {satCounit {X}} s a) {r : X.R a} (Ir : I a r)
+      : SatIdeal I s (SchemeSitePrehom.f# {satCounit {X}} sa r)
+      => QuasiCoherentIdeal.ideal-separated {SatIdeal I} sa \lam {c} {b} ba cb cs =>
+          transportInv (SatIdeal I c) (path (\lam i => (f#-cover {satCounit.prehom {X}} sa).2 ba cs cb i r)) $ (SatIdeal I).ideal-restrict cb $ extIdeal.superset $ I.ideal-restrict ba Ir
+
+    \lemma inverse-comp.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I = {SchemeSiteHom (VanishingSite (SatIdeal I)) (SatSite X)} vanishingIncl (SatIdeal I)
+      => \have | T => VanishingSite (SatIdeal I)
+               | lift-comp : satCounit SchemeSiteHom.∘ inverse I = {SchemeSiteHom T (VanishingSite I)} vanishingLift (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) {I} comp-vanishing => satCounit_satLift {VanishingSatSite (SatIdeal I)} {VanishingSite I}
+               | p1 : satCounit SchemeSiteHom.∘ (satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I) = {SchemeSiteHom T X} vanishingIncl I SchemeSiteHom.∘ (satCounit SchemeSiteHom.∘ inverse I) => counit-comp {VanishingSite I} {X} {T} {vanishingIncl I} {inverse I}
+               | p2 : vanishingIncl I SchemeSiteHom.∘ (satCounit SchemeSiteHom.∘ inverse I) = {SchemeSiteHom T X} satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I) => pmap (\lam (h : SchemeSiteHom T (VanishingSite I)) => vanishingIncl I SchemeSiteHom.∘ h) lift-comp *> vanishingLift-comp {T} {X}
+         \in satCounit.isMono {T} {X} {satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I} {vanishingIncl (SatIdeal I)} (p1 *> p2)
+
+    \lemma inverse-right.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X}
+      : vanishingLift (satFunc (vanishingIncl I)) (satFunc-vanishing {X} {I}) SchemeSiteHom.∘ inverse I = {SchemeSiteHom (VanishingSite (SatIdeal I)) (VanishingSite (SatIdeal I))} SchemeSiteHom.id
+      => \have | T => VanishingSite (SatIdeal I)
+               | k : SchemeSiteHom (SatSite (VanishingSite I)) T => vanishingLift (satFunc (vanishingIncl I)) (satFunc-vanishing {X} {I})
+               | kp : vanishingIncl (SatIdeal I) SchemeSiteHom.∘ k = satFunc (vanishingIncl I) => vanishingLift-comp {_} {SatSite X} {_} {SatIdeal I}
+               | p1 : vanishingIncl (SatIdeal I) SchemeSiteHom.∘ (k SchemeSiteHom.∘ inverse I) = {SchemeSiteHom T (SatSite X)} satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I => inv (SchemeSitePrecat.o-assoc {T} {SatSite (VanishingSite I)} {T} {SatSite X} {vanishingIncl (SatIdeal I)} {k} {inverse I}) *> pmap {SchemeSiteHom (SatSite (VanishingSite I)) (SatSite X)} {SchemeSiteHom T (SatSite X)} (SchemeSiteHom.∘ inverse I) kp
+         \in vanishingIncl-isMono {SatSite X} {SatIdeal I} {T} {k SchemeSiteHom.∘ inverse I} {SchemeSiteHom.id {T}} $ p1 *> inverse-comp *> inv (SchemeSitePrecat.id-right {T} {SatSite X} {vanishingIncl (SatIdeal I)})
+  }

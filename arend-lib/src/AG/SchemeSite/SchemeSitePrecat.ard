@@ -8,6 +8,7 @@
 \import Category
 \import Category.Adjoint
 \import Category.Functor
+\import Category.Limit
 \import Category.Subcat
 \import Function.Meta
 \import Equiv
@@ -171,3 +172,21 @@
         }))
         \lam z y (inP (a,ya,az)) yz x => compose.f#-eval *> pmap (Y.R.Func ya) (phi_inv phi phi-e a) *> Y.restrict-comp ya az yz
   }
+
+-- | The counit of the saturation is an isomorphism for saturated scheme sites.
+\func satCounit-iso.{u} {X : SatSchemeSite.{u}} : Iso {SatSchemeSitePrecat.{u}} {SatSite X} {X} satCounit \cowith
+  | hinv => satLift {X} {X} SchemeSiteHom.id
+  | hinv_f => satCounit.isMono {SatSite X} {X} {satLift {X} {X} SchemeSiteHom.id SchemeSiteHom.∘ satCounit} {SchemeSiteHom.id} $
+      inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satCounit) (satCounit_satLift {X} {X} {SchemeSiteHom.id}) *> SchemeSitePrecat.id-left *> inv SchemeSitePrecat.id-right
+  | f_hinv => satCounit_satLift {X} {X} {SchemeSiteHom.id}
+
+-- | A pullback of scheme sites is a pullback of saturated scheme sites if all its vertices are saturated.
+\func satPullback.{u} {Y T X W : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} {g : SchemeSiteHom T X} (P : Pullback {SchemeSitePrecat.{u}} {Y} {T} {X} f g W)
+  : Pullback {SatSchemeSitePrecat.{u}} {Y} {T} {X} f g W \cowith
+  | pbProj1 => P.pbProj1
+  | pbProj2 => P.pbProj2
+  | pbCoh => P.pbCoh
+  | pbMap {Z} => P.pbMap {Z}
+  | pbBeta1 {Z} => P.pbBeta1 {Z}
+  | pbBeta2 {Z} => P.pbBeta2 {Z}
+  | pbEta {Z} => P.pbEta {Z}

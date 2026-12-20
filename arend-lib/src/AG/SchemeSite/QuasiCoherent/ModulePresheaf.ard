@@ -20,56 +20,56 @@
 
 -- | A presheaf of modules over a presheaf of rings `R`.
 \record ModulePresheaf.{u} {P : Preorder.{u}} (R : Functor P.op CRingCat.{u}) {
-  | sections (a : P) : LModule.{u} (R a)
-  | restrict {b a : P} (ba : b <= a) : LinearMap (sections a) (pullback (R.Func ba) (sections b))
-  | restrict-id {a : P} {m : sections a} : restrict <=-refl m = m
-  | restrict-o {c b a : P} (cb : c <= b) (ba : b <= a) {m : sections a} : restrict cb (restrict ba m) = restrict (cb <=∘ ba) m
+  | mod-sections (a : P) : LModule.{u} (R a)
+  | mod-restrict {b a : P} (ba : b <= a) : LinearMap (mod-sections a) (pullback (R.Func ba) (mod-sections b))
+  | mod-restrict-id {a : P} {m : mod-sections a} : mod-restrict <=-refl m = m
+  | mod-restrict-o {c b a : P} (cb : c <= b) (ba : b <= a) {m : mod-sections a} : mod-restrict cb (mod-restrict ba m) = mod-restrict (cb <=∘ ba) m
 
   -- | Any two ways to restrict an element are equal.
-  \lemma restrict-any {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {m : sections a} : restrict cb (restrict ba m) = restrict ca m
-    => restrict-o cb ba *> pmap (restrict __ m) prop-pi
+  \lemma restrict-any {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {m : mod-sections a} : mod-restrict cb (mod-restrict ba m) = mod-restrict ca m
+    => mod-restrict-o cb ba *> pmap (mod-restrict __ m) prop-pi
 
-  \lemma restrict-any2 {c b b' a : P} {cb : c <= b} {ba : b <= a} {cb' : c <= b'} {b'a : b' <= a} {m : sections a} : restrict cb (restrict ba m) = restrict cb' (restrict b'a m)
+  \lemma restrict-any2 {c b b' a : P} {cb : c <= b} {ba : b <= a} {cb' : c <= b'} {b'a : b' <= a} {m : mod-sections a} : mod-restrict cb (mod-restrict ba m) = mod-restrict cb' (mod-restrict b'a m)
     => restrict-any cb ba (cb <=∘ ba) *> inv (restrict-any cb' b'a (cb <=∘ ba))
 
-  \lemma restrict-refl {a : P} {aa : a <= a} {m : sections a} : restrict aa m = m
-    => pmap (restrict __ m) prop-pi *> restrict-id
+  \lemma restrict-refl {a : P} {aa : a <= a} {m : mod-sections a} : mod-restrict aa m = m
+    => pmap (mod-restrict __ m) prop-pi *> mod-restrict-id
 
-  \lemma restrict_*c {b a : P} {ba : b <= a} {r : R a} {m : sections a} : restrict ba (r *c m) = R.Func ba r *c restrict ba m
-    => (restrict ba).func-*c
+  \lemma restrict_*c {b a : P} {ba : b <= a} {r : R a} {m : mod-sections a} : mod-restrict ba (r *c m) = R.Func ba r *c mod-restrict ba m
+    => (mod-restrict ba).func-*c
 
   \lemma restrict-ring {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {r : R a} : R.Func cb (R.Func ba r) = R.Func ca r
     => inv (path \lam i => R.Func-o {_} {_} {_} {cb} {ba} i r) *> pmap (R.Func __ r) prop-pi
 
   -- | The restriction of a multiple of an element by a power of a restricted function.
-  \lemma restrict-pow {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} {n : Nat} {m : sections b} : restrict cb (pow (R.Func ba x) n *c m) = pow (R.Func ca x) n *c restrict cb m
-    => restrict_*c *> pmap (*c {sections c} restrict cb m) ((R.Func cb).func-pow *> pmap (pow __ n) (restrict-ring cb ba ca))
+  \lemma restrict-pow {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} {n : Nat} {m : mod-sections b} : mod-restrict cb (pow (R.Func ba x) n *c m) = pow (R.Func ca x) n *c mod-restrict cb m
+    => restrict_*c *> pmap (*c {mod-sections c} mod-restrict cb m) ((R.Func cb).func-pow *> pmap (pow __ n) (restrict-ring cb ba ca))
 
-  \lemma restrict-pow1 {b a : P} (ba : b <= a) {x : R a} {n : Nat} {m : sections a} : restrict ba (pow x n *c m) = pow (R.Func ba x) n *c restrict ba m
-    => restrict_*c *> pmap (*c {sections b} restrict ba m) (R.Func ba).func-pow
+  \lemma restrict-pow1 {b a : P} (ba : b <= a) {x : R a} {n : Nat} {m : mod-sections a} : mod-restrict ba (pow x n *c m) = pow (R.Func ba x) n *c mod-restrict ba m
+    => restrict_*c *> pmap (*c {mod-sections b} mod-restrict ba m) (R.Func ba).func-pow
 
   -- | If an element is a fraction, then so is its restriction.
-  \lemma restrict-frac {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {r : R a} {m : sections a} {n : sections b} (p : R.Func ba r *c n = restrict ba m)
-    : R.Func ca r *c restrict cb n = restrict ca m
-    => pmap (*c {sections c} restrict cb n) (inv $ restrict-ring cb ba ca) *> inv (restrict_*c {_} {_} {_} {cb}) *> pmap (restrict cb) p *> restrict-any cb ba ca
+  \lemma restrict-frac {c b a : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {r : R a} {m : mod-sections a} {n : mod-sections b} (p : R.Func ba r *c n = mod-restrict ba m)
+    : R.Func ca r *c mod-restrict cb n = mod-restrict ca m
+    => pmap (*c {mod-sections c} mod-restrict cb n) (inv $ restrict-ring cb ba ca) *> inv (restrict_*c {_} {_} {_} {cb}) *> pmap (mod-restrict cb) p *> restrict-any cb ba ca
 
   -- | The underlying presheaf of sets.
   \func toSetPresheaf : Functor P.op SetBicat.{u} \cowith
-    | F a => sections a
-    | Func ba => restrict ba
-    | Func-id => ext \lam m => restrict-id
-    | Func-o => ext \lam m => inv $ restrict-o _ _
+    | F a => mod-sections a
+    | Func ba => mod-restrict ba
+    | Func-id => ext \lam m => mod-restrict-id
+    | Func-o => ext \lam m => inv $ mod-restrict-o _ _
 }
 
 -- | Morphisms of presheaves of modules.
-\record ModulePresheafHom.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (Dom Cod : ModulePresheaf.{u} R) (\coerce hom : \Pi (a : P) -> LinearMap (Dom.sections a) (Cod.sections a)) {
-  | hom-natural {b a : P} (ba : b <= a) {m : Dom.sections a} : hom b (Dom.restrict ba m) = Cod.restrict ba (hom a m)
+\record ModulePresheafHom.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} (Dom Cod : ModulePresheaf.{u} R) (\coerce hom : \Pi (a : P) -> LinearMap (Dom.mod-sections a) (Cod.mod-sections a)) {
+  | hom-natural {b a : P} (ba : b <= a) {m : Dom.mod-sections a} : hom b (Dom.mod-restrict ba m) = Cod.mod-restrict ba (hom a m)
 
   \func toNatTrans : NatTrans Dom.toSetPresheaf Cod.toSetPresheaf \cowith
     | trans a => hom a
     | natural ba => ext \lam m => hom-natural ba
 } \where {
-  \lemma equals.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {Dom Cod : ModulePresheaf.{u} R} {f g : ModulePresheafHom Dom Cod} (p : \Pi (a : P) (m : Dom.sections a) -> f a m = g a m) : f = g
+  \lemma equals.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {Dom Cod : ModulePresheaf.{u} R} {f g : ModulePresheafHom Dom Cod} (p : \Pi (a : P) (m : Dom.mod-sections a) -> f a m = g a m) : f = g
     => exts \lam a => exts \lam m => p a m
 }
 
@@ -89,25 +89,25 @@
 \lemma modulePresheaf-iso.{u} {P : Preorder.{u}} {R : Functor P.op CRingCat.{u}} {M N : ModulePresheaf.{u} R} (f : ModulePresheafHom M N) (e : \Pi (a : P) -> IsEquiv (f a)) : Iso f \cowith
   | hinv => \new ModulePresheafHom {
     | hom a => linearMap-inverse (f a) (e a)
-    | hom-natural {b} ba {m} => IsEquiv.isInj (e b) $ IsEquiv.f_ret (e b) {N.restrict ba m} *> pmap (N.restrict ba) (inv $ IsEquiv.f_ret (e _)) *> inv (f.hom-natural ba)
+    | hom-natural {b} ba {m} => IsEquiv.isInj (e b) $ IsEquiv.f_ret (e b) {N.mod-restrict ba m} *> pmap (N.mod-restrict ba) (inv $ IsEquiv.f_ret (e _)) *> inv (f.hom-natural ba)
   }
   | hinv_f => ModulePresheafHom.equals \lam a m => IsEquiv.ret_f (e a)
   | f_hinv => ModulePresheafHom.equals \lam a m => IsEquiv.f_ret (e a)
 
 -- | The presheaf of rings itself is a presheaf of modules.
 \func structurePresheaf.{u} {P : Preorder.{u}} (R : Functor P.op CRingCat.{u}) : ModulePresheaf R \cowith
-  | sections a => RingLModule (R a)
-  | restrict ba => \new LinearMap {
+  | mod-sections a => RingLModule (R a)
+  | mod-restrict ba => \new LinearMap {
     | func => R.Func ba
     | func-+ => func-+
     | func-*c => func-*
   }
-  | restrict-id {_} {m} => path \lam i => R.Func-id i m
-  | restrict-o cb ba {m} => inv (path \lam i => R.Func-o {_} {_} {_} {cb} {ba} i m)
+  | mod-restrict-id {_} {m} => path \lam i => R.Func-id i m
+  | mod-restrict-o cb ba {m} => inv (path \lam i => R.Func-o {_} {_} {_} {cb} {ba} i m)
 
 -- | The restriction of a presheaf of modules along a monotone map.
 \func ModulePresheaf-restriction.{u} {P Q : Preorder.{u}} (f : PreorderHom Q P) {R : Functor P.op CRingCat.{u}} (M : ModulePresheaf R) : ModulePresheaf {Q} (Comp R (PreorderHom.op {f})) \cowith
-  | sections a => M.sections (f a)
-  | restrict ba => M.restrict (f.func-<= ba)
-  | restrict-id => M.restrict-refl
-  | restrict-o cb ba => M.restrict-any _ _ _
+  | mod-sections a => M.mod-sections (f a)
+  | mod-restrict ba => M.mod-restrict (f.func-<= ba)
+  | mod-restrict-id => M.restrict-refl
+  | mod-restrict-o cb ba => M.restrict-any _ _ _

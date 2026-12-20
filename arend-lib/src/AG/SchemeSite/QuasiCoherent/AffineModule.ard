@@ -26,14 +26,14 @@
 
 -- | The quasi-coherent module on the one-point site `Spec.site R` corresponding to an `R`-module.
 \func pointModule.{u} {R : CRing.{u}} (M : LModule.{u} R) : QuasiCoherentModule.{u} (Spec.site R) \cowith
-  | sections _ => M
-  | restrict _ => \new LinearMap {
+  | mod-sections _ => M
+  | mod-restrict _ => \new LinearMap {
     | func m => m
     | func-+ => idp
     | func-*c => idp
   }
-  | restrict-id => idp
-  | restrict-o _ _ => idp
+  | mod-restrict-id => idp
+  | mod-restrict-o _ _ => idp
   | isQuasiCoherent _ {x} xl => \new ModuleLocalization {
     | moduleLoc-inv => xl.localization-inv
     | moduleLoc-inj p => inP (R.ide, SubMonoid.contains_ide {powers x}, M.ide_*c *> p)
@@ -48,7 +48,7 @@
   | Func-id => idp
   | Func-o => idp
 
-\func SectionsFunctor.{u} (R : CRing.{u}) : Functor (QMod.{u} (Spec.site R)) (LModuleCat.{u} R) (\lam M => M.sections ()) \cowith
+\func SectionsFunctor.{u} (R : CRing.{u}) : Functor (QMod.{u} (Spec.site R)) (LModuleCat.{u} R) (\lam M => M.mod-sections ()) \cowith
   | Func f => ModulePresheafHom.hom {f} ()
   | Func-id => idp
   | Func-o => idp
@@ -65,9 +65,9 @@
   | eta_epsilon-left => idp
   | eta_epsilon-right => idp
   | eta-iso => idIso
-  | epsilon-iso {M} => quasiCoherent-iso {Spec.site R} {pointModule (M.sections ())} {M} (counit M) \lam _ => inP idEquiv
+  | epsilon-iso {M} => quasiCoherent-iso {Spec.site R} {pointModule (M.mod-sections ())} {M} (counit M) \lam _ => inP idEquiv
   \where
-    \func counit.{u} {R : CRing.{u}} (M : QuasiCoherentModule.{u} (Spec.site R)) : ModulePresheafHom (pointModule (M.sections ())) M (\lam _ => LinearMap.id) \cowith
+    \func counit.{u} {R : CRing.{u}} (M : QuasiCoherentModule.{u} (Spec.site R)) : ModulePresheafHom (pointModule (M.mod-sections ())) M (\lam _ => LinearMap.id) \cowith
       | hom-natural _ {m} => inv M.restrict-refl
 
 {- | Modules over `R` are the same as quasi-coherent modules on the saturated site of the spectrum of `R`.
@@ -82,6 +82,6 @@
   \where {
     -- | Sections of the sheaf corresponding to `M` over the principal open `D(a)` are elements of `M[a⁻¹]`.
     \lemma sections-char.{u} {R : CRing.{u}} (M : LModule.{u} R) (a : R)
-      : IsEquiv {LModule.E {ModulePresheaf.sections {CatEquiv.LAdj {affineSheaf-equiv.{u} R} M} (embed {Spec.preSite} ((),a))}} {LocModule (powers a) M} (\lam l => l.1 (((),a), cover-refl idp))
+      : IsEquiv {LModule.E {ModulePresheaf.mod-sections {CatEquiv.LAdj {affineSheaf-equiv.{u} R} M} (embed {Spec.preSite} ((),a))}} {LocModule (powers a) M} (\lam l => l.1 (((),a), cover-refl idp))
       => extendModule.project-equiv (SatModule (pointModule M)) ((),a)
   }

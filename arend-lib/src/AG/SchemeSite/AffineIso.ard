@@ -1,0 +1,118 @@
+{- | A morphism into a saturated scheme site is an isomorphism if it is affine and its components are bijective ({toLRLHom-iso-affine}, {schemeSiteHom-iso-affine}).
+ -   The saturated version is {satLift-iso-affine}.
+ -}
+
+\import AG.RingedLocale
+\import AG.RingedLocale.RingedLocaleCat
+\import AG.SchemeSite
+\import AG.SchemeSite.AffineCover
+\import AG.SchemeSite.InverseImage
+\import AG.SchemeSite.LRLSchemeSiteHom
+\import AG.SchemeSite.SchemeEquiv
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.Lattice.CompleteLattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.Locale
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+\open CompleteLattice
+
+-- | A morphism of locally ringed locales into a scheme is an isomorphism if the inverse images of basic opens are affine and have the same sections.
+\lemma toLRLHom-iso-affine.{u} {L : LocallyRingedLocale.{u}} {S : SatSchemeSite.{u}} (h : LRLSchemeSiteHom.{u} L S)
+                               (aff : \Pi (a : S) -> L.IsAffineOpen (h a)) (e : \Pi (a : S) -> IsEquiv (h.f# a)) : h.toLRLHom.IsIso
+  => h.toLRLHom-iso (\lam {a} U<=a p => reflects-cover h aff e U<=a p)
+      (\lam b => inP (\lam a => h a <= b, <=-antisymmetric
+        (meet-univ <=-refl (top-univ <=∘ h.isLRLSchemeSiteHom-top) <=∘ Locale.Join-ldistr>= <=∘ SJoin-univ (TSetIm-elim $ later \lam a =>
+            (aff a).3 meet-right <=∘ Join-univ \lam {c} (cb, inP (s,sp)) => \case IsEquiv.isSurj (e a) s \with {
+              | inP (t,p) => \case S.loc-exists t \with {
+                | inP (d,da,dl) => =_<= (principal-basic.principal-unique {L} sp (transport (L.IsPrincipalOpenAt (func-<= {h.f*} da)) p $ principal h da dl)) <=∘
+                    SJoin-cond (=_<= (inv $ principal-basic.principal-unique {L} sp (transport (L.IsPrincipalOpenAt (func-<= {h.f*} da)) p $ principal h da dl)) <=∘ cb <=∘ meet-left)
+              }
+            }))
+        (SJoin-univ \lam q => q))) e
+  \where {
+    -- | The inverse image of a principal open is principal.
+    \lemma principal.{u} {L : LocallyRingedLocale.{u}} {S : SatSchemeSite.{u}} (h : LRLSchemeSiteHom.{u} L S) {b a : S} (ba : b <= a) {x : S.R a} (xl : S.IsLocalizationAt ba x)
+      : L.IsPrincipalOpenAt (func-<= {h.f*} ba) (h.f# a x)
+      => (transport Inv (path \lam i => h.f#.natural ba i x) $ (h.f# b).func-Inv $ xl.localization-inv powers-id,
+          \lam ca => h.isLRLSchemeSiteHom-loc ba xl ca)
+
+    \lemma reflects-cover.{u} {L : LocallyRingedLocale.{u}} {S : SatSchemeSite.{u}} (h : LRLSchemeSiteHom.{u} L S)
+                              (aff : \Pi (a : S) -> L.IsAffineOpen (h a)) (e : \Pi (a : S) -> IsEquiv (h.f# a))
+                              {a : S} {U : Set S} (U<=a : \Pi {b : S} -> U b -> b <= a) (p : h a <= SJoin h U) : Cover {S.toSite} a U
+      => \let | iso => CRingCat.Iso<->IsEquiv.2 (e a)
+              | g : RingHom (L.R (h a)) (S.R a) => Iso.hinv {iso}
+              | gf {x} : g (h.f# a x) = x => path \lam i => Iso.hinv_f {iso} i x
+              | fg {y} : h.f# a (g y) = y => path \lam i => Iso.f_hinv {iso} i y
+              | J => Ideal.sclosure {S.R a} \lam x => ∃ (b c : S) (b <= c) (U c) (ba : b <= a) (S.IsLocalizationAt ba x)
+         \in cover-basic $ transport J g.func-ide $ Ideal.sclosure-univ {_} {_} {PseudoRingHom.func-Ideal g J}
+              (later \lam {s} (inP (c, inP (u,Uu,c=hu), ca, sp)) => Ideal.sclosure-superset $ inP $ later (u, u, <=-refl, Uu, U<=a Uu, \case S.loc-restrict (U<=a Uu) \with {
+                | inP (w,wl) =>
+                  \let | wp => L.principal-localization (aff a) $ principal h (U<=a Uu) wl
+                       | tp => L.principal-localization (aff a) $ aux {L} c=hu (func-<= {h.f*} (U<=a Uu)) sp
+                  \in Localization.transportSubMonoid1 wl (TruncP.map (Localization.subMonoid-compare1 tp wp) \lam (n,d) => (n, transport (LDiv _) (g.func-pow *> pmap (pow __ n) gf) (g.func-LDiv d)))
+                                                          (TruncP.map (Localization.subMonoid-compare1 wp tp) \lam (n,d) => (n, transport2 LDiv gf g.func-pow (g.func-LDiv d)))
+              }))
+              (principalCover-ideal (aff a) {\lam c => ∃ (u : U) (c = h u)} $ p <=∘ SJoin-univ \lam {u} Uu => \case S.loc-restrict (U<=a Uu) \with {
+                | inP (x,xl) => Join-cond $ later (inP (u,Uu,idp), func-<= {h.f*} (U<=a Uu), inP (h.f# a x, principal h (U<=a Uu) xl))
+              })
+
+    \private \lemma aux.{u} {L : RingedLocale.{u}} {a b c : L.L} (p : c = b) {ca : c <= a} (ba : b <= a) {x : L.R a} (xp : L.IsPrincipalOpenAt ca x) : L.IsPrincipalOpenAt ba x \elim p
+      | idp => transport (L.IsPrincipalOpenAt __ x) prop-pi xp
+  }
+
+-- | A morphism of saturated scheme sites is an isomorphism if the inverse images of all elements are affine and have the same sections.
+\lemma schemeSiteHom-iso-affine.{u} {Y X : SatSchemeSite.{u}} (f : SchemeSiteHom Y X) (aff : \Pi (a : X) -> Y.toScheme.IsAffineOpen (inverseImage f a))
+                                    (e : \Pi (a : X) -> IsEquiv (sectionsMap f a)) : Iso {SatSchemeSitePrecat.{u}} {Y} {X} f
+  => SchemeSiteFunctor.reflects-iso {Y} {X} {f} $ LocallyRingedLocaleCat.iso-char.1 $ toLRLHom-iso-affine (LRLSchemeSiteHom.fromSchemeSiteHom f) aff e
+
+{- | Let `X` be an arbitrary scheme site. If the inverse images of all elements of `X` are affine and have the same sections,
+ -   then the morphism into the saturation of `X` is an isomorphism.
+ -}
+\lemma satLift-iso-affine.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (aff : \Pi (a : X) -> Y.toScheme.IsAffineOpen (inverseImage f a))
+                              (e : \Pi (a : X) -> IsEquiv (sectionsMap f a)) : Iso {SatSchemeSitePrecat.{u}} {Y} {SatSite X} (satLift f)
+  => schemeSiteHom-iso-affine {Y} {SatSite X} (satLift f)
+      (\lam a => Y.toScheme.principal-affine {inverseImage f a.1} {inverseImage (satLift f) a} (aff a.1) {below f a} {sectionsMap f a.1 a.2} (principal f a))
+      \lam a => localizations-equiv1 {X.R a.1} (LocRing.isLocalization {X.R a.1} {powers a.2}) {a.2}
+                  (equiv-transport1.reverse {Y.toScheme.R (inverseImage f a.1)} {X.R a.1} {Y.toScheme.R (inverseImage (satLift f) a)} {a.2} (sectionsMap f a.1) (e a.1)
+                    (Y.toScheme.principal-localization {inverseImage f a.1} {inverseImage (satLift f) a} (aff a.1) {below f a} {sectionsMap f a.1 a.2} (principal f a))
+                    (RingHom.id {Y.toScheme.R (inverseImage (satLift f) a)}) (inP idEquiv) {Y.toScheme.R.F.Func (below f a) RingHom.∘ sectionsMap f a.1} (\lam x => idp))
+                  {sectionsMap (satLift f) a} (\lam x => value f a) (inP (1, inP (1, ide-left *> inv ide-right)))
+  \where {
+    \open Localization
+
+    \lemma below.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : SatSite X) : inverseImage (satLift f) a <= {Y.toScheme.L} inverseImage f a.1
+      => \lam s => s.1
+
+    -- | The value of the saturated morphism on elements of `O_a`.
+    \lemma value.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : SatSite X) {x : X.R a.1}
+      : sectionsMap (satLift f) a (locR x) = {Y.toScheme.R (inverseImage (satLift f) a)} Y.toScheme.R.F.Func (below f a) (sectionsMap f a.1 x)
+      => ext $ ext \lam j => lift_inL *> pmap (f.f# __ x) prop-pi
+
+    -- | The inverse image of `(a,x)` is the principal open of the inverse image of `a` corresponding to `x`.
+    \lemma principal.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : SatSite X) : Y.toScheme.IsPrincipalOpenAt (below f a) (sectionsMap f a.1 a.2)
+      => (transport (Inv {Y.toScheme.R (inverseImage (satLift f) a)}) (value f a) $ (sectionsMap (satLift f) a).func-Inv $ LocRing.isLocalization.localization-inv powers-id,
+          \lam {U} Ua Ui {y} Uy => (Ua Uy, sectionsMap-Inv {Y} {X} {f} Ua Ui Uy (Ua Uy)))
+  }

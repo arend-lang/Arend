@@ -6,11 +6,13 @@
 \import Algebra.Monoid
 \import Algebra.Monoid.Localization
 \import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
 \import Algebra.Pointed
 \import Algebra.Ring
 \import Algebra.Ring.Ideal
 \import Algebra.Ring.RingCat
 \import Category.Topos.Sheaf.DenseExtend
+\import Data.Array
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -18,9 +20,12 @@
 \import Order.Lattice.CompleteLattice
 \import Order.PartialOrder
 \import Paths
+\import Set.Fin
 \import Set.Set
 \import Topology.Locale.PreorderSite
 \open Monoid
+\open SubMonoid
+\open Cover
 \open SiteLocale
 \open SiteLocaleSheaf
 
@@ -74,3 +79,10 @@
       \in aff.3 ra <=∘ Join-univ \lam {c} (cr, inP (y,yp)) => \case affineCover-basic {X} {a} {c} {r} ra {cr <=∘ ra} cr yp \with {
         | inP (e,er,p) => Join-cond $ later (inP (e, b, Vb, er <=∘ rb, p), cr <=∘ ra, inP (y,yp))
       })
+
+-- | If elements of `V` generate the unit ideal of `O_a`, then `a` is covered by elements over which some element of `V` is invertible.
+\lemma idealCover.{u} {X : SatSchemeSite.{u}} {a : X.P} {V : X.R a -> \Prop} (c : Ideal.sclosure V 1)
+  : Cover {X.toSite} a (\lam b => ∃ (ba : b <= a) (x : V) (Inv (X.R.Func ba x))) \elim c
+  | inP (l,p) => \case FinSet.finiteAC (\lam j => X.loc-exists (l j).2.1) \with {
+    | inP h => cover-basic $ inP (mkArray \lam j => later ((l j).1, ((l j).2.1, inP ((h j).1, (h j).1, <=-refl, inP ((h j).2, (l j).2.1, (l j).2.2, (h j).3.localization-inv powers-id), (h j).2, (h j).3))), p)
+  }

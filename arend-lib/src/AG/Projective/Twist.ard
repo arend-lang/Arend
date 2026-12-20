@@ -27,10 +27,10 @@
 
 -- | The `n`-th twisting sheaf: its module over `a` consists of homogeneous fractions in `R[a⁻¹]` of degree `n`.
 \func twistingSheaf.{u} (R : GradedCRing.{u}) (n : Int) : QuasiCoherentModule.{u} (Proj.site R) \cowith
-  | sections a => TwistModule (powers a.1) n
-  | restrict ba => restrictMap n ba
-  | restrict-id {a} {m} => ext $ path \lam i => SpecStructureSheaf.Func-id {a} i m.1
-  | restrict-o cb ba {m} => ext $ inv $ path \lam i => SpecStructureSheaf.Func-o {_} {_} {_} {cb} {ba} i m.1
+  | mod-sections a => TwistModule (powers a.1) n
+  | mod-restrict ba => restrictMap n ba
+  | mod-restrict-id {a} {m} => ext $ path \lam i => SpecStructureSheaf.Func-id {a} i m.1
+  | mod-restrict-o cb ba {m} => ext $ inv $ path \lam i => SpecStructureSheaf.Func-o {_} {_} {_} {cb} {ba} i m.1
   | isQuasiCoherent {b} {a} ba xl => \case a.2, b.2 \with {
     | inP (an,ah), inP (bn,bh) => twist-localization ah bh ba {SpecStructureSheaf.Func ba} (\lam r => Func_locR ba) {StructureSheaf.Func ba} (\lam x => idp) xl (Func-twisted n ba)
   }

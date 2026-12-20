@@ -1,0 +1,103 @@
+{- | Inverse images of elements of a scheme site under a morphism `f : Y -> X` as opens of the scheme presented by `Y`,
+ -   and the maps from the structure rings of `X` to the rings of sections over them ({sectionsMap}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.LRLSchemeSiteHom
+\import AG.SchemeSite.LocalMorphism
+\import AG.SchemeSite.SchemeSiteHom
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category.Limit
+\import Category.Topos.Sheaf.DenseExtend
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+\open SiteLocale
+
+-- | The inverse image of a basic open.
+\func inverseImage.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : X.P) : Y.toScheme.L
+  => (\lam b => b f.<=f* a, \lam c => f.<=f*-cover-left c)
+
+-- | The map from `O_a` to the ring of sections over the inverse image of `a`.
+\func sectionsMap.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : X.P) : RingHom (X.R a) (Y.toScheme.R (inverseImage f a))
+  => (SiteLocaleSheaf.extend.lim (inverseImage f a)).limMap \new Cone {
+    | coneMap j => f.f# j.2
+    | coneCoh {j} {j'} j'<=j => exts \lam x => f.f#-left j'<=j j.2 j'.2
+  }
+
+-- | The components of the section corresponding to an element of `O_a`.
+\lemma sectionsMap-char.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} {y : Y} (ya : y f.<=f* a) {r : X.R a} : (sectionsMap.{u} f a r).1 (y,ya) = f.f# ya r
+  => pmap (f.f# __ r) prop-pi
+
+-- | The kernel of the map from `O_a` to the ring of sections consists of functions that vanish on `Y`.
+\lemma sectionsMap-zero.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} {r : X.R a}
+  : RingHom.KernelC (sectionsMap f a) r <-> (\Pi {y : Y} (ya : y f.<=f* a) -> f.f# ya r = 0)
+  => (\lam p {y} ya => inv (sectionsMap-char {Y} {X} {f} ya) *> path (\lam i => (p i).1 (y,ya)), \lam p => ext $ ext \lam j => p j.2)
+
+-- | If a function is invertible on an open contained in the inverse image of `a`, then it is invertible on the elements of this open.
+\lemma sectionsMap-Inv.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} {U : Y.toScheme.L} (Ua : U <= {Y.toScheme.L} inverseImage f a) {r : X.R a}
+  (ri : Inv {Y.toScheme.R U} (Y.toScheme.R.F.Func Ua (sectionsMap f a r))) {y : Y} (Uy : U.1 y) (ya : y f.<=f* a) : Inv (f.f# ya r)
+  => transport Inv (pmap (f.f# __ r) prop-pi) $ RingHom.func-Inv {(SiteLocaleSheaf.extend.lim {Y.toSite} {CRingBicat} {Y.R} U).coneMap (y,Uy)} ri
+
+-- | A function is invertible on a basic open if it is invertible on the corresponding element.
+\lemma sectionsMap-Inv-conv.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} {y : Y} (ya : y f.<=f* a) {r : X.R a} (ri : Inv (f.f# ya r))
+  (yU : embed {Y.toSite} y <= {Y.toScheme.L} inverseImage f a) : Inv {Y.toScheme.R (embed {Y.toSite} y)} (Y.toScheme.R.F.Func yU (sectionsMap f a r))
+  => RingHom.equiv-Inv {locally-affine.proj {Y} y} (locally-affine.proj-equiv {Y} y) $ transport Inv (pmap (f.f# __ r) prop-pi) ri
+
+-- | The restrictions of sections are compatible with the maps from the structure rings.
+\lemma sectionsMap-natural.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {b a : X} (ba : b <= a) (fba : inverseImage f b <= {Y.toScheme.L} inverseImage f a) {r : X.R a}
+  : sectionsMap f b (X.R.Func ba r) = {Y.toScheme.R (inverseImage f b)} Y.toScheme.R.F.Func fba (sectionsMap f a r)
+  => ext $ ext \lam j => f.f#_f*-right *> pmap (f.f# __ r) prop-pi
+
+-- | The preimage of `b <= a` is a principal open of the preimage of `a`.
+\lemma inverseImage-principal.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) {b a : X} (ba : b <= a) {x : X.R a} (xl : X.IsLocalizationAt ba x)
+  (fba : inverseImage f b <= {Y.toScheme.L} inverseImage f a) : Y.toScheme.IsPrincipalOpenAt fba (sectionsMap f a x)
+  => (transport (Inv {Y.toScheme.R (inverseImage f b)}) (sectionsMap-natural {Y} {X} {f} ba fba) $ (sectionsMap f b).func-Inv $ xl.localization-inv powers-id,
+      \lam {U} Ua Ui {y} Uy => (f.<=f*-restrict ba).2 (Ua Uy, inP (x, xl, sectionsMap-Inv {Y} {X} {f} Ua Ui Uy (Ua Uy))))
+
+\lemma inverseImage-mono.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) {b a : X} (ba : b <= a) : inverseImage f b <= {Y.toScheme.L} inverseImage f a
+  => \lam {y} yb => f.<=f*-right yb ba
+
+-- | The inverse image of a basic open under the morphism of schemes corresponding to a morphism of saturated scheme sites.
+\lemma schemeHom_embed.{u} {Y X : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} : (locally-affine.schemeHom f).f* (embed {X.toSite} a) = {Y.toScheme.L} inverseImage f a
+  => locally-affine.inverseImage-embed {Y} {X} {f} {a}
+
+-- | The components of the images of sections under the morphism of schemes corresponding to a morphism of saturated scheme sites.
+\lemma schemeHom-eval.{u} {Z Y : SatSchemeSite.{u}} {g : SchemeSiteHom Z Y} {V : Y.toScheme.L} {t : Y.toScheme.R V} {z : Z} {y : Y} (zy : z g.<=f* y) (Vy : V.1 y) (Vz : ((locally-affine.schemeHom g).f* V).1 z)
+  : ((locally-affine.schemeHom g).f# V t).1 (z,Vz) = g.f# zy (t.1 (y,Vy))
+  => \let | h => LRLSchemeSiteHom.fromSchemeSiteHom g
+          | e => path (\lam i => ((LRLSchemeSiteHom.toLRLHom.glue {h} V).2 i (y,Vy) t).1 (z,zy))
+     \in pmap (\lam q => ((locally-affine.schemeHom g).f# V t).1 (z,q)) prop-pi *> e *> pmap (g.f# __ _) prop-pi
+
+-- | The map to the ring of sections over the inverse image of `a` in terms of the corresponding morphism of schemes.
+\lemma sectionsMap_schemeHom.{u} {Y X : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} (p : inverseImage f a <= {Y.toScheme.L} (locally-affine.schemeHom f).f* (embed {X.toSite} a)) {t : X.toScheme.R (embed {X.toSite} a)}
+  : sectionsMap f a (locally-affine.proj {X} a t) = {Y.toScheme.R (inverseImage f a)} Y.toScheme.R.F.Func p ((locally-affine.schemeHom f).f# (embed {X.toSite} a) t)
+  => ext $ ext \lam j => inv $ schemeHom-eval {Y} {X} {f} {embed {X.toSite} a} {t} j.2 (cover-refl idp) (p j.2)
+
+-- | The inverse image under a composite.
+\lemma inverseImage-comp.{u} {Z Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {g : SchemeSiteHom Z Y} {a : X}
+  : inverseImage (f SchemeSiteHom.∘ g) a = {Z.toScheme.L} (locally-affine.schemeHom g).f* (inverseImage f a)
+  => <=-antisymmetric
+      (\lam c => cover-sub c \lam {z} (inP (y,zy,ya)) => inP (inverseImage g y, SetIm-con ya, zy))
+      (Z.toScheme.L.SJoin-univ \lam {y} ya {z} zy => later $ cover-refl $ inP $ later (y,zy,ya))
+
+-- | The map to the ring of sections over the inverse image under a composite.
+\lemma sectionsMap-comp.{u} {Z Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {g : SchemeSiteHom Z Y} {a : X}
+                            (p : inverseImage (f SchemeSiteHom.∘ g) a <= {Z.toScheme.L} (locally-affine.schemeHom g).f* (inverseImage f a)) {r : X.R a}
+  : sectionsMap (f SchemeSiteHom.∘ g) a r = {Z.toScheme.R (inverseImage (f SchemeSiteHom.∘ g) a)} Z.toScheme.R.F.Func p ((locally-affine.schemeHom g).f# (inverseImage f a) (sectionsMap f a r))
+  => ext $ ext \lam j => Z.toRLSite.R-equals j.2 \lam {c} {d} (inP (y,dy,ya)) cj cd =>
+      \have cy => g.<=f*-left cd dy
+      \in SchemeSitePrehom.f#_f*-left {f SchemeSiteHom.∘ g} *> SchemeSiteHom.compose-eval {Z} {Y} {X} {f} {g} cy ya *>
+          inv (schemeHom-eval {Z} {Y} {g} {inverseImage f a} {sectionsMap f a r} cy ya (((locally-affine.schemeHom g).f* (inverseImage f a)).2 $ cover-inj cj (p {j.1} j.2)) *> pmap (g.f# cy) (pmap (f.f# __ r) prop-pi)) *>
+          inv (((locally-affine.schemeHom g).f# (inverseImage f a) (sectionsMap f a r)).2 {j.1, p {j.1} j.2} {c, ((locally-affine.schemeHom g).f* (inverseImage f a)).2 $ cover-inj cj (p {j.1} j.2)} cj)

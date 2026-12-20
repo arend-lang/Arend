@@ -102,7 +102,7 @@
 
 -- | Restriction maps preserve the bases.
 \lemma faceBasis-restrict.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {T U : Face n} (UT : U <= T) {t : Fin n} {Tt : T.1 t = true} {k : Int}
-  : (finiteTwistingSheaf R x xh k).restrict {U} {T} (\lam {_} => UT) (faceBasis xh {T} Tt k) = faceBasis xh {U} (UT Tt) k
+  : (finiteTwistingSheaf R x xh k).mod-restrict {U} {T} (\lam {_} => UT) (faceBasis xh {T} Tt k) = faceBasis xh {U} (UT Tt) k
   => ext $ func-invPow (Proj.SpecStructureSheaf.Func ((faceIncl x xh).func-<= {U} {T} \lam {_} => UT)) $ twistingSheaf.Func_locR ((faceIncl x xh).func-<= {U} {T} \lam {_} => UT)
 
 -- | The multiplication map `O(k) ⊗ O(m) -> O(k + m)`.

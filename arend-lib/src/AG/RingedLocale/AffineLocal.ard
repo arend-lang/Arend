@@ -1,0 +1,155 @@
+{- | The affine communication lemma: an open of a locally ringed locale is affine if it is covered by affine principal opens
+ -   whose functions generate the unit ideal ({affineOpen-local}). A version for a ring homomorphism into the ring of sections is {affineOpen-surj}.
+ -}
+
+\import AG.QuasiCoherentSheaf
+\import AG.RingedLocale
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category.Topos.Sheaf
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.Lattice.CompleteLattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale
+\open SubMonoid
+\open CompleteLattice
+\open Monoid
+
+-- | The structure sheaf of a ringed locale as a sheaf of modules.
+\func structureSheaf.{u} (L : RingedLocale.{u}) : ModuleSheaf.{u} L \cowith
+  | ModulePresheaf => structurePresheaf L.R.F
+  | isModSheaf => \lam {U} {W} c {D} => sheaf-preserve CRingCat.forget (\lam {J} => CRingCat.forget.preservesLimit {J}) L.R {U} {W} c {D}
+
+-- | If `a` is covered by affine principal opens whose functions generate the unit ideal, then the restriction maps from `a` to its principal opens are localizations.
+\lemma principal-localization-local.{u} {S : LocallyRingedLocale.{u}} {a : S.L} (aG : Ideal.sclosure {S.R a} (\lam u => ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) 1)
+                                        {b : S.L} (ba : b <= a) {x : S.R a} (bx : S.IsPrincipalOpenAt ba x) : Localization (powers x) (S.R b) (S.R.F.Func ba)
+  => fromModule (\lam _ => idp) $ quasiCoherent-local (structureSheaf S) {S.IsAffineOpen} (\lam ca dc yp => S.principal-affine ca yp) (\lam ca dc yp => toModule (S.principal-localization ca yp) {(structureSheaf S).mod-restrict dc} \lam _ => idp) aG ba bx
+  \where {
+    \lemma toModule {A B : CRing} {x : A} {f : RingHom A B} (L : Localization (powers x) B f) {g : LinearMap (RingLModule A) (LModule.pullback f (RingLModule B))} (p : \Pi (a : A) -> g a = f a)
+      : ModuleLocalization (powers x) f {RingLModule A} {RingLModule B} g \cowith
+      | moduleLoc-inv => L.localization-inv
+      | moduleLoc-inj {m} q => \case L.localization-inj $ inv (p m) *> q *> inv f.func-zro \with {
+        | inP (s,Ss,r) => inP (s, Ss, *-comm *> r *> Ring.zro_*-left)
+      }
+      | moduleLoc-surj n => \case L.localization-surj n \with {
+        | inP (m,s,Ss,r) => inP (m, s, Ss, *-comm *> r *> inv (p m))
+      }
+
+    \lemma fromModule {A B : CRing} {x : A} {f : RingHom A B} {g : LinearMap (RingLModule A) (LModule.pullback f (RingLModule B))} (p : \Pi (a : A) -> g a = f a)
+                      (L : ModuleLocalization (powers x) f {RingLModule A} {RingLModule B} g) : Localization (powers x) B f \cowith
+      | localization-inv => L.moduleLoc-inv
+      | localization-inj {a} {a'} q => \case L.moduleLoc-inj2 {a} {a'} $ p a *> q *> inv (p a') \with {
+        | inP (s,Ss,r) => inP (s, Ss, *-comm *> r *> *-comm)
+      }
+      | localization-surj b => \case L.moduleLoc-surj b \with {
+        | inP (a,s,Ss,r) => inP (a, s, Ss, *-comm *> r *> p a)
+      }
+  }
+
+-- | An open is affine if it is covered by affine principal opens whose functions generate the unit ideal.
+\lemma affineOpen-local.{u} {S : LocallyRingedLocale.{u}} {a : S.L} (aG : Ideal.sclosure {S.R a} (\lam u => ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) 1) : S.IsAffineOpen a
+  => (\lam ba bx => principal-localization-local aG ba bx,
+      \lam {b} ba x bx {U} b<=U => \case aG \with {
+        | inP (l,lc) =>
+          \let K => Ideal.sclosure \lam y => ∃ (d : U) (c : S.L) (c <= d) (cb : c <= b) (Localization (powers y) (S.R c) (S.R.F.Func (cb <=∘ ba)))
+          \in \case quasiCoherent-local.uniform (\lam j m => ∃ (n : Nat) (K (pow (l j).2.1 n * pow x m)))
+                      (\lam j m (inP (n,Kn)) => inP (n, transport K *-assoc $ ideal-right {K} Kn)) (\lam j => local-radical aG (l j).2.2 ba bx b<=U) \with {
+                | inP (m,h) => inP (m, ideal-local {S.R a} {\new Array _ l.len \lam j => ((l j).1, (l j).2.1)} (inv lc) {K} {pow x m} h)
+              }
+      },
+      \lam {b} ba => \case aG \with {
+        | inP (l,lc) => meet-univ <=-refl (ba <=∘ S.locallyRinged-split_ide {a} {\new Array _ l.len \lam j => (l j).1 * (l j).2.1} (inv lc)) <=∘ Join-ldistr>= <=∘ SJoin-univ (later \lam {e} (ea, inP (j,ei)) =>
+            local-basis aG (l j).2.2 ba meet-left (meet-right <=∘ ea) $ transport Inv (S.section-comp meet-right ea (meet-right <=∘ ea)) $ (S.R.F.Func meet-right).func-Inv $ Inv.cfactor-right $ transport Inv func-* ei)
+      })
+  \where {
+    \lemma local-radical.{u} {S : LocallyRingedLocale.{u}} {a : S.L} (aG : Ideal.sclosure {S.R a} (\lam u => ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) 1)
+                             {u : S.R a} (ul : ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) {b : S.L} (ba : b <= a) {x : S.R a} (bx : S.IsPrincipalOpenAt ba x) {U : S.L -> \Prop} (b<=U : b <= Join U)
+      : ∃ (m : Nat) ∃ (n : Nat) (Ideal.sclosure (\lam y => ∃ (d : U) (c : S.L) (c <= d) (cb : c <= b) (Localization (powers y) (S.R c) (S.R.F.Func (cb <=∘ ba)))) (pow u n * pow x m)) \elim ul
+      | inP (c,aff,ca,cu) =>
+        \let | L => principal-localization-local aG ca cu
+             | V y => ∃ (d : U) (e : S.L) (e <= d) (eb : e <= b) (Localization (powers y) (S.R e) (S.R.F.Func (eb <=∘ ba)))
+             | (inP (m,p)) => aff.2 meet-left (S.R.F.Func ca x) (S.principal_meet-left ca ba bx) {U} (meet-right <=∘ b<=U)
+             | (inP (n,q)) => (extIdeal-contains L).1 $ transportInv (extIdeal (S.R.F.Func ca) (Ideal.sclosure V)) (MonoidHom.func-pow {S.R.F.Func ca}) $ Ideal.sclosure-univ {_} {_} {extIdeal (S.R.F.Func ca) (Ideal.sclosure V)} (later \lam {y} (inP (d,Ud,e,ed,eb,yl)) => \case Localization.localization-surj1 L y \with {
+                 | inP (z,n,yz) => (extIdeal-char L).2 $ inP (u * z, suc n, Ideal.sclosure-superset {_} {V} $ inP (d, Ud, e, ed, eb <=∘ meet-right, comp-loc ca L (eb <=∘ meet-left) (eb <=∘ meet-right <=∘ ba) yz yl),
+                    pmap (y *) func-* *> inv *-assoc *> pmap (* _) yz *> *-comm *> inv func-*)
+               }) p
+        \in inP (m, inP (n,q))
+
+    \lemma comp-loc.{u} {S : RingedLocale.{u}} {a c e : S.L} {u : S.R a} (ca : c <= a) (L : Localization (powers u) (S.R c) (S.R.F.Func ca)) (ec : e <= c) (ea : e <= a)
+                        {y : S.R c} {z : S.R a} {n : Nat} (yz : y * S.R.F.Func ca (pow u n) = S.R.F.Func ca z) (yl : Localization (powers y) (S.R e) (S.R.F.Func ec)) : Localization (powers (u * z)) (S.R e) (S.R.F.Func ea)
+      => \let ui => L.localization-inv $ inP (n,idp)
+         \in transport (Localization (powers (u * z)) (S.R e)) (exts \lam x => S.section-comp ec ca ea) $ Localization.comp1 L $ Localization.transportSubMonoid1 yl
+              (inP (1, LDiv.make ui.inv $ pmap (* _) (inv yz) *> *-assoc *> pmap (y *) ui.inv-right *> ide-right *> inv ide-left))
+              (inP (1, LDiv.make (S.R.F.Func ca (pow u n)) $ yz *> inv ide-left))
+
+    \lemma local-basis.{u} {S : LocallyRingedLocale.{u}} {a : S.L} (aG : Ideal.sclosure {S.R a} (\lam u => ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) 1)
+                           {u : S.R a} (ul : ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= a) (S.IsPrincipalOpenAt ca u)) {b : S.L} (ba : b <= a) {e : S.L} (eb : e <= b) (ea : e <= a) (ei : Inv (S.R.F.Func ea u))
+      : e <= Join (\lam c => Given (cb : c <= b) ∃ (x : S.R a) (S.IsPrincipalOpenAt (cb <=∘ ba) x)) \elim ul
+      | inP (c,aff,ca,cu) =>
+        \let L => principal-localization-local aG ca cu
+        \in aff.3 (cu.2 ea ei) <=∘ Join-univ \lam {d} (de, inP (y,yp)) => \case Localization.localization-surj1 L y \with {
+              | inP (z,n,yz) => Join-cond $ later (de <=∘ eb, inP (z * u, transport (S.IsPrincipalOpenAt __ (z * u)) prop-pi $ RingedLocale.principal-o.aux {S} yp cu yz))
+            }
+  }
+
+{- | Let `f : A -> O_U` be a ring homomorphism such that the unit ideal of `A` is generated by elements `g` such that `D(f(g))` is affine and
+ -   its sections are fractions with numerators in the image of `A` and denominators which are powers of `g`.
+ -   Then `U` is affine and `f` is surjective.
+ -}
+\lemma affineOpen-surj.{u} {S : LocallyRingedLocale.{u}} {U : S.L} {A : CRing.{u}} (f : RingHom A (S.R U))
+                           (c : Ideal.sclosure {A} (IsSurjectiveOver f) 1)
+  : \Sigma (S.IsAffineOpen U) (IsSurj f)
+  => \have aG => transport (Ideal.sclosure {S.R U} (\lam u => ∃ (c : S.L) (S.IsAffineOpen c) (ca : c <= U) (S.IsPrincipalOpenAt ca u))) f.func-ide $
+                  Ideal.sclosure-univ {_} {_} {PseudoRingHom.func-Ideal f (Ideal.sclosure _)} (later \lam (inP (c,ca,cU,cp,_)) => Ideal.sclosure-superset $ inP $ later (c,ca,cU,cp)) c
+     \in (affineOpen-local aG, \lam s => \case Ideal.radical_ide {denominators f s} $ Ideal.sclosure-univ {_} {_} {Ideal.radical {denominators f s}} (later \lam {g} (inP (c,ca,cU,cp,h)) => \case h (S.R.F.Func cU s) \with {
+           | inP (r,n,p) => \case Localization.localization-inj1 (principal-localization-local aG cU cp) {s * f (pow g n)} {f r} (func-* *> p) \with {
+             | inP (m,q) => inP (n Nat.+ m, inP (r * pow g m, func-* *> pmap (f r *) f.func-pow *> inv q *> *-assoc *> *-comm *> pmap (* s) (pmap (_ *) (inv f.func-pow) *> inv func-* *> pmap f (inv pow_+))))
+           }
+         }) c \with {
+           | inP (r,p) => inP (r, p *> pmap (* s) f.func-ide *> ide-left)
+         })
+  \where {
+    -- | The open `D(f(g))` is affine, and its sections are fractions with numerators in the image of `A` and denominators which are powers of `g`.
+    \type IsSurjectiveOver.{u} {S : LocallyRingedLocale.{u}} {U : S.L} {A : CRing.{u}} (f : RingHom A (S.R U)) (g : A) : \Prop
+      => ∃ (c : S.L) (S.IsAffineOpen c) (cU : c <= U) (S.IsPrincipalOpenAt cU (f g)) (HasFractions (S.R.F.Func cU RingHom.∘ f) g)
+
+    -- | The ideal of elements `g` such that `f(g) s` belongs to the image of `f`.
+    \func denominators {A B : CRing} (f : RingHom A B) (s : B) : Ideal A \cowith
+      | contains g => ∃ (r : A) (f r = f g * s)
+      | contains_zro => inP (0, f.func-zro *> inv (pmap (* s) f.func-zro *> Ring.zro_*-left))
+      | contains_+ (inP (r,p)) (inP (r',p')) => inP (r + r', f.func-+ *> pmap2 (+) p p' *> inv (pmap (* s) f.func-+ *> B.rdistr))
+      | ideal-left {a} (inP (r,p)) => inP (a * r, f.func-* *> pmap (f a *) p *> inv (pmap (* s) f.func-* *> *-assoc))
+  }
+
+-- | The empty open is affine.
+\lemma affineOpen-empty.{u} {S : RingedLocale.{u}} {a : S.L} (ae : a <= Join (\lam (_ : S.L) => Empty)) : S.IsAffineOpen a
+  => (\lam {x} {b} ba _ => \new Localization {
+        | localization-inv _ => Inv.lmake 0 $ sections-equal ba
+        | localization-inj _ => inP (1, SubMonoid.contains_ide {powers x}, sections-equal <=-refl)
+        | localization-surj _ => inP (0, 1, SubMonoid.contains_ide {powers x}, sections-equal ba)
+      },
+      \lam _ x _ _ => Ideal.radical-superset $ transport (Ideal.contains {Ideal.sclosure _}) (sections-equal <=-refl) $ Ideal.contains_zro {Ideal.sclosure _},
+      \lam ba => ba <=∘ ae <=∘ Join-univ \case __)
+  \where {
+    \lemma sections-equal {b : S.L} (ba : b <= a) {x y : S.R b} : x = y
+      => S.R-equals (ba <=∘ ae) \lam {_} {_} e => absurd e
+  }

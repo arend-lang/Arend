@@ -32,73 +32,73 @@
  -   Its module over `(a,x)` is the localization of `M_a` at `x`.
  -}
 \func SatModule.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) : QuasiCoherentModule.{u} (SatSite X) \cowith
-  | sections s => LocModule (powers s.2) (M.sections s.1)
-  | restrict {t} {s} p => restrictMap M p
-  | restrict-id {s} => ModuleLocalization.isEpi (LocModule-isLocalization {_} {powers s.2} {M.sections s.1}) {(SatSite X).R.Func {s} (Preorder.<=-refl {(SatSite X).P} {s})} {LocModule (powers s.2) (M.sections s.1)}
+  | mod-sections s => LocModule (powers s.2) (M.mod-sections s.1)
+  | mod-restrict {t} {s} p => restrictMap M p
+  | mod-restrict-id {s} => ModuleLocalization.isEpi (LocModule-isLocalization {_} {powers s.2} {M.mod-sections s.1}) {(SatSite X).R.Func {s} (Preorder.<=-refl {(SatSite X).P} {s})} {LocModule (powers s.2) (M.mod-sections s.1)}
       (restrictMap M {s} {s} (Preorder.<=-refl {(SatSite X).P} {s})) (identity M) (\lam m => restrictMap_unit M {s} {s} {Preorder.<=-refl {(SatSite X).P} {s}} *> pmap locModuleMap M.restrict-refl)
-  | restrict-o {r} {t} {s} q p => ModuleLocalization.isEpi (LocModule-isLocalization {_} {powers s.2} {M.sections s.1}) {(SatSite X).R.Func {s} {r} (Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p)} {LocModule (powers r.2) (M.sections r.1)}
+  | mod-restrict-o {r} {t} {s} q p => ModuleLocalization.isEpi (LocModule-isLocalization {_} {powers s.2} {M.mod-sections s.1}) {(SatSite X).R.Func {s} {r} (Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p)} {LocModule (powers r.2) (M.mod-sections r.1)}
       (composite M {r} {t} {s} q p) (restrictMap M {r} {s} (Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p)) \lam m =>
-        pmap (restrictMap M {r} {t} q) (restrictMap_unit M {t} {s} {p}) *> restrictMap_unit M {r} {t} {q} *> pmap locModuleMap (M.restrict-o _ _) *> inv (restrictMap_unit M {r} {s} {Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p})
+        pmap (restrictMap M {r} {t} q) (restrictMap_unit M {t} {s} {p}) *> restrictMap_unit M {r} {t} {q} *> pmap locModuleMap (M.mod-restrict-o _ _) *> inv (restrictMap_unit M {r} {s} {Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p})
   | isQuasiCoherent {t} {s} p {z} zl => \case X.loc-restrict p.1 \with {
     | inP (w,wl) => \case wl.localization-surj t.2 \with {
       | inP (y,c,Sc,q) =>
         \let | f => X.R.Func p.1
              | y|t : ∃ (n : Nat) (LDiv (f y) (Monoid.pow t.2 n)) => inP (1, LDiv.make (wl.localization-inv Sc).inv $ pmap (* _) (inv q) *> *-assoc *> pmap (t.2 *) (wl.localization-inv Sc).inv-right *> ide-right *> inv ide-left)
              | t|y : ∃ (n : Nat) (LDiv t.2 (Monoid.pow (f y) n)) => inP (1, LDiv.make (f c) $ q *> inv ide-left)
-             | T => ModuleLocalization.comp1 {X.R s.1} {X.R t.1} {LocRing (powers t.2)} {f} {locR} {locR RingHom.∘ f} (\lam _ => idp) {M.sections s.1} {M.sections t.1} {LocModule (powers t.2) (M.sections t.1)} {M.restrict p.1} {locModuleMap} {restrictMap.unitMap M {t} {s} p} (\lam _ => idp)
+             | T => ModuleLocalization.comp1 {X.R s.1} {X.R t.1} {LocRing (powers t.2)} {f} {locR} {locR RingHom.∘ f} (\lam _ => idp) {M.mod-sections s.1} {M.mod-sections t.1} {LocModule (powers t.2) (M.mod-sections t.1)} {M.mod-restrict p.1} {locModuleMap} {restrictMap.unitMap M {t} {s} p} (\lam _ => idp)
                       (M.isQuasiCoherent p.1 wl) (ModuleLocalization.transportSubMonoid1 LocModule-isLocalization y|t t|y)
              | Tr => Localization.comp1 wl (Localization.transportSubMonoid1 LocRing.isLocalization y|t t|y)
-        \in ModuleLocalization.transportLocalization (Localization.factor-right1 LocRing.isLocalization Tr \lam a => Localization.lift_inL) zl {LocModule (powers s.2) (M.sections s.1)} {LocModule (powers t.2) (M.sections t.1)} {restrictMap M {t} {s} p} $
+        \in ModuleLocalization.transportLocalization (Localization.factor-right1 LocRing.isLocalization Tr \lam a => Localization.lift_inL) zl {LocModule (powers s.2) (M.mod-sections s.1)} {LocModule (powers t.2) (M.mod-sections t.1)} {restrictMap M {t} {s} p} $
               ModuleLocalization.factor-right1 {X.R s.1} {LocRing (powers s.2)} {LocRing (powers t.2)} {locR} {(SatSite X).R.Func {s} {t} p} {locR RingHom.∘ f} (\lam a => inv Localization.lift_inL)
-                {M.sections s.1} {LocModule (powers s.2) (M.sections s.1)} {LocModule (powers t.2) (M.sections t.1)} {locModuleMap} {restrictMap M {t} {s} p} {restrictMap.unitMap M {t} {s} p} (\lam m => inv $ restrictMap_unit M {t} {s} {p}) LocModule-isLocalization T
+                {M.mod-sections s.1} {LocModule (powers s.2) (M.mod-sections s.1)} {LocModule (powers t.2) (M.mod-sections t.1)} {locModuleMap} {restrictMap M {t} {s} p} {restrictMap.unitMap M {t} {s} p} (\lam m => inv $ restrictMap_unit M {t} {s} {p}) LocModule-isLocalization T
     }
   }
   \where {
     \func restrictMap.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {t s : SatSite X} (p : t <= {(SatSite X).P} s)
-      : LinearMap (LocModule (powers s.2) (M.sections s.1)) (pullback ((SatSite X).R.Func {s} {t} p) (LocModule (powers t.2) (M.sections t.1)))
-      => ModuleLocalization.liftHom LocRing.isLocalization (LocModule-isLocalization {_} {powers s.2} {M.sections s.1}) {(SatSite X).R.Func {s} {t} p} {locR {_} {powers t.2} RingHom.∘ X.R.Func p.1} (\lam a => inv Localization.lift_inL)
-          {LocModule (powers t.2) (M.sections t.1)} (unitMap M {t} {s} p)
+      : LinearMap (LocModule (powers s.2) (M.mod-sections s.1)) (pullback ((SatSite X).R.Func {s} {t} p) (LocModule (powers t.2) (M.mod-sections t.1)))
+      => ModuleLocalization.liftHom LocRing.isLocalization (LocModule-isLocalization {_} {powers s.2} {M.mod-sections s.1}) {(SatSite X).R.Func {s} {t} p} {locR {_} {powers t.2} RingHom.∘ X.R.Func p.1} (\lam a => inv Localization.lift_inL)
+          {LocModule (powers t.2) (M.mod-sections t.1)} (unitMap M {t} {s} p)
       \where {
         \func unitMap.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {t s : SatSite X} (p : t <= {(SatSite X).P} s)
-          : LinearMap (M.sections s.1) (pullback (locR {_} {powers t.2} RingHom.∘ X.R.Func p.1) (LocModule (powers t.2) (M.sections t.1))) \cowith
-          | func m => locModuleMap (M.restrict p.1 m)
+          : LinearMap (M.mod-sections s.1) (pullback (locR {_} {powers t.2} RingHom.∘ X.R.Func p.1) (LocModule (powers t.2) (M.mod-sections t.1))) \cowith
+          | func m => locModuleMap (M.mod-restrict p.1 m)
           | func-+ => pmap locModuleMap func-+ *> func-+
           | func-*c => pmap locModuleMap M.restrict_*c *> locModuleMap.func-*c
       }
 
-    \lemma restrictMap_unit.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {t s : SatSite X} {p : t <= {(SatSite X).P} s} {m : M.sections s.1}
-      : restrictMap M {t} {s} p (locModuleMap m) = locModuleMap {_} {powers t.2} (M.restrict p.1 m)
+    \lemma restrictMap_unit.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {t s : SatSite X} {p : t <= {(SatSite X).P} s} {m : M.mod-sections s.1}
+      : restrictMap M {t} {s} p (locModuleMap m) = locModuleMap {_} {powers t.2} (M.mod-restrict p.1 m)
       => ModuleLocalization.lift-unit
 
     \func identity.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {s : SatSite X}
-      : LinearMap (LocModule (powers s.2) (M.sections s.1)) (pullback ((SatSite X).R.Func {s} (Preorder.<=-refl {(SatSite X).P} {s})) (LocModule (powers s.2) (M.sections s.1))) \cowith
+      : LinearMap (LocModule (powers s.2) (M.mod-sections s.1)) (pullback ((SatSite X).R.Func {s} (Preorder.<=-refl {(SatSite X).P} {s})) (LocModule (powers s.2) (M.mod-sections s.1))) \cowith
       | func x => x
       | func-+ => idp
-      | func-*c {r} {x} => pmap (\lam z => z *c {LocModule (powers s.2) (M.sections s.1)} x) (inv $ path \lam i => (SatSite X).R.Func-id {s} i r)
+      | func-*c {r} {x} => pmap (\lam z => z *c {LocModule (powers s.2) (M.mod-sections s.1)} x) (inv $ path \lam i => (SatSite X).R.Func-id {s} i r)
   
     \func composite.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {r t s : SatSite X} (q : r <= {(SatSite X).P} t) (p : t <= {(SatSite X).P} s)
-      : LinearMap (LocModule (powers s.2) (M.sections s.1)) (pullback ((SatSite X).R.Func {s} {r} (Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p)) (LocModule (powers r.2) (M.sections r.1))) \cowith
+      : LinearMap (LocModule (powers s.2) (M.mod-sections s.1)) (pullback ((SatSite X).R.Func {s} {r} (Preorder.<=-transitive {(SatSite X).P} {r} {t} {s} q p)) (LocModule (powers r.2) (M.mod-sections r.1))) \cowith
       | func x => restrictMap M {r} {t} q (restrictMap M {t} {s} p x)
       | func-+ => pmap (restrictMap M {r} {t} q) (restrictMap M {t} {s} p).func-+ *> (restrictMap M {r} {t} q).func-+
       | func-*c {a} {x} => pmap (restrictMap M {r} {t} q) (restrictMap M {t} {s} p).func-*c *> (restrictMap M {r} {t} q).func-*c *>
-          pmap (\lam z => z *c {LocModule (powers r.2) (M.sections r.1)} restrictMap M {r} {t} q (restrictMap M {t} {s} p x)) (inv $ path \lam i => (SatSite X).R.Func-o {s} {t} {r} {q} {p} i a)
+          pmap (\lam z => z *c {LocModule (powers r.2) (M.mod-sections r.1)} restrictMap M {r} {t} q (restrictMap M {t} {s} p x)) (inv $ path \lam i => (SatSite X).R.Func-o {s} {t} {r} {q} {p} i a)
   }
 
 {- | The quasi-coherent module on `X` corresponding to a quasi-coherent module `N` on the saturation.
  -   Its module over `a` is `N_{(a,1)}`.
  -}
 \func UnsatModule.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) : QuasiCoherentModule.{u} X \cowith
-  | sections a => pullback locR (N.sections (a,1))
-  | restrict ba => restrictMap N ba
-  | restrict-id {a} => N.restrict-refl {a,1}
-  | restrict-o {c} {b} {a} cb ba => N.restrict-any {c,1} {b,1} {a,1} _ _ _
+  | mod-sections a => pullback locR (N.mod-sections (a,1))
+  | mod-restrict ba => restrictMap N ba
+  | mod-restrict-id {a} => N.restrict-refl {a,1}
+  | mod-restrict-o {c} {b} {a} cb ba => N.restrict-any {c,1} {b,1} {a,1} _ _ _
   | isQuasiCoherent {b} {a} ba {x} xl =>
     \let | F => (SatSite X).R.Func {a,1} {b,1} (one-mono.{u} ba)
          | k => F RingHom.∘ locR {X.R a} {powers 1}
     \in ModuleLocalization.restrict-cod {X.R a} {LocRing {X.R b} (powers 1)} {X.R b} {X.R.Func ba} {locR} {k} (\lam r => Localization.lift_inL) xl.localization-inv
-          {pullback locR (N.sections (a,1))} {N.sections (b,1)} {restrictOver N ba} {restrictMap N ba} (\lam m => idp) $
-        ModuleLocalization.restrict-dom {X.R a} {LocRing {X.R a} (powers 1)} {LocRing {X.R b} (powers 1)} {locR} {F} {k} (\lam r => idp) {x} {N.sections (a,1)} {N.sections (b,1)}
-          {N.restrict {b,1} {a,1} (one-mono.{u} ba)} {restrictOver N ba} (\lam m => idp) (N.isQuasiCoherent {b,1} {a,1} (one-mono.{u} ba) (one-loc.{u} xl))
+          {pullback locR (N.mod-sections (a,1))} {N.mod-sections (b,1)} {restrictOver N ba} {restrictMap N ba} (\lam m => idp) $
+        ModuleLocalization.restrict-dom {X.R a} {LocRing {X.R a} (powers 1)} {LocRing {X.R b} (powers 1)} {locR} {F} {k} (\lam r => idp) {x} {N.mod-sections (a,1)} {N.mod-sections (b,1)}
+          {N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)} {restrictOver N ba} (\lam m => idp) (N.isQuasiCoherent {b,1} {a,1} (one-mono.{u} ba) (one-loc.{u} xl))
   \where {
     \func one-mono.{u} {X : SchemeSite.{u}} {b a : X} (ba : b <= a) : (b,1) <= {(SatSite X).P} (a,1)
       => (ba, \box inP $ LDiv.make 1 $ ide-right *> (X.R.Func ba).func-ide)
@@ -108,39 +108,39 @@
       => Localization.equiv-transport1 xl locR (inP $ Localization.localization1-inv-equiv Inv.ide-isInv LocRing.isLocalization) locR (inP $ Localization.localization1-inv-equiv Inv.ide-isInv LocRing.isLocalization) \lam a => Localization.lift_inL
 
     \func restrictOver.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) {b a : X} (ba : b <= a)
-      : LinearMap (pullback locR (N.sections (a,1))) (pullback ((SatSite X).R.Func {a,1} {b,1} (one-mono.{u} ba) RingHom.∘ locR) (N.sections (b,1))) \cowith
-      | func => N.restrict {b,1} {a,1} (one-mono.{u} ba)
-      | func-+ => (N.restrict {b,1} {a,1} (one-mono.{u} ba)).func-+
-      | func-*c => (N.restrict {b,1} {a,1} (one-mono.{u} ba)).func-*c
+      : LinearMap (pullback locR (N.mod-sections (a,1))) (pullback ((SatSite X).R.Func {a,1} {b,1} (one-mono.{u} ba) RingHom.∘ locR) (N.mod-sections (b,1))) \cowith
+      | func => N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)
+      | func-+ => (N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)).func-+
+      | func-*c => (N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)).func-*c
 
     \func restrictMap.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) {b a : X} (ba : b <= a)
-      : LinearMap (pullback locR (N.sections (a,1))) (pullback (X.R.Func ba) (pullback locR (N.sections (b,1)))) \cowith
-      | func => N.restrict {b,1} {a,1} (one-mono.{u} ba)
-      | func-+ => (N.restrict {b,1} {a,1} (one-mono.{u} ba)).func-+
-      | func-*c {r} {m} => (N.restrict {b,1} {a,1} (one-mono.{u} ba)).func-*c *> pmap (\lam z => z *c {N.sections (b,1)} N.restrict {b,1} {a,1} (one-mono.{u} ba) m) Localization.lift_inL
+      : LinearMap (pullback locR (N.mod-sections (a,1))) (pullback (X.R.Func ba) (pullback locR (N.mod-sections (b,1)))) \cowith
+      | func => N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)
+      | func-+ => (N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)).func-+
+      | func-*c {r} {m} => (N.mod-restrict {b,1} {a,1} (one-mono.{u} ba)).func-*c *> pmap (\lam z => z *c {N.mod-sections (b,1)} N.mod-restrict {b,1} {a,1} (one-mono.{u} ba) m) Localization.lift_inL
   }
 
 \func SatModuleFunctor.{u} (X : SchemeSite.{u}) : Functor (QMod.{u} X) (QMod.{u} (SatSite X)) (SatModule {X}) \cowith
   | Func f => satHom f
-  | Func-id {M} => ModulePresheafHom.equals \lam s x => locModule-isEpi (powers s.2) (M.sections s.1) RingHom.id (LocModule (powers s.2) (M.sections s.1)) (satHomMap (id {QMod X} {M}) s) LinearMap.id (\lam m => satHomMap_unit (id {QMod X} {M}))
-  | Func-o {M} {N} {K} {g} {f} => ModulePresheafHom.equals \lam s x => locModule-isEpi (powers s.2) (M.sections s.1) RingHom.id (LocModule (powers s.2) (K.sections s.1))
-      (satHomMap (g ∘ {QMod X} f) s) (LinearMap.compose {LocRing (powers s.2)} {LocModule (powers s.2) (M.sections s.1)} {LocModule (powers s.2) (N.sections s.1)} {LocModule (powers s.2) (K.sections s.1)} (satHomMap g s) (satHomMap f s))
+  | Func-id {M} => ModulePresheafHom.equals \lam s x => locModule-isEpi (powers s.2) (M.mod-sections s.1) RingHom.id (LocModule (powers s.2) (M.mod-sections s.1)) (satHomMap (id {QMod X} {M}) s) LinearMap.id (\lam m => satHomMap_unit (id {QMod X} {M}))
+  | Func-o {M} {N} {K} {g} {f} => ModulePresheafHom.equals \lam s x => locModule-isEpi (powers s.2) (M.mod-sections s.1) RingHom.id (LocModule (powers s.2) (K.mod-sections s.1))
+      (satHomMap (g ∘ {QMod X} f) s) (LinearMap.compose {LocRing (powers s.2)} {LocModule (powers s.2) (M.mod-sections s.1)} {LocModule (powers s.2) (N.mod-sections s.1)} {LocModule (powers s.2) (K.mod-sections s.1)} (satHomMap g s) (satHomMap f s))
       (\lam m => satHomMap_unit (g ∘ {QMod X} f) *> inv (pmap (satHomMap g s) (satHomMap_unit f) *> satHomMap_unit g))
   \where {
-    \func satHomMap.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) (s : SatSite X) : LinearMap (LocModule (powers s.2) (M.sections s.1)) (LocModule (powers s.2) (N.sections s.1))
-      => locModuleLift (powers s.2) (M.sections s.1) RingHom.id (LocModule (powers s.2) (N.sections s.1)) (LinearMap.compose {X.R s.1} {M.sections s.1} {N.sections s.1} {pullback locR (LocModule (powers s.2) (N.sections s.1))} locModuleMap (f s.1))
+    \func satHomMap.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) (s : SatSite X) : LinearMap (LocModule (powers s.2) (M.mod-sections s.1)) (LocModule (powers s.2) (N.mod-sections s.1))
+      => locModuleLift (powers s.2) (M.mod-sections s.1) RingHom.id (LocModule (powers s.2) (N.mod-sections s.1)) (LinearMap.compose {X.R s.1} {M.mod-sections s.1} {N.mod-sections s.1} {pullback locR (LocModule (powers s.2) (N.mod-sections s.1))} locModuleMap (f s.1))
 
-    \lemma satHomMap_unit.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) {s : SatSite X} {m : M.sections s.1} : satHomMap f s (locModuleMap m) = locModuleMap {_} {powers s.2} {N.sections s.1} (f s.1 m)
-      => locModuleLift_unit (powers s.2) (M.sections s.1) RingHom.id (LocModule (powers s.2) (N.sections s.1)) (LinearMap.compose {X.R s.1} {M.sections s.1} {N.sections s.1} {pullback locR (LocModule (powers s.2) (N.sections s.1))} locModuleMap (f s.1))
+    \lemma satHomMap_unit.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) {s : SatSite X} {m : M.mod-sections s.1} : satHomMap f s (locModuleMap m) = locModuleMap {_} {powers s.2} {N.mod-sections s.1} (f s.1 m)
+      => locModuleLift_unit (powers s.2) (M.mod-sections s.1) RingHom.id (LocModule (powers s.2) (N.mod-sections s.1)) (LinearMap.compose {X.R s.1} {M.mod-sections s.1} {N.mod-sections s.1} {pullback locR (LocModule (powers s.2) (N.mod-sections s.1))} locModuleMap (f s.1))
 
     \func satHom.{u} {X : SchemeSite.{u}} {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) : ModulePresheafHom (SatModule M) (SatModule N) (satHomMap f) \cowith
       | hom-natural {t} {s} p =>
         \let | F => (SatSite X).R.Func {s} {t} p
-             | Mt => LocModule (powers t.2) (M.sections t.1)
-             | Nt => LocModule (powers t.2) (N.sections t.1)
-             | Ms => LocModule (powers s.2) (M.sections s.1)
-             | Ns => LocModule (powers s.2) (N.sections s.1)
-        \in locModule-isEpi (powers s.2) (M.sections s.1) F Nt
+             | Mt => LocModule (powers t.2) (M.mod-sections t.1)
+             | Nt => LocModule (powers t.2) (N.mod-sections t.1)
+             | Ms => LocModule (powers s.2) (M.mod-sections s.1)
+             | Ns => LocModule (powers s.2) (N.mod-sections s.1)
+        \in locModule-isEpi (powers s.2) (M.mod-sections s.1) F Nt
               (LinearMap.compose {LocRing (powers s.2)} {Ms} {pullback F Mt} {pullback F Nt} (pullback-linear F {Mt} {Nt} (satHomMap f t)) (SatModule.restrictMap M {t} {s} p))
               (LinearMap.compose {LocRing (powers s.2)} {Ms} {Ns} {pullback F Nt} (SatModule.restrictMap N {t} {s} p) (satHomMap f s)) \lam m =>
                 pmap (satHomMap f t) (SatModule.restrictMap_unit M {t} {s} {p}) *> satHomMap_unit f *> pmap locModuleMap (f.hom-natural p.1) *> inv (pmap (SatModule.restrictMap N {t} {s} p) (satHomMap_unit f) *> SatModule.restrictMap_unit N {t} {s} {p})
@@ -170,9 +170,9 @@
   | eta_epsilon-left {N} => ModulePresheafHom.equals.{u} {X.P} {X.R} {UnsatModule N} {UnsatModule N} \lam a m => counitMap_unit N {a,1} *> N.restrict-refl {a,1}
   | eta_epsilon-right {M} => ModulePresheafHom.equals.{u} {(SatSite X).P} {(SatSite X).R} {SatModule M} {SatModule M} \lam s x =>
       \let | R => LocRing (powers s.2)
-           | M1 => LocModule (powers s.2) (M.sections s.1)
-      \in locModule-isEpi (powers s.2) (M.sections s.1) RingHom.id M1
-            (LinearMap.compose {R} {M1} {LocModule (powers s.2) ((UnsatModule (SatModule M)).sections s.1)} {M1} (counitMap (SatModule M) s) (SatModuleFunctor.satHomMap (unit M) s))
+           | M1 => LocModule (powers s.2) (M.mod-sections s.1)
+      \in locModule-isEpi (powers s.2) (M.mod-sections s.1) RingHom.id M1
+            (LinearMap.compose {R} {M1} {LocModule (powers s.2) ((UnsatModule (SatModule M)).mod-sections s.1)} {M1} (counitMap (SatModule M) s) (SatModuleFunctor.satHomMap (unit M) s))
             (LinearMap.id {R} {M1}) \lam m =>
               pmap (counitMap (SatModule M) s) (SatModuleFunctor.satHomMap_unit (unit M) {s}) *> counitMap_unit (SatModule M) {s} *> SatModule.restrictMap_unit M {s} {s.1,1} {low s} *> pmap locModuleMap M.restrict-refl
   | eta-iso {M} => quasiCoherent-iso.{u} {_} {M} {UnsatModule (SatModule M)} (unit.{u} M) \lam a => unit-equiv M a
@@ -182,7 +182,7 @@
       | hom-natural {b} {a} ba {m} => inv $ SatModule.restrictMap_unit M {b,1} {a,1} {UnsatModule.one-mono.{u} ba} {m}
 
     \lemma unit-equiv.{u} {X : SchemeSite.{u}} (M : QuasiCoherentModule.{u} X) (a : X) : IsEquiv (unit M a)
-      => ModuleLocalization.toEquiv {X.R a} {LocRing {X.R a} (powers 1)} {1} Inv.ide-isInv (LocModule-isLocalization {_} {powers 1} {M.sections a})
+      => ModuleLocalization.toEquiv {X.R a} {LocRing {X.R a} (powers 1)} {1} Inv.ide-isInv (LocModule-isLocalization {_} {powers 1} {M.mod-sections a})
 
     \func low.{u} {X : SchemeSite.{u}} (s : SatSite X) : s <= {(SatSite X).P} (s.1,1)
       => (<=-refl, \box inP $ LDiv.make s.2 $ pmap (* s.2) (X.R.Func <=-refl).func-ide *> ide-left)
@@ -190,41 +190,41 @@
     \lemma low-func.{u} {X : SchemeSite.{u}} (s : SatSite X) {r : X.R s.1} : (SatSite X).R.Func {s.1,1} {s} (low s) (locR r) = locR r
       => Localization.lift_inL *> path \lam i => locR (X.R.Func-id i r)
 
-    \func low-map.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) (s : SatSite X) : LinearMap ((UnsatModule N).sections s.1) (pullback locR (N.sections s)) \cowith
-      | func m => N.restrict {s} {s.1,1} (low s) m
-      | func-+ => (N.restrict {s} {s.1,1} (low s)).func-+
-      | func-*c {r} {m} => (N.restrict {s} {s.1,1} (low s)).func-*c *> pmap (\lam z => z *c {N.sections s} N.restrict {s} {s.1,1} (low s) m) (low-func s)
+    \func low-map.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) (s : SatSite X) : LinearMap ((UnsatModule N).mod-sections s.1) (pullback locR (N.mod-sections s)) \cowith
+      | func m => N.mod-restrict {s} {s.1,1} (low s) m
+      | func-+ => (N.mod-restrict {s} {s.1,1} (low s)).func-+
+      | func-*c {r} {m} => (N.mod-restrict {s} {s.1,1} (low s)).func-*c *> pmap (\lam z => z *c {N.mod-sections s} N.mod-restrict {s} {s.1,1} (low s) m) (low-func s)
 
-    \func counitMap.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) (s : SatSite X) : LinearMap (LocModule (powers s.2) ((UnsatModule N).sections s.1)) (N.sections s)
-      => locModuleLift (powers s.2) ((UnsatModule N).sections s.1) RingHom.id (N.sections s) (low-map N s)
+    \func counitMap.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) (s : SatSite X) : LinearMap (LocModule (powers s.2) ((UnsatModule N).mod-sections s.1)) (N.mod-sections s)
+      => locModuleLift (powers s.2) ((UnsatModule N).mod-sections s.1) RingHom.id (N.mod-sections s) (low-map N s)
 
-    \lemma counitMap_unit.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) {s : SatSite X} {m : (UnsatModule N).sections s.1} : counitMap N s (locModuleMap {_} {powers s.2} {(UnsatModule N).sections s.1} m) = N.restrict {s} {s.1,1} (low s) m
-      => locModuleLift_unit (powers s.2) ((UnsatModule N).sections s.1) RingHom.id (N.sections s) (low-map N s)
+    \lemma counitMap_unit.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) {s : SatSite X} {m : (UnsatModule N).mod-sections s.1} : counitMap N s (locModuleMap {_} {powers s.2} {(UnsatModule N).mod-sections s.1} m) = N.mod-restrict {s} {s.1,1} (low s) m
+      => locModuleLift_unit (powers s.2) ((UnsatModule N).mod-sections s.1) RingHom.id (N.mod-sections s) (low-map N s)
 
     \lemma counitMap-equiv.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) (s : SatSite X) : IsEquiv (counitMap N s)
-      => locModuleLift-equiv (powers s.2) ((UnsatModule N).sections s.1) (N.sections s) (low-map N s) $
+      => locModuleLift-equiv (powers s.2) ((UnsatModule N).mod-sections s.1) (N.mod-sections s) (low-map N s) $
           ModuleLocalization.restrict-dom {X.R s.1} {LocRing {X.R s.1} (powers 1)} {LocRing (powers s.2)} {locR} {(SatSite X).R.Func {s.1,1} {s} (low s)} {locR} (\lam r => inv $ low-func s) {s.2}
-            {N.sections (s.1,1)} {N.sections s} {N.restrict {s} {s.1,1} (low s)} {low-map N s} (\lam m => idp) $
+            {N.mod-sections (s.1,1)} {N.mod-sections s} {N.mod-restrict {s} {s.1,1} (low s)} {low-map N s} (\lam m => idp) $
             N.isQuasiCoherent {s} {s.1,1} (low s) $ Localization.factor-right1 (LocRing.isLocalization {_} {powers 1}) LocRing.isLocalization \lam r => low-func s
 
     \func counit.{u} {X : SchemeSite.{u}} (N : QuasiCoherentModule.{u} (SatSite X)) : ModulePresheafHom (SatModule (UnsatModule N)) N (counitMap N) \cowith
       | hom-natural {t} {s} p =>
         \let | F => (SatSite X).R.Func {s} {t} p
-             | Mt => LocModule (powers t.2) ((UnsatModule N).sections t.1)
-             | Ms => LocModule (powers s.2) ((UnsatModule N).sections s.1)
-        \in locModule-isEpi (powers s.2) ((UnsatModule N).sections s.1) F (N.sections t)
-              (LinearMap.compose {LocRing (powers s.2)} {Ms} {pullback F Mt} {pullback F (N.sections t)} (pullback-linear F {Mt} {N.sections t} (counitMap N t)) (SatModule.restrictMap (UnsatModule N) {t} {s} p))
-              (LinearMap.compose {LocRing (powers s.2)} {Ms} {N.sections s} {pullback F (N.sections t)} (N.restrict {t} {s} p) (counitMap N s)) \lam m =>
-                pmap (counitMap N t) (SatModule.restrictMap_unit (UnsatModule N) {t} {s} {p}) *> counitMap_unit N {t} *> N.restrict-any2 {t} {t.1,1} {s} {s.1,1} *> inv (pmap (N.restrict {t} {s} p) (counitMap_unit N {s}))
+             | Mt => LocModule (powers t.2) ((UnsatModule N).mod-sections t.1)
+             | Ms => LocModule (powers s.2) ((UnsatModule N).mod-sections s.1)
+        \in locModule-isEpi (powers s.2) ((UnsatModule N).mod-sections s.1) F (N.mod-sections t)
+              (LinearMap.compose {LocRing (powers s.2)} {Ms} {pullback F Mt} {pullback F (N.mod-sections t)} (pullback-linear F {Mt} {N.mod-sections t} (counitMap N t)) (SatModule.restrictMap (UnsatModule N) {t} {s} p))
+          (LinearMap.compose {LocRing (powers s.2)} {Ms} {N.mod-sections s} {pullback F (N.mod-sections t)} (N.mod-restrict {t} {s} p) (counitMap N s)) \lam m =>
+                pmap (counitMap N t) (SatModule.restrictMap_unit (UnsatModule N) {t} {s} {p}) *> counitMap_unit N {t} *> N.restrict-any2 {t} {t.1,1} {s} {s.1,1} *> inv (pmap (N.mod-restrict {t} {s} p) (counitMap_unit N {s}))
 
     \lemma counit-natural.{u} {X : SchemeSite.{u}} {N K : QuasiCoherentModule.{u} (SatSite X)} (f : ModulePresheafHom N K)
       : counit K ∘ {QMod (SatSite X)} SatModuleFunctor.satHom {X} {UnsatModule N} {UnsatModule K} (UnsatModuleFunctor.unsatHom f) = f ∘ {QMod (SatSite X)} counit N
       => ModulePresheafHom.equals.{u} {(SatSite X).P} {(SatSite X).R} {SatModule (UnsatModule N)} {K} \lam s x =>
           \let | R => LocRing (powers s.2)
-               | M1 => LocModule (powers s.2) ((UnsatModule N).sections s.1)
+               | M1 => LocModule (powers s.2) ((UnsatModule N).mod-sections s.1)
                | g => UnsatModuleFunctor.unsatHom f
-          \in locModule-isEpi (powers s.2) ((UnsatModule N).sections s.1) RingHom.id (K.sections s)
-                (LinearMap.compose {R} {M1} {LocModule (powers s.2) ((UnsatModule K).sections s.1)} {K.sections s} (counitMap K s) (SatModuleFunctor.satHomMap {X} {UnsatModule N} {UnsatModule K} g s))
-                (LinearMap.compose {R} {M1} {N.sections s} {K.sections s} (f s) (counitMap N s)) \lam m =>
+          \in locModule-isEpi (powers s.2) ((UnsatModule N).mod-sections s.1) RingHom.id (K.mod-sections s)
+                (LinearMap.compose {R} {M1} {LocModule (powers s.2) ((UnsatModule K).mod-sections s.1)} {K.mod-sections s} (counitMap K s) (SatModuleFunctor.satHomMap {X} {UnsatModule N} {UnsatModule K} g s))
+              (LinearMap.compose {R} {M1} {N.mod-sections s} {K.mod-sections s} (f s) (counitMap N s)) \lam m =>
                   pmap (counitMap K s) (SatModuleFunctor.satHomMap_unit {X} {UnsatModule N} {UnsatModule K} g {s}) *> counitMap_unit K {s} *> inv (pmap (f s) (counitMap_unit N {s}) *> f.hom-natural {s} {s.1,1} (low s))
   }
