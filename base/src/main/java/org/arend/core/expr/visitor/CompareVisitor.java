@@ -27,6 +27,7 @@ import org.arend.term.concrete.Concrete;
 import org.arend.typechecking.TypecheckerState;
 import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.typechecking.implicitargs.equations.Equations;
+import org.arend.typechecking.implicitargs.equations.LevelEquationsBuffer;
 import org.arend.ext.util.Pair;
 import org.jetbrains.annotations.TestOnly;
 
@@ -46,6 +47,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   private boolean myAllowEquations = true;
   private boolean myNormalize = true;
   private Result myResult;
+  private LevelEquationsBuffer myLevelBuffer;
 
   public CompareVisitor(Equations equations, CMP cmp, Concrete.SourceNode sourceNode) {
     mySubstitution = new HashMap<>();
@@ -199,8 +201,12 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       myCMP = CMP.EQ;
       boolean normalCompare = myNormalCompare;
       myNormalCompare = false;
+      int levelMark = myLevelBuffer == null ? 0 : myLevelBuffer.mark();
 
       boolean ok = expr1.accept(this, expr2, type);
+      if (!ok && myLevelBuffer != null) {
+        myLevelBuffer.rollback(levelMark);
+      }
 
       myNormalCompare = normalCompare;
       myCMP = origCMP;
@@ -227,6 +233,27 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
 
   private static Expression getTypeIfNotUniverse(Expression expr) {
     return expr instanceof ClassCallExpression || expr instanceof DataCallExpression || expr instanceof PiExpression || expr instanceof SigmaExpression || expr instanceof UniverseExpression || expr instanceof PathTypeExpression ? null : expr.getType();
+  }
+
+  /**
+   * The same as {@link #nonNormalizingCompare}, but levels with inference variables can be compared.
+   * The level equations are added only if the comparison succeeds.
+   */
+  private boolean nonNormalizingCompareWithLevels(Expression expr1, Expression expr2, Expression type) {
+    if (!myNormalCompare || myLevelBuffer != null || !myEquations.supportsLevels()) {
+      return nonNormalizingCompare(expr1, expr2, type);
+    }
+
+    myLevelBuffer = new LevelEquationsBuffer();
+    try {
+      return nonNormalizingCompare(expr1, expr2, type) && myLevelBuffer.commit(myEquations);
+    } finally {
+      myLevelBuffer = null;
+    }
+  }
+
+  private Equations levelEquations() {
+    return myNormalCompare ? myEquations : myLevelBuffer != null ? myLevelBuffer : DummyEquations.getInstance();
   }
 
   private boolean initResult(Expression expr1, Expression expr2) {
@@ -333,7 +360,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
           if (!myOnlySolveVars && type2 != null) {
             ClassCallExpression classCall1 = type1.cast(ClassCallExpression.class);
             ClassCallExpression classCall2 = type2.cast(ClassCallExpression.class);
-            if (classCall1 != null && classCall2 != null && compareClassInstances(expr1, classCall1, expr2, classCall2, normType)) {
+            if (classCall1 != null && classCall2 != null && (nonNormalizingCompareWithLevels(expr1, expr2, normType) || compareClassInstances(expr1, classCall1, expr2, classCall2, normType))) {
               return true;
             }
           }
@@ -608,7 +635,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       return compareClassCallLevels(classCall1, classCall2);
     }
 
-    if (!expr1.getLevels().compare(expr2.getLevels(), CMP.EQ, myNormalCompare ? myEquations : DummyEquations.getInstance(), mySourceNode)) {
+    if (!expr1.getLevels().compare(expr2.getLevels(), CMP.EQ, levelEquations(), mySourceNode)) {
       initResult(expr1, expr2, expr1.getLevels(), expr2.getLevels());
       return false;
     }
@@ -1380,7 +1407,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
         subLevel = subClassCall.getFieldLevelOverride(field);
       }
 
-      if (subLevel == null || !Level.compare(subLevel, superLevel, CMP.LE, myNormalCompare ? myEquations : DummyEquations.getInstance(), mySourceNode)) {
+      if (subLevel == null || !Level.compare(subLevel, superLevel, CMP.LE, levelEquations(), mySourceNode)) {
         return false;
       }
     }
@@ -1401,7 +1428,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     List<? extends Level> superLevels = superCall.getLevels().toList();
     List<? extends Level> subLevels = (myCMP == CMP.GE ? classCall2 : classCall1).getLevels(definition).toList();
     for (int i = 0; i < params.size(); i++) {
-      if (!Level.compare(subLevels.get(i), superLevels.get(i), CMP.EQ, myNormalCompare ? myEquations : DummyEquations.getInstance(), mySourceNode)) {
+      if (!Level.compare(subLevels.get(i), superLevels.get(i), CMP.EQ, levelEquations(), mySourceNode)) {
         return false;
       }
     }
@@ -1705,7 +1732,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   @Override
   public Boolean visitUniverse(UniverseExpression expr1, Expression expr2, Expression type) {
     UniverseExpression universe2 = expr2.cast(UniverseExpression.class);
-    if (universe2 == null || !SortExpression.compare(expr1.getSortExpression().simplify(), universe2.getSortExpression().simplify(), myCMP, myNormalCompare ? myEquations : DummyEquations.getInstance(), mySourceNode)) {
+    if (universe2 == null || !SortExpression.compare(expr1.getSortExpression().simplify(), universe2.getSortExpression().simplify(), myCMP, levelEquations(), mySourceNode)) {
       initResult(expr1, expr2);
       return false;
     }
