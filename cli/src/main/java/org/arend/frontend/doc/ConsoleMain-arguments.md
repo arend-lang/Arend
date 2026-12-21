@@ -15,6 +15,7 @@ The Arend console app uses Apache Commons CLI for argument parsing. Below is the
 | `-e`     | `--extensions`                  | Yes (`dir`) | Language extensions directory                                                        |
 | `-m`     | `--extension-main`              | Yes (`class`) | Main extension class name                                                            |
 | `-c`     | `--double-check`                | No | Double-check correctness of the typechecking result                                  |
+| *(none)* | `--double-check-threads`        | Yes (`N`) | Number of threads used with `-c` (default: half of the available processors)         |
 | `-i`     | `--interactive`                 | Optional (`type`) | Start an interactive REPL; `type` can be `plain` or `jline` (default is `jline`)     |
 | `-p`     | `--print`                       | Yes (`target`) | Print a definition or a module; format: `Module.Path` or `Module.Path:DefinitionName` |
 | `-ps`    | `--proof-search`                | Yes (`pattern`) | Run proof searcher                                                                   |

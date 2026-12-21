@@ -9,6 +9,7 @@ import org.arend.ext.module.LongName;
 import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
 import org.arend.ext.util.Pair;
+import org.arend.frontend.ConsoleMain;
 import org.arend.frontend.TimedProgressReporter;
 import org.arend.frontend.cli.CliSetup;
 import org.arend.frontend.cli.CommandContext;
@@ -33,7 +34,7 @@ import org.arend.term.group.ConcreteGroup;
 import org.arend.term.group.ConcreteNamespaceCommand;
 import org.arend.term.group.ConcreteStatement;
 import org.arend.term.prettyprint.ToAbstractVisitor;
-import org.arend.typechecking.doubleChecker.CoreModuleChecker;
+import org.arend.typechecking.doubleChecker.ParallelCoreChecker;
 import org.arend.typechecking.order.MapTarjanSCC;
 
 import static org.arend.ext.prettyprinting.PrettyPrinterConfig.DEFAULT;
@@ -60,6 +61,7 @@ import java.util.Set;
  */
 public final class TypecheckPipeline {
   public static final String SHOW_TIMES = "show-times";
+  public static final String DOUBLE_CHECK_THREADS = "double-check-threads";
   public static final String SHOW_SIZES = "show-sizes";
   public static final String SHOW_MODULES = "show-modules";
   public static final String SHOW_MODULES_WITH_INSTANCES = "show-modules-with-instances";
@@ -214,7 +216,7 @@ public final class TypecheckPipeline {
               targets.add(new Pair<>(module, null));
             }
           }
-          doubleCheck(ctx, "Checking " + library.getLibraryName(), targets, timedProgressReporter, false);
+          doubleCheck(ctx, "Checking " + library.getLibraryName(), targets, ConsoleMain.getDoubleCheckThreads(cmdLine), timedProgressReporter, false);
         }
 
         // Not after a cancellation: the modules that were skipped did not fail, they were never
@@ -288,7 +290,7 @@ public final class TypecheckPipeline {
       }
 
       if (ctx.doubleCheck && numWithErrors == 0 && !targetsToDoubleCheck.isEmpty()) {
-        doubleCheck(ctx, "Checking", targetsToDoubleCheck, timedProgressReporter, qualify);
+        doubleCheck(ctx, "Checking", targetsToDoubleCheck, ConsoleMain.getDoubleCheckThreads(cmdLine), timedProgressReporter, qualify);
       }
       if (cmdLine.hasOption(LINT)) {
         System.out.println();
@@ -353,7 +355,7 @@ public final class TypecheckPipeline {
               targets.add(new Pair<>(module, null));
             }
           }
-          doubleCheck(ctx, "Checking tests in " + library.getLibraryName(), targets, timedProgressReporter, false);
+          doubleCheck(ctx, "Checking tests in " + library.getLibraryName(), targets, ConsoleMain.getDoubleCheckThreads(cmdLine), timedProgressReporter, false);
         }
       }
     }
@@ -380,28 +382,30 @@ public final class TypecheckPipeline {
    * Runs the double-checker on whole modules, or on the single definitions named in them,
    * and prints how long each definition took if times were requested.
    */
-  private static void doubleCheck(CommandContext ctx, String title, List<Pair<ModuleLocation, LongName>> targets, TimedProgressReporter timedProgressReporter, boolean qualify) {
+  private static void doubleCheck(CommandContext ctx, String title, List<Pair<ModuleLocation, LongName>> targets, int numberOfThreads, TimedProgressReporter timedProgressReporter, boolean qualify) {
     System.out.println();
     System.out.println("--- " + title + " ---");
     long time = System.currentTimeMillis();
 
-    try {
-      CoreModuleChecker checker = new CoreModuleChecker(ctx::reportAndPrint, timedProgressReporter != null ? timedProgressReporter.forReferables() : ProgressReporter.empty());
+    try (ParallelCoreChecker checker = new ParallelCoreChecker(numberOfThreads, timedProgressReporter != null ? timedProgressReporter.forReferables() : ProgressReporter.empty())) {
+      List<ParallelCoreChecker.Batch> batches = new ArrayList<>(targets.size());
+      for (Pair<ModuleLocation, LongName> target : targets) {
+        List<TCDefReferable> definitions = new ArrayList<>();
+        ConcreteGroup group = ctx.server.getRawGroup(target.proj1);
+        if (group != null) {
+          group.traverseGroup(subgroup -> {
+            if (subgroup.referable() instanceof TCDefReferable referable && (target.proj2 == null || referable.getRefLongName().equals(target.proj2))) {
+              definitions.add(referable);
+            }
+          });
+        }
+        batches.add(checker.submit(definitions));
+      }
       for (int i = 0; i < targets.size(); i++) {
         ModuleLocation module = targets.get(i).proj1;
         LongName definitionName = targets.get(i).proj2;
         ctx.reportModuleProgress("Checking", i, targets.size(), definitionName == null ? module.getModulePath().toString() : module.getModulePath() + ":" + definitionName);
-        ConcreteGroup group = ctx.server.getRawGroup(module);
-        if (group == null) continue;
-        if (definitionName == null) {
-          checker.checkGroup(group);
-        } else {
-          group.traverseGroup(subgroup -> {
-            if (subgroup.referable() instanceof TCDefReferable referable && referable.getRefLongName().equals(definitionName)) {
-              checker.checkDefinition(referable);
-            }
-          });
-        }
+        batches.get(i).await(ctx::reportAndPrint);
       }
     } finally {
       ctx.finishProgressLine();

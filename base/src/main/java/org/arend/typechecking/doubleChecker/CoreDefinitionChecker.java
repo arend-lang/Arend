@@ -2,6 +2,7 @@ package org.arend.typechecking.doubleChecker;
 
 import org.arend.core.context.param.DependentLink;
 import org.arend.core.context.param.SingleDependentLink;
+import org.arend.core.context.param.TypedDependentLink;
 import org.arend.core.definition.*;
 import org.arend.core.elimtree.Body;
 import org.arend.core.elimtree.ElimBody;
@@ -11,6 +12,7 @@ import org.arend.core.expr.visitor.CompareVisitor;
 import org.arend.core.sort.Level;
 import org.arend.core.sort.Sort;
 import org.arend.core.sort.SortExpression;
+import org.arend.core.subst.ExprSubstitution;
 import org.arend.core.subst.Levels;
 import org.arend.ext.core.context.BindingVariance;
 import org.arend.ext.core.definition.CoreFunctionDefinition;
@@ -136,98 +138,117 @@ public class CoreDefinitionChecker extends BaseDefinitionTypechecker {
       return true;
     }
 
-    if (catLevel != null) {
-      DefinitionTypechecker.setVariance(catParams, BindingVariance.INVARIANT);
+    if (catLevel == null) {
+      return checkBody(definition, body, checkType, definition.getParameters(), definition.getResultType(), level);
     }
-    try {
-      if (body instanceof Expression) {
-        Expression resultType = definition.getResultType();
-        if (resultType instanceof UniverseExpression universe && !(universe.getSortExpression() instanceof SortExpression.Const)) {
-          for (DependentLink param = definition.getParameters(); param.hasNext(); param = param.getNext()) {
-            param = param.getNextTyped(null);
-            if (param.getType().isInfinityLevel()) {
-              resultType = UniverseExpression.OMEGA;
-              break;
-            }
-          }
-        }
-        if (body instanceof CaseExpression) {
-          myChecker.checkCase((CaseExpression) body, resultType, level);
-        } else {
-          ((Expression) body).accept(myChecker, checkType ? resultType : null);
-        }
-        return true;
+
+    // The proof shows that the function is covariant, so covariant parameters can be used as invariant ones in its body.
+    myChecker.freeDependentLink(definition.getParameters());
+    ExprSubstitution substitution = new ExprSubstitution();
+    DependentLink parameters = makeInvariant(definition.getParameters(), substitution);
+    myChecker.addDependentLink(parameters);
+    myChecker.setInvariantParameters(new HashSet<>(catParams));
+    // Clauses of other bodies do not refer to parameters of the definition
+    return checkBody(definition, body instanceof Expression expr ? expr.subst(substitution) : body, checkType, parameters, definition.getResultType().subst(substitution), level);
+  }
+
+  /**
+   * @return a copy of {@code parameters} in which all parameters are invariant.
+   */
+  private static DependentLink makeInvariant(DependentLink parameters, ExprSubstitution substitution) {
+    DependentLink result = DependentLink.Helper.subst(parameters, substitution);
+    for (DependentLink link = result; link.hasNext(); link = link.getNext()) {
+      if (link instanceof TypedDependentLink typedLink) {
+        typedLink.setVariance(BindingVariance.INVARIANT);
       }
+    }
+    return result;
+  }
 
-      ElimBody elimBody;
-      if (body instanceof IntervalElim intervalElim) {
-        if (intervalElim.getCases().isEmpty()) {
-          errorReporter.report(new TypecheckingError("Empty IntervalElim", null));
-          return false;
-        }
-
-        int offset = intervalElim.getOffset();
-        DependentLink link = definition.getParameters();
-        for (int i = 0; i < offset && link.hasNext(); i++) {
-          link = link.getNext();
-        }
-
-        boolean someDIAndTotal = false;
-        for (IntervalElim.CasePair casePair : intervalElim.getCases()) {
-          if (!link.hasNext()) {
-            errorReporter.report(new TypecheckingError("Interval elim has too many parameters", null));
-            return false;
+  private boolean checkBody(FunctionDefinition definition, Body body, boolean checkType, DependentLink parameters, Expression definitionType, BigInteger level) {
+    if (body instanceof Expression) {
+      Expression resultType = definitionType;
+      if (resultType instanceof UniverseExpression universe && !(universe.getSortExpression() instanceof SortExpression.Const)) {
+        for (DependentLink param = parameters; param.hasNext(); param = param.getNext()) {
+          param = param.getNextTyped(null);
+          if (param.getType().isInfinityLevel()) {
+            resultType = UniverseExpression.OMEGA;
+            break;
           }
-
-          if (casePair.getLeftCase() == null && casePair.getRightCase() == null) {
-            link = link.getNext();
-            continue;
-          }
-
-          DataDefinition expectedType = casePair.isDirected() ? Prelude.DI : Prelude.INTERVAL;
-          DataCallExpression dataCall = link.getType().normalize(NormalizationMode.WHNF).cast(DataCallExpression.class);
-          if (dataCall == null || dataCall.getDefinition() != expectedType) {
-            errorReporter.report(new TypeMismatchError(DataCallExpression.make(expectedType, Levels.EMPTY, Collections.emptyList()), link.getType(), null));
-            return false;
-          }
-          if (expectedType == Prelude.DI && link.getVariance() == BindingVariance.INVARIANT && casePair.getLeftCase() != null && casePair.getRightCase() != null) {
-            someDIAndTotal = true;
-          }
-
-          link = link.getNext();
         }
-
-        // TODO[double_check]: Check interval conditions
-
-        if (intervalElim.getOtherwise() == null && !someDIAndTotal) {
-          errorReporter.report(new TypecheckingError("Missing non-interval clauses", null));
-          return false;
-        }
-
-        elimBody = intervalElim.getOtherwise();
-      } else if (body instanceof ElimBody) {
-        elimBody = (ElimBody) body;
-      } else if (body == null) {
-        ClassCallExpression classCall = definition.getResultType().normalize(NormalizationMode.WHNF).cast(ClassCallExpression.class);
-        if (classCall == null) {
-          errorReporter.report(new TypecheckingError("Missing a body", null));
-          return false;
-        }
-        myChecker.checkCocoverage(classCall);
-        return true;
+      }
+      if (body instanceof CaseExpression) {
+        myChecker.checkCase((CaseExpression) body, resultType, level);
       } else {
-        throw new IllegalStateException();
-      }
-
-      if (elimBody != null) {
-        myChecker.checkElimBody(definition, elimBody, definition.getParameters(), definition.getResultType(), level, null, definition.isSFunc(), PatternTypechecking.Mode.FUNCTION);
+        ((Expression) body).accept(myChecker, checkType ? resultType : null);
       }
       return true;
-    } finally {
-      if (catLevel != null) {
-        DefinitionTypechecker.setVariance(catParams, BindingVariance.COVARIANT);
-      }
     }
+
+    ElimBody elimBody;
+    if (body instanceof IntervalElim intervalElim) {
+      if (intervalElim.getCases().isEmpty()) {
+        errorReporter.report(new TypecheckingError("Empty IntervalElim", null));
+        return false;
+      }
+
+      int offset = intervalElim.getOffset();
+      DependentLink link = parameters;
+      for (int i = 0; i < offset && link.hasNext(); i++) {
+        link = link.getNext();
+      }
+
+      boolean someDIAndTotal = false;
+      for (IntervalElim.CasePair casePair : intervalElim.getCases()) {
+        if (!link.hasNext()) {
+          errorReporter.report(new TypecheckingError("Interval elim has too many parameters", null));
+          return false;
+        }
+
+        if (casePair.getLeftCase() == null && casePair.getRightCase() == null) {
+          link = link.getNext();
+          continue;
+        }
+
+        DataDefinition expectedType = casePair.isDirected() ? Prelude.DI : Prelude.INTERVAL;
+        DataCallExpression dataCall = link.getType().normalize(NormalizationMode.WHNF).cast(DataCallExpression.class);
+        if (dataCall == null || dataCall.getDefinition() != expectedType) {
+          errorReporter.report(new TypeMismatchError(DataCallExpression.make(expectedType, Levels.EMPTY, Collections.emptyList()), link.getType(), null));
+          return false;
+        }
+        if (expectedType == Prelude.DI && link.getVariance() == BindingVariance.INVARIANT && casePair.getLeftCase() != null && casePair.getRightCase() != null) {
+          someDIAndTotal = true;
+        }
+
+        link = link.getNext();
+      }
+
+      // TODO[double_check]: Check interval conditions
+
+      if (intervalElim.getOtherwise() == null && !someDIAndTotal) {
+        errorReporter.report(new TypecheckingError("Missing non-interval clauses", null));
+        return false;
+      }
+
+      elimBody = intervalElim.getOtherwise();
+    } else if (body instanceof ElimBody) {
+      elimBody = (ElimBody) body;
+    } else if (body == null) {
+      ClassCallExpression classCall = definitionType.normalize(NormalizationMode.WHNF).cast(ClassCallExpression.class);
+      if (classCall == null) {
+        errorReporter.report(new TypecheckingError("Missing a body", null));
+        return false;
+      }
+      myChecker.checkCocoverage(classCall);
+      return true;
+    } else {
+      throw new IllegalStateException();
+    }
+
+    if (elimBody != null) {
+      myChecker.checkElimBody(definition, elimBody, parameters, definitionType, level, null, definition.isSFunc(), PatternTypechecking.Mode.FUNCTION);
+    }
+    return true;
   }
 
   private boolean check(DataDefinition definition) {

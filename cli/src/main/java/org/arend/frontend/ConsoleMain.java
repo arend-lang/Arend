@@ -22,6 +22,7 @@ import org.arend.frontend.query.symbolsearch.SymbolSearchTool;
 import org.arend.frontend.repl.PlainCliRepl;
 import org.arend.frontend.repl.jline.JLineCliRepl;
 import org.arend.prelude.Prelude;
+import org.arend.typechecking.doubleChecker.ParallelCoreChecker;
 
 
 import java.util.*;
@@ -33,6 +34,7 @@ public class ConsoleMain {
   // Owned by TypecheckPipeline, which reads them back off the parsed CommandLine; re-declaring
   // them here would let the two drift apart silently.
   private final static String SHOW_TIMES = TypecheckPipeline.SHOW_TIMES;
+  private final static String DOUBLE_CHECK_THREADS = TypecheckPipeline.DOUBLE_CHECK_THREADS;
   private final static String SHOW_SIZES = TypecheckPipeline.SHOW_SIZES;
   private final static String SHOW_MODULES = TypecheckPipeline.SHOW_MODULES;
   private final static String SHOW_MODULES_WITH_INSTANCES = TypecheckPipeline.SHOW_MODULES_WITH_INSTANCES;
@@ -71,6 +73,7 @@ public class ConsoleMain {
       cmdOptions.addOption(Option.builder("e").longOpt("extensions").hasArg().argName("dir").desc("language extensions directory").build());
       cmdOptions.addOption(Option.builder("m").longOpt("extension-main").hasArg().argName("class").desc("main extension class").build());
       cmdOptions.addOption(Option.builder("c").longOpt("double-check").desc("double check correctness of the result").build());
+      cmdOptions.addOption(Option.builder().longOpt(DOUBLE_CHECK_THREADS).hasArg().argName("N").desc("with -c: the number of threads used for double-checking; the default is half of the available processors").build());
       cmdOptions.addOption(Option.builder("i").longOpt("interactive").hasArg().optionalArg(true).argName("plain|jline").desc("start an interactive REPL").build());
       cmdOptions.addOption(Option.builder("p").longOpt("print").hasArg().argName("MODULE[:DEF]").desc("after the typecheck, print the elaborated/typechecked form of MODULE (or a single DEF inside it): implicits filled in, eliminators desugared.").build());
       // The query tools (-ss/-ps/-fu/-ch/-sc): registered from the shared registry so each flag's option identity lives on its ConsoleQueryTool.
@@ -107,10 +110,28 @@ public class ConsoleMain {
         return ParsedArgs.served();
       }
 
+      if (getDoubleCheckThreads(cmdLine) <= 0) {
+        throw new ParseException("[ERROR] --" + DOUBLE_CHECK_THREADS + " expects a positive integer, got: " + cmdLine.getOptionValue(DOUBLE_CHECK_THREADS));
+      }
+
       return ParsedArgs.of(cmdLine);
     } catch (ParseException e) {
       System.err.println(e.getMessage());
       return ParsedArgs.rejected();
+    }
+  }
+
+  /**
+   * The value of {@code --double-check-threads}, or the default if it was not given. A malformed
+   * value yields 0; {@link #parseArgs} rejects it, so it never reaches the double-checker.
+   */
+  public static int getDoubleCheckThreads(CommandLine cmdLine) {
+    String value = cmdLine.getOptionValue(DOUBLE_CHECK_THREADS);
+    if (value == null) return ParallelCoreChecker.getDefaultNumberOfThreads();
+    try {
+      return Integer.parseInt(value);
+    } catch (NumberFormatException e) {
+      return 0;
     }
   }
 

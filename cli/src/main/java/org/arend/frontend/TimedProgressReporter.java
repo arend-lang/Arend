@@ -7,12 +7,13 @@ import org.arend.term.concrete.Concrete;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TimedProgressReporter implements ProgressReporter<List<? extends Concrete.ResolvableDefinition>> {
-  private final Map<TCDefReferable, Pair<Long,Long>> myTimes = new HashMap<>();
+  // The double-checker reports from several threads
+  private final Map<TCDefReferable, Pair<Long,Long>> myTimes = new ConcurrentHashMap<>();
 
   public static @NotNull String timeToString(long time) {
     if (time < 10000) {

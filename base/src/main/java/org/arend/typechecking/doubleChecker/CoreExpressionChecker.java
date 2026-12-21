@@ -48,6 +48,12 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
   private boolean myCheckLevelVariables;
 
   /**
+   * Parameters of the current definition that are considered invariant even if they are declared as covariant.
+   * This affects recursive calls: their arguments cannot depend on the categorical context.
+   */
+  private Set<DependentLink> myInvariantParameters = Collections.emptySet();
+
+  /**
    * The types of the arguments of definition calls checked so far in the current definition.
    * They are reused when the sort of a call depends on the types of its arguments, so that these arguments are not typechecked again.
    */
@@ -74,11 +80,16 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
     myArgumentTypes = new IdentityHashMap<>(); // clearing takes time proportional to the capacity, which never decreases
     myLevelParameters = null;
     myCheckLevelVariables = false;
+    myInvariantParameters = Collections.emptySet();
   }
 
   void setDefinition(Definition definition) {
     myLevelParameters = definition.getLevelParameters();
     myCheckLevelVariables = true;
+  }
+
+  void setInvariantParameters(Set<DependentLink> parameters) {
+    myInvariantParameters = parameters;
   }
 
   public Expression check(Expression expectedType, Expression actualType, Expression expression) {
@@ -119,7 +130,7 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
       Expression expectedType = parameters.getType().subst(substitution, levelSubst);
       Expression argType;
       try {
-        if (parameters.getVariance() == BindingVariance.INVARIANT) {
+        if (parameters.getVariance() == BindingVariance.INVARIANT || myInvariantParameters.contains(parameters)) {
           try (var ignored = clearCategoricalContext()) {
             argType = checkArgExpr(arg, expectedType, allowCatDomain);
           }

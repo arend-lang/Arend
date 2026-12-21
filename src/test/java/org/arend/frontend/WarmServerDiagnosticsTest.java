@@ -265,6 +265,10 @@ public class WarmServerDiagnosticsTest {
     Run single = run("--show-times", "Pair:first");
     single.assertClean("single definition");
     assertEquals(single.output(), Set.of("first"), doubleCheckTimes(single));
+
+    Run singleThread = run("--show-times", "--double-check-threads", "1", "Pair");
+    singleThread.assertClean("one thread");
+    assertEquals(singleThread.output(), Set.of("first", "first.inner", "second"), doubleCheckTimes(singleThread));
   }
 
   private static Set<String> doubleCheckTimes(Run run) {
