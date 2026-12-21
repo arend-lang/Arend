@@ -16,6 +16,7 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 
 - Replace the ANTLR parser with a hand-written one. arend-lib parses in about 0.4 s instead of 80 s and with a fifth of the memory, and syntax errors are reported at the offending token as `Unexpected '<token>', expected <what>`. The `parser` artifact no longer exists.
 - `_` binders have no name: `(_ : T)` in `\data`, constructor, field, `\Pi` and `\Sigma` telescopes is a type parameter, and `_` parameters of a coclause written as `\lam` and of `\let` functions have no name.
+- `--show-times` with `--double-check` also prints how long double-checking each definition took, and `--double-check` works for single definitions (`Module:definition`).
 
 ### arend-lib
 

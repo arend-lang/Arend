@@ -15,10 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 /**
  * Regression tests for arend-lang/Arend#138: on a reused {@code CommandContext} — a long-lived
@@ -125,9 +125,8 @@ public class WarmServerDiagnosticsTest {
     }
 
     void assertClean(String phase) {
-      assertTrue(phase + ": expected no [ERROR] in\n" + output, !output.contains("[ERROR]"));
-      assertTrue(phase + ": expected no error-count line in\n" + output,
-          !output.contains("Number of modules with errors:"));
+      assertFalse(phase + ": expected no [ERROR] in\n" + output, output.contains("[ERROR]"));
+      assertFalse(phase + ": expected no error-count line in\n" + output, output.contains("Number of modules with errors:"));
       assertEquals(phase + ": expected exit code 0 for\n" + output, 0, exitCode);
     }
 
@@ -253,6 +252,30 @@ public class WarmServerDiagnosticsTest {
     assertEquals("a broken module must still fail under -c:\n" + r.output(), 1, r.exitCode());
   }
 
+  /** {@code Module:definition} is double-checked too, and only that definition is. */
+  @Test
+  public void aSingleDefinitionIsDoubleCheckedAndTimed() throws IOException {
+    writeModule("Pair", "\\func first : Nat => 0\n  \\where \\func inner : Nat => 1\n\\func second : Nat => first\n");
+    ctx.doubleCheck = true;
+
+    Run whole = run("--show-times", "Pair");
+    whole.assertClean("whole module");
+    assertEquals(whole.output(), Set.of("first", "first.inner", "second"), doubleCheckTimes(whole));
+
+    Run single = run("--show-times", "Pair:first");
+    single.assertClean("single definition");
+    assertEquals(single.output(), Set.of("first"), doubleCheckTimes(single));
+  }
+
+  private static Set<String> doubleCheckTimes(Run run) {
+    int start = run.output().indexOf("--- Checking");
+    assertTrue("expected a double-checking phase in\n" + run.output(), start >= 0);
+    return run.output().substring(start).lines()
+        .filter(line -> line.matches("\\S+: \\d+ms"))
+        .map(line -> line.substring(0, line.indexOf(':')))
+        .collect(Collectors.toSet());
+  }
+
   /**
    * A module whose source file is gone must drop out of the report. The server keeps it —
    * nothing rescans the library between requests — so a warm context used to keep listing it
@@ -265,8 +288,7 @@ public class WarmServerDiagnosticsTest {
 
     deleteModule("Broken");
     Run after = run("lib");
-    assertTrue("a deleted module must not be listed:\n" + after.output(),
-        !after.output().contains("Broken"));
+    assertFalse("a deleted module must not be listed:\n" + after.output(), after.output().contains("Broken"));
     after.assertClean("after the delete");
   }
 }

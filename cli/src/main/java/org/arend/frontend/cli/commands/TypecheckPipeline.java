@@ -208,31 +208,13 @@ public final class TypecheckPipeline {
         }
 
         if (ctx.doubleCheck && numWithErrors == 0) {
-          System.out.println();
-          System.out.println("--- Checking " + library.getLibraryName() + " ---");
-          time = System.currentTimeMillis();
-
-          try {
-            List<ModuleLocation> modulesToCheck = new ArrayList<>();
-            for (ModuleLocation module : ctx.server.getModules()) {
-              if (module.getLocationKind() == ModuleLocation.LocationKind.SOURCE && module.getLibraryName().equals(library.getLibraryName())) {
-                modulesToCheck.add(module);
-              }
+          List<Pair<ModuleLocation, LongName>> targets = new ArrayList<>();
+          for (ModuleLocation module : ctx.server.getModules()) {
+            if (module.getLocationKind() == ModuleLocation.LocationKind.SOURCE && module.getLibraryName().equals(library.getLibraryName())) {
+              targets.add(new Pair<>(module, null));
             }
-            CoreModuleChecker checker = new CoreModuleChecker(ctx::reportAndPrint);
-            for (int i = 0; i < modulesToCheck.size(); i++) {
-              ModuleLocation module = modulesToCheck.get(i);
-              ctx.reportModuleProgress("Checking", i, modulesToCheck.size(), module.getModulePath());
-              ConcreteGroup group = ctx.server.getRawGroup(module);
-              if (group != null) {
-                checker.checkGroup(group);
-              }
-            }
-          } finally {
-            ctx.finishProgressLine();
-            time = System.currentTimeMillis() - time;
-            System.out.println("--- Done (" + TimedProgressReporter.timeToString(time) + ") ---");
           }
+          doubleCheck(ctx, "Checking " + library.getLibraryName(), targets, timedProgressReporter, false);
         }
 
         // Not after a cancellation: the modules that were skipped did not fail, they were never
@@ -252,7 +234,7 @@ public final class TypecheckPipeline {
       long time = System.currentTimeMillis();
 
       Set<ModuleLocation> checkedModules = new LinkedHashSet<>();
-      List<ModuleLocation> modulesToDoubleCheck = new ArrayList<>();
+      List<Pair<ModuleLocation, LongName>> targetsToDoubleCheck = new ArrayList<>();
       int totalTargets = ctx.requestedModules.size();
       int checkedTargets = 0;
       List<ModuleLocation> requestedLocations = new ArrayList<>();
@@ -269,11 +251,12 @@ public final class TypecheckPipeline {
           ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(Collections.singletonList(fullName), ctx.errorReporter, ctx.cancellation, progressReporter);
           reportStoredDiagnostics(ctx, module, reported);
           checkedModules.add(module);
+          targetsToDoubleCheck.add(new Pair<>(module, definitionName));
         } else {
           ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(ctx.cancellation, progressReporter);
           reportStoredDiagnostics(ctx, module, reported);
           checkedModules.add(module);
-          modulesToDoubleCheck.add(module);
+          targetsToDoubleCheck.add(new Pair<>(module, null));
         }
       }
       ctx.finishProgressLine();
@@ -304,26 +287,8 @@ public final class TypecheckPipeline {
         showSizes(ctx, checkedModules, qualify);
       }
 
-      if (ctx.doubleCheck && numWithErrors == 0 && !modulesToDoubleCheck.isEmpty()) {
-        System.out.println();
-        System.out.println("--- Checking ---");
-        time = System.currentTimeMillis();
-
-        try {
-          CoreModuleChecker checker = new CoreModuleChecker(ctx::reportAndPrint);
-          for (int i = 0; i < modulesToDoubleCheck.size(); i++) {
-            ModuleLocation module = modulesToDoubleCheck.get(i);
-            ctx.reportModuleProgress("Checking", i, modulesToDoubleCheck.size(), module.getModulePath());
-            ConcreteGroup group = ctx.server.getRawGroup(module);
-            if (group != null) {
-              checker.checkGroup(group);
-            }
-          }
-        } finally {
-          ctx.finishProgressLine();
-          time = System.currentTimeMillis() - time;
-          System.out.println("--- Done (" + TimedProgressReporter.timeToString(time) + ") ---");
-        }
+      if (ctx.doubleCheck && numWithErrors == 0 && !targetsToDoubleCheck.isEmpty()) {
+        doubleCheck(ctx, "Checking", targetsToDoubleCheck, timedProgressReporter, qualify);
       }
       if (cmdLine.hasOption(LINT)) {
         System.out.println();
@@ -382,31 +347,13 @@ public final class TypecheckPipeline {
         printTimes(timedProgressReporter);
 
         if (ctx.doubleCheck) {
-          System.out.println();
-          System.out.println("--- Checking tests in " + library.getLibraryName() + " ---");
-          time = System.currentTimeMillis();
-
-          try {
-            List<ModuleLocation> modulesToCheck = new ArrayList<>();
-            for (ModuleLocation module : ctx.server.getModules()) {
-              if (module.getLocationKind() == ModuleLocation.LocationKind.TEST && module.getLibraryName().equals(library.getLibraryName())) {
-                modulesToCheck.add(module);
-              }
+          List<Pair<ModuleLocation, LongName>> targets = new ArrayList<>();
+          for (ModuleLocation module : ctx.server.getModules()) {
+            if (module.getLocationKind() == ModuleLocation.LocationKind.TEST && module.getLibraryName().equals(library.getLibraryName())) {
+              targets.add(new Pair<>(module, null));
             }
-            CoreModuleChecker checker = new CoreModuleChecker(ctx::reportAndPrint);
-            for (int i = 0; i < modulesToCheck.size(); i++) {
-              ModuleLocation module = modulesToCheck.get(i);
-              ctx.reportModuleProgress("Checking", i, modulesToCheck.size(), module.getModulePath());
-              ConcreteGroup group = ctx.server.getRawGroup(module);
-              if (group != null) {
-                checker.checkGroup(group);
-              }
-            }
-          } finally {
-            ctx.finishProgressLine();
-            time = System.currentTimeMillis() - time;
-            System.out.println("--- Done (" + TimedProgressReporter.timeToString(time) + ") ---");
           }
+          doubleCheck(ctx, "Checking tests in " + library.getLibraryName(), targets, timedProgressReporter, false);
         }
       }
     }
@@ -426,6 +373,41 @@ public final class TypecheckPipeline {
   private static void printTimes(TimedProgressReporter timedProgressReporter, boolean qualify) {
     if (timedProgressReporter != null) {
       timedProgressReporter.print(qualify);
+    }
+  }
+
+  /**
+   * Runs the double-checker on whole modules, or on the single definitions named in them,
+   * and prints how long each definition took if times were requested.
+   */
+  private static void doubleCheck(CommandContext ctx, String title, List<Pair<ModuleLocation, LongName>> targets, TimedProgressReporter timedProgressReporter, boolean qualify) {
+    System.out.println();
+    System.out.println("--- " + title + " ---");
+    long time = System.currentTimeMillis();
+
+    try {
+      CoreModuleChecker checker = new CoreModuleChecker(ctx::reportAndPrint, timedProgressReporter != null ? timedProgressReporter.forReferables() : ProgressReporter.empty());
+      for (int i = 0; i < targets.size(); i++) {
+        ModuleLocation module = targets.get(i).proj1;
+        LongName definitionName = targets.get(i).proj2;
+        ctx.reportModuleProgress("Checking", i, targets.size(), definitionName == null ? module.getModulePath().toString() : module.getModulePath() + ":" + definitionName);
+        ConcreteGroup group = ctx.server.getRawGroup(module);
+        if (group == null) continue;
+        if (definitionName == null) {
+          checker.checkGroup(group);
+        } else {
+          group.traverseGroup(subgroup -> {
+            if (subgroup.referable() instanceof TCDefReferable referable && referable.getRefLongName().equals(definitionName)) {
+              checker.checkDefinition(referable);
+            }
+          });
+        }
+      }
+    } finally {
+      ctx.finishProgressLine();
+      time = System.currentTimeMillis() - time;
+      System.out.println("--- Done (" + TimedProgressReporter.timeToString(time) + ") ---");
+      printTimes(timedProgressReporter, qualify);
     }
   }
 

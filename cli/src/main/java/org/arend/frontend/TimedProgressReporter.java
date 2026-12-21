@@ -32,15 +32,41 @@ public class TimedProgressReporter implements ProgressReporter<List<? extends Co
   @Override
   public void beginItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {
     for (Concrete.ResolvableDefinition definition : item) {
-      myTimes.compute(definition.getData(), (r,pair) -> new Pair<>(System.currentTimeMillis(), pair == null ? 0 : pair.proj2));
+      begin(definition.getData());
     }
   }
 
   @Override
   public void endItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {
     for (Concrete.ResolvableDefinition definition : item) {
-      myTimes.compute(definition.getData(), (r,pair) -> pair == null ? new Pair<>(0L, 0L) : new Pair<>(pair.proj1, pair.proj2 + (System.currentTimeMillis() - pair.proj1)));
+      end(definition.getData());
     }
+  }
+
+  /** A view of this reporter for the double-checker, which has only references to definitions. */
+  public @NotNull ProgressReporter<TCDefReferable> forReferables() {
+    return new ProgressReporter<>() {
+      @Override
+      public void beginProcessing(int numberOfItems) {}
+
+      @Override
+      public void beginItem(@NotNull TCDefReferable item) {
+        begin(item);
+      }
+
+      @Override
+      public void endItem(@NotNull TCDefReferable item) {
+        end(item);
+      }
+    };
+  }
+
+  private void begin(TCDefReferable definition) {
+    myTimes.compute(definition, (r,pair) -> new Pair<>(System.currentTimeMillis(), pair == null ? 0 : pair.proj2));
+  }
+
+  private void end(TCDefReferable definition) {
+    myTimes.compute(definition, (r,pair) -> pair == null ? new Pair<>(0L, 0L) : new Pair<>(pair.proj1, pair.proj2 + (System.currentTimeMillis() - pair.proj1)));
   }
 
   /** Prints the times collected since the previous call, and forgets them. */
