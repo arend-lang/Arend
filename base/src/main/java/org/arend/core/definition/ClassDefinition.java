@@ -213,9 +213,11 @@ public class ClassDefinition extends TopLevelDefinition implements CoreClassDefi
    * the definition's own level parameters, one extra entry per overridable field, in order.
    */
   public @Nullable Level getFieldLevelOverride(ClassField field, Levels levels, Set<ClassField> implemented) {
+    if (!field.isInfiniteField()) return null;
+    List<? extends Level> levelList = levels.toList();
+    if (levelList.size() <= getLevelParameters().size()) return null;
     int index = getOverridableInfiniteFields(implemented).indexOf(field);
     if (index < 0) return null;
-    List<? extends Level> levelList = levels.toList();
     int pos = getLevelParameters().size() + index;
     return pos < levelList.size() ? levelList.get(pos) : null;
   }

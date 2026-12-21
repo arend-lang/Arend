@@ -1,6 +1,5 @@
 package org.arend.typechecking.doubleChecker;
 
-import org.arend.core.context.Utils;
 import org.arend.core.context.binding.*;
 import org.arend.core.context.binding.inference.InferenceVariable;
 import org.arend.core.context.param.*;
@@ -42,7 +41,7 @@ import java.util.*;
 import static org.arend.core.expr.ExpressionFactory.*;
 
 public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expression> {
-  private final Set<Binding> myContext;
+  private final CheckerContext myContext;
   private final Equations myEquations;
   private final Concrete.SourceNode mySourceNode;
   private List<? extends LevelVariable> myLevelParameters;
@@ -52,7 +51,7 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
    * The types of the arguments of definition calls checked so far in the current definition.
    * They are reused when the sort of a call depends on the types of its arguments, so that these arguments are not typechecked again.
    */
-  private final Map<Expression, Expression> myArgumentTypes = new IdentityHashMap<>();
+  private Map<Expression, Expression> myArgumentTypes = new IdentityHashMap<>();
 
   private final GetTypeVisitor myTypeVisitor = new GetTypeVisitor() {
     @Override
@@ -65,14 +64,14 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
   private static final String UNREPORTED_ERROR_MESSAGE = "an error expression that was not reported by the typechecker (this is a bug in the typechecker)";
 
   public CoreExpressionChecker(Set<Binding> context, Equations equations, Concrete.SourceNode sourceNode) {
-    myContext = context;
+    myContext = context == null ? null : new CheckerContext(context);
     myEquations = equations;
     mySourceNode = sourceNode;
   }
 
   void clear() {
     if (myContext != null) myContext.clear();
-    myArgumentTypes.clear();
+    myArgumentTypes = new IdentityHashMap<>(); // clearing takes time proportional to the capacity, which never decreases
     myLevelParameters = null;
     myCheckLevelVariables = false;
   }
@@ -381,11 +380,9 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
     if (myContext != null) myContext.remove(binding);
   }
 
-  private Utils.CompleteSetContextSaver<Binding> clearCategoricalContext() {
-    Set<Binding> context = myContext != null ? myContext : new HashSet<>();
-    Utils.CompleteSetContextSaver<Binding> saver = new Utils.CompleteSetContextSaver<>(context);
-    context.removeIf(binding -> binding.getVariance() != BindingVariance.INVARIANT);
-    return saver;
+  /** @return null if the context is not tracked; this is allowed in try-with-resources. */
+  private CheckerContext.HiddenScope clearCategoricalContext() {
+    return myContext == null ? null : myContext.hideVariantBindings();
   }
 
   private SortExpression toSort(Expression type) {

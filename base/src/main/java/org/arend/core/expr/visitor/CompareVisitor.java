@@ -1349,6 +1349,10 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   }
 
   private boolean compareFieldLevelOverrides(ClassCallExpression subClassCall, ClassCallExpression superClassCall) {
+    if (superClassCall.getLevels().toList().size() <= superClassCall.getDefinition().getLevelParameters().size()) {
+      return true; // there are no overrides
+    }
+
     for (ClassField field : superClassCall.getDefinition().getOverridableInfiniteFields()) {
       if (superClassCall.isImplemented(field)) {
         continue;
