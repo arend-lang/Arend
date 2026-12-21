@@ -10,10 +10,12 @@ import org.arend.core.expr.Expression;
 import org.arend.core.expr.PathTypeExpression;
 import org.arend.core.expr.PiExpression;
 import org.arend.core.expr.let.LetClause;
+import org.arend.core.expr.visitor.CompareVisitor;
 import org.arend.ext.core.ops.CMP;
 import org.arend.prelude.Prelude;
 import org.arend.server.ProgressReporter;
 import org.arend.typechecking.TypeCheckingTestCase;
+import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.typechecking.computation.UnstoppableCancellationIndicator;
 import org.arend.typechecking.result.TypecheckingResult;
 import org.junit.Before;
@@ -225,5 +227,47 @@ public class ComparisonTest extends TypeCheckingTestCase {
     TypecheckingResult result2 = typeCheckExpr("\\lam (p : \\Sigma) => ()", null);
     assertEquals(result2.expression, result1.expression);
     assertEquals(result1.expression, result2.expression);
+  }
+
+  private boolean nonNormalizingCompareBodies(String name1, String name2) {
+    FunctionDefinition def1 = (FunctionDefinition) getDefinition(name1);
+    FunctionDefinition def2 = (FunctionDefinition) getDefinition(name2);
+    return new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null).nonNormalizingCompare((Expression) def1.getBody(), (Expression) def2.getBody(), def1.getResultType());
+  }
+
+  @Test
+  public void proofsAreIgnoredWithoutNormalization() {
+    typeCheckModule("""
+      \\func f (n : Nat) (\\property p : n = n) : Nat => n
+      \\lemma proof1 : 0 = 0 => idp
+      \\lemma proof2 : 0 = 0 => idp
+      \\func test1 => f 0 proof1
+      \\func test2 => f 0 proof2
+      \\func test3 => f 0 idp
+      """);
+    assertTrue(nonNormalizingCompareBodies("test1", "test2"));
+    assertTrue(nonNormalizingCompareBodies("test1", "test3"));
+  }
+
+  @Test
+  public void nonProofsAreNotIgnoredWithoutNormalization() {
+    typeCheckModule("""
+      \\func f (n : Nat) (\\property p : n = n) : Nat => n
+      \\func test1 => f 0 idp
+      \\func test2 => f 1 idp
+      """);
+    assertFalse(nonNormalizingCompareBodies("test1", "test2"));
+  }
+
+  @Test
+  public void lemmasOfDifferentTypesAreNotEqual() {
+    typeCheckModule("""
+      \\record R (f : Nat)
+      \\lemma lem (n : Nat) : R n \\cowith
+      \\func g (r : R) : Nat => r.f
+      \\func test1 => g (lem 0)
+      \\func test2 => g (lem 1)
+      """);
+    assertFalse(nonNormalizingCompareBodies("test1", "test2"));
   }
 }

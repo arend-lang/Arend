@@ -3,6 +3,7 @@ package org.arend.core.expr.visitor;
 import org.arend.core.constructor.SingleConstructor;
 import org.arend.core.context.LinkList;
 import org.arend.core.context.binding.Binding;
+import org.arend.core.context.binding.EvaluatingBinding;
 import org.arend.core.context.binding.LevelVariable;
 import org.arend.core.context.binding.inference.InferenceVariable;
 import org.arend.core.context.binding.inference.MetaInferenceVariable;
@@ -28,6 +29,7 @@ import org.arend.typechecking.TypecheckerState;
 import org.arend.typechecking.implicitargs.equations.DummyEquations;
 import org.arend.typechecking.implicitargs.equations.Equations;
 import org.arend.typechecking.implicitargs.equations.LevelEquationsBuffer;
+import org.arend.typechecking.visitor.SearchVisitor;
 import org.arend.ext.util.Pair;
 import org.jetbrains.annotations.TestOnly;
 
@@ -44,6 +46,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   private CMP myCMP;
   private boolean myNormalCompare = true;
   private boolean myOnlySolveVars = false;
+  private Set<Expression> myExprsWithoutVars = null; // Variables cannot appear in an expression, so it is safe to store these results
   private boolean myAllowEquations = true;
   private boolean myNormalize = true;
   private Result myResult;
@@ -173,9 +176,71 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     return true;
   }
 
+  private static class InferenceVariableFinder extends SearchVisitor<Void> {
+    private Set<Binding> myVisited = null;
+
+    @Override
+    public Boolean visitInferenceReference(InferenceReferenceExpression expr, Void param) {
+      return expr.getVariable() != null || super.visitInferenceReference(expr, param);
+    }
+
+    // Such references are unfolded during the normalization, so variables may occur in their bodies
+    @Override
+    public Boolean visitReference(ReferenceExpression expr, Void param) {
+      if (!(expr.getBinding() instanceof EvaluatingBinding binding)) {
+        return false;
+      }
+      if (myVisited == null) {
+        myVisited = new HashSet<>();
+      }
+      return myVisited.add(expr.getBinding()) && binding.getExpression().accept(this, param);
+    }
+  }
+
+  private boolean hasInferenceVariables(Expression expr) {
+    if (myExprsWithoutVars != null && myExprsWithoutVars.contains(expr)) {
+      return false;
+    }
+    if (expr.accept(new InferenceVariableFinder(), null)) {
+      return true;
+    }
+    if (myExprsWithoutVars == null) {
+      myExprsWithoutVars = Collections.newSetFromMap(new IdentityHashMap<>());
+    }
+    myExprsWithoutVars.add(expr);
+    return false;
+  }
+
+  /**
+   * Checks if {@code expr1} and {@code expr2} are proofs that can be identified without comparing them.
+   * This is not the case if they contain inference variables since the comparison may solve them.
+   * If {@code type} is not a proposition, then the types of the expressions may be different.
+   * For example, a lemma can have type {@code R { | f => 0 }}, which is a proposition, even if the expected type is {@code R}, which is not.
+   */
+  private boolean areEqualProofs(Expression expr1, Expression expr2, Expression type) {
+    if (!expr1.isBoxed() || !expr2.isBoxed() || hasInferenceVariables(expr1) || hasInferenceVariables(expr2)) {
+      return false;
+    }
+    if (type != null && type.isTypeProp()) {
+      return true;
+    }
+    // The type can be boxed if it contains an error; the type of an error is an error itself, so we should not continue in this case
+    Expression type1 = expr1.getType();
+    if (type1 == null || type1.isBoxed()) {
+      return false;
+    }
+    Expression type2 = expr2.getType();
+    return type2 != null && nonNormalizingCompare(type1, type2, UniverseExpression.OMEGA);
+  }
+
   public boolean nonNormalizingCompare(Expression expr1, Expression expr2, Expression type) {
     expr1 = expr1.getUnderlyingExpression();
     expr2 = expr2.getUnderlyingExpression();
+
+    // Without this, terms that differ only in proofs would be normalized
+    if (areEqualProofs(expr1, expr2, type)) {
+      return true;
+    }
 
     // Optimization for let clause calls
     if (expr1 instanceof ReferenceExpression && expr2 instanceof ReferenceExpression && ((ReferenceExpression) expr1).getBinding() == ((ReferenceExpression) expr2).getBinding()) {
@@ -512,6 +577,11 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
         initResult(expr1, expr2);
         return false;
       }
+      return true;
+    }
+
+    // The result of the comparison is ignored in this case, so there is no need to normalize expressions if there are no variables to solve
+    if (myOnlySolveVars && !hasInferenceVariables(expr1) && !hasInferenceVariables(expr2)) {
       return true;
     }
 

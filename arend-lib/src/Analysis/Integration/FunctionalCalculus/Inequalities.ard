@@ -178,7 +178,7 @@
   \lemma normalize {L : FullIntegrationSpace} {p : Real} {p>=1 : 1 <= p} {c : Rat} (c>0 : 0 < c) {f : L}
                    (fc : pnorm p p>=1 f <= c) : pnormPow p p>=1 (RatField.finv c *q f) <= 1
     => \have | N : pnormPow p p>=1 f <= rpow c positivity p (fpow.one>0 p>=1) => pnorm<=-iff.1 fc
-       \in =_<= pnormPow-*q <=∘ gcongr N <=∘ =_<= (rpow-inv-mul c>0)
+       \in =_<= pnormPow-*q <=∘ gcongr <=∘ =_<= (rpow-inv-mul c>0)
 
   -- | If $\|f/c\|_p^p \le 1$, then $\|f\|_p^p \le c^p$.
   \lemma unnormalize {L : FullIntegrationSpace} {p : Real} {p>=1 : 1 <= p} {c : Rat} (c>0 : 0 < c) {f : L}

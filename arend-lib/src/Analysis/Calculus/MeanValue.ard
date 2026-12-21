@@ -163,7 +163,7 @@
           | inP (r,r>0,r<E) => \case u {r} (rat_real_<.2 r>0) \with {
             | inP (delta,delta>0,h) => inP (delta, delta>0, \lam {x} {y} dd =>
               \have | rb : Real.fromRat r * (b - a) <= Real.fromRat eps
-                          => gcongr (<=-less r<E) <=∘ =_<= (*-assoc *> pmap (_ *) (RealField.pinv-left ba>0) *> ide-right)
+                          => gcongr <=∘ =_<= (*-assoc *> pmap (_ *) (RealField.pinv-left ba>0) *> ide-right)
                     | e : ((y.1 - a) * C - f y * (b - a)) - ((x.1 - a) * C - f x * (b - a)) - (y.1 - x.1) * (C - g x * (b - a))
                           = negative ((b - a) * (f y - f x - (y.1 - x.1) * g x)) => equation.cRing
               \in rewrite e $ =_<= (RealAbGroup.abs_negative *> RealField.abs_* *> pmap (* _) (RealAbGroup.abs-ofPos (<=-less ba>0)))

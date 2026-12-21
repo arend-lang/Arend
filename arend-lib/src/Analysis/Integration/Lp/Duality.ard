@@ -145,12 +145,12 @@
                    | nl : lnorm {Y} (l *q psi) = Real.fromRat l * lnorm {Y} psi
                        => Real.=-upper.2 (RealBanachSpace.norm_*q-ofPos {Y} l>=0 *> inv (RealField.*-upper (<=-less l>0') (lnorm>=0 {Y})))
                    | n1 : Real.fromRat l * lnorm {Y} psi < (1 : Real)
-                       => gcongr hi <∘l =_<= (RealField.pinv-left P>0)
+                       => gcongr <∘l =_<= (RealField.pinv-left P>0)
                    | lb : (1 : Real) - e2 * RealField.pinv G G>0 < Real.fromRat l * lnorm {Y} psi
                        => =_<= (inv (RealField.*-assoc *> pmap (_ *) (RealField.pinv-left P>0) *> RealField.ide-right)) <∘r gcongr lo
                    | Tl : lpDual {L} {p} {q} {ge1 p>1} {ge1 q>1} (conj-swap pq) g (l *q psi) = G * (Real.fromRat l * lnorm {Y} psi)
                        => (lpDual {L} {p} {q} {ge1 p>1} {ge1 q>1} (conj-swap pq) g).func-*q *> pmap (Real.fromRat l *) Tpsi *> equation.cRing
-                   | m : G * ((1 : Real) - e2 * RealField.pinv G G>0) < G * (Real.fromRat l * lnorm {Y} psi) => gcongr lb
+                   | m : G * ((1 : Real) - e2 * RealField.pinv G G>0) < G * (Real.fromRat l * lnorm {Y} psi) => gcongr
                    | em : G * ((1 : Real) - e2 * RealField.pinv G G>0) = G - e2
                        => (equation.cRing : G * ((1 : Real) - e2 * RealField.pinv G G>0) = G - e2 * (G * RealField.pinv G G>0)) *> pmap (\lam t => G - e2 * t) (RealField.pinv-right G>0) *> pmap (G -) RealField.ide-right
                    | ee : e2 < Real.fromRat eps => rat_real_<.1 (linarith : eps * ratio 1 2 < eps)

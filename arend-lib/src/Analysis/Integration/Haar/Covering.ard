@@ -629,7 +629,7 @@
                           | t : cover-num f phi f>=0 phip <= RealField.pinv a a>0 * c'
                             => cover-num_<= $ inP (n, \lam j => RealField.pinv a a>0 * c j, s, (\lam j => RealField.<=_*_positive_positive (<=-less pa>0) (cov.1 j), \lam x =>
                                  =_<= (inv (inv *-assoc *> pmap (* f x) (RealField.pinv-left a>0) *> ide-left)) <=∘ RealField.<=_*_positive-right (<=-less pa>0) (cov.2 x) <=∘ =_<= (transSum-scale x)), inv (RealField.BigSum-ldistr {RealField.pinv a a>0} {c}) *> pmap (_ *) q)
-                    \in gcongr t <=∘ =_<= (inv *-assoc *> pmap (* c') (RealField.pinv-right a>0) *> ide-left)
+                    \in gcongr <=∘ =_<= (inv *-assoc *> pmap (* c') (RealField.pinv-right a>0) *> ide-left)
      \in <=-antisymmetric le \lam d => \have | n0 => cover-num>=0 {G} {CompactCoverMap.scale a f} {phi} {af>=0} {phip}
                                               | n1 => cover-num>=0 {G} {f} {phi} {f>=0} {phip}
                                               | p : 0 < a * cover-num f phi f>=0 phip => usingOnly (n0, d) linarith
