@@ -83,6 +83,10 @@
   | strict-surj (a : X.P) : IsSurj (f# {\this} {a} {a} <=-refl)
 }
 
+-- | The morphism corresponding to a strict closed immersion.
+\func strictClosedIncl.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : SchemeSiteHom i.Z X
+  => satPrehom {i.Z} {X} (\new i)
+
 -- | The inclusion of `V(I)` into `X`.
 \func vanishingPrehom.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : StrictClosedPrehom.{u} X (vanishingPresheaf I) (VanishingSite I) \cowith
   | f# {a} {b} ba => factorHom {I b} RingHom.∘ X.R.Func ba
@@ -98,14 +102,14 @@
 
 -- | Strict closed immersions are monomorphisms.
 \lemma strictClosed-isMono.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X)
-                               {T : SchemeSite.{u}} {g g' : SchemeSiteHom T i.Z} (p : satPrehom i SchemeSiteHom.∘ g = satPrehom i SchemeSiteHom.∘ g') : g = g'
+                               {T : SchemeSite.{u}} {g g' : SchemeSiteHom T i.Z} (p : strictClosedIncl i SchemeSiteHom.∘ g = strictClosedIncl i SchemeSiteHom.∘ g') : g = g'
   => SchemeSiteHom.equals {T} {i.Z} (\lam t a => (lem {X} {i} {T} {g} {g'} p, lem {X} {i} {T} {g'} {g} (inv p))) \lam a t ta ta' x => \case i.strict-surj a x \with {
-    | inP (y,q) => pmap (g.f# ta) (inv $ f#-cover_f# {i} {a} {a} <=-refl *> q) *> SchemeSiteHom.unequals_compose {T} {i.Z} {X} {g} {g'} {satPrehom i} p a t ta ta' (cover-refl <=-refl) *> pmap (g'.f# ta') (f#-cover_f# {i} {a} {a} <=-refl *> q)
+    | inP (y,q) => pmap (g.f# ta) (inv $ f#-cover_f# {i} {a} {a} <=-refl *> q) *> SchemeSiteHom.unequals_compose {T} {i.Z} {X} {g} {g'} {strictClosedIncl i} p a t ta ta' (cover-refl <=-refl) *> pmap (g'.f# ta') (f#-cover_f# {i} {a} {a} <=-refl *> q)
   }
   \where {
     \private \lemma lem.{u} {X : SchemeSite.{u}} {i : StrictClosedPrehom.{u} X}
-                            {T : SchemeSite.{u}} {g g' : SchemeSiteHom T i.Z} (p : satPrehom i SchemeSiteHom.∘ g = satPrehom i SchemeSiteHom.∘ g') {t : T} {a : i.Z} (ta : t g.<=f* a) : t g'.<=f* a
-      => g'.<=f*-cover-left $ cover-trans* (SchemeSiteHom.cover_square {T} {i.Z} {i.Z} {X} {satPrehom i} {g} {satPrehom i} {g'} p {a} {t} {a} ta (cover-refl <=-refl)) \lam (inP (b,db,ba)) =>
+                            {T : SchemeSite.{u}} {g g' : SchemeSiteHom T i.Z} (p : strictClosedIncl i SchemeSiteHom.∘ g = strictClosedIncl i SchemeSiteHom.∘ g') {t : T} {a : i.Z} (ta : t g.<=f* a) : t g'.<=f* a
+      => g'.<=f*-cover-left $ cover-trans* (SchemeSiteHom.cover_square {T} {i.Z} {i.Z} {X} {strictClosedIncl i} {g} {strictClosedIncl i} {g'} p {a} {t} {a} ta (cover-refl <=-refl)) \lam (inP (b,db,ba)) =>
           cover-sub (g'.<=f*_Cover db ba) \lam (inP (c,ca,xc)) => g'.<=f*-right xc ca
   }
 
@@ -164,7 +168,7 @@
            | Y => SatSite i.Z
            | t : Y => (a,x')
            | eps => satCounit {i.Z}
-           | h : SchemeSiteHom Y X => satPrehom i SchemeSiteHom.∘ eps
+           | h : SchemeSiteHom Y X => strictClosedIncl i SchemeSiteHom.∘ eps
            | taa : t eps.<=f* a => cover-refl <=-refl
            | ta : t h.<=f* a => cover-refl $ inP (a, taa, cover-refl <=-refl)
            | heq {r : X.R a} : h.f# ta r = locR (i.f# {a} {a} <=-refl r) => f#-cover_f# (inP $ later (a, taa, cover-refl <=-refl)) *> compose.f#-eval {Y} {i.Z} {X} *> pmap (eps.f# taa) (f#-cover_f# {i} {a} {a} <=-refl) *> f#-cover_f# <=-refl *> path (\lam j => locR (i.Z.R.Func-id j _))
@@ -208,14 +212,14 @@
       (\lam {a} {r} Ir => fequiv0 $ transportInv (I a) (path \lam i => X.R.Func-id i r) Ir)
 
 -- | Strict closed immersions vanish on the corresponding ideal.
-\lemma strictClosed-vanishing.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : IsVanishing (satPrehom i) (strictClosedIdeal i)
-  => vanishing-factor.satPrehom-vanishing {i.Z} {X} {i} {strictClosedIdeal i} \lam {a} {b} ba {r} ir=0 => inv (i.f#-left ba <=-refl ba) *> pmap (i.Z.R.Func ba) ir=0 *> func-zro
+\lemma strictClosed-vanishing.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : IsVanishing (strictClosedIncl i) (strictClosedIdeal i)
+  => vanishing-factor.satPrehom-vanishing {i.Z} {X} {\new i} {strictClosedIdeal i} \lam {a} {b} ba {r} ir=0 => inv (i.f#-left ba <=-refl ba) *> pmap (i.Z.R.Func ba) ir=0 *> func-zro
 
 {- | Every strict closed immersion is isomorphic to the inclusion of `V(I)`, where `I` is its kernel.
  -   This isomorphism is compatible with the morphisms to `X` by {vanishingLift-comp}.
  -}
 \func strictClosed-iso.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X)
-  : Iso {SchemeSitePrecat.{u}} {i.Z} {VanishingSite (strictClosedIdeal i)} (vanishingLift (satPrehom i) (strictClosed-vanishing i)) \cowith
+  : Iso {SchemeSitePrecat.{u}} {i.Z} {VanishingSite (strictClosedIdeal i)} (vanishingLift (strictClosedIncl i) (strictClosed-vanishing i)) \cowith
   | hinv => Iso.f {orderIso i}
   | hinv_f => pmap (Iso.f {orderIso i} SchemeSiteHom.∘) (inv $ hinv-char i) *> Iso.f_hinv {orderIso i}
   | f_hinv => pmap (SchemeSiteHom.∘ Iso.f {orderIso i}) (inv $ hinv-char i) *> Iso.hinv_f {orderIso i}
@@ -238,12 +242,12 @@
 
     \func orderIso.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) => orderIso-iso.{u} {VanishingSite (strictClosedIdeal i)} {i.Z} (\lam a => a) (\lam {a} {b} => (\lam p => p, \lam p => p)) (\lam a => inP (a,idp)) (component i) (component-equiv i) (component-natural i)
 
-    \lemma hinv-char.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : Iso.hinv {orderIso i} = vanishingLift (satPrehom i) (strictClosed-vanishing i)
+    \lemma hinv-char.{u} {X : SchemeSite.{u}} (i : StrictClosedPrehom.{u} X) : Iso.hinv {orderIso i} = vanishingLift (strictClosedIncl i) (strictClosed-vanishing i)
       => vanishingIncl-isMono {X} {strictClosedIdeal i} {i.Z} $ SchemeSiteHom.satPrehom_o {i.Z} {VanishingSite (strictClosedIdeal i)} {X} *>
-          SchemeSiteHom.satPrehom-equals {i.Z} {X} {vanishingPrehom (strictClosedIdeal i) SchemeSitePrehom.∘ orderIso-iso.fromPrehom {VanishingSite (strictClosedIdeal i)} {i.Z} (\lam a => a) (\lam {a} {b} => (\lam p => p, \lam p => p)) (\lam a => inP (a,idp)) (component i) (component-equiv i) (component-natural i)} {i}
+          SchemeSiteHom.satPrehom-equals {i.Z} {X} {vanishingPrehom (strictClosedIdeal i) SchemeSitePrehom.∘ orderIso-iso.fromPrehom {VanishingSite (strictClosedIdeal i)} {i.Z} (\lam a => a) (\lam {a} {b} => (\lam p => p, \lam p => p)) (\lam a => inP (a,idp)) (component i) (component-equiv i) (component-natural i)} {\new i}
             (\lam (inP (b,tb,ba)) => cover-refl (tb <=∘ ba))
             (\lam {_} {a} ta => cover-refl $ inP (a,ta,<=-refl))
-            (\lam {t} {a} (inP (b,tb,ba)) ta {x} => compose.f#-eval {i.Z} {VanishingSite (strictClosedIdeal i)} {X} *> i.f#-left tb <=-refl tb *> i.f#-right ba tb ta) *> inv (vanishingLift-comp {i.Z} {X} {satPrehom i} {strictClosedIdeal i} {strictClosed-vanishing i})
+            (\lam {t} {a} (inP (b,tb,ba)) ta {x} => compose.f#-eval {i.Z} {VanishingSite (strictClosedIdeal i)} {X} *> i.f#-left tb <=-refl tb *> i.f#-right ba tb ta) *> inv (vanishingLift-comp {i.Z} {X} {strictClosedIncl i} {strictClosedIdeal i} {strictClosed-vanishing i})
   }
 
 {- | The saturation of the inclusion of `V(I)` is isomorphic to the inclusion of `V(Sat(I))`.

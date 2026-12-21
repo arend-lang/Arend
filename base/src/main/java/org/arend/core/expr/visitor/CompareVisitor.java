@@ -342,6 +342,14 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     }
   }
 
+  /**
+   * Checks if boxed expressions {@code expr1} and {@code expr2} belong to the same proposition, in which case they are equal.
+   * It is not enough that both of them are boxed: if {@code type} is not a proposition, then their types may be different propositions.
+   */
+  private boolean haveSamePropType(Expression expr1, Expression expr2, Expression type) {
+    return type != null && type.isTypeProp() || compare(expr1.getType(), expr2.getType(), UniverseExpression.OMEGA, true);
+  }
+
   public boolean normalizedCompare(Expression expr1, Expression expr2, Expression type, boolean useType) {
     Expression stuck1 = expr1.getStuckExpression();
     Expression stuck2 = expr2.getStuckExpression();
@@ -374,12 +382,12 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       return true;
     }
 
-    if (expr1 instanceof FieldCallExpression && ((FieldCallExpression) expr1).getDefinition().isProperty() && expr2 instanceof FieldCallExpression && ((FieldCallExpression) expr2).getDefinition().isProperty()) {
+    if (expr1 instanceof FieldCallExpression && ((FieldCallExpression) expr1).getDefinition().isProperty() && expr2 instanceof FieldCallExpression && ((FieldCallExpression) expr2).getDefinition().isProperty() && (myOnlySolveVars || haveSamePropType(expr1, expr2, type))) {
       return true;
     }
 
     boolean onlySolveVars = myOnlySolveVars;
-    if (myNormalCompare && !myOnlySolveVars && expr1.isBoxed() && expr2.isBoxed() && (type != null && type.isTypeProp() || compare(expr1.getType(), expr2.getType(), UniverseExpression.OMEGA, true))) {
+    if (myNormalCompare && !myOnlySolveVars && expr1.isBoxed() && expr2.isBoxed() && haveSamePropType(expr1, expr2, type)) {
       myOnlySolveVars = true;
     }
     if (useType && myNormalCompare && !myOnlySolveVars) {
@@ -2464,15 +2472,16 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       return false;
     }
 
-    if (!myNormalCompare || type == null && !compare(expr.getType(), other.getType(), UniverseExpression.OMEGA, false)) {
+    // If the types of the expressions are the same, then normalizedCompare sets myOnlySolveVars.
+    // Otherwise, the expressions may be different even though both of them are boxed; see haveSamePropType.
+    if (!myNormalCompare || !myOnlySolveVars) {
+      initResult(expr, other);
       return false;
     }
 
     if (!(other instanceof BoxExpression)) return true;
-    boolean onlySolveVars = myOnlySolveVars;
-    myOnlySolveVars = true;
     compare(expr.getExpression(), ((BoxExpression) other).getExpression(), type, true);
-    myOnlySolveVars = onlySolveVars;
+    myOnlySolveVars = true;
     return true;
   }
 }

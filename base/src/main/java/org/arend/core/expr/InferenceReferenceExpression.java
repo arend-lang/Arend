@@ -59,8 +59,17 @@ public class InferenceReferenceExpression extends Expression implements CoreInfe
         equations.addEquation(FieldCallExpression.make(field, result), entry.getValue().normalize(NormalizationMode.WHNF), classCall.getFieldType(field, result), CMP.EQ, binding.getSourceNode(), binding, entry.getValue().getStuckInferenceVariable(), false);
         if (result.getSubstExpression() != null) {
           Expression solution = result.getSubstExpression();
-          binding.setType(classCall);
           binding.unsolve();
+          if (classCall.findBinding(binding)) {
+            // Another variable occurring in the type was solved in terms of this one, so the type refers to the variable itself.
+            // Solving it with such a type does not terminate, so replace the variable with its solution.
+            result.setSubstExpression(solution);
+            Expression newType = classCall.copyStrict();
+            result.setSubstExpression(null);
+            binding.setType(newType);
+          } else {
+            binding.setType(classCall);
+          }
           return equations.solve(binding, solution) ? solution : result;
         }
         result.myImplementedFields.add(field);

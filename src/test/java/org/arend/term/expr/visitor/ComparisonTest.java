@@ -270,4 +270,43 @@ public class ComparisonTest extends TypeCheckingTestCase {
       """);
     assertFalse(nonNormalizingCompareBodies("test1", "test2"));
   }
+
+  private static final String BOXED_RECORDS = """
+    \\record R (f : Nat)
+    \\lemma lem (n : Nat) : R n \\cowith
+    \\record P (n : Nat) { \\property r : R n }
+    \\record Q (n : Nat) { \\property q : R n }
+    """;
+
+  @Test
+  public void boxesOfDifferentTypesAreNotEqual() {
+    typeCheckModule(BOXED_RECORDS + "\\func test : (\\box (lem 0) : R) = \\box (lem 1) => idp", 1);
+  }
+
+  @Test
+  public void boxAndLemmaOfDifferentTypesAreNotEqual() {
+    typeCheckModule(BOXED_RECORDS + "\\func test : (\\box (lem 0) : R) = lem 1 => idp", 1);
+  }
+
+  @Test
+  public void propertiesOfDifferentTypesAreNotEqual() {
+    typeCheckModule(BOXED_RECORDS + "\\func test (x : P 0) (y : P 1) : (x.r : R) = y.r => idp", 1);
+  }
+
+  @Test
+  public void differentPropertiesOfDifferentTypesAreNotEqual() {
+    typeCheckModule(BOXED_RECORDS + "\\func test (x : P 0) (y : Q 1) : (x.r : R) = y.q => idp", 1);
+  }
+
+  @Test
+  public void boxedExpressionsOfSameTypeAreEqual() {
+    typeCheckModule(BOXED_RECORDS + """
+      \\func test1 : (\\box (lem 0) : R) = \\box (lem 0) => idp
+      \\func test2 : (\\box (lem 0) : R) = lem 0 => idp
+      \\func test3 (x y : P 0) : (x.r : R) = y.r => idp
+      \\func test4 (x : P 0) (y : Q 0) : (x.r : R) = y.q => idp
+      \\func test5 (n : Nat) (p q : R n) : (\\box p : R) = \\box q => idp
+      \\func test6 (p q : 0 = 0) : (\\box p) = \\box q => idp
+      """);
+  }
 }

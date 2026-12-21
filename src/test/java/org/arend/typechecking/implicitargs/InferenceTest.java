@@ -4,6 +4,7 @@ import org.arend.typechecking.TypeCheckingTestCase;
 import org.junit.Test;
 
 import static org.arend.Matchers.goal;
+import static org.arend.Matchers.typeMismatchError;
 
 public class InferenceTest extends TypeCheckingTestCase {
   @Test
@@ -177,5 +178,19 @@ public class InferenceTest extends TypeCheckingTestCase {
       \\func D : Cat \\cowith | Ob => \\Set0 | Hom X Y => R X (\\lam _ => Y)
       \\func test : P {Empty} {D} absurd \\cowith | apex => Nat | proj j => absurd j
       """);
+  }
+
+  // The type of the variable for Z refers to the variable itself after R is solved; this used to cause a stack overflow.
+  // The call is actually correct, so it is fine if this test stops producing an error.
+  @Test
+  public void selfReferringTypeTest() {
+    typeCheckModule("""
+      \\record F (C : Nat) (m : Nat)
+      \\record Site (P : Nat) (R : F P) { \\property q : P = P }
+      \\record Sub (X : Site) (RZ : F X.P) (Z : Site X.P RZ)
+      \\func lem {X : Site} {RZ : F X.P} {Z : Site X.P RZ} {i : Sub X RZ Z} : Nat => 0
+      \\func test {X : Site} {RZ : F X.P} {Z : Site X.P RZ} (i : Sub X RZ Z) => lem {X} {_} {_} {i}
+      """, 1);
+    assertThatErrorsAre(typeMismatchError());
   }
 }
