@@ -86,7 +86,8 @@
 -- | A morphism of saturated scheme sites is an isomorphism if the inverse images of all elements are affine and have the same sections.
 \lemma schemeSiteHom-iso-affine.{u} {Y X : SatSchemeSite.{u}} (f : SchemeSiteHom Y X) (aff : \Pi (a : X) -> Y.toScheme.IsAffineOpen (inverseImage f a))
                                     (e : \Pi (a : X) -> IsEquiv (sectionsMap f a)) : Iso {SatSchemeSitePrecat.{u}} {Y} {X} f
-  => SchemeSiteFunctor.reflects-iso {Y} {X} {f} $ LocallyRingedLocaleCat.iso-char.1 $ toLRLHom-iso-affine (LRLSchemeSiteHom.fromSchemeSiteHom f) aff e
+  => SchemeSiteFunctor.reflects-iso {Y} {X} {f} $ LocallyRingedLocaleCat.iso-char.1 $ toLRLHom-iso-affine (LRLSchemeSiteHom.fromSchemeSiteHom f) aff
+      \lam a => transport (\lam (g : RingHom (X.R a) (Y.toScheme.R (inverseImage f a))) => IsEquiv g) (\peval sectionsMap f a) (e a)
 
 {- | Let `X` be an arbitrary scheme site. If the inverse images of all elements of `X` are affine and have the same sections,
  -   then the morphism into the saturation of `X` is an isomorphism.
@@ -109,7 +110,7 @@
     -- | The value of the saturated morphism on elements of `O_a`.
     \lemma value.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : SatSite X) {x : X.R a.1}
       : sectionsMap (satLift f) a (locR x) = {Y.toScheme.R (inverseImage (satLift f) a)} Y.toScheme.R.F.Func (below f a) (sectionsMap f a.1 x)
-      => ext $ ext \lam j => lift_inL *> pmap (f.f# __ x) prop-pi
+      => ext $ ext \lam j => sectionsMap-char {Y} {SatSite X} {satLift f} j.2 *> lift_inL *> pmap (f.f# __ x) prop-pi *> inv (sectionsMap-char {Y} {X} {f} _)
 
     -- | The inverse image of `(a,x)` is the principal open of the inverse image of `a` corresponding to `x`.
     \lemma principal.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (a : SatSite X) : Y.toScheme.IsPrincipalOpenAt (below f a) (sectionsMap f a.1 a.2)

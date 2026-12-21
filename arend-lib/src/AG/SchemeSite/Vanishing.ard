@@ -277,7 +277,7 @@
                 inv (SchemeSiteHom.compose-eval {_} {_} {_} {e} {h} ta aa) *>
                 vanishing-factor {SatSite (VanishingSite I)} {X} {I} {e SchemeSiteHom.∘ h} {satCounit {VanishingSite I}} (inv $ satCounit_satFunc {VanishingSite I} {X} {vanishingIncl I}) ta' Ir) Ir
 
-    \func inverse.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : SchemeSiteHom (VanishingSite (SatIdeal I)) (SatSite (VanishingSite I))
+    \sfunc inverse.{u} {X : SchemeSite.{u}} (I : QuasiCoherentIdeal.{u} X) : SchemeSiteHom (VanishingSite (SatIdeal I)) (SatSite (VanishingSite I))
       => satLift {VanishingSatSite (SatIdeal I)} $ vanishingLift (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) {I} comp-vanishing
 
     \lemma comp-vanishing.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : IsVanishing (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) I
@@ -292,7 +292,9 @@
 
     \lemma inverse-comp.{u} {X : SchemeSite.{u}} {I : QuasiCoherentIdeal.{u} X} : satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I = {SchemeSiteHom (VanishingSite (SatIdeal I)) (SatSite X)} vanishingIncl (SatIdeal I)
       => \have | T => VanishingSite (SatIdeal I)
-               | lift-comp : satCounit SchemeSiteHom.∘ inverse I = {SchemeSiteHom T (VanishingSite I)} vanishingLift (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) {I} comp-vanishing => satCounit_satLift {VanishingSatSite (SatIdeal I)} {VanishingSite I}
+               | lift-comp : satCounit SchemeSiteHom.∘ inverse I = {SchemeSiteHom T (VanishingSite I)} vanishingLift (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) {I} comp-vanishing =>
+                   transportInv (\lam (h : SchemeSiteHom T (SatSite (VanishingSite I))) => satCounit {VanishingSite I} SchemeSiteHom.∘ h = {SchemeSiteHom T (VanishingSite I)} vanishingLift (satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I)) {I} comp-vanishing)
+                     (\peval inverse I) (satCounit_satLift {VanishingSatSite (SatIdeal I)} {VanishingSite I})
                | p1 : satCounit SchemeSiteHom.∘ (satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I) = {SchemeSiteHom T X} vanishingIncl I SchemeSiteHom.∘ (satCounit SchemeSiteHom.∘ inverse I) => counit-comp {VanishingSite I} {X} {T} {vanishingIncl I} {inverse I}
                | p2 : vanishingIncl I SchemeSiteHom.∘ (satCounit SchemeSiteHom.∘ inverse I) = {SchemeSiteHom T X} satCounit SchemeSiteHom.∘ vanishingIncl (SatIdeal I) => pmap (\lam (h : SchemeSiteHom T (VanishingSite I)) => vanishingIncl I SchemeSiteHom.∘ h) lift-comp *> vanishingLift-comp {T} {X}
          \in satCounit.isMono {T} {X} {satFunc (vanishingIncl I) SchemeSiteHom.∘ inverse I} {vanishingIncl (SatIdeal I)} (p1 *> p2)

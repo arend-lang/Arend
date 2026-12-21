@@ -73,14 +73,19 @@
                 (\Pi {z : Y} (za : z f.<=f* a) -> Inv (f.f# za g) -> Cover1 {Y.toSite} z y)
   }
 
--- | The quasi-coherent ideal corresponding to a closed immersion.
-\func closedIdeal.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (fc : IsClosedImmersion f) : QuasiCoherentIdeal.{u} X \cowith
+-- | The quasi-coherent ideal corresponding to a closed immersion. Its elements are described by {closedIdeal-kernel}.
+\sfunc closedIdeal.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (fc : IsClosedImmersion f) : QuasiCoherentIdeal.{u} X \cowith
   | ideal a => RingHom.KernelC (sectionsMap f a)
   | ideal-restrict ba p => (sectionsMap-zero {Y} {X} {f} {_} {_}).2 \lam {y} yb => f.f#_f*-right *> (sectionsMap-zero {Y} {X} {f} {_} {_}).1 p _
   | ideal-generated {b} {a} ba p => \case X.loc-restrict ba \with {
     | inP (x,xl) => kernel-localization {X.R a} {X.R b} {Y.toScheme.R (inverseImage f a)} {Y.toScheme.R (inverseImage f b)} xl {sectionsMap f a} {sectionsMap f b} (Y.toScheme.principal-localization {inverseImage f a} {inverseImage f b} (fc a).2 {inverseImage-mono f ba} {sectionsMap f a x} $ inverseImage-principal f ba xl (inverseImage-mono f ba))
                       (\lam r => sectionsMap-natural {Y} {X} {f} ba (inverseImage-mono f ba)) p
   }
+
+-- | The ideal corresponding to a closed immersion is the kernel of {sectionsMap}.
+\lemma closedIdeal-kernel.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {fc : IsClosedImmersion f} {a : X} {r : X.R a}
+  : closedIdeal f fc a r <-> RingHom.KernelC (sectionsMap f a) r
+  => (transport (\lam (J : QuasiCoherentIdeal X) => J a r) (\peval closedIdeal f fc), transportInv (\lam (J : QuasiCoherentIdeal X) => J a r) (\peval closedIdeal f fc))
 
 -- | Condition (LT) implies that a morphism is a closed immersion.
 \lemma closedLT-closed.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} (lt : IsClosedLT f) : IsClosedImmersion f
@@ -106,7 +111,7 @@
     \lemma generated-open.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} {g : X.R a} {y : Y} (s : IsClosedLT.IsGeneratedOver f a g y) : affineOpen-surj.IsSurjectiveOver {Y.toScheme} {inverseImage f a} {X.R a} (sectionsMap f a) g
       => \let yU : embed {Y.toSite} y <= {Y.toScheme.L} inverseImage f a => embed-univ {Y.toSite} s.1
          \in inP (embed {Y.toSite} y, Y.basis-affineOpen {y}, yU, principal {Y} {X} {f} s yU,
-                  (fractions-iso {X.R a} {Y.toScheme.R (embed {Y.toSite} y)} {Y.R y} {Y.toScheme.R.F.Func yU RingHom.∘ sectionsMap f a} {g} {f.f# s.1} (locally-affine.proj {Y} y) (locally-affine.proj-equiv {Y} y) (\lam r => pmap (f.f# __ r) prop-pi)).2 s.3)
+                  (fractions-iso {X.R a} {Y.toScheme.R (embed {Y.toSite} y)} {Y.R y} {Y.toScheme.R.F.Func yU RingHom.∘ sectionsMap f a} {g} {f.f# s.1} (locally-affine.proj {Y} y) (locally-affine.proj-equiv {Y} y) (\lam r => sectionsMap-char {Y} {X} {f} _ *> pmap (f.f# __ r) prop-pi)).2 s.3)
 
     \lemma principal.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {a : X} {g : X.R a} {y : Y} (s : IsClosedLT.IsGeneratedOver f a g y)
                          (yU : embed {Y.toSite} y <= {Y.toScheme.L} inverseImage f a) : Y.toScheme.IsPrincipalOpenAt yU (sectionsMap f a g)
@@ -133,14 +138,14 @@
                          {c : Y.toScheme.L} {d : Y} (q : c = embed {Y.toSite} d) (da : d f.<=f* a) {cU : c <= {Y.toScheme.L} inverseImage f a} {h : X.R a} (cp : Y.toScheme.IsPrincipalOpenAt cU (sectionsMap f a h))
       : IsClosedLT.IsGeneratedOver f a h d \elim q
       | idp => (da, sectionsMap-Inv {Y} {X} {f} cU cp.1 (cover-refl idp) da,
-                (fractions-iso {X.R a} {Y.toScheme.R (embed {Y.toSite} d)} {Y.R d} {Y.toScheme.R.F.Func cU RingHom.∘ sectionsMap f a} {h} {f.f# da} (locally-affine.proj {Y} d) (locally-affine.proj-equiv {Y} d) (\lam r => pmap (f.f# __ r) prop-pi)).1 $
+                (fractions-iso {X.R a} {Y.toScheme.R (embed {Y.toSite} d)} {Y.R d} {Y.toScheme.R.F.Func cU RingHom.∘ sectionsMap f a} {h} {f.f# da} (locally-affine.proj {Y} d) (locally-affine.proj-equiv {Y} d) (\lam r => sectionsMap-char {Y} {X} {f} _ *> pmap (f.f# __ r) prop-pi)).1 $
                   fractions-localization {X.R a} {Y.toScheme.R (inverseImage f a)} {Y.toScheme.R (embed {Y.toSite} d)} {sectionsMap f a} surj {h} {Y.toScheme.R.F.Func cU} (Y.toScheme.principal-localization {inverseImage f a} {embed {Y.toSite} d} aff {cU} {sectionsMap f a h} cp),
                 \lam {z} za zi => cp.2 (embed-univ {Y.toSite} za) (sectionsMap-Inv-conv {Y} {X} {f} za zi (embed-univ {Y.toSite} za)) {z} (cover-refl idp))
   }
 
 -- | A closed immersion vanishes on the corresponding ideal.
 \lemma closed-vanishing.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} {f : SchemeSiteHom Y X} {fc : IsClosedImmersion f} : IsVanishing f (closedIdeal f fc)
-  => \lam {a} {y} ya Ir => (sectionsMap-zero {Y} {X} {f} {a} {_}).1 Ir ya
+  => \lam {a} {y} ya Ir => (sectionsMap-zero {Y} {X} {f} {a} {_}).1 (closedIdeal-kernel.1 Ir) ya
 
 -- | A closed immersion factors through `V(I)`, where `I` is the corresponding ideal.
 \func closedLift.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (fc : IsClosedImmersion f) : SchemeSiteHom Y (SatSite (VanishingSite (closedIdeal f fc)))
@@ -157,11 +162,12 @@
 -- | Closed immersions into `X` are isomorphic over `X` to `Sat(V(I)) -> V(I) -> X`.
 \lemma closedLift-iso.{u} {Y : SatSchemeSite.{u}} {X : SchemeSite.{u}} (f : SchemeSiteHom Y X) (fc : IsClosedImmersion f)
   : Iso {SatSchemeSitePrecat.{u}} {Y} {SatSite (VanishingSite (closedIdeal f fc))} (closedLift f fc)
-  => satLift-iso-affine {Y} {VanishingSite (closedIdeal f fc)} (closedLift.lift f fc) (\lam a => (fc a).2) \lam a => quotient-equiv {X.R a} {Y.toScheme.R (inverseImage f a)} (sectionsMap f a) (fc a).1 (sectionsMap (closedLift.lift f fc) a) \lam x => ext (ext \lam j => idp)
+  => satLift-iso-affine {Y} {VanishingSite (closedIdeal f fc)} (closedLift.lift f fc) (\lam a => (fc a).2) \lam a => quotient-equiv {X.R a} {Y.toScheme.R (inverseImage f a)} (sectionsMap f a) (fc a).1 (closedIdeal-kernel {Y} {X} {f} {fc}) (sectionsMap (closedLift.lift f fc) a) \lam x => ext (ext \lam j => sectionsMap-char {Y} {VanishingSite (closedIdeal f fc)} {closedLift.lift f fc} j.2 *> inv (sectionsMap-char {Y} {X} {f} j.2))
   \where {
-    \lemma quotient-equiv {A B : CRing} (f : RingHom A B) (fs : IsSurj f) (g : RingHom (FactorRing (RingHom.KernelC f)) B) (gf : \Pi (a : A) -> g (inF a) = f a) : IsEquiv g
+    \lemma quotient-equiv {A B : CRing} (f : RingHom A B) (fs : IsSurj f) {I : Ideal A} (Ik : \Pi {a : A} -> I a <-> f a = 0)
+                          (g : RingHom (FactorRing I) B) (gf : \Pi (a : A) -> g (inF a) = f a) : IsEquiv g
       => IsEquiv.fromInjSurj (AddGroupHom.injective {g} \lam {x} => \case \elim x \with {
-           | in~ x => \lam p => fequiv0 $ inv (gf x) *> p
+           | in~ x => \lam p => fequiv0 $ Ik.2 $ inv (gf x) *> p
          }) \lam b => \case fs b \with {
            | inP (a,p) => inP (inF a, gf a *> p)
          }
@@ -291,7 +297,7 @@
         \in \case Localization.localization-inj1 (LocRing.isLocalization {FactorRing (I a)} {powers 1}) {inF r} {0} (t *> inv func-zro) \with {
           | inP (n,t) => unfequiv0 $ inv (pmap (_ *) pow_ide *> ide-right) *> t *> Ring.zro_*-left
         })
-      (\lam {a} {r} Ir => (sectionsMap-zero {Y} {X} {f} {a} {r}).2 \lam {y} ya =>
+      (\lam {a} {r} Ir => closedIdeal-kernel.2 $ (sectionsMap-zero {Y} {X} {f} {a} {r}).2 \lam {y} ya =>
           vanishing-factor {Y} {X} {I} {f} {satCounit {VanishingSite I} SchemeSiteHom.∘ g.f} (inv (SchemeSitePrecat.o-assoc {Y} {SatSite (VanishingSite I)} {VanishingSite I} {X} {vanishingIncl I} {satCounit {VanishingSite I}} {g.f}) *> p) ya Ir)
   \where {
     \lemma factor-iso {C : Precat} {X V S Y : C} {i : Hom V X} {l : Hom Y V} {j : Hom S X} {g : Hom Y S} {h : Hom S Y} (p : i C.∘ l = j C.∘ g) (q : g C.∘ h = C.id {S}) : i C.∘ (l C.∘ h) = j
@@ -317,7 +323,7 @@
                           (c : Ideal.sclosure (\lam g => IsClosedLT.IsEmptyOver f a g || ∃ (y : Y) (W g y) (IsClosedLT.IsGeneratedOver f a g y)) 1) {r : X.R a}
   : closedIdeal f fc a r <-> (\Pi {g : X.R a} {y : Y} -> W g y -> \Pi (s : IsClosedLT.IsGeneratedOver f a g y) -> f.f# s.1 r = 0)
   => (\lam Kr _ s => closed-vanishing {Y} {X} {f} {fc} s.1 Kr,
-      \lam h => (sectionsMap-zero {Y} {X} {f} {a} {r}).2 \lam {y} ya =>
+      \lam h => closedIdeal-kernel.2 $ (sectionsMap-zero {Y} {X} {f} {a} {r}).2 \lam {y} ya =>
         \let | V g => IsClosedLT.IsEmptyOver f a g || ∃ (y : Y) (W g y) (IsClosedLT.IsGeneratedOver f a g y)
              | V' x => ∃ (g : X.R a) (V g) (f.f# ya g = x)
              | c' => transport (Ideal.sclosure V') (f.f# ya).func-ide $ Ideal.sclosure-univ {_} {_} {PseudoRingHom.func-Ideal (f.f# ya) (Ideal.sclosure V')} (later \lam {g} Vg => Ideal.sclosure-superset {_} {V'} $ inP (g,Vg,idp)) c
