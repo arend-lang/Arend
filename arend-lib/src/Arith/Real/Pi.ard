@@ -146,4 +146,13 @@
            | b1 => arctan-small {ratio 1 239} (rat_real_<=.1 $ RatField.<=-char linarith) (rat_real_<=.1 $ RatField.<=-char linarith) (pi.ratio-norm-<1 237)
            | a2 => RealAbGroup.abs>=neg <=∘ a1
            | b2 => RealAbGroup.abs>=id <=∘ b1
-     \in transportInv (0 <) (\peval pi) linarith
+     \in transportInv (0 <) (\peval pi) (bound a2 b2 linarith linarith linarith linarith)
+  \where {
+    -- | Stated for arbitrary numbers, since {linarith} is slow with coefficients such as `1/239²`.
+    \private \lemma bound {x y a b : Real} (p : negative (x - a) <= 2 * (a * a)) (q : y - b <= 2 * (b * b))
+                          (a>0 : 0 < a) (a<=1/5 : a * 5 <= 1) (b>=0 : 0 <= b) (b<=a/5 : b * 5 <= a)
+      : 0 < 16 * x - 4 * y
+      => \have | a*a<= : a * a * 5 <= a => =_<= RealField.*-assoc <=∘ RealField.<=_*_positive-right linarith a<=1/5 <=∘ =_<= RealField.ide-right
+               | b*b<= : b * b * 5 <= b => =_<= RealField.*-assoc <=∘ RealField.<=_*_positive-right b>=0 linarith <=∘ =_<= RealField.ide-right
+         \in linarith
+  }

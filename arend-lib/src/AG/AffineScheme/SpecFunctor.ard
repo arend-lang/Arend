@@ -37,12 +37,12 @@
 \func SpecFunctor.{u} : FullyFaithfulFunctor CRingCat.{u}.op SatSchemeSitePrecat.{u} \cowith
   | F => Spec.satSite
   | Func {R} {S} f => satFunc (siteHom f)
-  | Func-id {R} => satCounit.isMono $
-    satCounit_satFunc *> pmap (SchemeSiteHom.∘ _) siteHom_id *> SchemeSitePrecat.id-left *> inv SchemeSitePrecat.id-right
-  | Func-o {R} {S} {T} {g} {f} => satCounit.isMono $
-    satCounit_satFunc *> pmap (SchemeSiteHom.∘ _) siteHom_compose *> SchemeSitePrecat.o-assoc
-    *> pmap (_ SchemeSiteHom.∘) (inv satCounit_satFunc) *> inv SchemeSitePrecat.o-assoc
-    *> pmap (SchemeSiteHom.∘ _) (inv satCounit_satFunc) *> SchemeSitePrecat.o-assoc
+  | Func-id {R} => satCounit.isMono {Spec.satSite R} {Spec.site R} $
+    satCounit_satFunc {Spec.site R} {Spec.site R} {siteHom RingHom.id} *> pmap (SchemeSiteHom.∘ satCounit) siteHom_id *> SchemeSitePrecat.id-left *> inv SchemeSitePrecat.id-right
+  | Func-o {R} {S} {T} {g} {f} => satCounit.isMono {Spec.satSite R} {Spec.site T} $
+    satCounit_satFunc {Spec.site R} {Spec.site T} *> pmap (SchemeSiteHom.∘ satCounit) siteHom_compose *> SchemeSitePrecat.o-assoc
+    *> pmap (siteHom g SchemeSiteHom.∘) (inv $ satCounit_satFunc {Spec.site R} {Spec.site S} {siteHom f}) *> inv SchemeSitePrecat.o-assoc
+    *> pmap (SchemeSiteHom.∘ satFunc (siteHom f)) (inv $ satCounit_satFunc {Spec.site S} {Spec.site T} {siteHom g}) *> SchemeSitePrecat.o-assoc
   | isFullyFaithful => inP $ transQEquiv siteHom-equiv (transQEquiv satCounit_spec satLift-equiv)
   \where {
     \func SpecFunc.{u} {R : CRing.{u}} {a b : R} (p : TruncP (LDiv a b)) : RingHom (LocRing (powers a)) (LocRing (powers b))

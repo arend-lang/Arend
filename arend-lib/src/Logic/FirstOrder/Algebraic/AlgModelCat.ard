@@ -114,21 +114,24 @@
       }
 
     \func ForgetToSetAdjunction.{u} {T : Theory.{u,u} (\Sigma)} : Adjunction SetCat.{u} (ModelPrecat.{u} T)
-      => Adjunction.comp (later \new Adjunction.FromReflector {
-        | RAdj {
-          | F M => M ()
-          | Func f => f
-          | Func-id => idp
-          | Func-o => idp
-        }
-        | LOb X _ => X
-        | etaMap x => x
-        | eta-adjoint => inP \new QEquiv {
-          | ret f x => f x
-          | ret_f => idpe
-          | f_sec => idpe
-        }
-      }) ForgetAdjunction
+      => Adjunction.comp constReflector ForgetAdjunction
+      \where {
+        -- | The constant families are left adjoint to the evaluation at the unique sort.
+        \private \func constReflector.{u} : Adjunction.FromReflector SetCat.{u} (FamPrecat {\Sigma} SetCat.{u}) \cowith
+          | RAdj {
+            | F M => M ()
+            | Func f => f
+            | Func-id => idp
+            | Func-o => idp
+          }
+          | LOb X _ => X
+          | etaMap x => x
+          | eta-adjoint => inP \new QEquiv {
+            | ret f x => f x
+            | ret_f => idpe
+            | f_sec => idpe
+          }
+      }
 
     \class ColimitData.{u} \noclassifying {J : Precat.{u,u}} {T : Theory.{u,u,u}} (G : Functor J (ModelPrecat.{u} T)) {
       \func sigExt : Signature \cowith

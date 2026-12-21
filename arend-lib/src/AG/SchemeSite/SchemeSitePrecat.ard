@@ -51,9 +51,9 @@
 \func SatFunctor.{u} : Functor SchemeSitePrecat.{u} SatSchemeSitePrecat.{u} \cowith
   | F => SatSite
   | Func => satFunc
-  | Func-id => satCounit.isMono $ satCounit_satFunc *> SchemeSitePrecat.id-left *> inv SchemeSitePrecat.id-right
-  | Func-o => satCounit.isMono $ satCounit_satFunc *> SchemeSitePrecat.o-assoc *> pmap (_ SchemeSiteHom.∘) (inv satCounit_satFunc)
-      *> inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) (inv satCounit_satFunc) *> SchemeSitePrecat.o-assoc
+  | Func-id {X} => satCounit.isMono {SatSite X} {X} $ satCounit_satFunc {X} {X} {SchemeSiteHom.id} *> SchemeSitePrecat.id-left *> inv SchemeSitePrecat.id-right
+  | Func-o {X} {Y} {Z} {g} {f} => satCounit.isMono {SatSite X} {Z} $ satCounit_satFunc {X} {Z} {g SchemeSiteHom.∘ f} *> SchemeSitePrecat.o-assoc *> pmap (g SchemeSiteHom.∘) (inv $ satCounit_satFunc {X} {Y} {f})
+      *> inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satFunc f) (inv $ satCounit_satFunc {Y} {Z} {g}) *> SchemeSitePrecat.o-assoc
 
 -- | The saturation is right adjoint to the inclusion of saturated scheme sites.
 \func satAdjunction.{u} : Adjunction SatSchemeSitePrecat.{u} SchemeSitePrecat.{u} \cowith
@@ -61,16 +61,16 @@
   | RAdj => SatFunctor
   | eta {
     | trans X => satLift {X} SchemeSiteHom.id
-    | natural {X} {Y} f => satCounit.isMono $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ f) (satCounit_satLift {Y}) *> SchemeSitePrecat.id-left
-        *> inv (inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) satCounit_satFunc *> SchemeSitePrecat.o-assoc *> pmap (f SchemeSiteHom.∘) (satCounit_satLift {X}) *> SchemeSitePrecat.id-right)
+    | natural {X} {Y} f => satCounit.isMono {X} {Y} $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ f) (satCounit_satLift {Y}) *> SchemeSitePrecat.id-left
+        *> inv (inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satLift {X} SchemeSiteHom.id) (satCounit_satFunc {X} {Y} {f}) *> SchemeSitePrecat.o-assoc *> pmap (f SchemeSiteHom.∘) (satCounit_satLift {X}) *> SchemeSitePrecat.id-right)
   }
   | epsilon {
     | trans X => satCounit
-    | natural f => satCounit_satFunc
+    | natural {X} {Y} f => satCounit_satFunc {X} {Y} {f}
   }
-  | eta_epsilon-left {Y} => satCounit.isMono $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ _) satCounit_satFunc *> SchemeSitePrecat.o-assoc
-      *> pmap (satCounit SchemeSiteHom.∘) (satCounit_satLift {SatSite Y})
-  | eta_epsilon-right {X} => satCounit_satLift {X}
+  | eta_epsilon-left {Y} => satCounit.isMono {SatSite Y} {Y} $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satLift {SatSite Y} SchemeSiteHom.id) (satCounit_satFunc {SatSite Y} {Y} {satCounit}) *> SchemeSitePrecat.o-assoc
+      *> pmap (satCounit SchemeSiteHom.∘) (satCounit_satLift {SatSite Y} {SatSite Y} {SchemeSiteHom.id})
+  | eta_epsilon-right {X} => satCounit_satLift {X} {X} {SchemeSiteHom.id}
 
 {- | An isomorphism between the preorders of scheme sites together with a natural isomorphism between the structure presheaves
  -   induces an isomorphism of scheme sites.

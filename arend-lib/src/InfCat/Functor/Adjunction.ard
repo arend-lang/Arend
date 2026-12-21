@@ -110,9 +110,7 @@
 
   \func toAdjunction : QAdjunction C D F G ueta counitTransport.eps \cowith
     | heta_heps-left => counitTransport.triangle-left
-    | heta_heps-right {x} => pmap+ (comp __ _) (pmap+ (dmap F __) heta-char *> dmap_comp F) *> inv comp-assoc
-       *> pmap+ (comp _ __) (comp-assoc *> pmap+ (comp __ _) (inv (dmap_comp F) *> pmap+ (dmap F __) counitTransport.tau_sigma) *> comp_idd-left)
-       *> unitTransport.triangle-right
+    | heta_heps-right => triangle-right
     \where \private {
       \func counitTransport : CounitTransport F G \cowith
         | UnivUnit => \this
@@ -127,6 +125,11 @@
       \sfunc heta-char {x :⁺ C} : ueta x = comp (unitTransport.eta x) (counitTransport.tau (F x))
         => inv comp_idd-right *> inv (pmap+ (\lam g => comp (ueta x) (dmap G g)) unitTransport.triangle-right)
            *> unit-comp-natural F G ueta (unitTransport.eta x) (leftAdjoint.heps (F x))
+
+      \sfunc triangle-right {x :⁺ C} : comp (dmap F (ueta x)) (counitTransport.eps (F x)) = idd
+        => pmap+ (comp __ _) (pmap+ (dmap F __) heta-char *> dmap_comp F) *> inv comp-assoc
+           *> pmap+ (comp _ __) (comp-assoc *> pmap+ (comp __ _) (inv (dmap_comp F) *> pmap+ (dmap F __) counitTransport.tau_sigma) *> comp_idd-left)
+           *> unitTransport.triangle-right
     }
 }
 
