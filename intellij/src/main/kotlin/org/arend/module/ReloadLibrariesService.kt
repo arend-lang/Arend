@@ -19,7 +19,6 @@ import org.arend.settings.ArendProjectSettings
 import org.arend.toolWindow.errors.ArendMessagesService
 import org.arend.typechecking.ArendBinaryCacheService
 import org.arend.typechecking.BinaryFileSaver
-import org.arend.typechecking.computation.ComputationRunner
 import org.arend.util.findLibrary
 import org.arend.util.registerLibrary
 import org.arend.util.refreshLibrariesDirectory
@@ -27,7 +26,7 @@ import org.arend.util.refreshLibrariesDirectory
 @Service(Service.Level.PROJECT)
 class ReloadLibrariesService(private val project: Project, private val coroutineScope: CoroutineScope) {
     fun reload(onlyInternal: Boolean, refresh: Boolean = true) {
-        ComputationRunner.getCancellationIndicator().cancel()
+        project.service<ArendServerService>().server.cancelTypechecking()
         coroutineScope.launch {
             withBackgroundProgress(project, "Reloading Arend libraries") {
                 if (refresh) {

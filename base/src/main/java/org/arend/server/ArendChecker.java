@@ -33,7 +33,7 @@ public interface ArendChecker {
    *
    * @param definitions     definitions to be typechecked; if {@code null}, typechecks all definitions in stored modules.
    * @param errorReporter   reports not found definitions.
-   * @return the number of definitions that were typechecked.
+   * @return the number of definitions that were typechecked, including those that were checked by another computation while this one was waiting for them.
    */
   int typecheck(@Nullable List<FullName> definitions, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter);
 
@@ -42,7 +42,9 @@ public interface ArendChecker {
    * Definitions are scheduled according to their dependencies, and errors are reported in the same order as with a single thread.
    * The core terms of a few definitions may slightly vary between runs, since some algorithms iterate over identity-based hash collections.
    * This also happens with a single thread, but identity hash codes vary much more if there are several of them.
+   * If the number of threads is 1, the definitions are checked in the current thread.
    * If the computation is cancelled, the definitions that are already checked are kept.
+   * Several computations can run simultaneously, even if they need the same definitions: each of them is checked only once.
    *
    * @param progressReporter  is invoked from several threads if {@code numberOfThreads} is greater than 1, so it must be thread-safe.
    *                          It receives the errors of definitions as soon as they are checked, that is in an arbitrary order.

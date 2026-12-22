@@ -49,6 +49,7 @@ import org.arend.term.prettyprint.PrettyPrinterConfigWithRenamer
 import org.arend.term.prettyprint.ToAbstractVisitor
 import org.arend.typechecking.ArendBinaryCacheService
 import org.arend.typechecking.CoroutineCancellationIndicator
+import org.arend.typechecking.doubleChecker.ParallelCoreChecker
 import org.arend.typechecking.runner.IntellijProgressReporter
 import org.arend.util.ArendBundle
 import java.util.EnumSet
@@ -142,7 +143,7 @@ object ArcViewPrinter {
                 val progressReporter = IntellijProgressReporter<List<Concrete.ResolvableDefinition>>(progress) {
                     it.firstOrNull()?.data?.refLongName?.toString()
                 }
-                server.getCheckerFor(listOf(source.module)).typecheck(null, DummyErrorReporter.INSTANCE, CoroutineCancellationIndicator(this), progressReporter)
+                server.getCheckerFor(listOf(source.module)).typecheck(null, DummyErrorReporter.INSTANCE, CoroutineCancellationIndicator(this), progressReporter, ParallelCoreChecker.getDefaultNumberOfThreads())
             }
         }
         // Interrupted typechecking returns normally

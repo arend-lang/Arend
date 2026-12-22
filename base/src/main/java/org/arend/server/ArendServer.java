@@ -101,6 +101,11 @@ public interface ArendServer {
   @NotNull ArendChecker getCheckerFor(@NotNull List<? extends @NotNull ModuleLocation> modules);
 
   /**
+   * Cancels all computations started by {@link ArendChecker#typecheck} that are still running.
+   */
+  void cancelTypechecking();
+
+  /**
    * @return the set of registered modules.
    */
   @NotNull Collection<? extends ModuleLocation> getModules();

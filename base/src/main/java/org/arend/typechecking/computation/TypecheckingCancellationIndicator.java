@@ -1,53 +1,46 @@
 package org.arend.typechecking.computation;
 
 import org.arend.naming.reference.TCDefReferable;
-import org.arend.term.concrete.Concrete;
-import org.arend.typechecking.order.listener.CollectingOrderingListener;
 
-import java.util.List;
 import java.util.Set;
 
-public class TypecheckingCancellationIndicator extends BooleanCancellationIndicator {
+/**
+ * Cancels a typechecking job together with the computation that started it.
+ */
+public class TypecheckingCancellationIndicator implements CancellationIndicator {
   private final CancellationIndicator myIndicator;
-  private List<CollectingOrderingListener.Element> myElements;
-  private volatile boolean myInvalidated;
+  private volatile boolean myCanceled;
+  private volatile Set<? extends TCDefReferable> myDefinitions = Set.of();
 
   public TypecheckingCancellationIndicator(CancellationIndicator indicator) {
     myIndicator = indicator;
   }
 
-  public void setElements(List<CollectingOrderingListener.Element> elements) {
-    myElements = elements;
-  }
-
-  /**
-   * @return true if the computation was cancelled because some of the definitions were changed, so the results cannot be used.
-   */
-  public boolean isInvalidated() {
-    return myInvalidated;
+  /** Sets the definitions the job is working on. */
+  public void setDefinitions(Set<? extends TCDefReferable> definitions) {
+    myDefinitions = definitions;
   }
 
   @Override
   public boolean isCanceled() {
-    return super.isCanceled() || myIndicator.isCanceled();
+    return myCanceled || myIndicator.isCanceled();
   }
 
   @Override
   public void cancel() {
-    super.cancel();
+    myCanceled = true;
     myIndicator.cancel();
   }
 
   @Override
   public void cancel(Set<? extends TCDefReferable> definitions) {
-    if (myElements == null) return;
-    for (CollectingOrderingListener.Element element : myElements) {
-      for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
-        if (definitions.contains(definition.getData())) {
-          myInvalidated = true;
-          cancel();
-          return;
-        }
+    Set<? extends TCDefReferable> own = myDefinitions;
+    Set<? extends TCDefReferable> smaller = own.size() < definitions.size() ? own : definitions;
+    Set<? extends TCDefReferable> larger = smaller == own ? definitions : own;
+    for (TCDefReferable definition : smaller) {
+      if (larger.contains(definition)) {
+        cancel();
+        return;
       }
     }
   }

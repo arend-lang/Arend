@@ -1,7 +1,7 @@
 package org.arend.typechecking.computation;
 
 public class BooleanCancellationIndicator implements CancellationIndicator {
-    public boolean isCancelled = false;
+    public volatile boolean isCancelled = false;
 
     @Override
     public boolean isCanceled() {

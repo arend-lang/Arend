@@ -11,6 +11,7 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 ### Plugin
 
 - A `\meta` in the `\where` block of a definition with parameters no longer takes them as external parameters, as in the CLI.
+- Definitions are typechecked in parallel, and several checks can run at the same time: checking a module no longer waits until a check of the whole library is finished. Definitions needed by several checks are typechecked only once.
 
 ### CLI
 

@@ -92,4 +92,46 @@ public class TaskGraphTest {
   public void laterDependencyIsRejected() {
     assertThrows(IllegalArgumentException.class, () -> new TaskGraph().addTask(List.of(0), () -> {}));
   }
+
+  @Test(timeout = 20000)
+  public void failedExternalDependencySkipsDependents() {
+    TaskGraph graph = new TaskGraph();
+    List<String> log = Collections.synchronizedList(new ArrayList<>());
+    int first = graph.addTask(Collections.emptyList(), () -> log.add("first"), () -> log.add("skip first"));
+    graph.addTask(List.of(first), () -> log.add("second"), () -> log.add("skip second"));
+    int third = graph.addTask(Collections.emptyList(), () -> log.add("third"));
+    graph.addExternalDependency(first);
+    graph.addExternalDependency(third);
+    graph.finishExternalDependency(first, false);
+    new Thread(() -> graph.finishExternalDependency(third, true)).start();
+    graph.run(2, "test");
+    assertEquals(List.of("skip first", "skip second", "third"), log);
+  }
+
+  @Test
+  public void prioritizedTasksGoFirst() {
+    TaskGraph graph = new TaskGraph();
+    List<Integer> order = new ArrayList<>();
+    for (int i = 0; i < 6; i++) {
+      int index = i;
+      graph.addTask(i == 4 ? List.of(2) : List.of(), () -> order.add(index));
+    }
+    graph.prioritize(4);
+    graph.runInCurrentThread(TaskGraph.Context.EMPTY);
+    assertEquals(List.of(2, 4, 0, 1, 3, 5), order);
+  }
+
+  @Test(timeout = 20000)
+  public void waitingForExternalDependencyCanBeCancelled() {
+    TaskGraph graph = new TaskGraph();
+    graph.addExternalDependency(graph.addTask(Collections.emptyList(), () -> fail()));
+    long end = System.currentTimeMillis() + 200;
+    TaskGraph.Context context = new TaskGraph.Context() {
+      @Override
+      public void checkCanceled() {
+        if (System.currentTimeMillis() > end) throw new ComputationInterruptedException();
+      }
+    };
+    assertThrows(ComputationInterruptedException.class, () -> graph.run(2, "test", context));
+  }
 }

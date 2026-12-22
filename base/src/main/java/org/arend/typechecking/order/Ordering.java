@@ -19,6 +19,7 @@ import org.arend.typechecking.visitor.WhereVarsFixVisitor;
 
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
   private final InstanceScopeProvider myInstanceScopeProvider;
@@ -30,6 +31,7 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
   private final PartialComparator<TCDefReferable> myComparator;
   private final Set<TCDefReferable> myAllowedDependencies;
   private final Stage myStage;
+  private Predicate<TCDefReferable> myExcluded = ref -> false;
 
   private enum Stage { EVERYTHING, WITHOUT_BODIES }
 
@@ -73,6 +75,14 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
     myOrderingListener = listener;
   }
 
+  /**
+   * Excluded definitions are not ordered even if they are not typechecked, but they still belong to {@link #getDependencies}.
+   * A definition is always tested before its typechecked version is requested.
+   */
+  public void setExcluded(Predicate<TCDefReferable> excluded) {
+    myExcluded = excluded;
+  }
+
   public void orderModules(Collection<? extends ConcreteGroup> modules) {
     for (ConcreteGroup group : modules) {
       orderModule(group);
@@ -80,7 +90,7 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
   }
 
   public void orderModule(ConcreteGroup group) {
-    if (group.referable() instanceof TCDefReferable tcReferable && getTypechecked(tcReferable) == null) {
+    if (group.referable() instanceof TCDefReferable tcReferable && (myExcluded.test(tcReferable) || getTypechecked(tcReferable) == null)) {
       var def = myConcreteProvider.getConcrete(tcReferable);
       if (def instanceof Concrete.ResolvableDefinition) {
         order((Concrete.ResolvableDefinition) def);
@@ -127,7 +137,7 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
   @Override
   public void order(Concrete.ResolvableDefinition definition) {
     definition = getCanonicalRepresentative(definition);
-    if (getTypechecked(definition.getData()) == null) {
+    if (!myExcluded.test(definition.getData()) && getTypechecked(definition.getData()) == null) {
       ComputationRunner.checkCanceled();
       super.order(definition);
     }
@@ -242,7 +252,7 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
         if (myDependencies != null) {
           myDependencies.computeIfAbsent(definition.getData(), k -> new ArrayList<>()).add(tcReferable);
         }
-        if (!tcReferable.isTypechecked()) {
+        if (!myExcluded.test(tcReferable) && !tcReferable.isTypechecked()) {
           if (dependency instanceof Concrete.ResolvableDefinition && !dependency.getData().isTypechecked()) {
             consumer.accept((Concrete.ResolvableDefinition) dependency);
           }

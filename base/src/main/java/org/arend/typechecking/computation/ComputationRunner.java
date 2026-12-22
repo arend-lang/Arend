@@ -2,54 +2,49 @@ package org.arend.typechecking.computation;
 
 import org.arend.util.ComputationInterruptedException;
 
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
+/**
+ * Runs computations that can be cancelled.
+ * The cancellation indicator belongs to the current thread, so different computations can run simultaneously.
+ * If a computation uses other threads, they must be run with its indicator.
+ */
 public class ComputationRunner<T> {
-  private static CancellationIndicator CANCELLATION_INDICATOR = UnstoppableCancellationIndicator.INSTANCE;
-  private static final Lock lock = new ReentrantLock();
+  private static final ThreadLocal<CancellationIndicator> CANCELLATION_INDICATOR = ThreadLocal.withInitial(() -> UnstoppableCancellationIndicator.INSTANCE);
 
   public static void checkCanceled() throws ComputationInterruptedException {
-    CANCELLATION_INDICATOR.checkCanceled();
+    CANCELLATION_INDICATOR.get().checkCanceled();
   }
 
   public static CancellationIndicator getCancellationIndicator() {
-    return CANCELLATION_INDICATOR;
-  }
-
-  public static void resetCancellationIndicator() {
-    CANCELLATION_INDICATOR = UnstoppableCancellationIndicator.INSTANCE;
-  }
-
-  public static boolean isCancellationIndicatorSet() {
-    return CANCELLATION_INDICATOR != UnstoppableCancellationIndicator.INSTANCE;
+    return CANCELLATION_INDICATOR.get();
   }
 
   protected T computationInterrupted() {
     return null;
   }
 
-  public static void lock(CancellationIndicator cancellationIndicator) {
-    lock.lock();
-    if (cancellationIndicator != null) {
-      CANCELLATION_INDICATOR = cancellationIndicator;
+  /**
+   * Invokes the function with the specified indicator in the current thread and restores the previous one afterwards.
+   *
+   * @param cancellationIndicator   if it is {@code null}, the current indicator is used.
+   */
+  public static <T> T withIndicator(CancellationIndicator cancellationIndicator, Supplier<T> supplier) {
+    if (cancellationIndicator == null) return supplier.get();
+    CancellationIndicator previous = CANCELLATION_INDICATOR.get();
+    CANCELLATION_INDICATOR.set(cancellationIndicator);
+    try {
+      return supplier.get();
+    } finally {
+      CANCELLATION_INDICATOR.set(previous);
     }
   }
 
-  public static void unlock() {
-    CANCELLATION_INDICATOR = UnstoppableCancellationIndicator.INSTANCE;
-    lock.unlock();
-  }
-
   public T run(CancellationIndicator cancellationIndicator, Supplier<T> runnable) {
-    lock(cancellationIndicator);
     try {
-      return runnable.get();
+      return withIndicator(cancellationIndicator, runnable);
     } catch (ComputationInterruptedException ignored) {
       return computationInterrupted();
-    } finally {
-      unlock();
     }
   }
 }

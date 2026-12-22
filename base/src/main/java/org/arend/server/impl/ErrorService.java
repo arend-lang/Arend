@@ -6,12 +6,14 @@ import org.arend.ext.module.ModuleLocation;
 import org.arend.naming.reference.LocatedReferable;
 
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class ErrorService implements ErrorReporter {
   private final Map<ModuleLocation, List<GeneralError>> myResolverErrors = new ConcurrentHashMap<>();
   private final Map<LocatedReferable, List<GeneralError>> myTypecheckingErrors = new ConcurrentHashMap<>();
-  private final List<ErrorReporter> myErrorReporters = new ArrayList<>();
+  private final List<ErrorReporter> myErrorReporters = new CopyOnWriteArrayList<>();
 
   public void addErrorReporter(ErrorReporter errorReporter) {
     myErrorReporters.add(errorReporter);
@@ -100,18 +102,49 @@ public class ErrorService implements ErrorReporter {
     myTypecheckingErrors.keySet().removeIf(ref -> module.equals(ref.getLocation()));
   }
 
-  /** Like {@link #clearTypecheckingErrors(ModuleLocation)}, but keeps the errors of the referables in {@code keep}. */
-  public void clearTypecheckingErrors(ModuleLocation module, Set<? extends LocatedReferable> keep) {
-    myTypecheckingErrors.keySet().removeIf(ref -> module.equals(ref.getLocation()) && !keep.contains(ref));
+  /**
+   * @return the current errors of the referables from {@code modules} that do not satisfy {@code excluded}.
+   */
+  Map<ModuleLocation, Map<LocatedReferable, List<GeneralError>>> getTypecheckingErrors(Set<ModuleLocation> modules, Predicate<LocatedReferable> excluded) {
+    Map<ModuleLocation, Map<LocatedReferable, List<GeneralError>>> result = new HashMap<>();
+    for (Map.Entry<LocatedReferable, List<GeneralError>> entry : myTypecheckingErrors.entrySet()) {
+      ModuleLocation module = entry.getKey().getLocation();
+      if (module != null && modules.contains(module) && !excluded.test(entry.getKey())) {
+        result.computeIfAbsent(module, k -> new HashMap<>()).put(entry.getKey(), entry.getValue());
+      }
+    }
+    return result;
+  }
+
+  /** Removes the specified errors unless something was reported for the same referable since they were obtained. */
+  void removeTypecheckingErrors(Map<LocatedReferable, List<GeneralError>> errors) {
+    for (Map.Entry<LocatedReferable, List<GeneralError>> entry : errors.entrySet()) {
+      myTypecheckingErrors.computeIfPresent(entry.getKey(), (k, list) -> list == entry.getValue() ? null : list);
+    }
   }
 
   @Override
   public void report(GeneralError error) {
+    store(error);
+    notifyReporters(error);
+  }
+
+  /** Stores the error without passing it to the registered reporters. */
+  void store(GeneralError error) {
     error.forAffectedDefinitions((ref, newError) -> {
       if (ref instanceof LocatedReferable located) {
-        myTypecheckingErrors.computeIfAbsent(located, k -> new ArrayList<>()).add(newError);
+        // Lists are never modified, since they may be read by other threads
+        myTypecheckingErrors.merge(located, List.of(newError), (list1, list2) -> {
+          List<GeneralError> list = new ArrayList<>(list1.size() + list2.size());
+          list.addAll(list1);
+          list.addAll(list2);
+          return Collections.unmodifiableList(list);
+        });
       }
     });
+  }
+
+  void notifyReporters(GeneralError error) {
     for (ErrorReporter errorReporter : myErrorReporters) {
       errorReporter.report(error);
     }

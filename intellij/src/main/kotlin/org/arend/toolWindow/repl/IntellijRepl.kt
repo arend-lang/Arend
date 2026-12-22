@@ -27,8 +27,6 @@ import org.arend.term.abs.ConcreteBuilder
 import org.arend.term.concrete.Concrete
 import org.arend.term.group.ConcreteGroup
 import org.arend.toolWindow.repl.action.SetPromptCommand
-import org.arend.typechecking.computation.ComputationRunner
-import org.arend.typechecking.computation.UnstoppableCancellationIndicator
 import org.arend.typechecking.result.TypecheckingResult
 import org.arend.util.FileUtils
 import org.arend.util.FileUtils.USER_HOME
@@ -158,9 +156,12 @@ abstract class IntellijRepl private constructor(
         override fun getLibraryVersion(): Version? = null
     }
 
+    private val checkLock = Any()
+
     override fun checkExpr(expr: Concrete.Expression, expectedType: Expression?, continuation: Consumer<TypecheckingResult>) {
         ApplicationManager.getApplication().executeOnPooledThread {
-            ComputationRunner<Unit>().run(UnstoppableCancellationIndicator.INSTANCE) {
+            // Expressions are checked one at a time
+            synchronized(checkLock) {
                 super.checkExpr(expr, expectedType, continuation)
             }
         }

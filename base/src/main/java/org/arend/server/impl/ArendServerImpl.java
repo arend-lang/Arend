@@ -50,6 +50,7 @@ public class ArendServerImpl implements ArendServer {
   private final LibraryService myLibraryService;
   private final ErrorService myErrorService = new ErrorService();
   private final DependencyCollector myDependencyCollector = new DependencyCollector(null);
+  private final TypecheckingJobs myTypecheckingJobs = new TypecheckingJobs();
   private final boolean myCacheReferences;
   private final InstanceCacheImpl myInstanceCache = new InstanceCacheImpl();
   private final boolean myClearLemmas;
@@ -148,6 +149,15 @@ public class ArendServerImpl implements ArendServer {
 
   public DependencyCollector getDependencyCollector() {
     return myDependencyCollector;
+  }
+
+  TypecheckingJobs getTypecheckingJobs() {
+    return myTypecheckingJobs;
+  }
+
+  @Override
+  public void cancelTypechecking() {
+    myTypecheckingJobs.cancelAll();
   }
 
   void clearReverseDependencies(String libraryName) {

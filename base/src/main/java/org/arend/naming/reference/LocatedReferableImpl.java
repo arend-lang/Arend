@@ -16,7 +16,7 @@ public class LocatedReferableImpl implements TCDefReferable {
   private final String myAliasName;
   private final LocatedReferable myParent;
   private Kind myKind;
-  private Definition myTypechecked;
+  private volatile Definition myTypechecked; // Definitions are typechecked in several threads
   private boolean myHasAttributes;
 
   public LocatedReferableImpl(@Nullable Object data, @NotNull AccessModifier accessModifier, @NotNull Precedence precedence, @NotNull String name, @NotNull Precedence aliasPrecedence, @Nullable String aliasName, @Nullable LocatedReferable parent, @NotNull Kind kind) {

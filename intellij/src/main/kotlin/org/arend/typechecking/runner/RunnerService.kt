@@ -24,17 +24,24 @@ import org.arend.server.ArendServerService
 import org.arend.toolWindow.errors.ArendMessagesService
 import org.arend.typechecking.ArendBinaryCacheService
 import org.arend.typechecking.CoroutineCancellationIndicator
+import org.arend.typechecking.doubleChecker.ParallelCoreChecker
 import org.arend.typechecking.error.NotificationErrorReporter
 import org.arend.ext.module.FullName
 import org.arend.naming.reference.TCDefReferable
 import org.arend.term.concrete.Concrete
 import org.arend.typechecking.visitor.ArendCheckerFactory
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 @Service(Service.Level.PROJECT)
 class RunnerService(private val project: Project, private val coroutineScope: CoroutineScope) {
-    private fun runChecker(library: String?, isTest: Boolean, module: ModuleLocation?, definition: LongName?, onlyResolve: Boolean, checkerFactory: ArendCheckerFactory?, renamed: Map<TCDefReferable, TCDefReferable>?, bgAction: (() -> Unit)?, edtAction: (() -> Unit)?) =
+    private fun runChecker(library: String?, isTest: Boolean, module: ModuleLocation?, definition: LongName?, onlyResolve: Boolean, checkerFactory: ArendCheckerFactory?, renamed: Map<TCDefReferable, TCDefReferable>?, bgAction: (() -> Unit)?, edtAction: (() -> Unit)?, isBackground: Boolean = false) =
         coroutineScope.launch {
+            // Another check may have already typechecked these definitions, but it refreshes the editors only when it is finished.
+            // Background checks are started by the highlighting, so they must not restart it if there is nothing new.
+            val refresh = activeChecks.getAndIncrement() > 0 && !isBackground && !onlyResolve
+            coroutineContext.job.invokeOnCompletion { activeChecks.decrementAndGet() }
+
             val message = module?.toString() ?: (library ?: "project")
             val server = project.service<ArendServerService>().server
 
@@ -84,7 +91,7 @@ class RunnerService(private val project: Project, private val coroutineScope: Co
                             (if (location == null) "" else "$location ") + ref.refLongName.toString()
                         }
                         val result = if (checkerFactory == null) {
-                            checker.typecheck(if (definition == null || module == null) null else listOf(FullName(module, definition)), NotificationErrorReporter(project), CoroutineCancellationIndicator(this), indicator)
+                            checker.typecheck(if (definition == null || module == null) null else listOf(FullName(module, definition)), NotificationErrorReporter(project), CoroutineCancellationIndicator(this), indicator, ParallelCoreChecker.getDefaultNumberOfThreads())
                         } else {
                             checker.typecheck(FullName(module, definition!!), checkerFactory, renamed, DummyErrorReporter.INSTANCE, CoroutineCancellationIndicator(this), indicator)
                         }
@@ -94,7 +101,7 @@ class RunnerService(private val project: Project, private val coroutineScope: Co
                 }
 
                 val errorsChanged = checkerFactory == null && errorsBefore != errorSnapshot()
-                if ((updated || errorsChanged || cacheLoaded) && checkerFactory == null) {
+                if ((updated || errorsChanged || cacheLoaded || refresh) && checkerFactory == null) {
                     if (!ApplicationManager.getApplication().isUnitTestMode) {
                         if (module?.locationKind != ModuleLocation.LocationKind.GENERATED) {
                           DaemonCodeAnalyzer.getInstance(project).restart()
@@ -133,6 +140,8 @@ class RunnerService(private val project: Project, private val coroutineScope: Co
     fun runChecker(module: ModuleLocation, onlyResolve: Boolean = false) =
         runChecker(module.libraryName, module.locationKind == ModuleLocation.LocationKind.TEST, module, null, onlyResolve)
 
+    private val activeChecks = AtomicInteger()
+
     private val backgroundJobs = ConcurrentHashMap<ModuleLocation, Job>()
 
     /**
@@ -140,7 +149,7 @@ class RunnerService(private val project: Project, private val coroutineScope: Co
      * The new check supersedes it, so its results would be outdated anyway.
      */
     fun runBackgroundChecker(module: ModuleLocation): Job {
-        val job = runChecker(module)
+        val job = runChecker(module.libraryName, module.locationKind == ModuleLocation.LocationKind.TEST, module, null, false, null, null, null, null, true)
         backgroundJobs.put(module, job)?.cancel()
         job.invokeOnCompletion { backgroundJobs.remove(module, job) }
         return job

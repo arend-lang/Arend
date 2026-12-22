@@ -12,6 +12,7 @@ import org.arend.core.definition.Definition;
 import org.arend.module.error.DefinitionNotFoundError;
 import org.arend.module.error.ModuleNotFoundError;
 import org.arend.naming.reference.GlobalReferable;
+import org.arend.naming.reference.LocatedReferable;
 import org.arend.naming.reference.Referable;
 import org.arend.naming.reference.TCDefReferable;
 import org.arend.naming.resolving.CollectingResolverListener;
@@ -42,7 +43,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
@@ -54,7 +55,7 @@ public class ArendCheckerImpl implements ArendChecker {
   private boolean myResolutionFailed;
   private Map<ModuleLocation, GroupData> myDependencies;
   private ConcreteProvider myConcreteProvider;
-  private final ReentrantLock myTCDefLock = new ReentrantLock();
+  private long myResolvedStamp;
 
   public ArendCheckerImpl(ArendServerImpl server, List<? extends ModuleLocation> modules) {
     myServer = server;
@@ -65,23 +66,16 @@ public class ArendCheckerImpl implements ArendChecker {
     return myLogger;
   }
 
-  private void withTCDefLock(Runnable runnable) {
-    myTCDefLock.lock();
-    try {
-      runnable.run();
-    } finally {
-      myTCDefLock.unlock();
-    }
-  }
-
   private void invalidateDefinition(TCDefReferable definition) {
-    withTCDefLock(() -> {
+    TypecheckingJobs jobs = myServer.getTypecheckingJobs();
+    jobs.withLock(() -> {
       Set<? extends TCDefReferable> updatedSet = myServer.getDependencyCollector().update(definition);
       myLogger.info(() -> "Updated definitions " + updatedSet);
-      ComputationRunner.getCancellationIndicator().cancel(updatedSet);
+      jobs.invalidate(updatedSet);
       for (TCDefReferable updated : updatedSet) {
         myServer.getErrorService().resetDefinition(updated);
       }
+      return null;
     });
   }
 
@@ -296,6 +290,7 @@ public class ArendCheckerImpl implements ArendChecker {
             }
           }
         }
+        myResolvedStamp = myServer.getTypecheckingJobs().getStamp();
         return true;
       });
 
@@ -347,102 +342,375 @@ public class ArendCheckerImpl implements ArendChecker {
     return definition.accept(new ReplaceTCRefVisitor(renamed), null);
   }
 
-  private static void addOwner(TCDefReferable referable, int index, ConcreteProvider concreteProvider, Map<TCDefReferable, Integer> owners) {
-    if (owners.putIfAbsent(referable, index) == null && concreteProvider.getConcrete(referable) instanceof Concrete.ResolvableDefinition definition) {
+  private static void addOwner(TCDefReferable referable, int index, ConcreteProvider concreteProvider, Map<TCDefReferable, Integer> owners, Set<TCDefReferable> definitions) {
+    if (owners.putIfAbsent(referable, index) != null) return;
+    definitions.add(referable);
+    if (concreteProvider.getConcrete(referable) instanceof Concrete.ResolvableDefinition definition) {
       for (TCDefReferable usedDefinition : definition.getUsedDefinitions()) {
-        addOwner(usedDefinition, index, concreteProvider, owners);
+        addOwner(usedDefinition, index, concreteProvider, owners, definitions);
       }
     }
   }
 
   /**
-   * Typechecks collected definitions in several threads.
-   * Every definition (or a group of mutually recursive ones) is checked by its own listener after all of its dependencies.
-   * The listeners share only thread-safe collections and data that is not modified during typechecking.
+   * Orders and claims definitions that are not typechecked yet, and typechecks them.
    *
-   * @param allListeners    listeners that are used will be added to this list.
-   * @return elements that were typechecked. Some of them may be missing only if the computation was cancelled.
+   * <p>Every definition (or a group of mutually recursive ones) is checked by its own listener after all of its dependencies.
+   * The listeners share only thread-safe collections and data that is not modified during typechecking.
+   * The results are committed as soon as they are ready, so that they can be used by other jobs.
    */
-  private List<CollectingOrderingListener.Element> typecheckInParallel(CollectingOrderingListener collector, Ordering ordering, ConcreteProvider concreteProvider, DependencyCollector dependencyCollector, ErrorReporter errorReporter, Map<TCDefReferable, Set<TCDefReferable>> usedInstances, TypecheckingCancellationIndicator indicator, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads, List<TypecheckingOrderingListener> allListeners) {
-    List<List<CollectingOrderingListener.Element>> parts = collector.getParts();
-    Map<TCDefReferable, Integer> owners = new HashMap<>();
-    for (int i = 0; i < parts.size(); i++) {
-      for (CollectingOrderingListener.Element element : parts.get(i)) {
-        for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
-          addOwner(definition.getData(), i, concreteProvider, owners);
+  private class Round {
+    private class Part {
+      final List<CollectingOrderingListener.Element> elements;
+      final Set<TCDefReferable> definitions = new LinkedHashSet<>(); // together with used ones
+      final ListErrorReporter errorReporter = new ListErrorReporter();
+      final Map<TCDefReferable, Set<TCDefReferable>> usedInstances = new ConcurrentHashMap<>();
+      final DependencyCollector dependencyCollector = new DependencyCollector(myServer);
+      TypecheckingOrderingListener listener;
+      TypecheckingJobs.Claim claim; // null if the part is checked by a custom checker
+      volatile boolean committed;
+      volatile boolean released;
+
+      Part(List<CollectingOrderingListener.Element> elements) {
+        this.elements = elements;
+      }
+    }
+
+    final List<Concrete.ResolvableDefinition> requested; // null means all definitions of modules
+    final ArendCheckerFactory checkerFactory;
+    final Set<TCDefReferable> concreteReferences;
+    final Map<TCDefReferable, TCDefReferable> renamed;
+    final TypecheckingCancellationIndicator indicator;
+    final TypecheckingJobs.Job job;
+    final Set<ModuleLocation> visitedModules;
+
+    final TypecheckingJobs jobs = myServer.getTypecheckingJobs();
+    final TaskGraph graph = new TaskGraph();
+    final Set<TypecheckingJobs.Claim> awaited = ConcurrentHashMap.newKeySet();
+    List<Part> parts = List.of();
+    Map<ModuleLocation, Map<LocatedReferable, List<GeneralError>>> staleErrors = new HashMap<>();
+    long stamp;
+    volatile boolean incomplete;
+    final AtomicInteger checked = new AtomicInteger();
+
+    Round(List<Concrete.ResolvableDefinition> requested, ArendCheckerFactory checkerFactory, Set<TCDefReferable> concreteReferences, Map<TCDefReferable, TCDefReferable> renamed, TypecheckingCancellationIndicator indicator, TypecheckingJobs.Job job, Set<ModuleLocation> visitedModules) {
+      this.requested = requested;
+      this.checkerFactory = checkerFactory;
+      this.concreteReferences = concreteReferences;
+      this.renamed = renamed;
+      this.indicator = indicator;
+      this.job = job;
+      this.visitedModules = visitedModules;
+    }
+
+    /**
+     * @return true if some of the definitions were not checked because another job released its claims, so another round is required.
+     */
+    boolean run(ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, boolean firstRound, int numberOfThreads) {
+      try {
+        jobs.withOrderingLock(() -> {
+          prepare(progressReporter);
+          return null;
+        });
+        if (firstRound && !parts.isEmpty()) {
+          progressReporter.beginProcessing(parts.stream().flatMap(part -> part.elements.stream()).map(CollectingOrderingListener.Element::getAllDefinitions).toList());
+        }
+        if (numberOfThreads > 1) {
+          graph.run(numberOfThreads, "arend-typechecker", job);
+        } else {
+          graph.runInCurrentThread(job);
+        }
+        return incomplete;
+      } finally {
+        for (Part part : parts) {
+          if (!part.committed) release(part);
+        }
+        // Errors are stored when they are found, but reporters receive them in the order of definitions
+        for (Part part : parts) {
+          if (part.committed) part.errorReporter.getErrorList().forEach(myServer.getErrorService()::notifyReporters);
         }
       }
     }
 
-    List<Set<Integer>> dependencies = new ArrayList<>(parts.size());
-    for (int i = 0; i < parts.size(); i++) {
-      Set<Integer> partDependencies = new HashSet<>();
-      for (CollectingOrderingListener.Element element : parts.get(i)) {
-        for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
-          for (TCDefReferable dependency : ordering.getDependencies().getOrDefault(definition.getData(), Collections.emptyList())) {
-            Integer owner = owners.get(dependency);
-            if (owner != null && owner != i) partDependencies.add(owner);
+    private void prepare(ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
+      while (true) {
+        indicator.checkCanceled();
+        stamp = jobs.getStamp();
+        Map<TCDefReferable, TypecheckingJobs.Claim> claimed = new HashMap<>();
+        DependencyCollector dependencyCollector = new DependencyCollector(myServer);
+        CollectingOrderingListener collector = new CollectingOrderingListener();
+        Ordering ordering = new Ordering(myServer.getInstanceScopeProvider(), myConcreteProvider, collector, dependencyCollector, new GroupComparator(myDependencies));
+        ordering.setExcluded(ref -> {
+          // The claim may disappear at any moment, but the definition was not checked when it was ordered
+          if (claimed.containsKey(ref)) return true;
+          TypecheckingJobs.Claim claim = jobs.getClaim(ref);
+          if (claim == null) return false;
+          claimed.put(ref, claim);
+          return true;
+        });
+
+        if (requested == null) {
+          List<ConcreteGroup> groups = new ArrayList<>(myModules.size());
+          for (ModuleLocation module : myModules) {
+            GroupData groupData = myDependencies.get(module);
+            if (groupData != null) groups.add(groupData.getRawGroup());
+          }
+          ordering.orderModules(groups);
+        } else {
+          for (Concrete.ResolvableDefinition definition : requested) {
+            ordering.order(definition);
           }
         }
+
+        boolean ok = jobs.withLock(() -> {
+          // If something was invalidated in the meantime, then some of the dependencies may be missing
+          if (jobs.getStamp() != stamp) return false;
+          claimDefinitions(collector, ordering, claimed, dependencyCollector, progressReporter);
+          return true;
+        });
+        if (ok) return;
       }
-      dependencies.add(partDependencies);
     }
 
-    // Some instances are not dependencies: they are used only if they are already typechecked.
-    // To get the same result as in a single thread, wait for the preceding ones and ignore the rest.
-    Map<TCDefReferable, List<TCDefReferable>> instanceDependencies = new HashMap<>();
-    for (Map.Entry<TCDefReferable, List<TCDefReferable>> entry : ordering.getInstanceDependencies().entrySet()) {
-      Integer index = owners.get(entry.getKey());
-      if (index == null) continue;
-      List<TCDefReferable> instances = new ArrayList<>(entry.getValue().size());
-      for (TCDefReferable instance : entry.getValue()) {
-        Integer owner = owners.get(instance);
-        if (owner == null || owner <= index) instances.add(instance);
-        if (owner != null && owner < index) dependencies.get(index).add(owner);
-      }
-      instanceDependencies.put(entry.getKey(), instances);
-    }
-
-    TaskGraph graph = new TaskGraph();
-    boolean[] finished = new boolean[parts.size()];
-    List<ListErrorReporter> errorReporters = new ArrayList<>(parts.size());
-    List<TypecheckingOrderingListener> listeners = new ArrayList<>(parts.size());
-    for (int i = 0; i < parts.size(); i++) {
-      ListErrorReporter partErrorReporter = new ListErrorReporter();
-      errorReporters.add(partErrorReporter);
-      TypecheckingOrderingListener listener = new TypecheckingOrderingListener(ArendCheckerFactory.DEFAULT, myServer.getInstanceScopeProvider(), instanceDependencies, concreteProvider, partErrorReporter, dependencyCollector, new GroupComparator(myDependencies), myServer.getExtensionProvider(), myServer.getRequester(), myServer.doClearLemmas());
-      listener.setUsedInstancesCollector(usedInstances);
-      listeners.add(listener);
-      int index = i;
-      graph.addTask(dependencies.get(i), () -> {
-        for (CollectingOrderingListener.Element element : parts.get(index)) {
-          indicator.checkCanceled();
-          int errorsBefore = partErrorReporter.getErrorList().size();
-          progressReporter.beginItem(element.getAllDefinitions());
-          element.feedTo(listener);
-          progressReporter.endItem(element.getAllDefinitions(), getErrorsSince(partErrorReporter, errorsBefore));
+    private void claimDefinitions(CollectingOrderingListener collector, Ordering ordering, Map<TCDefReferable, TypecheckingJobs.Claim> claimed, DependencyCollector dependencyCollector, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
+      List<Part> parts = new ArrayList<>();
+      int customPart = -1;
+      for (List<CollectingOrderingListener.Element> elements : collector.getParts()) {
+        CollectingOrderingListener.Element custom = checkerFactory == null ? null : findCustom(elements);
+        if (custom == null) {
+          parts.add(new Part(elements));
+        } else {
+          // Nothing depends on the definition checked by a custom checker, so the rest is not needed
+          customPart = parts.size();
+          parts.add(new Part(List.of(custom)));
+          break;
         }
-        finished[index] = true;
+      }
+
+      Map<TCDefReferable, Integer> owners = new HashMap<>();
+      Set<TCDefReferable> jobDefinitions = new HashSet<>();
+      for (int i = 0; i < parts.size(); i++) {
+        Part part = parts.get(i);
+        for (CollectingOrderingListener.Element element : part.elements) {
+          for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
+            if (i == customPart) {
+              part.definitions.add(definition.getData());
+            } else {
+              addOwner(definition.getData(), i, myConcreteProvider, owners, part.definitions);
+            }
+          }
+        }
+        jobDefinitions.addAll(part.definitions);
+      }
+
+      // Definitions may have been changed after they were resolved. The change triggers a new check, so these ones are not needed.
+      if (jobs.isInvalidatedSince(jobDefinitions, myResolvedStamp)) {
+        indicator.cancel();
+        throw new ComputationInterruptedException();
+      }
+
+      List<TypecheckingJobs.Claim> ownClaims = new ArrayList<>();
+      List<Set<TypecheckingJobs.Claim>> externalDependencies = new ArrayList<>(parts.size());
+      GroupComparator comparator = new GroupComparator(myDependencies);
+      for (int i = 0; i < parts.size(); i++) {
+        Part part = parts.get(i);
+        Set<Integer> dependencies = new HashSet<>();
+        Set<TypecheckingJobs.Claim> external = new HashSet<>();
+        for (CollectingOrderingListener.Element element : part.elements) {
+          for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
+            for (TCDefReferable dependency : ordering.getDependencies().getOrDefault(definition.getData(), Collections.emptyList())) {
+              Integer owner = owners.get(dependency);
+              if (owner != null) {
+                if (owner != i) dependencies.add(owner);
+              } else {
+                TypecheckingJobs.Claim claim = claimed.get(dependency);
+                if (claim != null) external.add(claim);
+              }
+            }
+          }
+        }
+
+        // Some instances are not dependencies: they are used only if they are already typechecked.
+        // To get the same result as in a single thread, wait for the preceding ones and ignore the rest.
+        // The same applies to instances that are being checked by other jobs.
+        Map<TCDefReferable, List<TCDefReferable>> instanceDependencies = new HashMap<>();
+        for (TCDefReferable definition : part.definitions) {
+          List<TCDefReferable> allInstances = ordering.getInstanceDependencies().get(definition);
+          if (allInstances == null) continue;
+          List<TCDefReferable> instances = new ArrayList<>(allInstances.size());
+          for (TCDefReferable instance : allInstances) {
+            Integer owner = owners.get(instance);
+            if (owner != null) {
+              if (owner <= i) instances.add(instance);
+              if (owner < i) dependencies.add(owner);
+            } else {
+              TypecheckingJobs.Claim claim = jobs.getClaim(instance);
+              if (claim != null) external.add(claim);
+              if (claim != null || instance.isTypechecked()) instances.add(instance);
+            }
+          }
+          instanceDependencies.put(definition, instances);
+        }
+
+        ArendCheckerFactory factory = i == customPart ? checkerFactory : ArendCheckerFactory.DEFAULT;
+        part.listener = new TypecheckingOrderingListener(factory, myServer.getInstanceScopeProvider(), instanceDependencies, myConcreteProvider, part.errorReporter, part.dependencyCollector, comparator, myServer.getExtensionProvider(), myServer.getRequester(), myServer.doClearLemmas());
+        // A custom checker (the IDE's expression actions) typechecks renamed copies, whose instance
+        // choices belong to no real definition, so it does not record. The dependencies it needs
+        // are real definitions typechecked for good, and they do: left unrecorded, they would
+        // stay so, since nothing typechecks them again.
+        if (i != customPart) part.listener.setUsedInstancesCollector(part.usedInstances);
+
+        int index = graph.addTask(dependencies, () -> check(part, progressReporter), () -> {
+          incomplete = true;
+          release(part);
+        });
+        if (i != customPart) {
+          part.claim = new TypecheckingJobs.Claim(part.definitions, () -> graph.prioritize(index));
+          ownClaims.add(part.claim);
+        }
+        externalDependencies.add(external);
+      }
+
+      // From now on, other jobs may wait for this one
+      this.parts = parts;
+      dependencyCollector.copyTo(myServer.getDependencyCollector());
+      if (requested == null) {
+        staleErrors = getStaleErrors(parts);
+      }
+      indicator.setDefinitions(jobDefinitions);
+      for (TypecheckingJobs.Claim claim : ownClaims) {
+        jobs.addClaim(claim);
+      }
+
+      // Requested definitions may be claimed by other jobs, so wait for all of them, not only for dependencies
+      awaited.addAll(claimed.values());
+      List<Runnable> actions = new ArrayList<>();
+      for (TypecheckingJobs.Claim claim : awaited) {
+        waitFor(graph.addTask(Collections.emptyList(), checked::incrementAndGet, () -> incomplete = true), claim, actions);
+      }
+      for (int i = 0; i < parts.size(); i++) {
+        for (TypecheckingJobs.Claim claim : externalDependencies.get(i)) {
+          waitFor(i, claim, actions);
+        }
+      }
+      actions.forEach(Runnable::run);
+
+      myLogger.info(() -> "Collected definitions (" + collector.getElements().size() + ") for " + myModules + "; waiting for other computations: " + awaited.size());
+    }
+
+    private void waitFor(int task, TypecheckingJobs.Claim claim, List<Runnable> actions) {
+      graph.addExternalDependency(task);
+      actions.add(() -> {
+        claim.prioritize();
+        claim.onFinished(ok -> graph.finishExternalDependency(task, ok));
       });
     }
 
-    allListeners.addAll(listeners);
-    try {
-      graph.run(numberOfThreads, "arend-typechecker");
-    } catch (ComputationInterruptedException e) {
-      if (indicator.isInvalidated()) throw e;
+    private CollectingOrderingListener.Element findCustom(List<CollectingOrderingListener.Element> elements) {
+      for (CollectingOrderingListener.Element element : elements) {
+        List<? extends Concrete.ResolvableDefinition> definitions = element.getAllDefinitions();
+        if (definitions.stream().noneMatch(definition -> concreteReferences.contains(definition.getData()))) continue;
+        List<Concrete.ResolvableDefinition> newDefinitions = new ArrayList<>(definitions.size());
+        for (Concrete.ResolvableDefinition definition : definitions) {
+          newDefinitions.add(concreteReferences.contains(definition.getData()) ? definition : copyDefinition(definition, renamed));
+        }
+        return element.replace(newDefinitions);
+      }
+      return null;
     }
 
-    List<CollectingOrderingListener.Element> result = new ArrayList<>();
-    for (int i = 0; i < parts.size(); i++) {
-      if (finished[i]) {
-        result.addAll(parts.get(i));
-        errorReporters.get(i).reportTo(errorReporter);
-      } else {
-        listeners.get(i).computationInterrupted();
+    /**
+     * Whole-module typechecking also clears the errors stored under referables that are not part of the resolved
+     * definitions (e.g. auxiliary definitions generated by metas during typechecking, or orphaned referables),
+     * which the resolution phase cannot reset. The errors of the resolved definitions that are not re-typechecked
+     * are kept: a module may be typechecked piecemeal, as a dependency of several other modules, and these
+     * definitions are up-to-date and are not reported again. Stale errors of such definitions are handled during
+     * resolution (they are forced to be re-typechecked).
+     *
+     * @return errors that should be removed when the first definition of the module is checked.
+     */
+    private Map<ModuleLocation, Map<LocatedReferable, List<GeneralError>>> getStaleErrors(List<Part> parts) {
+      Set<ModuleLocation> modules = new HashSet<>();
+      for (Part part : parts) {
+        for (TCDefReferable definition : part.definitions) {
+          ModuleLocation module = definition.getLocation();
+          if (module != null && !visitedModules.contains(module)) modules.add(module);
+        }
       }
+      visitedModules.addAll(modules);
+
+      Map<ModuleLocation, Set<LocatedReferable>> resolved = new HashMap<>();
+      return myServer.getErrorService().getTypecheckingErrors(modules, ref -> resolved.computeIfAbsent(ref.getLocation(), module -> {
+        GroupData groupData = myDependencies.get(module);
+        if (groupData == null) groupData = module == null ? null : myServer.getGroupData(module);
+        Collection<DefinitionData> definitions = groupData == null ? null : groupData.getResolvedDefinitions();
+        Set<LocatedReferable> result = new HashSet<>();
+        if (definitions != null) {
+          for (DefinitionData data : definitions) result.add(data.definition().getData());
+        }
+        return result;
+      }).contains(ref));
     }
-    return result;
+
+    private void check(Part part, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
+      for (CollectingOrderingListener.Element element : part.elements) {
+        indicator.checkCanceled();
+        int errorsBefore = part.errorReporter.getErrorList().size();
+        progressReporter.beginItem(element.getAllDefinitions());
+        element.feedTo(part.listener);
+        progressReporter.endItem(element.getAllDefinitions(), getErrorsSince(part.errorReporter, errorsBefore));
+      }
+      commit(part);
+      checked.addAndGet(part.elements.size());
+    }
+
+    private void commit(Part part) {
+      jobs.withLock(() -> {
+        // The results are kept even if the job is cancelled, unless the definitions themselves are outdated
+        if (jobs.isInvalidatedSince(part.definitions, stamp)) throw new ComputationInterruptedException();
+
+        // Drop the previously stored errors before storing the fresh ones, so that errors that are no longer produced
+        // (e.g. an error that disappeared once the code was fixed, possibly after being broken and restored) do not linger.
+        if (part.claim != null) {
+          for (TCDefReferable definition : part.definitions) {
+            ModuleLocation module = definition.getLocation();
+            Map<LocatedReferable, List<GeneralError>> stale = module == null ? null : staleErrors.remove(module);
+            if (stale != null) myServer.getErrorService().removeTypecheckingErrors(stale);
+            myServer.getErrorService().resetDefinition(definition);
+          }
+
+          // A definition that picked nothing still has a recorded set, so that "used none" can be told apart from "never recorded"
+          for (CollectingOrderingListener.Element element : part.elements) {
+            for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
+              part.usedInstances.putIfAbsent(definition.getData(), Collections.emptySet());
+            }
+          }
+          for (Map.Entry<TCDefReferable, Set<TCDefReferable>> entry : part.usedInstances.entrySet()) {
+            Definition typechecked = entry.getKey().getTypechecked();
+            if (typechecked != null) typechecked.setUsedInstances(Set.copyOf(entry.getValue()));
+          }
+        }
+
+        part.errorReporter.getErrorList().forEach(myServer.getErrorService()::store);
+        part.dependencyCollector.copyTo(myServer.getDependencyCollector());
+        if (part.claim != null) jobs.removeClaim(part.claim);
+        part.committed = true;
+        return null;
+      });
+      if (part.claim != null) part.claim.notifyFinished(true);
+    }
+
+    /** Must not be invoked while the part is being checked. */
+    private void release(Part part) {
+      jobs.withLock(() -> {
+        if (part.released) return null;
+        part.released = true;
+        part.listener.computationInterrupted();
+        if (part.claim != null) jobs.removeClaim(part.claim);
+        return null;
+      });
+      if (part.claim != null) part.claim.notifyFinished(false);
+    }
   }
 
   private int typecheck(@Nullable List<FullName> definitions, @Nullable ArendCheckerFactory checkerFactory, @Nullable Map<TCDefReferable, TCDefReferable> renamed, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads) {
@@ -487,183 +755,39 @@ public class ArendCheckerImpl implements ArendChecker {
         }
       }
 
-      if (!Prelude.isInitialized()) {
-        GroupData prelude = myDependencies.get(Prelude.MODULE_LOCATION);
-        new Prelude.PreludeTypechecking(concreteProvider).typecheckDefinitions(prelude.getResolvedDefinitions().stream().map(DefinitionData::definition).toList(), UnstoppableCancellationIndicator.INSTANCE);
-        Prelude.initialize(prelude.getRawGroup());
+      // Definitions of Prelude are shared by all servers
+      synchronized (Prelude.class) {
+        if (!Prelude.isInitialized()) {
+          GroupData prelude = myDependencies.get(Prelude.MODULE_LOCATION);
+          new Prelude.PreludeTypechecking(concreteProvider).typecheckDefinitions(prelude.getResolvedDefinitions().stream().map(DefinitionData::definition).toList(), UnstoppableCancellationIndicator.INSTANCE);
+          Prelude.initialize(prelude.getRawGroup());
+        }
       }
 
-      DependencyCollector dependencyCollector = new DependencyCollector(myServer);
-      CollectingOrderingListener collector = new CollectingOrderingListener();
-      Ordering ordering = new Ordering(myServer.getInstanceScopeProvider(), concreteProvider, collector, dependencyCollector, new GroupComparator(myDependencies));
-
+      TypecheckingJobs jobs = myServer.getTypecheckingJobs();
       TypecheckingCancellationIndicator typecheckingIndicator = new TypecheckingCancellationIndicator(indicator);
-      new BooleanComputationRunner().run(typecheckingIndicator, () -> {
-        myLogger.info(() -> "<Lock> Typechecking of definitions " + (definitions == null ? "in " + myModules : definitions));
-
-        withTCDefLock(() -> {
-          if (concreteDefinitions == null) {
-            List<ConcreteGroup> groups = new ArrayList<>(myModules.size());
-            for (ModuleLocation module : myModules) {
-              GroupData groupData = myDependencies.get(module);
-              if (groupData != null) groups.add(groupData.getRawGroup());
-            }
-            ordering.orderModules(groups);
-          } else {
-            for (Concrete.ResolvableDefinition definition : concreteDefinitions) {
-              ordering.order(definition);
+      int[] checked = new int[1];
+      boolean ok = new BooleanComputationRunner().run(typecheckingIndicator, () -> {
+        TypecheckingJobs.Job job = jobs.startJob(typecheckingIndicator, numberOfThreads);
+        Set<ModuleLocation> visitedModules = new HashSet<>();
+        try {
+          boolean again = true;
+          for (boolean first = true; again; first = false) {
+            Round round = new Round(concreteDefinitions, checkerFactory, concreteReferences, renamed, typecheckingIndicator, job, visitedModules);
+            try {
+              again = round.run(progressReporter, first, numberOfThreads);
+            } finally {
+              checked[0] += round.checked.get();
             }
           }
-          typecheckingIndicator.setElements(collector.getElements());
-        });
-
-        if (!collector.isEmpty()) {
-          myLogger.info(() -> "Collected definitions (" + collector.getElements().size() + ") for " + (definitions == null ? myModules : definitions));
-
-          ListErrorReporter listErrorReporter = new ListErrorReporter();
-          TypecheckingOrderingListener dependencyTypechecker = new TypecheckingOrderingListener(ArendCheckerFactory.DEFAULT, myServer.getInstanceScopeProvider(), ordering.getInstanceDependencies(), concreteProvider, listErrorReporter, dependencyCollector, new GroupComparator(myDependencies), myServer.getExtensionProvider(), myServer.getRequester(), myServer.doClearLemmas());
-          TypecheckingOrderingListener typechecker = checkerFactory == null ? dependencyTypechecker : new TypecheckingOrderingListener(checkerFactory, myServer.getInstanceScopeProvider(), ordering.getInstanceDependencies(), concreteProvider, listErrorReporter, dependencyCollector, new GroupComparator(myDependencies), myServer.getExtensionProvider(), myServer.getRequester(), myServer.doClearLemmas());
-
-          // A custom checker (the IDE's expression actions) typechecks renamed copies, whose instance
-          // choices belong to no real definition, so it does not record. The dependencies it needs
-          // are real definitions typechecked for good, and they do: left unrecorded, they would
-          // stay so, since nothing typechecks them again.
-          Map<TCDefReferable, Set<TCDefReferable>> usedInstances = new ConcurrentHashMap<>();
-          dependencyTypechecker.setUsedInstancesCollector(usedInstances);
-          List<CollectingOrderingListener.Element> recordedElements = new ArrayList<>();
-          List<TypecheckingOrderingListener> listeners = new ArrayList<>(List.of(dependencyTypechecker, typechecker));
-          boolean inParallel = checkerFactory == null && numberOfThreads > 1 && collector.getElements().size() > 1;
-
-          try {
-            progressReporter.beginProcessing(collector.getElements().stream().map(CollectingOrderingListener.Element::getAllDefinitions).toList());
-            if (inParallel) {
-              recordedElements.addAll(typecheckInParallel(collector, ordering, concreteProvider, dependencyCollector, listErrorReporter, usedInstances, typecheckingIndicator, progressReporter, numberOfThreads, listeners));
-            } else for (CollectingOrderingListener.Element element : collector.getElements()) {
-              typecheckingIndicator.checkCanceled();
-              int errorsBefore = listErrorReporter.getErrorList().size();
-              progressReporter.beginItem(element.getAllDefinitions());
-
-              if (checkerFactory == null) {
-                element.feedTo(typechecker);
-                recordedElements.add(element);
-              } else {
-                boolean found = false;
-                List<? extends Concrete.ResolvableDefinition> allDefinitions = element.getAllDefinitions();
-                for (Concrete.ResolvableDefinition definition : allDefinitions) {
-                  if (concreteReferences.contains(definition.getData())) {
-                    found = true;
-                    break;
-                  }
-                }
-
-                if (found) {
-                  List<Concrete.ResolvableDefinition> newDefinitions = new ArrayList<>(allDefinitions.size());
-                  for (Concrete.ResolvableDefinition definition : allDefinitions) {
-                    newDefinitions.add(concreteReferences.contains(definition.getData()) ? definition : copyDefinition(definition, renamed));
-                  }
-                  element.replace(newDefinitions).feedTo(typechecker);
-                  break;
-                } else {
-                  element.feedTo(dependencyTypechecker);
-                  recordedElements.add(element);
-                }
-              }
-
-              progressReporter.endItem(element.getAllDefinitions(), getErrorsSince(listErrorReporter, errorsBefore));
-            }
-
-            // Only in parallel mode some elements may be missing, and only if the computation was cancelled
-            List<CollectingOrderingListener.Element> checkedElements = inParallel ? recordedElements : collector.getElements();
-            withTCDefLock(() -> {
-              if (inParallel) {
-                if (typecheckingIndicator.isInvalidated()) throw new ComputationInterruptedException();
-              } else {
-                typecheckingIndicator.checkCanceled();
-              }
-              if (checkerFactory == null) {
-                // Drop the previously stored typechecking errors before re-reporting the fresh ones,
-                // so that stale errors that are no longer produced (e.g. an error that disappeared
-                // once the code was fixed, possibly after being broken and restored) do not linger in
-                // the error map. Errors that are still present are reported again right afterwards.
-                if (definitions == null) {
-                  // Whole-module typechecking: in every module that has at least one definition
-                  // re-typechecked in this run, clear the errors of the re-typechecked definitions and
-                  // also the errors stored under referables that are not part of the resolved
-                  // definitions (e.g. auxiliary definitions generated by metas during typechecking, or
-                  // orphaned referables), which the resolution phase cannot reset. The errors of the
-                  // resolved definitions that are not re-typechecked here are kept: a module may be
-                  // typechecked piecemeal, as a dependency of several other modules, and the errors of
-                  // its definitions checked by an earlier run would otherwise be lost, since those
-                  // definitions are up-to-date and are not reported again. Stale errors of such
-                  // definitions are handled during resolution (they are forced to be re-typechecked).
-                  // Modules whose definitions are all up-to-date (nothing in the collector) keep their
-                  // errors untouched.
-                  Set<ModuleLocation> modulesToClear = new HashSet<>();
-                  Set<TCDefReferable> retypechecked = new HashSet<>();
-                  for (CollectingOrderingListener.Element element : checkedElements) {
-                    for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
-                      retypechecked.add(definition.getData());
-                      ModuleLocation module = definition.getData().getLocation();
-                      if (module != null) modulesToClear.add(module);
-                    }
-                  }
-                  for (ModuleLocation module : modulesToClear) {
-                    GroupData groupData = myDependencies.get(module);
-                    if (groupData == null) groupData = myServer.getGroupData(module);
-                    Collection<DefinitionData> resolved = groupData == null ? null : groupData.getResolvedDefinitions();
-                    if (resolved == null) {
-                      myServer.getErrorService().clearTypecheckingErrors(module);
-                    } else {
-                      Set<TCDefReferable> keep = new HashSet<>();
-                      for (DefinitionData definitionData : resolved) {
-                        TCDefReferable referable = definitionData.definition().getData();
-                        if (!retypechecked.contains(referable)) keep.add(referable);
-                      }
-                      myServer.getErrorService().clearTypecheckingErrors(module, keep);
-                    }
-                  }
-                } else {
-                  // Targeted typechecking of specific definitions: only reset the definitions that
-                  // are actually re-typechecked, to avoid dropping errors of other definitions in
-                  // the same module that are not re-checked in this run.
-                  for (CollectingOrderingListener.Element element : checkedElements) {
-                    for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
-                      myServer.getErrorService().resetDefinition(definition.getData());
-                    }
-                  }
-                }
-              }
-              // a definition that picked nothing still has a recorded set, so that "used none" can
-              // be told apart from "never recorded" -- but only one the recording listener checked:
-              // what a custom checker saw, or never reached, was not recorded and must not look it
-              for (CollectingOrderingListener.Element element : recordedElements) {
-                for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
-                  usedInstances.putIfAbsent(definition.getData(), Collections.emptySet());
-                }
-              }
-              for (Map.Entry<TCDefReferable, Set<TCDefReferable>> entry : usedInstances.entrySet()) {
-                Definition typechecked = entry.getKey().getTypechecked();
-                if (typechecked != null) typechecked.setUsedInstances(Set.copyOf(entry.getValue()));
-              }
-              listErrorReporter.reportTo(myServer.getErrorService());
-              dependencyCollector.copyTo(myServer.getDependencyCollector());
-            });
-
-            myLogger.info(() -> "<Unlock> Typechecking of definitions (" + collector.getElements().size() + ") " + (definitions == null ? "in " + myModules : definitions) + " is commited");
-          } catch (Exception | StackOverflowError e) {
-            for (TypecheckingOrderingListener listener : listeners) {
-              listener.computationInterrupted();
-            }
-            myLogger.info(() -> "<Unlock> Typechecking of definitions (" + collector.getElements().size() + ") " + (definitions == null ? "in " + myModules : definitions) + " is interrupted");
-            throw e;
-          }
+        } finally {
+          jobs.finishJob(job);
         }
-
         return true;
       });
 
-      myLogger.info(() -> "End typechecking definitions (" + collector.getElements().size() + ") " + (definitions == null ? "in " + myModules : definitions));
-      return collector.getElements().size();
+      myLogger.info(() -> "End typechecking definitions (" + checked[0] + ") " + (definitions == null ? "in " + myModules : definitions) + (ok ? "" : "; the computation is interrupted"));
+      return checked[0];
     } finally {
       myServer.notifyTypecheckingFinished();
     }

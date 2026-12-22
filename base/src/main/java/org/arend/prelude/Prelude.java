@@ -43,7 +43,7 @@ import java.util.function.Consumer;
 import static org.arend.core.expr.ExpressionFactory.*;
 
 public class Prelude implements ArendPrelude {
-  private static boolean IS_INITIALIZED = false;
+  private static volatile boolean IS_INITIALIZED = false;
   public static final Prelude INSTANCE = new Prelude();
   public static final Version VERSION = GeneratedVersion.VERSION;
 
