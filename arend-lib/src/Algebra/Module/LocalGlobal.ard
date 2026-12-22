@@ -27,6 +27,16 @@
 \open Monoid
 \open SubMonoid
 
+-- | If a property of natural numbers is closed under successors, then a finite family of witnesses can be replaced by a single one.
+\lemma fin-uniform {n : Nat} (P : Fin n -> Nat -> \Prop) (Ps : \Pi (j : Fin n) (k : Nat) -> P j k -> P j (suc k)) (Pe : \Pi (j : Fin n) -> ∃ (k : Nat) (P j k)) : ∃ (k : Nat) (\Pi (j : Fin n) -> P j k)
+  => \have (inP h) => FinSet.finiteAC Pe
+     \in inP (NatBSemilattice.FinJoin \lam j => (h j).1, \lam j => transport (P j) (<=_exists $ NatBSemilattice.FinJoin-cond j {\lam j => (h j).1}) $ add (Ps j) (h j).2)
+  \where {
+    \protected \lemma add {P : Nat -> \Prop} (Ps : \Pi (k : Nat) -> P k -> P (suc k)) {k d : Nat} (p : P k) : P (k Nat.+ d) \elim d
+      | 0 => p
+      | suc d => Ps _ (add Ps p)
+  }
+
 -- | Two elements are equal if they are equal locally.
 \lemma local-equals {R : CRing} {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M : LModule R} {x y : M}
                     (p : \Pi (j : Fin l.len) -> ∃ (n : Nat) (pow (l j).2 n *c x = pow (l j).2 n *c y)) : x = y

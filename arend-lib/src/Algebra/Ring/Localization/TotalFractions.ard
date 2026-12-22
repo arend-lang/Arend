@@ -1,0 +1,148 @@
+{- | The total ring of fractions of a commutative ring `A`, that is, the localization of `A` at the set of regular elements ({TotalFractions}).
+ -   The map {fraction} from `A` to its total ring of fractions is injective ({fraction-inj}).
+ -   A fraction belongs to `A` ({IsRingElement}) if this holds locally ({ringElement-local}).
+ -   Two fractions are associate if they differ by an invertible element of `A` ({IsAssociate}). This property is also local ({associate-char}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\open Monoid
+\open SubMonoid
+\open CMonoid
+
+-- | The total ring of fractions.
+\func TotalFractions (A : CRing) : CRing
+  => LocRing (regulars {A})
+
+-- | The map from a ring to its total ring of fractions. It is opaque, so that fractions do not unfold to representatives.
+\sfunc fraction {A : CRing} : RingHom A (TotalFractions A)
+  => locR
+
+\lemma fraction-isLocalization {A : CRing} : RingLocalization (regulars {A}) (TotalFractions A) fraction
+  => transportInv (RingLocalization (regulars {A}) (TotalFractions A)) (\peval fraction) LocRing.isLocalization
+
+\lemma fraction-inj {A : CRing} : IsInj (fraction {A})
+  => fraction-isLocalization.inL-inj \lam tr p => tr (*-comm *> p *> *-comm)
+
+-- | An element of the ring is invertible as a fraction if and only if it is regular.
+\lemma fraction-inv {A : CRing} {t : A} : Inv (fraction t) <-> A.IsRegularElem t
+  => (\lam ti => \case fraction-isLocalization.inv-char.1 ti \with {
+        | inP (y,yr) => A.LDiv_IsRegular (LDiv.make y idp) yr
+      }, \lam tr => fraction-isLocalization.localization-inv tr)
+
+-- | A homomorphism that preserves regular elements extends to the total rings of fractions.
+\func fractionMap {A B : CRing} (f : RingHom A B) (fr : \Pi {t : A} -> A.IsRegularElem t -> B.IsRegularElem (f t)) : RingHom (TotalFractions A) (TotalFractions B)
+  => fraction-isLocalization.liftHom (fraction RingHom.∘ f) \lam tr => fraction-inv.2 (fr tr)
+  \where {
+    \lemma map-fraction {A B : CRing} {f : RingHom A B} (fr : \Pi {t : A} -> A.IsRegularElem t -> B.IsRegularElem (f t)) {a : A} : fractionMap f fr (fraction a) = fraction (f a)
+      => fraction-isLocalization.lift_inL
+
+    \lemma unique {A : CRing} {T : CRing} {g h : RingHom (TotalFractions A) T} (p : \Pi (a : A) -> g (fraction a) = h (fraction a)) {r : TotalFractions A} : g r = h r
+      => fraction-isLocalization.isEpi g h p
+  }
+
+-- | A fraction belongs to the ring.
+\type IsRingElement {A : CRing} (r : TotalFractions A) : \Prop
+  => ∃ (a : A) (fraction a = r)
+  \where {
+    \lemma product {A : CRing} {r s : TotalFractions A} (p : IsRingElement r) (q : IsRingElement s) : IsRingElement (r * s) \elim p, q
+      | inP (a,p), inP (b,q) => inP (a * b, fraction.func-* *> pmap2 (*) p q)
+
+    \lemma map {A B : CRing} {f : RingHom A B} (fr : \Pi {t : A} -> A.IsRegularElem t -> B.IsRegularElem (f t)) {r : TotalFractions A} (p : IsRingElement r) : IsRingElement (fractionMap f fr r) \elim p
+      | inP (a,p) => inP (f a, inv (fractionMap.map-fraction \lam {t} => fr {t}) *> pmap (fractionMap f \lam {t} => fr {t}) p)
+
+    -- | The ideal of elements `a` such that `a * r` belongs to the ring.
+    \func denominators {A : CRing} (r : TotalFractions A) : Ideal A \cowith
+      | contains a => IsRingElement (fraction a * r)
+      | contains_zro => inP (0, fraction.func-zro *> inv Ring.zro_*-left *> pmap (* r) (inv fraction.func-zro))
+      | contains_+ (inP (a,p)) (inP (b,q)) => inP (a + b, fraction.func-+ *> pmap2 (+) p q *> inv Ring.rdistr *> pmap (* r) (inv fraction.func-+))
+      | ideal-left {a} (inP (b,p)) => inP (a * b, fraction.func-* *> pmap (_ *) p *> inv *-assoc *> pmap (* r) (inv fraction.func-*))
+  }
+
+-- | A fraction belongs to the ring if this holds locally.
+\lemma ringElement-local.{u} {A : CRing.{u}} {r : TotalFractions A}
+  (c : Ideal.sclosure (\lam u => ∃ (B : CRing.{u}) (f : RingHom A B) (L : Localization (powers u) B f) (IsRingElement (fractionMap f (regular-localization L) r))) 1) : IsRingElement r
+  => \let I => IsRingElement.denominators r
+     \in transport IsRingElement (pmap (* r) fraction.func-ide *> ide-left) $ I.radical_ide $
+          Ideal.sclosure-univ {A} {\lam u => ∃ (B : CRing.{u}) (f : RingHom A B) (L : Localization (powers u) B f) (IsRingElement (fractionMap f (regular-localization L) r))} {I.radical}
+            (later \lam {u} (inP (B,f,L,inP (m,mp))) => power L m mp) c
+  \where {
+    \lemma power {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) {r : TotalFractions A} (m : B) (mp : fraction m = fractionMap f (regular-localization L) r)
+      : (IsRingElement.denominators r).radical u
+      => \case fraction-isLocalization.localization-surj r, Localization.localization-surj1 L m \with {
+        | inP (s,t,tr,p), inP (m',k,q) =>
+          \let | F => fractionMap f (regular-localization L)
+               | fm {a : A} : F (fraction a) = fraction (f a) => fractionMap.map-fraction (regular-localization L)
+               | e : m * f t = f s => fraction-inj $ fraction.func-* *> pmap2 (*) mp (inv fm) *> inv F.func-* *> pmap F p *> fm
+          \in \case Localization.localization-inj1 L {s * pow u k} {m' * t} $ f.func-* *> pmap (* _) (inv e) *> equation.cRing {q} *> inv f.func-* \with {
+            | inP (l,d) => inP (k + l, inP (m' * pow u l, Inv.inv-cancel-right {fraction-inv.2 tr} $ inv fraction.func-* *> pmap fraction (equation.cRing {inv d, A.pow_+ {u} {k} {l}}) *>
+                            fraction.func-* *> pmap (_ *) (inv p) *> inv *-assoc))
+          }
+      }
+  }
+
+-- | Fractions are associate if they differ by an invertible element of the ring.
+\type IsAssociate {A : CRing} (r s : TotalFractions A) : \Prop
+  => ∃ (w : A) (Inv w) (r = fraction w * s)
+  \where \protected {
+    \lemma refl {A : CRing} {r s : TotalFractions A} (p : r = s) : IsAssociate r s
+      => inP (1, Inv.ide-isInv, p *> inv ide-left *> pmap (* s) (inv fraction.func-ide))
+
+    \lemma sym {A : CRing} {r s : TotalFractions A} (p : IsAssociate r s) : IsAssociate s r \elim p
+      | inP (w,wi,p) => inP (wi.inv, Inv.lmake w wi.inv-right, inv ide-left *> pmap (* s) (inv fraction.func-ide *> pmap fraction (inv wi.inv-left) *> fraction.func-*) *> *-assoc *> pmap (_ *) (inv p))
+
+    \lemma trans {A : CRing} {r s t : TotalFractions A} (p : IsAssociate r s) (q : IsAssociate s t) : IsAssociate r t \elim p, q
+      | inP (w,wi,p), inP (v,vi,q) => inP (w * v, Inv.Inv_* wi vi, p *> pmap (_ *) q *> inv *-assoc *> pmap (* t) (inv fraction.func-*))
+
+    \lemma product {A : CRing} {r r' s s' : TotalFractions A} (p : IsAssociate r r') (q : IsAssociate s s') : IsAssociate (r * s) (r' * s') \elim p, q
+      | inP (w,wi,p), inP (v,vi,q) => inP (w * v, Inv.Inv_* wi vi, pmap2 (*) p q *> equation.cRing *> pmap (* _) (inv fraction.func-*))
+
+    \lemma inverse {A : CRing} {r r' s s' : TotalFractions A} (p : r * r' = 1) (q : s * s' = 1) (e : IsAssociate r s) : IsAssociate s' r' \elim e
+      | inP (w,wi,e) => inP (w, wi, inv ide-left *> pmap (* s') (inv p) *> pmap (\lam x => x * r' * s') e *> equation.cRing {q})
+
+    \lemma map {A B : CRing} {f : RingHom A B} (fr : \Pi {t : A} -> A.IsRegularElem t -> B.IsRegularElem (f t)) {r s : TotalFractions A} (p : IsAssociate r s) : IsAssociate (fractionMap f fr r) (fractionMap f fr s) \elim p
+      | inP (w,wi,p) => inP (f w, f.func-Inv wi, pmap (fractionMap f \lam {t} => fr {t}) p *> (fractionMap f \lam {t} => fr {t}).func-* *> pmap (* _) (fractionMap.map-fraction \lam {t} => fr {t}))
+
+    \lemma ringElement {A : CRing} {r s : TotalFractions A} (p : IsAssociate r s) (q : IsRingElement s) : IsRingElement r \elim p, q
+      | inP (w,_,p), inP (a,q) => inP (w * a, fraction.func-* *> pmap (_ *) q *> inv p)
+  }
+
+-- | Invertible fractions are associate if and only if both of their ratios belong to the ring.
+\lemma associate-char {A : CRing} {r r' s s' : TotalFractions A} (p : r * r' = 1) (q : s * s' = 1) : IsAssociate r s <-> (\Sigma (IsRingElement (r * s')) (IsRingElement (s * r')))
+  => (\case __ \with {
+        | inP (w,wi,e) => (inP (w, inv ide-right *> pmap (_ *) (inv q) *> inv *-assoc *> pmap (* s') (inv e)), inP (wi.inv,
+            \have e' : fraction wi.inv * r = s => pmap (_ *) e *> inv *-assoc *> pmap (* s) (inv fraction.func-* *> pmap fraction wi.inv-left *> fraction.func-ide) *> ide-left
+            \in inv ide-right *> pmap (_ *) (inv p) *> inv *-assoc *> pmap (* r') e'))
+      }, \lam (inP (a,ap), inP (b,bp)) => inP (a, Inv.lmake b $ fraction-inj $ fraction.func-* *> pmap2 (*) bp ap *> equation.cRing {p, q} *> inv fraction.func-ide, inv ide-right *> pmap (r *) (inv q *> *-comm) *> inv *-assoc *> pmap (* s) (inv ap)))
+
+-- | Regular elements generate the same ideal if and only if they are associate.
+\lemma associate-closure1 {A : CRing} {s t : A} (sr : A.IsRegularElem s) : (Ideal.closure1 s = Ideal.closure1 t) <-> IsAssociate (fraction s) (fraction t)
+  => (\lam p => \case Ideal.closure1-lem.1 $ transport {Ideal A} (\lam I => I s) p $ closure1-self {A} {s}, Ideal.closure1-lem.1 $ transportInv {Ideal A} (\lam I => I t) p $ closure1-self {A} {t} \with {
+        | inP (c,q), inP (d,r) => inP (c, Inv.lmake d $ sr $ inv *-assoc *> pmap (* c) (inv r) *> inv q *> inv ide-right, pmap fraction (q *> *-comm) *> fraction.func-*)
+      }, \lam e => <=-antisymmetric {IdealLattice} {Ideal.closure1 s} {Ideal.closure1 t} (contained e) (contained $ IsAssociate.sym e))
+  \where {
+    \lemma closure1-self {A : CRing} {s : A} : Ideal.closure1 s s
+      => Ideal.closure1-lem.2 $ inP (1, inv ide-right)
+
+    \lemma contained {A : CRing} {s t : A} (e : IsAssociate (fraction s) (fraction t)) {a : A} (c : Ideal.closure1 s a) : Ideal.closure1 t a
+      => \case e, Ideal.closure1-lem.1 c \with {
+        | inP (w,_,p), inP (b,q) => Ideal.closure1-lem.2 $ inP (w * b, q *> pmap (* b) (fraction-inj (p *> inv fraction.func-*) *> *-comm) *> *-assoc)
+      }
+  }

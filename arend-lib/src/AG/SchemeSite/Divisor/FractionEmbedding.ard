@@ -1,0 +1,69 @@
+{- | Embeddings of quasi-coherent modules on a scheme site into fractions of functions ({FractionEmbedding}).
+ -   Such an embedding is defined on a down-closed subset of the scheme site.
+ -   If this subset covers every element, then quasi-coherent modules with the same image are isomorphic ({fractionEmbedding-iso}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.DownSite
+\import AG.SchemeSite.QuasiCoherent.Extension
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Ring.Localization.TotalFractions
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale.PreorderSite
+
+-- | Fractions form a module over functions.
+\func fractionModule.{u} (X : SchemeSite.{u}) (a : X) : LModule.{u} (X.R a)
+  => LModule.pullback fraction (RingLModule (Fraction X a))
+
+-- | An injective morphism from a quasi-coherent module to fractions which is defined over a down-closed subset `T`.
+\record FractionEmbedding.{u} {X : SchemeSite.{u}} (T : DownSet X.P) (M : QuasiCoherentModule.{u} X) (embed : \Pi (c : X) -> T c -> LinearMap (M.mod-sections c) (fractionModule X c)) {
+  | embed-natural {d c : X} (dc : d <= c) (Td : T d) (Tc : T c) {m : M.mod-sections c} : embed d Td (M.mod-restrict dc m) = fractionRestrict dc (embed c Tc m)
+  | embed-inj {c : X} (Tc : T c) {m m' : M.mod-sections c} : embed c Tc m = embed c Tc m' -> m = m'
+
+  \type Image {c : X} (Tc : T c) (g : Fraction X c) : \Prop
+    => ∃ (m : M.mod-sections c) (embed c Tc m = g)
+
+  \func restriction {S : DownSet X.P} (S<=T : \Pi {c : X} -> S c -> T c) : FractionEmbedding S M \cowith
+    | embed c Sc => embed c (S<=T Sc)
+    | embed-natural dc Sd Sc => embed-natural dc _ _
+    | embed-inj Sc => embed-inj (S<=T Sc)
+} \where {
+  \lemma restriction-image.{u} {X : SchemeSite.{u}} {S T : DownSet X.P} {M : QuasiCoherentModule.{u} X} (f : FractionEmbedding.{u} T M) (S<=T : \Pi {c : X} -> S c -> T c) {c : X} (Sc : S c) {g : Fraction X c}
+    : FractionEmbedding.Image {f.restriction {S} (\lam {c} => S<=T {c})} Sc g <-> f.Image (S<=T Sc) g
+    => (\lam (inP (m,p)) => inP (m,p), \lam (inP (m,p)) => inP (m,p))
+}
+
+-- | Quasi-coherent modules with the same image in fractions are isomorphic.
+\lemma fractionEmbedding-iso.{u} {X : SchemeSite.{u}} {T : DownSet X.P} (Tc : \Pi (a : X) -> Cover {X.toSite} a T) {M N : QuasiCoherentModule.{u} X} (f : FractionEmbedding.{u} T M) (g : FractionEmbedding.{u} T N)
+                                 (e : \Pi {c : X} (Tc : T c) {r : Fraction X c} -> f.Image Tc r <-> g.Image Tc r) : TruncP (Iso {QMod X} {M} {N})
+  => inP $ extendIso Tc M N (map f g (\lam {c} => e {c})) (\lam {d} {c} dc Td Tc m => g.embed-inj Td $ (value f g (\lam {c} => e {c}) d Td _).2 *> f.embed-natural dc Td Tc *> pmap (fractionRestrict dc) (inv (value f g (\lam {c} => e {c}) c Tc m).2) *> inv (g.embed-natural dc Td Tc))
+      \lam c Tc => IsEquiv.fromInjSurj
+        (\lam {m} {m'} p => f.embed-inj Tc $ inv (value f g (\lam {c} => e {c}) c Tc m).2 *> pmap (g.embed c Tc) p *> (value f g (\lam {c} => e {c}) c Tc m').2)
+        (\lam n => \case (e Tc).2 (inP (n,idp)) \with {
+          | inP (m,p) => inP (m, g.embed-inj Tc $ (value f g (\lam {c} => e {c}) c Tc m).2 *> p)
+        })
+  \where \protected {
+    \lemma value.{u} {X : SchemeSite.{u}} {T : DownSet X.P} {M N : QuasiCoherentModule.{u} X} (f : FractionEmbedding.{u} T M) (g : FractionEmbedding.{u} T N)
+                     (e : \Pi {c : X} (Tc : T c) {r : Fraction X c} -> f.Image Tc r <-> g.Image Tc r) (c : X) (Tc : T c) (m : M.mod-sections c)
+      : \Sigma (n : N.mod-sections c) (g.embed c Tc n = f.embed c Tc m)
+      \level \lam s t => ext $ g.embed-inj Tc $ s.2 *> inv t.2
+      => \case (e Tc).1 (inP (m,idp)) \with {
+        | inP (n,p) => (n,p)
+      }
+
+    \func map.{u} {X : SchemeSite.{u}} {T : DownSet X.P} {M N : QuasiCoherentModule.{u} X} (f : FractionEmbedding.{u} T M) (g : FractionEmbedding.{u} T N)
+              (e : \Pi {c : X} (Tc : T c) {r : Fraction X c} -> f.Image Tc r <-> g.Image Tc r) (c : X) (Tc : T c) : LinearMap (M.mod-sections c) (N.mod-sections c) \cowith
+      | func m => (value f g (\lam {c} => e {c}) c Tc m).1
+      | func-+ {m} {m'} => g.embed-inj Tc $ (value f g (\lam {c} => e {c}) c Tc _).2 *> (f.embed c Tc).func-+ *> inv ((g.embed c Tc).func-+ *> pmap2 (fractionModule X c).+ (value f g (\lam {c} => e {c}) c Tc m).2 (value f g (\lam {c} => e {c}) c Tc m').2)
+      | func-*c {r} {m} => g.embed-inj Tc $ (value f g (\lam {c} => e {c}) c Tc _).2 *> (f.embed c Tc).func-*c *> inv ((g.embed c Tc).func-*c *> pmap (r *c {fractionModule X c}) (value f g (\lam {c} => e {c}) c Tc m).2)
+  }

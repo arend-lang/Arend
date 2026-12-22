@@ -7,6 +7,7 @@
 \import AG.SchemeSite.QuasiCoherent.ModulePresheaf
 \import Algebra.Module
 \import Algebra.Module.LinearMap
+\import Algebra.Module.LocalGlobal
 \import Algebra.Module.Localization
 \import Algebra.Monoid
 \import Algebra.Monoid.Localization
@@ -71,7 +72,7 @@
       \lam {b} ba x bx {U} b<=U => \case aG \with {
         | inP (l,lc) =>
           \let K => Ideal.sclosure \lam y => ∃ (d : U) (c : S.L) (c <= d) (cb : c <= b) (Localization (powers y) (S.R c) (S.R.F.Func (cb <=∘ ba)))
-          \in \case quasiCoherent-local.uniform (\lam j m => ∃ (n : Nat) (K (pow (l j).2.1 n * pow x m)))
+          \in \case fin-uniform (\lam j m => ∃ (n : Nat) (K (pow (l j).2.1 n * pow x m)))
                       (\lam j m (inP (n,Kn)) => inP (n, transport K *-assoc $ ideal-right {K} Kn)) (\lam j => local-radical aG (l j).2.2 ba bx b<=U) \with {
                 | inP (m,h) => inP (m, ideal-local {S.R a} {\new Array _ l.len \lam j => ((l j).1, (l j).2.1)} (inv lc) {K} {pow x m} h)
               }

@@ -1,0 +1,221 @@
+{- | Line bundles on integral scheme sites are line bundles of Cartier divisors ({lineBundle-divisor}).
+ -   It follows that the Cartier class group of an integral saturated scheme site is isomorphic to its Picard group ({classPicHom-equiv}),
+ -   and the same holds for the saturation of an arbitrary integral scheme site ({satClassPicHom-equiv}).
+ -   To construct a divisor from a line bundle `L`, we fix a basis of `L` over some non-empty element ({GenericBasis}).
+ -   Coordinates with respect to this basis embed `L` into fractions ({GenericBasis.coordinates}), and
+ -   local equations of the divisor are inverses of coordinates of local bases ({GenericBasis.datum}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.Cartier
+\import AG.SchemeSite.Divisor.CartierIntegral(nonEmpty-cover)
+\import AG.SchemeSite.Divisor.CartierLine
+\import AG.SchemeSite.Divisor.FractionEmbedding
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.Integral
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.TotalFractions
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open Cover
+\open equationModule
+\open LModule(IsBasis1)
+
+-- | Restrictions of a basis are bases.
+\lemma basis-restrict.{u} {X : SchemeSite.{u}} (L : QuasiCoherentModule.{u} X) {b a : X} (ba : b <= a) {e : L.mod-sections a} (eb : IsBasis1 e) : IsBasis1 (L.mod-restrict ba e)
+  => \case X.loc-restrict ba \with {
+    | inP (x,xl) => ModuleLocalization.basis1 xl (L.isQuasiCoherent ba xl) eb
+  }
+
+-- | A line bundle on a saturated scheme site has a basis over elements of a covering.
+\lemma basis-cover.{u} {X : SatSchemeSite.{u}} (L : LineBundle.{u} X) (a : X) : Cover {X.toSite} a (\lam c => ∃ (e : L.mod-sections c) (IsBasis1 e))
+  => \case L.isLineBundle a \with {
+    | inP (l,lc,h) => cover-basic $ inP (\new Array (\Sigma (X.R a) (\Sigma (u : X.R a) (∃ (b c : X) (b <= c) (∃ (e : L.mod-sections c) (IsBasis1 e)) (ba : b <= a) (X.IsLocalizationAt ba u)))) l.len
+                                              \lam j => ((l j).1, ((l j).2, element L (h j))), inv lc)
+  }
+  \where {
+    \lemma element.{u} {X : SatSchemeSite.{u}} (L : LineBundle.{u} X) {a : X} {u : X.R a} (c : IsLocallyFree1.IsFreeAt (L.mod-sections a) u)
+      : ∃ (b c : X) (b <= c) (∃ (e : L.mod-sections c) (IsBasis1 e)) (ba : b <= a) (X.IsLocalizationAt ba u)
+      => \case X.loc-exists u \with {
+        | inP (b,ba,bl) => \case (IsLocallyFree1.isFree-char (RingLocalization.fromLocalization bl) {L.mod-sections a} {L.mod-sections b} (L.isQuasiCoherent ba bl)).2 (IsLocallyFree1.isFreeAt-char.1 c) \with {
+          | inP (f,fe) => inP (b, b, <=-refl, inP (f 1, RingLModule.basis1-fromEquiv fe), ba, bl)
+        }
+      }
+  }
+
+-- | A line bundle on an integral scheme site together with a basis over a non-empty element.
+\record GenericBasis.{u} (X : SatSchemeSite.{u}) (I : IsIntegralSite X) (L : LineBundle.{u} X) (center : X) (basis : L.mod-sections center) {
+  | center-nonEmpty : IsNonEmpty center
+  | isBasis : IsBasis1 basis
+
+  -- | A fraction `r` is the coordinate of `m` if it is equal to the coefficient of `m` over every element at which it is defined.
+  \type IsCoordinate {b : X} (m : L.mod-sections b) (r : Fraction X b) : \Prop
+    => \Pi {d : X} (db : d <= b) (dc : d <= center) {s : X.R d} -> L.mod-restrict db m = s *c L.mod-restrict dc basis -> fractionRestrict db r = fraction s
+
+  \lemma coefficient {d : X} (dc : d <= center) (m : L.mod-sections d) : ∃ (s : X.R d) (m = s *c L.mod-restrict dc basis)
+    => (basis-restrict L dc isBasis).1 m
+
+  \lemma coordinate-unique {b : X} {m : L.mod-sections b} {r r' : Fraction X b} (p : IsCoordinate m r) (p' : IsCoordinate m r') : r = r'
+    => \case nonEmpty-dec (I.isDomain b) \with {
+      | byLeft e => IsNonEmpty.trivial e
+      | byRight bn => \case I.isIrreducible bn center-nonEmpty \with {
+        | inP (d,db,dc,dn) => \case coefficient dc (L.mod-restrict db m) \with {
+          | inP (s,q) => IsEquiv.isInj (fractionRestrict-equiv db (I.isDomain b) dn) $ p db dc q *> inv (p' db dc q)
+        }
+      }
+    }
+
+  \lemma restrict-coefficient {e d b : X} (ed : e <= d) (db : d <= b) (eb : e <= b) (dc : d <= center) (ec : e <= center) {m : L.mod-sections b} {s : X.R d} (p : L.mod-restrict db m = s *c L.mod-restrict dc basis)
+    : L.mod-restrict eb m = X.R.Func ed s *c L.mod-restrict ec basis
+    => inv (L.restrict-any ed db eb) *> pmap (L.mod-restrict ed) p *> L.restrict_*c *> pmap (_ *c) (L.restrict-any ed dc ec)
+
+  \lemma coordinate {b : X} (m : L.mod-sections b) : \Sigma (r : Fraction X b) (IsCoordinate m r)
+    \level \lam s t => ext $ coordinate-unique s.2 t.2
+    => \case nonEmpty-dec (I.isDomain b) \with {
+      | byLeft e => (0, \lam db dc p => IsNonEmpty.trivial $ inv (X.R.Func db).func-ide *> pmap (X.R.Func db) e *> (X.R.Func db).func-zro)
+      | byRight bn => \case I.isIrreducible bn center-nonEmpty \with {
+        | inP (d,db,dc,dn) => \case coefficient dc (L.mod-restrict db m) \with {
+          | inP (s,q) => \case IsEquiv.isSurj (fractionRestrict-equiv db (I.isDomain b) dn) (fraction s) \with {
+            | inP (r,rp) => (r, \lam {d'} d'b d'c {s'} q' => \case nonEmpty-dec (I.isDomain d') \with {
+              | byLeft e => IsNonEmpty.trivial e
+              | byRight d'n => \case I.isIrreducible d'n dn \with {
+                | inP (e,ed',ed,en) => IsEquiv.isInj (fractionRestrict-equiv ed' (I.isDomain d') en) $
+                    fractionRestrict-comp ed' d'b (ed' <=∘ d'b) *> inv (fractionRestrict-comp ed db _) *> pmap (fractionRestrict ed) rp *> fractionRestrict-fraction *>
+                    pmap fraction (LModule.basis1-unique (basis-restrict L (ed' <=∘ d'c) isBasis) $ inv (restrict-coefficient ed db (ed' <=∘ d'b) dc (ed' <=∘ d'c) q) *> restrict-coefficient ed' d'b (ed' <=∘ d'b) d'c (ed' <=∘ d'c) q') *>
+                    inv fractionRestrict-fraction
+              }
+            })
+          }
+        }
+      }
+    }
+
+  -- | The coordinates of elements of the line bundle.
+  \func coordinates (b : X) : LinearMap (L.mod-sections b) (fractionModule X b) \cowith
+    | func m => (coordinate m).1
+    | func-+ {m} {m'} => coordinate-unique (coordinate _).2 \lam db dc p => \case coefficient dc (L.mod-restrict db m), coefficient dc (L.mod-restrict db m') \with {
+      | inP (t,q), inP (t',q') => (fractionRestrict db).func-+ *> pmap2 (+) ((coordinate m).2 db dc q) ((coordinate m').2 db dc q') *> inv fraction.func-+ *>
+          pmap fraction (LModule.basis1-unique (basis-restrict L dc isBasis) $ *c-rdistr *> inv (pmap2 (+) q q') *> inv (L.mod-restrict db).func-+ *> p)
+    }
+    | func-*c {a} {m} => coordinate-unique (coordinate _).2 \lam db dc p => \case coefficient dc (L.mod-restrict db m) \with {
+      | inP (t,q) => (fractionRestrict db).func-* *> pmap2 (*) fractionRestrict-fraction ((coordinate m).2 db dc q) *> inv fraction.func-* *>
+          pmap fraction (LModule.basis1-unique (basis-restrict L dc isBasis) $ *c-assoc *> pmap (_ *c) (inv q) *> inv L.restrict_*c *> p)
+    }
+
+  \lemma coordinates-natural {c b : X} (cb : c <= b) {m : L.mod-sections b} : coordinates c (L.mod-restrict cb m) = fractionRestrict cb (coordinates b m)
+    => coordinate-unique (coordinate _).2 \lam dc dz p => fractionRestrict-comp dc cb (dc <=∘ cb) *> (coordinate m).2 (dc <=∘ cb) dz (inv (L.restrict-any dc cb _) *> p)
+
+  -- | Coordinates are injective over elements with a basis.
+  \lemma coordinates-zero {b : X} {e : L.mod-sections b} (eb : IsBasis1 e) {m : L.mod-sections b} (p : coordinates b m = 0) : m = 0
+    => \case eb.1 m \with {
+      | inP (s,q) => q *> pmap (*c e) (coefficient-zero eb q p) *> LModule.*c_zro-left {L.mod-sections b}
+    }
+
+  \lemma coefficient-zero {b : X} {e : L.mod-sections b} (eb : IsBasis1 e) {m : L.mod-sections b} {s : X.R b} (q : m = s *c e) (p : coordinates b m = 0) : s = 0
+    => \case nonEmpty-dec (I.isDomain b) \with {
+      | byLeft e => IsDiscreteDomain.isTrivial e
+      | byRight bn => \case I.isIrreducible bn center-nonEmpty \with {
+        | inP (d,db,dc,dn) => \case coefficient dc (L.mod-restrict db m) \with {
+          | inP (t,r) =>
+            \have | t=0 : t = 0 => fraction-inj $ inv ((coordinate m).2 db dc r) *> pmap (fractionRestrict db) p *> (fractionRestrict db).func-zro *> inv fraction.func-zro
+                  | sd=0 : X.R.Func db s = 0 => (basis-restrict L db eb).2 $ inv L.restrict_*c *> pmap (L.mod-restrict db) (inv q) *> r *> pmap (*c _) t=0 *> LModule.*c_zro-left {L.mod-sections d}
+            \in fraction-inj $ IsEquiv.isInj (fractionRestrict-equiv db (I.isDomain b) dn) $ fractionRestrict-fraction *> pmap fraction (sd=0 *> inv (X.R.Func db).func-zro) *> inv fractionRestrict-fraction
+        }
+      }
+    }
+
+  -- | The coordinate of a basis is invertible.
+  \lemma coordinates-inv {b : X} {e : L.mod-sections b} (eb : IsBasis1 e) : Inv (coordinates b e)
+    => \case nonEmpty-dec (I.isDomain b), fraction-zeroOrInv (I.isDomain b) (coordinates b e) \with {
+      | byLeft p, _ => Inv.lmake 0 $ IsNonEmpty.trivial p
+      | byRight bn, byLeft p => absurd $ bn $ coefficient-zero eb (inv $ LModule.ide_*c {L.mod-sections b}) p
+      | _, byRight s => s.2
+    }
+
+  -- | The local equations are inverses of coordinates of local bases.
+  \type IsBasisEquation (b : X) (f : Fraction X b) : \Prop
+    => ∃ (e : L.mod-sections b) (IsBasis1 e) (coordinates b e * f = 1)
+
+  \lemma restrict-equation {c b : X} (cb : c <= b) {e : L.mod-sections b} {f : Fraction X b} (p : coordinates b e * f = 1) : coordinates c (L.mod-restrict cb e) * fractionRestrict cb f = 1
+    => pmap (* _) (coordinates-natural cb) *> inverseDatum.restrict-inverse cb p
+
+  \func datum : CartierDatum.{u} X \cowith
+    | equation => IsBasisEquation
+    | equation-inv (inP (e,eb,p)) => Inv.lmake _ p
+    | equation-cover a => cover-sub (basis-cover L a) \lam {b} (inP (e,eb)) => \have ei => coordinates-inv eb \in inP (ei.inv, inP (e, eb, ei.inv-right))
+    | equation-compatible {a} {b} {c} ca cb {f} {g} (inP (e,eb,p)) (inP (e',eb',p')) => \case (basis-restrict L ca eb).1 (L.mod-restrict cb e'), (basis-restrict L cb eb').1 (L.mod-restrict ca e) \with {
+      | inP (s,sp), inP (t,tp) =>
+        \have | ts=1 : t * s = 1 => LModule.basis1-unique (basis-restrict L ca eb) $ *c-assoc *> pmap (t *c) (inv sp) *> inv tp *> inv (LModule.ide_*c {L.mod-sections c})
+              | q : fraction s * coordinates c (L.mod-restrict ca e) * fractionRestrict cb g = 1 => pmap (* _) (inv $ pmap (coordinates c) sp *> (coordinates c).func-*c) *> restrict-equation cb p'
+        \in inP (s, Inv.lmake t ts=1, inv ide-right *> pmap (_ *) (inv q) *> multiple (restrict-equation ca p))
+    }
+
+  \lemma multiple {R : CRing} {x f s g : R} (p : x * f = 1) : f * (s * x * g) = s * g
+    => equation.cRing {p}
+
+  -- | Coordinates embed the line bundle into fractions.
+  \func embedding : FractionEmbedding.{u} (equationSet datum) L \cowith
+    | embed c _ => coordinates c
+    | embed-natural dc _ _ {m} => coordinates-natural dc
+    | embed-inj {c} Dc {m} {m'} p => \case Dc \with {
+      | inP (b,cb,f,inP (e,eb,_)) => AddGroup.fromZero $ coordinates-zero (basis-restrict L cb eb) $ (coordinates c).func-+ *> pmap2 (+) p (coordinates c).func-negative *> negative-right
+    }
+
+  \lemma embedding-image {c : X} (Dc : equationSet datum c) {g : Fraction X c} : FractionEmbedding.Image {embedding} Dc g <-> IsBounded datum c g
+    => \case Dc \with {
+      | inP (b,cb,f,inP (e,eb,p)) =>
+        \let | h => equationModule.char {X} {datum} cb {f} (inP (e,eb,p)) {g}
+        \in (\lam (inP (m,q)) => h.2 \case (basis-restrict L cb eb).1 m \with {
+            | inP (s,sp) => inP (s, inv $ pmap (* _) (inv q *> pmap (coordinates c) sp *> (coordinates c).func-*c) *> *-assoc *> pmap (_ *) (restrict-equation cb p) *> ide-right)
+          },
+          \lam x => \case h.1 x \with {
+            | inP (s,q) => inP (s *c L.mod-restrict cb e, (coordinates c).func-*c *> pmap (* _) q *> *-assoc *> pmap (g *) (*-comm *> restrict-equation cb p) *> ide-right)
+          })
+    }
+
+  \lemma bundle-iso : LineBundleIso (divisorBundle datum) L
+    => fractionEmbedding-iso {X} {equationSet datum} (equationSet.isCover datum) (bundleEmbedding datum) embedding \lam {c} Dc {g} => <->trans (bundleEmbedding.image Dc) $ <->sym (embedding-image Dc {g})
+}
+
+-- | Every line bundle on an integral scheme site is the line bundle of a Cartier divisor.
+\lemma lineBundle-divisor.{u} {X : SatSchemeSite.{u}} (I : IsIntegralSite X) (L : LineBundle.{u} X) : ∃ (D : CartierDatum.{u} X) (LineBundleIso (divisorBundle D) L)
+  => \case I.isNonEmpty \with {
+    | inP (a,an) => \case nonEmpty-cover I.isDomain an (basis-cover L a) \with {
+      | inP (c,b,inP (e,eb),cb,_,cn) =>
+        \let G : GenericBasis X I L b e => \new GenericBasis { | center-nonEmpty => IsNonEmpty.larger cb cn | isBasis => eb }
+        \in inP (G.datum, G.bundle-iso)
+    }
+  }
+
+-- | The Cartier class group of an integral scheme site is isomorphic to the Picard group.
+\lemma classPicHom-equiv.{u} {X : SatSchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (classPicHom X)
+  => IsEquiv.fromInjSurj classPicHom-inj \lam x => \case \elim x \with {
+    | in~ L => \case lineBundle-divisor I L \with {
+      | inP (D,e) => inP (in~ (divisorClass D), linePic.char.2 e)
+    }
+  }
+
+-- | Cartier divisors on an arbitrary scheme site are defined on its saturation, which is integral if the original site is.
+\lemma satClassPicHom-equiv.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (classPicHom (SatSite X))
+  => classPicHom-equiv (integral-sat I)

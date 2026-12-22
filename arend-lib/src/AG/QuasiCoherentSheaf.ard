@@ -4,6 +4,7 @@
 \import AG.RingedLocale
 \import AG.SchemeSite.QuasiCoherent.ModulePresheaf
 \import Algebra.Module
+\import Algebra.Module.LocalGlobal
 \import Algebra.Module.Localization
 \import Algebra.Monoid
 \import Algebra.Monoid.MonoidHom
@@ -11,7 +12,6 @@
 \import Algebra.Pointed
 \import Algebra.Ring
 \import Algebra.Ring.Ideal
-\import Arith.Nat
 \import Category
 \import Category.Functor
 \import Category.Subcat
@@ -85,14 +85,14 @@
     \in \new ModuleLocalization {
       | moduleLoc-inv {_} (inP (n,idp)) => transportInv Inv (MonoidHom.func-pow {R.Func ba}) $ Inv.Inv_pow bx.1
       | moduleLoc-inj {m} p =>
-        \have (inP (k,q)) => uniform (\lam j k => pow (R.Func (ca j) x) k *c {Cc j} F.mod-restrict (ca j) m = pow (R.Func (ca j) x) k *c {Cc j} 0) (\lam j k => pow-suc {_} {Cc j}) \lam j =>
+        \have (inP (k,q)) => fin-uniform (\lam j k => pow (R.Func (ca j) x) k *c {Cc j} F.mod-restrict (ca j) m = pow (R.Func (ca j) x) k *c {Cc j} 0) (\lam j k => pow-suc {_} {Cc j}) \lam j =>
                 ModuleLocalization.moduleLoc-inj1 (L j) $ F.restrict-any2 {_} {_} {b} {_} {_} {_} {meet-right} {ba} *> pmap (F.mod-restrict meet-right) p *> (F.mod-restrict meet-right).func-zro *> inv (F.mod-restrict meet-left).func-zro
         \in inP (pow x k, inP (k,idp), F.separated a<=c \lam {d} {e} (inP (j,cj=e)) de da =>
               \let dc => de <=∘ =_<= (inv cj=e)
               \in inv (F.restrict-any dc (ca j) da) *> pmap (F.mod-restrict dc) (F.restrict-pow1 (ca j) *> q j *> LModule.*c_zro-right {Cc j}) *> (F.mod-restrict dc).func-zro *> inv (F.mod-restrict da).func-zro)
       | moduleLoc-surj s =>
         \let | Q j k => ∃ (m : Cc j) (R.Func meet-left (pow (R.Func (ca j) x) k) *c {F.mod-sections (c j ∧ b)} F.mod-restrict meet-right s = F.mod-restrict meet-left m)
-             | (inP (k,q)) => uniform Q (\lam j k (inP (m,p)) => inP (R.Func (ca j) x *c {Cc j} m, pmap (*c {F.mod-sections (c j ∧ b)} F.mod-restrict meet-right s) (pmap (R.Func meet-left) *-comm *> (R.Func meet-left).func-*) *> *c-assoc {F.mod-sections (c j ∧ b)} *> pmap (_ *c {F.mod-sections (c j ∧ b)}) p *> inv F.restrict_*c))
+             | (inP (k,q)) => fin-uniform Q (\lam j k (inP (m,p)) => inP (R.Func (ca j) x *c {Cc j} m, pmap (*c {F.mod-sections (c j ∧ b)} F.mod-restrict meet-right s) (pmap (R.Func meet-left) *-comm *> (R.Func meet-left).func-*) *> *c-assoc {F.mod-sections (c j ∧ b)} *> pmap (_ *c {F.mod-sections (c j ∧ b)}) p *> inv F.restrict_*c))
                   \lam j => \case ModuleLocalization.moduleLoc-surj1 (L j) (F.mod-restrict meet-right s) \with {
                     | inP (m,n,p) => inP (n, inP (m,p))
                   }
@@ -103,8 +103,8 @@
                    pmap2 (*c {F.mod-sections e}) (F.restrict-ring (meet-univ ec eb) meet-left ec *> (R.Func ec).func-pow *> pmap (pow __ k) (F.restrict-ring ec (ca j) ea)) (F.restrict-any (meet-univ ec eb) meet-right eb)
              | ov i j : c i ∧ c j <= a => meet-left <=∘ ca i
              | Q2 i j e => pow (R.Func (ov i j) x) e *c {F.mod-sections (c i ∧ c j)} F.mod-restrict meet-left (n i) = pow (R.Func (ov i j) x) e *c {F.mod-sections (c i ∧ c j)} F.mod-restrict meet-right (n j)
-             | (inP (e,r)) => uniform (\lam i e => \Pi (j : Fin l.len) -> Q2 i j e) (\lam i e p j => pow-suc {_} {F.mod-sections (c i ∧ c j)} (p j)) \lam i =>
-                  uniform (\lam j e => Q2 i j e) (\lam j e p => pow-suc {_} {F.mod-sections (c i ∧ c j)} p) \lam j =>
+             | (inP (e,r)) => fin-uniform (\lam i e => \Pi (j : Fin l.len) -> Q2 i j e) (\lam i e p j => pow-suc {_} {F.mod-sections (c i ∧ c j)} (p j)) \lam i =>
+                  fin-uniform (\lam j e => Q2 i j e) (\lam j e p => pow-suc {_} {F.mod-sections (c i ∧ c j)} p) \lam j =>
                     ModuleLocalization.moduleLoc-inj1 (Gl (Gp (h i).2 meet-left (S.principal_meet-left (ca i) (ca j) (h j).4)) meet-left (S.principal_meet-left (ov i j) ba bx)) $
                       F.restrict-any meet-left meet-left (meet-left <=∘ meet-left) *> n-restrict i (meet-left <=∘ meet-left) meet-right (meet-left <=∘ ov i j) *>
                       inv (F.restrict-any meet-left meet-right (meet-left <=∘ meet-right) *> n-restrict j (meet-left <=∘ meet-right) meet-right (meet-left <=∘ ov i j))
@@ -117,14 +117,6 @@
                   inv (F.restrict-any db ba da *> inv (F.restrict-any dc (ca j) da) *> pmap (F.mod-restrict dc) (mp j) *> F.restrict-pow dc (ca j) da))
     }
   \where {
-    \lemma uniform {n : Nat} (P : Fin n -> Nat -> \Prop) (Ps : \Pi (j : Fin n) (k : Nat) -> P j k -> P j (suc k)) (Pe : \Pi (j : Fin n) -> ∃ (k : Nat) (P j k)) : ∃ (k : Nat) (\Pi (j : Fin n) -> P j k)
-      => \have (inP h) => FinSet.finiteAC Pe
-         \in inP (NatBSemilattice.FinJoin \lam j => (h j).1, \lam j => transport (P j) (<=_exists $ NatBSemilattice.FinJoin-cond j {\lam j => (h j).1}) $ add (Ps j) (h j).2)
-
-    \lemma add {P : Nat -> \Prop} (Ps : \Pi (k : Nat) -> P k -> P (suc k)) {k d : Nat} (p : P k) : P (k Nat.+ d) \elim d
-      | 0 => p
-      | suc d => Ps _ (add Ps p)
-
     \lemma pow-suc {R : CRing} {M : LModule R} {x : R} {k : Nat} {u v : M} (p : pow x k *c u = pow x k *c v) : pow x (suc k) *c u = pow x (suc k) *c v
       => pmap (*c u) *-comm *> *c-assoc *> pmap (x *c) p *> inv (pmap (*c v) *-comm *> *c-assoc)
   }

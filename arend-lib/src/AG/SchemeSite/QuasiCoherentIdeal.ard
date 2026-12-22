@@ -45,6 +45,10 @@
                          (p : \Pi {c b : X} -> U b -> c <= b -> \Pi (ca : c <= a) -> ideal c (X.R.Func ca r)) : ideal a r
     => ideal-cover a<=U \lam Ub cb ca => ideal-generated ca (p Ub cb ca)
 
+  -- | The ideal over a smaller element is the extension of the ideal over a larger one.
+  \lemma ideal-extension {b a : X} (ba : b <= a) : extIdeal (X.R.Func ba) (ideal a) = ideal b
+    => <=-antisymmetric {IdealLattice} {extIdeal (X.R.Func ba) (ideal a)} {ideal b} (extIdeal.univ (ideal-restrict ba)) (ideal-generated ba)
+
   -- | The quasi-coherent module corresponding to a quasi-coherent ideal.
   \func toModule : QuasiCoherentModule.{u} X \cowith
     | mod-sections a => Ideal.module {ideal a}

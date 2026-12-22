@@ -1,0 +1,72 @@
+{- | Fractions of functions on a scheme site.
+ -   The total rings of fractions of the rings `O_a` form a presheaf of rings {FractionPresheaf}.
+ -   A fraction is a function if it is a function locally ({ringElement-cover}), and
+ -   invertible fractions differ by an invertible function if they do so locally ({associate-cover}).
+ -}
+
+\import AG.SchemeSite
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Category.Functor
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.Locale.PreorderSite
+
+-- | Restrictions of regular functions are regular.
+\lemma restrict-regular.{u} {X : SchemeSite.{u}} {b a : X} (ba : b <= a) {t : X.R a} (tr : CMonoid.IsRegularElem t) : CMonoid.IsRegularElem (X.R.Func ba t)
+  => \case X.loc-restrict ba \with {
+    | inP (x,xl) => regular-localization xl tr
+  }
+
+-- | The presheaf of fractions of functions.
+\func FractionPresheaf.{u} (X : SchemeSite.{u}) : Functor X.P.op CRingBicat.{u} \cowith
+  | F a => TotalFractions (X.R a)
+  | Func ba => fractionMap (X.R.Func ba) (restrict-regular ba)
+  | Func-id => exts \lam r => fractionMap.unique {_} {_} {fractionMap (X.R.Func <=-refl) (restrict-regular <=-refl)} {RingHom.id} \lam a => fractionMap.map-fraction (restrict-regular _) *> path \lam i => fraction (X.R.Func-id i a)
+  | Func-o {a} {b} {c} {cb} {ba} => exts \lam r => fractionMap.unique {_} {_} {fractionMap (X.R.Func (cb <=∘ ba)) (restrict-regular (cb <=∘ ba))} {fractionMap (X.R.Func cb) (restrict-regular cb) RingHom.∘ fractionMap (X.R.Func ba) (restrict-regular ba)}
+                       \lam a => fractionMap.map-fraction (restrict-regular _) *> path (\lam i => fraction (X.R.Func-o {_} {_} {_} {cb} {ba} i a)) *> inv (pmap (fractionMap (X.R.Func cb) (restrict-regular cb)) (fractionMap.map-fraction (restrict-regular ba)) *> fractionMap.map-fraction (restrict-regular cb))
+
+\func Fraction.{u} (X : SchemeSite.{u}) (a : X) : CRing.{u}
+  => TotalFractions (X.R a)
+
+-- | The restriction of fractions.
+\func fractionRestrict.{u} {X : SchemeSite.{u}} {b a : X} (ba : b <= a) : RingHom (Fraction X a) (Fraction X b)
+  => Functor.Func {FractionPresheaf X} ba
+
+\lemma fractionRestrict-comp.{u} {X : SchemeSite.{u}} {c b a : X} (cb : c <= b) (ba : b <= a) (ca : c <= a) {r : Fraction X a} : fractionRestrict cb (fractionRestrict ba r) = fractionRestrict ca r
+  => inv (path \lam i => Functor.Func-o {FractionPresheaf X} {_} {_} {_} {cb} {ba} i r) *> path (\lam i => fractionRestrict (prop-isProp (cb <=∘ ba) ca i) r)
+
+\lemma fractionRestrict-refl.{u} {X : SchemeSite.{u}} {a : X} {aa : a <= a} {r : Fraction X a} : fractionRestrict aa r = r
+  => path (\lam i => fractionRestrict (prop-isProp aa <=-refl i) r) *> path (\lam i => Functor.Func-id {FractionPresheaf X} i r)
+
+\lemma fractionRestrict-fraction.{u} {X : SchemeSite.{u}} {b a : X} {ba : b <= a} {r : X.R a} : fractionRestrict ba (fraction r) = fraction (X.R.Func ba r)
+  => fractionMap.map-fraction (restrict-regular ba)
+
+\lemma fractionRestrict-associate.{u} {X : SchemeSite.{u}} {b a : X} (ba : b <= a) {r s : Fraction X a} (p : IsAssociate r s) : IsAssociate (fractionRestrict ba r) (fractionRestrict ba s)
+  => IsAssociate.map (restrict-regular ba) p
+
+-- | A fraction is a function if it is a function locally.
+\lemma ringElement-cover.{u} {X : SchemeSite.{u}} {a : X} {U : Set X} (a<=U : Cover {X.toSite} a U) {r : Fraction X a}
+                             (h : \Pi {b c : X} -> U c -> b <= c -> \Pi (ba : b <= a) -> IsRingElement (fractionRestrict ba r)) : IsRingElement r
+  => ringElement-local.{u} $ Ideal.sclosure-mono (later \lam {x} (inP (b,c,bc,Uc,ba,bl)) => inP (X.R b, X.R.Func ba, bl, h Uc bc ba)) (X.Cover_Ideal a<=U)
+
+-- | Invertible fractions are associate if they are associate locally.
+\lemma associate-cover.{u} {X : SchemeSite.{u}} {a : X} {U : Set X} (a<=U : Cover {X.toSite} a U) {r s : Fraction X a} (ri : Monoid.Inv r) (si : Monoid.Inv s)
+                           (h : \Pi {b c : X} -> U c -> b <= c -> \Pi (ba : b <= a) -> IsAssociate (fractionRestrict ba r) (fractionRestrict ba s)) : IsAssociate r s
+  => \have inverse {b : X} (ba : b <= a) {t : Fraction X a} (ti : Monoid.Inv t) : fractionRestrict ba t * fractionRestrict ba ti.inv = 1
+            => inv (fractionRestrict ba).func-* *> pmap (fractionRestrict ba) ti.inv-right *> (fractionRestrict ba).func-ide
+     \in (associate-char ri.inv-right si.inv-right).2
+          (ringElement-cover a<=U \lam Uc bc ba => transportInv IsRingElement (fractionRestrict ba).func-* ((associate-char (inverse ba ri) (inverse ba si)).1 (h Uc bc ba)).1,
+           ringElement-cover a<=U \lam Uc bc ba => transportInv IsRingElement (fractionRestrict ba).func-* ((associate-char (inverse ba ri) (inverse ba si)).1 (h Uc bc ba)).2)

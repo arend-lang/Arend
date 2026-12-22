@@ -16,6 +16,11 @@
 \import Algebra.Ring.RingHom
 \import Category
 \import Function.Meta
+\import Logic.Meta
+\import Topology.Locale.PreorderSite
+\import Set.Set
+\import Equiv
+\import Data.Array
 \import Logic
 \import Order.PartialOrder
 \import Paths
@@ -32,6 +37,16 @@
   \lemma isRankOne (a : X.P) : IsRankOne (mod-sections a)
     => locallyFree1<->invertible 0 2 (isLineBundle a)
 }
+
+-- | A quasi-coherent module is a line bundle if it is free of rank 1 over elements of a covering.
+\lemma lineBundle-cover.{u} {X : SchemeSite.{u}} {M : QuasiCoherentModule.{u} X} {a : X.P} {U : Set X.P} (a<=U : Cover {X.toSite} a U)
+                            (f : \Pi {c b : X.P} -> U b -> c <= b -> ∃ (g : LinearMap (RingLModule (X.R c)) (M.mod-sections c)) (IsEquiv g)) : IsLocallyFree1 (M.mod-sections a)
+  => \case X.Cover_Ideal a<=U \with {
+    | inP (l,lc) => inP (map (\lam s => (s.1,s.2.1)) l, inv lc, \lam j => \case (l j).2.2 \with {
+      | inP (c,b,cb,Ub,ca,xl) => (IsLocallyFree1.isFreeAt-char {X.R a} {M.mod-sections a}).2 $
+          (IsLocallyFree1.isFree-char (RingLocalization.fromLocalization xl) {M.mod-sections a} {M.mod-sections c} (M.isQuasiCoherent ca xl)).1 (f Ub cb)
+    })
+  }
 
 \func structureBundle.{u} (X : SchemeSite.{u}) : LineBundle.{u} X \cowith
   | QuasiCoherentModule => structureModule X

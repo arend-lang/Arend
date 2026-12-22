@@ -98,6 +98,13 @@
   \type IsBasis (l : Array E) : \Prop
     => \Sigma (IsIndependent l) (IsGenerated l)
 
+  -- | An element of a module is a basis if every element is its multiple in a unique way.
+  \type IsBasis1 (e : E) : \Prop
+    => \Sigma (\Pi (m : E) -> ∃ (s : R) (m = s *c e)) (\Pi {s : R} -> s *c e = 0 -> s = 0)
+
+  \lemma basis1-unique {e : E} (eb : IsBasis1 e) {s t : R} (p : s *c e = t *c e) : s = t
+    => R.fromZero $ eb.2 $ *c-rdistr *> pmap2 (+) p *c_negative-left *> negative-right
+
   \lemma independent-subset {l : Array E} (li : IsIndependent l) {k : Nat} (p : k <= l.len) : IsIndependent (\lam j => l (fin-inc_<= p j))
     => \lam c q j => inv (fit_<' c _) *> li (fit R.zro c) (inv (BigSum-subset {_} {_} {\lam j => fit R.zro c j *c l j} p
                       (\lam i => pmap (*c _) (inv (fit_<' c (fin_< i <∘l p))))
@@ -421,6 +428,12 @@
   \where {
     \lemma basis {R : Ring} : LModule.IsBasis {RingLModule R} (1 :: nil)
       => (\lam c p (0) => inv ide-right *> inv zro-right *> p, \lam x => inP (x :: nil, simplify))
+
+    \lemma basis1-fromEquiv {R : Ring} {M : LModule R} {f : LinearMap (RingLModule R) M} (fe : IsEquiv f) : M.IsBasis1 (f 1)
+      => \have value (s : R) : f s = s *c f 1 => pmap f (inv ide-right) *> f.func-*c
+         \in (\lam m => \case IsEquiv.isSurj fe m \with {
+                | inP (s,p) => inP (s, inv p *> value s)
+              }, \lam {s} p => IsEquiv.isInj fe $ value s *> p *> inv f.func-zro)
   }
 
 

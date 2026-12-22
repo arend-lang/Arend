@@ -1,0 +1,80 @@
+{- | The restriction of a scheme site to a down-closed subset ({DownSite}).
+ -   Coverings in the restriction are the same as coverings in the original site ({downSite-cover}).
+ -   Restrictions to opens are special cases, see {AG.SchemeSite.OpenImmersion}.
+ -}
+
+\import AG.SchemeSite
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingCat
+\import Category.Functor
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open Cover
+
+-- | A subset of a preorder which is closed downwards.
+\record DownSet (P : Preorder) (\coerce isElement : P -> \Prop)
+  | isDownClosed {b a : P} : b <= a -> isElement a -> isElement b
+
+-- | The intersection of down-closed subsets.
+\func meetDownSet {P : Preorder} (S T : DownSet P) : DownSet P \cowith
+  | isElement a => \Sigma (S a) (T a)
+  | isDownClosed ba s => (S.isDownClosed ba s.1, T.isDownClosed ba s.2)
+  \where {
+    \lemma left {P : Preorder} {S T : DownSet P} {a : P} (s : meetDownSet S T a) : S a
+      => s.1
+
+    \lemma right {P : Preorder} {S T : DownSet P} {a : P} (s : meetDownSet S T a) : T a
+      => s.2
+  }
+
+\func DownPreorder {P : Preorder} (S : DownSet P) : Preorder (\Sigma (a : P) (S a)) \cowith
+  | <= a b => a.1 <= b.1
+  | <=-refl => <=-refl
+  | <=-transitive => <=-transitive
+
+-- | The restriction of the structure presheaf to a subset.
+\func downPresheaf.{u} {X : SchemeSite.{u}} (S : DownSet X) : Functor (DownPreorder S).op CRingBicat.{u} \cowith
+  | F a => X.R a.1
+  | Func p => X.R.Func p
+  | Func-id => X.R.Func-id
+  | Func-o {a} {b} {c} => X.R.Func-o {a.1} {b.1} {c.1}
+
+-- | The restriction of a scheme site to a down-closed subset.
+\func DownSite.{u} {X : SchemeSite.{u}} (S : DownSet X) : SchemeSite.{u} (DownPreorder S) (downPresheaf S) \cowith
+  | loc-stable {a'} {a} {b} a'a ba => \case X.loc-stable a'a ba \with {
+    | inP (b',b'a',b'b,x,xl,bl) => inP ((b', S.isDownClosed b'b b.2), b'a', b'b, x, xl, bl)
+  }
+
+-- | The restriction of a saturated scheme site is saturated.
+\func DownSatSite.{u} {X : SatSchemeSite.{u}} (S : DownSet X) : SatSchemeSite.{u} \cowith
+  | SchemeSite => DownSite S
+  | loc-exists {a} x => \case X.loc-exists x \with {
+    | inP (b,ba,bl) => inP ((b, S.isDownClosed ba a.2), ba, bl)
+  }
+
+-- | Coverings in the restriction are the same as coverings in the original site.
+\lemma downSite-cover.{u} {X : SchemeSite.{u}} {S : DownSet X} {a : DownSite S} {V : Set (DownSite S)}
+  : Cover {(DownSite S).toSite} a V <-> Cover {X.toSite} a.1 (\lam b => ∃ (v : V) (b = v.1))
+  => (toSite, \lam c => cover-trans* (fromSite <=-refl a.2 c) \lam {b} (inP (_, inP (v,Vv,idp), bv)) => cover-inj bv Vv)
+  \where {
+    \lemma toSite {a : DownSite S} {V : Set (DownSite S)} (c : Cover {(DownSite S).toSite} a V) : Cover {X.toSite} a.1 (\lam b => ∃ (v : V) (b = v.1)) \elim c
+      | cover-inj {t} at Vt => cover-inj at $ inP (t,Vt,idp)
+      | cover-trans {T} c d => cover-trans {_} {_} {_} {\lam b => ∃ (v : T) (b = v.1)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) => inP (b.1, c.1, bc, inP (c,Tc,idp), ba, bl)) c)
+          \lam (inP (v,Tv,p)) => transportInv (Cover __ _) p $ toSite (d Tv)
+
+    \lemma fromSite {a c : X} (ac : a <= c) (Sa : S a) {V : Set X} (d : Cover {X.toSite} c V) : Cover {(DownSite S).toSite} (a,Sa) (\lam b => ∃ (v : V) (b.1 <= v)) \elim d
+      | cover-inj {t} ct Vt => cover-refl $ inP (t, Vt, ac <=∘ ct)
+      | cover-trans {T} c d => cover-trans {_} {_} {_} {\lam (b : \Sigma (a : X) (S a)) => ∃ (v : T) (b.1 <= v)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) =>
+          \let b' : \Sigma (a : X) (S a) => (b, S.isDownClosed ba Sa) \in inP (b', b', <=-refl, inP (c,Tc,bc), ba, bl)) $ X.basicCover-stable ac c)
+          \lam {b : \Sigma (a : X) (S a)} (inP (v,Tv,bv)) => fromSite bv b.2 (d Tv)
+  }
+
+-- | If down-closed subsets cover every element, then so does their intersection.
+\lemma meetDownSet-cover.{u} {X : SchemeSite.{u}} {S T : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (Tc : \Pi (a : X) -> Cover {X.toSite} a T) (a : X) : Cover {X.toSite} a (meetDownSet S T)
+  => cover-sub (cover-inter (Sc a) (Tc a)) \lam (inP (b,Sb,c,Tc,eb,ec)) => (S.isDownClosed eb Sb, T.isDownClosed ec Tc)

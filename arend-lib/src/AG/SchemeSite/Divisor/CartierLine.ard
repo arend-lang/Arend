@@ -1,0 +1,429 @@
+{- | The line bundle `O(D)` of a Cartier divisor `D` ({divisorBundle}).
+ -   If `f` is a local equation of `D` over `a`, then the sections of `O(D)` over `a` are fractions `g` such that `g * f` is a function.
+ -   This line bundle does not depend on the choice of a datum ({divisorBundle-equivalent}).
+ -   It sends products of data to tensor products ({divisorBundle-product}),
+ -   the line bundle corresponding to the inverse of an effective divisor is the ideal of this divisor ({divisorBundle-ideal}),
+ -   and it is trivial if and only if the divisor is principal ({divisorBundle-principal}).
+ -   Thus, it induces a homomorphism from the group of Cartier divisors to the Picard group ({divisorPicHom}),
+ -   and an injective homomorphism from the Cartier class group ({classPicHom}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.Cartier
+\import AG.SchemeSite.Divisor.CartierEffective
+\import AG.SchemeSite.Divisor.Effective
+\import AG.SchemeSite.Divisor.FractionEmbedding
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.DownSite
+\import AG.SchemeSite.QuasiCoherent.Extension
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.Tensor
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.SubGroup
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.SubLModule
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Category
+\import Equiv
+\import Function(IsInj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+
+-- | The module of fractions `g` such that `g * f` is a function for all local equations `f`.
+\func equationModule.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (c : X) : SubLModule (X.R c) (fractionModule X c) \cowith
+  | contains => IsBounded D c
+  | contains_zro => \lam ca Df => inP (0, fraction.func-zro *> inv Ring.zro_*-left)
+  | contains_+ p q => \lam ca Df => \case p ca Df, q ca Df \with {
+    | inP (r,s), inP (r',s') => inP (r + r', fraction.func-+ *> pmap2 (+) s s' *> inv Ring.rdistr)
+  }
+  | contains_negative p => \lam ca Df => \case p ca Df \with {
+    | inP (r,s) => inP (negative r, fraction.func-negative *> pmap negative s *> inv Ring.negative_*-left)
+  }
+  | contains_*c {r} p => \lam ca Df => \case p ca Df \with {
+    | inP (r',s) => inP (r * r', fraction.func-* *> pmap (_ *) s *> inv *-assoc)
+  }
+  \where {
+    \type IsBounded.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (c : X) (g : Fraction X c) : \Prop
+      => \Pi {a : X} (ca : c <= a) {f : Fraction X a} -> D a f -> IsRingElement (g * fractionRestrict ca f)
+
+    -- | It is enough to consider a single local equation.
+    \lemma char.{u} {X : SatSchemeSite.{u}} {D : CartierDatum.{u} X} {c a : X} (ca : c <= a) {f : Fraction X a} (Df : D a f) {g : Fraction X c}
+      : IsBounded D c g <-> IsRingElement (g * fractionRestrict ca f)
+      => (\lam p => p ca Df, \lam p => \lam cb Df' => IsAssociate.ringElement (IsAssociate.product (IsAssociate.refl idp) (D.equation-compatible cb ca Df' Df)) p)
+
+    \lemma restrict.{u} {X : SatSchemeSite.{u}} {D : CartierDatum.{u} X} {d c : X} (dc : d <= c) (Dc : equationSet D c) {g : Fraction X c} (p : IsBounded D c g) : IsBounded D d (fractionRestrict dc g) \elim Dc
+      | inP (a,ca,f,Df) => (char (dc <=∘ ca) Df).2 $ transport IsRingElement ((fractionRestrict dc).func-* *> pmap (_ *) (fractionRestrict-comp dc ca _)) $ IsRingElement.map (restrict-regular dc) (p ca Df)
+
+    \func restriction.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) {d c : X} (dc : d <= c) (Dc : equationSet D c)
+      : LinearMap (IModule (equationModule D c)) (LModule.pullback (X.R.Func dc) (IModule (equationModule D d))) \cowith
+      | func m => (fractionRestrict dc m.1, restrict dc Dc m.2)
+      | func-+ => ext (fractionRestrict dc).func-+
+      | func-*c => ext $ (fractionRestrict dc).func-* *> pmap (* _) fractionRestrict-fraction
+  }
+
+\open equationModule(IsBounded)
+
+-- | The quasi-coherent module `O(D)` over elements with local equations.
+\func localBundle.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) : QuasiCoherentModule.{u} (DownSite (equationSet D)) \cowith
+  | mod-sections c => IModule (equationModule D c.1)
+  | mod-restrict {b} {a} ba => equationModule.restriction D ba a.2
+  | mod-restrict-id {a} {m} => ext fractionRestrict-refl
+  | mod-restrict-o {c} {b} {a} cb ba {m} => ext $ fractionRestrict-comp cb ba (cb <=∘ ba)
+  | isQuasiCoherent {b} {a} ba xl => \case a.2 \with {
+    | inP (e,ae,f,Df) => localization D ba xl ae Df
+  }
+  \where {
+    \lemma localization.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) {b a : DownSite (equationSet D)} (ba : b.1 <= a.1) {x : X.R a.1} (xl : X.IsLocalizationAt ba x) {e : X} (ae : a.1 <= e) {f : Fraction X e} (Df : D e f)
+      : ModuleLocalization (powers x) (X.R.Func ba) {IModule (equationModule D a.1)} {IModule (equationModule D b.1)} (equationModule.restriction D ba a.2) \cowith
+      | moduleLoc-inv => xl.localization-inv
+      | moduleLoc-inj {m} p => \case m.2 ae Df \with {
+        | inP (r,rp) => \case xl.localization-inj {r} {0} $ fraction-inj $ inv fractionRestrict-fraction *> pmap (fractionRestrict ba) rp *> (fractionRestrict ba).func-* *>
+                              pmap (* _) (path \lam i => (p i).1) *> Ring.zro_*-left *> inv (pmap fraction (X.R.Func ba).func-zro *> fraction.func-zro) \with {
+          | inP (s,Ss,q) => inP (s, Ss, ext $ Inv.inv-cancel-right {(fractionRestrict ae).func-Inv (D.equation-inv Df)} $ *-assoc *> pmap (_ *) (inv rp) *> inv fraction.func-* *>
+                                pmap fraction (*-comm *> q *> Ring.zro_*-left) *> fraction.func-zro *> inv Ring.zro_*-left)
+        }
+      }
+      | moduleLoc-surj n => \case n.2 (ba <=∘ ae) Df \with {
+        | inP (r',rp) => \case xl.localization-surj r' \with {
+          | inP (r,s,Ss,q) =>
+            \let | fi => (fractionRestrict ae).func-Inv (D.equation-inv Df)
+                 | m : IModule (equationModule D a.1) => (fraction r * fi.inv, (equationModule.char ae Df).2 $ inP (r, inv $ *-assoc *> pmap (_ *) fi.inv-left *> ide-right))
+            \in inP (m, s, Ss, ext $ Inv.inv-cancel-right {(fractionRestrict (ba <=∘ ae)).func-Inv (D.equation-inv Df)} $
+                  *-assoc *> pmap (_ *) (inv rp) *> inv fraction.func-* *> pmap fraction (*-comm *> q) *> inv (pmap (_ *) (inv $ fractionRestrict-comp ba ae _) *>
+                  inv (fractionRestrict ba).func-* *> pmap (fractionRestrict ba) (*-assoc *> pmap (_ *) fi.inv-left *> ide-right) *> fractionRestrict-fraction))
+        }
+      }
+
+    -- | This module is free over elements with local equations.
+    \lemma isFree.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (c : DownSite (equationSet D)) : ∃ (g : LinearMap (RingLModule (X.R c.1)) (IModule (equationModule D c.1))) (IsEquiv g)
+      => \case c.2 \with {
+        | inP (a,ca,f,Df) =>
+          \let | fi => (fractionRestrict ca).func-Inv (D.equation-inv Df)
+               | g : LinearMap (RingLModule (X.R c.1)) (IModule (equationModule D c.1)) => \new LinearMap {
+                 | func r => (fraction r * fi.inv, (equationModule.char ca Df).2 $ inP (r, inv $ *-assoc *> pmap (_ *) fi.inv-left *> ide-right))
+                 | func-+ => ext $ pmap (* _) fraction.func-+ *> Ring.rdistr
+                 | func-*c => ext $ pmap (* _) fraction.func-* *> *-assoc
+               }
+          \in inP (g, IsEquiv.fromInjSurj (\lam p => fraction-inj $ Inv.inv-cancel-right {Inv.lmake _ fi.inv-right} $ path \lam i => (p i).1) \lam m => \case m.2 ca Df \with {
+                | inP (r,p) => inP (r, ext $ pmap (* _) p *> *-assoc *> pmap (_ *) fi.inv-right *> ide-right)
+              })
+      }
+  }
+
+-- | The line bundle `O(D)`.
+\func divisorBundle.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) : LineBundle.{u} X \cowith
+  | QuasiCoherentModule => ExtendedModule (equationSet.isCover D) (localBundle D)
+  | isLineBundle a => lineBundle-cover {X} {ExtendedModule (equationSet.isCover D) (localBundle D)} (equationSet.isCover D a) \lam {c} {b} Db cb =>
+      \let c' : DownSite (equationSet D) => (c, (equationSet D).isDownClosed cb Db)
+      \in \case localBundle.isFree D c' \with {
+        | inP (g,ge) =>
+          \let | M => QuasiCoherentModule.mod-sections {ExtendedModule (equationSet.isCover D) (localBundle D)} c
+               | ev => extended-eval (equationSet.isCover D) (localBundle D) c'
+               | ee : IsEquiv ev => extended-eval-equiv {X} {equationSet D} {equationSet.isCover D} {localBundle D} {c'}
+          \in inP (LinearMap.compose {X.R c} {RingLModule (X.R c)} {IModule (equationModule D c)} {M} (linearMap-inverse {X.R c} {M} {IModule (equationModule D c)} ev ee) g,
+                   IsEquiv.trans ge (IsEquiv.ret-equiv ee))
+      }
+
+-- | Sections of `O(D)` over elements with local equations are fractions.
+\func bundleEmbedding.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) : FractionEmbedding.{u} (equationSet D) (divisorBundle D) \cowith
+  | embed c Dc => LinearMap.compose {X.R c} {QuasiCoherentModule.mod-sections {divisorBundle D} c} {IModule (equationModule D c)} {fractionModule X c} IModule.embed (extended-eval (equationSet.isCover D) (localBundle D) (c,Dc))
+  | embed-natural {d} {c} dc Td Tc {m} => pmap __.1 $ extended-eval-natural {X} {equationSet D} {equationSet.isCover D} {localBundle D} {d,Td} {c,Tc} dc {m}
+  | embed-inj {c} Dc p => IsEquiv.isInj (extended-eval-equiv {X} {equationSet D} {equationSet.isCover D} {localBundle D} {c,Dc}) (ext p)
+  \where {
+    \lemma image.{u} {X : SatSchemeSite.{u}} {D : CartierDatum.{u} X} {c : X} (Dc : equationSet D c) {g : Fraction X c} : FractionEmbedding.Image {bundleEmbedding D} Dc g <-> IsBounded D c g
+      => (\lam (inP (m,p)) => transport (IsBounded D c) p (extended-eval (equationSet.isCover D) (localBundle D) (c,Dc) m).2,
+          \lam p => \case IsEquiv.isSurj (extended-eval-equiv {X} {equationSet D} {equationSet.isCover D} {localBundle D} {c,Dc}) (g,p) \with {
+            | inP (m,q) => inP (m, pmap __.1 q)
+          })
+  }
+
+-- | Equivalent data have isomorphic line bundles.
+\lemma divisorBundle-equivalent.{u} {X : SatSchemeSite.{u}} {D E : CartierDatum.{u} X} (e : IsEquivalentDatum D E) : LineBundleIso (divisorBundle D) (divisorBundle E)
+  => fractionEmbedding-iso {X} {meetDownSet (equationSet D) (equationSet E)} (meetDownSet-cover (equationSet.isCover D) (equationSet.isCover E))
+      (FractionEmbedding.restriction {bundleEmbedding D} {meetDownSet (equationSet D) (equationSet E)} (meetDownSet.left {_} {equationSet D} {equationSet E})) (FractionEmbedding.restriction {bundleEmbedding E} {meetDownSet (equationSet D) (equationSet E)} (meetDownSet.right {_} {equationSet D} {equationSet E})) \lam {c} t {r} =>
+        \let | p => FractionEmbedding.restriction-image {X} {meetDownSet (equationSet D) (equationSet E)} {equationSet D} (bundleEmbedding D) (meetDownSet.left {_} {equationSet D} {equationSet E}) t {r}
+             | q => equivalent-bounded e (meetDownSet.left {_} {equationSet D} {equationSet E} t) (meetDownSet.right {_} {equationSet D} {equationSet E} t) {r}
+             | s => FractionEmbedding.restriction-image {X} {meetDownSet (equationSet D) (equationSet E)} {equationSet E} (bundleEmbedding E) (meetDownSet.right {_} {equationSet D} {equationSet E}) t {r}
+        \in (\lam x => s.2 $ q.1 $ p.1 x, \lam x => p.2 $ q.2 $ s.1 x)
+  \where {
+    \lemma equivalent-bounded.{u} {X : SatSchemeSite.{u}} {D E : CartierDatum.{u} X} (e : IsEquivalentDatum D E) {c : X} (Dc : equationSet D c) (Ec : equationSet E c) {r : Fraction X c}
+      : FractionEmbedding.Image {bundleEmbedding D} Dc r <-> FractionEmbedding.Image {bundleEmbedding E} Ec r
+      =>
+        <->trans (bundleEmbedding.image Dc) $ <->trans (\case Dc, Ec \with {
+          | inP (a,ca,f,Df), inP (b,cb,g,Eg) => <->trans (equationModule.char ca Df) $ <->trans
+              (\lam p => IsAssociate.ringElement (IsAssociate.product (IsAssociate.refl idp) (IsAssociate.sym $ e ca cb Df Eg)) p, \lam p => IsAssociate.ringElement (IsAssociate.product (IsAssociate.refl idp) (e ca cb Df Eg)) p) $ <->sym (equationModule.char cb Eg)
+        }) $ <->sym (bundleEmbedding.image Ec)
+  }
+
+-- | The structure sheaf embeds into fractions if there is a compatible family of fractions.
+\func functionEmbedding.{u} {X : SatSchemeSite.{u}} (T : DownSet X.P) (h : \Pi (c : X) -> T c -> Fraction X c) (hi : \Pi {c : X} (Tc : T c) -> Inv (h c Tc))
+                            (hn : \Pi {d c : X} (dc : d <= c) (Td : T d) (Tc : T c) -> fractionRestrict dc (h c Tc) = h d Td) : FractionEmbedding.{u} T (structureModule X) \cowith
+  | embed c Tc => \new LinearMap {
+    | func r => fraction r * h c Tc
+    | func-+ => pmap (* _) fraction.func-+ *> Ring.rdistr
+    | func-*c => pmap (* _) fraction.func-* *> *-assoc
+  }
+  | embed-natural dc Td Tc {m} => inv $ (fractionRestrict dc).func-* *> pmap2 (*) fractionRestrict-fraction (hn dc Td Tc)
+  | embed-inj Tc p => fraction-inj $ Inv.inv-cancel-right {hi Tc} p
+
+-- | The line bundle of a principal divisor is trivial.
+\lemma principalDatum-bundle.{u} {X : SatSchemeSite.{u}} {D : CartierDatum.{u} X} (p : IsPrincipalDivisor.IsPrincipalDatum D) : LineBundleIso (structureBundle X) (divisorBundle D)
+  => fractionEmbedding-iso {X} {equationSet D} (equationSet.isCover D)
+      (functionEmbedding (equationSet D) (\lam c Dc => (inverseEquation D p Dc).1) (\lam {c} Dc => inverseEquation-inv D p Dc) \lam {d} {c} dc Dd Dc => inverseEquation-natural D p dc Dd Dc)
+      (bundleEmbedding D) \lam {c} Dc {g} => <->trans (\case Dc \with {
+        | inP (a,ca,f,Df) =>
+          \have q => (inverseEquation D p Dc).2 ca Df
+          \in <->trans (later (\lam (inP (r,s)) => inP (r, inv ide-right *> pmap (_ *) (inv q) *> inv *-assoc *> pmap (* _) s),
+                        \lam (inP (r,s)) => inP (r, pmap (* _) s *> *-assoc *> pmap (_ *) (*-comm *> q) *> ide-right))) $ <->sym (equationModule.char ca Df)
+      }) $ <->sym (bundleEmbedding.image Dc)
+  \where {
+    \lemma inverseEquation.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (p : IsPrincipalDivisor.IsPrincipalDatum D) {c : X} (Dc : equationSet D c)
+      : \Sigma (h : Fraction X c) (\Pi {a : X} (ca : c <= a) {f : Fraction X a} -> D a f -> h * fractionRestrict ca f = 1)
+      \level \lam s t => ext \case Dc \with {
+        | inP (a,ca,f,Df) => Inv.inv-cancel-right {(fractionRestrict ca).func-Inv (D.equation-inv Df)} $ s.2 ca Df *> inv (t.2 ca Df)
+      }
+      => \case Dc \with {
+        | inP (a,ca,f,Df) =>
+          \have fi => (fractionRestrict ca).func-Inv (D.equation-inv Df)
+          \in (fi.inv, \lam cb Df' => pmap (_ *) (p cb ca Df' Df) *> fi.inv-left)
+      }
+
+    \lemma inverseEquation-inv.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (p : IsPrincipalDivisor.IsPrincipalDatum D) {c : X} (Dc : equationSet D c) : Inv (inverseEquation D p Dc).1
+      => \case Dc \with {
+        | inP (a,ca,f,Df) => Inv.lmake _ $ *-comm *> (inverseEquation D p Dc).2 ca Df
+      }
+
+    \lemma inverseEquation-natural.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (p : IsPrincipalDivisor.IsPrincipalDatum D) {d c : X} (dc : d <= c) (Dd : equationSet D d) (Dc : equationSet D c)
+      : fractionRestrict dc (inverseEquation D p Dc).1 = (inverseEquation D p Dd).1
+      => \case Dc \with {
+        | inP (a,ca,f,Df) => Inv.inv-cancel-right {(fractionRestrict (dc <=∘ ca)).func-Inv (D.equation-inv Df)} $
+            pmap (_ *) (inv $ fractionRestrict-comp dc ca _) *> inverseDatum.restrict-inverse dc ((inverseEquation D p Dc).2 ca Df) *> inv ((inverseEquation D p Dd).2 (dc <=∘ ca) Df)
+      }
+  }
+
+-- | If the line bundle of a divisor is trivial, then this divisor is principal.
+\lemma bundle-principal.{u} {X : SatSchemeSite.{u}} {D : CartierDatum.{u} X} (e : LineBundleIso (structureBundle X) (divisorBundle D)) : IsPrincipalDivisor (divisorClass D) \elim e
+  | inP e => inP (basisDatum D e, \lam ca cb (inP (Da,p)) (inP (Db,q)) => Inv.inv-cancel-right {basis-inv D e ((equationSet D).isDownClosed ca Da)} $
+                    basis-restrict D e ca Da p *> inv (basis-restrict D e cb Db q *> idp),
+                  divisorClass.equality {X} {basisDatum D e} {D} \lam ca cb (inP (Da,p)) Df => \case (bundleEmbedding.image ((equationSet D).isDownClosed ca Da)).1 (inP (_, idp)) cb Df \with {
+                    | inP (w,wp) => basis-associate D e ca cb Da p Df w wp
+                  })
+  \where {
+    -- | The image of the unit section in fractions.
+    \func basis.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {c : X} (Dc : equationSet D c) : Fraction X c
+      => FractionEmbedding.embed {bundleEmbedding D} c Dc (ModulePresheafHom.hom {e.f} c 1)
+
+    -- | Every section is a multiple of the basis.
+    \lemma basis-multiple.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {c : X} (Dc : equationSet D c) {g : Fraction X c} (p : IsBounded D c g) : ∃ (r : X.R c) (g = fraction r * basis D e Dc)
+      => \case (bundleEmbedding.image Dc).2 p \with {
+        | inP (m,q) => \case IsEquiv.isSurj (quasiCoherent-isoEquiv {X} {structureBundle X} {divisorBundle D} e c) m \with {
+          | inP (r,s) => inP (r, inv q *> pmap (FractionEmbedding.embed {bundleEmbedding D} c Dc) (inv s *> pmap (ModulePresheafHom.hom {e.f} c) (inv ide-right) *>
+                                  LinearMap.func-*c {ModulePresheafHom.hom {e.f} c}) *> LinearMap.func-*c {FractionEmbedding.embed {bundleEmbedding D} c Dc})
+        }
+      }
+
+    \lemma basis-inverse.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {c a : X} (Dc : equationSet D c) (ca : c <= a) {f : Fraction X a} (Df : D a f)
+      : ∃ (r : X.R c) (fraction r * basis D e Dc * fractionRestrict ca f = 1)
+      => \have fi => (fractionRestrict ca).func-Inv (D.equation-inv Df)
+         \in \case basis-multiple D e Dc {fi.inv} $ (equationModule.char ca Df).2 $ inP (1, fraction.func-ide *> inv fi.inv-left) \with {
+           | inP (r,p) => inP (r, pmap (* _) (inv p) *> fi.inv-left)
+         }
+
+    \lemma basis-inv.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {c : X} (Dc : equationSet D c) : Inv (basis D e Dc)
+      => \case Dc \with {
+        | inP (a,ca,f,Df) => \case basis-inverse D e Dc ca Df \with {
+          | inP (r,p) => Inv.lmake (fraction r * fractionRestrict ca f) $ *-assoc *> pmap (_ *) *-comm *> inv *-assoc *> p
+        }
+      }
+
+    \lemma basis-natural.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {d c : X} (dc : d <= c) (Dd : equationSet D d) (Dc : equationSet D c)
+      : fractionRestrict dc (basis D e Dc) = basis D e Dd
+      => inv (FractionEmbedding.embed-natural {bundleEmbedding D} dc Dd Dc) *> pmap (FractionEmbedding.embed {bundleEmbedding D} d Dd) (inv (ModulePresheafHom.hom-natural {e.f} dc) *> pmap (ModulePresheafHom.hom {e.f} d) (X.R.Func dc).func-ide)
+
+    \func basisDatum.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) : CartierDatum.{u} X \cowith
+      | equation => IsBasisEquation D e
+      | equation-inv (inP (Da,p)) => Inv.lmake _ $ *-comm *> p
+      | equation-cover a => cover-sub (equationSet.isCover D a) \lam {b} Db => \have bi => basis-inv D e Db \in inP (bi.inv, inP (Db, bi.inv-left))
+      | equation-compatible ca cb (inP (Da,p)) (inP (Db,q)) => IsAssociate.refl $ Inv.inv-cancel-right {basis-inv D e ((equationSet D).isDownClosed ca Da)} $ basis-restrict D e ca Da p *> inv (basis-restrict D e cb Db q)
+
+    \type IsBasisEquation.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) (a : X) (h : Fraction X a) : \Prop
+      => ∃ (Da : equationSet D a) (h * basis D e Da = 1)
+
+    \lemma basis-restrict.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {c a : X} (ca : c <= a) (Da : equationSet D a) {Dc : equationSet D c} {h : Fraction X a} (p : h * basis D e Da = 1)
+      : fractionRestrict ca h * basis D e Dc = 1
+      => pmap (_ *) (inv $ basis-natural D e ca Dc Da) *> inverseDatum.restrict-inverse ca p
+
+    \lemma basis-associate.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (e : Iso {QMod X} {structureBundle X} {divisorBundle D}) {a b c : X} (ca : c <= a) (cb : c <= b) (Da : equationSet D a) {h : Fraction X a} (p : h * basis D e Da = 1)
+                               {f : Fraction X b} (Df : D b f) (w : X.R c) (wp : fraction w = basis D e ((equationSet D).isDownClosed ca Da) * fractionRestrict cb f) : IsAssociate (fractionRestrict ca h) (fractionRestrict cb f)
+      => \case basis-inverse D e ((equationSet D).isDownClosed ca Da) cb Df \with {
+        | inP (r,rp) =>
+          \have q => basis-restrict D e ca Da {(equationSet D).isDownClosed ca Da} p
+          \in IsAssociate.sym $ inP (w, Inv.lmake r $ fraction-inj $ fraction.func-* *> pmap (_ *) wp *> inv *-assoc *> rp *> inv fraction.func-ide,
+                inv ide-left *> pmap (* _) (inv q) *> *-assoc *> pmap (_ *) (inv wp) *> *-comm)
+      }
+  }
+
+-- | The line bundle of a product of divisors is the tensor product of their line bundles.
+\lemma divisorBundle-product.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) : LineBundleIso (tensorBundle (divisorBundle D) (divisorBundle E)) (divisorBundle (productDatum D E))
+  => fractionEmbedding-iso {X} {meetDownSet (equationSet D) (equationSet E)} (meetDownSet-cover (equationSet.isCover D) (equationSet.isCover E))
+      (tensorEmbedding D E) (FractionEmbedding.restriction {bundleEmbedding (productDatum D E)} {meetDownSet (equationSet D) (equationSet E)} (product-equation D E)) \lam {c} t {g} =>
+        <->trans (tensorEmbedding-image D E t) $ <->sym $ <->trans (FractionEmbedding.restriction-image (bundleEmbedding (productDatum D E)) (product-equation D E) t) (bundleEmbedding.image (product-equation D E t))
+  \where {
+    \open productDatum(restrict-product)
+
+    \lemma product-equation.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {c : X} (t : meetDownSet (equationSet D) (equationSet E) c) : equationSet (productDatum D E) c
+      => \case t.1, t.2 \with {
+        | inP (a,ca,f,Df), inP (b,cb,g,Eg) => inP (c, <=-refl, fractionRestrict ca f * fractionRestrict cb g, inP (a,b,ca,cb,f,g,Df,Eg,idp))
+      }
+
+    \lemma product-bounded.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {c : X} {g h : Fraction X c} (p : IsBounded D c g) (q : IsBounded E c h) : IsBounded (productDatum D E) c (g * h)
+      => \lam ca (inP (d,e,ad,ae,f,k,Df,Ek,s)) => transport IsRingElement (equation.cRing *> pmap (_ *) (inv $ restrict-product ca ad ae s)) $ IsRingElement.product (p (ca <=∘ ad) Df) (q (ca <=∘ ae) Ek)
+
+    \lemma product-bounded-char.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {a b c : X} (ca : c <= a) (cb : c <= b) {f : Fraction X a} {g : Fraction X b} (Df : D a f) (Eg : E b g) {h : Fraction X c} (p : IsBounded (productDatum D E) c h)
+      : IsRingElement (h * (fractionRestrict ca f * fractionRestrict cb g))
+      => transport (\lam x => IsRingElement (h * x)) fractionRestrict-refl $ p <=-refl $ inP (a,b,ca,cb,f,g,Df,Eg,idp)
+
+    \func sections.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) (c : X) : LModule.{u} (X.R c)
+      => QuasiCoherentModule.mod-sections {divisorBundle D} c
+
+    \func fractions.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) {c : X} (Dc : equationSet D c) : LinearMap (sections D c) (fractionModule X c)
+      => FractionEmbedding.embed {bundleEmbedding D} c Dc
+
+    \func productMap.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {c : X} (t : meetDownSet (equationSet D) (equationSet E) c) : BilinearMap (sections D c) (sections E c) (IModule (equationModule (productDatum D E) c)) \cowith
+      | func m n => (fractions D t.1 m * fractions E t.2 n, product-bounded D E ((bundleEmbedding.image t.1).1 (inP (m,idp))) ((bundleEmbedding.image t.2).1 (inP (n,idp))))
+      | linear-left => \new LinearMap {
+        | func-+ => ext $ pmap (* _) (fractions D t.1).func-+ *> Ring.rdistr
+        | func-*c => ext $ pmap (* _) (fractions D t.1).func-*c *> *-assoc
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => ext $ pmap (_ *) (fractions E t.2).func-+ *> Ring.ldistr
+        | func-*c {r} {n} => ext $ pmap (_ *) (fractions E t.2).func-*c *> inv *-assoc *> pmap (* _) *-comm *> *-assoc
+      }
+
+    \func productLift.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {c : X} (t : meetDownSet (equationSet D) (equationSet E) c) : LinearMap (TensorProductModule (sections D c) (sections E c)) (IModule (equationModule (productDatum D E) c))
+      => tensorLift {X.R c} {sections D c} {sections E c} (productMap D E t)
+
+    -- | There is a section corresponding to the inverse of a local equation, and it generates all sections.
+    \lemma generator.{u} {X : SatSchemeSite.{u}} (D : CartierDatum.{u} X) {c a : X} (Dc : equationSet D c) (ca : c <= a) {f : Fraction X a} (Df : D a f)
+      : ∃ (e : sections D c) (fractions D Dc e * fractionRestrict ca f = 1) (\Pi (m : sections D c) -> ∃ (r : X.R c) (m = r *c e))
+      => \have fi => (fractionRestrict ca).func-Inv (D.equation-inv Df)
+         \in \case (bundleEmbedding.image Dc).2 $ (equationModule.char ca Df).2 $ inP (1, fraction.func-ide *> inv fi.inv-left) \with {
+           | inP (e,p) => inP (e, pmap (* _) p *> fi.inv-left, \lam m => \case (bundleEmbedding.image Dc).1 (inP (m,idp)) ca Df \with {
+             | inP (r,q) => inP (r, FractionEmbedding.embed-inj {bundleEmbedding D} Dc $ inv ide-right *> pmap (_ *) (inv fi.inv-right) *> inv *-assoc *> pmap2 (*) (inv q) (inv p) *> inv (fractions D Dc).func-*c)
+           })
+         }
+
+    \lemma productLift-equiv.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {c : X} (t : meetDownSet (equationSet D) (equationSet E) c) : IsEquiv (productLift D E t)
+      => \case t.1, t.2 \with {
+        | inP (a,ca,f,Df), inP (b,cb,g,Eg) => \case generator D t.1 ca Df, generator E t.2 cb Eg \with {
+          | inP (e,ep,gen), inP (e',ep',gen') =>
+            \let | u => fractions D t.1 e * fractions E t.2 e'
+                 | v => fractionRestrict ca f * fractionRestrict cb g
+                 | uv=1 : u * v = 1 => equation.cRing {ep, ep'}
+            \in tensorLift-free-equiv {X.R c} {sections D c} {sections E c} (productMap D E t) gen gen' $ IsEquiv.fromInjSurj
+                  (\lam {r} {r'} p => fraction-inj $ Inv.inv-cancel-right {Inv.lmake v $ *-comm *> uv=1} $ path \lam i => (p i).1)
+                  (\lam m => \case product-bounded-char D E ca cb Df Eg m.2 \with {
+                    | inP (r,q) => inP (r, ext $ pmap (* _) q *> *-assoc *> pmap (_ *) (*-comm *> uv=1) *> ide-right)
+                  })
+        }
+      }
+
+    \func tensorEmbedding.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) : FractionEmbedding.{u} (meetDownSet (equationSet D) (equationSet E)) (tensorBundle (divisorBundle D) (divisorBundle E)) \cowith
+      | embed c t => LinearMap.compose {X.R c} {TensorProductModule (sections D c) (sections E c)} {IModule (equationModule (productDatum D E) c)} {fractionModule X c} IModule.embed (productLift D E t)
+      | embed-natural {d} {c} dc s t {m} => tensor-induction {X.R c} {sections D c} {sections E c}
+          (\lam z => (productLift D E s (tensorPresheaf.restrictMap (divisorBundle D) (divisorBundle E) dc z)).1 = fractionRestrict dc (productLift D E t z).1)
+          (pmap (\lam x => (productLift D E s x).1) (tensorPresheaf.restrictMap (divisorBundle D) (divisorBundle E) dc).func-zro *> pmap __.1 (productLift D E s).func-zro *>
+            inv (pmap (\lam x => fractionRestrict dc x.1) (productLift D E t).func-zro *> (fractionRestrict dc).func-zro))
+          (\lam p q => pmap (\lam x => (productLift D E s x).1) (tensorPresheaf.restrictMap (divisorBundle D) (divisorBundle E) dc).func-+ *> pmap __.1 (productLift D E s).func-+ *> pmap2 (+) p q *>
+            inv (pmap (\lam x => fractionRestrict dc x.1) (productLift D E t).func-+ *> (fractionRestrict dc).func-+))
+          (\lam m n => \let | M => divisorBundle D | N => divisorBundle E
+                       \in path (\lam i => (productLift D E s (tensorPresheaf.restrictMap_tensor {X.P} {X.R} {M} {N} {d} {c} {dc} {m} {n} i)).1) *>
+                           path (\lam i => (tensorLift_tensor {X.R d} {sections D d} {sections E d} {IModule (equationModule (productDatum D E) d)} {productMap D E s} {M.mod-restrict dc m} {N.mod-restrict dc n} i).1) *>
+                           pmap2 (*) (FractionEmbedding.embed-natural {bundleEmbedding D} dc s.1 t.1) (FractionEmbedding.embed-natural {bundleEmbedding E} dc s.2 t.2) *> inv (fractionRestrict dc).func-* *>
+                           inv (path \lam i => fractionRestrict dc (tensorLift_tensor {X.R c} {sections D c} {sections E c} {IModule (equationModule (productDatum D E) c)} {productMap D E t} {m} {n} i).1)) m
+      | embed-inj t p => IsEquiv.isInj (productLift-equiv D E t) (ext p)
+
+    \lemma tensorEmbedding-image.{u} {X : SatSchemeSite.{u}} (D E : CartierDatum.{u} X) {c : X} (t : meetDownSet (equationSet D) (equationSet E) c) {g : Fraction X c}
+      : FractionEmbedding.Image {tensorEmbedding D E} t g <-> IsBounded (productDatum D E) c g
+      => (\lam (inP (m,p)) => transport (IsBounded (productDatum D E) c) p (productLift D E t m).2,
+          \lam p => \case IsEquiv.isSurj (productLift-equiv D E t) (g,p) \with {
+            | inP (m,q) => inP (m, pmap __.1 q)
+          })
+  }
+
+-- | The line bundle of the inverse of an effective divisor is the corresponding ideal.
+\lemma divisorBundle-ideal.{u} {X : SatSchemeSite.{u}} (I : EffectiveCartierDivisor.{u} X) : LineBundleIso I.toLineBundle (divisorBundle (inverseDatum (idealDatum I)))
+  => \let D => inverseDatum (idealDatum I)
+     \in fractionEmbedding-iso {X} {equationSet D} (equationSet.isCover D) (idealEmbedding I (equationSet D)) (bundleEmbedding D) \lam {c} Dc {g} => <->trans (\case Dc \with {
+        | inP (a,ca,f,Df) => <->trans (\case Df \with {
+          | inP (h, inP (t,tr,p,p'), q) =>
+            \let | t' => X.R.Func ca t
+                 | Ic : I.ideal c = Ideal.closure1 t' => idealDatum.ideal-restrict-generator {X} {I} ca p
+                 | ft=1 : fractionRestrict ca f * fraction t' = 1 => pmap (_ *) (inv $ datumDivisor.restrict-equation ca (inv p')) *> inverseDatum.restrict-inverse ca q
+            \in later (\lam (inP (m,mp)) => \case Ideal.closure1-lem.1 $ transport {Ideal (X.R c)} (\lam K => K m.1) Ic m.2 \with {
+                   | inP (r,rp) => inP (r, inv $ pmap (* _) (inv mp *> pmap fraction rp *> fraction.func-*) *> equation.cRing {ft=1})
+                 }, \lam (inP (r,rp)) => inP ((t' * r, transportInv {Ideal (X.R c)} (\lam K => K (t' * r)) Ic $ Ideal.closure1-lem.2 $ inP (r,idp)),
+                      fraction.func-* *> pmap (_ *) rp *> equation.cRing {ft=1}))
+        }) $ <->sym (equationModule.char ca Df)
+      }) $ <->sym (bundleEmbedding.image Dc)
+  \where {
+    \func idealEmbedding.{u} {X : SatSchemeSite.{u}} (I : EffectiveCartierDivisor.{u} X) (T : DownSet X.P) : FractionEmbedding.{u} T I.toLineBundle \cowith
+      | embed c _ => \new LinearMap {
+        | func m => fraction m.1
+        | func-+ => fraction.func-+
+        | func-*c => fraction.func-*
+      }
+      | embed-natural dc _ _ {m} => inv fractionRestrict-fraction
+      | embed-inj _ p => ext (fraction-inj p)
+  }
+
+-- | The class of the line bundle of a divisor in the Picard group.
+\func divisorPic.{u} {X : SatSchemeSite.{u}} (x : CartierDivisor.{u} X) : Pic.{u} X \elim x
+  | in~ D => linePic (divisorBundle D)
+  | ~-equiv D E e => linePic.char.2 (divisorBundle-equivalent e)
+
+-- | The homomorphism from the group of Cartier divisors to the Picard group.
+\func divisorPicHom.{u} (X : SatSchemeSite.{u}) : GroupHom (CartierDivisorGroup X) (PicardGroup X) \cowith
+  | func => divisorPic
+  | func-ide => inv $ linePic.char.2 $ principalDatum-bundle {X} {unitDatum X} (principalDivisors.unit-principal X)
+  | func-* {in~ D} {in~ E} => inv $ linePic.char.2 (divisorBundle-product D E)
+
+-- | The line bundle of a divisor is trivial if and only if this divisor is principal.
+\lemma divisorBundle-principal.{u} {X : SatSchemeSite.{u}} {x : CartierDivisor.{u} X} : (divisorPic x = linePic (structureBundle X)) <-> IsPrincipalDivisor x
+  => (later \case \elim x \with {
+        | in~ D => \lam p => bundle-principal $ linePic.char.1 (inv p)
+      }, \lam (inP (D,Dp,p)) => inv $ linePic.char.2 (principalDatum-bundle {X} {D} Dp) *> pmap divisorPic p)
+
+-- | The homomorphism from the Cartier class group to the Picard group.
+\func classPicHom.{u} (X : SatSchemeSite.{u}) : GroupHom (CartierClassGroup X) (PicardGroup X)
+  => NormalSubGroup.quot-univ {principalDivisors X} (divisorPicHom X) \lam x => divisorBundle-principal.2
+
+\lemma classPicHom-inj.{u} {X : SatSchemeSite.{u}} : IsInj (classPicHom X)
+  => GroupHom.injective {classPicHom X} \lam {in~ x} p => NormalSubGroup.quotHom_=1 {principalDivisors X} {x} (divisorBundle-principal.1 p)

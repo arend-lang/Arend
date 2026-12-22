@@ -82,6 +82,12 @@
       => \case x.2 \with {
         | inP (y,p,k,y1h,y2h) => inP (y, p, k, y2h, y1h)
       }
+
+    \lemma toHomogen {R : GradedCRing} {S : SubMonoid R} {x : LocRing S} (xt : IsTwisted 0 x) : HomogenLocRing.subRing.contains x \elim xt
+      | inP (y,p,k,y2h,y1h) => inP (y, p, k, y1h, y2h)
+
+    \lemma fromHomogen {R : GradedCRing} {S : SubMonoid R} {n : Nat} {a : R} (ah : R.isHomogen a n) : IsTwisted n (locR {R} {S} a)
+      => inP ((a, 1, S.contains_ide), idp, 0, R.homogen-ide, ah)
   }
 
 -- | The submodule of homogeneous fractions of degree `n`.

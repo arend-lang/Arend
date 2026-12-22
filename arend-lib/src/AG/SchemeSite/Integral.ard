@@ -1,0 +1,231 @@
+{- | Integral scheme sites ({IsIntegralSite}): all rings of functions are discrete domains and any two non-empty elements have a non-empty lower bound.
+ -   We say that an element of a site is non-empty if its ring of functions is not the zero ring ({IsNonEmpty}).
+ -   The function field {FunctionField} is the ring of compatible families of fractions; it is a discrete field ({functionDiscreteField}),
+ -   and it is isomorphic to the ring of fractions over every non-empty element ({functionField-equiv}).
+ -   The saturation of an integral scheme site is integral ({integral-sat}) and has the same function field ({functionField-sat}).
+ -}
+
+\import AG.AffineScheme
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.Fractions
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+\open SubMonoid
+
+-- | An element of a scheme site is non-empty if its ring of functions is not the zero ring.
+\type IsNonEmpty.{u} {X : SchemeSite.{u}} (a : X) : \Prop
+  => 1 /= {X.R a} 0
+  \where {
+    \lemma larger.{u} {X : SchemeSite.{u}} {b a : X} (ba : b <= a) (bn : IsNonEmpty b) : IsNonEmpty a
+      => later \lam p => bn $ inv (X.R.Func ba).func-ide *> pmap (X.R.Func ba) p *> (X.R.Func ba).func-zro
+
+    -- | The ring of fractions over an empty element is trivial.
+    \lemma trivial.{u} {X : SchemeSite.{u}} {a : X} (p : 1 = {X.R a} 0) {r s : Fraction X a} : r = s
+      => IsDiscreteDomain.isTrivial $ inv fraction.func-ide *> pmap fraction p *> fraction.func-zro
+  }
+
+-- | An integral scheme site.
+\record IsIntegralSite.{u} (X : SchemeSite.{u}) {
+  | isDomain (a : X) : IsDiscreteDomain (X.R a)
+  | isNonEmpty : ∃ (a : X) (IsNonEmpty a)
+  | isIrreducible {a b : X} : IsNonEmpty a -> IsNonEmpty b -> ∃ (c : X) (c <= a) (c <= b) (IsNonEmpty c)
+}
+
+-- | It is decidable whether an element is non-empty if its ring is a discrete domain.
+\lemma nonEmpty-dec.{u} {X : SchemeSite.{u}} {a : X} (d : IsDiscreteDomain (X.R a)) : (1 = {X.R a} 0) || IsNonEmpty a
+  => \case d 1 \with {
+    | byLeft p => byLeft p
+    | byRight s => byRight s.1
+  }
+
+-- | The one-point site of a non-zero discrete domain is integral.
+\func point-integral.{u} {R : CRing.{u}} (d : IsDiscreteDomain R) (p : 1 /= {R} 0) : IsIntegralSite.{u} (Spec.site R) \cowith
+  | isDomain _ => d
+  | isNonEmpty => inP ((), p)
+  | isIrreducible {_} {_} an _ => inP ((), (), (), an)
+
+-- | The restriction of fractions to a non-empty element is a bijection.
+\lemma fractionRestrict-equiv.{u} {X : SchemeSite.{u}} {b a : X} (ba : b <= a) (d : IsDiscreteDomain (X.R a)) (bn : IsNonEmpty b) : IsEquiv (fractionRestrict ba)
+  => \case X.loc-restrict ba \with {
+    | inP (x,xl) => \case d x \with {
+      | byLeft p => absurd $ bn $ localization-zero xl p
+      | byRight (_,xr) => fractionMap-equiv xl xr
+    }
+  }
+
+-- | The ring of compatible families of fractions.
+\func FunctionField.{u} (X : SchemeSite.{u}) : CRing (\Sigma (r : \Pi (a : X) -> Fraction X a) (\Pi {b a : X} (ba : b <= a) -> fractionRestrict ba (r a) = r b)) \cowith
+  | zro => (\lam a => 0, \lam ba => (fractionRestrict ba).func-zro)
+  | + r s => (\lam a => r.1 a + s.1 a, \lam ba => (fractionRestrict ba).func-+ *> pmap2 (+) (r.2 ba) (s.2 ba))
+  | zro-left => ext $ ext \lam a => zro-left
+  | zro-right => ext $ ext \lam a => zro-right
+  | +-assoc => ext $ ext \lam a => +-assoc
+  | +-comm => ext $ ext \lam a => +-comm
+  | negative r => (\lam a => negative (r.1 a), \lam ba => (fractionRestrict ba).func-negative *> pmap negative (r.2 ba))
+  | negative-left => ext $ ext \lam a => negative-left
+  | ide => (\lam a => 1, \lam ba => (fractionRestrict ba).func-ide)
+  | * r s => (\lam a => r.1 a * s.1 a, \lam ba => (fractionRestrict ba).func-* *> pmap2 (*) (r.2 ba) (s.2 ba))
+  | ide-left => ext $ ext \lam a => ide-left
+  | *-assoc => ext $ ext \lam a => *-assoc
+  | *-comm => ext $ ext \lam a => *-comm
+  | ldistr => ext $ ext \lam a => ldistr
+
+-- | The value of a rational function over an element of the site.
+\func functionValue.{u} {X : SchemeSite.{u}} (a : X) : RingHom (FunctionField X) (Fraction X a) \cowith
+  | func r => r.1 a
+  | func-+ => idp
+  | func-ide => idp
+  | func-* => idp
+
+-- | The function field of an integral site is isomorphic to the ring of fractions over every non-empty element.
+\lemma functionField-equiv.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) {a : X} (an : IsNonEmpty a) : IsEquiv (functionValue a)
+  => IsEquiv.fromInjSurj
+      (\lam {r} {s} p => ext $ ext \lam b => restriction-unique I an {r.1 a} (\lam ca cb => r.2 cb *> inv (r.2 ca)) (\lam ca cb => s.2 cb *> inv (s.2 ca) *> pmap (fractionRestrict ca) (inv p)))
+      (\lam s => inP ((\lam b => (extension I an s b).1, \lam {c} {b} cb => restriction-unique I an {s}
+                    (\lam da dc => fractionRestrict-comp dc cb (dc <=∘ cb) *> (extension I an s b).2 da (dc <=∘ cb)) (extension I an s c).2),
+                  restriction-unique I an {s} (extension I an s a).2 \lam ca ca' => pmap (fractionRestrict __ s) prop-pi))
+  \where {
+    \type IsExtension.{u} {X : SchemeSite.{u}} {a : X} (s : Fraction X a) {b : X} (r : Fraction X b) : \Prop
+      => \Pi {c : X} (ca : c <= a) (cb : c <= b) -> fractionRestrict cb r = fractionRestrict ca s
+
+    \lemma restriction-unique.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) {a : X} (an : IsNonEmpty a) {s : Fraction X a} {b : X} {r r' : Fraction X b} (p : IsExtension s r) (q : IsExtension s r') : r = r'
+      => \case nonEmpty-dec (I.isDomain b) \with {
+        | byLeft e => IsNonEmpty.trivial e
+        | byRight bn => \case I.isIrreducible an bn \with {
+          | inP (c,ca,cb,cn) => IsEquiv.isInj (fractionRestrict-equiv cb (I.isDomain b) cn) $ p ca cb *> inv (q ca cb)
+        }
+      }
+
+    \lemma extension.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) {a : X} (an : IsNonEmpty a) (s : Fraction X a) (b : X) : \Sigma (r : Fraction X b) (IsExtension s r)
+      \level \lam r r' => ext $ restriction-unique I an {s} r.2 r'.2
+      => \case nonEmpty-dec (I.isDomain b) \with {
+        | byLeft e => (0, \lam ca cb => IsNonEmpty.trivial $ inv (X.R.Func cb).func-ide *> pmap (X.R.Func cb) e *> (X.R.Func cb).func-zro)
+        | byRight bn => \case I.isIrreducible an bn \with {
+          | inP (c,ca,cb,cn) => \case IsEquiv.isSurj (fractionRestrict-equiv cb (I.isDomain b) cn) (fractionRestrict ca s) \with {
+            | inP (r,p) => (r, \lam {e} ea eb => \case nonEmpty-dec (I.isDomain e) \with {
+              | byLeft e' => IsNonEmpty.trivial e'
+              | byRight en => \case I.isIrreducible en cn \with {
+                | inP (d,de,dc,dn) => IsEquiv.isInj (fractionRestrict-equiv de (I.isDomain e) dn) $ fractionRestrict-comp de eb (de <=∘ eb) *>
+                    inv (fractionRestrict-comp dc cb _) *> pmap (fractionRestrict dc) p *> fractionRestrict-comp dc ca (de <=∘ ea) *> inv (fractionRestrict-comp de ea _)
+              }
+            })
+          }
+        }
+      }
+  }
+
+-- | The function field of an integral site is a discrete field.
+\func functionDiscreteField.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : DiscreteField { | CRing => FunctionField X } \cowith
+  | CRing => FunctionField X
+  | zro/=ide p => \case I.isNonEmpty \with {
+    | inP (a,an) => an $ fraction-inj $ fraction.func-ide *> pmap (functionValue a) (inv p) *> inv fraction.func-zro
+  }
+  | eitherZeroOrInv r => \case I.isNonEmpty \with {
+    | inP (a,an) => \case fraction-zeroOrInv (I.isDomain a) (functionValue a r) \with {
+      | byLeft p => byLeft $ IsEquiv.isInj (functionField-equiv I an) p
+      | byRight (_,ri) => byRight \case IsEquiv.isSurj (functionField-equiv I an) ri.inv \with {
+        | inP (s,p) => Inv.lmake s $ IsEquiv.isInj (functionField-equiv I an) $ pmap (* _) p *> ri.inv-left
+      }
+    }
+  }
+
+-- | The localization map `R_a -> R_a[x⁻¹]`.
+\func satUnit.{u} {X : SchemeSite.{u}} (s : SatSite X) : RingHom (X.R s.1) ((SatSite X).R s)
+  => locR {X.R s.1} {powers s.2}
+
+\lemma satUnit-loc.{u} {X : SchemeSite.{u}} (s : SatSite X) : Localization (powers s.2) ((SatSite X).R s) (satUnit s)
+  => LocRing.isLocalization {X.R s.1} {powers s.2}
+
+-- | The map of fractions induced by the localization `R_a -> R_a[x⁻¹]`.
+\func satFraction.{u} {X : SchemeSite.{u}} (s : SatSite X) : RingHom (Fraction X s.1) (Fraction (SatSite X) s)
+  => fractionMap {X.R s.1} {(SatSite X).R s} (satUnit s) (regular-localization (satUnit-loc s))
+
+\lemma satFraction-fraction.{u} {X : SchemeSite.{u}} {s : SatSite X} {a : X.R s.1} : satFraction s (fraction a) = fraction {(SatSite X).R s} (satUnit s a)
+  => fractionMap.map-fraction {X.R s.1} {(SatSite X).R s} {satUnit s} (regular-localization (satUnit-loc s))
+
+\lemma satFraction-natural.{u} {X : SchemeSite.{u}} {t s : SatSite X} (ts : t Preorder.<= {(SatSite X).P} s) {r : Fraction X s.1} : fractionRestrict {SatSite X} {t} {s} ts (satFraction s r) = satFraction t (fractionRestrict ts.1 r)
+  => fractionMap.unique {_} {_} {fractionRestrict {SatSite X} {t} {s} ts RingHom.∘ satFraction s} {satFraction t RingHom.∘ fractionRestrict ts.1} \lam a =>
+      pmap (fractionRestrict {SatSite X} {t} {s} ts) satFraction-fraction *> fractionRestrict-fraction {SatSite X} {t} {s} {ts} *> pmap (fraction {(SatSite X).R t}) (satUnit-natural ts a) *> inv (pmap (satFraction t) fractionRestrict-fraction *> satFraction-fraction)
+  \where {
+    \lemma satUnit-natural.{u} {X : SchemeSite.{u}} {t s : SatSite X} (ts : t Preorder.<= {(SatSite X).P} s) (a : X.R s.1) : (SatSite X).R.Func {s} {t} ts (satUnit s a) = satUnit t (X.R.Func ts.1 a)
+      => (satUnit-loc s).lift_inL
+  }
+
+-- | The saturation of an integral scheme site is integral.
+\func integral-sat.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : IsIntegralSite.{u} (SatSite X) \cowith
+  | isDomain s => discreteDomain-localization (satUnit-loc s) (I.isDomain s.1)
+  | isNonEmpty => \case I.isNonEmpty \with {
+    | inP (a,an) => inP ((a,1), nonEmpty (I.isDomain a) an \lam p => an p)
+  }
+  | isIrreducible {s} {t} sn tn => \case I.isIrreducible (nonEmpty-base sn) (nonEmpty-base tn) \with {
+    | inP (c,ca,cb,cn) =>
+      \let | x => X.R.Func ca s.2
+           | y => X.R.Func cb t.2
+      \in inP ((c, x * y), (ca, inP $ LDiv.make y idp), (cb, inP $ LDiv.make x *-comm), nonEmpty (I.isDomain c) cn \lam xy=0 =>
+            \case regular-restrict I ca cn (nonEmpty-element sn), regular-restrict I cb cn (nonEmpty-element tn) \with {
+              | xr, yr => cn $ yr $ xr $ pmap (x *) ide-right *> xy=0 *> inv (pmap (x *) Ring.zro_*-right *> Ring.zro_*-right)
+            })
+  }
+  \where {
+    \lemma nonEmpty-base.{u} {X : SchemeSite.{u}} {s : SatSite X} (sn : IsNonEmpty {SatSite X} s) : IsNonEmpty s.1
+      => later \lam p => sn $ inv (satUnit s).func-ide *> pmap (satUnit s) p *> (satUnit s).func-zro
+
+    \lemma nonEmpty-element.{u} {X : SchemeSite.{u}} {s : SatSite X} (sn : IsNonEmpty {SatSite X} s) : s.2 /= 0
+      => \lam p => sn $ localization-zero (satUnit-loc s) p
+
+    \lemma nonEmpty.{u} {X : SchemeSite.{u}} {a : X} (d : IsDiscreteDomain (X.R a)) (an : IsNonEmpty a) {x : X.R a} (x/=0 : x /= 0) : IsNonEmpty {SatSite X} (a,x)
+      => later \lam p => \case d x \with {
+        | byLeft x=0 => x/=0 x=0
+        | byRight (_,xr) => an $ localization-regular-inj (satUnit-loc (a,x)) xr $ (satUnit (a,x)).func-ide *> p *> inv (satUnit (a,x)).func-zro
+      }
+
+    \lemma regular-restrict.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) {c a : X} (ca : c <= a) (cn : IsNonEmpty c) {x : X.R a} (x/=0 : x /= 0) : CMonoid.IsRegularElem (X.R.Func ca x)
+      => \case I.isDomain a x \with {
+        | byLeft p => absurd (x/=0 p)
+        | byRight (_,xr) => restrict-regular ca xr
+      }
+  }
+
+-- | Rational functions on a scheme site as rational functions on its saturation.
+\func functionField-satMap.{u} (X : SchemeSite.{u}) : RingHom (FunctionField X) (FunctionField (SatSite X)) \cowith
+  | func r => (\lam s => satFraction s (r.1 s.1), \lam {t} {s} ts => satFraction-natural {X} {t} {s} ts {r.1 s.1} *> pmap (satFraction t) (r.2 ts.1))
+  | func-+ => ext $ ext \lam s => (satFraction s).func-+
+  | func-ide => ext $ ext \lam s => (satFraction s).func-ide
+  | func-* => ext $ ext \lam s => (satFraction s).func-*
+
+-- | An integral scheme site and its saturation have the same function field.
+\lemma functionField-sat.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (functionField-satMap X)
+  => \case I.isNonEmpty \with {
+    | inP (a,an) => IsEquiv.fromInjSurj
+        (\lam p => IsEquiv.isInj (functionField-equiv I an) $ IsEquiv.isInj (unit-equiv a) $ path \lam i => (p i).1 (a,1))
+        (\lam r => \case IsEquiv.isSurj (unit-equiv a) (r.1 (a,1)) \with {
+          | inP (s,p) => \case IsEquiv.isSurj (functionField-equiv I an) s \with {
+            | inP (r',q) => inP (r', IsEquiv.isInj (functionField-equiv (integral-sat I) {a,1} $ integral-sat.nonEmpty (I.isDomain a) an \lam p => an p) $ pmap (satFraction (a,1)) q *> p)
+          }
+        })
+  }
+  \where {
+    \lemma unit-equiv.{u} {X : SchemeSite.{u}} (a : X) : IsEquiv (satFraction {X} (a,1))
+      => fractionMap-equiv (satUnit-loc {X} (a,1)) (CMonoid.regulars {X.R a}).contains_ide
+  }

@@ -5,17 +5,14 @@
  -}
 
 \import AG.SchemeSite
+\import AG.SchemeSite.DownSite
 \import AG.SchemeSite.SchemeSiteHom
 \import AG.SchemeSite.SchemeSitePrecat
-\import Algebra.Ring.Ideal
-\import Algebra.Ring.RingCat
 \import Category
-\import Category.Functor
 \import Category.Limit
 \import Function.Meta
 \import Logic
 \import Logic.Meta
-\import Meta
 \import Order.PartialOrder
 \import Paths
 \import Set.Set
@@ -28,47 +25,21 @@
 \lemma open-down {P : PreorderSite} (U : Opens P) {b a : P} (ba : b <= a) (Ua : U.1 a) : U.1 b
   => U.2 (cover-inj ba Ua)
 
-\func OpenPreorder {P : PreorderSite} (U : Opens P) : Preorder (\Sigma (a : P) (U.1 a)) \cowith
-  | <= a b => a.1 <= b.1
-  | <=-refl => <=-refl
-  | <=-transitive => <=-transitive
-
--- | The restriction of the structure presheaf to an open.
-\func openPresheaf.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : Functor (OpenPreorder U).op CRingBicat.{u} \cowith
-  | F a => X.R a.1
-  | Func p => X.R.Func p
-  | Func-id => X.R.Func-id
-  | Func-o {a} {b} {c} => X.R.Func-o {a.1} {b.1} {c.1}
+\func openDownSet {P : PreorderSite} (U : Opens P) : DownSet P U.1 \cowith
+  | isDownClosed => open-down U
 
 -- | The restriction of a scheme site to an open.
-\func OpenSite.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : SchemeSite.{u} (OpenPreorder U) (openPresheaf U) \cowith
-  | loc-stable {a'} {a} {b} a'a ba => \case X.loc-stable a'a ba \with {
-    | inP (b',b'a',b'b,x,xl,bl) => inP ((b', open-down U b'b b.2), b'a', b'b, x, xl, bl)
-  }
+\func OpenSite.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : SchemeSite.{u}
+  => DownSite (openDownSet U)
 
 -- | The restriction of a saturated scheme site is saturated.
-\func OpenSatSite.{u} {X : SatSchemeSite.{u}} (U : Opens X.toSite) : SatSchemeSite.{u} \cowith
-  | SchemeSite => OpenSite U
-  | loc-exists {a} x => \case X.loc-exists x \with {
-    | inP (b,ba,bl) => inP ((b, open-down U ba a.2), ba, bl)
-  }
+\func OpenSatSite.{u} {X : SatSchemeSite.{u}} (U : Opens X.toSite) : SatSchemeSite.{u}
+  => DownSatSite (openDownSet U)
 
 -- | Coverings in the restriction are the same as coverings in the original site.
 \lemma openSite-cover.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} {a : OpenSite U} {V : Set (OpenSite U)}
   : Cover {(OpenSite U).toSite} a V <-> Cover {X.toSite} a.1 (\lam b => ∃ (v : V) (b = v.1))
-  => (toSite, \lam c => cover-trans* (fromSite <=-refl a.2 c) \lam {b} (inP (_, inP (v,Vv,idp), bv)) => cover-inj bv Vv)
-  \where {
-    \lemma toSite {a : OpenSite U} {V : Set (OpenSite U)} (c : Cover {(OpenSite U).toSite} a V) : Cover {X.toSite} a.1 (\lam b => ∃ (v : V) (b = v.1)) \elim c
-      | cover-inj {t} at Vt => cover-inj at $ inP (t,Vt,idp)
-      | cover-trans {T} c d => cover-trans {_} {_} {_} {\lam b => ∃ (v : T) (b = v.1)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) => inP (b.1, c.1, bc, inP (c,Tc,idp), ba, bl)) c)
-          \lam (inP (v,Tv,p)) => transportInv (Cover __ _) p $ toSite (d Tv)
-
-    \lemma fromSite {a c : X} (ac : a <= c) (Ua : U.1 a) {V : Set X} (d : Cover {X.toSite} c V) : Cover {(OpenSite U).toSite} (a,Ua) (\lam b => ∃ (v : V) (b.1 <= v)) \elim d
-      | cover-inj {t} ct Vt => cover-refl $ inP (t, Vt, ac <=∘ ct)
-      | cover-trans {T} c d => cover-trans {_} {_} {_} {\lam (b : \Sigma (a : X) (U.1 a)) => ∃ (v : T) (b.1 <= v)} (Ideal.sclosure-mono (later \lam (inP (b,c,bc,Tc,ba,bl)) =>
-          \let b' : \Sigma (a : X) (U.1 a) => (b, open-down U ba Ua) \in inP (b', b', <=-refl, inP (c,Tc,bc), ba, bl)) $ X.basicCover-stable ac c)
-          \lam {b : \Sigma (a : X) (U.1 a)} (inP (v,Tv,bv)) => fromSite bv b.2 (d Tv)
-  }
+  => downSite-cover {X} {openDownSet U}
 
 \func openPrehom.{u} {X : SchemeSite.{u}} (U : Opens X.toSite) : SchemeSitePrehom (OpenSite U) X \cowith
   | <=f* b a => b.1 <= a
@@ -146,7 +117,7 @@
   \where {
     \lemma proj-preimage.{u} {T X : SchemeSite.{u}} {U : Opens X.toSite} {g : SchemeSiteHom T X} (t : OpenSite (openPreimage g U))
       : (openPreimage (g SchemeSiteHom.∘ openIncl (openPreimage g U)) U).1 t
-      => cover-sub (openSite-cover.fromSite {T} {openPreimage g U} <=-refl t.2 t.2) \lam {b} (inP (s, inP (a,Ua,sa), bs)) => inP (a, Ua, cover-refl $ inP (b.1, cover-refl <=-refl, g.<=f*-left bs sa))
+      => cover-sub (downSite-cover.fromSite {T} {openDownSet (openPreimage g U)} <=-refl t.2 t.2) \lam {b} (inP (s, inP (a,Ua,sa), bs)) => inP (a, Ua, cover-refl $ inP (b.1, cover-refl <=-refl, g.<=f*-left bs sa))
 
     \lemma map-preimage.{u} {T X : SchemeSite.{u}} {U : Opens X.toSite} {g : SchemeSiteHom T X} {W : SchemeSite.{u}} {k : SchemeSiteHom W (OpenSite U)} {h : SchemeSiteHom W T}
                             (p : openIncl U SchemeSiteHom.∘ k = g SchemeSiteHom.∘ h) (w : W) : (openPreimage h (openPreimage g U)).1 w
@@ -162,7 +133,7 @@
 \func openTotal.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite) : Opens X.toSite
   => (\lam a => Given (Ua : U.1 a) (V.1 (a,Ua)), \lam {a} c =>
         \let Ua => U.2 $ cover-sub c \lam s => s.1
-        \in (Ua, V.2 $ cover-sub (openSite-cover.fromSite {X} {U} <=-refl Ua c) \lam {b} (inP (v,(Uv,Vv),bv)) => open-down {(OpenSite U).toSite} V {b} {v,Uv} bv Vv))
+        \in (Ua, V.2 $ cover-sub (downSite-cover.fromSite {X} {openDownSet U} <=-refl Ua c) \lam {b} (inP (v,(Uv,Vv),bv)) => open-down {(OpenSite U).toSite} V {b} {v,Uv} bv Vv))
 
 -- | The restriction to an open of the restriction to `U` is the restriction to the corresponding open of the original scheme site.
 \func openSite-iso.{u} {X : SchemeSite.{u}} {U : Opens X.toSite} (V : Opens (OpenSite U).toSite)

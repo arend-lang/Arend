@@ -1,0 +1,115 @@
+{- | Discrete domains: rings in which every element is either zero or a non-zero regular element ({IsDiscreteDomain}).
+ -   In contrast to {IntegralDomain.Dec}, the zero ring is a discrete domain, so discrete domains are closed under localizations at arbitrary elements ({discreteDomain-localization}).
+ -   Every element of the total ring of fractions of a discrete domain is either zero or invertible ({fraction-zeroOrInv}).
+ -   If `B` is a localization of `A` at a regular element, then `A` and `B` have the same total ring of fractions ({fractionMap-equiv}).
+ -}
+
+\import Algebra.Domain
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Paths
+\import Set
+\open Monoid
+\open SubMonoid
+
+-- | Every element is either zero or a non-zero regular element. The zero ring satisfies this condition.
+\type IsDiscreteDomain (A : CRing) : \Prop
+  => \Pi (x : A) -> (x = 0) || (\Sigma (x /= 0) (A.IsRegularElem x))
+  \where {
+    \lemma fromDomain (A : IntegralDomain.Dec) : IsDiscreteDomain A
+      => \lam x => \case decideEq x 0 \with {
+        | yes p => byLeft p
+        | no q => byRight (q, A.IsRegular_/=0.2 q)
+      }
+
+    \lemma isTrivial {A : CRing} (p : 1 = {A} 0) {x y : A} : x = y
+      => inv ide-left *> pmap (* x) p *> A.zro_*-left *> inv (pmap (* y) p *> A.zro_*-left) *> ide-left
+  }
+
+-- | If `u = 0`, then the localization at `u` is the zero ring.
+\lemma localization-zero {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (p : u = 0) : 1 = {B} 0
+  => \have ui => L.localization-inv powers-id
+     \in inv ui.inv-left *> pmap (_ *) (pmap f p *> f.func-zro) *> B.zro_*-right
+
+-- | Localizations at regular elements are injective.
+\lemma localization-regular-inj {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (ur : A.IsRegularElem u) : IsInj f
+  => \lam {a} {b} p => \case Localization.localization-inj1 L {a} {b} p \with {
+    | inP (n,q) => (regulars {A}).contains_pow ur $ *-comm *> q *> *-comm
+  }
+  \where \open CMonoid(regulars)
+
+-- | A localization of a discrete domain at an element is a discrete domain.
+\lemma discreteDomain-localization {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) : IsDiscreteDomain B
+  => \lam y => \case d u \with {
+    | byLeft p => byLeft $ IsDiscreteDomain.isTrivial $ localization-zero L p
+    | byRight (_,ur) => \case Localization.localization-surj1 L y \with {
+      | inP (a,k,q) =>
+        \have ui => L.localization-inv {pow u k} $ inP (k,idp)
+        \in \case d a \with {
+          | byLeft p => byLeft $ ui.inv-cancel-right $ q *> pmap f p *> f.func-zro *> inv B.zro_*-left
+          | byRight (a/=0,ar) => byRight (\lam y=0 => a/=0 $ localization-regular-inj L ur $ inv q *> pmap (* _) y=0 *> B.zro_*-left *> inv f.func-zro,
+              B.LDiv_IsRegular (LDiv.make (f (pow u k)) q) (regular-localization L ar))
+        }
+    }
+  }
+
+-- | Every fraction over a discrete domain is either zero or invertible.
+\lemma fraction-zeroOrInv {A : CRing} (d : IsDiscreteDomain A) (r : TotalFractions A) : (r = 0) || (\Sigma (r /= 0) (Inv r))
+  => \case fraction-isLocalization.localization-surj r \with {
+    | inP (a,t,tr,p) =>
+      \have ti => fraction-inv.2 tr
+      \in \case d a \with {
+        | byLeft a=0 => byLeft $ ti.inv-cancel-right $ p *> pmap fraction a=0 *> fraction.func-zro *> inv Ring.zro_*-left
+        | byRight (a/=0,ar) => byRight (\lam r=0 => a/=0 $ fraction-inj $ inv p *> pmap (* _) r=0 *> Ring.zro_*-left *> inv fraction.func-zro,
+            \have ai => fraction-inv.2 ar \in Inv.rmake (fraction t * ai.inv) $ inv *-assoc *> pmap (* _) p *> ai.inv-right)
+      }
+  }
+
+-- | The total ring of fractions of a discrete domain is a discrete domain.
+\lemma fraction-discreteDomain {A : CRing} (d : IsDiscreteDomain A) : IsDiscreteDomain (TotalFractions A)
+  => \lam r => \case fraction-zeroOrInv d r \with {
+    | byLeft p => byLeft p
+    | byRight (r/=0,ri) => byRight (r/=0, \lam p => ri.inv-cancel-left p)
+  }
+
+-- | A localization at a regular element induces a bijection between fractions.
+\lemma fractionMap-equiv {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (ur : A.IsRegularElem u) : IsEquiv (fractionMap f (regular-localization L))
+  => IsEquiv.fromInjSurj (injective L ur) \lam r => \case fraction-isLocalization.localization-surj r \with {
+    | inP (b,t,tr,p) => \case Localization.localization-surj1 L b, Localization.localization-surj1 L t \with {
+      | inP (a,k,q), inP (s,l,e) =>
+        \let | F => fractionMap f (regular-localization L)
+             | sr : A.IsRegularElem s => \lam {x} {y} c => localization-regular-inj L ur $ transport B.IsRegularElem e ((regulars {B}).contains_* tr $ regular-localization L ((regulars {A}).contains_pow ur {l})) (inv f.func-* *> pmap f c *> f.func-*)
+             | si => fraction-inv.2 sr
+             | uk => fraction-inv.2 ((regulars {A}).contains_pow ur {k})
+             | fm {a : A} : F (fraction a) = fraction (f a) => fractionMap.map-fraction (regular-localization L)
+             | rs : r * F (fraction s) = fraction (b * f (pow u l)) => pmap (r *) (fm *> pmap fraction (inv e) *> fraction.func-*) *> inv *-assoc *> pmap (* _) p *> inv fraction.func-*
+             | rsu : r * F (fraction s) * F (fraction (pow u k)) = F (fraction (a * pow u l)) => pmap2 (*) rs fm *> inv fraction.func-* *> pmap fraction (equation.cRing {q}) *> inv (fm *> pmap fraction f.func-*)
+             | x => fraction (a * pow u l) * uk.inv * si.inv
+             | xs : F x * F (fraction s) = F (fraction (a * pow u l) * uk.inv) => inv F.func-* *> pmap F (*-assoc *> pmap (_ *) si.inv-left *> ide-right)
+             | xsu : F x * F (fraction s) * F (fraction (pow u k)) = F (fraction (a * pow u l)) => pmap (* _) xs *> inv F.func-* *> pmap F (*-assoc *> pmap (_ *) uk.inv-left *> ide-right)
+        \in inP (x, (F.func-Inv si).inv-cancel-right $ (F.func-Inv uk).inv-cancel-right $ xsu *> inv rsu)
+    }
+  }
+  \where {
+    \open CMonoid(regulars)
+
+    \lemma injective {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (ur : A.IsRegularElem u) : IsInj (fractionMap f (regular-localization L))
+      => \let F => fractionMap f (regular-localization L)
+         \in RingHom.injective {F} \lam {r} p => \case fraction-isLocalization.localization-surj r \with {
+           | inP (a,t,tr,q) => (fraction-inv.2 tr).inv-cancel-right $ q *> pmap fraction (localization-regular-inj L ur $ fraction-inj $
+               inv (fractionMap.map-fraction (regular-localization L)) *> pmap F (inv q) *> F.func-* *> pmap (* _) p *> Ring.zro_*-left *> inv (pmap fraction f.func-zro *> fraction.func-zro)) *> fraction.func-zro *> inv Ring.zro_*-left
+         }
+  }

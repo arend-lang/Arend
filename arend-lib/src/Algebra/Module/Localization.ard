@@ -52,6 +52,23 @@
       | inP (m, _, inP (n,idp), q) => inP (m,n,q)
     }
 
+  -- | Localizations preserve bases.
+  \lemma basis1 {A B : CRing} {f : RingHom A B} {x : A} (xl : Localization (powers x) B f) {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                (L : ModuleLocalization (powers x) f {M} {N} g) {e : M} (eb : M.IsBasis1 e) : N.IsBasis1 (g e)
+    => (\lam n => \case moduleLoc-surj1 L n \with {
+          | inP (m,k,q) => \case eb.1 m \with {
+            | inP (a,p) =>
+              \have ki => L.moduleLoc-inv (inP (k,idp))
+              \in inP (ki.inv * f a, N.cancel ki $ q *> pmap g p *> g.func-*c *> pmap (*c {N} g e) (inv $ inv *-assoc *> pmap (* f a) ki.inv-right *> ide-left) *> *c-assoc {N})
+          }
+        }, \lam {b} p => \case Localization.localization-surj1 xl b \with {
+          | inP (a,k,q) => \case moduleLoc-inj1 L {a *c e} {0} $ g.func-*c *> pmap (*c {N} g e) (inv q *> *-comm) *> *c-assoc {N} *> pmap (f (pow x k) *c {N}) p *> N.*c_zro-right *> inv g.func-zro \with {
+            | inP (n,r) =>
+              \have fa=0 : f a = 0 => (L.moduleLoc-inv (inP (n,idp))).inv-cancel-left $ inv f.func-* *> pmap f (eb.2 $ *c-assoc *> r *> M.*c_zro-right) *> f.func-zro *> inv Ring.zro_*-right
+              \in (L.moduleLoc-inv (inP (k,idp))).inv-cancel-right $ q *> fa=0 *> inv Ring.zro_*-left
+          }
+        })
+
   -- | An isomorphism of modules over an isomorphism of rings is a localization at 1.
   \lemma fromEquiv {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)} (e : IsEquiv g)
     : ModuleLocalization (powers 1) f {M} {N} g \cowith

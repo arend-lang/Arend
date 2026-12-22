@@ -1,0 +1,332 @@
+{- | Extension of quasi-coherent modules from a down-closed subset `S` of a scheme site `X` that covers every element.
+ -   A quasi-coherent module `M` on the restriction of `X` to `S` extends to a quasi-coherent module {ExtendedModule} on `X`:
+ -   its sections over `a` are compatible families of sections of `M` over elements of `S` below `a`.
+ -   A compatible family of linear maps defined on `S` extends to a morphism of quasi-coherent modules on `X` ({extendHom}).
+ -   In particular, quasi-coherent modules on `X` are isomorphic if they are isomorphic on `S` ({extendIso}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.DownSite
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.LocalGlobal
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Arith.Nat
+\import Category
+\import Category.Functor
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+
+-- | The module of compatible families of sections of `M` over elements of `S` below `a`.
+\instance FamilyModule.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) (a : X)
+  : LModule (X.R a) (Family M a)
+  | zro => \new Family {
+    | section c _ => 0
+    | compatible dc _ _ => (M.mod-restrict dc).func-zro
+  }
+  | + f g => \new Family {
+    | section c ca => f c ca + g c ca
+    | compatible {d} {c} dc ca da => (M.mod-restrict dc).func-+ *> pmap2 (M.mod-sections d).+ (f.compatible dc ca da) (g.compatible dc ca da)
+  }
+  | zro-left => Family.equals \lam c ca => zro-left
+  | +-assoc => Family.equals \lam c ca => +-assoc
+  | +-comm => Family.equals \lam c ca => +-comm
+  | negative f => \new Family {
+    | section c ca => negative (f c ca)
+    | compatible dc ca da => (M.mod-restrict dc).func-negative *> pmap negative (f.compatible dc ca da)
+  }
+  | negative-left => Family.equals \lam c ca => negative-left
+  | *c r f => \new Family {
+    | section c ca => X.R.Func ca r *c f c ca
+    | compatible {d} {c} dc ca da => (M.mod-restrict dc).func-*c *> pmap2 (*c {M.mod-sections d}) (X.restrict-comp dc ca da) (f.compatible dc ca da)
+  }
+  | *c-assoc => Family.equals \lam c ca => pmap (*c {M.mod-sections c} _) func-* *> *c-assoc
+  | *c-ldistr => Family.equals \lam c ca => *c-ldistr
+  | *c-rdistr => Family.equals \lam c ca => pmap (*c {M.mod-sections c} _) func-+ *> *c-rdistr
+  | ide_*c => Family.equals \lam c ca => pmap (*c {M.mod-sections c} _) (X.R.Func ca).func-ide *> ide_*c
+  \where {
+    \record Family.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) (a : X)
+                       (\coerce section : \Pi (c : DownSite S) -> c.1 <= a -> M.mod-sections c) {
+      | compatible {d c : DownSite S} (dc : d.1 <= c.1) (ca : c.1 <= a) (da : d.1 <= a) : M.mod-restrict dc (section c ca) = section d da
+    } \where {
+      \lemma equals.{u} {X : SchemeSite.{u}} {S : DownSet X} {M : QuasiCoherentModule.{u} (DownSite S)} {a : X} {f g : Family M a}
+                        (p : \Pi (c : DownSite S) (ca : c.1 <= a) -> f c ca = g c ca) : f = g
+        => exts p
+    }
+  }
+
+\open FamilyModule(Family)
+
+\func ExtendedPresheaf.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) : ModulePresheaf.{u} X.R \cowith
+  | mod-sections => FamilyModule M
+  | mod-restrict {b} {a} ba => \new LinearMap {
+    | func f => \new Family M b {
+      | section c cb => f c (cb <=∘ ba)
+      | compatible dc cb db => f.compatible dc (cb <=∘ ba) (db <=∘ ba)
+    }
+    | func-+ => Family.equals {X} {S} {M} {b} \lam _ _ => idp
+    | func-*c {r} {f} => Family.equals {X} {S} {M} \lam c cb => pmap (*c {M.mod-sections c} _) $ inv $ X.restrict-comp cb ba (cb <=∘ ba)
+  }
+  | mod-restrict-id {a} {f} => Family.equals {X} {S} {M} {a} \lam c ca => pmap (Family.section {f} c) prop-pi
+  | mod-restrict-o {c} cb ba {f} => Family.equals {X} {S} {M} {c} \lam d dc => pmap (Family.section {f} d) prop-pi
+
+
+-- | The extension of a quasi-coherent module from a down-closed subset that covers every element.
+\func ExtendedModule.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (M : QuasiCoherentModule.{u} (DownSite S)) : QuasiCoherentModule.{u} X \cowith
+  | ModulePresheaf => ExtendedPresheaf M
+  | isQuasiCoherent ba xl => extended-localization Sc M ba xl
+  \where {
+    -- | A finite covering of `a` by elements of `S` which are localizations of `a`.
+    \lemma finite-cover.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (a : X)
+      : ∃ (l : Array (\Sigma (c : DownSite S) (c.1 <= a))) (\Pi (c : DownSite S) -> c.1 <= a -> Cover {(DownSite S).toSite} c \lam d => ∃ (j : Fin l.len) (d.1 <= (l j).1.1))
+          (\Pi (j : Fin l.len) -> ∃ (u : X.R a) (X.IsLocalizationAt (l j).2 u))
+      => \case X.Cover_Ideal (Sc a) \with {
+        | inP (l,p) => \case FinSet.finiteAC (\lam j => (l j).2.2) \with {
+          | inP h => inP (mkArray {\Sigma (c : DownSite S) (c.1 <= a)} \lam j => (((h j).1, S.isDownClosed (h j).3 (h j).4), (h j).5),
+              \lam c ca => cover-sub (downSite-cover.fromSite {X} {S} ca c.2 {TSetIm \lam j => (h j).1} $ cover-basic $ inP (mkArray \lam j => later ((l j).1, ((l j).2.1, inP ((h j).1, (h j).1, <=-refl, TSetIm-con j, (h j).5, (h j).6))), p))
+                \lam {d} (inP (_, inP (j,idp), dv)) => inP (j,dv),
+              \lam j => inP ((l j).2.1, (h j).6))
+        }
+      }
+
+    \lemma extended-localization.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (M : QuasiCoherentModule.{u} (DownSite S))
+                                     {b a : X} (ba : b <= a) {x : X.R a} (xl : X.IsLocalizationAt ba x)
+      : ModuleLocalization (powers x) (X.R.Func ba) {FamilyModule M a} {FamilyModule M b} (ModulePresheaf.mod-restrict {ExtendedPresheaf M} ba)
+      => \case finite-cover Sc a \with {
+        | inP (l,cov,lu) =>
+          \let | Y => DownSite S
+               | c (j : Fin l.len) : Y => (l j).1
+               | ca (j : Fin l.len) : (c j).1 <= a => (l j).2
+               | (inP h) => FinSet.finiteAC (\lam j => X.loc-stable-forall (ca j) ba xl)
+               | d (j : Fin l.len) : Y => ((h j).1, S.isDownClosed (h j).2 (c j).2)
+               | dc (j : Fin l.len) : (d j).1 <= (c j).1 => (h j).2
+               | db (j : Fin l.len) : (d j).1 <= b => (h j).3
+               | L (j : Fin l.len) => M.isQuasiCoherent {d j} {c j} (dc j) (h j).4
+               | R => X.R
+          \in \new ModuleLocalization {
+            | moduleLoc-inv => xl.localization-inv
+            | moduleLoc-inj {m} p =>
+              \have (inP (k,q)) => fin-uniform (\lam j k => pow (R.Func (ca j) x) k *c {M.mod-sections (c j)} Family.section {m} (c j) (ca j) = 0)
+                        (\lam j k q => pmap (*c {M.mod-sections (c j)} _) *-comm *> *c-assoc *> pmap (_ *c {M.mod-sections (c j)}) q *> LModule.*c_zro-right {M.mod-sections (c j)}) \lam j =>
+                      \case ModuleLocalization.moduleLoc-inj1 (L j) {Family.section {m} (c j) (ca j)} {0} $ Family.compatible {m} {d j} {c j} (dc j) (ca j) (db j <=∘ ba) *> path (\lam i => Family.section {p i} (d j) (db j)) *> inv (M.mod-restrict {d j} {c j} (dc j)).func-zro \with {
+                        | inP (n,q) => inP (n, q *> LModule.*c_zro-right {M.mod-sections (c j)})
+                      }
+              \in inP (pow x k, inP (k,idp), Family.equals {X} {S} {M} {a} \lam e ea => quasiCoherent-separated M (cov e ea) \lam {f} {g} (inP (j,gc)) fg fe =>
+                    \let fc : f.1 <= (c j).1 => fg <=∘ gc
+                         | fa : f.1 <= a => fe <=∘ ea
+                    \in Family.compatible {pow x k *c {FamilyModule M a} m} {f} {e} fe ea fa *> inv (Family.compatible {pow x k *c {FamilyModule M a} m} {f} {c j} fc (ca j) fa) *>
+                        pmap (M.mod-restrict {f} {c j} fc) (pmap (*c {M.mod-sections (c j)} _) (R.Func (ca j)).func-pow *> q j) *> (M.mod-restrict {f} {c j} fc).func-zro *> inv (M.mod-restrict {f} {e} fe).func-zro)
+            | moduleLoc-surj n =>
+              \let | xk (k : Nat) : Family M b => R.Func ba (pow x k) *c {FamilyModule M b} n
+                   | (inP (k,q)) => fin-uniform (\lam j k => ∃ (m : M.mod-sections (c j)) (\Pi (e : Y) (ec : e.1 <= (c j).1) (eb : e.1 <= b) -> M.mod-restrict {e} {c j} ec m = xk k e eb))
+                        (\lam j k (inP (m,p)) => inP (R.Func (ca j) x *c {M.mod-sections (c j)} m, \lam e ec eb =>
+                          (M.mod-restrict {e} {c j} ec).func-*c *> pmap2 (*c {M.mod-sections e}) (X.restrict-comp ec (ca j) (eb <=∘ ba)) (p e ec eb) *> inv *c-assoc *>
+                          pmap (*c {M.mod-sections e} _) (pmap (* _) (inv $ X.restrict-comp eb ba (eb <=∘ ba)) *> *-comm *> inv (R.Func eb).func-* *> pmap (R.Func eb) (inv (R.Func ba).func-*))))
+                        (\lam j => \case ModuleLocalization.moduleLoc-surj1 (L j) (Family.section {n} (d j) (db j)) \with {
+                          | inP (m,k,p) => inP (k, inP (m, \lam e ec eb => \case X.loc-stable-forall ec (dc j) (h j).4 \with {
+                            | inP (g',ge,gd,gl) =>
+                              \let | g : Y => (g', S.isDownClosed ge e.2)
+                                   | da => db j <=∘ ba
+                                   | xi : Inv (R.Func ec (R.Func (ca j) x)) => transport Inv (X.restrict-comp eb ba (eb <=∘ ba) *> inv (X.restrict-comp ec (ca j) (eb <=∘ ba))) $ (R.Func eb).func-Inv (xl.localization-inv powers-id)
+                              \in IsEquiv.isInj (ModuleLocalization.toEquiv xi (M.isQuasiCoherent {g} {e} ge gl)) $ M.restrict-any2 {g} {e} {d j} {c j} {ge} {ec} {gd} {dc j} *>
+                                    pmap (M.mod-restrict {g} {d j} gd) (inv p *> pmap (*c {M.mod-sections (d j)} _) (pmap (R.Func (dc j)) (inv (R.Func (ca j)).func-pow) *> X.restrict-comp (dc j) (ca j) da *> inv (X.restrict-comp (db j) ba da))) *>
+                                    Family.compatible {xk k} {g} {d j} gd (db j) (ge <=∘ eb) *> inv (Family.compatible {xk k} {g} {e} ge eb (ge <=∘ eb))
+                          }))
+                        })
+                   | (inP m) => FinSet.finiteAC q
+                   | (inP (e,r)) => fin-uniform (\lam i e => \Pi (j : Fin l.len) (f : Y) (fi : f.1 <= (c i).1) (fj : f.1 <= (c j).1) (fa : f.1 <= a) -> R.Func fa (pow x e) *c {M.mod-sections f} M.mod-restrict {f} {c i} fi (m i).1 = R.Func fa (pow x e) *c {M.mod-sections f} M.mod-restrict {f} {c j} fj (m j).1)
+                        (\lam i e p j f fi fj fa => \have scale {z : M.mod-sections f} : R.Func fa (pow x e * x) *c {M.mod-sections f} z = R.Func fa x *c {M.mod-sections f} (R.Func fa (pow x e) *c {M.mod-sections f} z) => pmap (*c {M.mod-sections f} z) ((R.Func fa).func-* *> *-comm) *> *c-assoc
+                                                 \in scale *> pmap (_ *c {M.mod-sections f}) (p j f fi fj fa) *> inv scale)
+                        (\lam i => fin-uniform (\lam j e => \Pi (f : Y) (fi : f.1 <= (c i).1) (fj : f.1 <= (c j).1) (fa : f.1 <= a) -> R.Func fa (pow x e) *c {M.mod-sections f} M.mod-restrict {f} {c i} fi (m i).1 = R.Func fa (pow x e) *c {M.mod-sections f} M.mod-restrict {f} {c j} fj (m j).1)
+                          (\lam j e p f fi fj fa => \have scale {z : M.mod-sections f} : R.Func fa (pow x e * x) *c {M.mod-sections f} z = R.Func fa x *c {M.mod-sections f} (R.Func fa (pow x e) *c {M.mod-sections f} z) => pmap (*c {M.mod-sections f} z) ((R.Func fa).func-* *> *-comm) *> *c-assoc
+                                                    \in scale *> pmap (_ *c {M.mod-sections f}) (p f fi fj fa) *> inv scale)
+                          \lam j => \case lu j \with {
+                            | inP (u,ul) => \case X.loc-stable-forall (ca i) (ca j) ul \with {
+                              | inP (o',oi,oj,ol) =>
+                                \let | o : Y => (o', S.isDownClosed oi (c i).2)
+                                     | oa : o' <= a => oi <=∘ ca i
+                                \in \case X.loc-stable-forall oa ba xl \with {
+                                  | inP (p',po,pb,pl) =>
+                                    \let p : Y => (p', S.isDownClosed po o.2)
+                                    \in \case ModuleLocalization.moduleLoc-inj1 (M.isQuasiCoherent {p} {o} po pl) {M.mod-restrict {o} {c i} oi (m i).1} {M.mod-restrict {o} {c j} oj (m j).1} $
+                                          M.restrict-any {p} {o} {c i} po oi (po <=∘ oi) *> (m i).2 p _ pb *> inv ((m j).2 p _ pb) *> inv (M.restrict-any {p} {o} {c j} po oj (po <=∘ oj)) \with {
+                                      | inP (e,q) => inP (e, \lam f fi fj fa => \case X.loc-stable-forall fi oi ol \with {
+                                        | inP (g',gf,go,gl) =>
+                                          \let | g : Y => (g', S.isDownClosed gf f.2)
+                                               | ui : Inv (R.Func fi (R.Func (ca i) u)) => transport Inv (X.restrict-comp fj (ca j) fa *> inv (X.restrict-comp fi (ca i) fa)) $ (R.Func fj).func-Inv (ul.localization-inv powers-id)
+                                               | q' => pmap (*c {M.mod-sections o} _) (R.Func oa).func-pow *> q *> inv (pmap (*c {M.mod-sections o} _) (R.Func oa).func-pow)
+                                          \in IsEquiv.isInj (ModuleLocalization.toEquiv ui (M.isQuasiCoherent {g} {f} gf gl)) $
+                                                push M {g} {f} {c i} gf fi (gf <=∘ fi) fa (gf <=∘ fa) *> inv (push M {g} {o} {c i} go oi (gf <=∘ fi) oa (gf <=∘ fa)) *>
+                                                pmap (M.mod-restrict {g} {o} go) q' *>
+                                                push M {g} {o} {c j} go oj (gf <=∘ fj) oa (gf <=∘ fa) *> inv (push M {g} {f} {c j} gf fj (gf <=∘ fj) fa (gf <=∘ fa))
+                                      })
+                                    }
+                                }
+                            }
+                          })
+                   | w j : M.mod-sections (c j) => R.Func (ca j) (pow x e) *c {M.mod-sections (c j)} (m j).1
+                   | (inP (F,Fp)) => glue-family M c cov w \lam {i} {j} {f} fi fj => (M.mod-restrict fi).func-*c *> pmap (*c {M.mod-sections f} _) (X.restrict-comp fi (ca i) (fi <=∘ ca i)) *> r i j f fi fj _ *>
+                                        inv ((M.mod-restrict fj).func-*c *> pmap (*c {M.mod-sections f} _) (X.restrict-comp fj (ca j) (fi <=∘ ca i)))
+              \in inP (F, pow x (k + e), inP (k + e, idp), Family.equals {X} {S} {M} {b} \lam g gb => quasiCoherent-separated M (cov g (gb <=∘ ba)) \lam {f} {g'} (inP (j,gc)) fg fe =>
+                    \let | fc : f.1 <= (c j).1 => fg <=∘ gc
+                         | fb : f.1 <= b => fe <=∘ gb
+                         | fa : f.1 <= a => fb <=∘ ba
+                    \in Family.compatible {xk (k + e)} {f} {g} fe gb fb *>
+                        pmap (*c {M.mod-sections f} _) (X.restrict-comp fb ba fa *> pmap (R.Func fa) (pow_+ *> *-comm) *> (R.Func fa).func-* *> pmap (_ *) (inv $ X.restrict-comp fb ba fa)) *> *c-assoc *>
+                        inv (Family.compatible {F} {f} {g} fe (gb <=∘ ba) fa *> Fp j f fc fa *> (M.mod-restrict {f} {c j} fc).func-*c *> pmap2 (*c {M.mod-sections f}) (X.restrict-comp fc (ca j) fa) ((m j).2 f fc fb)))
+          }
+      }
+
+    \lemma push.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {g f c : DownSite S} {a : X} (gf : g.1 <= f.1) (fc : f.1 <= c.1) (gc : g.1 <= c.1) (fa : f.1 <= a) (ga : g.1 <= a) {r : X.R a} {m : M.mod-sections c}
+      : M.mod-restrict {g} {f} gf (X.R.Func fa r *c {M.mod-sections f} M.mod-restrict {f} {c} fc m) = X.R.Func ga r *c {M.mod-sections g} M.mod-restrict {g} {c} gc m
+      => (M.mod-restrict {g} {f} gf).func-*c *> pmap2 (*c {M.mod-sections g}) (X.restrict-comp gf fa ga) (M.restrict-any {g} {f} {c} gf fc gc)
+
+    -- | Compatible sections of `M` over a covering of `a` can be glued to a section of the extension.
+    \lemma glue-family.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {a : X} {J : \Type} (c : J -> DownSite S)
+                           (cov : \Pi (e : DownSite S) -> e.1 <= a -> Cover {(DownSite S).toSite} e \lam d => ∃ (j : J) (d.1 <= (c j).1))
+                           (w : \Pi (j : J) -> M.mod-sections (c j)) (wc : \Pi {i j : J} {f : DownSite S} (fi : f.1 <= (c i).1) (fj : f.1 <= (c j).1) -> M.mod-restrict fi (w i) = M.mod-restrict fj (w j))
+      : ∃ (F : Family M a) (\Pi (j : J) (e : DownSite S) (ec : e.1 <= (c j).1) (ea : e.1 <= a) -> F e ea = M.mod-restrict ec (w j))
+      => inP (\new Family M a {
+        | section e ea => (glued M c w (\lam {i} {j} {f} => wc {i} {j} {f}) e (cov e ea)).1
+        | compatible {d} {e} de ea da => glued-unique M c w (cov d da) (restrict-glued M c w de (glued M c w (\lam {i} {j} {f} => wc {i} {j} {f}) e (cov e ea)).2) (glued M c w (\lam {i} {j} {f} => wc {i} {j} {f}) d (cov d da)).2
+      }, \lam j e ec ea => inv (M.restrict-refl {e} {<=-refl}) *> (glued M c w (\lam {i} {j} {f} => wc {i} {j} {f}) e (cov e ea)).2 j e <=-refl ec)
+    \where {
+      \type IsGlued.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {J : \Type} (c : J -> DownSite S) (w : \Pi (j : J) -> M.mod-sections (c j)) (e : DownSite S) (z : M.mod-sections e) : \Prop
+        => \Pi (j : J) (f : DownSite S) (fe : f.1 <= e.1) (fc : f.1 <= (c j).1) -> M.mod-restrict {f} {e} fe z = M.mod-restrict {f} {c j} fc (w j)
+
+      \lemma glued-unique.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {J : \Type} (c : J -> DownSite S) (w : \Pi (j : J) -> M.mod-sections (c j))
+                              {e : DownSite S} (cov : Cover {(DownSite S).toSite} e \lam d => ∃ (j : J) (d.1 <= (c j).1)) {z z' : M.mod-sections e} (p : IsGlued M c w e z) (q : IsGlued M c w e z') : z = z'
+        => quasiCoherent-separated M cov \lam {f} {g} (inP (j,gc)) fg fe => p j f fe (fg <=∘ gc) *> inv (q j f fe (fg <=∘ gc))
+
+      \lemma glued.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {J : \Type} (c : J -> DownSite S) (w : \Pi (j : J) -> M.mod-sections (c j))
+                       (wc : \Pi {i j : J} {f : DownSite S} (fi : f.1 <= (c i).1) (fj : f.1 <= (c j).1) -> M.mod-restrict fi (w i) = M.mod-restrict fj (w j))
+                       (e : DownSite S) (cov : Cover {(DownSite S).toSite} e \lam d => ∃ (j : J) (d.1 <= (c j).1)) : \Sigma (z : M.mod-sections e) (IsGlued M c w e z)
+        \level \lam s t => ext $ glued-unique M c w cov s.2 t.2
+        => \let | U (d : DownSite S) : \Prop => \Sigma (d.1 <= e.1) (∃ (j : J) (d.1 <= (c j).1))
+                | small {d : DownSite S} (Ud : U d) => glued-small M c w (\lam {i} {j} {f} => wc {i} {j} {f}) d Ud.2
+                | r => Contr.center {quasiCoherent-glue M {e} {U} (cover-sub (cover-down cov) \lam {d} (inP (z,inP (j,zc),dz,de)) => (de, inP (j, dz <=∘ zc))) (\lam Ud => Ud.1) (\lam Ud => (small Ud).1)
+                              \lam {f} {b} {b'} Ub Ub' fb fb' => glued-unique M c w (cover-refl $ \case Ub.2 \with { | inP (j,bc) => inP (j, fb <=∘ bc) }) (restrict-glued M c w fb (small Ub).2) (restrict-glued M c w fb' (small Ub').2)}
+           \in (r.1, \lam j f fe fc => r.2 (fe, inP (j,fc)) *> inv (M.restrict-refl {f} {<=-refl}) *> (small (fe, inP (j,fc))).2 j f <=-refl fc)
+
+      \lemma restrict-glued.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {J : \Type} (c : J -> DownSite S) (w : \Pi (j : J) -> M.mod-sections (c j))
+                                {d e : DownSite S} (de : d.1 <= e.1) {z : M.mod-sections e} (p : IsGlued M c w e z) : IsGlued M c w d (M.mod-restrict {d} {e} de z)
+        => \lam j f fd fc => M.restrict-any {f} {d} {e} fd de (fd <=∘ de) *> p j f (fd <=∘ de) fc
+
+      \lemma glued-small.{u} {X : SchemeSite.{u}} {S : DownSet X} (M : QuasiCoherentModule.{u} (DownSite S)) {J : \Type} (c : J -> DownSite S) (w : \Pi (j : J) -> M.mod-sections (c j))
+                             (wc : \Pi {i j : J} {f : DownSite S} (fi : f.1 <= (c i).1) (fj : f.1 <= (c j).1) -> M.mod-restrict fi (w i) = M.mod-restrict fj (w j))
+                             (e : DownSite S) (ec : ∃ (j : J) (e.1 <= (c j).1)) : \Sigma (z : M.mod-sections e) (IsGlued M c w e z)
+        \level \lam s t => ext $ glued-unique M c w (cover-refl ec) s.2 t.2 \elim ec
+        | inP (i,ei) => (M.mod-restrict {e} {c i} ei (w i), \lam j f fe fc => M.restrict-any {f} {e} {c i} fe ei (fe <=∘ ei) *> wc _ fc)
+    }
+  }
+
+-- | Morphisms of quasi-coherent modules are equal if they are equal on a down-closed subset that covers every element.
+\lemma extendHom-unique.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) {M N : QuasiCoherentModule.{u} X} {f g : ModulePresheafHom M N}
+                            (p : \Pi {c : X} -> S c -> \Pi (m : M.mod-sections c) -> f c m = g c m) : f = g
+  => ModulePresheafHom.equals \lam a m => quasiCoherent-separated N (Sc a) \lam {c} {b} Sb cb ca => inv (f.hom-natural ca) *> p (S.isDownClosed cb Sb) _ *> g.hom-natural ca
+
+-- | A natural family of linear maps defined on a down-closed subset that covers every element extends to a morphism of quasi-coherent modules.
+\func extendHom.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (M N : QuasiCoherentModule.{u} X)
+                    (f : \Pi (c : X) -> S c -> LinearMap (M.mod-sections c) (N.mod-sections c))
+                    (fn : \Pi {d c : X} (dc : d <= c) (Sd : S d) (Sc : S c) (m : M.mod-sections c) -> f d Sd (M.mod-restrict dc m) = N.mod-restrict dc (f c Sc m)) : ModulePresheafHom M N \cowith
+  | hom a => \new LinearMap {
+    | func m => (value Sc M N f fn a m).1
+    | func-+ {m} {m'} => unique Sc N \lam {c} Sc' ca => (value Sc M N f fn a _).2 Sc' ca *> pmap (f c Sc') (M.mod-restrict ca).func-+ *> (f c Sc').func-+ *>
+                          inv ((N.mod-restrict ca).func-+ *> pmap2 (N.mod-sections c).+ ((value Sc M N f fn a m).2 Sc' ca) ((value Sc M N f fn a m').2 Sc' ca))
+    | func-*c {r} {m} => unique Sc N \lam {c} Sc' ca => (value Sc M N f fn a _).2 Sc' ca *> pmap (f c Sc') (M.mod-restrict ca).func-*c *> (f c Sc').func-*c *>
+                          inv ((N.mod-restrict ca).func-*c *> pmap (_ *c {N.mod-sections c}) ((value Sc M N f fn a m).2 Sc' ca))
+  }
+  | hom-natural {b} {a} ba {m} => unique Sc N \lam {c} Sc' cb => (value Sc M N f fn b _).2 Sc' cb *> pmap (f c Sc') (M.restrict-any cb ba (cb <=∘ ba)) *>
+                          inv (N.restrict-any cb ba (cb <=∘ ba) *> (value Sc M N f fn a m).2 Sc' (cb <=∘ ba))
+  \where {
+    \lemma unique.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (N : QuasiCoherentModule.{u} X) {a : X} {n n' : N.mod-sections a}
+                      (p : \Pi {c : X} -> S c -> \Pi (ca : c <= a) -> N.mod-restrict ca n = N.mod-restrict ca n') : n = n'
+      => quasiCoherent-separated N (Sc a) \lam Sb cb ca => p (S.isDownClosed cb Sb) ca
+
+    \lemma value.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (M N : QuasiCoherentModule.{u} X)
+                     (f : \Pi (c : X) -> S c -> LinearMap (M.mod-sections c) (N.mod-sections c))
+                     (fn : \Pi {d c : X} (dc : d <= c) (Sd : S d) (Sc : S c) (m : M.mod-sections c) -> f d Sd (M.mod-restrict dc m) = N.mod-restrict dc (f c Sc m))
+                     (a : X) (m : M.mod-sections a) : \Sigma (n : N.mod-sections a) (\Pi {c : X} (Sc : S c) (ca : c <= a) -> N.mod-restrict ca n = f c Sc (M.mod-restrict ca m))
+      \level \lam s t => ext $ unique Sc N \lam Sc' ca => s.2 Sc' ca *> inv (t.2 Sc' ca)
+      => \have r => Contr.center {quasiCoherent-glue N {a} {\lam c => \Sigma (c <= a) (S c)} (cover-sub (cover-down (Sc a)) \lam (inP (z,Sz,cz,ca)) => (ca, S.isDownClosed cz Sz)) (\lam s => s.1)
+                    (\lam {c} s => f c s.2 (M.mod-restrict s.1 m)) \lam {c} {b} {b'} s s' cb cb' =>
+                      inv (fn cb (S.isDownClosed cb s.2) s.2 _) *> pmap (f c _) M.restrict-any2 *> path (\lam i => f c (prop-isProp (S.isDownClosed cb s.2) (S.isDownClosed cb' s'.2) i) (M.mod-restrict cb' (M.mod-restrict s'.1 m))) *> fn cb' (S.isDownClosed cb' s'.2) s'.2 _}
+         \in (r.1, \lam Sc' ca => r.2 (ca,Sc'))
+  }
+
+-- | The extension of a family of maps coincides with this family on `S`.
+\lemma extendHom-value.{u} {X : SchemeSite.{u}} {S : DownSet X} {Sc : \Pi (a : X) -> Cover {X.toSite} a S} {M N : QuasiCoherentModule.{u} X}
+                           {f : \Pi (c : X) -> S c -> LinearMap (M.mod-sections c) (N.mod-sections c)}
+                           {fn : \Pi {d c : X} (dc : d <= c) (Sd : S d) (Sc : S c) (m : M.mod-sections c) -> f d Sd (M.mod-restrict dc m) = N.mod-restrict dc (f c Sc m)}
+                           {c : X} (Sc' : S c) {m : M.mod-sections c} : ModulePresheafHom.hom {extendHom Sc M N f fn} c m = f c Sc' m
+  => inv N.restrict-refl *> (extendHom.value Sc M N f fn c m).2 Sc' <=-refl *> pmap (f c Sc') M.restrict-refl
+
+-- | Quasi-coherent modules are isomorphic if they are naturally isomorphic on a down-closed subset that covers every element.
+\lemma extendHom-iso.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N)
+                         (e : \Pi {c : X} -> S c -> IsEquiv (f c)) : Iso {QMod X} {M} {N} f
+  => \let | inverse (c : X) (Sc' : S c) => linearMap-inverse (f c) (e Sc')
+          | g : ModulePresheafHom N M => extendHom Sc N M inverse \lam {d} {c} dc Sd Sc' n =>
+                  IsEquiv.isInj (e Sd) $ IsEquiv.f_ret (e Sd) *> pmap (N.mod-restrict dc) (inv $ IsEquiv.f_ret (e Sc')) *> inv (f.hom-natural dc)
+     \in \new Iso {
+       | hinv => g
+       | hinv_f => extendHom-unique Sc {M} {M} \lam Sc' m => extendHom-value {X} {S} {Sc} {N} {M} Sc' *> IsEquiv.ret_f (e Sc')
+       | f_hinv => extendHom-unique Sc {N} {N} \lam {c} Sc' n => pmap (f c) (extendHom-value {X} {S} {Sc} {N} {M} Sc') *> IsEquiv.f_ret (e Sc')
+     }
+
+\lemma extendIso.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (M N : QuasiCoherentModule.{u} X)
+                     (f : \Pi (c : X) -> S c -> LinearMap (M.mod-sections c) (N.mod-sections c))
+                     (fn : \Pi {d c : X} (dc : d <= c) (Sd : S d) (Sc : S c) (m : M.mod-sections c) -> f d Sd (M.mod-restrict dc m) = N.mod-restrict dc (f c Sc m))
+                     (e : \Pi (c : X) (Sc : S c) -> IsEquiv (f c Sc)) : Iso {QMod X} {M} {N} (extendHom Sc M N f fn)
+  => extendHom-iso Sc (extendHom Sc M N f fn) \lam {c} Sc' => transportInv (\lam (h : M.mod-sections c -> N.mod-sections c) => IsEquiv h) (ext \lam m => extendHom-value {X} {S} {Sc} {M} {N} {f} {fn} Sc') (e c Sc')
+
+-- | The restriction of a quasi-coherent module to a down-closed subset.
+\func RestrictedModule.{u} {X : SchemeSite.{u}} (S : DownSet X) (M : QuasiCoherentModule.{u} X) : QuasiCoherentModule.{u} (DownSite S) \cowith
+  | mod-sections a => M.mod-sections a.1
+  | mod-restrict ba => M.mod-restrict ba
+  | mod-restrict-id => M.mod-restrict-id
+  | mod-restrict-o cb ba => M.mod-restrict-o cb ba
+  | isQuasiCoherent ba xl => M.isQuasiCoherent ba xl
+
+-- | The value of the extension at an element of `S`.
+\func extended-eval.{u} {X : SchemeSite.{u}} {S : DownSet X} (Sc : \Pi (a : X) -> Cover {X.toSite} a S) (M : QuasiCoherentModule.{u} (DownSite S)) (c : DownSite S)
+  : LinearMap (QuasiCoherentModule.mod-sections {ExtendedModule Sc M} c.1) (M.mod-sections c) \cowith
+  | func (F : Family M c.1) => F c <=-refl
+  | func-+ => idp
+  | func-*c {r} {F} => pmap (*c {M.mod-sections c} (Family.section {F} c <=-refl)) (path \lam i => X.R.Func-id i r)
+
+\lemma extended-eval-natural.{u} {X : SchemeSite.{u}} {S : DownSet X} {Sc : \Pi (a : X) -> Cover {X.toSite} a S} {M : QuasiCoherentModule.{u} (DownSite S)} {d c : DownSite S} (dc : d.1 <= c.1)
+                                 {F : Family M c.1} : extended-eval Sc M d (ModulePresheaf.mod-restrict {ExtendedPresheaf M} dc F) = M.mod-restrict {d} {c} dc (extended-eval Sc M c F)
+  => inv (F.compatible {d} {c} dc <=-refl (<=-refl <=∘ dc))
+
+-- | The restriction of the extension of `M` is `M`.
+\lemma extended-eval-equiv.{u} {X : SchemeSite.{u}} {S : DownSet X} {Sc : \Pi (a : X) -> Cover {X.toSite} a S} {M : QuasiCoherentModule.{u} (DownSite S)} {c : DownSite S} : IsEquiv (extended-eval Sc M c)
+  => inP \new QEquiv {
+    | ret m => \new Family M c.1 {
+      | section d dc => M.mod-restrict {d} {c} dc m
+      | compatible {e} {d} ed dc ec => M.restrict-any {e} {d} {c} ed dc ec
+    }
+    | ret_f (F : Family M c.1) => Family.equals {X} {S} {M} {c.1} \lam d dc => F.compatible {d} {c} dc <=-refl dc
+    | f_sec m => M.restrict-refl {c}
+  }
