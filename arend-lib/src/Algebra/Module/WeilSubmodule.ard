@@ -1,0 +1,244 @@
+{- | Weil divisors on a ring `A` as submodules of its total ring of fractions.
+ -   A submodule `D` is a Weil submodule ({IsWeilSubmodule}) if there are finitely generated submodules `J` and `J'` such that `D = (A : J')` and `(A : J J') = A` ({IsWeilPresentation}).
+ -   In this case, `D` is the hull of `J`, and `(A : D)` is the hull of `J'` ({IsWeilPresentation.hull}, {IsWeilPresentation.inverse}).
+ -   Weil submodules form an abelian group with respect to the hull of the product ({WeilSubmoduleGroup}).
+ -   Invertible submodules are Weil submodules ({invertible-weil}).
+ -   If `A` is a discrete domain, then localizations induce homomorphisms of these groups ({weilExtendHom}), and being a Weil submodule is a local property ({weilSubmodule-local}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Module.DivisorialSubmodule
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open SubMonoid
+
+-- | A presentation of a submodule `D` by finitely generated submodules `J` and `J'`, which should be thought of as generators of `D` and `(A : D)`.
+\type IsWeilPresentation {A : CRing} (D J J' : FractionSubmodule A) : \Prop
+  => \Sigma (IsFiniteSubmodule J) (IsFiniteSubmodule J') (D = colonInverse J') (colonInverse (productSubmodule J J') = principalSubmodule 1)
+  \where {
+    \lemma product-integral {A : CRing} {D J J' : FractionSubmodule A} (P : IsWeilPresentation D J J') {x y : TotalFractions A} (Jx : J x) (Jy : J' y) : IsRingElement (x * y)
+      => transport IsRingElement ide-left $ (colonInverse-product-char J J').1 (transportInv {FractionSubmodule A} (\lam L => L 1) P.4 principalSubmodule.self) Jx Jy
+
+    \lemma hull {A : CRing} {D J J' : FractionSubmodule A} (P : IsWeilPresentation D J J') : D = divisorialHull J
+      => P.3 *> FractionSubmodule.equals (colonInverse J') (divisorialHull J)
+          (\lam {y} c => later \lam {z} e => unitSubmodule-char.1 $ transport {FractionSubmodule A} (\lam L => L (y * z)) P.4 $ (colonInverse-product-char J J').2 \lam {x} {x'} Jx Jx' =>
+              transport IsRingElement equation.cRing $ IsRingElement.product (c Jx') (e Jx))
+          (\lam {y} c => transport {FractionSubmodule A} (\lam L => L y) colonInverse-hull $ divisorialHull-mono J (colonInverse J') (\lam Jx => later \lam Jx' => product-integral P Jx Jx') c)
+
+    \lemma generators {A : CRing} {D J J' : FractionSubmodule A} (P : IsWeilPresentation D J J') {x : TotalFractions A} (Jx : J x) : D x
+      => transportInv {FractionSubmodule A} (\lam L => L x) (hull P) (divisorialHull-superset J Jx)
+
+    -- | The divisor `-D` has the opposite presentation.
+    \lemma inverse {A : CRing} {D J J' : FractionSubmodule A} (P : IsWeilPresentation D J J') : IsWeilPresentation (colonInverse D) J' J
+      => (P.2, P.1, pmap colonInverse (hull P) *> colonInverse-hull, pmap colonInverse (*-comm {FractionSubmoduleMonoid A} {J'} {J}) *> P.4)
+
+    -- | The divisor `D + E` is presented by products.
+    \lemma sum {A : CRing} {D J J' E K K' : FractionSubmodule A} (P : IsWeilPresentation D J J') (Q : IsWeilPresentation E K K')
+      : IsWeilPresentation (divisorialHull (productSubmodule D E)) (productSubmodule J K) (productSubmodule J' K')
+      => \let | JK => productSubmodule J K
+              | JK' => productSubmodule J' K'
+              | R : IsWeilPresentation (colonInverse JK') JK JK' => (IsFiniteSubmodule.product P.1 Q.1, IsFiniteSubmodule.product P.2 Q.2, idp,
+                  pmap colonInverse (swap {FractionSubmoduleMonoid A} {J} {K} {J'} {K'}) *> inv (colonInverse-product-hull (productSubmodule J J') (productSubmodule K K')) *>
+                  pmap2 (\lam M N => colonInverse (productSubmodule M N)) (hull-unit P.4) (hull-unit Q.4) *> pmap colonInverse (ide-left {FractionSubmoduleMonoid A}) *> divisorialHull-unit.colonInverse-unit)
+         \in (R.1, R.2, pmap2 (\lam M N => divisorialHull (productSubmodule M N)) (hull P) (hull Q) *> divisorialHull-product J K *> inv (hull {A} {colonInverse JK'} {JK} {JK'} R), R.4)
+
+    \lemma swap {M : CMonoid} {a b c d : M} : (a * b) * (c * d) = (a * c) * (b * d)
+      => equation.cMonoid
+
+    \lemma hull-unit {A : CRing} {J : FractionSubmodule A} (p : colonInverse J = principalSubmodule 1) : divisorialHull J = principalSubmodule 1
+      => pmap colonInverse p *> divisorialHull-unit.colonInverse-unit
+
+    -- | Presentations are preserved by localizations.
+    \lemma extend.{u} {A B : CRing.{u}} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) {D J J' : FractionSubmodule A} (P : IsWeilPresentation D J J')
+      : \let F => extendSubmodule (fractionMap f (regular-localization L)) \in IsWeilPresentation (F D) (F J) (F J')
+      => \let | F => fractionMap f (regular-localization L)
+              | Ff (a : A) : F (fraction a) = fraction (f a) => fractionMap.map-fraction (regular-localization L)
+         \in (IsFiniteSubmodule.extend F Ff P.1, IsFiniteSubmodule.extend F Ff P.2, pmap (extendSubmodule F) P.3 *> finite-colonInverse-localization L d P.2,
+              pmap colonInverse (inv $ extendSubmodule.product F Ff J J') *> inv (finite-colonInverse-localization L d $ IsFiniteSubmodule.product P.1 P.2) *> pmap (extendSubmodule F) P.4 *> extendSubmodule.principal F Ff *> pmap principalSubmodule F.func-ide)
+  }
+
+-- | A submodule is a Weil submodule if it has a presentation.
+\type IsWeilSubmodule {A : CRing} (D : FractionSubmodule A) : \Prop
+  => ∃ (J J' : FractionSubmodule A) (IsWeilPresentation D J J')
+  \where {
+    -- | Weil submodules are equal to their hulls.
+    \lemma hull {A : CRing} {D : FractionSubmodule A} (Dw : IsWeilSubmodule D) : divisorialHull D = D \elim Dw
+      | inP (J,J',P) => pmap divisorialHull P.3 *> colonInverse-hull *> inv P.3
+
+    \lemma inverse {A : CRing} {D : FractionSubmodule A} (Dw : IsWeilSubmodule D) : IsWeilSubmodule (colonInverse D) \elim Dw
+      | inP (J,J',P) => inP (J', J, IsWeilPresentation.inverse P)
+
+    \lemma sum {A : CRing} {D E : FractionSubmodule A} (Dw : IsWeilSubmodule D) (Ew : IsWeilSubmodule E) : IsWeilSubmodule (weilProduct D E) \elim Dw, Ew
+      | inP (J,J',P), inP (K,K',Q) => inP (productSubmodule J K, productSubmodule J' K', IsWeilPresentation.sum P Q)
+
+    \lemma extend.{u} {A B : CRing.{u}} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) {D : FractionSubmodule A} (Dw : IsWeilSubmodule D)
+      : IsWeilSubmodule (extendSubmodule (fractionMap f (regular-localization L)) D) \elim Dw
+      | inP (J,J',P) => \let F => extendSubmodule (fractionMap f (regular-localization L)) \in inP (F J, F J', IsWeilPresentation.extend L d {D} {J} {J'} P)
+
+    -- | Inverses are preserved by localizations.
+    \lemma extend-inverse.{u} {A B : CRing.{u}} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) {D : FractionSubmodule A} (Dw : IsWeilSubmodule D)
+      : \let F => extendSubmodule (fractionMap f (regular-localization L)) \in F (colonInverse D) = colonInverse (F D) \elim Dw
+      | inP (J,J',P) =>
+        \let F => extendSubmodule (fractionMap f (regular-localization L))
+        \in pmap F (IsWeilPresentation.inverse {_} {D} {J} {J'} P).3 *> finite-colonInverse-localization L d P.1 *> inv (IsWeilPresentation.inverse {_} {F D} {F J} {F J'} (IsWeilPresentation.extend L d {D} {J} {J'} P)).3
+  }
+
+-- | The sum of Weil divisors is the hull of the product of submodules.
+\func weilProduct {A : CRing} (D E : FractionSubmodule A) : FractionSubmodule A
+  => divisorialHull (productSubmodule D E)
+  \where {
+    \lemma comm {A : CRing} {D E : FractionSubmodule A} : weilProduct D E = weilProduct E D
+      => pmap divisorialHull (*-comm {FractionSubmoduleMonoid A} {D} {E})
+
+    \lemma unit-left {A : CRing} {D : FractionSubmodule A} (Dw : IsWeilSubmodule D) : weilProduct (principalSubmodule 1) D = D
+      => pmap divisorialHull (ide-left {FractionSubmoduleMonoid A} {D}) *> IsWeilSubmodule.hull Dw
+
+    \lemma assoc {A : CRing} {D E K : FractionSubmodule A} (Dw : IsWeilSubmodule D) (Kw : IsWeilSubmodule K) : weilProduct (weilProduct D E) K = weilProduct D (weilProduct E K)
+      => pmap (weilProduct (weilProduct D E)) (inv $ IsWeilSubmodule.hull Kw) *> divisorialHull-product (productSubmodule D E) K *>
+          pmap divisorialHull (*-assoc {FractionSubmoduleMonoid A} {D} {E} {K}) *> inv (divisorialHull-product D (productSubmodule E K)) *> pmap (weilProduct __ (weilProduct E K)) (IsWeilSubmodule.hull Dw)
+
+    \lemma inverse-left {A : CRing} {D : FractionSubmodule A} (Dw : IsWeilSubmodule D) : weilProduct (colonInverse D) D = principalSubmodule 1 \elim Dw
+      | inP (J,J',P) => pmap2 weilProduct (IsWeilPresentation.hull {A} {colonInverse D} {J'} {J} (IsWeilPresentation.inverse P)) (IsWeilPresentation.hull P) *> divisorialHull-product J' J *>
+          IsWeilPresentation.hull-unit (IsWeilPresentation.inverse P).4
+
+    -- | The sum of invertible submodules is their product.
+    \lemma invertible {A : CRing} {J K : FractionSubmodule A} (Ji : IsInvertibleSubmodule J) (Ki : IsInvertibleSubmodule K) : weilProduct J K = productSubmodule J K
+      => invertible-hull $ IsInvertibleSubmodule.product Ji Ki
+
+    -- | Sums are preserved by localizations.
+    \lemma extend.{u} {A B : CRing.{u}} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) {D E : FractionSubmodule A} (Dw : IsWeilSubmodule D) (Ew : IsWeilSubmodule E)
+      : \let F => extendSubmodule (fractionMap f (regular-localization L)) \in F (weilProduct D E) = weilProduct (F D) (F E) \elim Dw, Ew
+      | inP (J,J',P), inP (K,K',Q) =>
+        \let | F => fractionMap f (regular-localization L)
+             | ext => extendSubmodule F
+        \in (IsWeilPresentation.extend L d $ IsWeilPresentation.sum P Q).3 *> pmap colonInverse (extendSubmodule.product F (\lam a => fractionMap.map-fraction (regular-localization L)) J' K') *>
+              inv (IsWeilPresentation.sum {B} {ext D} {ext J} {ext J'} {ext E} {ext K} {ext K'} (IsWeilPresentation.extend L d {D} {J} {J'} P) (IsWeilPresentation.extend L d {E} {K} {K'} Q)).3
+  }
+
+-- | Invertible submodules are Weil submodules.
+\lemma invertible-weil {A : CRing} {J : FractionSubmodule A} (Ji : IsInvertibleSubmodule J) : IsWeilSubmodule J
+  => \have | p => colonInverse-product Ji
+           | q => *-comm {FractionSubmoduleMonoid A} {colonInverse J} {J} *> p
+     \in inP (J, colonInverse J, (invertible-finite Ji, invertible-finite {A} {colonInverse J} (inP (J,q)), inverse-colon q, pmap colonInverse p *> divisorialHull-unit.colonInverse-unit))
+
+-- | A Weil divisor on a ring.
+\record WeilSubmodule (A : CRing) (\coerce submodule : FractionSubmodule A)
+  | isWeilDivisor : IsWeilSubmodule submodule
+  \where {
+    \lemma equals {A : CRing} {D E : WeilSubmodule A} (p : D.submodule = E.submodule) : D = E
+      => exts p
+
+    \func principal {A : CRing} (g : TotalFractions A) (gi : Monoid.Inv g) : WeilSubmodule A \cowith
+      | submodule => principalSubmodule g
+      | isWeilDivisor => invertible-weil (IsInvertibleSubmodule.principal gi)
+  }
+
+-- | The group of Weil divisors on a ring.
+\instance WeilSubmoduleGroup (A : CRing) : CGroup (WeilSubmodule A)
+  | ide => \new WeilSubmodule A (principalSubmodule 1) (invertible-weil $ IsInvertibleSubmodule.principal Monoid.Inv.ide-isInv)
+  | * D E => \new WeilSubmodule A (weilProduct D.submodule E.submodule) (IsWeilSubmodule.sum D.isWeilDivisor E.isWeilDivisor)
+  | ide-left {D} => WeilSubmodule.equals (weilProduct.unit-left D.isWeilDivisor)
+  | *-comm {D} {E} => WeilSubmodule.equals weilProduct.comm
+  | *-assoc {D} {E} {K} => WeilSubmodule.equals (weilProduct.assoc D.isWeilDivisor K.isWeilDivisor)
+  | inverse D => \new WeilSubmodule A (colonInverse D.submodule) (IsWeilSubmodule.inverse D.isWeilDivisor)
+  | inverse-left {D} => WeilSubmodule.equals (weilProduct.inverse-left D.isWeilDivisor)
+
+-- | The restriction of Weil divisors to a localization.
+\func weilExtendHom.{u} {A B : CRing.{u}} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) : GroupHom (WeilSubmoduleGroup A) (WeilSubmoduleGroup B) \cowith
+  | func D => \new WeilSubmodule B (extendSubmodule (fractionMap f (regular-localization L)) D.submodule) (IsWeilSubmodule.extend L d D.isWeilDivisor)
+  | func-ide => WeilSubmodule.equals $ extendSubmodule.principal (fractionMap f (regular-localization L)) (\lam a => fractionMap.map-fraction (regular-localization L)) *> pmap principalSubmodule (fractionMap f (regular-localization L)).func-ide
+  | func-* {D} {E} => WeilSubmodule.equals (weilProduct.extend L d D.isWeilDivisor E.isWeilDivisor)
+
+-- | A submodule over a discrete domain is a Weil submodule if this holds locally.
+\lemma weilSubmodule-local.{u} {A : CRing.{u}} (d : IsDiscreteDomain A) {D : FractionSubmodule A} (c : Ideal.sclosure (IsWeilAt D) 1) : IsWeilSubmodule D \elim c
+  | inP (l,lc) => \case FinSet.finiteAC (\lam j => presentation (l j).2.2) \with {
+    | inP g => \case FinSet.finiteAC (\lam j => lift-finite (g j).3 D (g j).6.1 (IsWeilPresentation.generators {_} {_} {(g j).4} {(g j).5} (g j).6)) \with {
+      | inP h =>
+        \let | ls => \new Array (Array (TotalFractions A)) l.len \lam j => (h j).1
+             | J => finiteSubmodule (Big (++) nil ls)
+             | FF j => fractionMap (g j).2 (regular-localization (g j).3)
+             | Ff j (a : A) : FF j (fraction a) = fraction ((g j).2 a) => fractionMap.map-fraction (regular-localization (g j).3)
+             | JD {x} (Jx : J x) : D x => IsFiniteSubmodule.flat-univ ls D (\lam j => (h j).2) Jx
+             | gJ j {y} (c : (g j).4 y) : extendSubmodule (fractionMap (g j).2 (regular-localization (g j).3)) J y => extend-mono _ (finiteSubmodule (ls j)) J (\lam c => IsFiniteSubmodule.univ (ls j) J (IsFiniteSubmodule.flat-generator ls j) c) ((h j).3 c)
+        \in \case FinSet.finiteAC (\lam j => lift-finite (g j).3 (colonInverse J) (g j).6.2 \lam {y} c =>
+                    transportInv {FractionSubmodule (g j).1} (\lam L => L y) (finite-colonInverse-localization (g j).3 d (IsFiniteSubmodule.fromArray (Big (++) nil ls))) $ later \lam {z} e =>
+                      transport IsRingElement *-comm $ transport {FractionSubmodule (g j).1} (\lam L => L z) (g j).6.3 (extend-mono _ J D JD e) c) \with {
+          | inP h' =>
+            \let | ls' => \new Array (Array (TotalFractions A)) l.len \lam j => (h' j).1
+                 | J' => finiteSubmodule (Big (++) nil ls')
+                 | JC {x} (Jx : J' x) : colonInverse J x => IsFiniteSubmodule.flat-univ ls' (colonInverse J) (\lam j => (h' j).2) Jx
+                 | gJ' j {y} (c : (g j).5 y) : extendSubmodule (fractionMap (g j).2 (regular-localization (g j).3)) J' y => extend-mono _ (finiteSubmodule (ls' j)) J' (\lam c => IsFiniteSubmodule.univ (ls' j) J' (IsFiniteSubmodule.flat-generator ls' j) c) ((h' j).3 c)
+            \in inP (J, J', (IsFiniteSubmodule.fromArray _, IsFiniteSubmodule.fromArray _,
+                  FractionSubmodule.equals D (colonInverse J')
+                    (\lam {y} Dy => later \lam {w} Jw => ringElement-local $ cover {A} {IsWeilAt D} {IsIntegralAt (y * w)} l lc \lam j => inP ((g j).1, (g j).2, (g j).3,
+                        transport IsRingElement (*-comm *> inv (RingHom.func-* {FF j})) $ transportInv {FractionSubmodule (g j).1} (\lam L => L (FF j w)) (IsWeilPresentation.inverse {_} {_} {(g j).4} {(g j).5} (g j).6).3
+                          (later \lam c => colonInverse-extend (FF j) (Ff j) J (JC Jw) (gJ j c)) (extendSubmodule.superset (FF j) D Dy)))
+                    (\lam {y} c => submodule-local d $ cover {A} {IsWeilAt D} {submodule-local.IsLocalMember D y} l lc \lam j => later $ inP ((g j).1, (g j).2, (g j).3,
+                        transportInv {FractionSubmodule (g j).1} (\lam L => L (FF j y)) (g j).6.3 $ later \lam e => colonInverse-extend (FF j) (Ff j) J' c (gJ' j e))),
+                  FractionSubmodule.equals (colonInverse (productSubmodule J J')) (principalSubmodule 1)
+                    (\lam {z} c => unitSubmodule-char.2 $ ringElement-local $ cover {A} {IsWeilAt D} {IsIntegralAt z} l lc \lam j => inP ((g j).1, (g j).2, (g j).3,
+                        unitSubmodule-char.1 $ transport {FractionSubmodule (g j).1} (\lam L => L (FF j z)) (g j).6.4 $ (colonInverse-product-char (g j).4 (g j).5).2 \lam {x} {y} Jx Jy =>
+                          colonInverse-extend (FF j) (Ff j) (productSubmodule J J') c $ transportInv {FractionSubmodule (g j).1} (\lam L => L (x * y)) (extendSubmodule.product (FF j) (Ff j) J J') $
+                            productSubmodule.superset (extendSubmodule (FF j) J) (extendSubmodule (FF j) J') (gJ j Jx) (gJ' j Jy)))
+                    (principalSubmodule.univ 1 (colonInverse (productSubmodule J J')) $ (colonInverse-product-char J J').2 \lam Jx Jy => transport IsRingElement (*-comm *> inv ide-left) (JC Jy Jx))))
+        }
+    }
+  }
+  \where {
+    -- | The restriction of `D` to the localization at `u` is a Weil submodule.
+    \type IsWeilAt.{u} {A : CRing.{u}} (D : FractionSubmodule A) (u : A) : \Prop
+      => ∃ (B : CRing.{u}) (f : RingHom A B) (L : Localization (powers u) B f) (IsWeilSubmodule (extendSubmodule (fractionMap f (regular-localization L)) D))
+
+    \lemma presentation.{u} {A : CRing.{u}} {D : FractionSubmodule A} {u : A} (c : IsWeilAt D u)
+      : ∃ (B : CRing.{u}) (f : RingHom A B) (L : Localization (powers u) B f) (J J' : FractionSubmodule B) (IsWeilPresentation (extendSubmodule (fractionMap f (regular-localization L)) D) J J') \elim c
+      | inP (B,f,L,inP (J,J',P)) => inP (B,f,L,J,J',P)
+
+    \lemma extend-mono {A B : CRing} (F : RingHom (TotalFractions A) (TotalFractions B)) (J K : FractionSubmodule A) (h : \Pi {r : TotalFractions A} -> J r -> K r) {y : TotalFractions B} (c : extendSubmodule F J y) : extendSubmodule F K y
+      => extendSubmodule.univ F J (extendSubmodule F K) (\lam Jx => extendSubmodule.superset F K (h Jx)) c
+
+    \func IsIntegralAt.{u} {A : CRing.{u}} (r : TotalFractions A) (u : A) : \Prop
+      => ∃ (B : CRing.{u}) (f : RingHom A B) (L : Localization (powers u) B f) (IsRingElement (fractionMap f (regular-localization L) r))
+
+    \lemma cover {A : CRing} {P Q : A -> \Prop} (l : Array (\Sigma A (\Sigma (u : A) (P u)))) (lc : 1 = A.BigSum (map (\lam s => s.1 * s.2.1) l)) (h : \Pi (j : Fin l.len) -> Q (l j).2.1) : Ideal.sclosure Q 1
+      => inP (\new Array (\Sigma A (\Sigma (u : A) (Q u))) l.len \lam j => ((l j).1, ((l j).2.1, h j)), lc)
+
+    \lemma colonInverse-extend {A B : CRing} {f : RingHom A B} (F : RingHom (TotalFractions A) (TotalFractions B)) (Ff : \Pi (a : A) -> F (fraction a) = fraction (f a)) (J : FractionSubmodule A) {y : TotalFractions A} (c : colonInverse J y)
+      : colonInverse (extendSubmodule F J) (F y)
+      => later \lam {z} e => transport IsRingElement *-comm $ unitSubmodule-char.1 $ extendSubmodule.univ F J (multiplierSubmodule (principalSubmodule 1) (F y)) (\lam {x} Jx => unitSubmodule-char.2 \case c Jx \with {
+          | inP (a,p) => inP (f a, inv (Ff a) *> pmap F (p *> *-comm) *> F.func-*)
+        }) e
+
+    -- | A finitely generated submodule of a localization of `J` is contained in the localization of a finitely generated submodule of `J`.
+    \lemma lift-finite {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (J : FractionSubmodule A) {K : FractionSubmodule B} (Kf : IsFiniteSubmodule K)
+                       (h : \Pi {y : TotalFractions B} -> K y -> extendSubmodule (fractionMap f (regular-localization L)) J y)
+      : ∃ (l : Array (TotalFractions A)) (\Pi (i : Fin l.len) -> J (l i)) (\Pi {y : TotalFractions B} -> K y -> extendSubmodule (fractionMap f (regular-localization L)) (finiteSubmodule l) y) \elim Kf
+      | inP (k,p) =>
+        \let | F => fractionMap f (regular-localization L)
+             | Ff (a : A) : F (fraction a) = fraction (f a) => fractionMap.map-fraction (regular-localization L)
+        \in \case FinSet.finiteAC (\lam i => (extendSubmodule-char L F Ff {J}).1 $ h $ transportInv {FractionSubmodule B} (\lam L => L (k i)) p (finiteSubmodule.generator {B} {k} i)) \with {
+          | inP g => \let l => \new Array (TotalFractions A) k.len \lam i => (g i).2
+                     \in inP (l, \lam i => (g i).3, \lam {y} c => IsFiniteSubmodule.univ k (extendSubmodule F (finiteSubmodule l)) (\lam i => (extendSubmodule-char L F Ff).2 $ inP ((g i).1, (g i).2, finiteSubmodule.generator {A} {l} i, (g i).4)) $
+                        transport {FractionSubmodule B} (\lam L => L y) p c)
+        }
+  }

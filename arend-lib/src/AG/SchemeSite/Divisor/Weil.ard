@@ -1,0 +1,163 @@
+{- | Weil divisors on a scheme site as families of submodules of fractions ({WeilFamily}).
+ -   Their components are Weil submodules (see {Algebra.Module.WeilSubmodule}); no assumptions about codimension or prime ideals are needed.
+ -   If all rings of functions are discrete domains, then such families form an abelian group ({WeilFamilyGroup}).
+ -   Its quotient by the subgroup of principal divisors ({principalWeilDivisors}) is the class group ({WeilClassGroup}).
+ -   Weil divisors on a scheme site and on its saturation are the same ({satWeilHom-equiv}), and so are the class groups if the scheme site is integral ({satWeilClassHom-equiv}).
+ -   Weil submodules of the ring of fractions of a ring determine Weil divisors on its one-point scheme site ({pointWeilFamily}).
+ -}
+
+\import AG.AffineScheme
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.Integral
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.QuotientProperties
+\import Algebra.Group.SubGroup
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.WeilSubmodule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.TotalFractions
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open Monoid
+
+-- | A Weil divisor is a family of Weil submodules.
+\record WeilFamily.{u} \extends FractionFamily.{u} {
+  | isWeil (a : X) : IsWeilSubmodule (submodule a)
+} \where {
+  \protected \lemma equals.{u} {X : SchemeSite.{u}} {D E : WeilFamily.{u} X} (p : \Pi (a : X) -> D a = E a) : D = E
+    => exts \lam a => p a
+}
+
+-- | The Weil divisor of an invertible rational function.
+\func principalWeilFamily.{u} {X : SchemeSite.{u}} (r : FunctionField X) (ri : Inv {FunctionField X} r) : WeilFamily.{u} X \cowith
+  | FractionFamily => principalFractionFamily r
+  | isWeil a => invertible-weil $ IsInvertibleSubmodule.principal ((functionValue a).func-Inv ri)
+
+-- | The elementwise sum of Weil divisors.
+\func sumWeilFamily.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (D E : WeilFamily.{u} X) : WeilFamily.{u} X \cowith
+  | submodule a => weilProduct (D a) (E a)
+  | submodule-extension {b} {a} ba => (\case X.loc-restrict ba \return extendSubmodule (fractionRestrict ba) (weilProduct (D a) (E a)) = weilProduct (extendSubmodule (fractionRestrict ba) (D a)) (extendSubmodule (fractionRestrict ba) (E a)) \with {
+      | inP (x,xl) => weilProduct.extend xl (hd a) (D.isWeil a) (E.isWeil a)
+    }) *> pmap2 weilProduct (D.submodule-extension ba) (E.submodule-extension ba)
+  | isWeil a => IsWeilSubmodule.sum (D.isWeil a) (E.isWeil a)
+
+-- | The elementwise negation of a Weil divisor.
+\func negativeWeilFamily.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (D : WeilFamily.{u} X) : WeilFamily.{u} X \cowith
+  | submodule a => colonInverse (D a)
+  | submodule-extension {b} {a} ba => (\case X.loc-restrict ba \return extendSubmodule (fractionRestrict ba) (colonInverse (D a)) = colonInverse (extendSubmodule (fractionRestrict ba) (D a)) \with {
+      | inP (x,xl) => IsWeilSubmodule.extend-inverse xl (hd a) (D.isWeil a)
+    }) *> pmap colonInverse (D.submodule-extension ba)
+  | isWeil a => IsWeilSubmodule.inverse (D.isWeil a)
+
+-- | The group of Weil divisors on a scheme site such that its rings of functions are discrete domains.
+\instance WeilFamilyGroup.{u} (X : SchemeSite.{u}) (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : CGroup (WeilFamily.{u} X)
+  | ide => principalWeilFamily {X} (Pointed.ide {FunctionField X}) (Inv.ide-isInv {FunctionField X})
+  | * => sumWeilFamily hd
+  | ide-left {D} => WeilFamily.equals \lam a => weilProduct.unit-left (D.isWeil a)
+  | *-comm => WeilFamily.equals \lam a => weilProduct.comm
+  | *-assoc {D} {E} {K} => WeilFamily.equals \lam a => weilProduct.assoc (D.isWeil a) (K.isWeil a)
+  | inverse => negativeWeilFamily hd
+  | inverse-left {D} => WeilFamily.equals \lam a => weilProduct.inverse-left (D.isWeil a)
+
+-- | A Weil divisor is principal if it is the divisor of an invertible rational function.
+\type IsPrincipalWeilFamily.{u} {X : SchemeSite.{u}} (D : WeilFamily.{u} X) : \Prop
+  => ∃ (r : FunctionField X) (ri : Inv {FunctionField X} r) (D = principalWeilFamily r ri)
+
+-- | The subgroup of principal Weil divisors.
+\func principalWeilDivisors.{u} (X : SchemeSite.{u}) (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : NormalSubGroup (WeilFamilyGroup X hd) \cowith
+  | contains => IsPrincipalWeilFamily
+  | contains_ide => inP (Pointed.ide {FunctionField X}, Inv.ide-isInv {FunctionField X}, idp)
+  | contains_* (inP (r,ri,p)) (inP (s,si,q)) => inP (r CMonoid.* s, Inv.product ri si, pmap2 (sumWeilFamily hd) p q *> WeilFamily.equals {X} {sumWeilFamily hd (principalWeilFamily r ri) (principalWeilFamily s si)} {principalWeilFamily (r CMonoid.* s) (Inv.product ri si)} \lam a =>
+      weilProduct.invertible {_} {principalSubmodule (r.1 a)} {principalSubmodule (s.1 a)} (IsInvertibleSubmodule.principal ((functionValue a).func-Inv ri)) (IsInvertibleSubmodule.principal ((functionValue a).func-Inv si)) *> principalSubmodule-product)
+  | contains_inverse (inP (r,ri,p)) => inP (ri.inv, Inv.lmake r ri.inv-right, pmap (negativeWeilFamily hd) p *> WeilFamily.equals {X} {negativeWeilFamily hd (principalWeilFamily r ri)} {principalWeilFamily ri.inv (Inv.lmake r ri.inv-right)} \lam a => colonInverse-principal {_} {r.1 a} ((functionValue a).func-Inv ri))
+  | isNormal g {h} c => transport IsPrincipalWeilFamily (inv $ conjugate-commutative {WeilFamilyGroup X hd} {g} {h}) c
+
+-- | The class group is the quotient of the group of Weil divisors by the subgroup of principal divisors.
+\instance WeilClassGroup.{u} (X : SchemeSite.{u}) (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : CGroup
+  | Group => NormalSubGroup.Quot {principalWeilDivisors X hd}
+  | *-comm {in~ x} {in~ y} => pmap in~ (*-comm {WeilFamilyGroup X hd} {x} {y})
+
+-- | The rings of functions of the saturation are discrete domains if this holds for the original scheme site.
+\lemma sat-discreteDomain.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (s : SatSite X) : IsDiscreteDomain ((SatSite X).R s)
+  => discreteDomain-localization (satUnit-loc s) (hd s.1)
+
+-- | The extension of Weil divisors to the saturation is a homomorphism.
+\func satWeilHom.{u} (X : SchemeSite.{u}) (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : GroupHom (WeilFamilyGroup X hd) (WeilFamilyGroup (SatSite X) (sat-discreteDomain hd)) \cowith
+  | func D => \new WeilFamily {
+    | FractionFamily => satFractionFamily D
+    | isWeil s => IsWeilSubmodule.extend (satUnit-loc s) (hd s.1) (D.isWeil s.1)
+  }
+  | func-ide => WeilFamily.equals {SatSite X} \lam s => extendSubmodule.principal (satFraction s) (\lam a => satFraction-fraction) *> pmap principalSubmodule (satFraction s).func-ide
+  | func-* {D} {E} => WeilFamily.equals {SatSite X} \lam s => weilProduct.extend (satUnit-loc s) (hd s.1) (D.isWeil s.1) (E.isWeil s.1)
+
+-- | Weil divisors on a scheme site and on its saturation are the same.
+\lemma satWeilHom-equiv.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : IsEquiv (satWeilHom X hd)
+  => IsEquiv.fromInjSurj
+      (\lam {D} {E} p => injective {X} hd {D} {E} p)
+      (\lam K => inP (restrictWeil hd K, WeilFamily.equals {SatSite X} {satWeilHom X hd (restrictWeil hd K)} {K} \lam s => pmap (\lam (L : FractionFamily (SatSite X)) => L s) (extend-restrict K)))
+  \where {
+    \open satFractionFamily-equiv
+
+    \lemma injective.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) {D E : WeilFamily.{u} X} (p : satWeilHom X hd D = satWeilHom X hd E) : D = E
+      => WeilFamily.equals \lam a => pmap (\lam (L : FractionFamily X) => L a) $ IsEquiv.isInj satFractionFamily-equiv {D} {E} $ pmap (\lam (L : WeilFamily (SatSite X)) => (L : FractionFamily (SatSite X))) p
+
+    \func restrictWeil.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (K : WeilFamily.{u} (SatSite X)) : WeilFamily.{u} X \cowith
+      | FractionFamily => restrictFamily K
+      | isWeil a => weilSubmodule-local (hd a) $ Ideal.sclosure-superset $ later $ inP ((SatSite X).R (satPoint a), satUnit {X} (satPoint a), satUnit-loc {X} (satPoint a),
+          transportInv IsWeilSubmodule (extend-preimage K a) (K.isWeil (satPoint a)))
+  }
+
+-- | A Weil divisor is effective if and only if its extension to the saturation is.
+\lemma satWeil-effective.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) {D : WeilFamily.{u} X} : IsEffectiveFamily D <-> IsEffectiveFamily (satWeilHom X hd D)
+  => satFamily-effective
+
+-- | A Weil divisor on an integral scheme site is principal if and only if its extension to the saturation is.
+\lemma satWeil-principal.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) {D : WeilFamily.{u} X} : IsPrincipalWeilFamily D <-> IsPrincipalWeilFamily (satWeilHom X I.isDomain D)
+  => (\lam (inP (r,ri,p)) => inP (functionField-satMap X r, (functionField-satMap X).func-Inv ri, pmap (satWeilHom X I.isDomain) p *> extension I r ri {(functionField-satMap X).func-Inv ri}),
+      \lam (inP (s,si,p)) => \case IsEquiv.isSurj (functionField-sat I) s, IsEquiv.isSurj (functionField-sat I) si.inv \with {
+        | inP (r,rp), inP (r',rp') =>
+          \let ri : Inv {FunctionField X} r => Inv.lmake r' $ IsEquiv.isInj (functionField-sat I) $ (functionField-satMap X).func-* *> pmap2 (*) rp' rp *> si.inv-left *> inv (functionField-satMap X).func-ide
+          \in inP (r, ri, IsEquiv.isInj (satWeilHom-equiv {X} I.isDomain) $ p *> WeilFamily.equals {SatSite X} (\lam t => pmap (\lam (r : FunctionField (SatSite X)) => principalSubmodule {(SatSite X).R t} (r.1 t)) (inv rp)) *> inv (extension I r ri {(functionField-satMap X).func-Inv ri}))
+      })
+  \where {
+    \lemma extension.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) (r : FunctionField X) (ri : Inv {FunctionField X} r) {ri' : Inv {FunctionField (SatSite X)} (functionField-satMap X r)}
+      : satWeilHom X I.isDomain (principalWeilFamily r ri) = principalWeilFamily (functionField-satMap X r) ri'
+      => WeilFamily.equals {SatSite X} \lam s => extendSubmodule.principal (satFraction s) (\lam a => satFraction-fraction)
+  }
+
+-- | The homomorphism between class groups of an integral scheme site and of its saturation.
+\func satWeilClassHom.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : GroupHom (WeilClassGroup X I.isDomain) (WeilClassGroup (SatSite X) (sat-discreteDomain I.isDomain))
+  => quotMap (principalWeilDivisors X I.isDomain) (principalWeilDivisors (SatSite X) (sat-discreteDomain I.isDomain)) (satWeilHom X I.isDomain) \lam D => (satWeil-principal I {D}).1
+
+-- | The class groups of an integral scheme site and of its saturation are isomorphic.
+\lemma satWeilClassHom-equiv.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (satWeilClassHom I)
+  => quotMap-equiv {principalWeilDivisors X I.isDomain} {principalWeilDivisors (SatSite X) (sat-discreteDomain I.isDomain)} (satWeil-principal I) (satWeilHom-equiv I.isDomain)
+
+-- | A Weil divisor on a ring determines a Weil divisor on the one-point scheme site of this ring.
+\func pointWeilFamily.{u} {R : CRing.{u}} (D : FractionSubmodule R) (Dw : IsWeilSubmodule D) : WeilFamily.{u} (Spec.site R) \cowith
+  | submodule _ => D
+  | submodule-extension {b} {a} ba => FractionSubmodule.equals (extendSubmodule (fractionRestrict {Spec.site R} {b} {a} ba) D) D
+      (extendSubmodule.univ (fractionRestrict {Spec.site R} {b} {a} ba) D D \lam {x} Dx => transportInv D (fractionRestrict-refl {Spec.site R} {b} {ba}) Dx)
+      (\lam {x} Dx => transport (extendSubmodule (fractionRestrict {Spec.site R} {b} {a} ba) D) (fractionRestrict-refl {Spec.site R} {b} {ba}) $ extendSubmodule.superset (fractionRestrict {Spec.site R} {b} {a} ba) D Dx)
+  | isWeil _ => Dw
+
+-- | A fraction determines a rational function on the one-point scheme site.
+\func pointFunction.{u} {R : CRing.{u}} (r : TotalFractions R) : FunctionField (Spec.site R)
+  => (\lam _ => r, \lam {b} {a} ba => fractionRestrict-refl {Spec.site R} {b} {ba})
+  \where {
+    \lemma inverse.{u} {R : CRing.{u}} {r : TotalFractions R} (ri : Inv {TotalFractions R} r) : Inv {FunctionField (Spec.site R)} (pointFunction r)
+      => Inv.lmake (pointFunction ri.inv) $ ext $ ext \lam _ => Inv.inv-left {ri}
+  }

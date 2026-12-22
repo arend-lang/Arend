@@ -1,0 +1,142 @@
+{- | Divisorial hulls of submodules of the total ring of fractions.
+ -   The hull of `J` is `(A : (A : J))` ({divisorialHull}), where `(A : J)` is {colonInverse}.
+ -   It is a closure operator ({divisorialHull-superset}, {divisorialHull-mono}, {divisorialHull-idempotent}) compatible with products ({divisorialHull-product}).
+ -   The second part of the module is about finitely generated submodules ({IsFiniteSubmodule}).
+ -   They are closed under products and extensions, and invertible submodules are finitely generated ({invertible-finite}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Set.Fin
+\open SubMonoid
+
+-- | The operation `(A : J)` reverses inclusions.
+\lemma colonInverse-mono {A : CRing} (J K : FractionSubmodule A) (h : \Pi {r : TotalFractions A} -> J r -> K r) {y : TotalFractions A} (c : colonInverse K y) : colonInverse J y
+  => later \lam Jx => c (h Jx)
+
+-- | A fraction `y` belongs to `(A : J K)` if and only if `y * (x * z)` belongs to `A` for all `x` in `J` and `z` in `K`.
+\lemma colonInverse-product-char {A : CRing} (J K : FractionSubmodule A) {y : TotalFractions A}
+  : colonInverse (productSubmodule J K) y <-> (\Pi {x z : TotalFractions A} -> J x -> K z -> IsRingElement (y * (x * z)))
+  => (\lam c Jx Kz => c (productSubmodule.superset J K Jx Kz),
+      \lam h => later \lam {r} c => transport IsRingElement *-comm $ unitSubmodule-char.1 $
+        productSubmodule.univ J K (multiplierSubmodule (principalSubmodule 1) y) (\lam Jx Kz => unitSubmodule-char.2 $ transport IsRingElement *-comm $ h Jx Kz) c)
+
+-- | The divisorial hull of a submodule.
+\func divisorialHull {A : CRing} (J : FractionSubmodule A) : FractionSubmodule A
+  => colonInverse (colonInverse J)
+
+\lemma divisorialHull-superset {A : CRing} (J : FractionSubmodule A) {r : TotalFractions A} (Jr : J r) : divisorialHull J r
+  => later \lam c => transport IsRingElement *-comm (c Jr)
+
+\lemma divisorialHull-mono {A : CRing} (J K : FractionSubmodule A) (h : \Pi {r : TotalFractions A} -> J r -> K r) {r : TotalFractions A} (c : divisorialHull J r) : divisorialHull K r
+  => colonInverse-mono (colonInverse K) (colonInverse J) (\lam d => colonInverse-mono J K h d) c
+
+-- | Submodules of the form `(A : J)` do not change if `J` is replaced with its hull.
+\lemma colonInverse-hull {A : CRing} {J : FractionSubmodule A} : colonInverse (divisorialHull J) = colonInverse J
+  => FractionSubmodule.equals (colonInverse (divisorialHull J)) (colonInverse J)
+      (\lam c => colonInverse-mono J (divisorialHull J) (\lam d => divisorialHull-superset J d) c)
+      (\lam c => divisorialHull-superset (colonInverse J) c)
+
+\lemma divisorialHull-idempotent {A : CRing} {J : FractionSubmodule A} : divisorialHull (divisorialHull J) = divisorialHull J
+  => pmap colonInverse colonInverse-hull
+
+\lemma divisorialHull-unit {A : CRing} : divisorialHull (principalSubmodule {A} 1) = principalSubmodule 1
+  => pmap colonInverse colonInverse-unit *> colonInverse-unit
+  \where {
+    \lemma colonInverse-unit {A : CRing} : colonInverse (principalSubmodule {A} 1) = principalSubmodule 1
+      => inv $ inverse-colon {A} {principalSubmodule 1} {principalSubmodule 1} (ide-left {FractionSubmoduleMonoid A})
+  }
+
+-- | Submodules of the form `(A : J K)` do not change if `J` and `K` are replaced with their hulls.
+\lemma colonInverse-product-hull {A : CRing} (J K : FractionSubmodule A) : colonInverse (productSubmodule (divisorialHull J) (divisorialHull K)) = colonInverse (productSubmodule J K)
+  => right-hull (divisorialHull J) K *> pmap colonInverse (*-comm {FractionSubmoduleMonoid A} {divisorialHull J} {K}) *> right-hull K J *> pmap colonInverse (*-comm {FractionSubmoduleMonoid A} {K} {J})
+  \where {
+    \lemma right-hull {A : CRing} (J K : FractionSubmodule A) : colonInverse (productSubmodule J (divisorialHull K)) = colonInverse (productSubmodule J K)
+      => FractionSubmodule.equals (colonInverse (productSubmodule J (divisorialHull K))) (colonInverse (productSubmodule J K))
+          (\lam c => (colonInverse-product-char J K).2 \lam Jx Kz => (colonInverse-product-char J (divisorialHull K)).1 c Jx (divisorialHull-superset K Kz))
+          (\lam {y} c => (colonInverse-product-char J (divisorialHull K)).2 \lam {x} {z} Jx Kz => transport IsRingElement (*-comm *> *-assoc) $ Kz {y * x} $ later \lam Kw => transportInv IsRingElement *-assoc $ (colonInverse-product-char J K).1 c Jx Kw)
+  }
+
+-- | The hull of a product depends only on the hulls of factors.
+\lemma divisorialHull-product {A : CRing} (J K : FractionSubmodule A) : divisorialHull (productSubmodule (divisorialHull J) (divisorialHull K)) = divisorialHull (productSubmodule J K)
+  => pmap colonInverse (colonInverse-product-hull J K)
+
+-- | Invertible submodules are equal to their hulls.
+\lemma invertible-hull {A : CRing} {J : FractionSubmodule A} (Ji : IsInvertibleSubmodule J) : divisorialHull J = J
+  => inv $ inverse-colon $ *-comm {FractionSubmoduleMonoid A} {colonInverse J} {J} *> colonInverse-product Ji
+
+-- | A submodule is finitely generated if it is generated by an array of fractions.
+\type IsFiniteSubmodule {A : CRing} (J : FractionSubmodule A) : \Prop
+  => ∃ (l : Array (TotalFractions A)) (J = finiteSubmodule l)
+  \where {
+    \lemma univ {A : CRing} (l : Array (TotalFractions A)) (K : FractionSubmodule A) (h : \Pi (j : Fin l.len) -> K (l j)) {r : TotalFractions A} (c : finiteSubmodule l r) : K r
+      => spanSubmodule.univ (finiteSubmodule.IsGenerator l) K (later \lam (inP (j,p)) => transport K p (h j)) c
+
+    \lemma fromArray {A : CRing} (l : Array (TotalFractions A)) : IsFiniteSubmodule (finiteSubmodule l)
+      => inP (l,idp)
+
+    \lemma principal {A : CRing} (r : TotalFractions A) : IsFiniteSubmodule (principalSubmodule r)
+      => inP (r :: nil, FractionSubmodule.equals (principalSubmodule r) (finiteSubmodule (r :: nil))
+          (principalSubmodule.univ r (finiteSubmodule (r :: nil)) (finiteSubmodule.generator {A} {r :: nil} 0))
+          (univ (r :: nil) (principalSubmodule r) \lam (0) => principalSubmodule.self))
+
+    -- | The submodule generated by a finite family of arrays.
+    \lemma flat-generator {A : CRing} (ls : Array (Array (TotalFractions A))) (i : Fin ls.len) (j : Fin (DArray.len {ls i})) : finiteSubmodule (Big (++) nil ls) (ls i j)
+      => transport (finiteSubmodule (Big (++) nil ls)) ++.Big++-index $ finiteSubmodule.generator {A} {Big (++) nil ls} (++.index-big i j)
+
+    \lemma flat-univ {A : CRing} (ls : Array (Array (TotalFractions A))) (K : FractionSubmodule A) (h : \Pi (i : Fin ls.len) (j : Fin (DArray.len {ls i})) -> K (ls i j)) {r : TotalFractions A} (c : finiteSubmodule (Big (++) nil ls) r) : K r
+      => univ (Big (++) nil ls) K (++.Big++-all {_} {\lam r => K r} {ls} h) c
+
+    \lemma product {A : CRing} {J K : FractionSubmodule A} (Jf : IsFiniteSubmodule J) (Kf : IsFiniteSubmodule K) : IsFiniteSubmodule (productSubmodule J K) \elim Jf, Kf
+      | inP (l,p), inP (l',q) =>
+        \let | ls => map (\lam x => map (x *) l') l
+             | G => finiteSubmodule (Big (++) nil ls)
+             | L => finiteSubmodule l
+             | L' => finiteSubmodule l'
+        \in inP (Big (++) nil ls, pmap2 productSubmodule p q *> FractionSubmodule.equals (productSubmodule L L') G
+            (productSubmodule.univ L L' G \lam {x} {y} Lx Ly => univ l (multiplierSubmodule G y) (\lam i => transport G *-comm $ univ l' (multiplierSubmodule G (l i)) (\lam j => transport G *-comm $ flat-generator ls i j) Ly) Lx)
+            (flat-univ ls (productSubmodule L L') \lam i j => productSubmodule.superset L L' (finiteSubmodule.generator i) (finiteSubmodule.generator j)))
+
+    \lemma extend {A B : CRing} {f : RingHom A B} (F : RingHom (TotalFractions A) (TotalFractions B)) (Ff : \Pi (a : A) -> F (fraction a) = fraction (f a)) {J : FractionSubmodule A} (Jf : IsFiniteSubmodule J) : IsFiniteSubmodule (extendSubmodule F J) \elim Jf
+      | inP (l,p) => inP (map F l, pmap (extendSubmodule F) p *> FractionSubmodule.equals (extendSubmodule F (finiteSubmodule l)) (finiteSubmodule (map F l))
+          (extendSubmodule.univ F (finiteSubmodule l) (finiteSubmodule (map F l)) \lam c => univ l (extendSubmodule.preimage F Ff (finiteSubmodule (map F l))) (\lam j => finiteSubmodule.generator {B} {map F l} j) c)
+          (univ (map F l) (extendSubmodule F (finiteSubmodule l)) \lam j => extendSubmodule.superset F (finiteSubmodule l) (finiteSubmodule.generator j)))
+  }
+
+-- | Invertible submodules are finitely generated.
+\lemma invertible-finite {A : CRing} {J : FractionSubmodule A} (Ji : IsInvertibleSubmodule J) : IsFiniteSubmodule J
+  => \case invertible-locally Ji \with {
+    | inP (l,lc) => \case FinSet.finiteAC (\lam j => (l j).2.2) \with {
+      | inP g =>
+        \let | xs : Array (TotalFractions A) => \new Array _ l.len \lam j => (g j).1
+             | G => finiteSubmodule xs
+        \in inP (xs, FractionSubmodule.equals J G
+            (\lam {r} Jr => \let I => submodule-local.denominators G r \in transport G (pmap (* r) fraction.func-ide *> ide-left) $ transportInv I lc $ I.bigSum (map (\lam s => s.1 * s.2.1) l) \lam j => I.ideal-left {(l j).1} {(l j).2.1} \case (g j).4 Jr \with {
+              | inP (a,q) => transport G (pmap (* _) q *> equation.cRing *> pmap (* r) (inv (g j).5)) $ G.contains_*c {a} (finiteSubmodule.generator {A} {xs} j)
+            })
+            (IsFiniteSubmodule.univ xs J \lam j => (g j).3))
+    }
+  }
+
+-- | If `J` is a finitely generated submodule over a discrete domain, then `(A : J)` commutes with localizations.
+\lemma finite-colonInverse-localization.{u} {A B : CRing.{u}} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) {J : FractionSubmodule A} (Jf : IsFiniteSubmodule J)
+  : extendSubmodule (fractionMap f (regular-localization L)) (colonInverse J) = colonInverse (extendSubmodule (fractionMap f (regular-localization L)) J) \elim Jf
+  | inP (l,p) => transportInv (\lam J => extendSubmodule (fractionMap f (regular-localization L)) (colonInverse J) = colonInverse (extendSubmodule (fractionMap f (regular-localization L)) J)) p $ colonInverse-localization L d

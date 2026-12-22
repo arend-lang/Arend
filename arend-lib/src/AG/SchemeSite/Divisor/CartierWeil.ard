@@ -1,0 +1,149 @@
+{- | Comparison of Cartier and Weil divisors.
+ -   Every Cartier divisor is a Weil divisor, and the resulting homomorphism ({cartierWeilHom}) is injective ({cartierWeilHom-inj}). Its image consists of families with invertible components ({cartierWeil-image}).
+ -   If the scheme site is integral, then it induces an injective homomorphism of class groups ({cartierWeilClassHom}, {cartierWeilClassHom-inj}, {cartierWeilClass-image}).
+ -   The Cartier class group of families ({CartierFamilyClassGroup}) is isomorphic to {CartierClassGroup} for saturated sites ({cartierFamilyClassHom-equiv}), and to the Picard group of the saturation in general ({cartierFamilyPicHom-equiv}).
+ -   If rings of functions have greatest common divisors, then Cartier and Weil divisors are the same ({cartierWeilHom-equiv}), and the class group is isomorphic to the Picard group ({weilPicHom-equiv}, {satSiteWeilPicHom-equiv}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.Cartier
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.CartierIntegral
+\import AG.SchemeSite.Divisor.CartierLine
+\import AG.SchemeSite.Divisor.CartierPicard
+\import AG.SchemeSite.Divisor.Weil
+\import AG.SchemeSite.Integral
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.QuotientProperties
+\import Algebra.Group.SubGroup
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.WeilSubmodule
+\import Algebra.Module.WeilSubmoduleGCD
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.DiscreteGCD
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Relation.Equivalence
+\open Monoid
+
+-- | A Cartier divisor as a Weil divisor.
+\func cartierWeilHom.{u} (X : SchemeSite.{u}) (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : GroupHom (CartierFamilyGroup X) (WeilFamilyGroup X hd) \cowith
+  | func J => \new WeilFamily {
+    | FractionFamily => J
+    | isWeil a => invertible-weil (J.isInvertible a)
+  }
+  | func-ide => idp
+  | func-* {J} {K} => WeilFamily.equals \lam a => inv $ weilProduct.invertible (J.isInvertible a) (K.isInvertible a)
+
+\lemma cartierWeilHom-inj.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : IsInj (cartierWeilHom X hd)
+  => \lam {J} {K} p => CartierFamily.equals \lam a => pmap (\lam (D : WeilFamily X) => D.submodule a) p
+
+-- | A Weil divisor is a Cartier divisor if and only if its components are invertible.
+\lemma cartierWeil-image.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) {D : WeilFamily.{u} X}
+  : ∃ (J : CartierFamily.{u} X) (cartierWeilHom X hd J = D) <-> (\Pi (a : X) -> IsInvertibleSubmodule (D a))
+  => (\lam (inP (J,p)) a => transport (\lam (D : WeilFamily X) => IsInvertibleSubmodule (D.submodule a)) p (J.isInvertible a),
+      \lam h => inP (\new CartierFamily { | FractionFamily => D | isInvertible => h }, idp))
+
+\lemma cartierWeil-principal.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) {J : CartierFamily.{u} X} : IsPrincipalFamily J <-> IsPrincipalWeilFamily (cartierWeilHom X hd J)
+  => (\lam (inP (r,ri,p)) => inP (r, ri, pmap (cartierWeilHom X hd) p),
+      \lam (inP (r,ri,p)) => inP (r, ri, CartierFamily.equals \lam a => pmap (\lam (D : WeilFamily X) => D.submodule a) p))
+
+-- | The subgroup of principal families of invertible submodules.
+\func principalCartierFamilies.{u} (X : SchemeSite.{u}) : NormalSubGroup (CartierFamilyGroup X) \cowith
+  | contains => IsPrincipalFamily
+  | contains_ide => inP (Pointed.ide {FunctionField X}, Inv.ide-isInv {FunctionField X}, idp)
+  | contains_* (inP (r,ri,p)) (inP (s,si,q)) => inP (r CMonoid.* s, Inv.product ri si, pmap2 (CMonoid.* {CartierFamilyMonoid X}) p q *>
+      CartierFamily.equals {X} {principalFamily r ri CMonoid.* {CartierFamilyMonoid X} principalFamily s si} {principalFamily (r CMonoid.* s) (Inv.product ri si)} \lam a => principalSubmodule-product)
+  | contains_inverse (inP (r,ri,p)) => inP (ri.inv, Inv.lmake r ri.inv-right, pmap inverseFamily p *>
+      CartierFamily.equals {X} {inverseFamily (principalFamily r ri)} {principalFamily ri.inv (Inv.lmake r ri.inv-right)} \lam a => colonInverse-principal {_} {r.1 a} ((functionValue a).func-Inv ri))
+  | isNormal g {h} c => transport IsPrincipalFamily (inv $ conjugate-commutative {CartierFamilyGroup X} {g} {h}) c
+
+-- | The class group of Cartier divisors defined as families of invertible submodules.
+\instance CartierFamilyClassGroup.{u} (X : SchemeSite.{u}) : CGroup
+  | Group => NormalSubGroup.Quot {principalCartierFamilies X}
+  | *-comm {in~ x} {in~ y} => pmap in~ (*-comm {CartierFamilyGroup X} {x} {y})
+
+-- | The homomorphism from the Cartier class group to the class group of Weil divisors.
+\func cartierWeilClassHom.{u} (X : SchemeSite.{u}) (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : GroupHom (CartierFamilyClassGroup X) (WeilClassGroup X hd)
+  => quotMap (principalCartierFamilies X) (principalWeilDivisors X hd) (cartierWeilHom X hd) \lam J => (cartierWeil-principal hd {J}).1
+
+\lemma cartierWeilClassHom-inj.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) : IsInj (cartierWeilClassHom X hd)
+  => quotMap-inj {principalCartierFamilies X} {principalWeilDivisors X hd} {cartierWeilHom X hd} (cartierWeil-principal hd)
+
+-- | The class of a Weil divisor is the class of a Cartier divisor if and only if its components are invertible.
+\lemma cartierWeilClass-image.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) {D : WeilFamily.{u} X}
+  : ∃ (x : CartierFamilyClassGroup X) (cartierWeilClassHom X hd x = (principalWeilDivisors X hd).quotHom D) <-> (\Pi (a : X) -> IsInvertibleSubmodule (D a))
+  => (\case \elim __ \with {
+        | inP (in~ J, p) => \case Quotient.equalityEquiv (principalWeilDivisors X hd).equivalence p \with {
+          | inP (r,ri,q) => (cartierWeil-image hd).1 $ inP (J CMonoid.* {CartierFamilyMonoid X} principalFamily r ri,
+              (cartierWeilHom X hd).func-* {J} {principalFamily r ri} *> pmap (sumWeilFamily hd (cartierWeilHom X hd J)) (inv q) *> cancel-inverse {WeilFamilyGroup X hd} {cartierWeilHom X hd J} {D})
+        }
+      }, \lam h => \case (cartierWeil-image hd).2 h \with {
+        | inP (J,p) => inP (in~ J, pmap in~ p)
+      })
+  \where {
+    \lemma cancel-inverse {G : Group} {x y : G} : x * (inverse x * y) = y
+      => inv *-assoc *> pmap (* y) inverse-right *> ide-left
+  }
+
+-- | The class groups defined in terms of families and in terms of local equations are isomorphic for saturated integral scheme sites.
+\func cartierFamilyClassHom.{u} {X : SatSchemeSite.{u}} (I : IsIntegralSite X) : GroupHom (CartierFamilyClassGroup X) (CartierClassGroup X)
+  => quotMap (principalCartierFamilies X) (principalDivisors X) (cartierFamilyHom X) \lam J => (principalFamily-char I {J}).1
+
+\lemma cartierFamilyClassHom-equiv.{u} {X : SatSchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (cartierFamilyClassHom I)
+  => quotMap-equiv {principalCartierFamilies X} {principalDivisors X} {cartierFamilyHom X} (principalFamily-char I) (cartierFamily-equiv I.isDomain)
+
+-- | The Cartier class groups of an integral scheme site and of its saturation are isomorphic.
+\func satCartierClassHom.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : GroupHom (CartierFamilyClassGroup X) (CartierFamilyClassGroup (SatSite X))
+  => quotMap (principalCartierFamilies X) (principalCartierFamilies (SatSite X)) (satFamilyHom X) \lam J => (satFamily-principal I {J}).1
+
+\lemma satCartierClassHom-equiv.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (satCartierClassHom I)
+  => quotMap-equiv {principalCartierFamilies X} {principalCartierFamilies (SatSite X)} {satFamilyHom X} (satFamily-principal I) satFamily-equiv
+
+-- | The homomorphism from the Cartier class group to the Picard group.
+\func cartierFamilyPicHom.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : GroupHom (CartierFamilyClassGroup X) (PicardGroup (SatSite X))
+  => classPicHom (SatSite X) GroupHom.∘ (cartierFamilyClassHom {SatSite X} (integral-sat I) GroupHom.∘ satCartierClassHom I)
+
+\lemma cartierFamilyPicHom-equiv.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) : IsEquiv (cartierFamilyPicHom I)
+  => IsEquiv.trans (IsEquiv.trans (satCartierClassHom-equiv I) (cartierFamilyClassHom-equiv {SatSite X} (integral-sat I))) (satClassPicHom-equiv I)
+
+-- | If rings of functions have greatest common divisors, then every Weil divisor is a Cartier divisor.
+\lemma cartierWeilHom-equiv.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (hg : \Pi (a : X) -> HasGCDs (X.R a)) : IsEquiv (cartierWeilHom X hd)
+  => IsEquiv.fromInjSurj (cartierWeilHom-inj hd) \lam D => (cartierWeil-image hd).2 \lam a => \case weilSubmodule-principal (hd a) (hg a) (D.isWeil a) \with {
+    | inP (r,ri,p) => transportInv IsInvertibleSubmodule p (IsInvertibleSubmodule.principal ri)
+  }
+
+\lemma cartierWeilClassHom-equiv.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (hg : \Pi (a : X) -> HasGCDs (X.R a)) : IsEquiv (cartierWeilClassHom X hd)
+  => quotMap-equiv {principalCartierFamilies X} {principalWeilDivisors X hd} {cartierWeilHom X hd} (cartierWeil-principal hd) (cartierWeilHom-equiv hd hg)
+
+-- | The homomorphism from the class group to the Picard group for integral scheme sites such that their rings of functions have greatest common divisors.
+\func weilPicHom.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) (hg : \Pi (a : X) -> HasGCDs (X.R a)) : GroupHom (WeilClassGroup X I.isDomain) (PicardGroup (SatSite X))
+  => cartierFamilyPicHom I GroupHom.∘ inverseHom (cartierWeilClassHom X I.isDomain) (cartierWeilClassHom-equiv I.isDomain hg)
+  \where {
+    -- | The inverse of a bijective homomorphism.
+    \func inverseHom {G H : Group} (f : GroupHom G H) (e : IsEquiv f) : GroupHom H G \cowith
+      | func => IsEquiv.ret e
+      | func-* => IsEquiv.isInj e $ IsEquiv.f_ret e *> inv (f.func-* *> pmap2 (*) (IsEquiv.f_ret e) (IsEquiv.f_ret e))
+  }
+
+\lemma weilPicHom-equiv.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) (hg : \Pi (a : X) -> HasGCDs (X.R a)) : IsEquiv (weilPicHom I hg)
+  => IsEquiv.trans (IsEquiv.ret-equiv $ cartierWeilClassHom-equiv I.isDomain hg) (cartierFamilyPicHom-equiv I)
+
+-- | For saturated integral scheme sites, the class group can be mapped to the Picard group of the site itself.
+\func satSiteWeilPicHom.{u} {X : SatSchemeSite.{u}} (I : IsIntegralSite X) (hg : \Pi (a : X) -> HasGCDs (X.R a)) : GroupHom (WeilClassGroup X I.isDomain) (PicardGroup X)
+  => classPicHom X GroupHom.∘ (cartierFamilyClassHom I GroupHom.∘ weilPicHom.inverseHom (cartierWeilClassHom X I.isDomain) (cartierWeilClassHom-equiv I.isDomain hg))
+
+\lemma satSiteWeilPicHom-equiv.{u} {X : SatSchemeSite.{u}} (I : IsIntegralSite X) (hg : \Pi (a : X) -> HasGCDs (X.R a)) : IsEquiv (satSiteWeilPicHom I hg)
+  => IsEquiv.trans (IsEquiv.trans (IsEquiv.ret-equiv $ cartierWeilClassHom-equiv I.isDomain hg) (cartierFamilyClassHom-equiv I)) (classPicHom-equiv I)
+
+-- | Rings of functions of the saturation have greatest common divisors if this holds for the original scheme site.
+\lemma sat-hasGCDs.{u} {X : SchemeSite.{u}} (hd : \Pi (a : X) -> IsDiscreteDomain (X.R a)) (hg : \Pi (a : X) -> HasGCDs (X.R a)) (s : SatSite X) : HasGCDs ((SatSite X).R s)
+  => hasGCDs-localization (satUnit-loc s) (hd s.1) (hg s.1)

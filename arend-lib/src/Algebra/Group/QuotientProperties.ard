@@ -1,9 +1,14 @@
 \import Algebra.Group
 \import Algebra.Group.GroupHom
 \import Algebra.Group.SubGroup
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Equiv
 \import Function
 \import Function.Meta
+\import Logic
 \import Meta
+\import Paths
 \import Relation.Equivalence
 
 \func \infix 7 // (G : Group) (H : NormalSubGroup G) : Group
@@ -15,3 +20,25 @@
 \lemma FirstIsoTheorem {G H : Group} (f : GroupHom G H) (p : IsSurj f) : (kerQuotHom f).IsIsomorphism
   => (Kernel-trivial-char.1 $ later \lam {in~ a} q => NormalSubGroup.quotHom_=1 {KernelGroup f} q,
       IsSurj.factor {G} {_} {H} {NormalSubGroup.quotHom} p)
+
+-- | Elements of the group that become trivial in the quotient belong to the subgroup.
+\lemma quotHom-kernel {N : NormalSubGroup} {x : N.S} (p : N.quotHom x = ide {N.Quot}) : N x
+  => N.contains_~.2 $ Quotient.equalityEquiv N.equivalence (inv p)
+
+-- | A homomorphism that maps a subgroup to another subgroup induces a homomorphism of quotients.
+\func quotMap (N M : NormalSubGroup) (f : GroupHom N.S M.S) (p : \Pi (x : N.S) -> N x -> M (f x)) : GroupHom N.Quot M.Quot
+  => N.quot-univ (M.quotHom GroupHom.∘ f) \lam x Nx => M.quotHom_=1 (p x Nx)
+
+\lemma quotMap-inj {N M : NormalSubGroup} {f : GroupHom N.S M.S} (p : \Pi {x : N.S} -> N x <-> M (f x)) : IsInj (quotMap N M f (\lam x => p.1))
+  => GroupHom.injective {quotMap N M f (\lam x => p.1)} \lam {x} => \case \elim x \with { | in~ x => \lam q => N.quotHom_=1 $ p.2 $ quotHom-kernel {M} q }
+
+\lemma quotMap-equiv {N M : NormalSubGroup} {f : GroupHom N.S M.S} (p : \Pi {x : N.S} -> N x <-> M (f x)) (e : IsEquiv f) : IsEquiv (quotMap N M f (\lam x => p.1))
+  => IsEquiv.fromInjSurj (quotMap-inj p) \lam y => \case \elim y \with {
+    | in~ y => \case IsEquiv.isSurj e y \with {
+      | inP (x,q) => inP (in~ x, pmap in~ q)
+    }
+  }
+
+-- | Conjugation in an abelian group is trivial.
+\lemma conjugate-commutative {G : CGroup} {g h : G} : conjugate g h = h
+  => pmap (G.`* _) *-comm *> *-assoc *> pmap (h *) inverse-right *> ide-right

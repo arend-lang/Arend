@@ -1,0 +1,117 @@
+{- | Discrete domains with greatest common divisors ({HasGCDs}).
+ -   In contrast to {GCDDomain}, the zero ring is allowed, so this class of rings is closed under localizations at arbitrary elements ({hasGCDs-localization}).
+ -   Every finite array has a greatest common divisor ({arrayGCD-exists}), and greatest common divisors commute with multiplication ({arrayGCD-product}).
+ -}
+
+\import Algebra.Domain.GCD
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.GCD
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open Monoid
+\open SubMonoid
+
+-- | An element `d` is a greatest common divisor of elements of an array.
+\type IsArrayGCD {A : CRing} (l : Array A) (d : A) : \Prop
+  => \Sigma (\Pi (j : Fin l.len) -> TruncP (LDiv d (l j))) (\Pi {c : A} -> (\Pi (j : Fin l.len) -> TruncP (LDiv c (l j))) -> TruncP (LDiv c d))
+
+-- | Every pair of elements has a greatest common divisor.
+\type HasGCDs (A : CRing) : \Prop
+  => \Pi (a b : A) -> ∃ (d : A) (IsArrayGCD (a :: b :: nil) d)
+  \where {
+    \lemma fromDomain (A : GCDDomain.Dec) : HasGCDs A
+      => \lam a b => \case A.isGCD a b \with {
+        | inP (g : GCD) => inP (g.res, (\case \elim __ \with {
+          | 0 => inP g.res|val1
+          | 1 => inP g.res|val2
+        }, \lam {c} h => \case h 0, h 1 \with {
+          | inP p, inP q => inP (g.res-univ c p q)
+        }))
+      }
+  }
+
+\lemma arrayGCD-exists {A : CRing} (h : HasGCDs A) (l : Array A) : ∃ (d : A) (IsArrayGCD l d) \elim l
+  | nil => inP (0, (\case __ \with {}, \lam _ => inP $ LDiv.make 0 A.zro_*-right))
+  | a :: l => \case arrayGCD-exists h l \with {
+    | inP (d,(dd,du)) => \case h a d \with {
+      | inP (e,(ed,eu)) => inP (e, (\case \elim __ \with {
+        | 0 => ed 0
+        | suc j => \case ed 1, dd j \with {
+          | inP p, inP q => inP (LDiv.trans p q)
+        }
+      }, \lam {c} cd => eu \case \elim __ \with {
+        | 0 => cd 0
+        | 1 => du \lam j => cd (suc j)
+      }))
+    }
+  }
+
+-- | If `d` is a greatest common divisor of `l`, then `p * d` is a greatest common divisor of `p * l`.
+\lemma arrayGCD-product {A : CRing} (h : HasGCDs A) (hd : IsDiscreteDomain A) (p : A) {l : Array A} {d : A} (dg : IsArrayGCD l d) : IsArrayGCD (map (p *) l) (p * d)
+  => (\lam j => \case dg.1 j \with {
+    | inP (q : LDiv) => inP $ LDiv.make q.inv $ *-assoc *> pmap (p *) q.inv-right
+  }, \lam {c} cd => \case hd p, hd d \with {
+    | byLeft p=0, _ => inP $ LDiv.make 0 $ A.zro_*-right *> inv (pmap (* d) p=0 *> A.zro_*-left)
+    | _, byLeft d=0 => inP $ LDiv.make 0 $ A.zro_*-right *> inv (pmap (p *) d=0 *> A.zro_*-right)
+    | byRight (_,pr), byRight (_,dr) => \case arrayGCD-exists h (map (p *) l) \with {
+      | inP (e,(ed,eu)) => \case eu {p * d} (\lam j => \case dg.1 j \with {
+          | inP (q : LDiv) => inP $ LDiv.make q.inv $ *-assoc *> pmap (p *) q.inv-right
+        }), eu cd \with {
+        | inP (w : LDiv), inP (v : LDiv) => \case dg.2 {d * w.inv} (\lam j => \case ed j \with {
+            | inP (s : LDiv) => inP $ LDiv.make s.inv $ pr $ equation.cRing *> pmap (* s.inv) w.inv-right *> s.inv-right
+          }) \with {
+          | inP (r : LDiv) => inP $ LDiv.make (v.inv * r.inv) $ inv *-assoc *> pmap (* r.inv) (v.inv-right *> inv w.inv-right) *> equation.cRing *> pmap (p *) r.inv-right
+        }
+      }
+    }
+  })
+
+-- | A localization of a discrete domain with greatest common divisors has greatest common divisors.
+\lemma hasGCDs-localization {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (hd : IsDiscreteDomain A) (h : HasGCDs A) : HasGCDs B
+  => \lam y z => \case hd u \with {
+    | byLeft u=0 => inP (0, (\lam j => inP $ LDiv.make 0 $ IsDiscreteDomain.isTrivial $ localization-zero L u=0, \lam _ => inP $ LDiv.make 0 $ IsDiscreteDomain.isTrivial $ localization-zero L u=0))
+    | byRight (_,ur) => \case Localization.localization-surj1 L y, Localization.localization-surj1 L z \with {
+      | inP (a,k,p), inP (b,m,q) => \case h a b \with {
+        | inP (d,dg) => inP (f d, (\case \elim __ \with {
+          | 0 => divides-image L p (dg.1 0)
+          | 1 => divides-image L q (dg.1 1)
+        }, \lam {c} cd => \case Localization.localization-surj1 L c \with {
+          | inP (e,n,r) => \case divides-preimage L ur p r (cd 0), divides-preimage L ur q r (cd 1) \with {
+            | inP (i, s : LDiv), inP (j, t : LDiv) =>
+              \have ui => L.localization-inv {pow u (i Nat.+ j)} (inP (i Nat.+ j, idp))
+              \in \case (arrayGCD-product h hd (pow u (i Nat.+ j)) dg).2 {e} (\lam (j : Fin 2) => \case \elim j \with {
+                | 0 => inP $ LDiv.make (s.inv * pow u j) $ inv *-assoc *> pmap (* _) s.inv-right *> equation.cRing *> pmap (* a) (inv pow_+)
+                | 1 => inP $ LDiv.make (t.inv * pow u i) $ inv *-assoc *> pmap (* _) t.inv-right *> equation.cRing *> pmap (* b) (inv pow_+)
+              }) \with {
+                | inP (w : LDiv) => inP $ LDiv.make (f (pow u n) * f w.inv * ui.inv) $ equation.cRing *> pmap (\lam x => x * f w.inv * ui.inv) r *> pmap (* ui.inv) (inv f.func-* *> pmap f w.inv-right *> f.func-*) *>
+                    equation.cRing *> pmap (* f d) ui.inv-right *> ide-left
+              }
+          }
+        }))
+      }
+    }
+  }
+  \where {
+    \lemma divides-image {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) {y : B} {a d : A} {k : Nat} (p : y * f (pow u k) = f a) (c : TruncP (LDiv d a)) : TruncP (LDiv (f d) y) \elim c
+      | inP (q : LDiv) =>
+        \have ui => L.localization-inv {pow u k} (inP (k,idp))
+        \in inP $ LDiv.make (f q.inv * ui.inv) $ inv *-assoc *> pmap (* ui.inv) (inv f.func-* *> pmap f q.inv-right *> inv p) *> *-assoc *> pmap (y *) ui.inv-right *> ide-right
+
+    \lemma divides-preimage {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (ur : A.IsRegularElem u) {y c : B} {a e : A} {k n : Nat} (p : y * f (pow u k) = f a) (q : c * f (pow u n) = f e) (h : TruncP (LDiv c y))
+      : ∃ (i : Nat) (LDiv e (pow u i * a)) \elim h
+      | inP (s : LDiv) => \case Localization.localization-surj1 L s.inv \with {
+        | inP (g,m,r) => inP (n Nat.+ m, LDiv.make (g * pow u k) $ localization-regular-inj L ur $ f.func-* *> pmap2 (*) (inv q) (f.func-* *> pmap (* _) (inv r)) *> equation.cRing *>
+            pmap (\lam x => x * f (pow u k) * (f (pow u n) * f (pow u m))) s.inv-right *> pmap2 (*) p (inv f.func-* *> pmap f (inv pow_+)) *> *-comm *> inv f.func-*)
+      }
+  }
