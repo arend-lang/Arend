@@ -972,7 +972,11 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
         return true;
       }
 
-      if (!myNormalCompare || !myNormalize) {
+      if (!myNormalCompare) {
+        continue;
+      }
+
+      if (!myNormalize) {
         if (initResult(expr1, expr2)) {
           restoreConCalls(stack);
         }

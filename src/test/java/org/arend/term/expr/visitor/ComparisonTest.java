@@ -7,10 +7,12 @@ import org.arend.core.context.param.SingleDependentLink;
 import org.arend.core.definition.Definition;
 import org.arend.core.definition.FunctionDefinition;
 import org.arend.core.expr.Expression;
+import org.arend.core.expr.FunCallExpression;
 import org.arend.core.expr.PathTypeExpression;
 import org.arend.core.expr.PiExpression;
 import org.arend.core.expr.let.LetClause;
 import org.arend.core.expr.visitor.CompareVisitor;
+import org.arend.core.subst.Levels;
 import org.arend.ext.core.ops.CMP;
 import org.arend.prelude.Prelude;
 import org.arend.server.ProgressReporter;
@@ -21,7 +23,9 @@ import org.arend.typechecking.result.TypecheckingResult;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 import static org.arend.ExpressionFactory.*;
 import static org.arend.core.expr.Expression.compare;
@@ -308,5 +312,19 @@ public class ComparisonTest extends TypeCheckingTestCase {
       \\func test5 (n : Nat) (p q : R n) : (\\box p : R) = \\box q => idp
       \\func test6 (p q : 0 = 0) : (\\box p) = \\box q => idp
       """);
+  }
+
+  @Test
+  public void nestedConstructorsWithoutNormalization() {
+    SingleDependentLink xy = singleParam(true, vars("x", "y"), Nat());
+    CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+    Expression expr = plusZero(Suc(Suc(Suc(Ref(xy)))));
+    assertTrue(visitor.nonNormalizingCompare(expr, plusZero(Suc(Suc(Suc(Ref(xy))))), Nat()));
+    assertFalse(visitor.nonNormalizingCompare(expr, plusZero(Suc(Suc(Suc(Ref(xy.getNext()))))), Nat()));
+    assertFalse(visitor.nonNormalizingCompare(expr, plusZero(Suc(Suc(Ref(xy)))), Nat()));
+  }
+
+  private static Expression plusZero(Expression expr) {
+    return FunCallExpression.make(Prelude.PLUS, Levels.EMPTY, new ArrayList<>(List.of(expr, Zero())));
   }
 }
