@@ -95,4 +95,41 @@ class ArendRecursiveLineMarkerProviderTest : ArendTestBase() {
     assertNotNull(markers.find { it.icon == ArendIcons.MUTUAL_RECURSIVE && it.element == bar })
     assertNotNull(markers.find { it.icon == ArendIcons.MUTUAL_RECURSIVE && it.element == foo })
   }
+
+  fun testIdpRefinesIndex() {
+    // The type of `v` matches the constructor only after `m` is replaced with `suc n`, so the core pattern cannot be converted back
+    val arendFile = myFixture.configureByText("Main.ard", """
+      \data Vec (n : Nat) \with
+        | zero => nil
+        | suc n => cons Nat (Vec n)
+
+      \func len {n : Nat} (v : Vec n) : Nat \elim n, v
+        | zero, nil => 0
+        | suc n, cons _ v => suc (len v)
+
+      \func foo (k : Nat) {n m : Nat} (p : suc n = m) (v : Vec m) : Nat \elim k, p, v
+        | zero, _, _ => 0
+        | suc k, idp, cons x v => suc (foo k idp (cons x v))
+    """) as ArendFile
+
+    val elements = mutableListOf<PsiElement>()
+    arendFile.accept(object : PsiRecursiveElementWalkingVisitor() {
+      override fun visitElement(element: PsiElement) {
+        elements.add(element)
+        super.visitElement(element)
+      }
+    })
+    val foo = (elements.find { it is ArendDefFunction && it.name == "foo" } as? ArendDefFunction)?.defIdentifier?.id
+    val len = (elements.find { it is ArendDefFunction && it.name == "len" } as? ArendDefFunction)?.defIdentifier?.id
+
+    val server = arendFile.project.service<ArendServerService>().server
+    val markers = mutableListOf<LineMarkerInfo<*>>()
+    server.getCheckerFor(listOf(arendFile.moduleLocation!!)).typecheck(null, DummyErrorReporter.INSTANCE, UnstoppableCancellationIndicator.INSTANCE, ProgressReporter.empty())
+    assertTrue(server.errorMap[arendFile.moduleLocation].isNullOrEmpty())
+    ArendRecursiveLineMarkerProvider().collectSlowLineMarkers(elements, markers)
+
+    assertEquals(2, markers.size)
+    assertNotNull(markers.find { it.icon == AllIcons.Gutter.RecursiveMethod && it.element == len })
+    assertNotNull(markers.find { it.icon == AllIcons.Gutter.RecursiveMethod && it.element == foo })
+  }
 }

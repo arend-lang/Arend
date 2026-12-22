@@ -15,6 +15,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.ui.awt.RelativePoint
 import org.arend.ArendIcons.MUTUAL_RECURSIVE
+import org.arend.core.context.param.DependentLink
 import org.arend.core.definition.Definition
 import org.arend.core.definition.FunctionDefinition
 import org.arend.core.elimtree.ElimBody
@@ -22,6 +23,8 @@ import org.arend.core.elimtree.ElimClause
 import org.arend.core.expr.CaseExpression
 import org.arend.core.expr.Expression
 import org.arend.core.expr.FunCallExpression
+import org.arend.core.expr.TypeConstructorExpression
+import org.arend.core.pattern.BindingPattern
 import org.arend.core.pattern.ExpressionPattern
 import org.arend.core.pattern.Pattern
 import org.arend.core.subst.ExprSubstitution
@@ -268,7 +271,27 @@ class ArendRecursiveLineMarkerProvider : LineMarkerProviderDescriptor() {
   private fun getClauses(file: ArendFile, functionDefinition: FunctionDefinition, defReferable: TCDefReferable): List<ElimClause<ExpressionPattern>> {
     val actualBody = getFunctionDefinition(file, functionDefinition, defReferable)?.actualBody
     return ((actualBody as? ElimBody?)?.clauses ?: emptyList())
-      .map { ExtElimClause(Pattern.toExpressionPatterns(it.patterns, functionDefinition.parameters), it.expression, ExprSubstitution()) }
+      .map { ExtElimClause(toExpressionPatterns(it.patterns, functionDefinition.parameters), it.expression, ExprSubstitution()) }
+  }
+
+  /**
+   * Unlike [Pattern.toExpressionPatterns], never fails. A core pattern may be impossible to convert, e.g., if its type
+   * matches the constructor only after the substitution induced by a preceding `idp` pattern. Such a pattern is replaced
+   * with a binding, so that calls in the clause are still collected and only the relation to this argument is unknown.
+   */
+  private fun toExpressionPatterns(patterns: List<Pattern>, parameters: DependentLink): List<ExpressionPattern> {
+    val substitution = ExprSubstitution()
+    val result = mutableListOf<ExpressionPattern>()
+    var param = parameters
+    for (pattern in patterns) {
+      val exprPattern = pattern as? ExpressionPattern
+        ?: pattern.toExpressionPattern(TypeConstructorExpression.unfoldType(param.type.subst(substitution)))
+        ?: BindingPattern(param)
+      substitution.add(param, exprPattern.toExpression())
+      result.add(exprPattern)
+      param = param.next
+    }
+    return result
   }
 
   private fun toTextOfCallMatrix(vertex: Map.Entry<Definition, HashMap<Definition, HashSet<BaseCallMatrix<Definition>>>>): String {

@@ -106,9 +106,13 @@ public abstract class ConstructorPattern<T> implements Pattern {
       if (classCall.getDefinition() == Prelude.DEP_ARRAY) {
         Definition def = getDefinition();
         if (def == Prelude.EMPTY_ARRAY || def == Prelude.ARRAY_CONS) {
+          List<ExpressionPattern> subPatterns = Pattern.toExpressionPatterns(mySubPatterns, ((DConstructor) def).getArrayParameters(classCall));
+          if (subPatterns == null) {
+            return null;
+          }
           Expression length = classCall.getAbsImplementationHere(Prelude.ARRAY_LENGTH);
           Expression length1 = length == null || def == Prelude.EMPTY_ARRAY ? null : length.normalize(NormalizationMode.WHNF).pred();
-          return new ConstructorExpressionPattern(new FunCallExpression((DConstructor) def, classCall.getLevels(), length1, classCall.getAbsImplementationHere(Prelude.ARRAY_ELEMENTS_TYPE)), classCall.getThisBinding(), length, Pattern.toExpressionPatterns(mySubPatterns, ((DConstructor) def).getArrayParameters(classCall)));
+          return new ConstructorExpressionPattern(new FunCallExpression((DConstructor) def, classCall.getLevels(), length1, classCall.getAbsImplementationHere(Prelude.ARRAY_ELEMENTS_TYPE)), classCall.getThisBinding(), length, subPatterns);
         }
       }
 
