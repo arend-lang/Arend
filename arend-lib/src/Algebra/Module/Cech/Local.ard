@@ -1,0 +1,89 @@
+{- | Exactness of complexes can be checked locally: if elements `x_1, ..., x_n` of a commutative ring generate the unit ideal
+ -   and, for every `j`, there is a map from a complex `C` to an exact complex which is a localization at `x_j` in every degree, then `C` is exact ({exact-local}).
+ -   For Čech complexes, it is enough to check that the maps between the modules of sections are localizations ({cechMap-localizing}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.LocalGlobal
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Data.Array
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\open LModule
+\open Monoid
+
+-- | The conditions on a localization of modules at `x` which do not mention the localization of the ring.
+\type IsLocalizing {R S : CRing} (h : RingHom R S) (x : R) {M : LModule R} {N : LModule S} (g : LinearMap M (pullback h N)) : \Prop
+  => \Sigma (\Pi {m : M} -> g m = 0 -> ∃ (n : Nat) (pow x n *c m = 0))
+            (\Pi (y : N) -> ∃ (m : M) (n : Nat) (h (pow x n) *c y = g m))
+
+\lemma pow-zero-mono {R : CRing} {M : LModule R} {x : R} {n k : Nat} {m : M} (p : pow x n *c m = 0) : pow x (n Nat.+ k) *c m = 0
+  => pmap (*c m) (pow_+ *> *-comm) *> *c-assoc *> pmap (_ *c) p *> M.*c_zro-right
+
+-- | A cocycle becomes a coboundary after multiplication by a power of `x` if its image in a localization at `x` is a coboundary.
+\lemma boundary-local.{u} {R S : CRing} {h : RingHom R S} {x : R} {C : CochainComplex.{u} R} {D : CochainComplex.{u} S} (f : SemilinearCochainMap h C D) (fl : \Pi (n : Nat) -> IsLocalizing h x {C.cochains n} {D.cochains n} (f n))
+                          (n : Nat) (z : C.cochains n) (b : D.boundaries n (f n z)) : ∃ (k : Nat) (C.boundaries n (pow x k *c z)) \elim n
+  | 0 => (fl 0).1 b
+  | suc n => \case \elim b \with {
+    | inP (y,p) => \case (fl n).2 y \with {
+      | inP (t,k,q) => \case (fl (suc n)).1 {pow x k *c z - C.diff n t} $ (f (suc n)).func-minus *> pmap2 (-) ((f (suc n)).func-*c *> pmap (_ *c) (inv p) *> inv (D.diff n).func-*c *> pmap (D.diff n) q) f.semiHom_diff *> negative-right \with {
+        | inP (m,r) => inP (m Nat.+ k, inP (pow x m *c t, (C.diff n).func-*c *> inv (AddGroup.fromZero $ inv (LModule.*c-ldistr_- {C.cochains (suc n)}) *> r) *> inv *c-assoc *> pmap (*c z) (inv pow_+)))
+      }
+    }
+  }
+
+-- | A complex is exact if it is exact locally.
+\lemma exact-local.{u} {R : CRing} (C : CochainComplex.{u} R) {l : Array (\Sigma R R)} (lc : R.BigSum (map (\lam s => s.1 * s.2) l) = 1)
+                       (e : \Pi (j : Fin l.len) {n : Nat} {z : C.cochains n} -> C.diff n z = 0 -> ∃ (k : Nat) (C.boundaries n (pow (l j).2 k *c z))) : C.IsExact
+  => \lam n {z} p => (C.cohomologyClass-zero {_} {_} {p}).1 $ local-zero lc {C.cohomology n} \lam j => \case e j p \with {
+    | inP (k,b) => inP (k, inv C.cohomologyClass-*c *> (C.cohomologyClass-zero {_} {_} {(C.diff n).func-*c *> pmap (_ *c) p *> LModule.*c_zro-right {C.cochains (suc n)}}).2 b)
+  }
+
+\lemma cechMap-localizing.{u} {R S : CRing} {h : RingHom R S} {x : R} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                        (fl : \Pi {w : L} {w' : L'} (r : Rel w w') -> IsLocalizing h x (f.linearOver r))
+                        {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j)) {w : L} {w' : L'} (r : Rel w w') (k : Nat)
+  : IsLocalizing h x (ComplexPresheafMap.mapOver {cechMap f l l' step} r k) \elim n, l, l', k
+  | 0, nil, nil, 0 => fl r
+  | 0, nil, nil, suc k => (\lam _ => inP (0,idp), \lam _ => inP ((),0,idp))
+  | suc n, u :: l, u' :: l', 0 => cechMap-localizing f fl l l' (\lam j => step (suc j)) r 0
+  | suc n, u :: l, u' :: l', suc k =>
+    \have | e1 => cechMap-localizing f fl l l' (\lam j => step (suc j)) r (suc k)
+          | e2 => cechMap-localizing f fl l l' (\lam j => step (suc j)) (step 0 r) k
+    \in (\lam p => \case e1.1 (pmap __.1 p), e2.1 (pmap __.2 p) \with {
+          | inP (n1,p1), inP (n2,p2) => inP (n1 Nat.+ n2, ext (pow-zero-mono p1, transport (\lam (n : Nat) => pow x n *c _ = 0) NatSemiring.+-comm (pow-zero-mono p2)))
+        },
+        \lam y => \case e1.2 y.1, e2.2 y.2 \with {
+          | inP (m1,n1,p1), inP (m2,n2,p2) => inP ((pow x n2 *c m1, pow x n1 *c m2), n1 Nat.+ n2, ext (multiple p1, pmap (\lam (n : Nat) => h (pow x n) *c y.2) NatSemiring.+-comm *> multiple p2))
+        })
+  \where {
+    \lemma multiple {R S : CRing} {h : RingHom R S} {x : R} {M : LModule R} {N : LModule S} {g : LinearMap M (pullback h N)} {y : N} {m : M} {n k : Nat} (p : h (pow x n) *c y = g m) : h (pow x (n Nat.+ k)) *c y = g (pow x k *c m)
+      => pmap (h __ *c y) (pow_+ *> *-comm) *> pmap (*c y) h.func-* *> *c-assoc *> pmap (_ *c) p *> inv g.func-*c
+  }
+
+-- | Exactness is reflected by bijective semilinear maps.
+\lemma exact-reflect.{u} {R S : Ring} {h : RingHom R S} {C : CochainComplex.{u} R} {D : CochainComplex.{u} S} (f : SemilinearCochainMap h C D) (fi : \Pi (n : Nat) -> IsInj (f n)) (fs : \Pi (n : Nat) -> IsSurj (f n)) (De : D.IsExact) : C.IsExact
+  => \lam n {x} p => boundary n x $ De n $ inv f.semiHom_diff *> pmap (f (suc n)) p *> (f (suc n)).func-zro
+  \where
+    \lemma boundary (n : Nat) (x : C.cochains n) (b : D.boundaries n (f n x)) : C.boundaries n x \elim n
+      | 0 => fi 0 $ b *> inv (f 0).func-zro
+      | suc n => \case \elim b \with {
+        | inP (y,q) => \case fs n y \with {
+          | inP (z,r) => inP (z, fi (suc n) $ f.semiHom_diff *> pmap (D.diff n) r *> q)
+        }
+      }

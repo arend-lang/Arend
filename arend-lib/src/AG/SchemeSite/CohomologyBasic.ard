@@ -1,0 +1,149 @@
+{- | Computation of cohomology in terms of modules over basic opens.
+ -   A {SatCechPresentation} of a quasi-coherent module `N` consists of a presheaf of modules `A` on a meet-semilattice and isomorphisms between `A a` and the modules of sections of `N` over some elements.
+ -   If these elements cover the scheme site, then the cohomology of `N` is the Čech cohomology of `A` ({basicCohomology-equiv}).
+ -}
+
+\import AG.Cohomology.Cech
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.QuasiCoherent.Equivalence
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCompact (IsQuasiCompact)
+\import AG.SchemeSite.SemiSeparated
+\import AG.SchemeSite.Separated (IsSeparated)
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.Compare
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Topology.Locale.PreorderSite
+\open LModule
+\open Cover
+\open SiteLocale
+
+-- | The value of a global function at an element.
+\func globalValue.{u} {X : SatSchemeSite.{u}} (x : X) (r : X.toScheme.GlobalSections) : X.R x
+  => r.1 (x, X.toScheme.L.top-univ {embed {X.toSite} x} (cover-refl idp))
+
+-- | The value of a section of a quasi-coherent module at an element of an open.
+\func sectionValue.{u} {X : SatSchemeSite.{u}} (N : QuasiCoherentModule.{u} X) {U : X.toScheme.L} {x : X} (Ux : U.1 x) (s : LModule.E {(extendModule N).mod-sections U}) : N.mod-sections x
+  => s.1 (x,Ux)
+  \where
+    -- | Sections over a basic open are determined by their value at the corresponding element.
+    \lemma isEquiv.{u} {X : SatSchemeSite.{u}} {N : QuasiCoherentModule.{u} X} {U : X.toScheme.L} {x : X} (p : U = {X.toScheme.L} embed {X.toSite} x) (Ux : U.1 x) : IsEquiv (sectionValue N Ux) \elim p
+      | idp => extendModule.project-equiv N x
+
+{- | A presentation of a quasi-coherent module `N` by a presheaf `A` of modules over a ring `K`.
+ -   The modules `A a` have to be isomorphic to modules of sections of `N` only for elements `a` satisfying the predicate `domain`.
+ -}
+\record SatCechPresentation.{u} {X : SatSchemeSite.{u}} (N : QuasiCoherentModule.{u} X) {K : Ring} (phi : RingHom K X.toScheme.GlobalSections) {L : MeetSemilattice} (A : LinearPresheaf.{u} K L) {
+  | domain : L -> \Prop
+  | domain-down {b a : L} (p : b <= a) : domain a -> domain b
+  | element {a : L} (d : domain a) : X
+  | element-mono {b a : L} (p : b <= a) (e : domain b) (d : domain a) : element e <= element d
+  | element-meet {a b : L} (d : domain a) (e : domain b) (c : domain (a ∧ b)) : embed {X.toSite} (element c) = {X.toScheme.L} embed {X.toSite} (element d) ∧ {X.toScheme.L} embed {X.toSite} (element e)
+  | value {a : L} (d : domain a) : AddGroupHom (A.sections a) (N.mod-sections (element d))
+  | value_*c {a : L} (d : domain a) {k : K} {x : A.sections a} : value d (k *c x) = globalValue (element d) (phi k) *c value d x
+  | value-equiv {a : L} (d : domain a) : IsEquiv (value d)
+  | value-natural {b a : L} (p : b <= a) (e : domain b) (d : domain a) {x : A.sections a} : value e (A.restrict p x) = N.mod-restrict (element-mono p e d) (value d x)
+
+  -- | An element `a` is related to an open if this open is basic and corresponds to `a`.
+  \type IsBasicFor (a : L) (U : X.toScheme.L) : \Prop
+    => Given (d : domain a) (U = {X.toScheme.L} embed {X.toSite} (element d))
+
+  \lemma basic-member {a : L} {U : X.toScheme.L} (r : IsBasicFor a U) : U.1 (element r.1)
+    => transportInv (\lam (V : X.toScheme.L) => V.1 (element r.1)) r.2 (cover-refl idp)
+
+  \lemma basic-step {b : L} (e : domain b) {a : L} {U : X.toScheme.L} (r : IsBasicFor a U) : IsBasicFor (a ∧ b) (U ∧ {X.toScheme.L} embed {X.toSite} (element e))
+    => \let c => domain-down meet-left r.1
+       \in (c, pmap (\lam (V : X.toScheme.L) => V ∧ {X.toScheme.L} embed {X.toSite} (element e)) r.2 *> inv (element-meet r.1 e c))
+
+  \lemma sectionValue-equiv {a : L} {U : X.toScheme.L} (r : IsBasicFor a U) : IsEquiv (sectionValue {X} N {U} {element r.1} (basic-member r))
+    => sectionValue.isEquiv {X} {N} {U} {element r.1} r.2 (basic-member r)
+
+  -- | The section over a basic open with a given value.
+  \func section {a : L} {U : X.toScheme.L} (r : IsBasicFor a U) (y : N.mod-sections (element r.1)) : LModule.E {(extendModule N).mod-sections U}
+    => IsEquiv.ret (sectionValue-equiv r) y
+
+  \lemma section-value {a : L} {U : X.toScheme.L} (r : IsBasicFor a U) {y : N.mod-sections (element r.1)} : sectionValue {X} N {U} {element r.1} (basic-member r) (section r y) = y
+    => IsEquiv.f_ret (sectionValue-equiv r)
+
+  -- | The map from `A` to the presheaf of sections of `N`.
+  \func toSections : LinearPresheafMap phi IsBasicFor A (globalPresheaf {X.toScheme} (extendModule N)) \cowith
+    | linearOver {a} {U} r => \new LinearMap {
+      | func x => section r (value r.1 x)
+      | func-+ {x} {y} => IsEquiv.isInj (sectionValue-equiv r) $ section-value r *> (value r.1).func-+ *> inv (pmap2 (+) (section-value r {value r.1 x}) (section-value r {value r.1 y}))
+      | func-*c {k} {x} => IsEquiv.isInj (sectionValue-equiv r) $ section-value r *> value_*c r.1 *> inv (pmap (globalValue {X} (element r.1) (phi k) *c) (section-value r {value r.1 x}))
+    }
+    | linearOver-natural {a} {b} {U} {V} {r} {s} {p} {VU} {x} => IsEquiv.isInj (sectionValue-equiv s) $ section-value s *> value-natural p s.1 r.1 *>
+        pmap (N.mod-restrict (element-mono p s.1 r.1)) (inv $ section-value r {value r.1 x}) *>
+        (section r (value r.1 x)).2 {element r.1, basic-member r} {element s.1, VU (basic-member s)} (element-mono p s.1 r.1)
+
+  \lemma toSections-equiv {a : L} {U : X.toScheme.L} (r : IsBasicFor a U) : IsEquiv (LinearPresheafMap.linearOver {toSections} r)
+    => IsEquiv.fromInjSurj
+        (\lam {x} {y} p => IsEquiv.isInj (value-equiv r.1) $ inv (section-value r) *> pmap (sectionValue {X} N {U} {element r.1} (basic-member r)) p *> section-value r)
+        (\lam y => \case IsEquiv.isSurj (value-equiv r.1) (sectionValue {X} N {U} {element r.1} (basic-member r) y) \with {
+          | inP (x,p) => inP (x, IsEquiv.isInj (sectionValue-equiv r) $ section-value r *> p)
+        })
+}
+
+-- | The basic opens corresponding to the elements of a list.
+\func basicOpens.{u} {X : SatSchemeSite.{u}} {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                     {n : Nat} {l : Array L n} (ld : \Pi (j : Fin n) -> P.domain (l j)) : Array X.toScheme.L n
+  => \new Array _ n \lam j => embed {X.toSite} (P.element (ld j))
+  \where {
+    -- | If the elements corresponding to the list cover the scheme site, then the basic opens form an affine cover.
+    \lemma isCover.{u} {X : SatSchemeSite.{u}} {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                       {n : Nat} {l : Array L n} (ld : \Pi (j : Fin n) -> P.domain (l j)) (c : \Pi (x : X) -> Cover {X.toSite} x (TSetIm \lam j => P.element (ld j))) : IsFiniteAffineCover {X.toScheme} (\new (basicOpens {X} P ld))
+      => (\lam j => X.basis-affineOpen, \lam {x} _ => cover-sub (c x) \lam {b} (inP (j,q)) => inP (embed {X.toSite} (P.element (ld j)), inP (j,idp), cover-refl q))
+  }
+
+{- | The canonical map from the Čech cohomology of a presheaf `A` presenting a quasi-coherent module `N` to the cohomology of `N`.
+ -   The Čech complex is computed with respect to elements `l` which correspond to a cover of `X`.
+ -}
+\sfunc basicCohomology.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                          {w : L} {n : Nat} {l : Array L n} (lw : \Pi (j : Fin n) -> l j <= w) (ld : \Pi (j : Fin n) -> P.domain (l j)) (c : \Pi (x : X) -> Cover {X.toSite} x (TSetIm \lam j => P.element (ld j))) (k : Nat)
+  : LinearMap (cechCohomology A w (\new l) k) (pullback phi (cohomology {X} Xc Xs N k))
+  => LinearMap.compose {K} {cechCohomology A w (\new l) k} {pullback phi (coverCohomology {X} P ld k)} {pullback phi (cohomology {X} Xc Xs N k)}
+      (pullback-linear phi $ linearMap-inverse {X.toScheme.GlobalSections} {cohomology {X} Xc Xs N k} {coverCohomology {X} P ld k} (affineCechCohomologyAt (separated-semiSeparated {X} Xs) (extendModule N) (basicOpens.isCover {X} P ld c) k) (cohomology-equiv {X} Xc Xs N (basicOpens.isCover {X} P ld c) k))
+      (compareMap {X} P lw ld k)
+  \where {
+    \func coverCohomology.{u} {X : SatSchemeSite.{u}} {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                              {n : Nat} {l : Array L n} (ld : \Pi (j : Fin n) -> P.domain (l j)) (k : Nat) : LModule.{u} X.toScheme.GlobalSections
+      => cechCohomology (globalPresheaf {X.toScheme} (extendModule N)) (top {X.toScheme.L}) (\new (basicOpens {X} P ld)) k
+
+    \lemma base.{u} {X : SatSchemeSite.{u}} {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                    {w a : L} (aw : a <= w) (d : P.domain a) : P.IsBasicFor (w ∧ a) (top {X.toScheme.L} ∧ {X.toScheme.L} embed {X.toSite} (P.element d))
+      => \let e => P.domain-down meet-right d
+         \in (e, <=-antisymmetric {X.toScheme.L}
+                  (X.toScheme.L.meet-right {top} {embed {X.toSite} (P.element d)} <=∘ embed-univ {X.toSite} {P.element d} {embed {X.toSite} (P.element e)} (X.cover-lower $ P.element-mono (meet-univ aw <=-refl) d e))
+                  (X.toScheme.L.meet-univ {top} {embed {X.toSite} (P.element d)} {embed {X.toSite} (P.element e)} X.toScheme.L.top-univ $ embed-univ {X.toSite} {P.element e} {embed {X.toSite} (P.element d)} $ X.cover-lower $ P.element-mono meet-right e d))
+
+    \func compareMap.{u} {X : SatSchemeSite.{u}} {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                         {w : L} {n : Nat} {l : Array L n} (lw : \Pi (j : Fin n) -> l j <= w) (ld : \Pi (j : Fin n) -> P.domain (l j)) (k : Nat) : LinearMap (cechCohomology A w (\new l) k) (pullback phi (coverCohomology {X} P ld k))
+      => cechCompareCohomology {K} {X.toScheme.GlobalSections} {phi} {L} {X.toScheme.L} {P.IsBasicFor} {A} {globalPresheaf {X.toScheme} (extendModule N)} P.toSections l (basicOpens {X} P ld) (\lam j r => P.basic-step (ld j) r) (\lam j => base {X} P (lw j) (ld j)) k
+  }
+
+-- | The cohomology of a quasi-coherent module is isomorphic to the Čech cohomology of any of its presentations.
+\lemma basicCohomology-equiv.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) {N : QuasiCoherentModule.{u} X} {K : Ring} {phi : RingHom K X.toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : SatCechPresentation N phi A)
+                          {w : L} {n : Nat} {l : Array L n} (lw : \Pi (j : Fin n) -> l j <= w) (ld : \Pi (j : Fin n) -> P.domain (l j)) (c : \Pi (x : X) -> Cover {X.toSite} x (TSetIm \lam j => P.element (ld j))) (k : Nat)
+  : IsEquiv (basicCohomology {X} Xc Xs P lw ld c k)
+  => transportInv (\lam (f : LinearMap (cechCohomology A w (\new l) k) (pullback phi (cohomology {X} Xc Xs N k))) => IsEquiv f) (\peval basicCohomology {X} Xc Xs P lw ld c k) $ IsEquiv.trans
+      (cechCompareCohomology-equiv {K} {X.toScheme.GlobalSections} {phi} {L} {X.toScheme.L} {P.IsBasicFor} {A} {globalPresheaf {X.toScheme} (extendModule N)} P.toSections (\lam r => P.toSections-equiv r) l (basicOpens {X} P ld) (\lam j r => P.basic-step (ld j) r) (\lam j => basicCohomology.base {X} P (lw j) (ld j)) k)
+      (inP $ later \new QEquiv {
+        | ret => affineCechCohomologyAt (separated-semiSeparated {X} Xs) (extendModule N) (basicOpens.isCover {X} P ld c) k
+        | ret_f h => IsEquiv.f_ret (cohomology-equiv {X} Xc Xs N (basicOpens.isCover {X} P ld c) k) {h}
+        | f_sec h => IsEquiv.ret_f (cohomology-equiv {X} Xc Xs N (basicOpens.isCover {X} P ld c) k) {h}
+      })

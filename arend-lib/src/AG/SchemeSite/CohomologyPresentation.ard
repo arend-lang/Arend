@@ -1,0 +1,242 @@
+{- | Separatedness and cohomology of the saturation of a scheme site in terms of its elements.
+ -   A criterion of separatedness is {separated-presentation}.
+ -   The cohomology of the saturation of a module can be computed using a {CechPresentation} of this module ({siteCohomology-equiv}).
+ -}
+
+\import AG.AffineScheme
+\import AG.AffineScheme.SpecFunctor
+\import AG.SchemeSite
+\import AG.SchemeSite.ClosedImmersion
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyBasic
+\import AG.SchemeSite.InverseImage
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import AG.SchemeSite.SchemeSitePullback
+\import AG.SchemeSite.Separated
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingHom
+\import Arith.Int
+\import Category.Limit
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+\open SiteLocale
+
+-- | The intersection of the basic opens of `(b,1)` and `(c,1)` in the saturation.
+\func basicMeet.{u} {F : SchemeSite.{u}} (b c : F) : (SatSite F).toScheme.L
+  => embed {(SatSite F).toSite} (b,1) ∧ {(SatSite F).toScheme.L} embed {(SatSite F).toSite} (c,1)
+
+-- | The map `O_b ⊗ O_c -> Γ(b̄ ∩ c̄)` for elements `b` and `c` of a scheme site, where the intersection is computed in the saturation.
+\func presentationOverlap.{u} {F : SchemeSite.{u}} (b c : F) : RingHom (RingPushout (intMap {F.R b}) (intMap {F.R c})) ((SatSite F).toScheme.R (basicMeet b c))
+  => ringPushoutRec {IntRing} {F.R b} {F.R c} {(SatSite F).toScheme.R (basicMeet b c)} {intMap} {intMap} (leftMap b c) (rightMap b c) (coherence b c)
+  \where {
+    \func leftMap.{u} {F : SchemeSite.{u}} (b c : F) : RingHom (F.R b) ((SatSite F).toScheme.R (basicMeet b c))
+      => overlapMap.leftMap {SatSite F} {b,1} {c,1} RingHom.∘ locR
+
+    \func rightMap.{u} {F : SchemeSite.{u}} (b c : F) : RingHom (F.R c) ((SatSite F).toScheme.R (basicMeet b c))
+      => overlapMap.rightMap {SatSite F} {b,1} {c,1} RingHom.∘ locR
+
+    \lemma coherence.{u} {F : SchemeSite.{u}} (b c : F) (x : IntRing) : leftMap b c (intMap x) = {(SatSite F).toScheme.R (basicMeet b c)} rightMap b c (intMap x)
+      => intMap-unique (leftMap b c RingHom.∘ intMap) x *> inv (intMap-unique (rightMap b c RingHom.∘ intMap) x)
+
+    \lemma on-left.{u} {F : SchemeSite.{u}} (b c : F) {x : F.R b} : presentationOverlap b c (ringPushoutLeft {IntRing} {F.R b} {F.R c} {intMap} {intMap} x) = leftMap b c x
+      => ringPushoutRec-left {IntRing} {F.R b} {F.R c} {(SatSite F).toScheme.R (basicMeet b c)} {intMap} {intMap} {leftMap b c} {rightMap b c} {coherence b c}
+
+    \lemma on-right.{u} {F : SchemeSite.{u}} (b c : F) {x : F.R c} : presentationOverlap b c (ringPushoutRight {IntRing} {F.R b} {F.R c} {intMap} {intMap} x) = rightMap b c x
+      => ringPushoutRec-right {IntRing} {F.R b} {F.R c} {(SatSite F).toScheme.R (basicMeet b c)} {intMap} {intMap} {leftMap b c} {rightMap b c} {coherence b c}
+
+    -- | The map is surjective if and only if this is true for the corresponding map for the elements `(b,1)` and `(c,1)` of the saturation.
+    \lemma surj-char.{u} {F : SchemeSite.{u}} (b c : F)
+      : IsSurj (presentationOverlap b c) <-> IsSurj (overlapMap {SatSite F} {Spec.site IntRing} specIntMap {()} {b,1} {c,1} () ())
+      => \let | T => (SatSite F).toScheme.R (basicMeet b c)
+              | co (x : IntRing) => overlapMap.coherence {SatSite F} {Spec.site IntRing} {specIntMap} {()} {b,1} {c,1} () () {x}
+         \in (ringPushoutRec-surj {IntRing} {F.R b} {F.R c} {T} {IntRing} {LocRing (powers {F.R b} 1)} {LocRing (powers {F.R c} 1)} {T} {intMap} {intMap}
+                {leftMap b c} {rightMap b c} {coherence b c} {intMap} {intMap} {overlapMap.leftMap {SatSite F}} {overlapMap.rightMap {SatSite F}} {co} {RingHom.id} {locR} {locR} {RingHom.id}
+                (\lam x => inP (x,idp)) (intMap-unique (locR RingHom.∘ intMap)) (intMap-unique (locR RingHom.∘ intMap)) (\lam _ => idp) (\lam _ => idp),
+              ringPushoutRec-surj {IntRing} {LocRing (powers {F.R b} 1)} {LocRing (powers {F.R c} 1)} {T} {IntRing} {F.R b} {F.R c} {T} {intMap} {intMap}
+                {overlapMap.leftMap {SatSite F}} {overlapMap.rightMap {SatSite F}} {co} {intMap} {intMap} {leftMap b c} {rightMap b c} {coherence b c} {RingHom.id} {overlapMap-sat.unlocalize} {overlapMap-sat.unlocalize} {RingHom.id}
+                (\lam x => inP (x,idp)) (intMap-unique (overlapMap-sat.unlocalize RingHom.∘ intMap)) (intMap-unique (overlapMap-sat.unlocalize RingHom.∘ intMap))
+                (\lam x => pmap (overlapMap.leftMap {SatSite F}) (locR_unlocalize x)) (\lam x => pmap (overlapMap.rightMap {SatSite F}) (locR_unlocalize x)))
+
+    \lemma locR_unlocalize {A : CRing} (x : LocRing (powers {A} 1)) : locR (overlapMap-sat.unlocalize x) = x
+      => Localization.isEpi {LocRing.isLocalization {A} {powers 1}} (locR RingHom.∘ overlapMap-sat.unlocalize) RingHom.id (\lam a => pmap locR overlapMap-sat.unlocalize_locR)
+  }
+
+{- | The saturation of a scheme site `F` is separated if and only if, for all elements `b` and `c` of `F`, the intersection of the corresponding basic opens is affine
+ -   and the map from the tensor product of `O_b` and `O_c` to the ring of sections over this intersection is surjective.
+ -}
+\lemma separated-presentation.{u} {F : SchemeSite.{u}}
+  : IsSeparated (SatSite F) <-> (\Pi (b c : F) -> \Sigma (IsSurj (presentationOverlap b c)) ((SatSite F).toScheme.IsAffineOpen (basicMeet b c)))
+  => (\lam s b c => \have t => separated-char.1 s (b,1) (c,1) \in ((presentationOverlap.surj-char b c).2 t.1, t.2),
+      \lam h => separated-siteDelta.2 \lam e => \have t => h e.1 e.2 \in
+        (surj-sections {(SatSite F).toScheme} {basicMeet e.1 e.2} {inverseImage siteDelta e} (above e) (below e)
+              {RingPushout (intMap {F.R e.1}) (intMap {F.R e.2})} {RingPushout (intMap {F.R e.1}) (intMap {F.R e.2})} {RingHom.id} (\lam r => inP (r,idp)) {presentationOverlap e.1 e.2} t.1 {sectionsMap siteDelta e}
+              \lam r => inv $ pmap ((SatSite F).toScheme.R.F.Func (above e)) (value e) *> surj-sections.restrict-restrict {(SatSite F).toScheme} {basicMeet e.1 e.2} {inverseImage siteDelta e} {above e} {below e},
+         transportInv (SatSite F).toScheme.IsAffineOpen (<=-antisymmetric {(SatSite F).toScheme.L} (above e) (below e)) t.2))
+  \where {
+    -- | The fibre product of `F` with itself over the spectrum of the ring of integers.
+    \func Square.{u} (F : SchemeSite.{u}) : SchemeSite.{u}
+      => PullbackSite {F} {F} {Spec.site IntRing} specIntMap specIntMap
+
+    -- | The morphism into the unsaturated product corresponding to the diagonal of the saturation.
+    \func siteDelta.{u} {F : SchemeSite.{u}} : SchemeSiteHom (SatSite F) (Square F)
+      => pullbackLift satCounit satCounit idp
+
+    \lemma separated-siteDelta.{u} {F : SchemeSite.{u}} : IsSeparated (SatSite F) <-> IsClosedImmersion (siteDelta {F})
+      => \let | f : SchemeSiteHom F (Spec.site IntRing) => specIntMap
+              | e1 => separated-spec {SatSite F} {satFunc f}
+              | e2 => separated-diagonal {SatSite F} {Spec.satSite IntRing} {satFunc f} (AG.SchemeSite.SchemeSitePullback.satPullback {F} {F} f f) {satLift siteDelta}
+                        (proj-delta {F} pullbackProj1 (Pullback.pbBeta1 {pullbackSite-isPullback f f} {SatSite F} {satCounit} {satCounit} {idp}))
+                        (proj-delta {F} pullbackProj2 (Pullback.pbBeta2 {pullbackSite-isPullback f f} {SatSite F} {satCounit} {satCounit} {idp}))
+         \in (\lam s => (closed-satLift {SatSite F} {Square F} {siteDelta}).2 $ e2.1 $ e1.1 s, \lam c => e1.2 $ e2.2 $ (closed-satLift {SatSite F} {Square F} {siteDelta}).1 c)
+
+    \lemma proj-delta.{u} {F : SchemeSite.{u}} (q : SchemeSiteHom (Square F) F) (p : q SchemeSiteHom.∘ siteDelta = satCounit) : satFunc q SchemeSiteHom.∘ satLift siteDelta = SchemeSiteHom.id
+      => satCounit.isMono {SatSite F} {F} $ inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satLift siteDelta) (satCounit_satFunc {Square F} {F} {q}) *> SchemeSitePrecat.o-assoc *>
+          pmap (q SchemeSiteHom.∘) (satCounit_satLift {SatSite F} {Square F}) *> p *> inv SchemeSitePrecat.id-right
+
+    \lemma above.{u} {F : SchemeSite.{u}} (e : Square F) : inverseImage siteDelta e <= {(SatSite F).toScheme.L} basicMeet e.1 e.2
+      => \lam s => (above1 s.1, above1 s.2)
+
+    \lemma below.{u} {F : SchemeSite.{u}} (e : Square F) : basicMeet e.1 e.2 <= {(SatSite F).toScheme.L} inverseImage siteDelta e
+      => \lam s => (below1 s.1, below1 s.2)
+
+    \lemma above1.{u} {F : SchemeSite.{u}} {t : SatSite F} {b : F} (tb : t SchemeSitePrehom.<=f* {satCounit {F}} b) : Cover1 {(SatSite F).toSite} t (b,1)
+      => cover-trans* tb \lam {d} db => SchemeSite.cover-lower {SatSite F} {b,1} {d} (db, inP $ LDiv.make d.2 $ pmap (* d.2) (F.R.Func db).func-ide *> ide-left)
+
+    \lemma below1.{u} {F : SchemeSite.{u}} {t : SatSite F} {b : F} (tb : Cover1 {(SatSite F).toSite} t (b,1)) : t SchemeSitePrehom.<=f* {satCounit {F}} b
+      => cover-sub (cover-down tb) \lam (inP (_,idp,db,_)) => db.1
+
+    \lemma counit-value.{u} {F : SchemeSite.{u}} {t : SatSite F} {b : F} (tb : Cover1 {(SatSite F).toSite} t (b,1)) (tb' : t SchemeSitePrehom.<=f* {satCounit {F}} b) {x : F.R b}
+      : SchemeSite.Func-Cover1 {SatSite F} tb (locR x) = SchemeSitePrehom.f# {satCounit {F}} tb' x
+      => (SatSite F).toRLSite.R-equals tb \lam {c} {d} p ct cd => \case \elim d, p, cd \with {
+        | _, idp, cd => SchemeSite.Func-Cover1.char {SatSite F} tb ct cd {locR x} *> Localization.lift_inL {LocRing.isLocalization {F.R b} {powers 1}} *> inv (SchemeSitePrehom.f#_f*-left {satCounit {F}} *> SchemeSitePrehom.f#-cover_f# {satCounit.prehom {F}} cd.1)
+      }
+
+    \lemma value.{u} {F : SchemeSite.{u}} (e : Square F) {r : RingPushout (intMap {F.R e.1}) (intMap {F.R e.2})}
+      : presentationOverlap e.1 e.2 r = (SatSite F).toScheme.R.F.Func (below e) (sectionsMap siteDelta e r)
+      => ringPushout-unique {IntRing} {F.R e.1} {F.R e.2} {(SatSite F).toScheme.R (basicMeet e.1 e.2)} {intMap} {intMap} {presentationOverlap e.1 e.2} {(SatSite F).toScheme.R.F.Func (below e) RingHom.∘ sectionsMap siteDelta e}
+          (\lam b => presentationOverlap.on-left e.1 e.2 *> ext (ext \lam j => basicSections-char {SatSite F} (overlapMap.left {SatSite F}) j.2 *> counit-value _ (below e j.2).1 *>
+              inv (sectionsMap-char {SatSite F} {Square F} {siteDelta} (below e j.2) *> pullbackLift.map-left)))
+          (\lam c => presentationOverlap.on-right e.1 e.2 *> ext (ext \lam j => basicSections-char {SatSite F} (overlapMap.right {SatSite F}) j.2 *> counit-value _ (below e j.2).2 *>
+              inv (sectionsMap-char {SatSite F} {Square F} {siteDelta} (below e j.2) *> pullbackLift.map-right)))
+  }
+
+-- | A covering of `a` in a scheme site induces a covering of elements above `a` in its saturation.
+\lemma sat-cover.{u} {F : SchemeSite.{u}} {t : SatSite F} {U : Set F} (c : Cover {F.toSite} t.1 U) : Cover {(SatSite F).toSite} t (\lam s => ∃ (u : F) (U u) (s = (u,1)))
+  => cover-trans* (SchemeSitePrehom.<=f*_Cover {satCounit {F}} {t} {t.1} (cover-refl <=-refl) c) \lam {t'} (inP (u,Uu,t'u)) =>
+      cover-sub (separated-presentation.above1 t'u) \lam p => inP (u, Uu, inv p)
+
+-- | If `d` is a meet of `b` and `c` up to coverings, then the intersection of the basic opens of `(b,1)` and `(c,1)` is the basic open of `(d,1)`.
+\lemma basicMeet-char.{u} {F : SchemeSite.{u}} {b c d : F} (db : d <= b) (dc : d <= c) (univ : \Pi {x : F} -> x <= b -> x <= c -> Cover1 {F.toSite} x d)
+  : basicMeet b c = {(SatSite F).toScheme.L} embed {(SatSite F).toSite} (d,1)
+  => <=-antisymmetric {(SatSite F).toScheme.L}
+      (\lam {z} s => cover-trans* (cover-inter {(SatSite F).toSite} s.1 s.2) \lam {t} (inP (_, idp, _, idp, p, q)) => cover-sub (sat-cover {F} {t} (univ p.1 q.1)) \lam (inP (u,r,s)) => pmap {F} {SatSite F} (\lam u => (u,1)) r *> inv s)
+      ((SatSite F).toScheme.L.meet-univ {embed {(SatSite F).toSite} (b,1)} {embed {(SatSite F).toSite} (c,1)} {embed {(SatSite F).toSite} (d,1)}
+        (embed-univ {(SatSite F).toSite} {d,1} {embed {(SatSite F).toSite} (b,1)} $ SchemeSite.cover-lower {SatSite F} {b,1} {d,1} $ overlapMap-sat.below {F} db)
+        (embed-univ {(SatSite F).toSite} {d,1} {embed {(SatSite F).toSite} (c,1)} $ SchemeSite.cover-lower {SatSite F} {c,1} {d,1} $ overlapMap-sat.below {F} dc))
+
+{- | A sufficient condition for the saturation of `F` to be separated: all elements `b` and `c` of `F` have a meet `d` up to coverings
+ -   and every element of `O_d` is the image of an element of the tensor product of `O_b` and `O_c`.
+ -}
+\lemma separated-meets.{u} {F : SchemeSite.{u}}
+                           (h : \Pi (b c : F) -> ∃ (d : F) (db : d <= b) (dc : d <= c) (\Pi {x : F} -> x <= b -> x <= c -> Cover1 {F.toSite} x d)
+                                                    (IsSurj (ringPushoutRec {IntRing} {F.R b} {F.R c} {F.R d} {intMap} {intMap} (F.R.Func db) (F.R.Func dc) (separated-meets.coherence db dc))))
+  : IsSeparated (SatSite F)
+  => separated-presentation.2 \lam b c => \case h b c \with {
+    | inP (d,db,dc,univ,t) => \have p => basicMeet-char db dc univ \in
+        ((presentationOverlap.surj-char b c).2 $ (overlapMap-sat {F} db dc p {separated-meets.coherence db dc}).2 t,
+         transportInv (SatSite F).toScheme.IsAffineOpen p $ (SatSite F).basis-affineOpen {d,1})
+  }
+  \where {
+    \lemma coherence.{u} {F : SchemeSite.{u}} {b c d : F} (db : d <= b) (dc : d <= c) (x : IntRing) : F.R.Func db (intMap x) = F.R.Func dc (intMap x)
+      => intMap-unique (F.R.Func db RingHom.∘ intMap) x *> inv (intMap-unique (F.R.Func dc RingHom.∘ intMap) x)
+  }
+
+{- | A presentation of a quasi-coherent module `M` on a scheme site `F` by a presheaf `A` of modules over a ring `K`.
+ -   It gives a {SatCechPresentation} of the corresponding module on the saturation of `F`.
+ -}
+\record CechPresentation.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring}
+                             (phi : RingHom K (SatSite F).toScheme.GlobalSections) {L : MeetSemilattice} (A : LinearPresheaf.{u} K L) {
+  | domain : L -> \Prop
+  | domain-down {b a : L} (p : b <= a) : domain a -> domain b
+  | element {a : L} (d : domain a) : F
+  | element-mono {b a : L} (p : b <= a) (e : domain b) (d : domain a) : element e <= element d
+  | element-meet {a b : L} (d : domain a) (e : domain b) (c : domain (a ∧ b)) {x : F} : x <= element d -> x <= element e -> Cover1 {F.toSite} x (element c)
+  | scalar {a : L} (d : domain a) : K -> F.R (element d)
+  | scalar-char {a : L} (d : domain a) {k : K} : globalValue {SatSite F} (element d, 1) (phi k) = locR (scalar d k)
+  | value {a : L} (d : domain a) : AddGroupHom (A.sections a) (M.mod-sections (element d))
+  | value_*c {a : L} (d : domain a) {k : K} {x : A.sections a} : value d (k *c x) = scalar d k *c value d x
+  | value-equiv {a : L} (d : domain a) : IsEquiv (value d)
+  | value-natural {b a : L} (p : b <= a) (e : domain b) (d : domain a) {x : A.sections a} : value e (A.restrict p x) = M.mod-restrict (element-mono p e d) (value d x)
+
+  \func toSatPresentation : SatCechPresentation {SatSite F} (SatModule M) phi A \cowith
+    | domain => domain
+    | domain-down => domain-down
+    | element d => (element d, 1)
+    | element-mono p e d => overlapMap-sat.below {F} (element-mono p e d)
+    | element-meet d e c => inv $ basicMeet-char {F} {element d} {element e} {element c} (element-mono meet-left c d) (element-mono meet-right c e) (element-meet d e c)
+    | value d => \new AddGroupHom {
+      | func x => locModuleMap {_} {powers 1} {M.mod-sections (element d)} (value d x)
+      | func-+ => pmap (locModuleMap {_} {powers 1} {M.mod-sections (element d)}) (value d).func-+ *> (locModuleMap {_} {powers 1} {M.mod-sections (element d)}).func-+
+    }
+    | value_*c d {k} {x} => pmap (locModuleMap {_} {powers 1} {M.mod-sections (element d)}) (value_*c d) *> (locModuleMap {_} {powers 1} {M.mod-sections (element d)}).func-*c *>
+        pmap (LModule.`*c {LocModule (powers 1) (M.mod-sections (element d))} locModuleMap {_} {powers 1} {M.mod-sections (element d)} (value d x)) (inv $ scalar-char d)
+    | value-equiv d => IsEquiv.trans (value-equiv d) (SatModule-equiv.unit-equiv M (element d))
+    | value-natural p e d {x} => pmap (locModuleMap {_} {powers 1} {M.mod-sections (element e)}) (value-natural p e d) *>
+        inv (SatModule.restrictMap_unit M {element e, 1} {element d, 1} {overlapMap-sat.below {F} (element-mono p e d)})
+}
+
+-- | A family of ring homomorphisms from `K` compatible with restriction maps determines a homomorphism from `K` to the ring of global functions.
+\func siteScalars.{u} {F : SchemeSite.{u}} {K : Ring} (f : \Pi (x : F) -> RingHom K (F.R x)) (fn : \Pi {y x : F} (yx : y <= x) (k : K) -> F.R.Func yx (f x k) = f y k) : RingHom K (SatSite F).toScheme.GlobalSections \cowith
+  | func k => (\lam j => locR (f j.1.1 k), \lam {a} {b} ba => LocRing.isLocalization.lift_inL *> pmap locR (fn ba.1 k))
+  | func-+ {k} {k'} => ext $ ext \lam j => pmap locR (f j.1.1).func-+ *> locR.func-+
+  | func-ide => ext $ ext \lam j => pmap locR (f j.1.1).func-ide
+  | func-* {k} {k'} => ext $ ext \lam j => pmap locR (f j.1.1).func-* *> locR.func-*
+
+-- | If the elements `u` cover `F`, then their images cover the saturation of `F`.
+\lemma sat-covers.{u} {F : SchemeSite.{u}} {n : Nat} {u : Array F n} (c : \Pi (x : F) -> Cover {F.toSite} x (TSetIm u)) (t : SatSite F) : Cover {(SatSite F).toSite} t (TSetIm {_} {SatSite F} \lam (j : Fin n) => (u j, 1))
+  => cover-sub (sat-cover {F} {t} (c t.1)) \lam (inP (_, inP (j,idp), q)) => inP (j, inv q)
+
+-- | If a scheme site is covered by a finite number of elements, then its saturation is quasi-compact.
+\lemma sat-quasiCompact.{u} {F : SchemeSite.{u}} {n : Nat} {u : Array F n} (c : \Pi (x : F) -> Cover {F.toSite} x (TSetIm u)) : IsQuasiCompact (SatSite F)
+  => inP (\new Array (SatSite F) n \lam j => (u j, 1), <=-antisymmetric {(SatSite F).toScheme.L} (\lam {t} _ => sat-covers c t) (SiteLocale (SatSite F).toSite).top-univ)
+
+-- | The canonical map from the Čech cohomology of a presheaf presenting a module `M` on `F` to the cohomology of the saturation of `M`.
+\func siteCohomology.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {M : QuasiCoherentModule.{u} F} {K : Ring} {phi : RingHom K (SatSite F).toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : CechPresentation M phi A)
+                         {w : L} {n : Nat} {l : Array L n} (lw : \Pi (j : Fin n) -> l j <= w) (ld : \Pi (j : Fin n) -> P.domain (l j)) (c : \Pi (x : F) -> Cover {F.toSite} x (TSetIm \lam j => P.element (ld j))) (k : Nat)
+  : LinearMap (cechCohomology A w (\new l) k) (LModule.pullback phi (cohomology {SatSite F} Xc Xs (SatModule M) k))
+  => basicCohomology {SatSite F} Xc Xs P.toSatPresentation lw ld (sat-covers {F} {n} {\new Array F n \lam j => P.element (ld j)} c) k
+
+-- | The cohomology of the saturation of a module on `F` is isomorphic to the Čech cohomology of any of its presentations.
+\lemma siteCohomology-equiv.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {M : QuasiCoherentModule.{u} F} {K : Ring} {phi : RingHom K (SatSite F).toScheme.GlobalSections} {L : MeetSemilattice} {A : LinearPresheaf.{u} K L} (P : CechPresentation M phi A)
+                         {w : L} {n : Nat} {l : Array L n} (lw : \Pi (j : Fin n) -> l j <= w) (ld : \Pi (j : Fin n) -> P.domain (l j)) (c : \Pi (x : F) -> Cover {F.toSite} x (TSetIm \lam j => P.element (ld j))) (k : Nat)
+  : IsEquiv (siteCohomology Xc Xs P lw ld c k)
+  => basicCohomology-equiv {SatSite F} Xc Xs P.toSatPresentation lw ld (sat-covers {F} {n} {\new Array F n \lam j => P.element (ld j)} c) k

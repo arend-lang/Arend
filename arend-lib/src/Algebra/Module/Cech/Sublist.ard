@@ -1,0 +1,294 @@
+{- | Čech complexes are functorial with respect to sublists ({cechSublist}, {cechSublist-comp}).
+ -   If the augmented Čech complex on `w ∧ x` with respect to a list is exact, then inserting `x` into this list does not change the cohomology of the Čech complex on `w` ({cechDeletion-equiv}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | A way to obtain `l'` from `l` by omitting some elements and replacing the others with smaller ones.
+\data Sublist {L : Poset} (l l' : Array L) \elim l
+  | nil => sublist-nil (nil = {Array L} l')
+  | x :: l => {
+    | sublist-drop (Sublist l l')
+    | sublist-keep {y : L} {l'' : Array L} (y :: l'' = {Array L} l') (y <= x) (Sublist l l'')
+  }
+  \where {
+    \protected \func id {L : Poset} (l : Array L) : Sublist l l \elim l
+      | nil => sublist-nil idp
+      | x :: l => sublist-keep idp <=-refl (id l)
+
+    \func comp {L : Poset} {l l' l'' : Array L} (s : Sublist l l') (t : Sublist l' l'') : Sublist l l'' \elim l, l', l'', s, t
+      | nil, _, l'', sublist-nil idp, t => t
+      | x :: l, l', l'', sublist-drop s, t => sublist-drop (comp s t)
+      | x :: l, _, l'', sublist-keep idp p s, sublist-drop t => sublist-drop (comp s t)
+      | x :: l, _, _, sublist-keep idp p s, sublist-keep idp q t => sublist-keep idp (q <=∘ p) (comp s t)
+
+    \lemma comp-left {L : Poset} {l l' : Array L} (s : Sublist l l') : comp (id l) s = s \elim l, l', s
+      | nil, _, sublist-nil idp => idp
+      | x :: l, l', sublist-drop s => pmap sublist-drop (comp-left s)
+      | x :: l, _, sublist-keep idp p s => pmap2 (sublist-keep idp) prop-pi (comp-left s)
+
+    \lemma comp-right {L : Poset} {l l' : Array L} (s : Sublist l l') : comp s (id l') = s \elim l, l', s
+      | nil, _, sublist-nil idp => idp
+      | x :: l, l', sublist-drop s => pmap sublist-drop (comp-right s)
+      | x :: l, _, sublist-keep idp p s => pmap2 (sublist-keep idp) prop-pi (comp-right s)
+
+    \func dropAll {L : Poset} (l : Array L) : Sublist l nil \elim l
+      | nil => sublist-nil idp
+      | x :: l => sublist-drop (dropAll l)
+
+    \func left {L : Poset} (l l' : Array L) : Sublist (l ++ l') l \elim l
+      | nil => dropAll l'
+      | x :: l => sublist-keep idp <=-refl (left l l')
+
+    -- | The inverse of {left} for the empty list.
+    \func left-inverse {L : Poset} (l : Array L) : Sublist l (l ++ nil) \elim l
+      | nil => sublist-nil idp
+      | x :: l => sublist-keep idp <=-refl (left-inverse l)
+
+    \lemma left_left-inverse {L : Poset} {l : Array L} : comp (left l nil) (left-inverse l) = id (l ++ nil) \elim l
+      | nil => idp
+      | x :: l => pmap2 (sublist-keep idp) prop-pi left_left-inverse
+
+    \lemma left-inverse_left {L : Poset} {l : Array L} : comp (left-inverse l) (left l nil) = id l \elim l
+      | nil => idp
+      | x :: l => pmap2 (sublist-keep idp) prop-pi left-inverse_left
+
+    \func right {L : Poset} (l l' : Array L) : Sublist (l ++ l') l' \elim l
+      | nil => id l'
+      | x :: l => sublist-drop (right l l')
+
+    \func deletion {L : Poset} (l : Array L) (x : L) (l' : Array L) : Sublist (l ++ x :: l') (l ++ l') \elim l
+      | nil => sublist-drop (id l')
+      | y :: l => sublist-keep idp <=-refl (deletion l x l')
+
+    \func append {L : Poset} (l : Array L) {l1 l2 : Array L} (s : Sublist l1 l2) : Sublist (l ++ l1) (l ++ l2) \elim l
+      | nil => s
+      | x :: l => sublist-keep idp <=-refl (append l s)
+
+    \lemma dropAll-unique {L : Poset} {l : Array L} (s : Sublist l nil) : s = dropAll l \elim l, s
+      | nil, sublist-nil _ => pmap sublist-nil prop-pi
+      | x :: l, sublist-drop s => pmap sublist-drop (dropAll-unique s)
+      | x :: l, sublist-keep () _ _
+
+    \lemma deletion_left {L : Poset} (l : Array L) (x : L) (l' : Array L) : comp (deletion l x l') (left l l') = left l (x :: l') \elim l
+      | nil => dropAll-unique _
+      | y :: l => pmap2 (sublist-keep idp) prop-pi (deletion_left l x l')
+
+    \lemma append_left {L : Poset} (l : Array L) {l1 l2 : Array L} (s : Sublist l1 l2) : comp (append l s) (left l l2) = left l l1 \elim l
+      | nil => dropAll-unique _
+      | x :: l => pmap2 (sublist-keep idp) prop-pi (append_left l s)
+
+    \lemma append_right {L : Poset} (l : Array L) {l1 l2 : Array L} (s : Sublist l1 l2) : comp (append l s) (right l l2) = comp (right l l1) s \elim l
+      | nil => comp-right s *> inv (comp-left s)
+      | x :: l => pmap sublist-drop (append_right l s)
+  }
+
+\func restrictPresheafMap.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) : LinearPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) A A \cowith
+  | linearOver p => A.restrict p
+  | linearOver-natural {w} {v} {w'} {v'} {r} {s} {p} {p'} {x} => A.restrict-comp {_} {_} {_} {_} {_} {s <=∘ p} *> inv A.restrict-comp
+
+\func dropPresheafMap.{u} {R : Ring} {L : MeetSemilattice} {P Q : ComplexPresheaf.{u} R L} (f : ComplexPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) P Q) (x : L)
+  : ComplexPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) (fiberPresheaf P x) Q \cowith
+  | mapOver {w} {w'} r => \new SemilinearCochainMap {
+    | semiHom n => LinearMap.compose {R} {fiberCochains (P.complexes w) (P.complexes (w ∧ x)) n} {CochainComplex.cochains {P.complexes w} n} {CochainComplex.cochains {Q.complexes w'} n} (f.mapOver r n) (fiberProj.proj {R} {P.complexes w} {P.complexes (w ∧ x)} n)
+    | semiHom_diff {n} {a} => pmap (f.mapOver r (suc n)) (fiberProj.proj_diff {R} {P.complexes w} {P.complexes (w ∧ x)} {P.complexRestrict meet-left} n a) *> (f.mapOver r).semiHom_diff
+  }
+  | mapOver-natural {w} {v} {w'} {v'} {r} {s} {p} {p'} {n} {a} => pmap (f.mapOver s n) (proj-natural p n a) *> f.mapOver-natural {_} {_} {_} {_} {r}
+  \where
+    \lemma proj-natural.{u} {R : Ring} {L : MeetSemilattice} {P : ComplexPresheaf.{u} R L} {x w v : L} (p : v <= w) (n : Nat) (a : fiberCochains (P.complexes w) (P.complexes (w ∧ x)) n)
+      : fiberProj.proj {R} {P.complexes v} {P.complexes (v ∧ x)} n (fiberPresheaf.restr P x p n a) = P.complexRestrict p n (fiberProj.proj {R} {P.complexes w} {P.complexes (w ∧ x)} n a) \elim n
+      | 0 => idp
+      | suc n => idp
+
+-- | The map of augmented Čech complexes induced by a sublist.
+\func cechSublist.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {l l' : Array L} (s : Sublist l l') : ComplexPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) (cechPresheaf A l) (cechPresheaf A l') \elim l, l', s
+  | nil, _, sublist-nil idp => concentratedPresheafMap (restrictPresheafMap A)
+  | x :: l, l', sublist-drop s => dropPresheafMap (cechSublist A s) x
+  | x :: l, _, sublist-keep idp p s => fiberPresheafMap (cechSublist A s) (\lam r => L.meet-monotone r p)
+
+\lemma cechSublist-id.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (l : Array L) {w : L} (r : w <= w) (n : Nat) (a : CochainComplex.cochains {augmentedCech A w l} n)
+  : ComplexPresheafMap.mapOver {cechSublist A (Sublist.id l)} r n a = a \elim l, n
+  | nil, 0 => A.restrict-id
+  | nil, suc n => idp
+  | x :: l, 0 => cechSublist-id A l r 0 a
+  | x :: l, suc n => ext (cechSublist-id A l r (suc n) a.1, cechSublist-id A l _ n a.2)
+
+\lemma cechSublist-comp.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {l l' l'' : Array L} (s : Sublist l l') (t : Sublist l' l'') {w w' w'' : L} (p : w' <= w) (q : w'' <= w') (r : w'' <= w) (n : Nat) (a : CochainComplex.cochains {augmentedCech A w l} n)
+  : ComplexPresheafMap.mapOver {cechSublist A t} q n (ComplexPresheafMap.mapOver {cechSublist A s} p n a) = ComplexPresheafMap.mapOver {cechSublist A (Sublist.comp s t)} r n a \elim l, l', l'', s, t, n
+  | nil, _, _, sublist-nil idp, sublist-nil idp, 0 => A.restrict-comp
+  | nil, _, _, sublist-nil idp, sublist-nil idp, suc n => idp
+  | x :: l, l', l'', sublist-drop s, t, n => cechSublist-comp A s t p q r n (fiberProj.proj {R} {augmentedCech A w l} {augmentedCech A (w ∧ x) l} n a)
+  | x :: l, _, l'', sublist-keep idp _ s, sublist-drop t, 0 => cechSublist-comp A s t p q r 0 a
+  | x :: l, _, l'', sublist-keep idp _ s, sublist-drop t, suc n => cechSublist-comp A s t p q r (suc n) a.1
+  | x :: l, _, _, sublist-keep idp _ s, sublist-keep idp _ t, 0 => cechSublist-comp A s t p q r 0 a
+  | x :: l, _, _, sublist-keep idp _ s, sublist-keep idp _ t, suc n => ext (cechSublist-comp A s t p q r (suc n) a.1, cechSublist-comp A s t _ _ _ n a.2)
+
+{- | Suppose that `Q w` is obtained from `P w` by adding elements over `w ∧ x`.
+ -   Then the kernel of the projection from `Q w` to `P w` is the complex `P (w ∧ x)` shifted by 1.
+ -   The insertion maps elements of `P (w ∧ x)` to this kernel.
+ -}
+\record InsertionMap.{u} {R : Ring} {L : MeetSemilattice} (x : L) (P Q : ComplexPresheaf.{u} R L) (pr : ComplexPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) Q P) {
+  | insertion {v w : L} (r : IsInsertion x v w) (n : Nat) : LinearMap (CochainComplex.cochains {P.complexes v} n) (CochainComplex.cochains {Q.complexes w} (suc n))
+  | insertion-natural {v w v' w' : L} {r : IsInsertion x v w} {r' : IsInsertion x v' w'} {p : v' <= v} {q : w' <= w} {n : Nat} {a : CochainComplex.cochains {P.complexes v} n}
+    : insertion r' n (P.complexRestrict p n a) = Q.complexRestrict q (suc n) (insertion r n a)
+  | insertion_diff {v w : L} {r : IsInsertion x v w} {n : Nat} {a : CochainComplex.cochains {P.complexes v} n}
+    : insertion r (suc n) (CochainComplex.diff {P.complexes v} n a) = negative (CochainComplex.diff {Q.complexes w} (suc n) (insertion r n a))
+  | insertion-inj {v w : L} {r : IsInsertion x v w} {n : Nat} {a : CochainComplex.cochains {P.complexes v} n} : insertion r n a = 0 -> a = 0
+  | projection_insertion {v w : L} {r : IsInsertion x v w} {q : w <= w} {n : Nat} {a : CochainComplex.cochains {P.complexes v} n} : pr.mapOver q (suc n) (insertion r n a) = 0
+  | projection-inj {w : L} {q : w <= w} {b : CochainComplex.cochains {Q.complexes w} 0} : pr.mapOver q 0 b = 0 -> b = 0
+  | projection-kernel {v w : L} (r : IsInsertion x v w) {q : w <= w} {n : Nat} {b : CochainComplex.cochains {Q.complexes w} (suc n)}
+    : pr.mapOver q (suc n) b = 0 -> ∃ (a : CochainComplex.cochains {P.complexes v} n) (insertion r n a = b)
+  | projection-surj {w : L} {q : w <= w} {n : Nat} : IsSurj (pr.mapOver q n)
+
+  \lemma projection-exact {w : L} (e : CochainComplex.IsExact {P.complexes (w ∧ x)}) : CochainMap.IsKernelExact {SemilinearCochainMap.toLinear (pr.mapOver (<=-refl {_} {w}))}
+    => \case \elim __ \with {
+      | 0 => \lam p _ => projection-inj p
+      | suc n => \lam {b} p q =>
+        \let | r => IsInsertion.canonical {L} {x} {w}
+             | (inP (a,s)) => projection-kernel r p
+        \in lift r a s $ e n $ insertion-inj {_} {_} {_} {r} $ insertion_diff {_} {_} {_} {r} *> pmap negative (pmap (CochainComplex.diff {Q.complexes w} (suc n)) s *> q) *> AddGroup.negative_zro
+    }
+    \where
+      \lemma lift {v w : L} (r : IsInsertion x v w) {n : Nat} (a : CochainComplex.cochains {P.complexes v} n) {b : CochainComplex.cochains {Q.complexes w} (suc n)} (s : insertion r n a = b) (c : CochainComplex.boundaries {P.complexes v} n a)
+        : ∃ (y : CochainComplex.cochains {Q.complexes w} n) (pr.mapOver (<=-refl {_} {w}) n y = 0) (CochainComplex.diff {Q.complexes w} n y = b) \elim n
+        | 0 => inP (0, AddMonoidHom.func-zro {pr.mapOver <=-refl 0}, AddMonoidHom.func-zro {CochainComplex.diff {Q.complexes w} 0} *> inv (inv s *> pmap (insertion r 0) c *> AddMonoidHom.func-zro {insertion r 0}))
+        | suc n => \case c \with {
+          | inP (c,t) => inP (negative (insertion r n c), AddGroupHom.func-negative {pr.mapOver <=-refl (suc n)} *> pmap negative projection_insertion *> AddGroup.negative_zro,
+                              AddGroupHom.func-negative {CochainComplex.diff {Q.complexes w} (suc n)} *> inv insertion_diff *> pmap (insertion r (suc n)) t *> s)
+        }
+}
+
+\type IsInsertion {L : MeetSemilattice} (x v w : L) : \Prop
+  => \Sigma (v <= w) (v <= x) (w ∧ x <= v)
+  \where {
+    \lemma canonical {L : MeetSemilattice} {x w : L} : IsInsertion x (w ∧ x) w
+      => (meet-left, meet-right, <=-refl)
+
+    \lemma step {L : MeetSemilattice} {x v w y : L} (r : IsInsertion x v w) : IsInsertion x (v ∧ y) (w ∧ y)
+      => (L.meet-monotone r.1 <=-refl, meet-left <=∘ r.2, meet-univ (meet-univ (meet-left <=∘ meet-left) meet-right <=∘ r.3) (meet-left <=∘ meet-right))
+  }
+
+-- | The insertion map for the fiber of the restriction to `w ∧ x`.
+\func insertionBase.{u} {R : Ring} {L : MeetSemilattice} (x : L) (P : ComplexPresheaf.{u} R L) (i : ComplexPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) P P)
+                        (ih : \Pi {w : L} (r : w <= w) (n : Nat) (a : CochainComplex.cochains {P.complexes w} n) -> i.mapOver r n a = a) : InsertionMap x P (fiberPresheaf P x) (dropPresheafMap i x) \cowith
+  | insertion r n => insertHom r n
+  | insertion-natural {v} {w} {v'} {w'} {r} {r'} {p} {q} {n} {a} => ext (inv $ AddMonoidHom.func-zro {P.complexRestrict q (suc n)}, P.complexRestrict-comp {_} {_} {_} {_} {_} {r'.3 <=∘ p} *> inv P.complexRestrict-comp)
+  | insertion_diff {v} {w} {r} {n} {a} => ext (
+      inv $ pmap negative (AddMonoidHom.func-zro {CochainComplex.diff {P.complexes w} (suc n)}) *> AddGroup.negative_zro,
+      CochainMap.hom_diff {P.complexRestrict r.3} *> inv AddGroup.negative-isInv *> pmap negative (inv (pmap (- _) (AddMonoidHom.func-zro {P.complexRestrict meet-left (suc n)}) *> zro-left)))
+  | insertion-inj {v} {w} {r} p => IsEquiv.isInj (P.complexRestrict-equiv r.3 (meet-univ r.1 r.2)) $ pmap __.2 p *> inv (AddMonoidHom.func-zro {P.complexRestrict r.3 _})
+  | projection_insertion {v} {w} {r} {q} {n} {a} => ih q (suc n) 0
+  | projection-inj {w} {q} {b} p => inv (ih q 0 b) *> p
+  | projection-kernel {v} {w} r {q} {n} {b} p => \case IsEquiv.isSurj (P.complexRestrict-equiv r.3 (meet-univ r.1 r.2)) b.2 \with {
+    | inP (a,s) => inP (a, ext (inv p *> ih q (suc n) b.1, s))
+  }
+  | projection-surj {w} {q} {n} => surj q n
+  \where {
+    \func insertHom {v w : L} (r : IsInsertion x v w) (n : Nat) : LinearMap (CochainComplex.cochains {P.complexes v} n) (fiberCochains (P.complexes w) (P.complexes (w ∧ x)) (suc n)) \cowith
+      | func a => (0, P.complexRestrict r.3 n a)
+      | func-+ => ext (inv zro-left, AddMonoidHom.func-+ {P.complexRestrict r.3 n})
+      | func-*c => ext (inv (LModule.*c_zro-right {CochainComplex.cochains {P.complexes w} (suc n)}), LinearMap.func-*c {P.complexRestrict r.3 n})
+
+    \lemma surj {w : L} (q : w <= w) (n : Nat) : IsSurj (ComplexPresheafMap.mapOver {dropPresheafMap i x} q n) \elim n
+      | 0 => \lam y => inP (y, ih q 0 y)
+      | suc n => \lam y => inP ((y,0), ih q (suc n) y)
+  }
+
+-- | The insertion maps induce insertion maps of the fibers of the restrictions to `w ∧ y`.
+\func insertionStep.{u} {R : Ring} {L : MeetSemilattice} {x : L} (y : L) {P Q : ComplexPresheaf.{u} R L} {pr : ComplexPresheafMap RingHom.id (\lam (w w' : L) => w' <= w) Q P} (I : InsertionMap x P Q pr)
+  : InsertionMap x (fiberPresheaf P y) (fiberPresheaf Q y) (fiberPresheafMap pr {y} {y} \lam r => L.meet-monotone r <=-refl) \cowith
+  | insertion r n => insertHom r n
+  | insertion-natural {v} {w} {v'} {w'} {r} {r'} {p} {q} {n} {a} => natural r r' p q n a
+  | insertion_diff {v} {w} {r} {n} {a} => insert_diff r n a
+  | insertion-inj {v} {w} {r} {n} {a} p => inj r n a p
+  | projection_insertion {v} {w} {r} {q} {n} {a} => proj r q n a
+  | projection-inj p => I.projection-inj p
+  | projection-kernel {v} {w} r {q} {n} {b} p => ker r q n b p
+  | projection-surj {w} {q} {n} => surj q n
+  \where {
+    \func insertHom {v w : L} (r : IsInsertion x v w) (n : Nat) : LinearMap (fiberCochains (P.complexes v) (P.complexes (v ∧ y)) n) (fiberCochains (Q.complexes w) (Q.complexes (w ∧ y)) (suc n)) \elim n
+      | 0 => \new LinearMap {
+        | func a => (I.insertion r 0 a, 0)
+        | func-+ => ext (AddMonoidHom.func-+ {I.insertion r 0}, inv zro-left)
+        | func-*c => ext (LinearMap.func-*c {I.insertion r 0}, inv (LModule.*c_zro-right {CochainComplex.cochains {Q.complexes (w ∧ y)} 0}))
+      }
+      | suc n => \new LinearMap {
+        | func s => (I.insertion r (suc n) s.1, negative (I.insertion (IsInsertion.step r) n s.2))
+        | func-+ => ext (AddMonoidHom.func-+ {I.insertion r (suc n)}, pmap negative (AddMonoidHom.func-+ {I.insertion (IsInsertion.step r) n}) *> AddGroup.negative_+ *> +-comm)
+        | func-*c => ext (LinearMap.func-*c {I.insertion r (suc n)}, pmap negative (LinearMap.func-*c {I.insertion (IsInsertion.step r) n}) *> inv (LModule.*c_negative-right {CochainComplex.cochains {Q.complexes (w ∧ y)} (suc n)}))
+      }
+
+    \lemma natural {v w v' w' : L} (r : IsInsertion x v w) (r' : IsInsertion x v' w') (p : v' <= v) (q : w' <= w) (n : Nat) (a : fiberCochains (P.complexes v) (P.complexes (v ∧ y)) n)
+      : insertHom r' n (fiberPresheaf.restr P y p n a) = fiberPresheaf.restr Q y q (suc n) (insertHom r n a) \elim n
+      | 0 => ext (I.insertion-natural, inv $ AddMonoidHom.func-zro {Q.complexRestrict (L.meet-monotone q <=-refl) 0})
+      | suc n => ext (I.insertion-natural, pmap negative I.insertion-natural *> inv (AddGroupHom.func-negative {Q.complexRestrict (L.meet-monotone q <=-refl) (suc n)}))
+
+    \lemma insert_diff {v w : L} (r : IsInsertion x v w) (n : Nat) (a : fiberCochains (P.complexes v) (P.complexes (v ∧ y)) n)
+      : insertHom r (suc n) (fiberComplex.fiberDiff (P.complexRestrict meet-left) n a) = negative {fiberCochains (Q.complexes w) (Q.complexes (w ∧ y)) (suc (suc n))} (fiberComplex.fiberDiff (Q.complexRestrict meet-left) (suc n) (insertHom r n a)) \elim n
+      | 0 => ext (I.insertion_diff, pmap negative (I.insertion-natural {_} {_} {_} {_} {_} {_} {_} {meet-left} *> inv (pmap (_ -) (AddMonoidHom.func-zro {CochainComplex.diff {Q.complexes (w ∧ y)} 0}) *> AddGroup.minus_zro)))
+      | suc n => ext (I.insertion_diff, pmap negative $ AddGroupHom.func-minus {I.insertion (IsInsertion.step r) (suc n)} *> pmap2 (-) (I.insertion-natural {_} {_} {_} {_} {_} {_} {_} {meet-left}) (I.insertion_diff *> inv (AddGroupHom.func-negative {CochainComplex.diff {Q.complexes (w ∧ y)} (suc n)})))
+
+    \lemma inj {v w : L} (r : IsInsertion x v w) (n : Nat) (a : fiberCochains (P.complexes v) (P.complexes (v ∧ y)) n) (p : insertHom r n a = 0) : a = 0 \elim n
+      | 0 => I.insertion-inj (pmap __.1 p)
+      | suc n => ext (I.insertion-inj (pmap __.1 p), I.insertion-inj $ inv AddGroup.negative-isInv *> pmap negative (pmap __.2 p) *> AddGroup.negative_zro)
+
+    \lemma proj {v w : L} (r : IsInsertion x v w) (q : w <= w) (n : Nat) (a : fiberCochains (P.complexes v) (P.complexes (v ∧ y)) n)
+      : fiberMap.map (pr.mapOver q) (pr.mapOver (L.meet-monotone q <=-refl)) (suc n) (insertHom r n a) = 0 \elim n
+      | 0 => ext (I.projection_insertion, AddMonoidHom.func-zro {pr.mapOver (L.meet-monotone q <=-refl) 0})
+      | suc n => ext (I.projection_insertion, AddGroupHom.func-negative {pr.mapOver (L.meet-monotone q <=-refl) (suc n)} *> pmap negative I.projection_insertion *> AddGroup.negative_zro)
+
+    \lemma ker {v w : L} (r : IsInsertion x v w) (q : w <= w) (n : Nat) (b : fiberCochains (Q.complexes w) (Q.complexes (w ∧ y)) (suc n))
+                (p : fiberMap.map (pr.mapOver q) (pr.mapOver (L.meet-monotone q <=-refl)) (suc n) b = 0) : ∃ (a : fiberCochains (P.complexes v) (P.complexes (v ∧ y)) n) (insertHom r n a = b) \elim n
+      | 0 => \case I.projection-kernel r (pmap __.1 p) \with {
+        | inP (a,s) => inP (a, ext (s, inv $ I.projection-inj (pmap __.2 p)))
+      }
+      | suc n => \case I.projection-kernel r (pmap __.1 p), I.projection-kernel (IsInsertion.step r) (pmap __.2 p) \with {
+        | inP (a,s), inP (a',s') => inP ((a, negative a'), ext (s, pmap negative (AddGroupHom.func-negative {I.insertion (IsInsertion.step r) n}) *> AddGroup.negative-isInv *> s'))
+      }
+
+    \lemma surj {w : L} (q : w <= w) (n : Nat) : IsSurj (fiberMap.map (pr.mapOver q) (pr.mapOver {w ∧ y} {w ∧ y} (L.meet-monotone q <=-refl)) n) \elim n
+      | 0 => I.projection-surj
+      | suc n => \lam b => \case I.projection-surj {w} {q} b.1, I.projection-surj {w ∧ y} {L.meet-monotone q <=-refl} b.2 \with {
+        | inP (x,p), inP (x',p') => inP ((x,x'), ext (p,p'))
+      }
+  }
+
+\func cechInsertion.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (l : Array L) (x : L) (l' : Array L) : InsertionMap x (cechPresheaf A (l ++ l')) (cechPresheaf A (l ++ x :: l')) (cechSublist A (Sublist.deletion l x l')) \elim l
+  | nil => insertionBase x (cechPresheaf A l') (cechSublist A (Sublist.id l')) (cechSublist-id A l')
+  | y :: l => insertionStep y (cechInsertion A l x l')
+
+-- | The map of Čech complexes induced by a sublist.
+\func cechSublistMap.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {l l' : Array L} (s : Sublist l l') : CochainMap (cechComplex A w l) (cechComplex A w l')
+  => shiftMap (SemilinearCochainMap.toLinear (ComplexPresheafMap.mapOver {cechSublist A s} (<=-refl {_} {w})))
+
+-- | Omitting an element `x` does not change the cohomology of the Čech complex on `w` if the augmented Čech complex on `w ∧ x` with respect to the remaining elements is exact.
+\lemma cechDeletion-equiv.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (x : L) (l' : Array L) (e : (augmentedCech A (w ∧ x) (l ++ l')).IsExact) (n : Nat)
+  : IsEquiv (cohomologyMap {R} {cechComplex A w (l ++ x :: l')} {cechComplex A w (l ++ l')} (cechSublistMap A w (Sublist.deletion l x l')) n)
+  => \let I => cechInsertion A l x l'
+     \in cohomologyMap-equiv {R} {cechComplex A w (l ++ x :: l')} {cechComplex A w (l ++ l')} (cechSublistMap A w (Sublist.deletion l x l')) (\lam n => I.projection-surj) (\case \elim __ \with {
+          | 0 => \lam p q => \case I.projection-exact e 1 p q \with {
+            | inP (y,s,t) => inv t *> pmap (CochainComplex.diff {augmentedCech A w (l ++ x :: l')} 0) (I.projection-inj s) *> AddMonoidHom.func-zro {CochainComplex.diff {augmentedCech A w (l ++ x :: l')} 0}
+          }
+          | suc n => \lam p q => I.projection-exact e (suc (suc n)) p q
+        }) n

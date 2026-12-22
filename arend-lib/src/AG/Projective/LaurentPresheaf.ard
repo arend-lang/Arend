@@ -1,0 +1,294 @@
+{- | The modules of sections of the twisting sheaves on projective spaces in terms of Laurent polynomials.
+ -   The ring of polynomials localized at the product of variables over a subset `S` embeds into the ring of Laurent polynomials ({faceLaurent}, {faceLaurent-inj}).
+ -   The homogeneous part of degree `k` of this localization is a free module with the basis consisting of Laurent monomials `x^a` of degree `k`
+ -   such that the exponents of variables which do not belong to `S` are not negative.
+ -   Thus, these modules form a {MonomialPresheaf} ({facePresheaf-monomial}).
+ -}
+
+\import AG.Projective.FiniteProj
+\import AG.Projective.ProjectiveSpace
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Cech.Monomial
+\import Algebra.Module.ComplexPresheaf (LinearPresheaf)
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.PermSet
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Dehomogenize
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Laurent
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Data.Bool
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice.SubsetLattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\open Monoid
+\open SubMonoid
+
+-- | The product of variables over a subset.
+\func varProd.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : GradedMPoly (Fin m) R
+  => faceProd {GradedMPoly (Fin m) R} projVars S
+
+-- | The localization of the ring of polynomials at the product of variables over a subset.
+\func FaceLocRing.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : CRing.{u}
+  => LocRing {GradedMPoly (Fin m) R} (powers (varProd S))
+
+\func subsetExponent {m : Nat} (S : Fin m -> Bool) : LaurentExponent m
+  => \new Array Int m \lam j => if (S j) 1 0
+
+\lemma toLaurent-varProd.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : toLaurent (varProd {m} {R} S) = laurentMonomial (subsetExponent S)
+  => toLaurent.func-BigProd *> pmap (BigProd {LaurentAlgebra m R}) (arrayExt \lam j => factor j (S j)) *> laurentMonomial_BigProd (\lam j => singleExponent j (subsetExponent S j)) *> pmap laurentMonomial (exponent-split (subsetExponent S))
+  \where
+    \lemma factor.{u} {m : Nat} {R : CRing.{u}} (j : Fin m) (b : Bool) : toLaurent {m} {R} (if b (mVar j) (Monoid.ide {MPoly (Fin m) R})) = laurentMonomial (singleExponent j (if b 1 0)) \elim b
+      | true => toLaurent-var
+      | false => toLaurent.func-ide *> pmap (laurentMonomial {m} {R}) (inv singleExponent.zero)
+
+\lemma toLaurent-varProd-pow.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) (n : Nat) : toLaurent {m} {R} (pow (varProd {m} {R} S) n) = laurentMonomial (pow (subsetExponent S) n)
+  => toLaurent.func-pow *> pmap (pow {LaurentAlgebra m R} __ n) (toLaurent-varProd S) *> laurentMonomial_pow
+
+\func faceLocalization.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : Localization (powers (varProd {m} {R} S)) (FaceLocRing {m} {R} S) (locR {GradedMPoly (Fin m) R} {powers (varProd {m} {R} S)})
+  => LocRing.isLocalization {GradedMPoly (Fin m) R} {powers (varProd {m} {R} S)}
+
+\lemma varProd-inv.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : Monoid.Inv {FaceLocRing {m} {R} S} (locR (varProd {m} {R} S))
+  => (faceLocalization S).localization-inv powers-id
+
+-- | The canonical map from the localization to the ring of Laurent polynomials.
+\func faceLaurent.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : RingHom (FaceLocRing {m} {R} S) (LaurentAlgebra m R)
+  => RingLocalization.liftHom1 (faceLocalization S) toLaurent $ transportInv (Inv {LaurentAlgebra m R}) (toLaurent-varProd S) $ laurentMonomial-inv (subsetExponent S)
+  \where {
+    \open Monoid(Inv)
+
+    \lemma on-poly.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) {p : MPoly (Fin m) R} : faceLaurent {m} {R} S (locR p) = toLaurent p
+      => Localization.lift_inL {faceLocalization {m} {R} S} {LaurentAlgebra m R} {toLaurent} {_} {p}
+
+    \lemma on-fraction.{u} {m : Nat} {R : CRing.{u}} {S : Fin m -> Bool} {z : FaceLocRing {m} {R} S} {n : Nat} {p : MPoly (Fin m) R} (e : z * {FaceLocRing {m} {R} S} locR (pow (varProd {m} {R} S) n) = locR p)
+      : faceLaurent S z * {LaurentAlgebra m R} laurentMonomial (pow (subsetExponent S) n) = toLaurent p
+      => pmap (faceLaurent S z * {LaurentAlgebra m R}) (inv $ on-poly S *> toLaurent-varProd-pow S n) *> inv (faceLaurent S).func-* *> pmap (faceLaurent S) e *> on-poly S
+
+    \lemma fraction.{u} {m : Nat} {R : CRing.{u}} {S : Fin m -> Bool} (z : FaceLocRing {m} {R} S) : ∃ (p : MPoly (Fin m) R) (n : Nat) (z * {FaceLocRing {m} {R} S} locR (pow (varProd {m} {R} S) n) = locR p)
+      => Localization.localization-surj1 (faceLocalization S) z
+  }
+
+\lemma faceLaurent-inj.{u} {m : Nat} {R : CRing.{u}} {S : Fin m -> Bool} {z z' : FaceLocRing {m} {R} S} (e : faceLaurent S z = faceLaurent S z') : z = z'
+  => AddGroup.fromZero $ zero $ (faceLaurent S).func-minus *> AddGroup.toZero {LaurentAlgebra m R} e
+  \where
+    \lemma zero.{u} {m : Nat} {R : CRing.{u}} {S : Fin m -> Bool} {z : FaceLocRing {m} {R} S} (e : faceLaurent S z = zro {LaurentAlgebra m R}) : z = zro {FaceLocRing {m} {R} S}
+      => \case faceLaurent.fraction z \with {
+        | inP (p,n,q) =>
+          \have | p=0 : p = zro {MPoly (Fin m) R} => toLaurent-inj $ inv (faceLaurent.on-fraction q) *> pmap (`* {LaurentAlgebra m R} _) e *> Semiring.zro_*-left {LaurentAlgebra m R} {laurentMonomial (pow (subsetExponent S) n)} *> inv toLaurent.func-zro
+                | ni : Monoid.Inv {FaceLocRing {m} {R} S} (locR (pow (varProd {m} {R} S) n)) => (faceLocalization S).localization-inv (inP (n,idp))
+          \in ni.inv-cancel-right $ q *> pmap locR p=0 *> locR.func-zro *> inv (Semiring.zro_*-left {FaceLocRing {m} {R} S} {locR (pow (varProd {m} {R} S) n)})
+      }
+
+-- | The exponent of a denominator.
+\func denominatorExponent {m : Nat} (S : Fin m -> Bool) (n : Nat) : LaurentExponent m
+  => pow (subsetExponent S) n
+  \where {
+    \lemma at {m : Nat} {S : Fin m -> Bool} {n : Nat} {j : Fin m} : denominatorExponent S n j = (if (S j) n 0 : Nat) \elim n
+      | 0 => cases (S j) idp
+      | suc n => pmap (`+ _) (at {m} {S} {n}) *> cases (S j) idp
+
+    \lemma degree {m : Nat} {S : Fin m -> Bool} {n : Nat} : totalDegree (denominatorExponent S n) = faceCard S Nat.* n
+      => totalDegree.power (card S) n
+
+    \lemma card {m : Nat} (S : Fin m -> Bool) : totalDegree (subsetExponent S) = faceCard S \elim m
+      | 0 => idp
+      | suc m => pmap2 (+) (cases (S 0) idp : if (S 0) (pos 1) (pos 0) = pos (if (S 0) 1 0)) (card \lam i => S (suc i))
+  }
+
+-- | Elements of the localization do not have coefficients at monomials with negative exponents of variables that do not belong to `S`.
+\lemma faceLaurent-support.{u} {m : Nat} {R : CRing.{u}} {S : Fin m -> Bool} (z : FaceLocRing {m} {R} S) {a : LaurentExponent m} {j : Fin m} (aj : a j < 0) (Sj : S j = false) : laurentCoef a (faceLaurent S z) = 0
+  => \case faceLaurent.fraction z \with {
+    | inP (p,n,e) => inv (laurentCoef-shift {m} {R} {a} {denominatorExponent S n}) *> pmap (laurentCoef _) (faceLaurent.on-fraction e) *>
+        toLaurent-negative p {_} {j} (transportInv (`< 0) (pmap (a j +) (denominatorExponent.at *> pmap (\lam b => pos (if b n 0)) Sj) *> zro-right) aj)
+  }
+
+-- | Elements of degree `k` have coefficients only at monomials of degree `k`.
+\lemma faceLaurent-degree.{u} {m : Nat} {R : CRing.{u}} {S : Fin m -> Bool} {k : Int} {z : FaceLocRing {m} {R} S} (zt : IsTwisted {GradedMPoly (Fin m) R} k z) {a : LaurentExponent m} (ak : totalDegree a /= k) : laurentCoef a (faceLaurent S z) = 0
+  => \case zt \with {
+    | inP (y,zp,d,y2h,y1h) => \case \elim y, zp, y2h, y1h \with {
+      | (y1, y2, inP (n,q)), zp, y2h, y1h =>
+        \have e : z * {FaceLocRing {m} {R} S} locR (pow (varProd {m} {R} S) n) = locR y1
+                => pmap2 (*) zp (pmap locR q) *> ~-lequiv1 {_} {powers (varProd {m} {R} S)} {y1 * y2, y2 * 1, _} {y1, 1, _} equation.cMonoid
+        \in inv (laurentCoef-shift {m} {R} {a} {denominatorExponent S n}) *> pmap (laurentCoef _) (faceLaurent.on-fraction e) *> (\case decideEq (faceCard S Nat.* n) d, HomogenInt.isNat y1h \with {
+          | _, byLeft y1=0 => pmap (\lam (p : MPoly (Fin m) R) => laurentCoef {m} {R} (a * denominatorExponent S n) (toLaurent p)) y1=0
+          | yes r, byRight (d',dp,yh) => toLaurent-homogen yh \lam t => ak $ IntRing.cancel-right (pos d) $ pmap (totalDegree a +) (pmap pos (inv r) *> inv (denominatorExponent.degree {m} {S} {n})) *> inv totalDegree.product *> t *> inv dp
+          | no r, _ => trivial $ inv laurentCoef_monomial *> pmap (laurentCoef {m} {R} (denominatorExponent S n)) (inv (toLaurent-varProd-pow S n) *> pmap toLaurent q) *>
+                        toLaurent-homogen y2h \lam t => r $ pmap iabs $ inv denominatorExponent.degree *> t
+        })
+    }
+  }
+  \where
+    \lemma trivial {R : Ring} (p : R.ide = R.zro) {x : R} : x = 0
+      => inv ide-right *> pmap (x *) p *> R.zro_*-right
+
+-- | The restriction maps between localizations at products of variables.
+\func faceRestrict.{u} {m : Nat} {R : CRing.{u}} {S T : Fin m -> Bool} (ST : \Pi (i : Fin m) -> S i = true -> T i = true) : RingHom (FaceLocRing {m} {R} S) (FaceLocRing {m} {R} T)
+  => RingLocalization.liftHom1 (faceLocalization S) locR (inverse ST)
+  \where {
+    \lemma inverse.{u} {m : Nat} {R : CRing.{u}} {S T : Fin m -> Bool} (ST : \Pi (i : Fin m) -> S i = true -> T i = true) : Monoid.Inv {FaceLocRing {m} {R} T} (locR (varProd {m} {R} S))
+      => \case faceProd.divides {GradedMPoly (Fin m) R} {m} {projVars} {S} {T} (\lam {i} => ST i) \with {
+        | inP d => Monoid.Inv.Inv_LDiv (varProd-inv T) (RingHom.func-LDiv {locR {GradedMPoly (Fin m) R} {powers (varProd {m} {R} T)}} d)
+      }
+
+    \lemma on-poly.{u} {m : Nat} {R : CRing.{u}} {S T : Fin m -> Bool} (ST : \Pi (i : Fin m) -> S i = true -> T i = true) {p : MPoly (Fin m) R} : faceRestrict {m} {R} {S} {T} ST (locR p) = locR p
+      => Localization.lift_inL {faceLocalization {m} {R} S}
+
+    \lemma laurent.{u} {m : Nat} {R : CRing.{u}} {S T : Fin m -> Bool} (ST : \Pi (i : Fin m) -> S i = true -> T i = true) (z : FaceLocRing {m} {R} S) : faceLaurent T (faceRestrict ST z) = faceLaurent S z
+      => (faceLocalization S).isEpi (faceLaurent T RingHom.∘ faceRestrict ST) (faceLaurent S) \lam p => pmap (faceLaurent T) (on-poly ST) *> faceLaurent.on-poly T *> inv (faceLaurent.on-poly S)
+
+    \lemma twisted.{u} {m : Nat} {R : CRing.{u}} {S T : Fin m -> Bool} (ST : \Pi (i : Fin m) -> S i = true -> T i = true) (k : Int) {z : FaceLocRing {m} {R} S} (zt : IsTwisted {GradedMPoly (Fin m) R} k z) : IsTwisted {GradedMPoly (Fin m) R} k (faceRestrict ST z)
+      => twist-func {GradedMPoly (Fin m) R} (varProd-homogen S) (varProd-homogen T) (faceProd.divides {GradedMPoly (Fin m) R} {m} {projVars} {S} {T} (\lam {i} => ST i)) {faceRestrict ST} (\lam r => on-poly ST) zt
+  }
+
+\lemma varProd-homogen.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : GradedCRing.IsHomogen (varProd {m} {R} S)
+  => inP (_, faceProd.isHomogen GradedMPoly.var-homogen S)
+
+-- | Every constant determines an element of degree 0 of the localization.
+\func faceConst.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) : RingHom R (HomogenLocRing {GradedMPoly (Fin m) R} (powers (varProd {m} {R} S)))
+  => homogenLocConst RingHom.∘ chartHom.constHom
+
+-- | The module of elements of degree `k` of the localization.
+\func faceSections.{u} {m : Nat} (R : CRing.{u}) (k : Int) (S : Fin m -> Bool) : LModule.{u} R
+  => LModule.pullback (faceConst S) (TwistModule {GradedMPoly (Fin m) R} (powers (varProd {m} {R} S)) k)
+
+-- | The presheaf consisting of homogeneous parts of localizations at products of variables.
+\func facePresheaf.{u} (m : Nat) (R : CRing.{u}) (k : Int) : LinearPresheaf.{u} R (SubsetSemilattice m) \cowith
+  | sections S => faceSections R k S
+  | restrict {T} {S} ST => \new LinearMap {
+    | func z => (faceRestrict {m} {R} {S} {T} (\lam i => ST {i}) z.1, faceRestrict.twisted {m} {R} {S} {T} (\lam i => ST {i}) k z.2)
+    | func-+ => ext (faceRestrict (\lam i => ST {i})).func-+
+    | func-*c => ext $ (faceRestrict (\lam i => ST {i})).func-* *> pmap (* _) (faceRestrict.on-poly (\lam i => ST {i}))
+  }
+  | restrict-id => ext $ faceLaurent-inj $ faceRestrict.laurent _ _
+  | restrict-comp => ext $ faceLaurent-inj $ faceRestrict.laurent _ _ *> faceRestrict.laurent _ _ *> inv (faceRestrict.laurent _ _)
+
+-- | The number `n` such that the product of a Laurent monomial and `x_S^n` is a polynomial.
+\func exponentBound {m : Nat} (a : LaurentExponent m) : Nat
+  => NatSemiring.BigSum (\new Array Nat m \lam j => iabs (a j))
+
+-- | The Laurent monomial `x^a` as an element of the localization.
+\func faceMonomial.{u} {m : Nat} {R : CRing.{u}} {k : Int} {S : Fin m -> Bool} (a : LaurentExponent m) (ak : totalDegree a = k) (aS : \Pi (j : Fin m) -> a j < 0 -> S j = true) : faceSections R k S
+  => (inl~ (msMonomial 1 (fromExponent (numerator S a)), pow (varProd {m} {R} S) (exponentBound a), inP (_, idp)),
+      inP (_, idp, faceCard S Nat.* exponentBound a, GradedCRing.homogen-pow {GradedMPoly (Fin m) R} (faceProd.isHomogen {GradedMPoly (Fin m) R} GradedMPoly.var-homogen S),
+           homogenInt (inv (numeratorDegree ak aS)) (fromExponent-homogen {m} {R} {numerator S a} (nonNegative aS) (inv (pmap totalDegree (fromExponent.to-from {m} {numerator S a} (nonNegative aS))) *> toExponent.degree (fromExponent (numerator S a))))))
+  \where {
+    \func numerator {m : Nat} (S : Fin m -> Bool) (a : LaurentExponent m) : LaurentExponent m
+      => a * denominatorExponent S (exponentBound a)
+
+    \lemma nonNegative {m : Nat} {S : Fin m -> Bool} {a : LaurentExponent m} (aS : \Pi (j : Fin m) -> a j < 0 -> S j = true) (j : Fin m) : 0 <= numerator S a j
+      => transportInv (\lam (z : Int) => 0 <= a j + z) (denominatorExponent.at {m} {S}) $ \case LinearOrder.dec<_<= (a j) 0 \with {
+        | inl a<0 => transportInv (\lam b => 0 <= a j + pos (if b (exponentBound a) 0)) (aS j a<0) $
+            \have | p : pos (iabs (a j)) = negative (a j) => iabs.ofNeg (LinearOrder.<_<= a<0)
+                  | q : pos (iabs (a j)) <= pos (exponentBound a) => pos<=pos $ NatSemiring.BigSum_>=index {\new Array Nat m \lam j => iabs (a j)} (\lam _ => zero<=_) j
+            \in linarith
+        | inr a>=0 => IntRing.<=_+-positive a>=0 (pos<=pos zero<=_)
+      }
+
+    \lemma numeratorDegree {m : Nat} {S : Fin m -> Bool} {a : LaurentExponent m} {k : Int} (ak : totalDegree a = k) (aS : \Pi (j : Fin m) -> a j < 0 -> S j = true)
+      : k + pos (faceCard S Nat.* exponentBound a) = pos (permSet-length (fromExponent (numerator S a)))
+      => pmap2 (+) (inv ak) (inv denominatorExponent.degree) *> inv totalDegree.product *> inv (pmap totalDegree (fromExponent.to-from (nonNegative aS))) *> toExponent.degree _
+
+    \lemma homogenInt {R : GradedCRing} {x : R} {k : Int} {d : Nat} (p : pos d = k) (xh : R.isHomogen x d) : HomogenInt x k \elim p
+      | idp => xh
+
+    \lemma laurent.{u} {m : Nat} {R : CRing.{u}} {k : Int} {S : Fin m -> Bool} {a : LaurentExponent m} {ak : totalDegree a = k} {aS : \Pi (j : Fin m) -> a j < 0 -> S j = true}
+      : faceLaurent {m} {R} S (faceMonomial a ak aS).1 = laurentMonomial a
+      => \have li : Monoid.Inv {LaurentAlgebra m R} (laurentMonomial (denominatorExponent S (exponentBound a))) => laurentMonomial-inv {m} {R} (denominatorExponent S (exponentBound a))
+         \in li.inv-cancel-right $
+          faceLaurent.on-fraction {m} {R} {S} {(faceMonomial {m} {R} a ak aS).1} {exponentBound a} {msMonomial 1 (fromExponent (numerator S a))}
+            (~-lequiv1 {_} {powers (varProd {m} {R} S)} {_ * _, pow (varProd {m} {R} S) (exponentBound a) * 1, _} {_, 1, _} equation.cMonoid) *>
+          toLaurent-monomial (nonNegative aS) *> inv laurentMonomial_*
+  }
+
+-- | The set of exponents of degree `k`.
+\type DegreeExponent (m : Nat) (k : Int) : \Set
+  => \Sigma (a : LaurentExponent m) (totalDegree a = k)
+  \where
+    \instance decSet {m : Nat} {k : Int} : DecSet (DegreeExponent m k)
+      | decideEq x y => \case decideEq {ArrayDec IntRing m} x.1 y.1 \with {
+        | yes e => yes (ext e)
+        | no q => no \lam e => q (pmap (\lam (x : DegreeExponent m k) => x.1) e)
+      }
+
+-- | The set of indices at which an exponent is negative.
+\func negativePart {m : Nat} (a : LaurentExponent m) (j : Fin m) : Bool
+  => toBool (LinearOrder.dec<_<= (a j) 0)
+  \where {
+    \func toBool {A B : \Prop} (d : Or A B) : Bool \elim d
+      | inl _ => true
+      | inr _ => false
+
+    \lemma negative {A B : \Prop} (d : Or A B) (p : toBool d = true) : A \elim d
+      | inl a => a
+
+    \lemma isTrue {m : Nat} {a : LaurentExponent m} {j : Fin m} (p : negativePart a j = true) : a j < 0
+      => negative (LinearOrder.dec<_<= (a j) 0) p
+
+    \lemma make {m : Nat} {a : LaurentExponent m} {j : Fin m} (p : a j < 0) : negativePart a j = true
+      => pmap toBool (LinearOrder.dec<_reduce p)
+  }
+
+-- | Laurent monomials form a basis of {facePresheaf}.
+\func facePresheaf-monomial.{u} (m : Nat) (R : CRing.{u}) (k : Int) : MonomialPresheaf (facePresheaf m R k) {DegreeExponent.decSet {m} {k}} (\lam i => negativePart i.1) \cowith
+  | coef {S} i => \new LinearMap {
+    | func z => laurentCoef i.1 (faceLaurent {m} {R} S z.1)
+    | func-+ => pmap (laurentCoef i.1) (faceLaurent {m} {R} S).func-+ *> (laurentCoefMap i.1).func-+
+    | func-*c {r} {z} => pmap (laurentCoef i.1) ((faceLaurent {m} {R} S).func-* *> pmap (* {LaurentAlgebra m R} _) (faceLaurent.on-poly S)) *> laurentCoef-scale
+  }
+  | coef-natural {T} {S} {ST} {i} {z} => pmap (laurentCoef i.1) $ faceRestrict.laurent (\lam i => ST {i}) z.1
+  | coef-ext {S} {x} {y} p => ext $ faceLaurent-inj $ laurentCoef-ext \lam a => \case decideEq (totalDegree a) k \with {
+    | yes e => p (a,e)
+    | no q => faceLaurent-degree x.2 q *> inv (faceLaurent-degree y.2 q)
+  }
+  | coef-support Nij Sj {x} => faceLaurent-support x.1 (negativePart.isTrue Nij) Sj
+  | coef-finite {S} x => \case laurentCoef-finite (faceLaurent {m} {R} S x.1) \with {
+    | inP (l,h) => \case select {m} {k} l \with {
+      | inP (l',s) => inP (l', \lam i q => h i.1 \lam j p => \case s i j p \with {
+        | inP (j',p') => q j' p'
+      })
+    }
+  }
+  | monomial i d => faceMonomial i.1 i.2 \lam j p => d j (negativePart.make p)
+  | monomial-coef {S} {i} {d} => pmap (laurentCoef i.1) (faceMonomial.laurent {m} {R} {k} {S} {i.1} {i.2} {\lam j p => d j (negativePart.make p)}) *> laurentCoef_monomial
+  | monomial-coef/= {S} {i} {j} {d} i/=j => pmap (laurentCoef i.1) (faceMonomial.laurent {m} {R} {k} {S} {j.1} {j.2} {\lam l p => d l (negativePart.make p)}) *> laurentCoef_monomial/= \lam p => i/=j (ext p)
+  \where
+    \lemma select {m : Nat} {k : Int} (l : Array (Array Int m)) : ∃ (l' : Array (DegreeExponent m k)) (\Pi (i : DegreeExponent m k) (j : Fin l.len) -> l j = i.1 -> ∃ (j' : Fin l'.len) (l' j' = i)) \elim l
+      | nil => inP (nil, \lam _ => \case __ \with {})
+      | a :: l => \case select {m} {k} l, decideEq (totalDegree a) k \with {
+        | inP (l',s), yes e => inP ((a,e) :: l', \lam i => \case \elim __ \with {
+          | 0 => \lam p => inP (0, ext p)
+          | suc j => \lam p => \case s i j p \with {
+            | inP (j',q) => inP (suc j', q)
+          }
+        })
+        | inP (l',s), no q => inP (l', \lam i => \case \elim __ \with {
+          | 0 => \lam p => absurd $ q $ pmap totalDegree p *> i.2
+          | suc j => s i j
+        })
+      }

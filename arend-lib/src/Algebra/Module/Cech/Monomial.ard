@@ -1,0 +1,439 @@
+{- | Čech complexes of presheaves with bases consisting of monomials.
+ -   We consider presheaves of modules on subsets of a finite set such that the module of sections over a subset `S` is free with a basis consisting of elements `i` of some set `I`
+ -   such that a fixed subset `N(i)` is contained in `S` ({MonomialPresheaf}).
+ -   For example, if `I` consists of Laurent monomials and `N(i)` is the set of variables with negative exponents, then we obtain the presheaf of homogeneous Laurent polynomials.
+ -   The augmented Čech complex of such a presheaf with respect to singletons is exact in all degrees except for the last one ({MonomialPresheaf.exact}).
+ -   The cohomology in the last degree is a free module with the basis consisting of `i` such that `N(i)` consists of all elements ({MonomialPresheaf.topCohomology-basis}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Nat
+\import Data.Array
+\import Data.Bool
+\import Data.Fin
+\import Data.Or
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.Lattice.SubsetLattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open NatOrder(suc<suc)
+
+-- | A family of elements is a basis if there are coefficient functions satisfying the obvious conditions.
+\lemma basis-fromCoefs {R : Ring} {E : LModule R} {J : DecSet} {g : J -> E} (coef : J -> LinearMap E (RingLModule R))
+                       (ce : \Pi {x y : E} -> (\Pi (j : J) -> coef j x = coef j y) -> x = y)
+                       (cg : \Pi {j : J} -> coef j (g j) = 1) (cg/= : \Pi {i j : J} -> i /= j -> coef i (g j) = 0)
+                       (fin : \Pi (x : E) -> ∃ (l : Array J) (\Pi (j : J) -> (\Pi (k : Fin l.len) -> l k /= j) -> coef j x = 0)) : E.IsBasisSet g
+  => (LModule.IsIndependentSet<->IsIndependentDec.2 \lam l c inj p j => inv (coef-sum {_} {_} {_} {_} {coef} {cg} {cg/=} {l} {c} inj j) *> pmap (coef (l j)) p *> (coef (l j)).func-zro,
+      \lam x => \case fin x \with {
+        | inP (l,h) => inP (\lam (k : Fin (nub l).len) => (coef (nub l k) x, nub l k), ce \lam j => \case index-dec (nub l) j \with {
+          | inl (k,p) => inv $ transport (\lam j => coef j _ = coef j x) p $ coef-sum {_} {_} {_} {_} {coef} {cg} {cg/=} {nub l} {\lam k => coef (nub l k) x} nub-isInj k
+          | inr q => h j (\lam k p => \have t => nub-isSurj l k \in q (t.1, t.2 *> p)) *> inv (coef-sum/= {_} {_} {_} {_} {coef} {cg/=} {nub l} {\lam k => coef (nub l k) x} \lam k p => q (k,p))
+        })
+      })
+  \where {
+    \lemma coef-sum {l : Array J} {c : Array R l.len} (inj : IsInj l) (j : Fin l.len) : coef (l j) (E.BigSum (\lam k => c k *c g (l k))) = c j
+      => (coef (l j)).func-BigSum *> R.BigSum-unique {\lam k => coef (l j) (c k *c g (l k))} j (\lam k j/=k => (coef (l j)).func-*c *> pmap (c k *) (cg/= \lam p => j/=k (inj p)) *> R.zro_*-right) *> (coef (l j)).func-*c *> pmap (c j *) cg *> ide-right
+
+    \lemma coef-sum/= {l : Array J} {c : Array R l.len} {i : J} (q : \Pi (k : Fin l.len) -> l k /= i) : coef i (E.BigSum (\lam k => c k *c g (l k))) = 0
+      => (coef i).func-BigSum *> R.BigSum_zro {\lam k => coef i (c k *c g (l k))} \lam k => (coef i).func-*c *> pmap (c k *) (cg/= \lam p => q k (inv p)) *> R.zro_*-right
+  }
+
+-- | If a basis consists of one element, then the module is isomorphic to the ring.
+\lemma basis-one {R : Ring} {E : LModule R} {J : \Set} {g : J -> E} (gb : E.IsBasisSet g) (j : J) (ju : \Pi (i : J) -> i = j) : IsEquiv (\lam (r : R) => r *c g j)
+  => \have b1 : E.IsBasisSet (\lam (_ : Fin 1) => g j) => E.IsBasisSet-equiv (\new QEquiv {Fin 1} {J} (\lam _ => j) {
+            | ret _ => 0
+            | ret_f => \lam (0) => idp
+            | f_sec i => inv (ju i)
+          }) gb
+         | b : LModule.IsBasis {E} (\new Array E 1 \lam _ => g j) => (LModule.IsBasis<->IsBasisSet {E} {\new Array E 1 \lam _ => g j}).2 b1
+     \in IsEquiv.fromInjSurj
+          (\lam {r} {s} p => AddGroup.fromZero $ b.1 (r - s :: nil) (zro-right *> E.*c-rdistr_- *> AddGroup.toZero p) 0)
+          (\lam x => \case b.2 x \with {
+            | inP (c,q) => inP (c 0, inv $ q *> zro-right)
+          })
+
+-- | If a basis is empty, then the module is trivial.
+\lemma basis-empty {R : Ring} {E : LModule R} {J : \Set} {g : J -> E} (gb : E.IsBasisSet g) (je : Not J) (x : E) : x = 0
+  => \case gb.2 x \with {
+    | inP (nil,p) => p
+    | inP (s :: _, _) => absurd (je s.2)
+  }
+
+-- | A sufficient condition for an element of positive degree to be a boundary in the fiber of a map of complexes.
+\lemma fiber-boundary.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (n : Nat) {x1 : C.cochains (suc n)} {x2 : D.cochains n} (y : C.cochains n) (p : C.diff n y = x1) (b : D.boundaries n (f n y - x2))
+  : CochainComplex.boundaries {fiberComplex f} (suc n) (x1,x2) \elim n
+  | 0 => inP (y, ext (p, AddGroup.fromZero b))
+  | suc n => \case b \with {
+    | inP (z,q) => inP ((y,z), ext (p, pmap (_ -) q *> fiber-exact.minus_minus))
+  }
+
+-- | A presheaf of modules on subsets of a finite set with a basis consisting of monomials.
+\record MonomialPresheaf.{u} {R : CRing} {m : Nat} (A : LinearPresheaf.{u} R (SubsetSemilattice m)) {I : DecSet} (N : I -> Fin m -> Bool) {
+  | coef {w : Fin m -> Bool} (i : I) : LinearMap (A.sections w) (RingLModule R)
+  | coef-natural {b a : Fin m -> Bool} {p : b <= a} {i : I} {x : A.sections a} : coef i (A.restrict p x) = coef i x
+  | coef-ext {w : Fin m -> Bool} {x y : A.sections w} : (\Pi (i : I) -> coef i x = coef i y) -> x = y
+  | coef-support {w : Fin m -> Bool} {i : I} {j : Fin m} (Nij : N i j = true) (wj : w j = false) {x : A.sections w} : coef i x = 0
+  | coef-finite {w : Fin m -> Bool} (x : A.sections w) : ∃ (l : Array I) (\Pi (i : I) -> (\Pi (j : Fin l.len) -> l j /= i) -> coef i x = 0)
+  | monomial {w : Fin m -> Bool} (i : I) (d : \Pi (j : Fin m) -> N i j = true -> w j = true) : A.sections w
+  | monomial-coef {w : Fin m -> Bool} {i : I} {d : \Pi (j : Fin m) -> N i j = true -> w j = true} : coef i (monomial i d) = 1
+  | monomial-coef/= {w : Fin m -> Bool} {i j : I} {d : \Pi (k : Fin m) -> N j k = true -> w k = true} (i/=j : i /= j) : coef i (monomial j d) = 0
+
+  -- | There is a section with given coefficients.
+  \lemma interpolate {w : Fin m -> Bool} (c : I -> R) (cf : ∃ (l : Array I) (\Pi (i : I) -> (\Pi (j : Fin l.len) -> l j /= i) -> c i = 0))
+    : ∃ (x : A.sections w) (\Pi (i : I) -> (\Pi (j : Fin m) -> N i j = true -> w j = true) -> coef i x = c i) \elim cf
+    | inP (l,h) => \case onList {\this} {w} {c} l \with {
+      | inP (x,p,q) => inP (x, \lam i d => \case index-dec l i \with {
+        | inl (k,e) => transport (\lam i => (\Pi (j : Fin m) -> N i j = true -> w j = true) -> coef i x = c i) e (p k) d
+        | inr s => q i (\lam k e => s (k,e)) *> inv (h i \lam k e => s (k,e))
+      })
+    }
+    \where
+      \lemma onList {w : Fin m -> Bool} {c : I -> R} (l : Array I)
+        : ∃ (x : A.sections w) (\Pi (k : Fin l.len) -> (\Pi (j : Fin m) -> N (l k) j = true -> w j = true) -> coef (l k) x = c (l k)) (\Pi (i : I) -> (\Pi (k : Fin l.len) -> l k /= i) -> coef i x = 0) \elim l
+        | nil => inP (0, \case __ \with {}, \lam i _ => (coef i).func-zro)
+        | a :: l => \case onList {\this} {w} {c} l, index-dec l a, subset-dec (N a) w \with {
+          | inP (x,p,q), inl (k,e), _ => inP (x, \case \elim __ \with {
+            | 0 => transport (\lam i => (\Pi (j : Fin m) -> N i j = true -> w j = true) -> coef i x = c i) e (p k)
+            | suc k => p k
+          }, \lam i s => q i \lam k => s (suc k))
+          | inP (x,p,q), inr s, yes d => inP (x + c a *c monomial a d, \case \elim __ \with {
+            | 0 => \lam _ => (coef a).func-+ *> pmap2 (+) (q a \lam k e => s (k,e)) ((coef a).func-*c *> pmap (c a *) monomial-coef *> ide-right) *> zro-left
+            | suc k => \lam d' => (coef (l k)).func-+ *> pmap2 (+) (p k d') ((coef (l k)).func-*c *> pmap (c a *) (monomial-coef/= \lam e => s (k,e)) *> R.zro_*-right) *> zro-right
+          }, \lam i t => (coef i).func-+ *> pmap2 (+) (q i \lam k => t (suc k)) ((coef i).func-*c *> pmap (c a *) (monomial-coef/= \lam e => t 0 (inv e)) *> R.zro_*-right) *> zro-left)
+          | inP (x,p,q), inr s, no d => inP (x, \case \elim __ \with {
+            | 0 => \lam d' => absurd (d d')
+            | suc k => p k
+          }, \lam i t => q i \lam k => t (suc k))
+        }
+
+  -- | The augmented Čech complex with respect to singletons.
+  \func singlesCech (w : Fin m -> Bool) {n : Nat} (l : Array (Fin m) n) : CochainComplex.{u} R
+    => augmentedCech A w (map singleSubset l)
+
+  -- | The coefficients of cochains of the greatest degree.
+  \func topCoef {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (i : I) : LinearMap (CochainComplex.cochains {singlesCech w l} n) (RingLModule R) \elim n, l
+    | 0, nil => coef i
+    | suc n, j :: l => \new LinearMap {
+      | func x => topCoef l i x.2
+      | func-+ => (topCoef l i).func-+
+      | func-*c => (topCoef l i).func-*c
+    }
+
+  \lemma topCoef-natural {b a : Fin m -> Bool} (p : b <= a) {n : Nat} (l : Array (Fin m) n) (i : I) {x : CochainComplex.cochains {singlesCech a l} n}
+    : topCoef l i (ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} p n x) = topCoef l i x \elim n, l
+    | 0, nil => coef-natural
+    | suc n, j :: l => topCoef-natural _ l i
+
+  -- | The cochains of the greatest degree are determined by their coefficients.
+  \lemma topCoef-ext {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) {x y : CochainComplex.cochains {singlesCech w l} n} (p : \Pi (i : I) -> topCoef l i x = topCoef l i y) : x = y \elim n, l
+    | 0, nil => coef-ext p
+    | suc n, j :: l => ext (cechPresheaf-vanish {_} {_} {A} {w} {map singleSubset l} id<suc x.1 *> inv (cechPresheaf-vanish {_} {_} {A} {w} {map singleSubset l} id<suc y.1), topCoef-ext l p)
+
+  \lemma topCoef-support {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) {i : I} {j : Fin m} (Nij : N i j = true) (wj : w j = false) (lj : \Pi (k : Fin n) -> l k /= j) {x : CochainComplex.cochains {singlesCech w l} n} : topCoef l i x = 0 \elim n, l
+    | 0, nil => coef-support Nij wj
+    | suc n, a :: l => topCoef-support l Nij (pmap2 (or) wj (singleSubset.member/= (lj 0))) \lam k => lj (suc k)
+
+  \lemma topCoef-finite {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (x : CochainComplex.cochains {singlesCech w l} n) : ∃ (l' : Array I) (\Pi (i : I) -> (\Pi (k : Fin l'.len) -> l' k /= i) -> topCoef l i x = 0) \elim n, l
+    | 0, nil => coef-finite x
+    | suc n, j :: l => topCoef-finite l x.2
+
+  -- | A subset is contained in the union of `w` and `l`.
+  \type IsCovered {n : Nat} (S w : Fin m -> Bool) (l : Array (Fin m) n) : \Prop
+    => \Pi (j : Fin m) -> S j = true -> (w j = true) || ∃ (k : Fin n) (l k = j)
+
+  \lemma covered-nil {S w : Fin m -> Bool} (c : IsCovered S w nil) (j : Fin m) (p : S j = true) : w j = true
+    => \case c j p \with {
+      | byLeft q => q
+      | byRight (inP ((),_))
+    }
+
+  \lemma covered-cons {S w : Fin m -> Bool} {a : Fin m} {n : Nat} {l : Array (Fin m) n} (c : IsCovered S w (a :: l)) : IsCovered S (w ∧ {SubsetSemilattice m} singleSubset a) l
+    => \lam j p => \case c j p \with {
+      | byLeft q => byLeft $ or.fromOr (byLeft q)
+      | byRight (inP (0,q)) => byLeft $ or.fromOr $ byRight $ transport (\lam j => singleSubset a j = true) q (singleSubset.member a)
+      | byRight (inP (suc k, q)) => byRight $ inP (k,q)
+    }
+
+  -- | There is a cochain of the greatest degree with given coefficients.
+  \lemma topInterpolate {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (c : I -> R) (cf : ∃ (l : Array I) (\Pi (i : I) -> (\Pi (j : Fin l.len) -> l j /= i) -> c i = 0))
+    : ∃ (x : CochainComplex.cochains {singlesCech w l} n) (\Pi (i : I) -> IsCovered (N i) w l -> topCoef l i x = c i) \elim n, l
+    | 0, nil => \case interpolate c cf \with {
+      | inP (x,p) => inP (x, \lam i d => p i (covered-nil d))
+    }
+    | suc n, j :: l => \case topInterpolate l c cf \with {
+      | inP (x,p) => inP ((0,x), \lam i d => p i (covered-cons d))
+    }
+
+  -- | The cochain of the greatest degree corresponding to an element of the basis.
+  \func topMonomial {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (i : I) (c : IsCovered (N i) w l) : CochainComplex.cochains {singlesCech w l} n \elim n, l
+    | 0, nil => monomial i (covered-nil c)
+    | suc n, a :: l => (0, topMonomial l i (covered-cons c))
+
+  \lemma topMonomial-coef {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) {i : I} {c : IsCovered (N i) w l} : topCoef l i (topMonomial l i c) = 1 \elim n, l
+    | 0, nil => monomial-coef
+    | suc n, a :: l => topMonomial-coef l
+
+  \lemma topMonomial-coef/= {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) {i j : I} (i/=j : i /= j) {c : IsCovered (N j) w l} : topCoef l i (topMonomial l j c) = 0 \elim n, l
+    | 0, nil => monomial-coef/= i/=j
+    | suc n, a :: l => topMonomial-coef/= l i/=j
+
+  -- | The list `l` does not contain repetitions and does not intersect `w`.
+  \type IsDisjoint {n : Nat} (w : Fin m -> Bool) (l : Array (Fin m) n) : \Prop
+    => \Sigma (IsInj l) (\Pi (k : Fin n) -> w (l k) = false)
+
+  \lemma disjoint-tail {w : Fin m -> Bool} {a : Fin m} {n : Nat} {l : Array (Fin m) n} (d : IsDisjoint w (a :: l)) : IsDisjoint w l
+    => (\lam {k} {k'} p => unfsuc $ d.1 {suc k} {suc k'} p, \lam k => d.2 (suc k))
+
+  \lemma disjoint-head {w : Fin m -> Bool} {a : Fin m} {n : Nat} {l : Array (Fin m) n} (d : IsDisjoint w (a :: l)) (k : Fin n) : l k /= a
+    => \lam p => \case d.1 {suc k} {0} p \with {}
+
+  \lemma disjoint-step {w : Fin m -> Bool} {a : Fin m} {n : Nat} {l : Array (Fin m) n} (d : IsDisjoint w (a :: l)) : IsDisjoint (w ∧ {SubsetSemilattice m} singleSubset a) l
+    => ((disjoint-tail d).1, \lam k => pmap2 (or) (d.2 (suc k)) $ singleSubset.member/= \lam p => disjoint-head d k (inv p))
+
+  -- | The coefficients of boundaries corresponding to `i` such that `N(i)` contains `l` are zero.
+  \lemma topBoundary-coef {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (d : IsDisjoint w l) {x : CochainComplex.cochains {singlesCech w l} n} (b : CochainComplex.boundaries {singlesCech w l} n x)
+                          {i : I} (Ni : \Pi (k : Fin n) -> N i (l k) = true) : topCoef l i x = 0 \elim n, l
+    | 0, nil => pmap (coef i) b *> (coef i).func-zro
+    | 1, a :: nil => \case b \with {
+      | inP (y,p) => inv (pmap (\lam s => coef i s.2) p) *> coef-natural *> coef-support (Ni 0) (d.2 0)
+    }
+    | suc (suc n), a :: l => \case b \with {
+      | inP (y,p) => inv (pmap (\lam s => topCoef l i s.2) p) *> (topCoef l i).func-minus {ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} (meet-left {SubsetSemilattice m} {w} {singleSubset a}) (suc n) y.1} {CochainComplex.diff {singlesCech (w ∧ {SubsetSemilattice m} singleSubset a) l} n y.2} *>
+          pmap2 (-) (topCoef-natural (meet-left {SubsetSemilattice m} {w} {singleSubset a}) l i {y.1} *> topCoef-support l (Ni 0) (d.2 0) (disjoint-head {_} {w} {a} {_} {l} d) {y.1})
+                    (topBoundary-coef l (disjoint-step {_} {w} {a} {_} {l} d) (inP (y.2,idp)) \lam k => Ni (suc k)) *> negative-right
+    }
+
+  -- | A cochain of the greatest degree is a boundary if its coefficients corresponding to `i` such that `N(i)` contains `l` are zero.
+  \lemma topBoundary-char {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (d : IsDisjoint w l) {x : CochainComplex.cochains {singlesCech w l} n}
+                          (h : \Pi (i : I) -> (\Pi (k : Fin n) -> N i (l k) = true) -> topCoef l i x = 0) : CochainComplex.boundaries {singlesCech w l} n x \elim n, l
+    | 0, nil => coef-ext \lam i => h i (\case __ \with {}) *> inv (coef i).func-zro
+    | suc n, a :: l => \case topInterpolate {_} {w} l (\lam i => topCoef l i x.2) (topCoef-finite l x.2) \with {
+      | inP (y,p) => fiber-boundary (ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} (meet-left {SubsetSemilattice m} {w} {singleSubset a})) n {x.1} {x.2} y
+          (cechPresheaf-vanish {_} {_} {A} {w} {map singleSubset l} id<suc _ *> inv (cechPresheaf-vanish {_} {_} {A} {w} {map singleSubset l} id<suc x.1)) $
+          topBoundary-char l (disjoint-step d) \lam i Ni => (topCoef l i).func-minus *> pmap (`- _) (topCoef-natural _ l i) *> cases (N i a arg addPath) \with {
+            | true, q => pmap2 (-) (topCoef-support l q (d.2 0) (disjoint-head {_} {w} {a} {_} {l} d)) (h i \case \elim __ \with { | 0 => q | suc k => Ni k }) *> negative-right
+            | false, q => \case covered-search (N i) w l \with {
+              | byLeft c => pmap (`- _) (p i c) *> negative-right
+              | byRight (inP (j,Nij,wj,lj)) => pmap2 (-) (topCoef-support l Nij wj lj)
+                  (topCoef-support l Nij (pmap2 (or) wj $ singleSubset.member/= \lam e => \case inv q *> pmap (N i) e *> Nij \with {}) lj) *> negative-right
+            }
+          }
+    }
+
+  \lemma covered-search (S w : Fin m -> Bool) {n : Nat} (l : Array (Fin m) n) : IsCovered S w l || ∃ (j : Fin m) (S j = true) (w j = false) (\Pi (k : Fin n) -> l k /= j)
+    => \case FinSet.search (\lam (j : Fin m) => \Sigma (S j = true) (w j = false) (\Pi (k : Fin n) -> l k /= j)) (\lam j => cases (S j, w j) \with {
+        | true, false => \case index-dec l j \with {
+          | inl (k,p) => no \lam s => s.3 k p
+          | inr q => yes (idp, idp, \lam k p => q (k,p))
+        }
+        | true, true => no \lam s => \case s.2 \with {}
+        | false, _ => no \lam s => \case s.1 \with {}
+      }) \with {
+      | yes e => byRight \case e \with {
+        | inP (j,(p,q,s)) => inP (j,p,q,s)
+      }
+      | no e => byLeft \lam j p => cases (w j arg addPath) \with {
+        | true, _ => byLeft idp
+        | false, q => \case index-dec l j \with {
+          | inl (k,s) => byRight $ inP (k,s)
+          | inr s => absurd $ e $ inP (j, (p, q, \lam k t => s (k,t)))
+        }
+      }
+    }
+
+  -- | The augmented Čech complex is exact in all degrees except for the last one.
+  \lemma exact {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (d : IsDisjoint w l) {k : Nat} (k<n : k < n) : CochainComplex.IsExactAt {singlesCech w l} k \elim n, l, k
+    | 1, a :: nil, 0 => \lam {x} p => coef-ext \lam i => inv coef-natural *> pmap (\lam s => coef i s.2) p *> (coef i).func-zro *> inv (coef i).func-zro
+    | suc (suc n), a :: l, 0 => \lam {x} p => exact l (disjoint-tail d) NatOrder.zero<suc (pmap __.1 p)
+    | suc n, a :: l, suc k => \lam {x} p =>
+        \have | b1 : CochainComplex.boundaries {singlesCech w l} (suc k) x.1 => \case LinearOrder.dec<_<= (suc k) n \with {
+                  | inl k<n => exact l (disjoint-tail d) k<n (pmap __.1 p)
+                  | inr n<=k => last (<=-antisymmetric (suc_<_<= (unsuc< k<n)) n<=k) l d p
+                }
+        \in \case b1 \with {
+          | inP (y,q) => fiber-boundary (ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} (meet-left {SubsetSemilattice m} {w} {singleSubset a})) k {x.1} {x.2} y q $
+              exact l (disjoint-step d) (unsuc< k<n) $ (CochainComplex.diff {singlesCech (w ∧ {SubsetSemilattice m} singleSubset a) l} k).func-minus *>
+                pmap (`- _) (inv (CochainMap.hom_diff {ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} (meet-left {SubsetSemilattice m} {w} {singleSubset a})}) *>
+                  pmap (ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} (meet-left {SubsetSemilattice m} {w} {singleSubset a}) (suc k)) q) *> pmap __.2 p
+        }
+    \where {
+      \lemma last {w : Fin m -> Bool} {a : Fin m} {k n : Nat} (e : suc k = n) (l : Array (Fin m) n) (d : IsDisjoint w (a :: l)) {x : CochainComplex.cochains {singlesCech w (a :: l)} (suc k)}
+                  (p : CochainComplex.diff {singlesCech w (a :: l)} (suc k) x = 0) : CochainComplex.boundaries {singlesCech w l} (suc k) x.1 \elim e
+        | idp => topBoundary-char l (disjoint-tail {_} {w} {a} {_} {l} d) \lam i Ni => inv (topCoef-natural (meet-left {SubsetSemilattice m} {w} {singleSubset a}) l i {x.1}) *>
+                  pmap (topCoef l i) {ComplexPresheaf.complexRestrict {cechPresheaf A (map singleSubset l)} (meet-left {SubsetSemilattice m} {w} {singleSubset a}) (suc k) x.1} {CochainComplex.diff {singlesCech (w ∧ {SubsetSemilattice m} singleSubset a) l} k x.2} (AddGroup.fromZero {CochainComplex.cochains {singlesCech (w ∧ {SubsetSemilattice m} singleSubset a) l} (suc k)} (pmap __.2 p)) *>
+                  topBoundary-coef l (disjoint-step {_} {w} {a} {_} {l} d) (inP (x.2,idp)) Ni
+
+      \lemma unsuc< {k n : Nat} (p : suc k < suc n) : k < n \elim p
+        | suc<suc p => p
+    }
+
+  -- | The cohomology in degree 0 is the module of sections over `w` if there are at least two elements in the list.
+  \lemma zeroCohomology-equiv {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) (suc (suc n))) (d : IsDisjoint w l) : IsEquiv (cechZero A w (map singleSubset l))
+    => cechZero-equiv A w (map singleSubset l) (exact l d NatOrder.zero<suc) (exact l d (suc<suc NatOrder.zero<suc))
+
+  -- | The cohomology in intermediate degrees is trivial.
+  \lemma cohomology-trivial {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) n) (d : IsDisjoint w l) {k : Nat} (kn : suc (suc k) < n) (c : cechCohomology A w (map singleSubset l) (suc k)) : c = 0
+    => cechCohomology-exact A w (map singleSubset l) (exact l d kn) c
+
+  -- | The indices corresponding to elements of the basis of the cohomology in the last degree.
+  \type TopIndex {n : Nat} (w : Fin m -> Bool) (l : Array (Fin m) n) : \Set
+    => \Sigma (i : I) (IsCovered (N i) w l) (\Pi (k : Fin n) -> N i (l k) = true)
+
+  \func topCohomologyClass {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) (suc n)) (i : TopIndex w l) : cechCohomology A w (map singleSubset l) n
+    => CochainComplex.cohomologyClass {cechComplex A w (map singleSubset l)} {n} (topMonomial l i.1 i.2) (cechPresheaf-vanish {_} {_} {A} {w} {map singleSubset l} id<suc _)
+
+  -- | The cohomology in the last degree is a free module.
+  \lemma topCohomology-basis {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) (suc (suc n))) (d : IsDisjoint w l)
+    : LModule.IsBasisSet {cechCohomology A w (map singleSubset l) (suc n)} (topCohomologyClass l)
+    => basis-fromCoefs {_} {_} {topIndexDec w l} (coefMap l d)
+        (\lam {x} {y} => \case \elim x, \elim y, CochainComplex.cohomologyClass-surj {cechComplex A w (map singleSubset l)} x, CochainComplex.cohomologyClass-surj {cechComplex A w (map singleSubset l)} y \with {
+          | _, _, inP (x,xc,idp), inP (y,yc,idp) => \lam h => CochainComplex.cohomologyClass-equal {cechComplex A w (map singleSubset l)} $ topBoundary-char l d \lam i Ni => (topCoef l i).func-minus *> \case covered-search (N i) w l \with {
+            | byLeft c => AddGroup.toZero (h (i,c,Ni))
+            | byRight (inP (j,Nij,wj,lj)) => pmap2 (-) (topCoef-support l Nij wj lj) (topCoef-support l Nij wj lj) *> negative-right
+          }
+        })
+        (\lam {i} => topMonomial-coef l {i.1} {i.2})
+        (\lam {i} {j} i/=j => topMonomial-coef/= l {i.1} {j.1} (\lam p => i/=j (ext p)) {j.2})
+        (\lam c => \case \elim c, CochainComplex.cohomologyClass-surj {cechComplex A w (map singleSubset l)} c \with {
+          | _, inP (x,xc,idp) => \case topCoef-finite l x \with {
+            | inP (l',h) => finite l' h
+          }
+        })
+    \where {
+      \instance topIndexDec {n : Nat} (w : Fin m -> Bool) (l : Array (Fin m) n) : DecSet (TopIndex w l)
+        | decideEq x y => \case decideEq x.1 y.1 \with {
+          | yes e => yes (ext e)
+          | no q => no \lam e => q (pmap (\lam (x : TopIndex w l) => x.1) e)
+        }
+
+      -- | The coefficients of cohomology classes in the last degree.
+      \func coefMap {w : Fin m -> Bool} {n : Nat} (l : Array (Fin m) (suc (suc n))) (d : IsDisjoint w l) (i : TopIndex w l) : LinearMap (cechCohomology A w (map singleSubset l) (suc n)) (RingLModule R)
+        => quotientLift (CochainComplex.cocycleBoundaries {cechComplex A w (map singleSubset l)} (suc n)) (\new LinearMap {
+          | func x => topCoef l i.1 x.1
+          | func-+ => (topCoef l i.1).func-+
+          | func-*c => (topCoef l i.1).func-*c
+        }) \lam {x} b => topBoundary-coef l d {x.1} b i.3
+
+      \lemma finite {w : Fin m -> Bool} {n : Nat} {l : Array (Fin m) n} {c : I -> R} (l' : Array I) (h : \Pi (i : I) -> (\Pi (k : Fin l'.len) -> l' k /= i) -> c i = 0)
+        : ∃ (l'' : Array (TopIndex w l)) (\Pi (i : TopIndex w l) -> (\Pi (k : Fin l''.len) -> l'' k /= i) -> c i.1 = 0)
+        => \case select l' \with {
+          | inP (l'',s) => inP (l'', \lam i q => h i.1 \lam k p => \case s i k p \with {
+            | inP (k',p') => q k' p'
+          })
+        }
+
+      \lemma select {w : Fin m -> Bool} {n : Nat} {l : Array (Fin m) n} (l' : Array I) : ∃ (l'' : Array (TopIndex w l)) (\Pi (i : TopIndex w l) (k : Fin l'.len) -> l' k = i.1 -> ∃ (k' : Fin l''.len) (l'' k' = i)) \elim l'
+        | nil => inP (nil, \lam _ => \case __ \with {})
+        | a :: l' => \case select l', covered-search (N a) w l, search (\lam k => N a (l k)) \with {
+          | inP (l'',s), byLeft c, byLeft Na => inP ((a,c,Na) :: l'', \lam i => \case \elim __ \with {
+            | 0 => \lam p => inP (0, ext p)
+            | suc k => \lam p => \case s i k p \with {
+              | inP (k',q) => inP (suc k', q)
+            }
+          })
+          | inP (l'',s), byRight (inP (j,Nj,wj,lj)), _ => inP (l'', \lam i => \case \elim __ \with {
+            | 0 => \lam p => \case i.2 j (transport (\lam i => N i j = true) p Nj) \with {
+              | byLeft q => \case inv q *> wj \with {}
+              | byRight (inP (k,q)) => absurd (lj k q)
+            }
+            | suc k => s i k
+          })
+          | inP (l'',s), _, byRight (inP (k0,q)) => inP (l'', \lam i => \case \elim __ \with {
+            | 0 => \lam p => \case inv q *> transportInv (\lam i => N i (l k0) = true) p (i.3 k0) \with {}
+            | suc k => s i k
+          })
+        }
+
+      \lemma search {n : Nat} (f : Fin n -> Bool) : (\Pi (k : Fin n) -> f k = true) || ∃ (k : Fin n) (f k = false)
+        => \case FinSet.search (\lam (k : Fin n) => f k = false) (\lam k => decideEq (f k) false) \with {
+          | yes e => byRight e
+          | no e => byLeft \lam k => cases (f k arg addPath) \with {
+            | true, _ => idp
+            | false, q => absurd $ e $ inP (k,q)
+          }
+        }
+    }
+
+  -- | The cohomology in degree 0 of a one-element list is a free module.
+  \lemma singleCohomology-basis {w : Fin m -> Bool} (l : Array (Fin m) 1)
+    : LModule.IsBasisSet {cechCohomology A w (map singleSubset l) 0} (singleCohomologyClass l)
+    => basis-fromCoefs {_} {_} {singleIndexDec w l} (coefMap l)
+        (\lam {x} {y} => \case \elim x, \elim y, CochainComplex.cohomologyClass-surj {cechComplex A w (map singleSubset l)} {0} x, CochainComplex.cohomologyClass-surj {cechComplex A w (map singleSubset l)} {0} y \with {
+          | _, _, inP (x,xc,idp), inP (y,yc,idp) => \lam h => CochainComplex.cohomologyClass-equal {cechComplex A w (map singleSubset l)} {0} $ AddGroup.toZero {CochainComplex.cochains {singlesCech w l} 1} $ topCoef-ext l \lam i => \case covered-search (N i) w l \with {
+            | byLeft c => h (i,c)
+            | byRight (inP (j,Nij,wj,lj)) => topCoef-support l Nij wj lj *> inv (topCoef-support l Nij wj lj)
+          }
+        })
+        (\lam {i} => topMonomial-coef l {i.1} {i.2})
+        (\lam {i} {j} i/=j => topMonomial-coef/= l {i.1} {j.1} (\lam p => i/=j (ext p)) {j.2})
+        (\lam c => \case \elim c, CochainComplex.cohomologyClass-surj {cechComplex A w (map singleSubset l)} {0} c \with {
+          | _, inP (x,xc,idp) => \case topCoef-finite l x \with {
+            | inP (l',h) => \case select l' \with {
+              | inP (l'',s) => inP (l'', \lam i q => h i.1 \lam k p => \case s i k p \with {
+                | inP (k',p') => q k' p'
+              })
+            }
+          }
+        })
+    \where {
+      -- | The indices corresponding to elements of the basis.
+      \type SingleIndex (w : Fin m -> Bool) (l : Array (Fin m) 1) : \Set
+        => \Sigma (i : I) (IsCovered (N i) w l)
+
+      \instance singleIndexDec (w : Fin m -> Bool) (l : Array (Fin m) 1) : DecSet (SingleIndex w l)
+        | decideEq x y => \case decideEq x.1 y.1 \with {
+          | yes e => yes (ext e)
+          | no q => no \lam e => q (pmap (\lam (x : SingleIndex w l) => x.1) e)
+        }
+
+      \func singleCohomologyClass {w : Fin m -> Bool} (l : Array (Fin m) 1) (i : SingleIndex w l) : cechCohomology A w (map singleSubset l) 0
+        => CochainComplex.cohomologyClass {cechComplex A w (map singleSubset l)} {0} (topMonomial l i.1 i.2) (cechPresheaf-vanish {_} {_} {A} {w} {map singleSubset l} id<suc _)
+
+      \func coefMap {w : Fin m -> Bool} (l : Array (Fin m) 1) (i : SingleIndex w l) : LinearMap (cechCohomology A w (map singleSubset l) 0) (RingLModule R)
+        => quotientLift (CochainComplex.cocycleBoundaries {cechComplex A w (map singleSubset l)} 0) (\new LinearMap {
+          | func x => topCoef l i.1 x.1
+          | func-+ => (topCoef l i.1).func-+
+          | func-*c => (topCoef l i.1).func-*c
+        }) \lam {x} b => pmap (topCoef l i.1) b *> (topCoef l i.1).func-zro
+
+      \lemma select {w : Fin m -> Bool} {l : Array (Fin m) 1} (l' : Array I) : ∃ (l'' : Array (SingleIndex w l)) (\Pi (i : SingleIndex w l) (k : Fin l'.len) -> l' k = i.1 -> ∃ (k' : Fin l''.len) (l'' k' = i)) \elim l'
+        | nil => inP (nil, \lam _ => \case __ \with {})
+        | a :: l' => \case select l', covered-search (N a) w l \with {
+          | inP (l'',s), byLeft c => inP ((a,c) :: l'', \lam i => \case \elim __ \with {
+            | 0 => \lam p => inP (0, ext p)
+            | suc k => \lam p => \case s i k p \with {
+              | inP (k',q) => inP (suc k', q)
+            }
+          })
+          | inP (l'',s), byRight (inP (j,Nj,wj,lj)) => inP (l'', \lam i => \case \elim __ \with {
+            | 0 => \lam p => \case i.2 j (transport (\lam i => N i j = true) p Nj) \with {
+              | byLeft q => \case inv q *> wj \with {}
+              | byRight (inP (k,q)) => absurd (lj k q)
+            }
+            | suc k => s i k
+          })
+        }
+    }
+}

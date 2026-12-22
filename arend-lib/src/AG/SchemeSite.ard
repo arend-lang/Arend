@@ -77,7 +77,7 @@
       }) a'<=V
     }
 
-  \lemma restrict-comp {a b c : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} : R.Func cb (R.Func ba x) = R.Func ca x
+  \protected \lemma restrict-comp {a b c : P} (cb : c <= b) (ba : b <= a) (ca : c <= a) {x : R a} : R.Func cb (R.Func ba x) = R.Func ca x
     => inv (path \lam i => R.Func-o i x) *> pmap (R.Func __ x) prop-pi
 
   \lemma cover-lower {a b : P} (ba : b <= a) : Cover1 {toSite} b a

@@ -81,6 +81,13 @@
           closed-comp {T} {W} {W'} {P'.pbMap {W} P.pbProj1 P.pbProj2 P.pbCoh} {P.pbMap {T} h k p} (iso-closed {W} {W'} (Pullback.unique {SatSchemeSitePrecat.{u}} {X} {Y} {S} f g P P')) c
   }
 
+-- | A morphism `f` is separated if and only if a section `d` of both projections of a fibre product of `f` with itself is a closed immersion.
+\lemma separated-diagonal.{u} {X S : SatSchemeSite.{u}} {f : SchemeSiteHom X S} {W : SatSchemeSite.{u}} (P : Pullback {SatSchemeSitePrecat.{u}} {X} {X} {S} f f W)
+                              {d : SchemeSiteHom X W} (p : P.pbProj1 SchemeSiteHom.∘ d = SchemeSiteHom.id) (q : P.pbProj2 SchemeSiteHom.∘ d = SchemeSiteHom.id)
+  : IsSeparatedHom f <-> IsClosedImmersion {X} {W} d
+  => \have r : P.pbMap {X} SchemeSiteHom.id SchemeSiteHom.id idp = d => P.pbEta {X} (P.pbBeta1 {X} *> inv p) (P.pbBeta2 {X} *> inv q)
+     \in (\lam s => transport (IsClosedImmersion {X} {W}) r $ (separated-pullback {X} {S} {f} P).1 s, \lam c => (separated-pullback {X} {S} {f} P).2 $ transportInv (IsClosedImmersion {X} {W}) r c)
+
 -- | A morphism is separated if and only if the corresponding morphism into the saturation of its codomain is separated.
 \lemma separated-satLift.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} : IsSeparatedHom f <-> IsSeparatedHom (satLift f)
   => \have e => separated-pullback {X} {SatSite S} {satLift f} (satLift-pullback {X} {X} f f)
@@ -188,8 +195,8 @@
   }
 
 -- | If `w` is the meet of `b` and `c` in a scheme site, then the basic open of `w` is the intersection of the basic opens of `b` and `c` in the saturation.
-\lemma embed-meet.{u} {X : SchemeSite.{u}} {b c w : X} (wb : w <= b) (wc : w <= c) (univ : \Pi {z : X} -> z <= b -> z <= c -> z <= w)
-  : embed {(SatSite X).toSite} (b,1) ∧ {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (c,1) = {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (w,1)
+\lemma embed-meet-sat.{u} {X : SchemeSite.{u}} {b c w : X} (wb : w <= b) (wc : w <= c) (univ : \Pi {z : X} -> z <= b -> z <= c -> z <= w)
+  : embed {(SatSite X).toSite} (b,1) ∧ {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (c,1) = embed {(SatSite X).toSite} (w,1)
   => <=-antisymmetric {(SatSite X).toScheme.L}
       (\lam {z} s => cover-trans* (cover-inter {(SatSite X).toSite} s.1 s.2) \lam {e} (inP (_, idp, _, idp, p, q)) => SchemeSite.cover-lower {SatSite X} {w,1} {e} (univ p.1 q.1, inP $ LDiv.make e.2 $ pmap (* e.2) (X.R.Func (univ p.1 q.1)).func-ide *> ide-left))
       ((SatSite X).toScheme.L.meet-univ {embed {(SatSite X).toSite} (b,1)} {embed {(SatSite X).toSite} (c,1)} {embed {(SatSite X).toSite} (w,1)}

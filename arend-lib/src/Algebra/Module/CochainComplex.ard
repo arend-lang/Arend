@@ -1,0 +1,245 @@
+{- | Cochain complexes of modules indexed by natural numbers and their cohomology.
+ -   The main results are {cohomologyMap-equiv}, which says that a degreewise surjective map with an exact kernel induces isomorphisms in cohomology,
+ -   and the exactness criteria {fiber-exact} and {fiber-exact-iso} for the fiber of a map of complexes.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+-- | The submodule consisting of zero.
+\func zeroSubLModule {R : Ring} (M : LModule R) : SubLModule R M \cowith
+  | contains x => x = 0
+  | contains_zro => idp
+  | contains_+ p q => pmap2 (+) p q *> zro-left
+  | contains_negative p => pmap negative p *> M.negative_zro
+  | contains_*c p => pmap (_ *c) p *> M.*c_zro-right
+
+-- | The preimage of a submodule under a linear map.
+\func preimageSubLModule {R : Ring} {M K : LModule R} (f : LinearMap M K) (N : SubLModule R K) : SubLModule R M \cowith
+  | contains x => N (f x)
+  | contains_zro => transportInv N f.func-zro N.contains_zro
+  | contains_+ p q => transportInv N f.func-+ (N.contains_+ p q)
+  | contains_negative p => transportInv N f.func-negative (N.contains_negative p)
+  | contains_*c p => transportInv N f.func-*c (N.contains_*c p)
+
+\record CochainComplex.{u} (R : Ring) {
+  | cochains : Nat -> LModule.{u} R
+  | diff (n : Nat) : LinearMap (cochains n) (cochains (suc n))
+  | differential_differential {n : Nat} {x : cochains n} : diff (suc n) (diff n x) = 0
+
+  \func boundaries (n : Nat) : SubLModule R (cochains n) \elim n
+    | 0 => zeroSubLModule (cochains 0)
+    | suc n => ImageLModule (diff n)
+
+  \lemma boundary-cocycle {n : Nat} {x : cochains n} (b : boundaries n x) : diff n x = 0 \elim n, b
+    | 0, p => pmap (diff 0) p *> AddMonoidHom.func-zro {diff 0}
+    | suc n, inP (y,p) => pmap (diff (suc n)) (inv p) *> differential_differential
+
+  -- | Every cocycle in degree `n` is a coboundary.
+  \func IsExactAt (n : Nat) : \Prop
+    => \Pi {x : cochains n} -> diff n x = 0 -> boundaries n x
+
+  \func IsExact : \Prop
+    => \Pi (n : Nat) -> IsExactAt n
+
+  \func cocycles (n : Nat) : LModule R
+    => IModule (KernelLModule (diff n))
+
+  \func cocycleBoundaries (n : Nat) : SubLModule R (cocycles n)
+    => preimageSubLModule {R} {cocycles n} {cochains n} (IModule.embed {KernelLModule (diff n)}) (boundaries n)
+
+  -- | The `n`-th cohomology module of a complex.
+  \func cohomology (n : Nat) : LModule R
+    => QuotientLModule (cocycles n) (cocycleBoundaries n)
+
+  \func cohomologyClass {n : Nat} (x : cochains n) (p : diff n x = 0) : cohomology n
+    => quotientClass (x,p)
+
+  \lemma cohomologyClass-zero {n : Nat} {x : cochains n} {p : diff n x = 0} : cohomologyClass x p = {cohomology n} 0 <-> boundaries n x
+    => quotientClass-zero {R} {cocycles n} {cocycleBoundaries n}
+
+  \lemma cohomologyClass-equal {n : Nat} {x y : cochains n} {p : diff n x = 0} {q : diff n y = 0} (b : boundaries n (x - y)) : cohomologyClass x p = {cohomology n} cohomologyClass y q
+    => quotientClass-equal {R} {cocycles n} {cocycleBoundaries n} b
+
+  \lemma cohomologyClass-char {n : Nat} {x y : cochains n} {p : diff n x = 0} {q : diff n y = 0} (e : cohomologyClass x p = {cohomology n} cohomologyClass y q) : boundaries n (x - y)
+    => quotientClass-char {R} {cocycles n} {cocycleBoundaries n} e
+
+  \lemma cohomologyClass-*c {n : Nat} {r : R} {x : cochains n} {p : diff n x = 0} {q : diff n (r *c x) = 0} : cohomologyClass (r *c x) q = {cohomology n} r *c {cohomology n} cohomologyClass x p
+    => pmap (quotientClass {R} {cocycles n} {cocycleBoundaries n}) (ext idp)
+
+  \lemma cohomologyClass-surj {n : Nat} (c : cohomology n) : ∃ (x : cochains n) (p : diff n x = 0) (cohomologyClass x p = {cohomology n} c)
+    => \case quotientClass-surj {R} {cocycles n} {cocycleBoundaries n} c \with {
+      | inP (x,p) => inP (x.1, x.2, p)
+    }
+
+  \lemma exact-cohomology {n : Nat} (e : IsExactAt n) (c : cohomology n) : c = {cohomology n} 0
+    => \case cohomologyClass-surj c \with {
+      | inP (x,p,q) => inv q *> cohomologyClass-zero.2 (e p)
+    }
+
+  \lemma exact-cohomology-conv {n : Nat} (h : \Pi (c : cohomology n) -> c = {cohomology n} 0) : IsExactAt n
+    => \lam {x} p => cohomologyClass-zero.1 $ h (cohomologyClass x p)
+}
+
+\record CochainMap.{u} {R : Ring} (Dom Cod : CochainComplex.{u} R) (\coerce hom : \Pi (n : Nat) -> LinearMap (Dom.cochains n) (Cod.cochains n)) {
+  | hom_diff {n : Nat} {x : Dom.cochains n} : hom (suc n) (Dom.diff n x) = Cod.diff n (hom n x)
+
+  \lemma hom-boundary {n : Nat} {x : Dom.cochains n} (b : Dom.boundaries n x) : Cod.boundaries n (hom n x) \elim n, b
+    | 0, p => pmap (hom 0) p *> AddMonoidHom.func-zro {hom 0}
+    | suc n, inP (y,p) => inP (hom n y, inv hom_diff *> pmap (hom (suc n)) p)
+
+  \lemma hom-cocycle {n : Nat} {x : Dom.cochains n} (p : Dom.diff n x = 0) : Cod.diff n (hom n x) = 0
+    => inv hom_diff *> pmap (hom (suc n)) p *> AddMonoidHom.func-zro {hom (suc n)}
+
+  -- | Every cocycle in the kernel is the coboundary of an element of the kernel.
+  \func IsKernelExact : \Prop
+    => \Pi (n : Nat) {x : Dom.cochains n} -> hom n x = 0 -> Dom.diff n x = 0 -> kernelBoundary n x
+
+  \func kernelBoundary (n : Nat) (x : Dom.cochains n) : \Prop \elim n
+    | 0 => x = 0
+    | suc n => ∃ (y : Dom.cochains n) (hom n y = 0) (Dom.diff n y = x)
+}
+
+\func cocycleMap.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (n : Nat) : LinearMap (C.cocycles n) (D.cocycles n) \cowith
+  | func x => (f n x.1, f.hom-cocycle x.2)
+  | func-+ => ext $ AddMonoidHom.func-+ {f n}
+  | func-*c => ext $ LinearMap.func-*c {f n}
+
+-- | The map in cohomology induced by a map of complexes.
+\func cohomologyMap.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (n : Nat) : LinearMap (C.cohomology n) (D.cohomology n)
+  => quotientLift {R} {C.cocycles n} (C.cocycleBoundaries n) {D.cohomology n} (LinearMap.compose {R} {C.cocycles n} {D.cocycles n} {D.cohomology n} (quotientMap (D.cocycles n) (D.cocycleBoundaries n)) (cocycleMap f n))
+      \lam {x} b => D.cohomologyClass-zero.2 $ f.hom-boundary b
+
+\lemma cohomologyMap-class.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) {n : Nat} {x : C.cochains n} {p : C.diff n x = 0}
+  : cohomologyMap f n (C.cohomologyClass x p) = D.cohomologyClass (f n x) (f.hom-cocycle p)
+  => idp
+
+\lemma cohomologyMap-comp.{u} {R : Ring} {C D E : CochainComplex.{u} R} (f : CochainMap C D) (g : CochainMap D E) (h : CochainMap C E) (p : \Pi (n : Nat) (x : C.cochains n) -> g n (f n x) = h n x) {n : Nat} (c : C.cohomology n)
+  : cohomologyMap g n (cohomologyMap f n c) = cohomologyMap h n c
+  => \case \elim c, C.cohomologyClass-surj c \with {
+    | _, inP (x,q,idp) => E.cohomologyClass-equal $ transportInv (E.boundaries n) (AddGroup.toZero (p n x)) (E.boundaries n).contains_zro
+  }
+
+\lemma cohomologyMap-id.{u} {R : Ring} {C : CochainComplex.{u} R} (f : CochainMap C C) (p : \Pi (n : Nat) (x : C.cochains n) -> f n x = x) {n : Nat} (c : C.cohomology n) : cohomologyMap f n c = c
+  => \case \elim c, C.cohomologyClass-surj c \with {
+    | _, inP (x,q,idp) => C.cohomologyClass-equal $ transportInv (C.boundaries n) (AddGroup.toZero (p n x)) (C.boundaries n).contains_zro
+  }
+
+-- | A degreewise surjective map of complexes with an exact kernel is a quasi-isomorphism.
+\lemma cohomologyMap-equiv.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (fs : \Pi (n : Nat) -> IsSurj (f n)) (fe : f.IsKernelExact) (n : Nat) : IsEquiv (cohomologyMap f n)
+  => IsEquiv.fromInjSurj
+      (AddGroupHom.injective {cohomologyMap f n} \lam {c} => \case \elim c, C.cohomologyClass-surj c \with {
+        | _, inP (x,p,idp) => \lam q => C.cohomologyClass-zero.2 $ inj {R} {C} {D} {f} {fs} {fe} p $ D.cohomologyClass-zero.1 q
+      })
+      (\lam c => \case \elim c, D.cohomologyClass-surj c \with {
+        | _, inP (y,p,idp) => \case surj {R} {C} {D} {f} {fs} {fe} y p \with {
+          | inP (x,q,r) => inP (C.cohomologyClass x q, D.cohomologyClass-equal $ transportInv (D.boundaries n) (pmap (- y) r *> negative-right) (D.boundaries n).contains_zro)
+        }
+      })
+  \where {
+    \lemma inj.{u} {R : Ring} {C D : CochainComplex.{u} R} {f : CochainMap C D} {fs : \Pi (n : Nat) -> IsSurj (f n)} {fe : f.IsKernelExact} {n : Nat} {x : C.cochains n} (p : C.diff n x = 0) (b : D.boundaries n (f n x)) : C.boundaries n x \elim n, b
+      | 0, q => fe 0 q p
+      | suc n, inP (y,q) =>
+        \let | (inP (z,r)) => fs n y
+             | s : f (suc n) (x - C.diff n z) = 0 => (f (suc n)).func-minus *> pmap (_ -) (hom_diff *> pmap (D.diff n) r *> q) *> negative-right
+             | (inP (w,_,t)) => fe (suc n) s $ (C.diff (suc n)).func-minus *> pmap2 (-) p C.differential_differential *> AddGroup.minus_zro
+        \in inP (w + z, (C.diff n).func-+ *> pmap (+ _) t *> +-assoc *> pmap (x +) negative-left *> zro-right)
+
+    \lemma surj.{u} {R : Ring} {C D : CochainComplex.{u} R} {f : CochainMap C D} {fs : \Pi (n : Nat) -> IsSurj (f n)} {fe : f.IsKernelExact} {n : Nat} (y : D.cochains n) (p : D.diff n y = 0) : ∃ (x : C.cochains n) (C.diff n x = 0) (f n x = y)
+      => \let | (inP (z,r)) => fs n y
+              | (inP (w,s,t)) => fe (suc n) {C.diff n z} (hom_diff *> pmap (D.diff n) r *> p) C.differential_differential
+         \in inP (z - w, (C.diff n).func-minus *> pmap (_ -) t *> negative-right, (f n).func-minus *> pmap2 (-) r s *> AddGroup.minus_zro)
+  }
+
+\func fiberCochains.{u} {R : Ring} (C D : CochainComplex.{u} R) (n : Nat) : LModule.{u} R \elim n
+  | 0 => C.cochains 0
+  | suc n => ProductLModule R (C.cochains (suc n)) (D.cochains n)
+
+{- | The fiber of a map `f` of complexes.
+ -   Its elements of degree `n + 1` are pairs `(x,y)` such that `x` has degree `n + 1` and `y` has degree `n`,
+ -   and its differential maps `(x,y)` to `(d x, f x - d y)`.
+ -}
+\func fiberComplex.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) : CochainComplex.{u} R \cowith
+  | cochains => fiberCochains C D
+  | diff => fiberDiff f
+  | differential_differential {n} {x} => fiberDiff_fiberDiff f n x
+  \where {
+    \func fiberDiff.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (n : Nat) : LinearMap (fiberCochains C D n) (fiberCochains C D (suc n)) \elim n
+      | 0 => \new LinearMap {
+        | func x => (C.diff 0 x, f 0 x)
+        | func-+ => ext ((C.diff 0).func-+, (f 0).func-+)
+        | func-*c => ext ((C.diff 0).func-*c, (f 0).func-*c)
+      }
+      | suc n => \new LinearMap {
+        | func s => (C.diff (suc n) s.1, f (suc n) s.1 - D.diff n s.2)
+        | func-+ => ext ((C.diff (suc n)).func-+, pmap2 (-) (f (suc n)).func-+ (D.diff n).func-+ *> minus_+ {D.cochains (suc n)})
+        | func-*c => ext ((C.diff (suc n)).func-*c, pmap2 (-) (f (suc n)).func-*c (D.diff n).func-*c *> inv (LModule.*c-ldistr_- {D.cochains (suc n)}))
+      }
+
+    \lemma minus_+ {A : AbGroup} {a b c d : A} : (a + b) - (c + d) = (a - c) + (b - d)
+      => pmap (_ +) (A.negative_+ *> +-comm) *> +-assoc *> pmap (a +) (inv +-assoc *> pmap (+ _) +-comm *> +-assoc) *> inv +-assoc
+
+    \lemma fiberDiff_fiberDiff.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (n : Nat) (x : fiberCochains C D n) : fiberDiff f (suc n) (fiberDiff f n x) = 0 \elim n
+      | 0 => ext (C.differential_differential, pmap (_ -) (inv f.hom_diff) *> negative-right)
+      | suc n => ext (C.differential_differential, pmap (_ -) ((D.diff (suc n)).func-minus *> pmap2 (-) (inv f.hom_diff) D.differential_differential *> AddGroup.minus_zro) *> negative-right)
+  }
+
+-- | The projection from the fiber of a map to its domain.
+\func fiberProj.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) : CochainMap (fiberComplex f) C \cowith
+  | hom => proj
+  | hom_diff {n} {x} => proj_diff n x
+  \where {
+    \func proj.{u} {R : Ring} {C D : CochainComplex.{u} R} (n : Nat) : LinearMap (fiberCochains C D n) (C.cochains n) \elim n
+      | 0 => LinearMap.id
+      | suc n => ProductLModule.proj1 (C.cochains (suc n)) (D.cochains n)
+
+    \lemma proj_diff.{u} {R : Ring} {C D : CochainComplex.{u} R} {f : CochainMap C D} (n : Nat) (x : fiberCochains C D n) : proj {R} {C} {D} (suc n) (fiberComplex.fiberDiff f n x) = C.diff n (proj {R} {C} {D} n x) \elim n
+      | 0 => idp
+      | suc n => idp
+  }
+
+-- | The fiber of a map between exact complexes is exact.
+\lemma fiber-exact.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (Ce : C.IsExact) (De : D.IsExact) : (fiberComplex f).IsExact
+  => \case \elim __ \with {
+    | 0 => \lam {x} p => Ce 0 (pmap __.1 p)
+    | 1 => \lam {s} p => \case Ce 1 (pmap __.1 p) \with {
+      | inP (x',q) => inP (x', ext (q, AddGroup.fromZero $ De 0 $ (D.diff 0).func-minus *> pmap (- _) (inv f.hom_diff *> pmap (f 1) q) *> pmap __.2 p))
+    }
+    | suc (suc n) => \lam {s} p => \case Ce (suc (suc n)) (pmap __.1 p) \with {
+      | inP (x',q) => \case De (suc n) {f (suc n) x' - s.2} $ (D.diff (suc n)).func-minus *> pmap (- _) (inv f.hom_diff *> pmap (f (suc (suc n))) q) *> pmap __.2 p \with {
+        | inP (y',r) => inP ((x',y'), ext (q, pmap (_ -) r *> minus_minus))
+      }
+    }
+  }
+  \where {
+    \lemma minus_minus {A : AbGroup} {a b : A} : a - (a - b) = b
+      => pmap (a +) (A.negative_+ *> pmap (+ _) A.negative-isInv *> +-comm) *> inv +-assoc *> pmap (+ b) negative-right *> zro-left
+  }
+
+-- | The fiber of an isomorphism is exact.
+\lemma fiber-exact-iso.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) (fe : \Pi (n : Nat) -> IsEquiv (f n)) : (fiberComplex f).IsExact
+  => \case \elim __ \with {
+    | 0 => \lam {x} p => IsEquiv.isInj (fe 0) $ pmap __.2 p *> inv (f 0).func-zro
+    | 1 => \lam {s} p => \case IsEquiv.isSurj (fe 0) s.2 \with {
+      | inP (x',q) => inP (x', ext (IsEquiv.isInj (fe 1) $ f.hom_diff *> pmap (D.diff 0) q *> inv (AddGroup.fromZero (pmap __.2 p)), q))
+    }
+    | suc (suc n) => \lam {s} p => \case IsEquiv.isSurj (fe (suc n)) s.2 \with {
+      | inP (x',q) => inP ((x',0), ext (IsEquiv.isInj (fe (suc (suc n))) $ f.hom_diff *> pmap (D.diff (suc n)) q *> inv (AddGroup.fromZero (pmap __.2 p)), pmap2 (-) q (D.diff n).func-zro *> AddGroup.minus_zro))
+    }
+  }

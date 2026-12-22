@@ -1,0 +1,77 @@
+{- | The meet-semilattice of decidable subsets of a finite set ordered by the reverse inclusion.
+ -   The meet of subsets is their union.
+ -}
+
+\import Data.Bool
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+
+\instance SubsetSemilattice (n : Nat) : MeetSemilattice (Fin n -> Bool)
+  | <= S T => \Pi {i : Fin n} -> T i = true -> S i = true
+  | <=-refl p => p
+  | <=-transitive ST TU p => ST (TU p)
+  | <=-antisymmetric ST TS => ext \lam i => bool-antisymmetric TS ST
+  | meet S T => \lam i => S i or T i
+  | meet-left p => or.fromOr (byLeft p)
+  | meet-right p => or.fromOr (byRight p)
+  | meet-univ US UT p => \case or.toOr p \with {
+    | byLeft q => US q
+    | byRight q => UT q
+  }
+  \where
+    \lemma bool-antisymmetric {a b : Bool} (p : a = true -> b = true) (q : b = true -> a = true) : a = b \elim a, b
+      | true, true => idp
+      | false, false => idp
+      | true, false => inv (p idp)
+      | false, true => q idp
+
+-- | The empty subset. It is the greatest element of {SubsetSemilattice}.
+\func emptySubset {n : Nat} : Fin n -> Bool
+  => \lam _ => false
+
+-- | The subset with one element.
+\func singleSubset {n : Nat} (i : Fin n) : Fin n -> Bool
+  => i ==
+  \where {
+    \lemma member {n : Nat} (i : Fin n) : singleSubset i i = true
+      => pmap decToBool (decideEq=_reduce idp)
+
+    \lemma member/= {n : Nat} {i j : Fin n} (i/=j : i /= j) : singleSubset i j = false
+      => pmap decToBool (decideEq/=_reduce i/=j)
+
+    \lemma equal {n : Nat} {i j : Fin n} (p : singleSubset i j = true) : i = j
+      => \case decideEq i j \with {
+        | yes e => e
+        | no q => \case inv (member/= q) *> p \with {}
+      }
+  }
+
+-- | A subset is either contained in another one or there is an element which witnesses that this is not true.
+\lemma subset-search {n : Nat} (S T : Fin n -> Bool) : (\Pi (i : Fin n) -> S i = true -> T i = true) || ∃ (i : Fin n) (S i = true) (T i = false)
+  => \case FinSet.search (\lam (i : Fin n) => \Sigma (S i = true) (T i = false)) (\lam i => cases (S i, T i) \with {
+      | true, false => yes (idp,idp)
+      | true, true => no \lam s => \case s.2 \with {}
+      | false, _ => no \lam s => \case s.1 \with {}
+    }) \with {
+    | yes e => byRight \case e \with {
+      | inP (i,(p,q)) => inP (i,p,q)
+    }
+    | no e => byLeft \lam i p => cases (T i arg addPath) \with {
+      | true, _ => idp
+      | false, q => absurd $ e $ inP (i,(p,q))
+    }
+  }
+
+-- | It is decidable whether a subset is contained in another one.
+\lemma subset-dec {n : Nat} (S T : Fin n -> Bool) : Dec (\Pi (i : Fin n) -> S i = true -> T i = true)
+  => \case subset-search S T \with {
+    | byLeft h => yes h
+    | byRight (inP (i,p,q)) => no \lam h => \case inv (h i p) *> q \with {}
+  }

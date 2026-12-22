@@ -1,0 +1,75 @@
+{- | The intersection of two affine opens of a separated scheme site is affine ({separated-semiSeparated}).
+ -   This is clear for basic opens, and every affine open is basic in the scheme site of all affine opens, which is isomorphic to the original one.
+ -   Thus, the statement follows from the fact that separated scheme sites are closed under isomorphisms ({separated-iso}).
+ -}
+
+\import AG.AffineScheme
+\import AG.AffineScheme.SpecFunctor
+\import AG.Cohomology.Cech
+\import AG.RingedLocale
+\import AG.RingedLocale.RingedLocaleCat
+\import AG.Scheme
+\import AG.SchemeSite
+\import AG.SchemeSite.ClosedImmersion
+\import AG.SchemeSite.LRLSchemeSiteHom
+\import AG.SchemeSite.SchemeEquiv
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import AG.SchemeSite.SchemeSitePullback
+\import AG.SchemeSite.Separated
+\import Arith.Int
+\import Category
+\import Category.Limit
+\import Function.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Topology.Locale.PreorderSite
+\open Cover
+\open SiteLocale
+
+-- | A fibre product of `x` with itself over `z` is also a fibre product of every object isomorphic to `x`.
+\func pullback-fromIso {C : Precat} {x y z : C} (e : Iso {C} {x} {y}) (g : Hom y z) (P : Pullback {C} (g ∘ e.f) (g ∘ e.f)) : Pullback {C} g g P \cowith
+  | pbProj1 => e.f ∘ P.pbProj1
+  | pbProj2 => e.f ∘ P.pbProj2
+  | pbCoh => inv o-assoc *> P.pbCoh *> o-assoc
+  | pbMap h k p => P.pbMap (e.hinv ∘ h) (e.hinv ∘ k) (cancel h *> p *> inv (cancel k))
+  | pbBeta1 => o-assoc *> pmap (e.f ∘) P.pbBeta1 *> inv o-assoc *> pmap (∘ _) e.f_hinv *> id-left
+  | pbBeta2 => o-assoc *> pmap (e.f ∘) P.pbBeta2 *> inv o-assoc *> pmap (∘ _) e.f_hinv *> id-left
+  | pbEta p q => P.pbEta (mono (inv o-assoc *> p *> o-assoc)) (mono (inv o-assoc *> q *> o-assoc))
+  \where {
+    \lemma cancel {w : C} (h : Hom w y) : (g ∘ e.f) ∘ (e.hinv ∘ h) = g ∘ h
+      => o-assoc *> pmap (g ∘) (inv o-assoc *> pmap (∘ h) e.f_hinv *> id-left)
+
+    \lemma mono {w : C} {h k : Hom w x} (p : e.f ∘ h = e.f ∘ k) : h = k
+      => inv id-left *> pmap (∘ h) (inv e.hinv_f) *> o-assoc *> pmap (e.hinv ∘) p *> inv o-assoc *> pmap (∘ k) e.hinv_f *> id-left
+  }
+
+-- | Separated scheme sites are closed under isomorphisms.
+\lemma separated-iso.{u} {X Y : SatSchemeSite.{u}} (e : Iso {SatSchemeSitePrecat.{u}} {X} {Y}) (Xs : IsSeparated X) : IsSeparated Y
+  => \let g : SchemeSiteHom Y (Spec.satSite IntRing) => satLift specIntMap
+     \in (separated-spec {Y} {g}).2 $ separatedHom-iso {X} {Y} e g (SatSchemeSiteWithPullbacks.pullback {X} {X} {Spec.satSite IntRing} (g SchemeSiteHom.∘ e.f) (g SchemeSiteHom.∘ e.f)) $ (separated-spec {X}).1 Xs
+  \where {
+    -- | If the composite of `g` with an isomorphism is separated, then so is `g`. The fibre product is a parameter, so that its construction is not unfolded.
+    \lemma separatedHom-iso.{u} {X Y T W : SatSchemeSite.{u}} (e : Iso {SatSchemeSitePrecat.{u}} {X} {Y}) (g : SchemeSiteHom Y T) (P : Pullback {SatSchemeSitePrecat.{u}} {X} {X} {T} (g SchemeSiteHom.∘ e.f) (g SchemeSiteHom.∘ e.f) W)
+                                (s : IsSeparatedHom {X} {T} (g SchemeSiteHom.∘ e.f)) : IsSeparatedHom g
+      => (separated-diagonal {Y} {T} {g} (pullback-fromIso {SatSchemeSitePrecat.{u}} {X} {Y} {T} e g P) {P.pbMap {X} SchemeSiteHom.id SchemeSiteHom.id idp SchemeSiteHom.∘ e.hinv} (section {X} {Y} {W} {e} (P.pbBeta1 {X})) (section {X} {Y} {W} {e} (P.pbBeta2 {X}))).2 $
+          closed-comp {Y} {X} {W} ((separated-pullback {X} {T} {g SchemeSiteHom.∘ e.f} P).1 s) $ iso-closed {Y} {X} (Iso.reverse {e})
+
+    \lemma section.{u} {X Y W : SatSchemeSite.{u}} {e : Iso {SatSchemeSitePrecat.{u}} {X} {Y}} {q : SchemeSiteHom W X} {d : SchemeSiteHom X W} (p : q SchemeSiteHom.∘ d = SchemeSiteHom.id)
+      : (e.f SchemeSiteHom.∘ q) SchemeSiteHom.∘ (d SchemeSiteHom.∘ e.hinv) = SchemeSiteHom.id
+      => SchemeSitePrecat.o-assoc *> pmap (e.f SchemeSiteHom.∘) (inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ e.hinv) p *> SchemeSitePrecat.id-left) *> e.f_hinv
+  }
+
+-- | The intersection of two affine opens of a separated scheme site is affine.
+\lemma separated-semiSeparated.{u} {X : SatSchemeSite.{u}} (Xs : IsSeparated X) : IsSemiSeparated X.toScheme
+  => \lam {a} {b} aa ba =>
+    \let | S => X.toScheme
+         | Y : SatSchemeSite.{u} => maxSchemeSite S
+         | h => LRLSchemeSiteHom.toLRLHom {LRL->SchemeSiteHom {S}}
+         | hi => (LocallyRingedLocaleCat.iso-char {S} {Y.toScheme} {h}).1 LRL->SchemeSiteHom.isIso
+         | t => (separated-char {Y}).1 (separated-iso {X} {Y} (maxSchemeSite-iso X) Xs) (a,aa) (b,ba)
+    \in transport S.IsAffineOpen (h.f*.func-meet {embed {Y.toSite} (a,aa)} {embed {Y.toSite} (b,ba)} *> pmap2 (∧ {S.L}) (inverse-embed {S} {a,aa}) (inverse-embed {S} {b,ba})) $ (iso-closed.affine-iso {S} {Y.toScheme} {h} hi t.2).1
+  \where
+    \lemma inverse-embed.{u} {S : Scheme.{u}} {a : maxSchemeSite S} : LocallyRingedLocaleHom.f* {LRLSchemeSiteHom.toLRLHom {LRL->SchemeSiteHom {S}}} (embed {(maxSchemeSite S).toSite} a) = a.1
+      => <=-antisymmetric (S.L.SJoin-univ \lam {c} ca => LRL->SchemeSiteHom.preserves-cover {S} {c} ca <=∘ S.L.SJoin-univ \lam {d} (p : a = d) => =_<= (pmap __.1 (inv p))) (S.L.SJoin-cond $ cover-refl idp)

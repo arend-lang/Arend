@@ -1,0 +1,283 @@
+{- | The ring of Laurent polynomials in finitely many variables.
+ -   It is defined as the monoid algebra on the group of integer vectors ({LaurentAlgebra}).
+ -   The ring of polynomials embeds into it ({toLaurent}, {toLaurent-inj}), and coefficients of polynomials and homogeneous polynomials satisfy
+ -   conditions {toLaurent-negative} and {toLaurent-homogen}.
+ -}
+
+\import Algebra.Algebra
+\import Algebra.Group
+\import Algebra.Group.Product
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.PermSet
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Data.Array.Pairs
+\import Data.Bool
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\import Set.Fin
+\open Monoid
+\open AddMonoid
+\open PermSet
+\open MonoidSet \hiding (~)
+
+-- | The monoid of exponents of Laurent monomials written multiplicatively.
+\instance LaurentExponent (n : Nat) : CMonoid (Array Int n)
+  | ide => zro {ArrayAbGroup n IntRing}
+  | * a b => a + {ArrayAbGroup n IntRing} b
+  | ide-left => zro-left {ArrayAbGroup n IntRing}
+  | *-assoc => +-assoc {ArrayAbGroup n IntRing}
+  | *-comm => +-comm {ArrayAbGroup n IntRing}
+
+-- | The exponent of `x_j^z`.
+\func singleExponent {n : Nat} (j : Fin n) (z : Int) : LaurentExponent n
+  => \new Array Int n \lam i => if (j == i) z 0
+  \where {
+    \lemma at {n : Nat} {j : Fin n} {z : Int} : singleExponent j z j = z
+      => pmap (\lam d => if (decToBool d) z 0) (decideEq=_reduce idp)
+
+    \lemma at/= {n : Nat} {j i : Fin n} (p : j /= i) {z : Int} : singleExponent j z i = 0
+      => pmap (\lam d => if (decToBool d) z 0) (decideEq/=_reduce p)
+
+    \lemma zero {n : Nat} {j : Fin n} : singleExponent j 0 = Monoid.ide {LaurentExponent n}
+      => exts \lam i => cases (j == i) idp
+
+    \lemma power {n : Nat} {j : Fin n} {k : Nat} : pow {LaurentExponent n} (singleExponent j 1) k = singleExponent j k \elim k
+      | 0 => inv zero
+      | suc k => pmap (Semigroup.`* {LaurentExponent n} singleExponent j 1) power *> arrayExt \lam i => step {j == i}
+
+    \lemma step {b : Bool} {k : Nat} : if b (pos k) (pos 0) + if b (pos 1) (pos 0) = if b (pos (suc k)) (pos 0) \elim b
+      | true => idp
+      | false => idp
+  }
+
+\lemma exponent-at {n : Nat} {l : Array (LaurentExponent n)} (i : Fin n) : BigProd l i = IntRing.BigSum (\lam k => l k i) \elim l
+  | nil => idp
+  | a :: l => pmap (a i +) (exponent-at i)
+
+-- | Every exponent is the sum of exponents of powers of variables.
+\lemma exponent-split {n : Nat} (a : LaurentExponent n) : BigProd {LaurentExponent n} (\lam j => singleExponent j (a j)) = a
+  => exts \lam i => exponent-at {n} {\lam j => singleExponent j (a j)} i *> IntRing.BigSum-unique {\lam j => singleExponent j (a j) i} i (\lam j i/=j => singleExponent.at/= (/=-sym i/=j)) *> singleExponent.at
+
+-- | The total degree of an exponent.
+\func totalDegree {n : Nat} (a : LaurentExponent n) : Int
+  => IntRing.BigSum a
+  \where {
+    \lemma product {n : Nat} {a b : LaurentExponent n} : totalDegree (a * b) = totalDegree a + totalDegree b
+      => IntRing.BigSum_+ {n} {a} {b}
+
+    \lemma single {n : Nat} {j : Fin n} {z : Int} : totalDegree (singleExponent j z) = z
+      => IntRing.BigSum-unique {singleExponent j z} j (\lam i j/=i => singleExponent.at/= j/=i) *> singleExponent.at
+
+    \lemma power {n : Nat} {a : LaurentExponent n} {d : Nat} (p : totalDegree a = d) (k : Nat) : totalDegree (pow a k) = d Nat.* k \elim k
+      | 0 => IntRing.BigSum_zro {Monoid.ide {LaurentExponent n}} \lam j => idp
+      | suc k => product {n} {pow a k} {a} *> pmap2 (+) (power p k) p
+  }
+
+-- | The exponent of `x_1^{ -1} ... x_n^{ -1}`.
+\func minusOneExponent (n : Nat) : LaurentExponent n
+  => \new Array Int n \lam _ => -1
+  \where {
+    \lemma degree {n : Nat} : totalDegree (minusOneExponent n) = neg n \elim n
+      | 0 => idp
+      | suc n => pmap (-1 +) (degree {n}) *> IntRing.+-comm {neg 1} {neg n}
+  }
+
+-- | If all components of an exponent are negative, then its degree is not greater than `-n`.
+\lemma negativeExponent-degree {n : Nat} {a : LaurentExponent n} (p : \Pi (j : Fin n) -> a j < 0) : totalDegree a <= neg n
+  => transport (_ <=) minusOneExponent.degree $ IntRing.BigSum_<= {n} {a} {minusOneExponent n} \lam j => negative<= (p j)
+  \where {
+    \lemma negative<= {x : Int} (p : x < 0) : x <= -1 \elim x
+      | pos n => absurd $ pos<=pos zero<=_ p
+      | neg (suc n) => neg<=neg $ suc<=suc zero<=_
+  }
+
+-- | {minusOneExponent} is the only exponent of degree `-n` with negative components.
+\lemma negativeExponent-unique {n : Nat} {a : LaurentExponent n} (p : \Pi (j : Fin n) -> a j < 0) (q : totalDegree a = neg n) (j : Fin n) : a j = -1 \elim n, a, j
+  | suc n, x :: a, 0 => <=-antisymmetric (negativeExponent-degree.negative<= (p 0)) $ first q (negativeExponent-degree {n} {a} \lam j => p (suc j))
+  | suc n, x :: a, suc j => negativeExponent-unique {n} {a} (\lam j => p (suc j))
+      (<=-antisymmetric (negativeExponent-degree {n} {a} \lam j => p (suc j)) $ second q $ negativeExponent-degree.negative<= (p 0)) j
+  \where {
+    \lemma first {n : Nat} {x y : Int} (q : x + y = neg (suc n)) (p : y <= neg n) : -1 <= x
+      => \have t : -1 + neg n = neg (suc n) => IntRing.+-comm {neg 1} {neg n} \in linarith
+
+    \lemma second {n : Nat} {x y : Int} (q : x + y = neg (suc n)) (p : x <= -1) : neg n <= y
+      => \have t : -1 + neg n = neg (suc n) => IntRing.+-comm {neg 1} {neg n} \in linarith
+  }
+
+-- | The algebra of Laurent polynomials.
+\func LaurentAlgebra (n : Nat) (R : CRing) : CAlgebra R
+  => MonoidAlgebra (LaurentExponent n) R
+
+\func laurentMonomial {n : Nat} {R : CRing} (a : LaurentExponent n) : LaurentAlgebra n R
+  => msMonomial 1 a
+
+-- | The coefficient of a Laurent polynomial.
+\func laurentCoef {n : Nat} {R : CRing} (a : LaurentExponent n) (p : LaurentAlgebra n R) : R
+  => msCoef {ArrayDec IntRing n} p a
+
+\lemma laurentMonomial_* {n : Nat} {R : CRing} {a b : LaurentExponent n} : laurentMonomial a * {LaurentAlgebra n R} laurentMonomial b = laurentMonomial (a * b)
+  => pmap (msMonomial {LaurentExponent n} {R} __ (a * b)) ide-left
+
+\lemma laurentMonomial_BigProd {n : Nat} {R : CRing} (l : Array (LaurentExponent n)) : BigProd {LaurentAlgebra n R} (\lam j => laurentMonomial (l j)) = laurentMonomial (BigProd l)
+  => msMonomial_BigProd_ide {LaurentExponent n} {R} {l}
+
+\lemma laurentMonomial_pow {n : Nat} {R : CRing} {a : LaurentExponent n} {k : Nat} : pow {LaurentAlgebra n R} (laurentMonomial a) k = laurentMonomial (pow a k)
+  => msMonomial_pow {LaurentExponent n} {R} *> pmap (msMonomial {LaurentExponent n} {R} __ (pow a k)) pow_ide
+
+\lemma laurentMonomial-inv {n : Nat} {R : CRing} (a : LaurentExponent n) : Inv {LaurentAlgebra n R} (laurentMonomial a)
+  => Inv.lmake {LaurentAlgebra n R} {laurentMonomial a} (laurentMonomial (negative {ArrayAbGroup n IntRing} a)) $ laurentMonomial_* {n} {R} {negative {ArrayAbGroup n IntRing} a} {a} *> pmap laurentMonomial (negative-left {ArrayAbGroup n IntRing})
+
+\lemma laurentCoef_monomial {n : Nat} {R : CRing} {a : LaurentExponent n} {r : R} : laurentCoef {n} {R} a (msMonomial r a) = r
+  => msCoef_monomial {ArrayDec IntRing n}
+
+\lemma laurentCoef-none {n : Nat} {R : CRing} {l : Array (\Sigma R (LaurentExponent n))} {a : LaurentExponent n} (h : \Pi (j : Fin l.len) -> a /= (l j).2) : laurentCoef {n} {R} a (inMS l) = 0
+  => pmap (\lam (l : Array (\Sigma R (LaurentExponent n))) => R.BigSum (map __.1 l)) (keep-none h)
+
+\lemma laurentCoef_monomial/= {n : Nat} {R : CRing} {a b : LaurentExponent n} {r : R} (a/=b : a /= b) : laurentCoef {n} {R} a (msMonomial r b) = 0
+  => laurentCoef-none {n} {R} {(r,b) :: nil} \lam (0) => a/=b
+
+-- | The coefficients of the product with a monomial.
+\lemma laurentCoef-shift {n : Nat} {R : CRing} {a b : LaurentExponent n} {p : LaurentAlgebra n R} : laurentCoef (a * b) (p * {LaurentAlgebra n R} laurentMonomial b) = laurentCoef a p
+  => pmap (laurentCoef (a * b)) (shift-map p) *> msCoef_map {ArrayDec IntRing n} {ArrayDec IntRing n} {`* b} (\lam {a} {a'} p => exts \lam j => IntRing.cancel-right (b j) (pmap (\lam (c : Array Int n) => c j) p)) {R} {R} {AddMonoidHom.id} {p} {a}
+  \where
+    \lemma shift-map {n : Nat} {R : CRing} {b : LaurentExponent n} (p : LaurentAlgebra n R) : p * {LaurentAlgebra n R} laurentMonomial b = monoidSet-map (`* b) AddMonoidHom.id p \elim p
+      | in~ l => pmap inMS (onList {n} {R} {b} l)
+      \where
+        \lemma onList {n : Nat} {R : CRing} {b : LaurentExponent n} (l : Array (\Sigma R (LaurentExponent n))) : pairs (MonoidSemiring.func {LaurentExponent n} {R}) l ((R.ide,b) :: nil) = map (\lam s => (s.1, s.2 * b)) l \elim l
+          | nil => idp
+          | s :: l => pmap2 (\lam (x : \Sigma R (LaurentExponent n)) (l : Array (\Sigma R (LaurentExponent n))) => x :: l) (ext (ide-right, idp)) (onList l)
+
+-- | The coefficients of the product with a constant.
+\lemma laurentCoef-scale {n : Nat} {R : CRing} {a : LaurentExponent n} {r : R} {p : LaurentAlgebra n R} : laurentCoef a (r LModule.*c {LaurentAlgebra n R} p) = r * laurentCoef a p
+  => pmap (laurentCoef a) (scale-map p) *> msCoef_map {ArrayDec IntRing n} {ArrayDec IntRing n} {id} (\lam p => p) {R} {R} {scaleHom r} {p} {a}
+  \where {
+    \func scaleHom {R : CRing} (r : R) : AddMonoidHom R R (r *) \cowith
+      | func-zro => R.zro_*-right
+      | func-+ => R.ldistr
+
+    \lemma scale-map {n : Nat} {R : CRing} {r : R} (p : LaurentAlgebra n R) : r LModule.*c {LaurentAlgebra n R} p = monoidSet-map id (scaleHom r) p \elim p
+      | in~ l => pmap inMS $ ++_nil *> exts (\lam j => ext (idp, ide-left))
+  }
+
+-- | The coefficients of Laurent polynomials as a linear map.
+\func laurentCoefMap {n : Nat} {R : CRing} (a : LaurentExponent n) : LinearMap (LaurentAlgebra n R) (RingLModule R) (laurentCoef a) \cowith
+  | func-+ => monoidSet-coefs_+
+  | func-*c {r} {x} => laurentCoef-scale {n} {R} {a} {r} {x}
+
+-- | Laurent polynomials are determined by their coefficients.
+\lemma laurentCoef-ext {n : Nat} {R : CRing} {p q : LaurentAlgebra n R} (h : \Pi (a : LaurentExponent n) -> laurentCoef a p = laurentCoef a q) : p = q
+  => AddGroup.fromZero {LaurentAlgebra n R} $ zero {n} {R} {p - {LaurentAlgebra n R} q} \lam a => (laurentCoefMap a).func-minus *> AddGroup.toZero (h a)
+  \where
+    \lemma zero {n : Nat} {R : CRing} {p : LaurentAlgebra n R} (h : \Pi (a : LaurentExponent n) -> laurentCoef a p = 0) : p = zro {LaurentAlgebra n R}
+      => \case msCoef-split {ArrayDec IntRing n} p \with {
+        | inP (l,_,q) => q *> BigSum_zro {LaurentAlgebra n R} {map (\lam m => msMonomial (laurentCoef {n} {R} m p) m) l} \lam j => pmap (msMonomial {_} {R} __ (l j)) (h (l j)) *> msMonomial_0
+      }
+
+-- | Only a finite number of coefficients are not zero.
+\lemma laurentCoef-finite {n : Nat} {R : CRing} (p : LaurentAlgebra n R) : ∃ (l : Array (Array Int n)) (\Pi (a : Array Int n) -> (\Pi (j : Fin l.len) -> l j /= a) -> laurentCoef a p = 0) \elim p
+  | in~ l => inP (map __.2 l, \lam a h => laurentCoef-none {n} {R} \lam j p => h j (inv p))
+
+-- | The exponent of a monomial in the ring of polynomials.
+\func toExponent {n : Nat} : MonoidHom (PermSetMonoid (Fin n)) (LaurentExponent n)
+  => permSet-univ \lam j => singleExponent j 1
+  \where {
+    \lemma nonNegative {n : Nat} (a : PermSet (Fin n)) (i : Fin n) : 0 <= toExponent a i \elim a
+      | in~ l => onList l i
+      \where
+        \lemma onList {n : Nat} (l : Array (Fin n)) (i : Fin n) : 0 <= {IntRing} BigProd {LaurentExponent n} (map (\lam j => singleExponent j 1) l) i \elim l
+          | nil => <=-refl {IntRing}
+          | j :: l => IntRing.<=_+ {0} {singleExponent j 1 i} {0} (\case j == i \as b \return 0 <= if b (pos 1) (pos 0) \with {
+            | true => pos<=pos zero<=_
+            | false => <=-refl {IntRing}
+          }) (onList l i)
+
+    \lemma degree {n : Nat} (a : PermSet (Fin n)) : totalDegree (toExponent a) = permSet-length a \elim a
+      | in~ l => onList l
+      \where
+        \lemma onList {n : Nat} (l : Array (Fin n)) : totalDegree (BigProd {LaurentExponent n} (map (\lam j => singleExponent j 1) l)) = l.len \elim l
+          | nil => IntRing.BigSum_zro {Monoid.ide {LaurentExponent n}} \lam j => idp
+          | j :: l => totalDegree.product {n} {singleExponent j 1} *> pmap2 (+) totalDegree.single (onList l)
+  }
+
+-- | An exponent consisting of natural numbers determines a monomial.
+\func fromExponent {n : Nat} (a : LaurentExponent n) : PermSet (Fin n)
+  => BigProd {PermSetMonoid (Fin n)} \lam j => pow (inPS (j :: nil)) (iabs (a j))
+  \where {
+    \lemma product {n : Nat} {a b : LaurentExponent n} (a>=0 : \Pi (j : Fin n) -> 0 <= a j) (b>=0 : \Pi (j : Fin n) -> 0 <= b j) : fromExponent (a * b) = fromExponent a * fromExponent b
+      => pmap (BigProd {PermSetMonoid (Fin n)}) (exts \lam j => pmap (pow _) (iabs_+ (a>=0 j) (b>=0 j)) *> pow_+) *> CMonoid.BigProd_*
+
+    \lemma iabs_+ {x y : Int} (x>=0 : 0 <= x) (y>=0 : 0 <= y) : iabs (x + y) = iabs x Nat.+ iabs y \elim x, y, x>=0, y>=0
+      | pos n, pos m, _, _ => idp
+      | neg (suc n), _, p, _ => \case p idp
+      | pos _, neg (suc n), _, q => \case q idp
+
+    \lemma single {n : Nat} {j : Fin n} : fromExponent (singleExponent j 1) = inPS (j :: nil)
+      => Monoid.BigProd-unique {PermSetMonoid (Fin n)} {\lam i => pow (inPS (i :: nil)) (iabs (singleExponent j 1 i))} j (\lam i j/=i => pmap (\lam z => pow _ (iabs z)) (singleExponent.at/= j/=i)) *>
+          pmap (\lam z => pow _ (iabs z)) singleExponent.at
+
+    \lemma from-to {n : Nat} (a : PermSet (Fin n)) : fromExponent (toExponent a) = a \elim a
+      | in~ l => onList l
+      \where
+        \lemma onList {m : Nat} (l : Array (Fin m)) : fromExponent (BigProd {LaurentExponent m} (map (\lam j => singleExponent j 1) l)) = inPS l \elim l
+          | nil => Monoid.BigProd_ide {PermSetMonoid (Fin m)} \lam j => idp
+          | j :: l => product {m} {singleExponent j 1} (\lam i => transport (\lam (c : Array Int m) => 0 <= c i) (ide-right {LaurentExponent m}) (toExponent.nonNegative (inPS (j :: nil)) i)) (toExponent.nonNegative (inPS l)) *> pmap2 (*) single (onList l)
+
+    \lemma to-from {n : Nat} {a : LaurentExponent n} (a>=0 : \Pi (j : Fin n) -> 0 <= a j) : toExponent (fromExponent a) = a
+      => toExponent.func-BigProd *> pmap (BigProd {LaurentExponent n}) (exts \lam j => toExponent.func-pow *> pmap (pow __ (iabs (a j))) (ide-right {LaurentExponent n}) *> singleExponent.power *> pmap (singleExponent j) (iabs.ofPos (a>=0 j))) *> exponent-split a
+  }
+
+-- | The canonical embedding of the ring of polynomials into the ring of Laurent polynomials.
+\func toLaurent {n : Nat} {R : CRing} : RingHom (MPoly (Fin n) R) (LaurentAlgebra n R)
+  => monoidSet-ringHom toExponent RingHom.id
+
+\lemma toLaurent-inj {n : Nat} {R : CRing} {p q : MPoly (Fin n) R} (e : toLaurent p = toLaurent q) : p = q
+  => inv (retract p) *> pmap (monoidSet-map fromExponent AddMonoidHom.id) e *> retract q
+  \where
+    \lemma retract {n : Nat} {R : CRing} (p : MPoly (Fin n) R) : monoidSet-map fromExponent (AddMonoidHom.id {R}) (toLaurent p) = p \elim p
+      | in~ l => pmap inMS (exts \lam j => ext (idp, fromExponent.from-to (l j).2))
+
+-- | Polynomials do not have coefficients at exponents with negative components.
+\lemma toLaurent-negative {n : Nat} {R : CRing} (p : MPoly (Fin n) R) {a : LaurentExponent n} {i : Fin n} (ai : a i < 0) : laurentCoef {n} {R} a (toLaurent p) = 0 \elim p
+  | in~ l => laurentCoef-none {n} {R} {map (\lam s => (s.1, toExponent s.2)) l} \lam j e => toExponent.nonNegative (l j).2 i $ transport (\lam (c : Array Int n) => c i < 0) e ai
+
+-- | Homogeneous polynomials of degree `d` do not have coefficients at exponents of other degrees.
+\lemma toLaurent-homogen {n : Nat} {R : CRing} {p : MPoly (Fin n) R} {d : Nat} (ph : MPolyIsHomogen p d) {a : LaurentExponent n} (ad : totalDegree a /= d) : laurentCoef {n} {R} a (toLaurent p) = 0
+  => transport (\lam (p : MPoly (Fin n) R) => laurentCoef {n} {R} a (toLaurent p) = 0) (pmap (polyCoef __ d) ph *> polyCoef_monomial) $
+      homogen-ind (\lam p d => \Pi (a : LaurentExponent n) -> totalDegree a /= d -> laurentCoef {n} {R} a (toLaurent p) = 0) (\lam a _ => idp)
+        (\lam {_} {p} {q} hp hq a ad => pmap (laurentCoef {n} {R} a) (toLaurent.func-+ {p} {q}) *> (laurentCoefMap a).func-+ *> pmap2 (+) (hp a ad) (hq a ad) *> zro-left)
+        (\lam r l a ad => pmap (\lam (p : MPoly (Fin n) R) => laurentCoef {n} {R} a (toLaurent p)) homogen-ind.split *> laurentCoef_monomial/= \lam e => ad $ pmap totalDegree e *> toExponent.degree (inPS l)) p d a ad
+
+\lemma toLaurent-monomial {n : Nat} {R : CRing} {a : LaurentExponent n} (a>=0 : \Pi (j : Fin n) -> 0 <= a j) : toLaurent {n} {R} (msMonomial 1 (fromExponent a)) = laurentMonomial a
+  => pmap (msMonomial 1) (fromExponent.to-from a>=0)
+
+\lemma toLaurent-var {n : Nat} {R : CRing} {j : Fin n} : toLaurent {n} {R} (mVar j) = laurentMonomial (singleExponent j 1)
+  => pmap (msMonomial 1) ide-right
+
+-- | The monomial with an exponent of degree `d` is homogeneous of degree `d`.
+\lemma fromExponent-homogen {n : Nat} {R : CRing} {a : LaurentExponent n} (a>=0 : \Pi (j : Fin n) -> 0 <= a j) {d : Nat} (ad : totalDegree a = d) : MPolyIsHomogen {_} {R} (msMonomial 1 (fromExponent a)) d
+  => transport (MPolyIsHomogen _) (pmap iabs $ inv (toExponent.degree _) *> pmap totalDegree (fromExponent.to-from a>=0) *> ad) (monomialHomogen (fromExponent a))
+  \where
+    \lemma monomialHomogen {J : \Set} {R : CRing} (x : PermSet J) : MPolyIsHomogen {_} {R} (msMonomial 1 x) (permSet-length x) \elim x
+      | in~ l => transport (MPolyIsHomogen __ l.len) homogen-ind.split (monomial-homogen 1 l)

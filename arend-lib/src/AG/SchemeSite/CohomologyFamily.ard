@@ -1,0 +1,128 @@
+{- | The Čech complex of a family of elements of a scheme site.
+ -   Let `c` be a monotone family of elements of a scheme site `F` indexed by a meet-semilattice `J` which is compatible with meets.
+ -   For example, `J` may be the semilattice of non-empty subsets of a finite set.
+ -   If the elements `c (u j)` cover `F` and the saturation of `F` is separated, then the cohomology of the saturation of a quasi-coherent module `M`
+ -   is isomorphic to the cohomology of the Čech complex which consists of modules `M (c a)` ({familyCohomology-equiv}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyBasic (globalValue)
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.Separated
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.ExtendTop
+\import Algebra.Module.ComplexPresheaf (LinearPresheaf)
+\import Algebra.Module.LinearMap
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Data.Maybe
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Topology.Locale.PreorderSite
+\open Cover
+\open SiteLocale
+
+-- | The value at an element of `F` of a global function on the saturation of `F`.
+\func siteValue.{u} {F : SchemeSite.{u}} (x : F) : RingHom (SatSite F).toScheme.GlobalSections (F.R x)
+  => overlapMap-sat.unlocalize RingHom.∘ overlapMap-basic.evalAt {SatSite F} {top {(SatSite F).toScheme.L}} {x,1} (member x)
+  \where {
+    \lemma member.{u} {F : SchemeSite.{u}} (x : F) : (top {(SatSite F).toScheme.L}).1 (x,1)
+      => (SatSite F).toScheme.L.top-univ {embed {(SatSite F).toSite} (x,1)} (cover-refl idp)
+
+    \lemma char.{u} {F : SchemeSite.{u}} (x : F) {r : (SatSite F).toScheme.GlobalSections} : globalValue {SatSite F} (x,1) r = locR (siteValue x r)
+      => inv $ presentationOverlap.locR_unlocalize _
+
+    \lemma natural.{u} {F : SchemeSite.{u}} {y x : F} (yx : y <= x) {r : (SatSite F).toScheme.GlobalSections} : F.R.Func yx (siteValue x r) = siteValue y r
+      => overlapMap-sat.unlocalize-natural {F} yx _ *> pmap overlapMap-sat.unlocalize (r.2 {(x,1), member x} {(y,1), member y} (overlapMap-sat.below {F} yx))
+  }
+
+-- | The presheaf of modules `M (c a)` over a ring which maps to the ring of global functions.
+\func familyPresheaf.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a) : LinearPresheaf.{u} K J \cowith
+  | sections a => LModule.pullback (siteValue (c a) RingHom.∘ phi) (M.mod-sections (c a))
+  | restrict {b} {a} p => \new LinearMap {
+    | func => M.mod-restrict (cm p)
+    | func-+ => (M.mod-restrict (cm p)).func-+
+    | func-*c {k} {x} => M.restrict_*c *> pmap (LModule.`*c {M.mod-sections (c b)} (M.mod-restrict (cm p) x)) (siteValue.natural (cm p))
+  }
+  | restrict-id => M.restrict-refl
+  | restrict-comp => M.restrict-any _ _ _
+
+-- | The family of modules `M (c a)` presents `M`.
+\func familyPresentation.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a)
+                             (meets : \Pi {a b : J} {x : F} -> x <= c a -> x <= c b -> Cover1 {F.toSite} x (c (a ∧ b))) : CechPresentation M phi (extendTop (familyPresheaf M phi c cm)) \cowith
+  | domain => IsProper
+  | domain-down {b} {a} => proper-down b a
+  | element {a} d => proper c a d
+  | element-mono {b} {a} p e d => proper-mono c cm b a p e d
+  | element-meet {a} {b} d e f => proper-meet c meets a b d e f
+  | scalar {a} d => siteValue (proper c a d) RingHom.∘ phi
+  | scalar-char {a} d {k} => siteValue.char (proper c a d) {phi k}
+  | value {a} => value M phi c cm a
+  | value_*c {a} d => value_*c M phi c cm a d
+  | value-equiv {a} => value-equiv M phi c cm a
+  | value-natural {b} {a} p e d => value-natural M phi c cm b a p e d
+  \where {
+    \func IsProper {J : \Type} (a : Maybe J) : \Prop \elim a
+      | nothing => Empty
+      | just _ => \Sigma
+
+    \lemma proper-down {J : MeetSemilattice} (b a : Maybe J) (p : TopSemilattice.leq a b) (d : IsProper a) : IsProper b \elim b, a, p, d
+      | just b, _, _, _ => ()
+      | nothing, just a, (), _
+
+    \func proper {J F : \Type} (c : J -> F) (a : Maybe J) (d : IsProper a) : F \elim a
+      | just a => c a
+
+    \lemma proper-mono {J : MeetSemilattice} {F : Preorder} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a) (b a : Maybe J) (p : TopSemilattice.leq a b) (e : IsProper b) (d : IsProper a) : proper c b e <= proper c a d \elim b, a
+      | just b, just a => cm p
+
+    \lemma proper-meet.{u} {F : SchemeSite.{u}} {J : MeetSemilattice} (c : J -> F) (meets : \Pi {a b : J} {x : F} -> x <= c a -> x <= c b -> Cover1 {F.toSite} x (c (a ∧ b)))
+                       (a b : Maybe J) (d : IsProper a) (e : IsProper b) (f : IsProper (TopSemilattice.meetTop a b)) {x : F} (p : x <= proper c a d) (q : x <= proper c b e) : Cover1 {F.toSite} x (proper c (TopSemilattice.meetTop a b) f) \elim a, b
+      | just a, just b => meets p q
+
+    \func value.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a) (a : Maybe J) (d : IsProper a)
+      : AddGroupHom (extendTop.extendSections (familyPresheaf M phi c cm) a) (M.mod-sections (proper c a d)) \elim a
+      | just a => AddGroupHom.id
+
+    \lemma value_*c.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a) (a : Maybe J) (d : IsProper a)
+                        {k : K} {x : extendTop.extendSections (familyPresheaf M phi c cm) a} : value M phi c cm a d (k *c x) = siteValue (proper c a d) (phi k) *c value M phi c cm a d x \elim a
+      | just a => idp
+
+    \lemma value-equiv.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a) (a : Maybe J) (d : IsProper a)
+      : IsEquiv (value M phi c cm a d) \elim a
+      | just a => inP idEquiv
+
+    \lemma value-natural.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a)
+                             (b a : Maybe J) (p : TopSemilattice.leq a b) (e : IsProper b) (d : IsProper a) {x : extendTop.extendSections (familyPresheaf M phi c cm) a}
+      : value M phi c cm b e (extendTop.extendRestrict (familyPresheaf M phi c cm) b a p x) = M.mod-restrict (proper-mono c cm b a p e d) (value M phi c cm a d x) \elim b, a
+      | just b, just a => pmap (M.mod-restrict {c b} {c a} __ x) prop-pi
+  }
+
+{- | The cohomology of the Čech complex of a family of elements `c` of a scheme site with respect to elements `c (u j)`.
+ -   The term of degree `p` of this complex consists of families of elements of modules `M (c (u_{i_0} ∧ ... ∧ u_{i_p}))` for `i_0 < ... < i_p`.
+ -}
+\func familyCohomology.{u} {F : SchemeSite.{u}} (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a) {n : Nat} (u : Array J n) (k : Nat) : LModule.{u} K
+  => cechCohomology (extendTop (familyPresheaf M phi c cm)) nothing (\new Array (Maybe J) n \lam j => just (u j)) k
+
+-- | The canonical map from the cohomology of the Čech complex of a family to the cohomology of the saturation.
+\func familyCohomologyMap.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a)
+                              (meets : \Pi {a b : J} {x : F} -> x <= c a -> x <= c b -> Cover1 {F.toSite} x (c (a ∧ b))) {n : Nat} (u : Array J n) (covers : \Pi (x : F) -> Cover {F.toSite} x (TSetIm \lam j => c (u j))) (k : Nat)
+  : LinearMap (familyCohomology M phi c cm u k) (LModule.pullback phi (cohomology {SatSite F} Xc Xs (SatModule M) k))
+  => siteCohomology Xc Xs (familyPresentation M phi c cm meets) {nothing} {n} {\new Array (Maybe J) n \lam j => just (u j)} (\lam j => ()) (\lam j => ()) covers k
+
+\lemma familyCohomology-equiv.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) (M : QuasiCoherentModule.{u} F) {K : Ring} (phi : RingHom K (SatSite F).toScheme.GlobalSections) {J : MeetSemilattice} (c : J -> F) (cm : \Pi {b a : J} -> b <= a -> c b <= c a)
+                              (meets : \Pi {a b : J} {x : F} -> x <= c a -> x <= c b -> Cover1 {F.toSite} x (c (a ∧ b))) {n : Nat} (u : Array J n) (covers : \Pi (x : F) -> Cover {F.toSite} x (TSetIm \lam j => c (u j))) (k : Nat)
+  : IsEquiv (familyCohomologyMap Xc Xs M phi c cm meets u covers k)
+  => siteCohomology-equiv Xc Xs (familyPresentation M phi c cm meets) {nothing} {n} {\new Array (Maybe J) n \lam j => just (u j)} (\lam j => ()) (\lam j => ()) covers k

@@ -1,0 +1,261 @@
+{- | Čech cohomology of sheaves of modules on ringed locales.
+ -   The augmented Čech complex of a quasi-coherent sheaf on an affine open with respect to an affine cover is exact ({cech-affine}).
+ -}
+
+\import AG.QuasiCoherentSheaf
+\import AG.RingedLocale
+\import AG.SchemeSite.AffineCover
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.FirstTerms
+\import Algebra.Module.Cech.Local
+\import Algebra.Module.Cech.Sublist
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.Lattice.CompleteLattice
+\import Order.PartialOrder
+\import Paths
+\open LModule
+
+{- | The modules `M (e v)` considered as modules over the ring of sections over `a`, where `e` maps opens to opens below `a`.
+ -   There are two important cases: `e` is the identity function if `a` is the top open, and `e v = a ∧ v` in general.
+ -}
+\func sectionPresheaf.{u} {S : RingedLocale.{u}} (M : ModulePresheaf.{u} S.R.F) (a : S.L) (e : S.L -> S.L) (e<= : \Pi {v w : S.L} -> v <= w -> e v <= e w) (ea : \Pi (v : S.L) -> e v <= a) : LinearPresheaf.{u} (S.R a) S.L \cowith
+  | sections v => pullback (S.R.F.Func (ea v)) (M.mod-sections (e v))
+  | restrict {v} {w} p => \new LinearMap {
+    | func => M.mod-restrict (e<= p)
+    | func-+ => (M.mod-restrict (e<= p)).func-+
+    | func-*c {r} {x} => M.restrict_*c *> pmap (*c {M.mod-sections (e v)} M.mod-restrict (e<= p) x) (M.restrict-ring _ _ _)
+  }
+  | restrict-id => M.restrict-refl
+  | restrict-comp => M.restrict-any _ _ _
+
+-- | The presheaf of modules over the ring of global sections.
+\func globalPresheaf.{u} {S : RingedLocale.{u}} (M : ModulePresheaf.{u} S.R.F) : LinearPresheaf.{u} S.GlobalSections S.L
+  => sectionPresheaf M top (\lam v => v) (\lam p => p) (\lam v => top-univ)
+
+-- | The presheaf `v ↦ M (a ∧ v)` of modules over the ring of sections over `a`.
+\func localPresheaf.{u} {S : RingedLocale.{u}} (M : ModulePresheaf.{u} S.R.F) (a : S.L) : LinearPresheaf.{u} (S.R a) S.L
+  => sectionPresheaf M a (\lam v => a ∧ v) (\lam p => S.L.meet-monotone <=-refl p) (\lam v => meet-left)
+
+-- | The intersection of `w` with elements of a list with indices from `I`.
+\func indexMeet {L : MeetSemilattice} (w : L) {n : Nat} (l : Array L n) (I : Array (Fin n)) : L \elim I
+  | nil => w
+  | i :: I => indexMeet (w ∧ l i) l I
+  \where {
+    \lemma below {L : MeetSemilattice} {w : L} {n : Nat} {l : Array L n} (I : Array (Fin n)) : indexMeet w l I <= w \elim I
+      | nil => <=-refl
+      | i :: I => below I <=∘ meet-left
+
+    \lemma univ {L : MeetSemilattice} {v w : L} {n : Nat} {l : Array L n} (I : Array (Fin n)) (vw : v <= w) (vl : \Pi (k : Fin I.len) -> v <= l (I k)) : v <= indexMeet w l I \elim I
+      | nil => vw
+      | i :: I => univ I (meet-univ vw (vl 0)) (\lam k => vl (suc k))
+
+    \lemma cond {L : MeetSemilattice} {w : L} {n : Nat} {l : Array L n} {I : Array (Fin n)} (k : Fin I.len) : indexMeet w l I <= l (I k) \elim I, k
+      | i :: I, 0 => below I <=∘ meet-right
+      | i :: I, suc k => cond k
+  }
+
+-- | A list of opens is an affine cover of `a` if it covers `a` and the intersections with `a` of its non-empty subfamilies are affine.
+\type IsAffineCover.{u} {S : RingedLocale.{u}} (a : S.L) {n : Nat} (l : Array S.L n) : \Prop
+  => \Sigma (a <= Join (TSetIm l)) (\Pi (i : Fin n) (I : Array (Fin n)) -> S.IsAffineOpen (indexMeet a l (i :: I)))
+
+-- | The augmented Čech complex of a sheaf on a covered open is exact in degree 0.
+\lemma cechSheaf-exact0.{u} {S : RingedLocale.{u}} (M : ModuleSheaf.{u} S) {w : S.L} {n : Nat} (l : Array S.L n) (c : w <= Join (TSetIm l)) : CochainComplex.IsExactAt {augmentedCech (globalPresheaf M) w l} 0
+  => cech-separated (globalPresheaf M) w l \lam {x} p => M.separated c \lam {d} {e} (inP (j,lj=e)) de dw =>
+      \have dj => meet-univ dw (de <=∘ =_<= (inv lj=e))
+      \in inv (M.restrict-any dj meet-left dw) *> pmap (M.mod-restrict dj) (p j) *> (M.mod-restrict dj).func-zro *> inv (M.mod-restrict dw).func-zro
+
+-- | The augmented Čech complex of a sheaf on a covered open is exact in degree 1.
+\lemma cechSheaf-exact1.{u} {S : RingedLocale.{u}} (M : ModuleSheaf.{u} S) {w : S.L} {n : Nat} (l : Array S.L n) (c : w <= Join (TSetIm l)) : CochainComplex.IsExactAt {augmentedCech (globalPresheaf M) w l} 1
+  => cech-glue (globalPresheaf M) w l \lam s p => M.glue (\lam j => w ∧ l j) (\lam j => meet-left) (meet-univ <=-refl c <=∘ S.L.Join-ldistr>= <=∘ S.L.SJoin-univ (later \lam {d} (inP (j,q)) => S.L.meet-monotone <=-refl (=_<= (inv q)) <=∘ Join-cond (TSetIm-con j))) s \lam i j => p i j _ _
+
+-- | The cohomology in degree 0 of a sheaf with respect to any cover is the module of global sections.
+\lemma cechSheaf-zero.{u} {S : RingedLocale.{u}} (M : ModuleSheaf.{u} S) {w : S.L} {n : Nat} (l : Array S.L n) (c : w <= Join (TSetIm l)) : IsEquiv (cechZero (globalPresheaf M) w l)
+  => cechZero-equiv (globalPresheaf M) w l (cechSheaf-exact0 M l c) (cechSheaf-exact1 M l c)
+
+-- | The augmented Čech complex of a quasi-coherent sheaf on an affine open with respect to an affine cover is exact.
+\lemma cech-affine.{u} {S : RingedLocale.{u}} (M : QuasiCoherentSheaf.{u} S) {a : S.L} (aff : S.IsAffineOpen a) {n : Nat} (l : Array S.L n) (c : IsAffineCover a l) : CochainComplex.IsExact {augmentedCech (globalPresheaf M) a l}
+  => \have r : IsBelow a a a => (<=-refl, <=-refl, <=-refl)
+     \in exact-reflect (ComplexPresheafMap.mapOver {cechMap toLocal l l (\lam j => belowStep (l j))} r)
+          (\lam k => cechMap-inj toLocal toLocal-inj l l (\lam j => belowStep (l j)) r k)
+          (\lam k => cechMap-surj toLocal toLocal-surj l l (\lam j => belowStep (l j)) r k) (cech-affine-local aff l c)
+  \where {
+    \type IsBelow (a v v' : S.L) : \Prop => \Sigma (v <= a) (v' <= v) (v <= v')
+
+    \lemma belowStep {a : S.L} (u : S.L) {v v' : S.L} (r : IsBelow a v v') : IsBelow a (v ∧ u) (v' ∧ u)
+      => (meet-left <=∘ r.1, S.L.meet-monotone r.2 <=-refl, S.L.meet-monotone r.3 <=-refl)
+
+    \func toLocal {a : S.L} : LinearPresheafMap (S.R.F.Func (top-univ {S.L} {a})) (IsBelow a) (globalPresheaf M) (localPresheaf M a) \cowith
+      | linearOver {v} {v'} r => \new LinearMap {
+        | func => M.mod-restrict (meet-right <=∘ r.2)
+        | func-+ => (M.mod-restrict _).func-+
+        | func-*c {_} {x} => M.restrict_*c *> pmap (*c {M.mod-sections (a ∧ v')} M.mod-restrict _ x) (M.restrict-ring _ _ (meet-left <=∘ top-univ) *> inv (M.restrict-ring _ _ _))
+      }
+      | linearOver-natural => M.restrict-any2
+
+    \lemma toLocal-inj {a v v' : S.L} (r : IsBelow a v v') : IsInj ((toLocal {_} {M} {a}).linearOver r)
+      => \lam p => inv (inverse r) *> pmap (M.mod-restrict _) p *> inverse r
+      \where
+        \lemma inverse {a v v' : S.L} (r : IsBelow a v v') {x : M.mod-sections v} : M.mod-restrict (meet-univ r.1 r.3) (M.mod-restrict (meet-right <=∘ r.2) x) = x
+          => M.restrict-any _ _ <=-refl *> M.restrict-refl
+
+    \lemma toLocal-surj {a v v' : S.L} (r : IsBelow a v v') : IsSurj ((toLocal {_} {M} {a}).linearOver r)
+      => \lam y => inP (M.mod-restrict (meet-univ r.1 r.3) y, M.restrict-any _ _ <=-refl *> M.restrict-refl)
+
+    -- | The intersections of `v` with elements of a list are affine.
+    \type AffineMeets (a : S.L) {n : Nat} (l : Array S.L n) (v : S.L) : \Prop => \Pi (I : Array (Fin n)) -> S.IsAffineOpen (a ∧ indexMeet v l I)
+
+    -- | `v'` is the intersection of `v` and `d`.
+    \type IsMeet (a d : S.L) {n : Nat} (l : Array S.L n) (v v' : S.L) : \Prop => \Sigma (AffineMeets a l v) (v' <= v) (v' <= d) (v ∧ d <= v')
+
+    \lemma meetStep {a d : S.L} {n : Nat} {l : Array S.L n} (j : Fin n) {v v' : S.L} (r : IsMeet a d l v v') : IsMeet a d l (v ∧ l j) (v' ∧ l j)
+      => (\lam I => r.1 (j :: I), S.L.meet-monotone r.2 <=-refl, meet-left <=∘ r.3, meet-univ (S.L.meet-monotone meet-left <=-refl <=∘ r.4) (meet-left <=∘ meet-right))
+
+    \func toMeet {a d : S.L} {n : Nat} {l : Array S.L n} : LinearPresheafMap RingHom.id (IsMeet a d l) (localPresheaf M a) (localPresheaf M a) \cowith
+      | linearOver r => (localPresheaf M a).restrict r.2
+      | linearOver-natural => M.restrict-any2
+
+    \lemma toMeet-localizing {a d : S.L} {da : d <= a} {x : S.R a} (dp : S.IsPrincipalOpenAt da x) {n : Nat} {l : Array S.L n} {v v' : S.L} (r : IsMeet a d l v v') : IsLocalizing {S.R a} {S.R a} RingHom.id x {(localPresheaf M a).sections v} {(localPresheaf M a).sections v'} ((toMeet {_} {M}).linearOver r)
+      => \have | p : S.IsPrincipalOpenAt (S.L.meet-monotone <=-refl r.2) (S.R.F.Func meet-left x) => S.IsPrincipalOpenAt-char.2 $
+                      <=-antisymmetric (meet-univ (S.L.meet-monotone <=-refl r.2) (meet-right <=∘ r.3)) (meet-univ (meet-left <=∘ meet-left) $ meet-univ (meet-left <=∘ meet-right) meet-right <=∘ r.4) *>
+                      S.IsPrincipalOpenAt-char.1 (S.principal_meet-left {_} {a ∧ v} meet-left da dp)
+               | L => M.isQuasiCoherentSheaf (r.1 nil) (S.L.meet-monotone <=-refl r.2) p
+         \in (\lam {m} q => \case ModuleLocalization.moduleLoc-inj1 L {m} {0} (q *> inv (M.mod-restrict _).func-zro) \with {
+                | inP (n,s) => inP (n, pmap (*c {M.mod-sections (a ∧ v)} m) (S.R.F.Func meet-left).func-pow *> s *> LModule.*c_zro-right {M.mod-sections (a ∧ v)})
+              },
+              \lam y => \case ModuleLocalization.moduleLoc-surj1 L y \with {
+                | inP (m,n,q) => inP (m, n, pmap (*c {M.mod-sections (a ∧ v')} y) (inv (M.restrict-ring (S.L.meet-monotone <=-refl r.2) meet-left meet-left) *> pmap (S.R.F.Func (S.L.meet-monotone <=-refl r.2)) (S.R.F.Func meet-left).func-pow) *> q)
+              })
+
+    \lemma cech-affine-local {a : S.L} (aff : S.IsAffineOpen a) {n : Nat} (l : Array S.L n) (c : IsAffineCover a l) : CochainComplex.IsExact {augmentedCech (localPresheaf M a) a l}
+      => \case principalCover-ideal aff {\lam d => ∃ (j : Fin n) (d <= l j)} covers \with {
+        | inP (fs,fc) => exact-local (augmentedCech (localPresheaf M a) a l) {map (\lam s => (s.1,s.2.1)) fs} (inv fc) \lam j {m} {z} p => \case (fs j).2.2 \with {
+          | inP (d, inP (k,dk), da, dp) =>
+            \let r : IsMeet a d l a d => (\case \elim __ \with {
+                | nil => transportInv S.IsAffineOpen (<=-antisymmetric meet-left $ meet-univ <=-refl <=-refl) aff
+                | i :: I => transportInv S.IsAffineOpen (<=-antisymmetric meet-right $ meet-univ (indexMeet.below (i :: I)) <=-refl) (c.2 i I)
+              }, da, <=-refl, meet-right)
+            \in boundary-local (ComplexPresheafMap.mapOver {cechMap (toMeet {_} {M}) l l (\lam j => meetStep j)} r) (cechMap-localizing (toMeet {_} {M}) (toMeet-localizing dp) l l (\lam j => meetStep j) r) m z $
+                  cech-contract_<= (localPresheaf M a) d l k dk m $ inv (SemilinearCochainMap.semiHom_diff {ComplexPresheafMap.mapOver {cechMap (toMeet {_} {M}) l l (\lam j => meetStep j)} r}) *>
+                    pmap (ComplexPresheafMap.mapOver {cechMap (toMeet {_} {M}) l l (\lam j => meetStep j)} r (suc m)) p *> AddMonoidHom.func-zro {ComplexPresheafMap.mapOver {cechMap (toMeet {_} {M}) l l (\lam j => meetStep j)} r (suc m)}
+        }
+      }
+      \where
+        \lemma covers : a <= Join (\lam d => Given (∃ (j : Fin n) (d <= l j)) (da : d <= a) ∃ (u : S.R a) (S.IsPrincipalOpenAt da u))
+          => meet-univ <=-refl c.1 <=∘ S.L.Join-ldistr>= <=∘ S.L.SJoin-univ (later \lam {e} (inP (j,q)) => aff.3 {a ∧ e} meet-left <=∘ Join-univ \lam {d} (db, s) => Join-cond $ later (inP (j, db <=∘ meet-right <=∘ =_<= (inv q)), db <=∘ meet-left, s))
+  }
+
+-- | A ringed locale is semi-separated if the intersection of two affine opens is affine.
+\type IsSemiSeparated.{u} (S : RingedLocale.{u}) : \Prop
+  => \Pi {a b : S.L} -> S.IsAffineOpen a -> S.IsAffineOpen b -> S.IsAffineOpen (a ∧ b)
+
+-- | In a semi-separated ringed locale, every list of affine opens which covers it is an affine cover.
+\lemma semiSeparated-cover.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) {n : Nat} {l : Array S.L n} (la : \Pi (j : Fin n) -> S.IsAffineOpen (l j)) (c : top <= Join (TSetIm l)) : IsAffineCover top l
+  => (c, \lam i I => meets (transportInv S.IsAffineOpen (<=-antisymmetric meet-right $ meet-univ top-univ <=-refl) (la i)) la I)
+  \where {
+    \lemma meets {a : S.L} (aff : S.IsAffineOpen a) {n : Nat} {l : Array S.L n} (la : \Pi (j : Fin n) -> S.IsAffineOpen (l j)) (I : Array (Fin n)) : S.IsAffineOpen (indexMeet a l I) \elim I
+      | nil => aff
+      | i :: I => meets (ss aff (la i)) la I
+  }
+
+-- | The class of finite affine covers of a semi-separated ringed locale.
+\func affineCovers.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) : AcyclicCovers (globalPresheaf M) top \cowith
+  | isPiece a => S.IsAffineOpen a
+  | isCovering l => top <= Join (TSetIm l)
+  | covering-left {l} {l'} c => c <=∘ Join-univ (TSetIm-elim \lam j => Join-cond (left-member l l' j))
+  | covering-right {l} {l'} c => c <=∘ Join-univ (TSetIm-elim \lam j => Join-cond (right-member l l' j))
+  | acyclic {x} xp {l} lp lc =>
+    \have aff => transportInv S.IsAffineOpen (<=-antisymmetric meet-right $ meet-univ top-univ <=-refl) xp
+    \in cech-affine M aff (\new l) (top-univ <=∘ lc, \lam i I => semiSeparated-cover.meets {S} {ss} (ss aff (lp i)) lp I)
+  \where {
+    \lemma left-member {A : \Type} (l l' : Array A) (j : Fin l.len) : TSetIm (l ++ l') (l j) \elim l, j
+      | x :: l, 0 => inP (0,idp)
+      | x :: l, suc j => \case left-member l l' j \with {
+        | inP (k,p) => inP (suc k, p)
+      }
+
+    \lemma right-member {A : \Type} (l l' : Array A) (j : Fin l'.len) : TSetIm (l ++ l') (l' j) \elim l
+      | nil => inP (j,idp)
+      | x :: l => \case right-member l l' j \with {
+        | inP (k,p) => inP (suc k, p)
+      }
+  }
+
+{- | The Čech cohomology of a quasi-coherent sheaf on a semi-separated ringed locale with respect to finite affine covers.
+ -   An element is a compatible family of Čech cohomology classes for all finite affine covers.
+ -   Thus, no choice of a cover is needed, and the evaluation at any such cover is an isomorphism ({affineCechCohomology-equiv}).
+ -   This definition makes sense only if a finite affine cover exists; otherwise, the module is trivial in every degree.
+ -   It is not defined in terms of derived functors, and a comparison with them is not proved.
+ -}
+\func affineCechCohomology.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) (n : Nat) : LModule.{u} S.GlobalSections
+  => CoverCohomology (affineCovers ss M) n
+
+-- | A finite list of affine opens covering the ringed locale.
+\type IsFiniteAffineCover.{u} {S : RingedLocale.{u}} (l : Array S.L) : \Prop
+  => \Sigma (\Pi (j : Fin l.len) -> S.IsAffineOpen (l j)) (top <= Join (TSetIm l))
+
+-- | The value of a cohomology class at a cover.
+\func affineCechCohomologyAt.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l : Array S.L} (c : IsFiniteAffineCover l) (n : Nat) : LinearMap (affineCechCohomology ss M n) (cechCohomology (globalPresheaf M) top l n)
+  => evaluateCover (affineCovers ss M) {l} (c.1,c.2) n
+
+\lemma affineCechCohomology-equiv.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l : Array S.L} (c : IsFiniteAffineCover l) (n : Nat) : IsEquiv (affineCechCohomologyAt ss M c n)
+  => evaluateCover-equiv (affineCovers ss M) {l} (c.1,c.2) n
+
+-- | The values at different covers are related by the maps induced by sublists.
+\lemma affineCechCohomologyAt-natural.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l l' : Array S.L} (c : IsFiniteAffineCover l) (c' : IsFiniteAffineCover l') (s : Sublist l l') {n : Nat} (h : affineCechCohomology ss M n)
+  : cechCohomologyMap (globalPresheaf M) top s n (affineCechCohomologyAt ss M c n h) = affineCechCohomologyAt ss M c' n h
+  => h.2 {l} {l'} (c.1,c.2) (c'.1,c'.2) s
+
+-- | The map from global sections to the cohomology in degree 0.
+\func affineCechZero.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) : LinearMap (LinearPresheaf.sections {globalPresheaf M} top) (affineCechCohomology ss M 0)
+  => coverZero (affineCovers ss M)
+
+\lemma affineCechZero-equiv.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l : Array S.L} (c : IsFiniteAffineCover l) : IsEquiv (affineCechZero ss M)
+  => coverZero-equiv (affineCovers ss M) {l} (c.1,c.2) (cechSheaf-zero M (\new l) c.2)
+
+\lemma affineCechCohomology-vanish.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l : Array S.L} (c : IsFiniteAffineCover l) {n : Nat} (p : l.len <= n) (h : affineCechCohomology ss M n) : h = 0
+  => coverCohomology-vanish (affineCovers ss M) {l} (c.1,c.2) p h
+
+-- | The cohomology of affine schemes is trivial in positive degrees.
+\lemma affineCechCohomology-affine.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) (aff : S.IsAffineScheme) {n : Nat} (h : affineCechCohomology ss M (suc n)) : h = 0
+  => affineCechCohomology-vanish ss M {top {S.L} :: nil} (\lam (0) => aff, Join-cond (inP (0,idp))) (suc<=suc zero<=_) h
+
+-- | The canonical map between the Čech cohomology modules with respect to two finite affine covers.
+\func coverComparison.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l l' : Array S.L} (c : IsFiniteAffineCover l) (c' : IsFiniteAffineCover l') (n : Nat)
+  : LinearMap (cechCohomology (globalPresheaf M) top l n) (cechCohomology (globalPresheaf M) top l' n)
+  => LinearMap.compose {S.GlobalSections} {cechCohomology (globalPresheaf M) top l n} {affineCechCohomology ss M n} {cechCohomology (globalPresheaf M) top l' n} (affineCechCohomologyAt ss M c' n) $ linearMap-inverse {S.GlobalSections} {affineCechCohomology ss M n} {cechCohomology (globalPresheaf M) top l n} (affineCechCohomologyAt ss M c n) (affineCechCohomology-equiv ss M c n)
+  \where {
+    \lemma isEquiv : IsEquiv (coverComparison ss M c c' n)
+      => IsEquiv.trans (IsEquiv.fromInjSurj {_} {_} {linearMap-inverse {S.GlobalSections} {affineCechCohomology ss M n} {cechCohomology (globalPresheaf M) top l n} (affineCechCohomologyAt ss M c n) (affineCechCohomology-equiv ss M c n)}
+            (\lam p => inv (IsEquiv.f_ret (affineCechCohomology-equiv ss M c n)) *> pmap (affineCechCohomologyAt ss M c n) p *> IsEquiv.f_ret (affineCechCohomology-equiv ss M c n))
+            (\lam h => inP (affineCechCohomologyAt ss M c n h, IsEquiv.ret_f (affineCechCohomology-equiv ss M c n)))) (affineCechCohomology-equiv ss M c' n)
+
+    -- | The canonical maps are compatible with the evaluation maps.
+    \lemma evaluate {h : affineCechCohomology ss M n} : coverComparison ss M c c' n (affineCechCohomologyAt ss M c n h) = affineCechCohomologyAt ss M c' n h
+      => pmap (affineCechCohomologyAt ss M c' n) (IsEquiv.ret_f (affineCechCohomology-equiv ss M c n))
+
+    -- | If one of the covers is a sublist of the other one, then the canonical map is induced by the restriction maps.
+    \lemma sublist (s : Sublist l l') {x : cechCohomology (globalPresheaf M) top l n} : coverComparison ss M c c' n x = cechCohomologyMap (globalPresheaf M) top s n x
+      => inv (affineCechCohomologyAt-natural ss M c c' s (IsEquiv.ret (affineCechCohomology-equiv ss M c n) x)) *> pmap (cechCohomologyMap (globalPresheaf M) top s n) (IsEquiv.f_ret (affineCechCohomology-equiv ss M c n))
+  }
+
+\lemma coverComparison-comp.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) (M : QuasiCoherentSheaf.{u} S) {l l' l'' : Array S.L} (c : IsFiniteAffineCover l) (c' : IsFiniteAffineCover l') (c'' : IsFiniteAffineCover l'') (n : Nat)
+                             {x : cechCohomology (globalPresheaf M) top l n} : coverComparison ss M c' c'' n (coverComparison ss M c c' n x) = coverComparison ss M c c'' n x
+  => coverComparison.evaluate {_} {ss} {M} {l'} {l''} {c'} {c''} {n} {IsEquiv.ret (affineCechCohomology-equiv ss M c n) x}

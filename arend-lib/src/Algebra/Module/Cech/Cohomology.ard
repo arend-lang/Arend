@@ -1,0 +1,185 @@
+{- | Independence of Čech cohomology of the choice of a cover.
+ -   A class of covers of an element `w` is described by {AcyclicCovers}. Its main axiom says that the augmented Čech complex on `w ∧ x` with respect to such a cover is exact
+ -   if `x` is an element which may occur in the covers.
+ -   For every two covers `c` and `c'`, their cohomology modules are isomorphic since they are both isomorphic to the cohomology of the union of `c` and `c'` ({AcyclicCovers.left-equiv}, {AcyclicCovers.right-equiv}).
+ -   The module {CoverCohomology} is defined without a choice of a cover, and it is isomorphic to the cohomology of every cover ({evaluateCover-equiv}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Sublist
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Nat
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | The cohomology of the Čech complex.
+\func cechCohomology.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (n : Nat) : LModule.{u} R
+  => CochainComplex.cohomology {cechComplex A w l} n
+
+-- | The map in cohomology induced by a sublist.
+\func cechCohomologyMap.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {l l' : Array L} (s : Sublist l l') (n : Nat) : LinearMap (cechCohomology A w l n) (cechCohomology A w l' n)
+  => cohomologyMap {R} {cechComplex A w l} {cechComplex A w l'} (cechSublistMap A w s) n
+
+\lemma cechCohomologyMap-id.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) {n : Nat} (c : cechCohomology A w l n) : cechCohomologyMap A w (Sublist.id l) n c = c
+  => cohomologyMap-id {R} {cechComplex A w l} (cechSublistMap A w (Sublist.id l)) (\lam n => cechSublist-id A l <=-refl (suc n)) c
+
+\lemma cechCohomologyMap-comp.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {l l' l'' : Array L} (s : Sublist l l') (t : Sublist l' l'') {n : Nat} (c : cechCohomology A w l n)
+  : cechCohomologyMap A w t n (cechCohomologyMap A w s n c) = cechCohomologyMap A w (Sublist.comp s t) n c
+  => cohomologyMap-comp {R} {cechComplex A w l} {cechComplex A w l'} {cechComplex A w l''} (cechSublistMap A w s) (cechSublistMap A w t) (cechSublistMap A w (Sublist.comp s t)) (\lam n => cechSublist-comp A s t <=-refl <=-refl <=-refl (suc n)) c
+
+\lemma cechCohomologyMap-equiv.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {l l' : Array L} (s : Sublist l l') (t : Sublist l' l) (p : Sublist.comp s t = Sublist.id l) (q : Sublist.comp t s = Sublist.id l') (n : Nat)
+  : IsEquiv (cechCohomologyMap A w s n)
+  => \have | st c : cechCohomologyMap A w t n (cechCohomologyMap A w s n c) = c => cechCohomologyMap-comp A w s t c *> pmap (cechCohomologyMap A w __ n c) p *> cechCohomologyMap-id A w l c
+           | ts c : cechCohomologyMap A w s n (cechCohomologyMap A w t n c) = c => cechCohomologyMap-comp A w t s c *> pmap (cechCohomologyMap A w __ n c) q *> cechCohomologyMap-id A w l' c
+     \in IsEquiv.fromInjSurj (\lam e => inv (st _) *> pmap (cechCohomologyMap A w t n) e *> st _) (\lam y => inP (cechCohomologyMap A w t n y, ts y))
+
+-- | The cohomology in positive degrees is trivial if the augmented Čech complex is exact.
+\lemma cechCohomology-exact.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) {n : Nat} (e : CochainComplex.IsExactAt {augmentedCech A w l} (suc (suc n))) (c : cechCohomology A w l (suc n)) : c = 0
+  => CochainComplex.exact-cohomology {cechComplex A w l} e c
+
+-- | The cohomology is trivial in degrees greater than or equal to the number of elements.
+\lemma cechCohomology-vanish.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) {n : Nat} (p : l.len <= n) (c : cechCohomology A w l n) : c = 0
+  => CochainComplex.exact-cohomology {cechComplex A w l} (\lam {x} _ => transportInv (CochainComplex.boundaries {cechComplex A w l} n) (cechPresheaf-vanish {R} {L} {A} {w} {l} (<=_<_suc p) x) $ SubLModule.contains_zro {CochainComplex.boundaries {cechComplex A w l} n}) c
+
+-- | The map from `A w` to the cohomology in degree 0.
+\func cechZero.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) : LinearMap (A.sections w) (cechCohomology A w l 0) \cowith
+  | func x => CochainComplex.cohomologyClass {cechComplex A w l} (cochain x) (CochainComplex.differential_differential {augmentedCech A w l})
+  | func-+ => pmap (quotientClass {_} {_} {CochainComplex.cocycleBoundaries {cechComplex A w l} 0}) $ ext $ AddMonoidHom.func-+ {cochain}
+  | func-*c => pmap (quotientClass {_} {_} {CochainComplex.cocycleBoundaries {cechComplex A w l} 0}) $ ext $ LinearMap.func-*c {cochain}
+  \where {
+    \func cochain : LinearMap (A.sections w) (CochainComplex.cochains {cechComplex A w l} 0)
+      => LinearMap.compose {R} {A.sections w} {CochainComplex.cochains {augmentedCech A w l} 0} {CochainComplex.cochains {augmentedCech A w l} 1} (CochainComplex.diff {augmentedCech A w l} 0) (cechAugmentation A w l)
+  }
+
+-- | If the augmented Čech complex is exact in the first two terms, then the cohomology in degree 0 is `A w`.
+\lemma cechZero-equiv.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (e0 : CochainComplex.IsExactAt {augmentedCech A w l} 0) (e1 : CochainComplex.IsExactAt {augmentedCech A w l} 1) : IsEquiv (cechZero A w l)
+  => IsEquiv.fromInjSurj
+      (AddGroupHom.injective {cechZero A w l} \lam p => IsEquiv.isInj (cechAugmentation.isEquiv A w l) $ e0 ((CochainComplex.cohomologyClass-zero {cechComplex A w l}).1 p) *> inv (AddMonoidHom.func-zro {cechAugmentation A w l}))
+      (\lam c => \case \elim c, CochainComplex.cohomologyClass-surj {cechComplex A w l} c \with {
+        | _, inP (x,p,idp) => \case e1 p \with {
+          | inP (y,q) => \case IsEquiv.isSurj (cechAugmentation.isEquiv A w l) y \with {
+            | inP (z,r) => inP (z, CochainComplex.cohomologyClass-equal {cechComplex A w l} $ AddGroup.toZero $ pmap (CochainComplex.diff {augmentedCech A w l} 0) r *> q)
+          }
+        }
+      })
+
+-- | The maps induced by sublists commute with the maps from `A w`.
+\lemma cechZero-natural.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {l l' : Array L} (s : Sublist l l') (x : A.sections w) : cechCohomologyMap A w s 0 (cechZero A w l x) = cechZero A w l' x
+  => CochainComplex.cohomologyClass-equal {cechComplex A w l'} $ AddGroup.toZero $ SemilinearCochainMap.semiHom_diff {ComplexPresheafMap.mapOver {cechSublist A s} <=-refl} *> pmap (CochainComplex.diff {augmentedCech A w l'} 0) (augmentation A s <=-refl x)
+  \where {
+    \lemma augmentation.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {w : L} {l l' : Array L} (s : Sublist l l') (r : w <= w) (x : A.sections w) : ComplexPresheafMap.mapOver {cechSublist A s} r 0 (cechAugmentation A w l x) = cechAugmentation A w l' x \elim l, l', s
+      | nil, _, sublist-nil idp => A.restrict-id
+      | x' :: l, l', sublist-drop s => augmentation A s r x
+      | x' :: l, _, sublist-keep idp _ s => augmentation A s r x
+  }
+
+-- | A class of covers of `w`. Covers are arrays of elements satisfying {isPiece}.
+\record AcyclicCovers.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {
+  | isPiece : L -> \Prop
+  | isCovering : Array L -> \Prop
+  | covering-left {l l' : Array L} : isCovering l -> isCovering (l ++ l')
+  | covering-right {l l' : Array L} : isCovering l' -> isCovering (l ++ l')
+  | acyclic {x : L} (xp : isPiece x) {l : Array L} (lp : \Pi (j : Fin l.len) -> isPiece (l j)) (lc : isCovering l) : CochainComplex.IsExact {augmentedCech A (w ∧ x) l}
+
+  \func IsCover (l : Array L) : \Prop
+    => \Sigma (\Pi (j : Fin l.len) -> isPiece (l j)) (isCovering l)
+
+  \lemma pieces-++ {l l' : Array L} (p : \Pi (j : Fin l.len) -> isPiece (l j)) (q : \Pi (j : Fin l'.len) -> isPiece (l' j)) (j : Fin (DArray.len {l ++ l'})) : isPiece ((l ++ l') j) \elim l, j
+    | nil, j => q j
+    | x :: l, 0 => p 0
+    | x :: l, suc j => pieces-++ {_} {l} (\lam j => p (suc j)) q j
+
+  \lemma cover-++ {l l' : Array L} (c : IsCover l) (c' : IsCover l') : IsCover (l ++ l')
+    => (pieces-++ c.1 c'.1, covering-left c.2)
+
+  -- | Adding elements to the end of a cover does not change the cohomology.
+  \lemma left-equiv {l : Array L} (c : IsCover l) {l' : Array L} (p : \Pi (j : Fin l'.len) -> isPiece (l' j)) (n : Nat) : IsEquiv (cechCohomologyMap A w (Sublist.left l l') n) \elim l'
+    | nil => cechCohomologyMap-equiv A w (Sublist.left l nil) (Sublist.left-inverse l) Sublist.left_left-inverse Sublist.left-inverse_left n
+    | x :: l' => transport (\lam (s : Sublist (l ++ x :: l') l) => IsEquiv (cechCohomologyMap A w s n)) (Sublist.deletion_left l x l') $
+        transport IsEquiv (ext $ cechCohomologyMap-comp A w (Sublist.deletion l x l') (Sublist.left l l')) $
+        IsEquiv.trans {_} {_} {_} {cechCohomologyMap A w (Sublist.deletion l x l') n} (cechDeletion-equiv A w l x l' (acyclic (p 0) (pieces-++ c.1 (\lam j => p (suc j))) (covering-left c.2)) n) (left-equiv c (\lam j => p (suc j)) n)
+
+  -- | Adding elements to the beginning of a cover does not change the cohomology.
+  \lemma right-equiv {l : Array L} (p : \Pi (j : Fin l.len) -> isPiece (l j)) {l' : Array L} (c : IsCover l') (n : Nat) : IsEquiv (cechCohomologyMap A w (Sublist.right l l') n) \elim l
+    | nil => transport IsEquiv (ext \lam x => inv (cechCohomologyMap-id A w l' x)) (inP idEquiv)
+    | x :: l => transport (\lam (s : Sublist (x :: (l ++ l')) l') => IsEquiv (cechCohomologyMap A w {x :: (l ++ l')} {l'} s n)) (path \lam i => sublist-drop (Sublist.comp-left (Sublist.right l l') i)) $
+        transport IsEquiv (ext $ cechCohomologyMap-comp A w (Sublist.deletion nil x (l ++ l')) (Sublist.right l l')) $
+        IsEquiv.trans {_} {_} {_} {cechCohomologyMap A w (Sublist.deletion nil x (l ++ l')) n} (cechDeletion-equiv A w nil x (l ++ l') (acyclic (p 0) (pieces-++ {_} {l} (\lam j => p (suc j)) c.1) (covering-right c.2)) n) (right-equiv {_} {l} (\lam j => p (suc j)) c n)
+
+  \type CompatibleFamily (n : Nat) => \Sigma (h : \Pi {l : Array L} -> IsCover l -> cechCohomology A w l n) (\Pi {l l' : Array L} (c : IsCover l) (c' : IsCover l') (s : Sublist l l') -> cechCohomologyMap A w s n (h c) = h c')
+}
+
+\lemma family-ext.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {C : AcyclicCovers.{u} A w} {n : Nat} {h h' : AcyclicCovers.CompatibleFamily.{u} {C} n} (p : \Pi (l : Array L) (c : AcyclicCovers.IsCover.{u} {C} l) -> h.1 c = h'.1 c) : h = h'
+  => ext $ path \lam i {l} c => p l c i
+
+-- | The cohomology of `A` on `w` defined as the module of compatible families of cohomology classes of all covers.
+\instance CoverCohomology.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) (n : Nat) : LModule R (AcyclicCovers.CompatibleFamily.{u} {C} n)
+  | zro => (\lam {l} _ => AddPointed.zro {cechCohomology.{u} A w l n}, \lam c c' s => (cechCohomologyMap A w s n).func-zro)
+  | + h h' => (\lam {l} c => h.1 c AddMonoid.+ {cechCohomology.{u} A w l n} h'.1 c, \lam {l} {l'} c c' s => (cechCohomologyMap A w s n).func-+ *> pmap2 (AddMonoid.+ {cechCohomology A w l' n}) (h.2 c c' s) (h'.2 c c' s))
+  | zro-left {x} => family-ext {_} {_} {A} {w} {C} \lam l c => AddMonoid.zro-left {cechCohomology A w l n} {x.1 c}
+  | +-assoc {x} {y} {z} => family-ext {_} {_} {A} {w} {C} \lam l c => AddMonoid.+-assoc {cechCohomology A w l n} {x.1 c} {y.1 c} {z.1 c}
+  | +-comm {x} {y} => family-ext {_} {_} {A} {w} {C} \lam l c => AbMonoid.+-comm {cechCohomology A w l n} {x.1 c} {y.1 c}
+  | negative h => (\lam {l} c => AddGroup.negative {cechCohomology.{u} A w l n} (h.1 c), \lam {l} {l'} c c' s => (cechCohomologyMap A w s n).func-negative *> pmap (AddGroup.negative {cechCohomology A w l' n}) (h.2 c c' s))
+  | negative-left {x} => family-ext {_} {_} {A} {w} {C} \lam l c => AddGroup.negative-left {cechCohomology A w l n} {x.1 c}
+  | *c r h => (\lam {l} c => r LModule.*c {cechCohomology.{u} A w l n} h.1 c, \lam {l} {l'} c c' s => (cechCohomologyMap A w s n).func-*c *> pmap (r LModule.*c {cechCohomology A w l' n} __) (h.2 c c' s))
+  | *c-assoc {r} {t} {x} => family-ext {_} {_} {A} {w} {C} \lam l c => LModule.*c-assoc {cechCohomology A w l n} {r} {t} {x.1 c}
+  | *c-ldistr {r} {x} {y} => family-ext {_} {_} {A} {w} {C} \lam l c => LModule.*c-ldistr {cechCohomology A w l n} {r} {x.1 c} {y.1 c}
+  | *c-rdistr {r} {t} {x} => family-ext {_} {_} {A} {w} {C} \lam l c => LModule.*c-rdistr {cechCohomology A w l n} {r} {t} {x.1 c}
+  | ide_*c {x} => family-ext {_} {_} {A} {w} {C} \lam l c => LModule.ide_*c {cechCohomology A w l n} {x.1 c}
+
+-- | The value of a compatible family at a cover.
+\func evaluateCover.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) {l : Array L} (c : C.IsCover l) (n : Nat) : LinearMap (CoverCohomology C n) (cechCohomology A w l n) \cowith
+  | func h => h.1 c
+  | func-+ => idp
+  | func-*c => idp
+
+-- | The cohomology does not depend on the choice of a cover.
+\lemma evaluateCover-equiv.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) {l : Array L} (c : C.IsCover l) (n : Nat) : IsEquiv (evaluateCover C c n)
+  => IsEquiv.fromInjSurj
+      (\lam {h} {h'} p => family-ext {_} {_} {A} {w} {C} \lam l' c' =>
+        \have q : h.1 (C.cover-++ c c') = h'.1 (C.cover-++ c c') => IsEquiv.isInj (C.left-equiv c c'.1 n) $ h.2 _ c _ *> p *> inv (h'.2 _ c _)
+        \in inv (h.2 _ c' (Sublist.right l l')) *> pmap (cechCohomologyMap A w (Sublist.right l l') n) q *> h'.2 _ c' _)
+      (\lam x => \case IsEquiv.isSurj (C.right-equiv c.1 c n) x \with {
+        | inP (y,p) => inP (family c (cechCohomologyMap A w (Sublist.left l l) n y), pmap (cechCohomologyMap A w (Sublist.right l l) n) (IsEquiv.ret_f (C.left-equiv c c.1 n)) *> p)
+      })
+  \where {
+    \func family.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {C : AcyclicCovers A w} {l : Array L} (c : C.IsCover l) {n : Nat} (x : cechCohomology A w l n) : C.CompatibleFamily n
+      => (\lam {l'} c' => cechCohomologyMap A w (Sublist.right l l') n $ IsEquiv.ret (C.left-equiv c c'.1 n) x,
+          \lam {l'} {l''} c' c'' s =>
+            \have p => IsEquiv.isInj (C.left-equiv c c''.1 n) {cechCohomologyMap A w (Sublist.append l s) n $ IsEquiv.ret (C.left-equiv c c'.1 n) x} {IsEquiv.ret (C.left-equiv c c''.1 n) x} $
+                          cechCohomologyMap-comp A w _ _ _ *> pmap (cechCohomologyMap A w __ n _) (Sublist.append_left l s) *> IsEquiv.f_ret (C.left-equiv c c'.1 n) *> inv (IsEquiv.f_ret (C.left-equiv c c''.1 n))
+            \in cechCohomologyMap-comp A w _ _ _ *> pmap (cechCohomologyMap A w __ n _) (inv $ Sublist.append_right l s) *> inv (cechCohomologyMap-comp A w _ _ _) *> pmap (cechCohomologyMap A w (Sublist.right l l'') n) p)
+  }
+
+-- | The map from `A w` to the cohomology in degree 0.
+\func coverZero.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) : LinearMap (A.sections w) (CoverCohomology C 0) \cowith
+  | func x => (\lam {l} _ => cechZero A w l x, \lam _ _ s => cechZero-natural A w s x)
+  | func-+ => family-ext {_} {_} {A} {w} {C} \lam l c => (cechZero A w l).func-+
+  | func-*c => family-ext {_} {_} {A} {w} {C} \lam l c => (cechZero A w l).func-*c
+
+-- | If the sheaf condition holds for some cover, then the cohomology in degree 0 is `A w`.
+\lemma coverZero-equiv.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) {l : Array L} (c : C.IsCover l) (e : IsEquiv (cechZero A w l)) : IsEquiv (coverZero C)
+  => IsEquiv.fromInjSurj (\lam p => IsEquiv.isInj e $ pmap (evaluateCover C c 0) p) \lam h => \case IsEquiv.isSurj e (h.1 c) \with {
+    | inP (x,p) => inP (x, IsEquiv.isInj (evaluateCover-equiv C c 0) p)
+  }
+
+-- | The cohomology is trivial in degrees greater than or equal to the number of elements of some cover.
+\lemma coverCohomology-vanish.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) {l : Array L} (c : C.IsCover l) {n : Nat} (p : l.len <= n) (h : CoverCohomology C n) : h = 0
+  => IsEquiv.isInj (evaluateCover-equiv C c n) $ cechCohomology-vanish A w l p _

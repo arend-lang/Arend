@@ -36,7 +36,7 @@
 -- | The intersection of the two pieces is the basic open of `overlap`.
 \lemma glueSite-overlap.{u} {A1 A2 C : CRing.{u}} {f1 : RingHom A1 C} {f2 : RingHom A2 C} {x1 : A1} {l1 : Localization (powers x1) C f1} {x2 : A2} {l2 : Localization (powers x2) C f2}
   : \let X => SatSite (glueSite l1 l2) \in embed {X.toSite} (chart1,1) ∧ {X.toScheme.L} embed {X.toSite} (chart2,1) = {X.toScheme.L} embed {X.toSite} (overlap,1)
-  => embed-meet {glueSite l1 l2} {chart1} {chart2} {overlap} () () \lam {z} => below-both {z}
+  => embed-meet-sat {glueSite l1 l2} {chart1} {chart2} {overlap} () () \lam {z} => below-both {z}
   \where {
     \lemma below-both {p : GluePoint} (c1 : p <= chart1) (c2 : p <= chart2) : p <= overlap \elim p
       | overlap => ()

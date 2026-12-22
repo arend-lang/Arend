@@ -120,7 +120,7 @@
 \func closedPullback.{u} {Y T X : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} (fc : IsClosedImmersion f) (g : SchemeSiteHom T X)
   : Pullback {SatSchemeSitePrecat.{u}} {Y} {T} {X} f g (VanishingSatSite (pullbackIdeal g (closedIdeal f fc)))
   => \let I => closedIdeal f fc
-     \in Pullback.fromIsoOver (satPullback {VanishingSatSite I} {T} {X} {VanishingSatSite (pullbackIdeal g I)} (vanishingPullback I g)) (Iso.composite (closedLift-iso f fc) (satCounit-iso {VanishingSatSite I})) (closedLift-comp {Y} {X} {f} {fc})
+     \in Pullback.fromIsoOver (pullback-sat {VanishingSatSite I} {T} {X} {VanishingSatSite (pullbackIdeal g I)} (vanishingPullback I g)) (Iso.composite (closedLift-iso f fc) (satCounit-iso {VanishingSatSite I})) (closedLift-comp {Y} {X} {f} {fc})
 
 -- | Closed immersions of saturated scheme sites are stable under pullbacks.
 \lemma closed-pullback.{u} {Y T X : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} (fc : IsClosedImmersion f) {g : SchemeSiteHom T X} (P : Pullback {SatSchemeSitePrecat.{u}} {Y} {T} {X} f g)

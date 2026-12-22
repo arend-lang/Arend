@@ -1,0 +1,190 @@
+{- | Presheaves of modules and of cochain complexes on a meet-semilattice.
+ -   The main construction is {fiberPresheaf}: for a presheaf `P` of complexes and an element `u`, it maps `w` to the fiber of the restriction from `P w` to `P (w ∧ u)`.
+ -   Maps of presheaves ({ComplexPresheafMap}) are defined over an arbitrary relation between the bases and an arbitrary ring homomorphism.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open LModule
+
+-- | A presheaf of modules over a fixed ring.
+\record LinearPresheaf.{u} (R : Ring) (L : MeetSemilattice)
+  | sections : L -> LModule.{u} R
+  | restrict {b a : L} (p : b <= a) : LinearMap (sections a) (sections b)
+  | restrict-id {a : L} {p : a <= a} {x : sections a} : restrict p x = x
+  | restrict-comp {c b a : L} {cb : c <= b} {ba : b <= a} {ca : c <= a} {x : sections a} : restrict cb (restrict ba x) = restrict ca x
+
+-- | A presheaf of cochain complexes.
+\record ComplexPresheaf.{u} (R : Ring) (L : MeetSemilattice) {
+  | complexes : L -> CochainComplex.{u} R
+  | complexRestrict {b a : L} (p : b <= a) : CochainMap (complexes a) (complexes b)
+  | complexRestrict-id {a : L} {p : a <= a} {n : Nat} {x : CochainComplex.cochains {complexes a} n} : complexRestrict p n x = x
+  | complexRestrict-comp {c b a : L} {cb : c <= b} {ba : b <= a} {ca : c <= a} {n : Nat} {x : CochainComplex.cochains {complexes a} n} : complexRestrict cb n (complexRestrict ba n x) = complexRestrict ca n x
+
+  \lemma complexRestrict-inverse {b a : L} (p : b <= a) (q : a <= b) {n : Nat} {x : CochainComplex.cochains {complexes b} n} : complexRestrict p n (complexRestrict q n x) = x
+    => complexRestrict-comp {_} {_} {_} {_} {_} {_} {L.<=-refl} *> complexRestrict-id
+
+  \lemma complexRestrict-equiv {b a : L} (p : b <= a) (q : a <= b) {n : Nat} : IsEquiv (complexRestrict p n)
+    => IsEquiv.fromInjSurj (\lam e => inv (complexRestrict-inverse q p) *> pmap (complexRestrict q n) e *> complexRestrict-inverse q p) (\lam y => inP (complexRestrict q n y, complexRestrict-inverse p q))
+}
+
+-- | A map of complexes which is linear over a homomorphism of rings.
+\record SemilinearCochainMap.{u} {R S : Ring} (h : RingHom R S) (Dom : CochainComplex.{u} R) (Cod : CochainComplex.{u} S) (\coerce semiHom : \Pi (n : Nat) -> LinearMap (Dom.cochains n) (pullback h (Cod.cochains n))) {
+  | semiHom_diff {n : Nat} {x : Dom.cochains n} : semiHom (suc n) (Dom.diff n x) = Cod.diff n (semiHom n x)
+} \where {
+  \func fromLinear.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) : SemilinearCochainMap RingHom.id C D \cowith
+    | semiHom n => f n
+    | semiHom_diff => f.hom_diff
+
+  \func toLinear.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : SemilinearCochainMap RingHom.id C D) : CochainMap C D \cowith
+    | hom n => f n
+    | hom_diff => f.semiHom_diff
+}
+
+-- | A commutative square of complexes induces a map between the fibers.
+\func fiberMap.{u} {R S : Ring} {h : RingHom R S} {C D : CochainComplex.{u} R} {f : CochainMap C D} {C' D' : CochainComplex.{u} S} {f' : CochainMap C' D'}
+                   (a : SemilinearCochainMap h C C') (b : SemilinearCochainMap h D D') (p : \Pi (n : Nat) (x : C.cochains n) -> b n (f n x) = f' n (a n x)) : SemilinearCochainMap h (fiberComplex f) (fiberComplex f') \cowith
+  | semiHom => map a b
+  | semiHom_diff {n} {x} => map_diff p n x
+  \where {
+    \func map.{u} {R S : Ring} {h : RingHom R S} {C D : CochainComplex.{u} R} {C' D' : CochainComplex.{u} S} (a : SemilinearCochainMap h C C') (b : SemilinearCochainMap h D D') (n : Nat)
+      : LinearMap (fiberCochains C D n) (pullback h (fiberCochains C' D' n)) \elim n
+      | 0 => a 0
+      | suc n => \new LinearMap {
+        | func s => (a (suc n) s.1, b n s.2)
+        | func-+ => ext ((a (suc n)).func-+, (b n).func-+)
+        | func-*c => ext ((a (suc n)).func-*c, (b n).func-*c)
+      }
+
+    \lemma map_diff.{u} {R S : Ring} {h : RingHom R S} {C D : CochainComplex.{u} R} {f : CochainMap C D} {C' D' : CochainComplex.{u} S} {f' : CochainMap C' D'}
+                        {a : SemilinearCochainMap h C C'} {b : SemilinearCochainMap h D D'} (p : \Pi (n : Nat) (x : C.cochains n) -> b n (f n x) = f' n (a n x)) (n : Nat) (x : fiberCochains C D n)
+      : map a b (suc n) (fiberComplex.fiberDiff f n x) = fiberComplex.fiberDiff f' n (map a b n x) \elim n
+      | 0 => ext (a.semiHom_diff, p 0 x)
+      | suc n => ext (a.semiHom_diff, (b (suc n)).func-minus *> pmap2 (-) (p _ _) b.semiHom_diff)
+  }
+
+-- | The complex which consists of a module in degree 0.
+\func concentratedComplex.{u} {R : Ring} (M : LModule.{u} R) : CochainComplex.{u} R \cowith
+  | cochains => concentratedCochains M
+  | diff n => zeroMap
+  | differential_differential => idp
+  \where {
+    \instance ZeroLModule (R : Ring) : LModule R (\Sigma)
+      | zro => ()
+      | + _ _ => ()
+      | zro-left => idp
+      | +-assoc => idp
+      | +-comm => idp
+      | negative _ => ()
+      | negative-left => idp
+      | *c _ _ => ()
+      | *c-assoc => idp
+      | *c-ldistr => idp
+      | *c-rdistr => idp
+      | ide_*c => idp
+
+    \func concentratedCochains.{u} {R : Ring} (M : LModule.{u} R) (n : Nat) : LModule.{u} R \elim n
+      | 0 => M
+      | suc n => ZeroLModule R
+
+    \func zeroMap {R : Ring} {M : LModule R} : LinearMap M (ZeroLModule R) \cowith
+      | func _ => ()
+      | func-+ => idp
+      | func-*c => idp
+
+    \protected \func map.{u} {R S : Ring} {h : RingHom R S} {M : LModule.{u} R} {N : LModule.{u} S} (f : LinearMap M (pullback h N)) (n : Nat) : LinearMap (concentratedCochains M n) (pullback h (concentratedCochains N n)) \elim n
+      | 0 => f
+      | suc n => \new LinearMap {
+        | func _ => ()
+        | func-+ => idp
+        | func-*c => idp
+      }
+  }
+
+\func concentratedMap.{u} {R S : Ring} {h : RingHom R S} {M : LModule.{u} R} {N : LModule.{u} S} (f : LinearMap M (pullback h N)) : SemilinearCochainMap h (concentratedComplex M) (concentratedComplex N) \cowith
+  | semiHom => concentratedComplex.map {R} {S} {h} f
+  | semiHom_diff => idp
+
+-- | A presheaf of modules considered as a presheaf of complexes concentrated in degree 0.
+\func concentratedPresheaf.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) : ComplexPresheaf.{u} R L \cowith
+  | complexes w => concentratedComplex (A.sections w)
+  | complexRestrict {b} {a} p => SemilinearCochainMap.toLinear {R} {concentratedComplex (A.sections a)} {concentratedComplex (A.sections b)} (concentratedMap {R} {R} {RingHom.id} (A.restrict p))
+  | complexRestrict-id {a} {p} {n} => \case \elim n \return \Pi {x : concentratedComplex.concentratedCochains (A.sections a) n} -> concentratedComplex.map {_} {_} {RingHom.id} (A.restrict p) n x = x \with {
+    | 0 => A.restrict-id
+    | suc n => idp
+  }
+  | complexRestrict-comp {c} {b} {a} {cb} {ba} {ca} {n} => \case \elim n \return \Pi {x : concentratedComplex.concentratedCochains (A.sections a) n} -> concentratedComplex.map {_} {_} {RingHom.id} (A.restrict cb) n (concentratedComplex.map {_} {_} {RingHom.id} (A.restrict ba) n x) = concentratedComplex.map {_} {_} {RingHom.id} (A.restrict ca) n x \with {
+    | 0 => A.restrict-comp
+    | suc n => idp
+  }
+
+-- | The presheaf of the fibers of the restrictions from `w` to `w ∧ u`.
+\func fiberPresheaf.{u} {R : Ring} {L : MeetSemilattice} (P : ComplexPresheaf.{u} R L) (u : L) : ComplexPresheaf.{u} R L \cowith
+  | complexes w => fiberComplex (P.complexRestrict (meet-left {L} {w} {u}))
+  | complexRestrict {b} {a} p => SemilinearCochainMap.toLinear {R} {fiberComplex (P.complexRestrict (meet-left {L} {a} {u}))} {fiberComplex (P.complexRestrict (meet-left {L} {b} {u}))} (restr P u p)
+  | complexRestrict-id {a} {p} {n} {x} => restr-id {R} {L} {P} {u} {a} {p} n x
+  | complexRestrict-comp {c} {b} {a} {cb} {ba} {ca} {n} {x} => restr-comp {R} {L} {P} {u} {c} {b} {a} {cb} {ba} {ca} n x
+  \where {
+    \func restr.{u} {R : Ring} {L : MeetSemilattice} (P : ComplexPresheaf.{u} R L) (u : L) {b a : L} (p : b <= a)
+      : SemilinearCochainMap RingHom.id (fiberComplex (P.complexRestrict (meet-left {L} {a} {u}))) (fiberComplex (P.complexRestrict (meet-left {L} {b} {u})))
+      => fiberMap (SemilinearCochainMap.fromLinear $ P.complexRestrict p) (SemilinearCochainMap.fromLinear $ P.complexRestrict $ L.meet-monotone p <=-refl)
+          \lam n x => P.complexRestrict-comp {_} {_} {_} {_} {_} {meet-left <=∘ p} *> inv P.complexRestrict-comp
+
+    \lemma restr-id.{u} {R : Ring} {L : MeetSemilattice} {P : ComplexPresheaf.{u} R L} {u : L} {a : L} {p : a <= a} (n : Nat) (x : CochainComplex.cochains {fiberComplex (P.complexRestrict (meet-left {L} {a} {u}))} n)
+      : restr P u p n x = x \elim n
+      | 0 => P.complexRestrict-id
+      | suc n => ext (P.complexRestrict-id, P.complexRestrict-id)
+
+    \lemma restr-comp.{u} {R : Ring} {L : MeetSemilattice} {P : ComplexPresheaf.{u} R L} {u : L} {c b a : L} {cb : c <= b} {ba : b <= a} {ca : c <= a} (n : Nat) (x : CochainComplex.cochains {fiberComplex (P.complexRestrict (meet-left {L} {a} {u}))} n)
+      : restr P u cb n (restr P u ba n x) = restr P u ca n x \elim n
+      | 0 => P.complexRestrict-comp
+      | suc n => ext (P.complexRestrict-comp, P.complexRestrict-comp)
+  }
+
+-- | A map between presheaves of complexes over a relation between the bases.
+\record ComplexPresheafMap.{u} {R S : Ring} (h : RingHom R S) {L L' : MeetSemilattice} (Rel : L -> L' -> \Prop) (P : ComplexPresheaf.{u} R L) (Q : ComplexPresheaf.{u} S L') {
+  | mapOver {w : L} {w' : L'} (r : Rel w w') : SemilinearCochainMap h (P.complexes w) (Q.complexes w')
+  | mapOver-natural {w v : L} {w' v' : L'} {r : Rel w w'} {s : Rel v v'} {p : v <= w} {p' : v' <= w'} {n : Nat} {x : CochainComplex.cochains {P.complexes w} n}
+    : mapOver s n (P.complexRestrict p n x) = Q.complexRestrict p' n (mapOver r n x)
+}
+
+-- | A map between presheaves of modules over a relation between the bases.
+\record LinearPresheafMap.{u} {R S : Ring} (h : RingHom R S) {L L' : MeetSemilattice} (Rel : L -> L' -> \Prop) (A : LinearPresheaf.{u} R L) (B : LinearPresheaf.{u} S L') {
+  | linearOver {w : L} {w' : L'} (r : Rel w w') : LinearMap (A.sections w) (pullback h (B.sections w'))
+  | linearOver-natural {w v : L} {w' v' : L'} {r : Rel w w'} {s : Rel v v'} {p : v <= w} {p' : v' <= w'} {x : A.sections w}
+    : linearOver s (A.restrict p x) = B.restrict p' (linearOver r x)
+}
+
+\func concentratedPresheafMap.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+  : ComplexPresheafMap h Rel (concentratedPresheaf A) (concentratedPresheaf B) \cowith
+  | mapOver r => concentratedMap (f.linearOver r)
+  | mapOver-natural {w} {v} {w'} {v'} {r} {s} {p} {p'} {n} => \case \elim n \return \Pi {x : concentratedComplex.concentratedCochains (A.sections w) n} -> concentratedComplex.map (f.linearOver s) n (concentratedComplex.map {_} {_} {RingHom.id} (A.restrict p) n x) = concentratedComplex.map {_} {_} {RingHom.id} (B.restrict p') n (concentratedComplex.map (f.linearOver r) n x) \with {
+    | 0 => f.linearOver-natural
+    | suc n => idp
+  }
+
+\func fiberPresheafMap.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {P : ComplexPresheaf.{u} R L} {Q : ComplexPresheaf.{u} S L'} (f : ComplexPresheafMap h Rel P Q)
+                           {u : L} {u' : L'} (step : \Pi {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ u) (w' ∧ u')) : ComplexPresheafMap h Rel (fiberPresheaf P u) (fiberPresheaf Q u') \cowith
+  | mapOver r => fiberMap (f.mapOver r) (f.mapOver (step r)) \lam n x => f.mapOver-natural
+  | mapOver-natural {w} {v} {w'} {v'} {r} {s} {p} {p'} {n} {x} => natural f {u} {u'} {w} {v} {w'} {v'} {r} (step r) {s} (step s) {p} {p'} n x
+  \where
+    \lemma natural.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {P : ComplexPresheaf.{u} R L} {Q : ComplexPresheaf.{u} S L'} (f : ComplexPresheafMap h Rel P Q)
+                       {u : L} {u' : L'} {w v : L} {w' v' : L'} {r : Rel w w'} (r' : Rel (w ∧ u) (w' ∧ u')) {s : Rel v v'} (s' : Rel (v ∧ u) (v' ∧ u')) {p : v <= w} {p' : v' <= w'} (n : Nat)
+                       (x : fiberCochains (P.complexes w) (P.complexes (w ∧ u)) n)
+      : fiberMap.map (f.mapOver s) (f.mapOver s') n (fiberPresheaf.restr P u p n x) = fiberPresheaf.restr Q u' p' n (fiberMap.map (f.mapOver r) (f.mapOver r') n x) \elim n
+      | 0 => f.mapOver-natural
+      | suc n => ext (f.mapOver-natural, f.mapOver-natural)

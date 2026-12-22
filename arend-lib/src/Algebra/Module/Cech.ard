@@ -1,0 +1,168 @@
+{- | Čech complexes of presheaves of modules on meet-semilattices.
+ -
+ -   The augmented Čech complex of a presheaf `A` on an element `w` with respect to elements `u_1, ..., u_n` is defined by recursion on `n`:
+ -   it is `A w` concentrated in degree 0 if `n = 0`, and it is the fiber of the restriction from the complex on `w` to the complex on `w ∧ u_1` with respect to `u_2, ..., u_n` otherwise.
+ -   Thus, its cochains of degree `p` are families of elements of `A (w ∧ u_{i_1} ∧ ... ∧ u_{i_p})` indexed by `i_1 < ... < i_p` ({cechCochains-equiv}).
+ -   The Čech complex {cechComplex} is obtained by omitting the term of degree 0.
+ -}
+
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\open NatOrder(suc<suc)
+
+-- | The presheaf of augmented Čech complexes with respect to a list of elements.
+\func cechPresheaf.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (l : Array L) : ComplexPresheaf.{u} R L \elim l
+  | nil => concentratedPresheaf A
+  | u :: l => fiberPresheaf (cechPresheaf A l) u
+
+-- | The augmented Čech complex.
+\func augmentedCech.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) : CochainComplex.{u} R
+  => ComplexPresheaf.complexes {cechPresheaf A l} w
+
+-- | The complex obtained by omitting the term of degree 0.
+\func shiftComplex.{u} {R : Ring} (C : CochainComplex.{u} R) : CochainComplex.{u} R \cowith
+  | cochains n => C.cochains (suc n)
+  | diff n => C.diff (suc n)
+  | differential_differential => C.differential_differential
+
+\func shiftMap.{u} {R : Ring} {C D : CochainComplex.{u} R} (f : CochainMap C D) : CochainMap (shiftComplex C) (shiftComplex D) \cowith
+  | hom n => f (suc n)
+  | hom_diff => f.hom_diff
+
+-- | The Čech complex.
+\func cechComplex.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) : CochainComplex.{u} R
+  => shiftComplex (augmentedCech A w l)
+
+-- | The term of degree 0 of the augmented Čech complex.
+\func cechAugmentation.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) : LinearMap (A.sections w) (CochainComplex.cochains {augmentedCech A w l} 0) \elim l
+  | nil => LinearMap.id
+  | u :: l => cechAugmentation A w l
+  \where
+    \lemma isEquiv.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) : IsEquiv (cechAugmentation A w l) \elim l
+      | nil => inP idEquiv
+      | u :: l => isEquiv A w l
+
+-- | The cochains of degree greater than the number of elements are trivial.
+\lemma cechPresheaf-vanish.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {l : Array L} {n : Nat} (p : l.len < n) (x : CochainComplex.cochains {augmentedCech A w l} n) : x = 0 \elim l, n, p
+  | nil, suc n, _ => idp
+  | u :: l, suc n, suc<suc p => ext (cechPresheaf-vanish {R} {L} {A} {w} {l} (p <∘ id<suc) x.1, cechPresheaf-vanish {R} {L} {A} {w L.∧ u} {l} p x.2)
+
+-- | The type of subsets of `Fin m` with `n` elements.
+\data SizedSubset (m n : Nat) \elim m, n
+  | 0, 0 => subset-empty
+  | suc m, n => subset-omit (SizedSubset m n)
+  | suc m, suc n => subset-take (SizedSubset m n)
+
+-- | The meet of `w` and the elements of a list with indices in a subset.
+\func subsetMeet {L : MeetSemilattice} (w : L) {m : Nat} (l : Array L m) {n : Nat} (S : SizedSubset m n) : L \elim m, l, n, S
+  | 0, nil, 0, subset-empty => w
+  | suc m, u :: l, n, subset-omit S => subsetMeet w l S
+  | suc m, u :: l, suc n, subset-take S => subsetMeet (w ∧ u) l S
+
+-- | The component of a cochain corresponding to a subset.
+\func cechComponent.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {m : Nat} (l : Array L m) {n : Nat} (S : SizedSubset m n) (x : CochainComplex.cochains {augmentedCech A w l} n) : A.sections (subsetMeet w l S) \elim m, l, n, S
+  | 0, nil, 0, subset-empty => x
+  | suc m, u :: l, 0, subset-omit S => cechComponent A w l S x
+  | suc m, u :: l, suc n, subset-omit S => cechComponent A w l S x.1
+  | suc m, u :: l, suc n, subset-take S => cechComponent A (w ∧ u) l S x.2
+
+-- | The cochains of degree `n` of the augmented Čech complex are families of elements indexed by subsets with `n` elements.
+\lemma cechCochains-equiv.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {m : Nat} (l : Array L m) (n : Nat) : IsEquiv (\lam (x : CochainComplex.cochains {augmentedCech A w l} n) (S : SizedSubset m n) => cechComponent A w l S x)
+  => IsEquiv.fromInjSurj (\lam p => inj l n (\lam S => pmap (__ S) p)) \lam y => \case surj l n y \with {
+      | inP (x,p) => inP (x, ext p)
+    }
+  \where {
+    \lemma inj {w : L} {m : Nat} (l : Array L m) (n : Nat) {x y : CochainComplex.cochains {augmentedCech A w l} n} (p : \Pi (S : SizedSubset m n) -> cechComponent A w l S x = cechComponent A w l S y) : x = y \elim m, l, n
+      | 0, nil, 0 => p subset-empty
+      | 0, nil, suc n => idp
+      | suc m, u :: l, 0 => inj l 0 \lam S => p (subset-omit S)
+      | suc m, u :: l, suc n => ext (inj l (suc n) \lam S => p (subset-omit S), inj l n \lam S => p (subset-take S))
+
+    \lemma surj {w : L} {m : Nat} (l : Array L m) (n : Nat) (y : \Pi (S : SizedSubset m n) -> A.sections (subsetMeet w l S)) : ∃ (x : CochainComplex.cochains {augmentedCech A w l} n) (\Pi (S : SizedSubset m n) -> cechComponent A w l S x = y S) \elim m, l, n
+      | 0, nil, 0 => inP (y subset-empty, \lam (subset-empty) => idp)
+      | 0, nil, suc n => inP ((), \case __ \with {})
+      | suc m, u :: l, 0 => \case surj l 0 (\lam S => y (subset-omit S)) \with {
+        | inP (x,p) => inP (x, \lam (subset-omit S) => p S)
+      }
+      | suc m, u :: l, suc n => \case surj l (suc n) (\lam S => y (subset-omit S)), surj l n (\lam S => y (subset-take S)) \with {
+        | inP (x1,p1), inP (x2,p2) => inP ((x1,x2), \case \elim __ \with {
+          | subset-omit S => p1 S
+          | subset-take S => p2 S
+        })
+      }
+  }
+
+-- | A map of presheaves of modules induces maps of Čech complexes.
+\func cechMap.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                  {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j)) : ComplexPresheafMap h Rel (cechPresheaf A l) (cechPresheaf B l') \elim n, l, l'
+  | 0, nil, nil => concentratedPresheafMap f
+  | suc n, u :: l, u' :: l' => fiberPresheafMap (cechMap f l l' \lam j => step (suc j)) (step 0)
+
+\lemma cechMap-inj.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                       (fi : \Pi {w : L} {w' : L'} (r : Rel w w') -> IsInj (f.linearOver r))
+                       {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j)) {w : L} {w' : L'} (r : Rel w w') (k : Nat)
+  : IsInj (ComplexPresheafMap.mapOver {cechMap f l l' step} r k) \elim n, l, l', k
+  | 0, nil, nil, 0 => fi r
+  | 0, nil, nil, suc k => \lam _ => idp
+  | suc n, u :: l, u' :: l', 0 => cechMap-inj f fi l l' (\lam j => step (suc j)) r 0
+  | suc n, u :: l, u' :: l', suc k => \lam p => ext (cechMap-inj f fi l l' (\lam j => step (suc j)) r (suc k) (pmap __.1 p), cechMap-inj f fi l l' (\lam j => step (suc j)) (step 0 r) k (pmap __.2 p))
+
+\lemma cechMap-surj.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                        (fs : \Pi {w : L} {w' : L'} (r : Rel w w') -> IsSurj (f.linearOver r))
+                        {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j)) {w : L} {w' : L'} (r : Rel w w') (k : Nat)
+  : IsSurj (ComplexPresheafMap.mapOver {cechMap f l l' step} r k) \elim n, l, l', k
+  | 0, nil, nil, 0 => fs r
+  | 0, nil, nil, suc k => \lam _ => inP ((),idp)
+  | suc n, u :: l, u' :: l', 0 => cechMap-surj f fs l l' (\lam j => step (suc j)) r 0
+  | suc n, u :: l, u' :: l', suc k => \lam y => \case cechMap-surj f fs l l' (\lam j => step (suc j)) r (suc k) y.1, cechMap-surj f fs l l' (\lam j => step (suc j)) (step 0 r) k y.2 \with {
+    | inP (x,p), inP (x',p') => inP ((x,x'), ext (p,p'))
+  }
+
+-- | If the restrictions from `v` to `v ∧ b` are isomorphisms for all `v <= a`, then the restriction of Čech complexes from `a` to `b` is an isomorphism for all `b <= a`.
+\lemma cechRestrict-equiv.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {b a : L} (ba : b <= a) (l : Array L) (e : \Pi {c d : L} (dc : d <= c) -> c <= a -> c ∧ b <= d -> IsEquiv (A.restrict dc)) (n : Nat)
+  : IsEquiv (ComplexPresheaf.complexRestrict {cechPresheaf A l} ba n) \elim l, n
+  | nil, 0 => e ba <=-refl meet-right
+  | nil, suc n => inP idEquiv
+  | u :: l, 0 => cechRestrict-equiv A ba l e 0
+  | u :: l, suc n =>
+    \have | e1 => cechRestrict-equiv A ba l e (suc n)
+          | e2 => cechRestrict-equiv A (L.meet-monotone ba (<=-refl {_} {u})) l (\lam dc ca cd => e dc (ca <=∘ meet-left) $ meet-univ meet-left (meet-univ meet-right $ meet-left <=∘ ca <=∘ meet-right) <=∘ cd) n
+    \in IsEquiv.fromInjSurj (\lam p => ext (IsEquiv.isInj e1 $ pmap __.1 p, IsEquiv.isInj e2 $ pmap __.2 p)) \lam y => \case IsEquiv.isSurj e1 y.1, IsEquiv.isSurj e2 y.2 \with {
+      | inP (x,p), inP (x',p') => inP ((x,x'), ext (p,p'))
+    }
+
+-- | If there is an element `u` in the list such that the restrictions from `v` to `v ∧ u` are isomorphisms for all `v <= w`, then the augmented Čech complex on `w` is exact.
+\lemma cech-contract.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (j : Fin l.len) (e : \Pi {v : L} -> v <= w -> IsEquiv (A.restrict (meet-left {L} {v} {l j}))) : (augmentedCech A w l).IsExact \elim l, j
+  | u :: l, 0 => fiber-exact-iso (ComplexPresheaf.complexRestrict {cechPresheaf A l} meet-left) $ cechRestrict-equiv A meet-left l \lam {c} {d} dc cw cd => two-of-three A dc (meet-univ meet-left (meet-univ (meet-left <=∘ cw) meet-right) <=∘ cd) (e cw) (e (dc <=∘ cw))
+  | u :: l, suc j => fiber-exact (ComplexPresheaf.complexRestrict {cechPresheaf A l} meet-left) (cech-contract A w l j e) (cech-contract A (w ∧ u) l j \lam vw => e (vw <=∘ meet-left))
+  \where {
+    \lemma two-of-three.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {u c d : L} (dc : d <= c) (cd : c ∧ u <= d) (ce : IsEquiv (A.restrict (meet-left {L} {c} {u}))) (de : IsEquiv (A.restrict (meet-left {L} {d} {u}))) : IsEquiv (A.restrict dc)
+      => \have | q : c ∧ u <= d ∧ u => meet-univ cd meet-right
+               | r : d ∧ u <= c ∧ u => L.meet-monotone dc <=-refl
+         \in IsEquiv.fromInjSurj
+              (\lam {x} {y} p => IsEquiv.isInj ce $ inv (A.restrict-comp {_} {_} {_} {cd}) *> pmap (A.restrict cd) p *> A.restrict-comp)
+              (\lam y => \case IsEquiv.isSurj ce (A.restrict cd y) \with {
+                | inP (x,p) => inP (x, IsEquiv.isInj de $ A.restrict-comp {_} {_} {_} {_} {_} {r <=∘ meet-left} *> inv (A.restrict-comp {_} {_} {_} {r}) *> pmap (A.restrict r) p *> A.restrict-comp)
+              })
+  }
+
+-- | If `w` is below one of the elements, then the augmented Čech complex on `w` is exact.
+\lemma cech-contract_<=.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (j : Fin l.len) (wj : w <= l j) : (augmentedCech A w l).IsExact
+  => cech-contract A w l j \lam vw => IsEquiv.fromInjSurj
+      (\lam {x} {y} p => inv (A.restrict-id {_} {<=-refl}) *> inv A.restrict-comp *> pmap (A.restrict (meet-univ <=-refl (vw <=∘ wj))) p *> A.restrict-comp *> A.restrict-id {_} {<=-refl})
+      (\lam y => inP (A.restrict (meet-univ <=-refl (vw <=∘ wj)) y, A.restrict-comp *> A.restrict-id {_} {<=-refl}))

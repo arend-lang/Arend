@@ -181,7 +181,7 @@
   | f_hinv => satCounit_satLift {X} {X} {SchemeSiteHom.id}
 
 -- | A pullback of scheme sites is a pullback of saturated scheme sites if all its vertices are saturated.
-\func satPullback.{u} {Y T X W : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} {g : SchemeSiteHom T X} (P : Pullback {SchemeSitePrecat.{u}} {Y} {T} {X} f g W)
+\func pullback-sat.{u} {Y T X W : SatSchemeSite.{u}} {f : SchemeSiteHom Y X} {g : SchemeSiteHom T X} (P : Pullback {SchemeSitePrecat.{u}} {Y} {T} {X} f g W)
   : Pullback {SatSchemeSitePrecat.{u}} {Y} {T} {X} f g W \cowith
   | pbProj1 => P.pbProj1
   | pbProj2 => P.pbProj2

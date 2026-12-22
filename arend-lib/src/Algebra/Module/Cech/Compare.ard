@@ -1,0 +1,134 @@
+{- | Comparison of Čech complexes and their cohomology.
+ -   A map of presheaves over a relation between their bases induces a map {cechCompare} of Čech complexes
+ -   even if the bases of the complexes are not related, as long as their intersections with elements of the lists are related.
+ -   If the map of presheaves is bijective, then the induced map in cohomology is also bijective ({cechCompareCohomology-equiv}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open LModule
+
+-- | The map in cohomology induced by a semilinear map of complexes.
+\func semilinearCohomologyMap.{u} {R S : Ring} {h : RingHom R S} {C : CochainComplex.{u} R} {D : CochainComplex.{u} S} (f : SemilinearCochainMap h C D) (n : Nat) : LinearMap (C.cohomology n) (pullback h (D.cohomology n))
+  => quotientLift {R} {C.cocycles n} (C.cocycleBoundaries n) {pullback h (D.cohomology n)} (\new LinearMap {
+    | func x => D.cohomologyClass (f n x.1) (map-cocycle x.2)
+    | func-+ {x} {y} => D.cohomologyClass-equal $ transportInv (D.boundaries n) (AddGroup.toZero (AddMonoidHom.func-+ {f n})) (D.boundaries n).contains_zro
+    | func-*c {r} {x} => D.cohomologyClass-equal $ transportInv (D.boundaries n) (AddGroup.toZero (LinearMap.func-*c {f n})) (D.boundaries n).contains_zro
+  }) \lam {x} b => D.cohomologyClass-zero.2 $ map-boundary b
+  \where {
+    \lemma map-cocycle {n : Nat} {x : C.cochains n} (p : C.diff n x = 0) : D.diff n (f n x) = 0
+      => inv f.semiHom_diff *> pmap (f (suc n)) p *> AddMonoidHom.func-zro {f (suc n)}
+
+    \lemma map-boundary {n : Nat} {x : C.cochains n} (b : C.boundaries n x) : D.boundaries n (f n x) \elim n, b
+      | 0, p => pmap (f 0) p *> AddMonoidHom.func-zro {f 0}
+      | suc n, inP (y,p) => inP (f n y, inv f.semiHom_diff *> pmap (f (suc n)) p)
+
+    \lemma boundary-conv (fi : \Pi (n : Nat) -> IsInj (f n)) (fs : \Pi (n : Nat) -> IsSurj (f n)) {n : Nat} {x : C.cochains n} (b : D.boundaries n (f n x)) : C.boundaries n x \elim n, b
+      | 0, p => fi 0 $ p *> inv (AddMonoidHom.func-zro {f 0})
+      | suc n, inP (y,p) => \case fs n y \with {
+        | inP (z,q) => inP (z, fi (suc n) $ f.semiHom_diff *> pmap (D.diff n) q *> p)
+      }
+
+    -- | A bijective map of complexes induces a bijective map in cohomology.
+    \lemma isEquiv (fi : \Pi (n : Nat) -> IsInj (f n)) (fs : \Pi (n : Nat) -> IsSurj (f n)) (n : Nat) : IsEquiv (semilinearCohomologyMap f n)
+      => IsEquiv.fromInjSurj
+          (\lam {a} {b} => \case \elim a, C.cohomologyClass-surj a, \elim b, C.cohomologyClass-surj b \with {
+            | _, inP (x,p,idp), _, inP (y,q,idp) => \lam e => C.cohomologyClass-equal $ boundary-conv fi fs $ transportInv (D.boundaries n) (AddGroupHom.func-minus {f n}) $ D.cohomologyClass-char e
+          })
+          (\lam d => \case \elim d, D.cohomologyClass-surj d \with {
+            | _, inP (y,q,idp) => \case fs n y \with {
+              | inP (x,p) => inP (C.cohomologyClass x $ fi (suc n) $ f.semiHom_diff *> pmap (D.diff n) p *> q *> inv (AddMonoidHom.func-zro {f (suc n)}),
+                                  D.cohomologyClass-equal $ transportInv (D.boundaries n) (AddGroup.toZero p) (D.boundaries n).contains_zro)
+            }
+          })
+  }
+
+\func cechCompare.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                      {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                      {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) : SemilinearCochainMap h (cechComplex A w (\new l)) (cechComplex B w' (\new l')) \cowith
+  | semiHom => compare f l l' step base
+  | semiHom_diff {k} {x} => compare_diff f l l' step base k x
+  \where {
+    \func compare.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                      {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                      {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) (k : Nat)
+      : LinearMap (CochainComplex.cochains {augmentedCech A w l} (suc k)) (pullback h (CochainComplex.cochains {augmentedCech B w' l'} (suc k))) \elim n, l, l'
+      | 0, nil, nil => \new LinearMap {
+        | func _ => ()
+        | func-+ => idp
+        | func-*c => idp
+      }
+      | suc n, u :: l, u' :: l' =>
+        \let | g => compare f l l' (\lam j => step (suc j)) (\lam j => base (suc j)) k
+             | g' => SemilinearCochainMap.semiHom {ComplexPresheafMap.mapOver {cechMap f l l' (\lam j => step (suc j))} (base 0)} k
+        \in \new LinearMap {
+          | func x => (g x.1, g' x.2)
+          | func-+ => ext (g.func-+, g'.func-+)
+          | func-*c => ext (g.func-*c, g'.func-*c)
+        }
+
+    \lemma compare-natural.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                               {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                               {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) {v : L} {v' : L'} (s : Rel v v') (p : v <= w) (p' : v' <= w') (k : Nat) (x : CochainComplex.cochains {augmentedCech A w l} (suc k))
+      : ComplexPresheafMap.mapOver {cechMap f l l' step} s (suc k) (ComplexPresheaf.complexRestrict {cechPresheaf A l} p (suc k) x)
+          = ComplexPresheaf.complexRestrict {cechPresheaf B l'} p' (suc k) (compare f l l' step base k x) \elim n, l, l'
+      | 0, nil, nil => idp
+      | suc n, u :: l, u' :: l' => ext (compare-natural f l l' (\lam j => step (suc j)) (\lam j => base (suc j)) s p p' k x.1, ComplexPresheafMap.mapOver-natural {cechMap f l l' (\lam j => step (suc j))})
+
+    \lemma compare_diff.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                            {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                            {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) (k : Nat) (x : CochainComplex.cochains {augmentedCech A w l} (suc k))
+      : compare f l l' step base (suc k) (CochainComplex.diff {augmentedCech A w l} (suc k) x) = CochainComplex.diff {augmentedCech B w' l'} (suc k) (compare f l l' step base k x) \elim n, l, l'
+      | 0, nil, nil => idp
+      | suc n, u :: l, u' :: l' =>
+        \let m => ComplexPresheafMap.mapOver {cechMap f l l' (\lam j => step (suc j))} (base 0)
+        \in ext (compare_diff f l l' (\lam j => step (suc j)) (\lam j => base (suc j)) k x.1,
+                 (m (suc k)).func-minus *> pmap2 (-) (compare-natural f l l' (\lam j => step (suc j)) (\lam j => base (suc j)) (base 0) meet-left meet-left k x.1) m.semiHom_diff)
+
+    \lemma compare-inj.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                           (fi : \Pi {w : L} {w' : L'} (r : Rel w w') -> IsInj (f.linearOver r))
+                           {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                           {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) (k : Nat) : IsInj (compare f l l' step base k) \elim n, l, l'
+      | 0, nil, nil => \lam _ => idp
+      | suc n, u :: l, u' :: l' => \lam p => ext (compare-inj f fi l l' (\lam j => step (suc j)) (\lam j => base (suc j)) k (pmap __.1 p), cechMap-inj f fi l l' (\lam j => step (suc j)) (base 0) k (pmap __.2 p))
+
+    \lemma compare-surj.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                            (fs : \Pi {w : L} {w' : L'} (r : Rel w w') -> IsSurj (f.linearOver r))
+                            {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                            {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) (k : Nat) : IsSurj (compare f l l' step base k) \elim n, l, l'
+      | 0, nil, nil => \lam _ => inP ((),idp)
+      | suc n, u :: l, u' :: l' => \lam y => \case compare-surj f fs l l' (\lam j => step (suc j)) (\lam j => base (suc j)) k y.1, cechMap-surj f fs l l' (\lam j => step (suc j)) (base 0) k y.2 \with {
+        | inP (x,p), inP (x',p') => inP ((x,x'), ext (p,p'))
+      }
+  }
+
+-- | The map of Čech cohomology modules induced by a map of presheaves.
+\func cechCompareCohomology.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                                {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                                {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) (k : Nat) : LinearMap (cechCohomology A w (\new l) k) (pullback h (cechCohomology B w' (\new l') k))
+  => semilinearCohomologyMap {R} {S} {h} {cechComplex A w (\new l)} {cechComplex B w' (\new l')} (cechCompare f l l' step base) k
+
+\lemma cechCompareCohomology-equiv.{u} {R S : Ring} {h : RingHom R S} {L L' : MeetSemilattice} {Rel : L -> L' -> \Prop} {A : LinearPresheaf.{u} R L} {B : LinearPresheaf.{u} S L'} (f : LinearPresheafMap h Rel A B)
+                                       (fe : \Pi {w : L} {w' : L'} (r : Rel w w') -> IsEquiv (f.linearOver r))
+                                       {n : Nat} (l : Array L n) (l' : Array L' n) (step : \Pi (j : Fin n) {w : L} {w' : L'} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l' j))
+                                       {w : L} {w' : L'} (base : \Pi (j : Fin n) -> Rel (w ∧ l j) (w' ∧ l' j)) (k : Nat) : IsEquiv (cechCompareCohomology f l l' step base k)
+  => semilinearCohomologyMap.isEquiv {R} {S} {h} {cechComplex A w (\new l)} {cechComplex B w' (\new l')} {cechCompare f l l' step base} (cechCompare.compare-inj f (\lam r => IsEquiv.isInj (fe r)) l l' step base) (cechCompare.compare-surj f (\lam r => IsEquiv.isSurj (fe r)) l l' step base) k

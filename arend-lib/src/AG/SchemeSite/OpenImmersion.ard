@@ -194,4 +194,4 @@
 -- | The pullback of the restriction to `U` in the category of saturated scheme sites.
 \func openSatPullback.{u} {T X : SatSchemeSite.{u}} (U : Opens X.toSite) (g : SchemeSiteHom T X)
   : Pullback {SatSchemeSitePrecat.{u}} {OpenSatSite U} {T} {X} (openIncl U) g (OpenSatSite (openPreimage g U))
-  => satPullback {OpenSatSite U} {T} {X} {OpenSatSite (openPreimage g U)} (openPullback U g)
+  => pullback-sat {OpenSatSite U} {T} {X} {OpenSatSite (openPreimage g U)} (openPullback U g)

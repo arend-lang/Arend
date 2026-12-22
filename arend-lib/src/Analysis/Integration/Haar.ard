@@ -533,13 +533,13 @@
                        => =_<= (inv (J-rat J m n>0 g)) <=∘ J.integral-mono (\lam x => RealField.<=_*_positive-left ml (g>=0 x))
                      | up : J.integral (CompactCoverMap.scale a g) <= RealField.natCoef (suc (suc m)) * RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g
                        => J.integral-mono (\lam x => RealField.<=_*_positive-left (mu <=∘ =_<= (pmap (* _) (inv mm))) (g>=0 x)) <=∘ =_<= (J-rat J (suc (suc m)) n>0 g)
-                     | low' : RealField.natCoef m * RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g <= a * J.integral g => gcongr ml
+                     | low' : RealField.natCoef m * RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g <= a * J.integral g => gcongr
                      | up' : a * J.integral g <= RealField.natCoef (suc (suc m)) * RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g
                        => gcongr (mu <=∘ =_<= (pmap (* _) (inv mm)))
                      | e1 : RealField.natCoef (suc (suc m)) * RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g
                               = RealField.natCoef m * RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g + 2 * (RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g)
                        => rewrite mm equation.cRing
-                     | e2 : RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g <= d0 * J.integral g => gcongr d<=d0
+                     | e2 : RealField.pinv (RealField.natCoef (suc (suc k))) n>0 * J.integral g <= d0 * J.integral g => gcongr
                      | e3 : d0 * (2 * J.integral g + 1) = 2 * (d0 * J.integral g) + d0 => equation.cRing
                \in scale-arith low up low' up' e1 e2 e3 d0e d0>0
            }

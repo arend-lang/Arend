@@ -1,0 +1,68 @@
+{- | Cohomology of quasi-coherent modules on separated quasi-compact scheme sites.
+ -   It is defined as the Čech cohomology with respect to finite affine covers made independent of a cover ({affineCechCohomology}),
+ -   and the evaluation at any such cover is an isomorphism ({cohomology-equiv}).
+ -   Such covers exist since the site is quasi-compact ({affineCover-exists}), and the results for different covers are canonically isomorphic ({coverComparison}).
+ -   Classically, it coincides with the derived functor cohomology, but this is not proved here.
+ -}
+
+\import AG.Cohomology.Cech
+\import AG.SchemeSite
+\import AG.SchemeSite.QuasiCoherent.Equivalence
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SemiSeparated
+\import AG.SchemeSite.Separated (IsSeparated)
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Arith.Nat
+\import Data.Array
+\import Equiv
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Topology.Locale.PreorderSite
+\open SiteLocale
+\open SubMonoid
+\open Cover
+
+-- | The open defined by a function `s` on an affine open `U` is affine, and the restriction of sections of `M` to this open is a localization at `s`.
+\lemma sections-principalOpen.{u} {X : SatSchemeSite.{u}} (M : QuasiCoherentModule.{u} X) {U : X.toScheme.L} (aff : X.toScheme.IsAffineOpen U) (s : X.toScheme.R U)
+  : \Sigma (X.toScheme.IsAffineOpen (X.toScheme.principalOpen s))
+           (ModuleLocalization (powers s) (X.toScheme.R.F.Func (X.toScheme.principalOpen_<= {_} {s})) {(extendModule M).mod-sections U} {(extendModule M).mod-sections (X.toScheme.principalOpen s)} ((extendModule M).mod-restrict X.toScheme.principalOpen_<=))
+  => (X.toScheme.principal-affine aff {X.toScheme.principalOpen_<=} X.toScheme.principalOpen-principal, (extendModule M).isQuasiCoherentSheaf aff X.toScheme.principalOpen_<= X.toScheme.principalOpen-principal)
+
+-- | A quasi-compact scheme site has a finite affine cover, which consists of basic opens.
+\lemma affineCover-exists.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) : ∃ (l : Array X) (IsFiniteAffineCover {X.toScheme} (map (embed {X.toSite}) l)) \elim Xc
+  | inP (l,p) => inP (l, basicCover {X} p)
+  \where
+    \lemma basicCover.{u} {X : SatSchemeSite.{u}} {l : Array X} (p : (SiteLocale X.toSite).top = SiteLocale.closure {X.toSite} (TSetIm l)) : IsFiniteAffineCover {X.toScheme} (map (embed {X.toSite}) l)
+      => (\lam j => X.basis-affineOpen, =_<= {X.toScheme.L} p <=∘ \lam {a} c => cover-sub c \lam {b} (inP (j,q)) => inP (embed {X.toSite} (l j), inP (j,idp), cover-refl q))
+
+{- | The cohomology of a quasi-coherent module on a separated quasi-compact scheme site.
+ -   Quasi-compactness is not used in the definition, but without it there may be no finite affine covers, and then the cohomology would be trivial in every degree.
+ -}
+\func cohomology.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) (M : QuasiCoherentModule.{u} X) (n : Nat) : LModule.{u} X.toScheme.GlobalSections
+  => affineCechCohomology (separated-semiSeparated Xs) (extendModule M) n
+
+-- | The cohomology is isomorphic to the Čech cohomology with respect to any finite affine cover.
+\lemma cohomology-equiv.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) (M : QuasiCoherentModule.{u} X) {l : Array X.toScheme.L} (c : IsFiniteAffineCover {X.toScheme} l) (n : Nat)
+  : IsEquiv (affineCechCohomologyAt (separated-semiSeparated Xs) (extendModule M) c n)
+  => affineCechCohomology-equiv (separated-semiSeparated Xs) (extendModule M) c n
+
+-- | The cohomology in degree 0 is the module of global sections.
+\lemma cohomology-zero.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) (M : QuasiCoherentModule.{u} X)
+  : IsEquiv (affineCechZero (separated-semiSeparated Xs) (extendModule M))
+  => \case affineCover-exists {X} Xc \with {
+    | inP (l,c) => affineCechZero-equiv (separated-semiSeparated Xs) (extendModule M) c
+  }
+
+-- | The cohomology is trivial in degrees greater than or equal to the number of opens in an affine cover.
+\lemma cohomology-vanish.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) (M : QuasiCoherentModule.{u} X) {l : Array X.toScheme.L} (c : IsFiniteAffineCover {X.toScheme} l) {n : Nat} (p : l.len <= n) (h : cohomology Xc Xs M n) : h = 0
+  => affineCechCohomology-vanish (separated-semiSeparated Xs) (extendModule M) c p h
+
+-- | The cohomology of affine scheme sites is trivial in positive degrees.
+\lemma cohomology-affine.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) (M : QuasiCoherentModule.{u} X) (aff : X.toScheme.IsAffineScheme) {n : Nat} (h : cohomology Xc Xs M (suc n)) : h = 0
+  => affineCechCohomology-affine (separated-semiSeparated Xs) (extendModule M) aff h

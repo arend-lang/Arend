@@ -1,0 +1,138 @@
+{- | Projective spectra are separated and quasi-compact.
+ -   This is proved for finite presentations in {finiteProjSite-separated} and {finiteProjSite-quasiCompact},
+ -   and for the scheme site `Proj B` in {proj-separated} and {proj-quasiCompact}.
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.SchemeSite
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SemiSeparated
+\import AG.SchemeSite.Separated
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Arith.Int
+\import Arith.Nat
+\import Category
+\import Data.Bool
+\import Function (IsSurj)
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+
+-- | Let `D` be the localization of `B` at `x`. If the inverse of `x` in `D` belongs to the image of `C`, then the map from the tensor product of `B` and `C` to `D` is surjective.
+\lemma localization-pushout-surj.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D} {s : \Pi (a : A) -> h (f a) = k (g a)}
+                                     {x : B} (L : Localization (powers x) D h) {y : C} (p : h x * k y = 1) : IsSurj (ringPushoutRec h k s)
+  => \lam z => \case Localization.localization-surj1 L z \with {
+    | inP (w,n,q) => inP (ringPushoutLeft {A} {B} {C} {f} {g} w * ringPushoutRight {A} {B} {C} {f} {g} (pow y n),
+        RingHom.func-* {ringPushoutRec h k s} *> pmap2 (*) (ringPushoutRec-left {A} {B} {C} {D} {f} {g} {h} {k} {s}) (ringPushoutRec-right {A} {B} {C} {D} {f} {g} {h} {k} {s}) *>
+          pmap2 (*) (inv q *> pmap (z *) h.func-pow) k.func-pow *> *-assoc *> pmap (z *) (inv CMonoid.pow_*-comm *> pmap (pow __ n) p *> D.pow_ide) *> ide-right)
+  }
+
+-- | The inverse `x_t^k / x_V` of the fraction from {finiteProjSite.hasFraction}, where `V` is a subset of `T`.
+\lemma hasInverseFraction {R : GradedCRing} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) (s : Fin n) {T V : Fin n -> Bool} (VT : \Pi {i : Fin n} -> V i = true -> T i = true)
+  : ∃ (z : HomogenLocRing (powers (faceProd x T))) (z.1 * locR (faceProd x V) = locR (pow (x s) (faceCard V)))
+  => \case faceProd.divides {_} {_} {x} {V} {T} VT \with {
+    | inP d => \case R.homogen-factor {faceProd x V} {faceProd x T} d (inP (_, faceProd.isHomogen xh T)) (inP (_, faceProd.isHomogen xh V)) \with {
+      | inP (c,m,ch,p) => inP (HomogenLocRing.fromSType {R} {powers (faceProd x T)} (pow (x s) (faceCard V) * c, faceProd x T, later powers-id) {faceCard V + m}
+            (homogen-* (transport (isHomogen _) NatSemiring.ide-left $ R.homogen-pow (xh s)) ch) (transportInv (isHomogen __ _) p $ homogen-* (faceProd.isHomogen xh V) ch),
+          later $ ~-lequiv1 {_} {powers (faceProd x T)} {pow (x s) (faceCard V) * c * faceProd x V, faceProd x T * R.ide, _} {pow (x s) (faceCard V), R.ide, _} $ equation.cMonoid {p})
+    }
+  }
+
+-- | The finite presentation of a projective spectrum determines a separated scheme site.
+\lemma finiteProjSite-separated.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} : IsSeparated (SatSite (finiteProjSite R x xh))
+  => separated-meets {finiteProjSite R x xh} \lam S T => inP (Face.union S T, left S T, right S T,
+      \lam {U} US UT => cover-inj {(finiteProjSite R x xh).toSite} {U} {_} {Face.union S T} (\lam {_} => union-univ {n} {S} {T} {U} (\lam {_} => US) (\lam {_} => UT) {_}) idp, surj S T)
+  \where {
+    \lemma left {n : Nat} (S T : Face n) : Face.union S T <= S
+      => \lam p => or.fromOr (byLeft p)
+
+    \lemma right {n : Nat} (S T : Face n) : Face.union S T <= T
+      => \lam p => or.fromOr (byRight p)
+
+    \lemma union-univ {n : Nat} {S T U : Face n} (US : U <= S) (UT : U <= T) : U <= Face.union S T
+      => \lam p => \case or.toOr p \with {
+        | byLeft q => US q
+        | byRight q => UT q
+      }
+
+    \lemma surj.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} (S T : Face n)
+      : \let | F => finiteProjSite R x xh
+             | U : F => Face.union S T
+        \in IsSurj (ringPushoutRec {IntRing} {F.R S} {F.R T} {F.R U} {intMap} {intMap} (F.R.Func (left S T)) (F.R.Func (right S T)) (separated-meets.coherence {F} {S} {T} {U} (left S T) (right S T)))
+      => \case S.2 \with {
+        | inP (s,Ss) =>
+          \let | V (i : Fin n) => (S.1 i or T.1 i) and not (S.1 i)
+               | VT {i : Fin n} (p : V i = true) : T.1 i = true => diff p
+               | F => finiteProjSite R x xh
+               | U : F => Face.union S T
+          \in \case finiteProjSite.hasFraction xh {S.1} {s} Ss V, hasInverseFraction xh s {T.1} {V} (\lam {_} => VT) \with {
+            | inP (f,fp), inP (g,gp) => localization-pushout-surj {IntRing} {F.R S} {F.R T} {F.R U} {intMap} {intMap} {F.R.Func (left S T)} {F.R.Func (right S T)}
+                (finiteProjSite.restrict-loc {R} {n} {x} {xh} {S} {U} (left S T) {s} Ss {faceCard V} {f} fp) {g} $ ext $ inverse {R} {n} {x} {xh} {S} {T} {V} (\lam {_} => VT) fp gp
+          }
+      }
+
+    \lemma inverse.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {S T : Face n} {V : Fin n -> Bool} (VT : \Pi {i : Fin n} -> V i = true -> T.1 i = true) {a : R}
+                       {f : LocRing (powers (faceProd x S.1))} (fp : f * locR a = locR (faceProd x V)) {g : LocRing (powers (faceProd x T.1))} (gp : g * locR (faceProd x V) = locR a)
+      : Proj.SpecStructureSheaf.Func {faceIncl x xh S} {faceIncl x xh (Face.union S T)} ((faceIncl x xh).func-<= {Face.union S T} {S} (left S T)) f *
+        Proj.SpecStructureSheaf.Func {faceIncl x xh T} {faceIncl x xh (Face.union S T)} ((faceIncl x xh).func-<= {Face.union S T} {T} (right S T)) g = 1
+      => \let | D => LocRing (powers (faceProd x (Face.union S T).1))
+             | h : RingHom (LocRing (powers (faceProd x S.1))) D => Proj.SpecStructureSheaf.Func {faceIncl x xh S} {faceIncl x xh (Face.union S T)} ((faceIncl x xh).func-<= {Face.union S T} {S} (left S T))
+             | k : RingHom (LocRing (powers (faceProd x T.1))) D => Proj.SpecStructureSheaf.Func {faceIncl x xh T} {faceIncl x xh (Face.union S T)} ((faceIncl x xh).func-<= {Face.union S T} {T} (right S T))
+             | p : h f * locR a = locR (faceProd x V) => pmap (h f *) (inv $ Localization.lift_inL {LocRing.isLocalization}) *> inv h.func-* *> pmap h fp *> Localization.lift_inL {LocRing.isLocalization}
+             | q : k g * locR (faceProd x V) = locR a => pmap (k g *) (inv $ Localization.lift_inL {LocRing.isLocalization}) *> inv k.func-* *> pmap k gp *> Localization.lift_inL {LocRing.isLocalization}
+         \in \case faceProd.divides {_} {_} {x} {V} {(Face.union S T).1} (\lam Vi => or.fromOr $ byRight $ VT Vi) \with {
+           | inP d =>
+             \have vi : Inv {D} (locR (faceProd x V)) => Inv.Inv_LDiv (Localization.localization-inv {LocRing.isLocalization {_} {powers (faceProd x (Face.union S T).1)}} powers-id) (RingHom.func-LDiv {locR {R} {powers (faceProd x (Face.union S T).1)}} d)
+             \in vi.inv-cancel-right $ *-assoc *> pmap (h f *) q *> p *> inv (ide-left {D} {locR (faceProd x V)})
+         }
+
+    \lemma diff {a b : Bool} (p : ((a or b) and not a) = true) : b = true \elim a, b
+      | true, true => idp
+      | false, true => idp
+  }
+
+-- | The finite presentation of a projective spectrum determines a quasi-compact scheme site.
+\lemma finiteProjSite-quasiCompact.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} : IsQuasiCompact (SatSite (finiteProjSite R x xh))
+  => sat-quasiCompact {finiteProjSite R x xh} {n} {\new Array (Face n) n Face.single} finiteProjSite-cover
+
+-- | The finite presentation of a projective spectrum is covered by singletons.
+\lemma finiteProjSite-cover.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} (S : Face n) : Cover {(finiteProjSite R x xh).toSite} S (TSetIm {_} {Face n} Face.single)
+  => \case S.2 \with {
+    | inP (i,Si) => cover-inj (single<= Si) (TSetIm-con i)
+  }
+  \where
+    \lemma single<= {n : Nat} {S : Face n} {i : Fin n} (Si : S.1 i = true) : S <= Face.single i
+      => \lam {j} p => cases (decideEq i j) \with {
+        | yes e => rewriteI e Si
+        | no q => \case transport (\lam (d : Dec (i = j)) => decToBool d = true) (decideEq/=_reduce q) p \with {}
+      }
+
+-- | If `B` is generated by `x` over its degree 0 part, then `Proj B` is separated.
+\lemma proj-separated.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) (gen : RingHom.isAlgebraGenerated (ICRing.embed {_} {R.degreeZero}) x) : IsSeparated (Proj.site R)
+  => separated-iso (Iso.reverse {finiteProj-iso R x xh gen}) (finiteProjSite-separated {R} {n} {x} {xh})
+
+-- | If `B` is generated by `x` over its degree 0 part, then `Proj B` is quasi-compact.
+\lemma proj-quasiCompact.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) (gen : RingHom.isAlgebraGenerated (ICRing.embed {_} {R.degreeZero}) x) : IsQuasiCompact (Proj.site R)
+  => quasiCompact-iso (Iso.reverse {finiteProj-iso R x xh gen}) (finiteProjSite-quasiCompact {R} {n} {x} {xh})

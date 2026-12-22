@@ -1,0 +1,304 @@
+{- | The cohomology of the twisting sheaves on projective spaces over an arbitrary commutative ring `R`.
+ -   The cohomology is computed using the presentation of the twisting sheaf `O(k)` by the presheaf {facePresheaf} which has a basis consisting of Laurent monomials:
+ -   the cohomology in degree 0 is the module of homogeneous polynomials of degree `k` ({projectiveCohomology-zero}),
+ -   the cohomology in degrees different from 0 and `n` is trivial ({projectiveCohomology-middle}),
+ -   and the cohomology in degree `n` is a free module with the basis consisting of Laurent monomials of degree `k` with negative exponents ({projectiveCohomology-top}).
+ -   In particular, the latter is isomorphic to `R` if `k = -n-1` ({projectiveCohomology-canonical}) and trivial if `k > -n-1` ({projectiveCohomology-top-vanish}).
+ -   The first and the last statements require `n` to be positive; the case `n = 0` is {projectiveCohomology-point}.
+ -   The cohomology of the structure sheaf is described in {projectiveCohomology-global} and {projectiveCohomology-structure}.
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.FiniteTwist
+\import AG.Projective.LaurentPresheaf
+\import AG.Projective.ProjectiveSpace
+\import AG.Projective.Separated
+\import AG.Projective.Twist
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.Monomial
+\import Algebra.Module.LinearMap
+\import Algebra.Module.ModuleIso
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Laurent
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Data.Bool
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice.SubsetLattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open NatOrder(suc<suc)
+\open SubMonoid
+
+-- | The sheaf `O(k)` on the finite presentation of the projective space.
+\func projectiveTwist.{u} (n : Nat) (R : CRing.{u}) (k : Int) : LineBundle.{u} (projectiveSpaceSite.{u} n R)
+  => finiteTwistingSheaf (GradedMPoly (Fin (suc n)) R) projVars GradedMPoly.var-homogen k
+
+-- | Constants determine global functions on the projective space.
+\func projectiveScalars.{u} (n : Nat) (R : CRing.{u}) : RingHom R (SatSite (projectiveSpaceSite.{u} n R)).toScheme.GlobalSections
+  => siteScalars {projectiveSpaceSite.{u} n R} (\lam S => faceConst S.1) \lam {T} {S} TS r => ext $ twistingSheaf.Func_locR.{u} {GradedMPoly (Fin (suc n)) R} {faceIncl projVars GradedMPoly.var-homogen T} {faceIncl projVars GradedMPoly.var-homogen S} ((faceIncl projVars GradedMPoly.var-homogen).func-<= {T} {S} TS)
+
+-- | The presentation of `O(k)` by modules of homogeneous Laurent polynomials.
+\func projectivePresentation.{u} (n : Nat) (R : CRing.{u}) (k : Int) : CechPresentation (projectiveTwist.{u} n R k) (projectiveScalars.{u} n R) (facePresheaf.{u} (suc n) R k) \cowith
+  | domain S => ∃ (i : Fin (suc n)) (S i = true)
+  | domain-down p (inP (i,Si)) => inP (i, p Si)
+  | element {S} d => (S,d)
+  | element-mono p e d => p
+  | element-meet {S} {T} d e c {U} US UT => cover-inj {(projectiveSpaceSite.{u} n R).toSite} {U} {_} {\lam i => S i or T i, c} (\lam {_} => finiteProjSite-separated.union-univ {suc n} {S,d} {T,e} {U} (\lam {_} => US) (\lam {_} => UT) {_}) idp
+  | scalar {S} d => faceConst S
+  | scalar-char d {k} => idp
+  | value d => AddGroupHom.id
+  | value_*c d {k} {x} => idp
+  | value-equiv d => inP idEquiv
+  | value-natural {T} {S} TS e d {x} => ext $ restrict-char {n} {R} {T,e} {S,d} (\lam {i} => TS {i}) x.1
+  \where
+    \lemma restrict-char.{u} {n : Nat} {R : CRing.{u}} {T S : Face (suc n)} (TS : T <= S) (x : FaceLocRing {suc n} {R} S.1)
+      : faceRestrict (\lam i => TS {i}) x = Proj.SpecStructureSheaf.Func {faceIncl {GradedMPoly (Fin (suc n)) R} projVars GradedMPoly.var-homogen S} {faceIncl projVars GradedMPoly.var-homogen T} ((faceIncl projVars GradedMPoly.var-homogen).func-<= {T} {S} TS) x
+      => (faceLocalization S.1).isEpi (faceRestrict (\lam i => TS {i})) (Proj.SpecStructureSheaf.Func ((faceIncl projVars GradedMPoly.var-homogen).func-<= {T} {S} TS))
+            \lam p => faceRestrict.on-poly (\lam i => TS {i}) *> inv (twistingSheaf.Func_locR.{u} {GradedMPoly (Fin (suc n)) R} {faceIncl projVars GradedMPoly.var-homogen T} {faceIncl projVars GradedMPoly.var-homogen S} ((faceIncl projVars GradedMPoly.var-homogen).func-<= {T} {S} TS))
+
+-- | The cohomology of `O(k)` on the projective space as a module over `R`.
+\sfunc projectiveCohomology.{u} (n : Nat) (R : CRing.{u}) (k : Int) (p : Nat) : LModule.{u} R
+  => LModule.pullback (projectiveScalars.{u} n R) $ cohomology {SatSite (projectiveSpaceSite.{u} n R)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (projectiveTwist.{u} n R k)) p
+
+-- | The Čech cohomology which computes {projectiveCohomology}.
+\func projectiveCech.{u} (n : Nat) (R : CRing.{u}) (k : Int) (p : Nat) : LModule.{u} R
+  => cechCohomology (facePresheaf.{u} (suc n) R k) emptySubset (map singleSubset (vertices n)) p
+  \where {
+    \func vertices (n : Nat) : Array (Fin (suc n)) (suc n)
+      => \new Array (Fin (suc n)) (suc n) \lam j => j
+
+    \lemma disjoint.{u} {n : Nat} {R : CRing.{u}} {k : Int} : MonomialPresheaf.IsDisjoint {facePresheaf-monomial.{u} (suc n) R k} emptySubset (vertices n)
+      => (\lam p => p, \lam _ => idp)
+  }
+
+-- | The canonical map from the Čech cohomology to the cohomology of the projective space, that is {siteCohomology} for {projectivePresentation}.
+\func projectiveCechMap.{u} (n : Nat) (R : CRing.{u}) (k : Int) (p : Nat) : LinearMap (projectiveCech.{u} n R k p) (projectiveCohomology.{u} n R k p)
+  => (withEquiv.{u} n R k p).1
+  \where {
+    -- | The map into the module from the definition of {projectiveCohomology}.
+    \func siteMap.{u} (n : Nat) (R : CRing.{u}) (k : Int) (p : Nat)
+      : LinearMap (projectiveCech.{u} n R k p) (LModule.pullback (projectiveScalars.{u} n R) $ cohomology {SatSite (projectiveSpaceSite.{u} n R)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (projectiveTwist.{u} n R k)) p)
+      => siteCohomology {projectiveSpaceSite.{u} n R} finiteProjSite-quasiCompact finiteProjSite-separated {projectiveTwist.{u} n R k} {R} {projectiveScalars.{u} n R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R k} (projectivePresentation.{u} n R k) {emptySubset {suc n}} {suc n} {map singleSubset (projectiveCech.vertices n)}
+          (\lam j => absurdSubset) (\lam j => inP (j, singleSubset.member j)) (\lam S => cover S) p
+
+    \lemma siteMap-equiv.{u} {n : Nat} {R : CRing.{u}} {k : Int} {p : Nat} : IsEquiv (siteMap.{u} n R k p)
+      => siteCohomology-equiv {projectiveSpaceSite.{u} n R} finiteProjSite-quasiCompact finiteProjSite-separated {projectiveTwist.{u} n R k} {R} {projectiveScalars.{u} n R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R k} (projectivePresentation.{u} n R k) {emptySubset {suc n}} {suc n} {map singleSubset (projectiveCech.vertices n)}
+          (\lam j => absurdSubset) (\lam j => inP (j, singleSubset.member j)) (\lam S => cover S) p
+
+    -- | The map is constructed together with the proof that it is an equivalence, so that its definition is not unfolded.
+    \sfunc withEquiv.{u} (n : Nat) (R : CRing.{u}) (k : Int) (p : Nat) : \Sigma (f : LinearMap (projectiveCech.{u} n R k p) (projectiveCohomology.{u} n R k p)) (IsEquiv f)
+      => transportInv (\lam (M : LModule.{u} R) => \Sigma (f : LinearMap (projectiveCech.{u} n R k p) M) (IsEquiv f)) (\peval projectiveCohomology.{u} n R k p) (siteMap.{u} n R k p, siteMap-equiv.{u})
+
+    \lemma absurdSubset {n : Nat} {S : Fin n -> Bool} : S <= {SubsetSemilattice n} emptySubset
+      => \case __ \with {}
+
+    \lemma cover.{u} {n : Nat} {R : CRing.{u}} (S : Face (suc n))
+      : Cover {(projectiveSpaceSite.{u} n R).toSite} S (TSetIm {_} {Face (suc n)} \lam (j : Fin (suc n)) => (singleSubset j, inP (j, singleSubset.member j)))
+      => \case S.2 \with {
+        | inP (i,Si) => cover-inj (\lam {j} p => transport (\lam j => S.1 j = true) (singleSubset.equal p) Si) (TSetIm-con i)
+      }
+  }
+
+\lemma projectiveCechMap-equiv.{u} {n : Nat} {R : CRing.{u}} {k : Int} {p : Nat} : IsEquiv (projectiveCechMap.{u} n R k p)
+  => (projectiveCechMap.withEquiv.{u} n R k p).2
+
+-- | The submodule of homogeneous polynomials of an integer degree `k`. It is trivial if `k` is negative.
+\func homogenPart.{u} (m : Nat) (R : CRing.{u}) (k : Int) : SubLModule R (MPoly (Fin m) R) \cowith
+  | contains p => HomogenInt {GradedMPoly (Fin m) R} p k
+  | contains_zro => HomogenInt.zero {GradedMPoly (Fin m) R}
+  | contains_+ => HomogenInt.sum {GradedMPoly (Fin m) R}
+  | contains_negative => HomogenInt.neg' {GradedMPoly (Fin m) R}
+  | contains_*c {r} {p} ph => transport (HomogenInt {GradedMPoly (Fin m) R} _) zro-left $ HomogenInt.product {GradedMPoly (Fin m) R} {0} {k} (GradedMPoly.const-homogen r) ph
+
+-- | Homogeneous polynomials of degree `k` are sections over the empty subset.
+\func homogenSections.{u} (m : Nat) (R : CRing.{u}) (k : Int) : LinearMap (IModule (homogenPart.{u} m R k)) (faceSections.{u} {m} R k emptySubset) \cowith
+  | func p => (locR p.1, inP ((p.1, 1, SubMonoid.contains_ide {powers (varProd {m} {R} emptySubset)}), idp, 0, GradedCRing.homogen-ide {GradedMPoly (Fin m) R}, transportInv (HomogenInt {GradedMPoly (Fin m) R} p.1) zro-right p.2))
+  | func-+ {p} {q} => ext $ RingHom.func-+ {locR {GradedMPoly (Fin m) R} {powers (varProd {m} {R} emptySubset)}} {p.1} {q.1}
+  | func-*c {r} {p} => ext $ RingHom.func-* {locR {GradedMPoly (Fin m) R} {powers (varProd {m} {R} emptySubset)}} {mConst r} {p.1}
+
+\lemma homogenSections-equiv.{u} {m : Nat} {R : CRing.{u}} {k : Int} : IsEquiv (homogenSections.{u} m R k)
+  => IsEquiv.fromInjSurj
+      (\lam {p} {q} e => ext $ toLaurent-inj $ inv (faceLaurent.on-poly emptySubset) *> pmap (\lam (z : faceSections.{u} {m} R k emptySubset) => faceLaurent emptySubset z.1) e *> faceLaurent.on-poly emptySubset)
+      (\lam (z,zt) => \case zt \with {
+        | inP ((y1,y2,inP (n,q)),zp,d,y2h,y1h) =>
+          \have | y2=1 : y2 = {MPoly (Fin m) R} 1 => inv q *> pmap (pow __ n) (Monoid.BigProd_ide {GradedMPoly (Fin m) R} \lam j => idp) *> Monoid.pow_ide
+                | zy : z = locR y1 => zp *> ~-lequiv1 {_} {powers (varProd {m} {R} emptySubset)} {y1, y2, _} {y1, 1, _} (pmap (y1 *) (inv y2=1))
+          \in \case decideEq d 0 \with {
+            | yes d=0 => inP ((y1, transport (HomogenInt {GradedMPoly (Fin m) R} y1) (pmap (\lam d => k + pos d) d=0 *> zro-right) y1h), ext $ inv zy)
+            | no d/=0 => \have t : Monoid.ide {MPoly (Fin m) R} = zro {MPoly (Fin m) R} => one-homogen (transport (GradedCRing.isHomogen {GradedMPoly (Fin m) R} __ d) y2=1 y2h) d/=0
+                         \in inP (0, ext $ inv $ zy *> pmap locR (inv ide-right *> pmap (y1 *) t *> Semiring.zro_*-right {MPoly (Fin m) R}))
+          }
+      })
+  \where
+    \lemma one-homogen.{u} {m : Nat} {R : CRing.{u}} {d : Nat} (h : GradedCRing.isHomogen {GradedMPoly (Fin m) R} 1 d) (d/=0 : d /= 0) : Monoid.ide {MPoly (Fin m) R} = zro {MPoly (Fin m) R}
+      => \case GradedCRing.degree-unique {GradedMPoly (Fin m) R} h (GradedCRing.homogen-ide {GradedMPoly (Fin m) R}) \with {
+        | inl e => e
+        | inr e => absurd (d/=0 e)
+      }
+
+-- | The canonical map from the module of homogeneous polynomials of degree `k` to the cohomology of `O(k)` in degree 0.
+\func projectiveZero.{u} (n : Nat) (R : CRing.{u}) (k : Int) : LinearMap (IModule (homogenPart.{u} (suc n) R k)) (projectiveCohomology.{u} n R k 0)
+  => LinearMap.compose {R} {IModule (homogenPart.{u} (suc n) R k)} {projectiveCech.{u} n R k 0} {projectiveCohomology.{u} n R k 0} (projectiveCechMap.{u} n R k 0) (toCech.{u} n R k)
+  \where {
+    \func sectionsToCech.{u} (n : Nat) (R : CRing.{u}) (k : Int) : LinearMap (faceSections.{u} {suc n} R k emptySubset) (projectiveCech.{u} n R k 0)
+      => cechZero (facePresheaf.{u} (suc n) R k) emptySubset (map singleSubset (projectiveCech.vertices n))
+
+    \func toCech.{u} (n : Nat) (R : CRing.{u}) (k : Int) : LinearMap (IModule (homogenPart.{u} (suc n) R k)) (projectiveCech.{u} n R k 0)
+      => LinearMap.compose {R} {IModule (homogenPart.{u} (suc n) R k)} {faceSections.{u} {suc n} R k emptySubset} {projectiveCech.{u} n R k 0} (sectionsToCech.{u} n R k) (homogenSections.{u} (suc n) R k)
+
+    \lemma sectionsToCech-equiv.{u} {n : Nat} {R : CRing.{u}} {k : Int} : IsEquiv (sectionsToCech.{u} (suc n) R k)
+      => MonomialPresheaf.zeroCohomology-equiv {facePresheaf-monomial.{u} (suc (suc n)) R k} (projectiveCech.vertices (suc n)) (projectiveCech.disjoint {suc n} {R} {k})
+
+    \lemma toCech-equiv.{u} {n : Nat} {R : CRing.{u}} {k : Int} : IsEquiv (toCech.{u} (suc n) R k)
+      => compose-isEquiv {R} {IModule (homogenPart.{u} (suc (suc n)) R k)} {faceSections.{u} {suc (suc n)} R k emptySubset} {projectiveCech.{u} (suc n) R k 0} (sectionsToCech.{u} (suc n) R k) sectionsToCech-equiv.{u} (homogenSections.{u} (suc (suc n)) R k) homogenSections-equiv.{u}
+  }
+
+-- | If `n` is positive, then the cohomology of `O(k)` in degree 0 is the module of homogeneous polynomials of degree `k`.
+\lemma projectiveCohomology-zero.{u} {n : Nat} {R : CRing.{u}} {k : Int} : IsEquiv (projectiveZero.{u} (suc n) R k)
+  => compose-isEquiv {R} {IModule (homogenPart.{u} (suc (suc n)) R k)} {projectiveCech.{u} (suc n) R k 0} {projectiveCohomology.{u} (suc n) R k 0} (projectiveCechMap.{u} (suc n) R k 0) projectiveCechMap-equiv.{u} (projectiveZero.toCech.{u} (suc n) R k) projectiveZero.toCech-equiv.{u}
+
+-- | The cohomology of `O(k)` in degrees different from 0 and `n` is trivial.
+\lemma projectiveCohomology-middle.{u} {n : Nat} {R : CRing.{u}} {k : Int} {p : Nat} (p/=0 : p /= 0) (p/=n : p /= n) (x : projectiveCohomology.{u} n R k p) : x = 0
+  => equiv-trivial {R} {projectiveCech.{u} n R k p} {projectiveCohomology.{u} n R k p} (projectiveCechMap.{u} n R k p) projectiveCechMap-equiv.{u} (cech.{u} {n} {R} {k} {p} p/=0 p/=n) x
+  \where
+    \lemma cech.{u} {n : Nat} {R : CRing.{u}} {k : Int} {p : Nat} (p/=0 : p /= 0) (p/=n : p /= n) (y : projectiveCech.{u} n R k p) : y = zro {projectiveCech.{u} n R k p} \elim p
+      | 0 => absurd (p/=0 idp)
+      | suc p => \case LinearOrder.trichotomy (suc p) n \with {
+        | less p<n => MonomialPresheaf.cohomology-trivial {facePresheaf-monomial.{u} (suc n) R k} (projectiveCech.vertices n) projectiveCech.disjoint (suc<suc p<n) y
+        | equals e => absurd (p/=n e)
+        | greater n<p => cechCohomology-vanish (facePresheaf.{u} (suc n) R k) emptySubset (map singleSubset (projectiveCech.vertices n)) (suc_<_<= n<p) y
+      }
+
+-- | The set of exponents of Laurent monomials of degree `k` in `n + 1` variables such that all exponents are negative.
+\type NegativeExponent (n : Nat) (k : Int) : \Set
+  => \Sigma (a : LaurentExponent (suc n)) (totalDegree a = k) (\Pi (j : Fin (suc n)) -> a j < 0)
+
+-- | The cohomology class in degree `n` corresponding to a Laurent monomial with negative exponents.
+\func projectiveTopClass.{u} {n : Nat} (R : CRing.{u}) {k : Int} (a : NegativeExponent (suc n) k) : projectiveCohomology.{u} (suc n) R k (suc n)
+  => projectiveCechMap.{u} (suc n) R k (suc n) $ MonomialPresheaf.topCohomologyClass {facePresheaf-monomial.{u} (suc (suc n)) R k} (projectiveCech.vertices (suc n)) (toIndex a)
+  \where {
+    \func Index.{u} (n : Nat) (R : CRing.{u}) (k : Int) : \Set
+      => MonomialPresheaf.TopIndex {facePresheaf-monomial.{u} (suc (suc n)) R k} emptySubset (projectiveCech.vertices (suc n))
+
+    \func toIndex.{u} {n : Nat} {R : CRing.{u}} {k : Int} : QEquiv {NegativeExponent (suc n) k} {Index.{u} n R k} \cowith
+      | f a => ((a.1,a.2), \lam j _ => byRight $ inP (j,idp), \lam j => negativePart.make (a.3 j))
+      | ret i => (i.1.1, i.1.2, \lam j => negativePart.isTrue (i.3 j))
+      | ret_f a => ext idp
+      | f_sec i => ext idp
+  }
+
+-- | If `n` is positive, then the cohomology of `O(k)` in degree `n` is a free module with the basis indexed by Laurent monomials of degree `k` with negative exponents.
+\lemma projectiveCohomology-top.{u} {n : Nat} {R : CRing.{u}} {k : Int} : LModule.IsBasisSet {projectiveCohomology.{u} (suc n) R k (suc n)} (projectiveTopClass.{u} {n} R {k})
+  => LModule.IsBasisSet-equiv projectiveTopClass.toIndex $ equiv-basisSet {R} {projectiveCech.{u} (suc n) R k (suc n)} {projectiveCohomology.{u} (suc n) R k (suc n)} (projectiveCechMap.{u} (suc n) R k (suc n)) projectiveCechMap-equiv.{u} $
+      MonomialPresheaf.topCohomology-basis {facePresheaf-monomial.{u} (suc (suc n)) R k} (projectiveCech.vertices (suc n)) projectiveCech.disjoint
+
+-- | If `n` is positive, then the cohomology of `O(-n-1)` in degree `n` is isomorphic to `R`.
+\lemma projectiveCohomology-canonical.{u} {n : Nat} {R : CRing.{u}}
+  : IsEquiv (\lam (r : R) => r *c {projectiveCohomology.{u} (suc n) R (neg (suc (suc n))) (suc n)} projectiveTopClass.{u} {n} R (canonicalExponent (suc n)))
+  => basis-one {R} {projectiveCohomology.{u} (suc n) R (neg (suc (suc n))) (suc n)} projectiveCohomology-top.{u} (canonicalExponent (suc n)) unique
+  \where {
+    \func canonicalExponent (n : Nat) : NegativeExponent n (neg (suc n))
+      => (minusOneExponent (suc n), minusOneExponent.degree {suc n}, \lam _ => idp)
+
+    \lemma unique {n : Nat} (a : NegativeExponent n (neg (suc n))) : a = canonicalExponent n
+      => ext $ arrayExt \lam j => negativeExponent-unique a.3 a.2 j
+  }
+
+-- | If `n` is positive and `k > -n-1`, then the cohomology of `O(k)` in degree `n` is trivial.
+\lemma projectiveCohomology-top-vanish.{u} {n : Nat} {R : CRing.{u}} {k : Int} (p : neg (suc (suc n)) < k) (x : projectiveCohomology.{u} (suc n) R k (suc n)) : x = 0
+  => basis-empty {R} {projectiveCohomology.{u} (suc n) R k (suc n)} projectiveCohomology-top.{u} (\lam a => transport (`<= _) a.2 (negativeExponent-degree a.3) p) x
+
+-- | If `n` is positive and `k` is negative, then the cohomology of `O(k)` in degree 0 is trivial.
+\lemma projectiveCohomology-zero-vanish.{u} {n : Nat} {R : CRing.{u}} {k : Int} (p : k < 0) (x : projectiveCohomology.{u} (suc n) R k 0) : x = 0
+  => equiv-trivial {R} {IModule (homogenPart.{u} (suc (suc n)) R k)} {projectiveCohomology.{u} (suc n) R k 0} (projectiveZero.{u} (suc n) R k) projectiveCohomology-zero.{u} (negative-trivial.{u} {suc (suc n)} {R} p) x
+  \where {
+    \lemma negative-homogen {S : GradedCRing} {a : S} {k : Int} (p : k < 0) (h : HomogenInt a k) : a = 0 \elim k
+      | pos n => absurd $ pos<=pos zero<=_ p
+      | neg (suc n) => h
+
+    \lemma negative-trivial.{u} {m : Nat} {R : CRing.{u}} {k : Int} (p : k < 0) (q : IModule (homogenPart.{u} m R k)) : q = 0
+      => ext $ negative-homogen {GradedMPoly (Fin m) R} p q.2
+  }
+
+-- | The cohomology of `O(k)` on the projective space of dimension 0 in degree 0 is isomorphic to `R` for every `k`.
+\lemma projectiveCohomology-point.{u} {R : CRing.{u}} {k : Int} : IsEquiv (\lam (r : R) => r *c {projectiveCohomology.{u} 0 R k 0} generator.{u} R k)
+  => basis-one {R} {projectiveCohomology.{u} 0 R k 0} (basis.{u} {R} {k}) (index.{u} R k) unique.{u}
+  \where {
+    \func Index.{u} (R : CRing.{u}) (k : Int) : \Set
+      => MonomialPresheaf.singleCohomology-basis.SingleIndex {facePresheaf-monomial.{u} 1 R k} emptySubset (projectiveCech.vertices 0)
+
+    -- | The class of the monomial `x_0^k`.
+    \func index.{u} (R : CRing.{u}) (k : Int) : Index.{u} R k
+      => ((\new Array Int 1 \lam _ => k, zro-right), \lam (0) _ => byRight $ inP (0,idp))
+
+    \lemma unique.{u} {R : CRing.{u}} {k : Int} (i : Index.{u} R k) : i = index.{u} R k
+      => ext $ ext $ arrayExt \lam (0) => inv zro-right *> i.1.2
+
+    \func class.{u} {R : CRing.{u}} {k : Int} (i : Index.{u} R k) : projectiveCohomology.{u} 0 R k 0
+      => projectiveCechMap.{u} 0 R k 0 $ MonomialPresheaf.singleCohomology-basis.singleCohomologyClass {facePresheaf-monomial.{u} 1 R k} (projectiveCech.vertices 0) i
+
+    \lemma basis.{u} {R : CRing.{u}} {k : Int} : LModule.IsBasisSet {projectiveCohomology.{u} 0 R k 0} (class.{u} {R} {k})
+      => equiv-basisSet {R} {projectiveCech.{u} 0 R k 0} {projectiveCohomology.{u} 0 R k 0} (projectiveCechMap.{u} 0 R k 0) projectiveCechMap-equiv.{u} $
+          MonomialPresheaf.singleCohomology-basis {facePresheaf-monomial.{u} 1 R k} (projectiveCech.vertices 0)
+
+    \func generator.{u} (R : CRing.{u}) (k : Int) : projectiveCohomology.{u} 0 R k 0
+      => class.{u} (index.{u} R k)
+  }
+
+-- | If `n` is positive, then the cohomology of the structure sheaf `O(0)` in degree 0 consists of constants.
+\lemma projectiveCohomology-global.{u} {n : Nat} {R : CRing.{u}} : IsEquiv (\lam (r : R) => projectiveZero.{u} (suc n) R 0 (constPoly.{u} r))
+  => IsEquiv.trans {R} {IModule (homogenPart.{u} (suc (suc n)) R 0)} {projectiveCohomology.{u} (suc n) R 0 0} {constPoly.{u}} constPoly-equiv.{u} {projectiveZero.{u} (suc n) R 0} projectiveCohomology-zero.{u}
+  \where {
+    \func constPoly.{u} {m : Nat} {R : CRing.{u}} (r : R) : IModule (homogenPart.{u} m R 0)
+      => (mConst r, GradedMPoly.const-homogen r)
+
+    \lemma constPoly-equiv.{u} {m : Nat} {R : CRing.{u}} : IsEquiv (constPoly.{u} {m} {R})
+      => inP $ \new QEquiv {
+        | ret p => mPolyEval (\lam _ => 0) p.1
+        | ret_f r => homogen-const.mPolyEval-const {Fin m} {R} r {\lam _ => 0}
+        | f_sec p => ext $ homogen-const p.2
+      }
+  }
+
+-- | The cohomology of the structure sheaf `O(0)` in positive degrees is trivial.
+\lemma projectiveCohomology-structure.{u} {n : Nat} {R : CRing.{u}} {p : Nat} (p/=0 : p /= 0) (x : projectiveCohomology.{u} n R 0 p) : x = 0 \elim n
+  | 0 => projectiveCohomology-middle.{u} p/=0 p/=0 x
+  | suc n => \case decideEq p (suc n) \with {
+    | no q => projectiveCohomology-middle.{u} p/=0 q x
+    | yes e => top.{u} e x
+  }
+  \where
+    \lemma top.{u} {n : Nat} {R : CRing.{u}} {p : Nat} (e : p = suc n) (x : projectiveCohomology.{u} (suc n) R 0 p) : x = 0 \elim e
+      | idp => projectiveCohomology-top-vanish.{u} idp x

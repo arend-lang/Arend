@@ -5,6 +5,7 @@
 \import Algebra.Module.LinearMap
 \import Algebra.Monoid
 \import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
 \import Algebra.Ring
 \import Data.Array
 \import Equiv
@@ -64,6 +65,25 @@
 \lemma iso-basis {R : Ring} {U V : LModule R} (f : ModuleIso {R} {U} {V}) {l : Array U} (lb : U.IsBasis l) : V.IsBasis (map f.f l)
   => (\lam c p j => lb.1 c (f.isInj $ f.f.func-BigSum *> pmap AddMonoid.BigSum (exts \lam j => func-*c) *> p *> inv f.f.func-zro) j,
       \lam v => TruncP.map (lb.2 (f.finv v)) \lam s => (s.1, f.reverse.isInj $ s.2 *> pmap AddMonoid.BigSum (exts \lam j => inv $ func-*c *> pmap (_ *c) (f.finv_f (l j))) *> inv AddMonoidHom.func-BigSum))
+
+-- | The image of a basis under a linear equivalence is a basis.
+\lemma equiv-basisSet {R : Ring} {U V : LModule R} (f : LinearMap U V) (fe : IsEquiv f) {J : \Set} {g : J -> U} (gb : U.IsBasisSet g) : V.IsBasisSet (\lam j => f (g j))
+  => (\lam c p => gb.1 c $ IsEquiv.isInj fe $ on-sum c *> p *> inv f.func-zro,
+      \lam v => \case IsEquiv.isSurj fe v \with {
+        | inP (u,q) => TruncP.map (gb.2 u) \lam s => (s.1, inv q *> pmap f s.2 *> on-sum s.1)
+      })
+  \where
+    \lemma on-sum (c : Array (\Sigma R J)) : f (LModule.IsIndependentSet.sum g c) = LModule.IsIndependentSet.sum (\lam j => f (g j)) c
+      => f.func-BigSum *> pmap AddMonoid.BigSum (exts \lam j => f.func-*c)
+
+-- | A module equivalent to the trivial one is trivial.
+\lemma equiv-trivial {R : Ring} {U V : LModule R} (f : LinearMap U V) (fe : IsEquiv f) (ut : \Pi (u : U) -> u = 0) (v : V) : v = 0
+  => \case IsEquiv.isSurj fe v \with {
+    | inP (u,p) => inv p *> pmap f (ut u) *> f.func-zro
+  }
+
+\lemma compose-isEquiv {R : Ring} {U V W : LModule R} (g : LinearMap V W) (ge : IsEquiv g) (f : LinearMap U V) (fe : IsEquiv f) : IsEquiv (g LinearMap.∘ f)
+  => IsEquiv.trans fe ge
 
 \lemma change-basis-right {R : Ring} {U V W : LModule R} (f : ModuleIso {R} {U} {V}) {lv : Array V} {lw : Array W} (bv : V.IsBasis lv) (bw : W.IsBasis lw) (A : Matrix R lv.len lw.len)
   : toLinearMap bv lw A LinearMap.∘ f.f = toLinearMap (iso-basis f.reverse bv) lw A

@@ -1,0 +1,91 @@
+{- | The first terms of the augmented Čech complex.
+ -   A cochain of degree 1 is determined by its components ({cechPart}), which are elements of `A (w ∧ l j)`.
+ -   It is a cocycle only if its components agree on the elements `w ∧ l i ∧ l j`, and it is the differential of `x` if and only if its components are the restrictions of `x`.
+ -   It follows that the complex is exact in degrees 0 and 1 if `A` satisfies the sheaf condition ({cech-separated}, {cech-glue}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | The components of a cochain of degree 1.
+\func cechPart.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (j : Fin l.len) (c : CochainComplex.cochains {augmentedCech A w l} 1) : A.sections (w ∧ l j) \elim l, j
+  | u :: l, 0 => IsEquiv.ret (cechAugmentation.isEquiv A (w ∧ u) l) c.2
+  | u :: l, suc j => cechPart A w l j c.1
+  \where {
+    \lemma equals.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {l : Array L} {c c' : CochainComplex.cochains {augmentedCech A w l} 1} (p : \Pi (j : Fin l.len) -> cechPart A w l j c = cechPart A w l j c') : c = c' \elim l
+      | nil => idp
+      | u :: l => ext (equals {_} {_} {A} {w} {l} \lam j => p (suc j), inv (IsEquiv.f_ret (cechAugmentation.isEquiv A (w ∧ u) l)) *> pmap (cechAugmentation A (w ∧ u) l) (p 0) *> IsEquiv.f_ret (cechAugmentation.isEquiv A (w ∧ u) l))
+
+    \lemma augmentation-natural.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {v w : L} (vw : v <= w) (l : Array L) (x : A.sections w)
+      : ComplexPresheaf.complexRestrict {cechPresheaf A l} vw 0 (cechAugmentation A w l x) = cechAugmentation A v l (A.restrict vw x) \elim l
+      | nil => idp
+      | u :: l => augmentation-natural A vw l x
+
+    \lemma restrict-part.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {v w : L} (vw : v <= w) (l : Array L) (j : Fin l.len) (p : v ∧ l j <= w ∧ l j) (c : CochainComplex.cochains {augmentedCech A w l} 1)
+      : cechPart A v l j (ComplexPresheaf.complexRestrict {cechPresheaf A l} vw 1 c) = A.restrict p (cechPart A w l j c) \elim l, j
+      | u :: l, 0 => IsEquiv.isInj (cechAugmentation.isEquiv A (v ∧ u) l) $ IsEquiv.f_ret (cechAugmentation.isEquiv A (v ∧ u) l) *>
+          pmap (ComplexPresheaf.complexRestrict {cechPresheaf A l} (L.meet-monotone vw <=-refl) 0) (inv $ IsEquiv.f_ret (cechAugmentation.isEquiv A (w ∧ u) l) {c.2}) *> augmentation-natural A (L.meet-monotone vw <=-refl) l _ *> pmap (\lam r => cechAugmentation A (v ∧ u) l (A.restrict r _)) prop-pi
+      | u :: l, suc j => restrict-part A vw l j p c.1
+
+    \lemma part_diff.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (j : Fin l.len) (x : A.sections w)
+      : cechPart A w l j (CochainComplex.diff {augmentedCech A w l} 0 (cechAugmentation A w l x)) = A.restrict meet-left x \elim l, j
+      | u :: l, 0 => IsEquiv.isInj (cechAugmentation.isEquiv A (w ∧ u) l) $ IsEquiv.f_ret (cechAugmentation.isEquiv A (w ∧ u) l) *> augmentation-natural A meet-left l x
+      | u :: l, suc j => part_diff A w l j x
+
+    \lemma make.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (s : \Pi (j : Fin l.len) -> A.sections (w ∧ l j)) : ∃ (c : CochainComplex.cochains {augmentedCech A w l} 1) (\Pi (j : Fin l.len) -> cechPart A w l j c = s j) \elim l
+      | nil => inP ((), \case __ \with {})
+      | u :: l => \case make A w l (\lam j => s (suc j)) \with {
+        | inP (c,p) => inP ((c, cechAugmentation A (w ∧ u) l (s 0)), \case \elim __ \with {
+          | 0 => IsEquiv.ret_f (cechAugmentation.isEquiv A (w ∧ u) l)
+          | suc j => p j
+        })
+      }
+
+    -- | The components of a cocycle agree on intersections.
+    \lemma cocycle.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) {w : L} (l : Array L) {c : CochainComplex.cochains {augmentedCech A w l} 1} (p : CochainComplex.diff {augmentedCech A w l} 1 c = 0)
+                       (i j : Fin l.len) {v : L} (vi : v <= w ∧ l i) (vj : v <= w ∧ l j) : A.restrict vi (cechPart A w l i c) = A.restrict vj (cechPart A w l j c) \elim l, i, j
+      | u :: l, 0, 0 => pmap (A.restrict __ _) prop-pi
+      | u :: l, 0, suc j => mixed p j vi vj
+      | u :: l, suc i, 0 => inv $ mixed p i vj vi
+      | u :: l, suc i, suc j => cocycle A l (pmap __.1 p) i j vi vj
+
+    \lemma mixed.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w u : L} {l : Array L} {c : CochainComplex.cochains {augmentedCech A w (u :: l)} 1} (p : CochainComplex.diff {augmentedCech A w (u :: l)} 1 c = 0)
+                     (j : Fin l.len) {v : L} (vu : v <= w ∧ u) (vj : v <= w ∧ l j) : A.restrict vu (cechPart A w (u :: l) 0 c) = A.restrict vj (cechPart A w l j c.1)
+      => \have | q : ComplexPresheaf.complexRestrict {cechPresheaf A l} meet-left 1 c.1 = CochainComplex.diff {augmentedCech A (w ∧ u) l} 0 c.2 => AddGroup.fromZero (pmap __.2 p)
+               | v' : v <= (w ∧ u) ∧ l j => meet-univ vu (vj <=∘ meet-right)
+         \in inv (A.restrict-comp {_} {_} {_} {v'} {meet-left}) *> pmap (A.restrict v') (inv (part_diff A (w ∧ u) l j _) *> pmap (\lam z => cechPart A (w ∧ u) l j (CochainComplex.diff {augmentedCech A (w ∧ u) l} 0 z)) (IsEquiv.f_ret (cechAugmentation.isEquiv A (w ∧ u) l)) *>
+              pmap (cechPart A (w ∧ u) l j) (inv q) *> restrict-part A meet-left l j (L.meet-monotone meet-left <=-refl) c.1) *> A.restrict-comp
+  }
+
+-- | The augmented Čech complex is exact in degree 0 if elements of `A w` are determined by their restrictions.
+\lemma cech-separated.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (h : \Pi {x : A.sections w} -> (\Pi (j : Fin l.len) -> A.restrict (meet-left {L} {w} {l j}) x = 0) -> x = 0)
+  : CochainComplex.IsExactAt {augmentedCech A w l} 0
+  => \lam {x} p =>
+      \let y => IsEquiv.ret (cechAugmentation.isEquiv A w l) x
+      \in inv (IsEquiv.f_ret (cechAugmentation.isEquiv A w l)) *> pmap (cechAugmentation A w l) (h {y} \lam j => inv (cechPart.part_diff A w l j y) *>
+            pmap (cechPart A w l j) (pmap (CochainComplex.diff {augmentedCech A w l} 0) (IsEquiv.f_ret (cechAugmentation.isEquiv A w l)) *> p) *> part-zro A w l j) *> (cechAugmentation A w l).func-zro
+  \where
+    \lemma part-zro.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L) (j : Fin l.len) : cechPart A w l j 0 = 0
+      => pmap (cechPart A w l j) (inv $ pmap (CochainComplex.diff {augmentedCech A w l} 0) (cechAugmentation A w l).func-zro *> AddMonoidHom.func-zro {CochainComplex.diff {augmentedCech A w l} 0}) *> cechPart.part_diff A w l j 0 *> (A.restrict meet-left).func-zro
+
+-- | The augmented Čech complex is exact in degree 1 if compatible families of elements of `A (w ∧ l j)` can be glued.
+\lemma cech-glue.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (l : Array L)
+                 (h : \Pi (s : \Pi (j : Fin l.len) -> A.sections (w ∧ l j)) -> (\Pi (i j : Fin l.len) {v : L} (vi : v <= w ∧ l i) (vj : v <= w ∧ l j) -> A.restrict vi (s i) = A.restrict vj (s j)) -> ∃ (x : A.sections w) (\Pi (j : Fin l.len) -> A.restrict meet-left x = s j))
+  : CochainComplex.IsExactAt {augmentedCech A w l} 1
+  => \lam {c} p => \case h (\lam j => cechPart A w l j c) (cechPart.cocycle A l p) \with {
+    | inP (x,q) => inP (cechAugmentation A w l x, cechPart.equals {_} {_} {A} {w} {l} \lam j => cechPart.part_diff A w l j x *> q j)
+  }

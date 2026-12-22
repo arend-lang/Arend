@@ -1,0 +1,97 @@
+{- | A meet-semilattice with an additional greatest element and the extension of presheaves by zero to this element.
+ -   This is used to define Čech complexes of families of modules indexed by non-empty subsets.
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Data.Maybe
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+
+-- | The meet-semilattice obtained from `J` by adding a greatest element.
+\func TopSemilattice (J : MeetSemilattice) : MeetSemilattice (Maybe J) \cowith
+  | <= a b => leq b a
+  | <=-refl {a} => \case \elim a \with {
+    | nothing => ()
+    | just a => J.<=-refl
+  }
+  | <=-transitive {a} {b} {c} => \case \elim a, \elim b, \elim c \with {
+    | _, _, nothing => \lam _ _ => ()
+    | just a, just b, just c => J.<=-transitive
+    | nothing, just b, just c => \case __ \with {}
+    | nothing, nothing, just c => \lam _ => \case __ \with {}
+    | just a, nothing, just c => \lam _ => \case __ \with {}
+  }
+  | <=-antisymmetric {a} {b} => \case \elim a, \elim b \with {
+    | nothing, nothing => \lam _ _ => idp
+    | nothing, just b => \case __ \with {}
+    | just a, nothing => \lam _ => \case __ \with {}
+    | just a, just b => \lam p q => pmap just (J.<=-antisymmetric p q)
+  }
+  | meet => meetTop
+  | meet-left {a} {b} => \case \elim a, \elim b \with {
+    | nothing, _ => ()
+    | just a, nothing => J.<=-refl
+    | just a, just b => J.meet-left
+  }
+  | meet-right {a} {b} => \case \elim a, \elim b \with {
+    | nothing, nothing => ()
+    | nothing, just b => J.<=-refl
+    | just a, nothing => ()
+    | just a, just b => J.meet-right
+  }
+  | meet-univ {a} {b} {c} => \case \elim a, \elim b, \elim c \with {
+    | nothing, _, _ => \lam _ p => p
+    | just a, nothing, _ => \lam p _ => p
+    | just a, just b, nothing => \case __ \with {}
+    | just a, just b, just c => J.meet-univ
+  }
+  \where {
+    \func leq (b a : Maybe J) : \Prop \elim b, a
+      | nothing, _ => \Sigma
+      | just b, nothing => Empty
+      | just b, just a => a <= b
+
+    \func meetTop (a b : Maybe J) : Maybe J \elim a, b
+      | nothing, b => b
+      | just a, nothing => just a
+      | just a, just b => just (a ∧ b)
+  }
+
+-- | The extension of a presheaf by zero to the additional element.
+\func extendTop.{u} {R : Ring} {J : MeetSemilattice} (A : LinearPresheaf.{u} R J) : LinearPresheaf.{u} R (TopSemilattice J) \cowith
+  | sections => extendSections A
+  | restrict {b} {a} => extendRestrict A b a
+  | restrict-id {a} => \case \elim a \return \Pi {p : TopSemilattice.leq a a} {x : extendSections A a} -> extendRestrict A a a p x = x \with {
+    | nothing => \lam {_} {_} => idp
+    | just a => A.restrict-id
+  }
+  | restrict-comp {c} {b} {a} => \case \elim c, \elim b, \elim a \return \Pi {cb : TopSemilattice.leq b c} {ba : TopSemilattice.leq a b} {ca : TopSemilattice.leq a c} {x : extendSections A a} -> extendRestrict A c b cb (extendRestrict A b a ba x) = extendRestrict A c a ca x \with {
+    | nothing, nothing, nothing => \lam {_} {_} {_} {_} => idp
+    | just c, nothing, nothing => \lam {_} {_} {_} {_} => idp
+    | nothing, just b, _ => \lam {cb} => \case cb \with {}
+    | nothing, nothing, just a => \lam {_} {ba} => \case ba \with {}
+    | just c, nothing, just a => \lam {_} {ba} => \case ba \with {}
+    | just c, just b, nothing => \lam {cb} {_} {_} {_} => (A.restrict cb).func-zro
+    | just c, just b, just a => A.restrict-comp
+  }
+  \where {
+    \func extendSections.{u} {R : Ring} {J : MeetSemilattice} (A : LinearPresheaf.{u} R J) (a : Maybe J) : LModule.{u} R \elim a
+      | nothing => concentratedComplex.ZeroLModule R
+      | just a => A.sections a
+
+    \func extendRestrict.{u} {R : Ring} {J : MeetSemilattice} (A : LinearPresheaf.{u} R J) (b a : Maybe J) (p : TopSemilattice.leq a b) : LinearMap (extendSections A a) (extendSections A b) \elim b, a
+      | nothing, nothing => LinearMap.id
+      | just b, nothing => \new LinearMap {
+        | func _ => 0
+        | func-+ => inv zro-left
+        | func-*c => inv (LModule.*c_zro-right {A.sections b})
+      }
+      | just b, just a => A.restrict p
+  }

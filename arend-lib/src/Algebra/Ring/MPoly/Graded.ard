@@ -6,6 +6,7 @@
 \import Algebra.Monoid
 \import Algebra.Monoid.PermSet
 \import Algebra.Pointed
+\import Algebra.Meta
 \import Algebra.Ring
 \import Algebra.Ring.Graded
 \import Algebra.Ring.MonoidRing
@@ -55,6 +56,22 @@
     \lemma product {J : \Set} {R : CRing} (l : Array J) : MPolyIsHomogen {J} {R} (Monoid.BigProd {MPoly J R} \lam j => mVar (l j)) l.len \elim l
       | nil => gradingHom.func-ide
       | a :: l => gradingHom.func-* {mVar a} {Monoid.BigProd {MPoly J R} \lam j => mVar (l j)} *> pmap2 (*) (gradingHom.on-var a) (product l) *> inv (monomial_* {MPoly J R} {mVar a} {Monoid.BigProd {MPoly J R} \lam j => mVar (l j)} {1} {l.len}) *> pmap (monomial _) (NatSemiring.+-comm {1} {l.len})
+  }
+
+-- | Homogeneous polynomials of degree 0 are constants.
+\lemma homogen-const {J : \Set} {R : CRing} {p : MPoly J R} (ph : MPolyIsHomogen p 0) : mConst (mPolyEval (\lam _ => 0) p) = p
+  => inv (onHomogen p) *> pmap (polyEval __ 0) ph *> polyEval_monomial {MPoly J R} {p} {0} {0} *> Monoid.ide-right {MPoly J R}
+  \where {
+    \lemma onHomogen {J : \Set} {R : CRing} (p : MPoly J R) : polyEval (gradingHom p) 0 = {MPoly J R} mConst (mPolyEval (\lam _ => 0) p)
+      => mPolyRingHom-unique (polyEvalRingHom 0 RingHom.∘ gradingHom) (mPolyHom RingHom.∘ mPolyEval (\lam _ => 0))
+          (\lam r => pmap (polyEval __ 0) (gradingHom.on-const r) *> polyEval_monomial {MPoly J R} {mConst r} {0} {0} *> Monoid.ide-right {MPoly J R} *> inv (pmap (mConst {J}) $ mPolyEval-const {J} {R} r {\lam _ => 0}))
+          (\lam j => pmap (polyEval __ 0) (gradingHom.on-var j) *> polyEval_monomial {MPoly J R} {mVar j} {0} {1} *> inv (pmap (mConst {J}) (mPolyEval-var {J} {R} {j} {\lam _ => 0}) *> (mPolyHom {J} {R}).func-zro)) p
+
+    \lemma mPolyEval-const {J : \Set} {R : CRing} (r : R) {a : J -> R} : mPolyEval a (mConst r) = r
+      => simplify
+
+    \lemma mPolyEval-var {J : \Set} {R : CRing} {j : J} {a : J -> R} : mPolyEval a (mVar j) = a j
+      => simplify
   }
 
 -- | If a predicate is closed under sums and holds for monomials, then it holds for homogeneous components of all polynomials.

@@ -1,0 +1,111 @@
+-- | Quotients of modules by submodules.
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Relation.Equivalence
+
+-- | Two elements are equivalent modulo a submodule if their difference belongs to it.
+\func moduloEquivalence {R : Ring} {M : LModule R} (N : SubLModule R M) : Equivalence M \cowith
+  | ~ x y => N (x - y)
+  | ~-reflexive => transportInv N negative-right N.contains_zro
+  | ~-symmetric c => transport N (M.negative_+ *> pmap (+ _) M.negative-isInv) (N.contains_negative c)
+  | ~-transitive {x} {y} {z} c d => transport N (lemma {M}) (N.contains_+ c d)
+  \where
+    \private \lemma lemma {A : AbGroup} {x y z : A} : (x - y) + (y - z) = x - z
+      => +-assoc *> pmap (x +) (inv +-assoc *> pmap (+ _) negative-left *> zro-left)
+
+\type QuotientModule {R : Ring} (M : LModule R) (N : SubLModule R M) => Quotient (moduloEquivalence N).~
+
+-- | The class of an element modulo a submodule.
+\func quotientClass {R : Ring} {M : LModule R} {N : SubLModule R M} (x : M) : QuotientModule M N
+  => in~ x
+
+\lemma quotientClass-equal {R : Ring} {M : LModule R} {N : SubLModule R M} {x y : M} (c : N (x - y)) : quotientClass x = {QuotientModule M N} quotientClass y
+  => path \lam i => ~-pequiv {M} {(moduloEquivalence N).~} c i
+
+\lemma quotientClass-char {R : Ring} {M : LModule R} {N : SubLModule R M} {x y : M} (p : quotientClass x = {QuotientModule M N} quotientClass y) : N (x - y)
+  => Quotient.equalityEquiv (moduloEquivalence N) (path \lam i => p i)
+
+\lemma quotientClass-surj {R : Ring} {M : LModule R} {N : SubLModule R M} (x : QuotientModule M N) : ∃ (m : M) (quotientClass m = x) \elim x
+  | in~ m => inP (m,idp)
+
+\instance QuotientLModule {R : Ring} (M : LModule R) (N : SubLModule R M) : LModule R (QuotientModule M N)
+  | zro => in~ 0
+  | + => add
+  | zro-left {x} => \case \elim x \with {
+    | in~ a => pmap quotientClass zro-left
+  }
+  | +-assoc {x} {y} {z} => \case \elim x, \elim y, \elim z \with {
+    | in~ a, in~ b, in~ c => pmap quotientClass +-assoc
+  }
+  | +-comm {x} {y} => \case \elim x, \elim y \with {
+    | in~ a, in~ b => pmap quotientClass +-comm
+  }
+  | negative => neg
+  | negative-left {x} => \case \elim x \with {
+    | in~ a => pmap quotientClass negative-left
+  }
+  | *c => act
+  | *c-assoc {r} {s} {x} => \case \elim x \with {
+    | in~ a => pmap quotientClass *c-assoc
+  }
+  | *c-ldistr {r} {x} {y} => \case \elim x, \elim y \with {
+    | in~ a, in~ b => pmap quotientClass *c-ldistr
+  }
+  | *c-rdistr {r} {s} {x} => \case \elim x \with {
+    | in~ a => pmap quotientClass *c-rdistr
+  }
+  | ide_*c {x} => \case \elim x \with {
+    | in~ a => pmap quotientClass ide_*c
+  }
+  \where \protected {
+    \func add {R : Ring} {M : LModule R} {N : SubLModule R M} (x y : QuotientModule M N) : QuotientModule M N \elim x, y
+      | in~ a, in~ b => in~ (a + b)
+      | in~ a, ~-equiv b c r => quotientClass-equal $ transport N (cancel-left {M}) r
+      | ~-equiv a b r, in~ c => quotientClass-equal $ transport N (cancel-right {M}) r
+
+    \func neg {R : Ring} {M : LModule R} {N : SubLModule R M} (x : QuotientModule M N) : QuotientModule M N \elim x
+      | in~ a => in~ (negative a)
+      | ~-equiv a b r => quotientClass-equal $ transport N (M.negative_+ *> +-comm) (N.contains_negative r)
+
+    \func act {R : Ring} {M : LModule R} {N : SubLModule R M} (r : R) (x : QuotientModule M N) : QuotientModule M N \elim x
+      | in~ a => in~ (r *c a)
+      | ~-equiv a b c => quotientClass-equal $ transport N M.*c-ldistr_- (N.contains_*c c)
+
+    \private \lemma cancel-left {A : AbGroup} {a b c : A} : b - c = (a + b) - (a + c)
+      => inv $ pmap (_ +) A.negative_+ *> pmap (+ _) +-comm *> +-assoc *> pmap (b +) (+-comm *> +-assoc *> pmap (_ +) negative-left *> zro-right)
+
+    \private \lemma cancel-right {A : AbGroup} {a b c : A} : a - b = (a + c) - (b + c)
+      => cancel-left {A} {c} *> pmap2 (-) +-comm +-comm
+  }
+
+\func quotientMap {R : Ring} (M : LModule R) (N : SubLModule R M) : LinearMap M (QuotientLModule M N) \cowith
+  | func => quotientClass
+  | func-+ => idp
+  | func-*c => idp
+
+\lemma quotientClass-zero {R : Ring} {M : LModule R} {N : SubLModule R M} {x : M} : quotientClass x = {QuotientLModule M N} 0 <-> N x
+  => (\lam p => transport N M.minus_zro $ quotientClass-char p, \lam c => quotientClass-equal $ transportInv N M.minus_zro c)
+
+-- | The universal property of quotients.
+\func quotientLift {R : Ring} {M : LModule R} (N : SubLModule R M) {K : LModule R} (f : LinearMap M K) (p : \Pi {x : M} -> N x -> f x = 0) : LinearMap (QuotientLModule M N) K \cowith
+  | func => map f p
+  | func-+ {x} {y} => \case \elim x, \elim y \with {
+    | in~ a, in~ b => f.func-+
+  }
+  | func-*c {r} {x} => \case \elim x \with {
+    | in~ a => f.func-*c
+  }
+  \where
+    \protected \func map {R : Ring} {M : LModule R} {N : SubLModule R M} {K : LModule R} (f : LinearMap M K) (p : \Pi {x : M} -> N x -> f x = 0) (x : QuotientModule M N) : K \elim x
+      | in~ a => f a
+      | ~-equiv a b r => AddGroup.fromZero $ inv f.func-minus *> p r
