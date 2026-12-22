@@ -346,3 +346,27 @@
     | pbEta {T} {v} {w} p q => satCounit.isMono {T} {PullbackSite f g} {v} {w} $ Pullback.pbEta {pullbackSite-isPullback f g} {T} {satCounit SchemeSiteHom.∘ v} {satCounit SchemeSiteHom.∘ w}
         (inv SchemeSitePrecat.o-assoc *> p *> SchemeSitePrecat.o-assoc) (inv SchemeSitePrecat.o-assoc *> q *> SchemeSitePrecat.o-assoc)
   }
+
+{- | The saturation of the fibre product of morphisms `f : X -> Z` and `g : Y -> Z` from saturated scheme sites
+ -   is also the fibre product of the corresponding morphisms into the saturation of `Z`.
+ -}
+\func satLift-pullback.{u} {X Y : SatSchemeSite.{u}} {Z : SchemeSite.{u}} (f : SchemeSiteHom X Z) (g : SchemeSiteHom Y Z)
+  : Pullback {SatSchemeSitePrecat.{u}} {X} {Y} {SatSite Z} (satLift f) (satLift g) (SatSite (PullbackSite f g)) \cowith
+  | pbProj1 => pullbackProj1 SchemeSiteHom.∘ satCounit
+  | pbProj2 => pullbackProj2 SchemeSiteHom.∘ satCounit
+  | pbCoh => satCounit.isMono {SatSite (PullbackSite f g)} {Z} {satLift f SchemeSiteHom.∘ (pullbackProj1 SchemeSiteHom.∘ satCounit)} {satLift g SchemeSiteHom.∘ (pullbackProj2 SchemeSiteHom.∘ satCounit)} $
+      counit-comp {SatSite (PullbackSite f g)} {X} {Z} {f} *> inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ satCounit) pullback-square *> SchemeSitePrecat.o-assoc *> inv (counit-comp {SatSite (PullbackSite f g)} {Y} {Z} {g})
+  | pbMap {T} h k p => satLift {T} $ pullbackLift h k $ square {T} {X} {Y} p
+  | pbBeta1 {T} {h} {k} {p} => SchemeSitePrecat.o-assoc *> pmap (pullbackProj1 SchemeSiteHom.∘) (satCounit_satLift {T}) *> Pullback.pbBeta1 {pullbackSite-isPullback f g} {T} {h} {k} {square {T} {X} {Y} p}
+  | pbBeta2 {T} {h} {k} {p} => SchemeSitePrecat.o-assoc *> pmap (pullbackProj2 SchemeSiteHom.∘) (satCounit_satLift {T}) *> Pullback.pbBeta2 {pullbackSite-isPullback f g} {T} {h} {k} {square {T} {X} {Y} p}
+  | pbEta {T} {v} {w} p q => satCounit.isMono {T} {PullbackSite f g} {v} {w} $ Pullback.pbEta {pullbackSite-isPullback f g} {T} {satCounit SchemeSiteHom.∘ v} {satCounit SchemeSiteHom.∘ w}
+      (inv SchemeSitePrecat.o-assoc *> p *> SchemeSitePrecat.o-assoc) (inv SchemeSitePrecat.o-assoc *> q *> SchemeSitePrecat.o-assoc)
+  \where {
+    \lemma counit-comp.{u} {T X : SatSchemeSite.{u}} {Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {h : SchemeSiteHom T X}
+      : satCounit SchemeSiteHom.∘ (satLift f SchemeSiteHom.∘ h) = f SchemeSiteHom.∘ h
+      => inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ h) (satCounit_satLift {X} {Z} {f})
+
+    \lemma square.{u} {T X Y : SatSchemeSite.{u}} {Z : SchemeSite.{u}} {f : SchemeSiteHom X Z} {g : SchemeSiteHom Y Z} {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y}
+                  (p : satLift f SchemeSiteHom.∘ h = satLift g SchemeSiteHom.∘ k) : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k
+      => inv (counit-comp {T} {X} {Z} {f} {h}) *> pmap (satCounit SchemeSiteHom.∘) p *> counit-comp {T} {Y} {Z} {g} {k}
+  }

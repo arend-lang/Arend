@@ -247,10 +247,6 @@
       : hs (toFin D id<suc) = Semiring.ide {MPoly (Fin n) IntRing}
       => elemSymEval-inj $ hsE _ *> pmap (polyCoef (genPoly en)) toFin=id *> prodLin-monic _ *> inv (elemSymEval n).func-ide
 
-    \lemma intMap-unique {R : Ring} (g : RingHom IntRing R) (x : Int) : g x = intMap x \elim x
-      | pos n => g.func-natCoef
-      | neg (suc n) => g.func-negative {pos (suc n)} *> pmap negative g.func-natCoef *> inv (Ring.intCoef_neg (suc n))
-
     -- | The polynomial with coefficients `h_j(c)`.
     \func coefPolyOf {A : CRing} {n D : Nat} (hs : Fin (suc D) -> MPoly (Fin n) IntRing) (c : Fin n -> A) : Poly A
       => Poly.fromArray (\new Array A (suc D) (\lam j => mPolyMapEvalRingHom intMap c (hs j)))

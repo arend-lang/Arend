@@ -1,0 +1,291 @@
+{- | Separated morphisms of scheme sites.
+ -   A morphism `f : X -> S` is separated if its diagonal is a closed immersion ({IsSeparatedHom}).
+ -   The base `S` is not required to be saturated: `f` is separated if and only if the corresponding morphism into the saturation of `S` is ({separated-satLift}).
+ -   If `S` is saturated, the diagonal can be computed in any fibre product of saturated scheme sites ({separated-pullback}).
+ -   Morphisms of affine schemes are separated ({affine-separated}).
+ -   Separatedness can be expressed in terms of intersections of basic opens ({separatedHom-char}, {separated-char}),
+ -   which implies that separated scheme sites are quasi-separated ({separated-quasiSeparated}).
+ -}
+
+\import AG.AffineScheme
+\import AG.AffineScheme.AffinePullback
+\import AG.AffineScheme.SpecFunctor
+\import AG.SchemeSite
+\import AG.SchemeSite.ClosedImmersion
+\import AG.SchemeSite.InverseImage
+\import AG.SchemeSite.LocalMorphism
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import AG.SchemeSite.SchemeSitePullback \hiding (satPullback)
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
+\import Arith.Int
+\import Category.Limit
+\import Category.Topos.Sheaf.DenseExtend
+\import Equiv
+\import Function (IsSurj)
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale.PreorderSite
+\open Monoid
+\open SubMonoid
+\open Cover
+\open SiteLocale
+
+-- | The diagonal of a morphism `f : X -> S` as a morphism into the fibre product of scheme sites.
+\func siteDiagonal.{u} {X S : SchemeSite.{u}} (f : SchemeSiteHom X S) : SchemeSiteHom X (PullbackSite f f)
+  => pullbackLift SchemeSiteHom.id SchemeSiteHom.id idp
+
+-- | The diagonal of a morphism `f : X -> S` as a morphism into the fibre product of saturated scheme sites.
+\func diagonal.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} (f : SchemeSiteHom X S) : SchemeSiteHom X (SatSite (PullbackSite f f))
+  => satLift {X} (siteDiagonal f)
+
+-- | A morphism is separated if its diagonal is a closed immersion.
+\type IsSeparatedHom.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} (f : SchemeSiteHom X S) : \Prop
+  => IsClosedImmersion (diagonal f)
+
+-- | A scheme site is separated if the unique morphism into the affine scheme site of the ring of integers is separated.
+\type IsSeparated.{u} (X : SatSchemeSite.{u}) : \Prop
+  => IsSeparatedHom {X} {Spec.site IntRing} specIntMap
+
+-- | Separatedness can be checked on the diagonal into the unsaturated fibre product.
+\lemma separated-siteDiagonal.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} : IsSeparatedHom f <-> IsClosedImmersion (siteDiagonal f)
+  => (\lam s => (closed-satLift {X} {PullbackSite f f} {siteDiagonal f}).2 s, \lam c => (closed-satLift {X} {PullbackSite f f} {siteDiagonal f}).1 c)
+
+-- | If `S` is saturated, then `f` is separated if and only if the diagonal into any fibre product of saturated scheme sites is a closed immersion.
+\lemma separated-pullback.{u} {X S : SatSchemeSite.{u}} {f : SchemeSiteHom X S} {W : SatSchemeSite.{u}} (P : Pullback {SatSchemeSitePrecat.{u}} {X} {X} {S} f f W)
+  : IsSeparatedHom f <-> IsClosedImmersion {X} {W} (P.pbMap {X} SchemeSiteHom.id SchemeSiteHom.id idp)
+  => \let Q => SatSchemeSiteWithPullbacks.pullback {X} {X} {S} f f
+     \in (\lam s => pullback-closed {X} {X} {X} {S} Q P s, \lam c => pullback-closed {X} {X} {X} {S} P Q c)
+  \where {
+    -- | If the map into a fibre product determined by a square is a closed immersion, then so is the map into any other fibre product.
+    \lemma pullback-closed.{u} {T X Y S : SatSchemeSite.{u}} {f : SchemeSiteHom X S} {g : SchemeSiteHom Y S} {W W' : SatSchemeSite.{u}}
+                               (P : Pullback {SatSchemeSitePrecat.{u}} {X} {Y} {S} f g W) (P' : Pullback {SatSchemeSitePrecat.{u}} {X} {Y} {S} f g W')
+                               {h : SchemeSiteHom T X} {k : SchemeSiteHom T Y} {p : f SchemeSiteHom.∘ h = g SchemeSiteHom.∘ k} (c : IsClosedImmersion {T} {W} (P.pbMap {T} h k p))
+      : IsClosedImmersion {T} {W'} (P'.pbMap {T} h k p)
+      => transport (IsClosedImmersion {T} {W'})
+          (P'.pbEta {T} (inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ P.pbMap {T} h k p) (P'.pbBeta1 {W}) *> P.pbBeta1 {T} *> inv (P'.pbBeta1 {T}))
+                        (inv SchemeSitePrecat.o-assoc *> pmap (SchemeSiteHom.∘ P.pbMap {T} h k p) (P'.pbBeta2 {W}) *> P.pbBeta2 {T} *> inv (P'.pbBeta2 {T}))) $
+          closed-comp {T} {W} {W'} {P'.pbMap {W} P.pbProj1 P.pbProj2 P.pbCoh} {P.pbMap {T} h k p} (iso-closed {W} {W'} (Pullback.unique {SatSchemeSitePrecat.{u}} {X} {Y} {S} f g P P')) c
+  }
+
+-- | A morphism is separated if and only if the corresponding morphism into the saturation of its codomain is separated.
+\lemma separated-satLift.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} : IsSeparatedHom f <-> IsSeparatedHom (satLift f)
+  => \have e => separated-pullback {X} {SatSite S} {satLift f} (satLift-pullback {X} {X} f f)
+     \in (\lam s => e.2 s, \lam s => e.1 s)
+
+-- | A scheme site is separated if and only if the morphism into the spectrum of the ring of integers is separated.
+\lemma separated-spec.{u} {X : SatSchemeSite.{u}} {f : SchemeSiteHom X (Spec.satSite IntRing)} : IsSeparated X <-> IsSeparatedHom f
+  => \have p : satLift specIntMap = f => satCounit.isMono {X} {Spec.site IntRing} {satLift specIntMap} {f} $ specIntMap-unique {X} {satCounit SchemeSiteHom.∘ satLift specIntMap} {satCounit SchemeSiteHom.∘ f}
+     \in (\lam s => transport (IsSeparatedHom {X}) p ((separated-satLift {X}).1 s), \lam s => (separated-satLift {X}).2 (transportInv (IsSeparatedHom {X}) p s))
+
+-- | A surjective ring homomorphism induces a closed immersion of affine schemes.
+\lemma surjective-closed.{u} {R S : CRing.{u}} {f : RingHom R S} (fs : IsSurj f) : IsClosedImmersion {Spec.satSite S} {Spec.satSite R} (SpecFunctor.Func f)
+  => (closed-satLift {Spec.satSite S} {Spec.site R} {SpecFunctor.siteHom f SchemeSiteHom.∘ satCounit}).1 $
+      generated-closed {Spec.satSite S} {Spec.site R} {SpecFunctor.siteHom f SchemeSiteHom.∘ satCounit} \lam a =>
+        \let | y : Spec.satSite S => ((), 1)
+             | yy : Cover {(Spec.satSite S).toSite} y (\lam _ => \Sigma) => cover-refl ()
+        \in inP (y, cover-refl $ inP ((), yy, ()), \lam s => \case (IsEquiv.isSurj $ inP $ Localization.localization1-equiv $ LocRing.isLocalization {S} {powers 1}) s \with {
+              | inP (t,p) => \case fs t \with {
+                | inP (r,q) => inP (r, SchemeSiteHom.compose-eval {_} {_} {_} {SpecFunctor.siteHom f} {satCounit.{u} {Spec.site S}} {y} {()} {a} yy () *> SchemeSitePrehom.f#-cover_f# {satCounit.prehom.{u} {Spec.site S}} {y} () *> pmap locR q *> p)
+              }
+            }, \lam {z} _ => SchemeSite.cover-lower {Spec.satSite S} {y} {z} ((), inP $ LDiv.make z.2 ide-left))
+
+-- | Morphisms of affine schemes are separated.
+\lemma affine-separated.{u} {A R : CRing.{u}} (f : RingHom A R) : IsSeparatedHom {Spec.satSite R} {Spec.satSite A} (SpecFunctor.Func f)
+  => \let | P => spec-satPullback f f
+          | m : RingHom (RingPushout f f) R => ringPushoutRec RingHom.id RingHom.id \lam _ => idp
+          | eq {h : RingHom R (RingPushout f f)} (p : \Pi (x : R) -> m (h x) = x) : SpecFunctor.Func h SchemeSiteHom.∘ SpecFunctor.Func m = SchemeSiteHom.id
+              => inv (SpecFunctor.Func-o {R} {RingPushout f f} {R}) *> pmap (\lam (t : RingHom R R) => SpecFunctor.Func t) (exts p : m RingHom.∘ h = RingHom.id) *> SpecFunctor.Func-id
+     \in (separated-pullback {Spec.satSite R} {Spec.satSite A} {SpecFunctor.Func f} P).2 $
+          transport (IsClosedImmersion {Spec.satSite R} {Spec.satSite (RingPushout f f)})
+            (P.pbEta {Spec.satSite R} (eq (\lam x => ringPushoutRec-left) *> inv (P.pbBeta1 {Spec.satSite R} {SchemeSiteHom.id} {SchemeSiteHom.id} {idp})) (eq (\lam x => ringPushoutRec-right) *> inv (P.pbBeta2 {Spec.satSite R} {SchemeSiteHom.id} {SchemeSiteHom.id} {idp}))) $
+            surjective-closed {_} {_} {m} \lam x => inP (ringPushoutLeft x, ringPushoutRec-left)
+
+-- | Affine schemes are separated.
+\lemma spec-separated.{u} {R : CRing.{u}} : IsSeparated (Spec.satSite R)
+  => (separated-spec {Spec.satSite R}).2 $ affine-separated intMap
+
+-- | The map `O_b ⊗ O_c -> Γ(b̄ ∩ c̄)`, where the tensor product is over the ring of an element `a` such that `f` maps `b` and `c` into `a`.
+\func overlapMap.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} (f : SchemeSiteHom X S) {a : S} {b c : X} (ba : b f.<=f* a) (ca : c f.<=f* a)
+  : RingHom (RingPushout (f.f# ba) (f.f# ca)) (X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c))
+  => ringPushoutRec {S.R a} {X.R b} {X.R c} {X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)} {f.f# ba} {f.f# ca} (leftMap {X}) (rightMap {X}) \lam x => coherence {X} {S} {f} ba ca
+  \where {
+    \lemma left.{u} {X : SatSchemeSite.{u}} {b c : X} : (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c) <= {X.toScheme.L} embed {X.toSite} b
+      => X.toScheme.L.meet-left {embed {X.toSite} b} {embed {X.toSite} c}
+
+    \lemma right.{u} {X : SatSchemeSite.{u}} {b c : X} : (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c) <= {X.toScheme.L} embed {X.toSite} c
+      => X.toScheme.L.meet-right {embed {X.toSite} b} {embed {X.toSite} c}
+
+    \func leftMap.{u} {X : SatSchemeSite.{u}} {b c : X} : RingHom (X.R b) (X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c))
+      => basicSections {X} {b} {embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c} (left {X})
+
+    \func rightMap.{u} {X : SatSchemeSite.{u}} {b c : X} : RingHom (X.R c) (X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c))
+      => basicSections {X} {c} {embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c} (right {X})
+
+    \lemma cover-mapsTo.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} {a : S} {b t : X} (ba : b f.<=f* a) (tb : Cover1 {X.toSite} t b) : t f.<=f* a
+      => f.<=f*-cover-left $ cover-sub (cover-down tb) \lam (inP (_,idp,db,_)) => f.<=f*-left db ba
+
+    \lemma restrict-cover.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} {a : S} {b t : X} (ba : b f.<=f* a) (tb : Cover1 {X.toSite} t b) {x : S.R a}
+      : X.Func-Cover1 tb (f.f# ba x) = f.f# (cover-mapsTo {X} {S} {f} ba tb) x
+      => X.toRLSite.R-equals tb \lam {c} {d} p ct cd => \case \elim d, p, cd \with {
+        | _, idp, cd => SchemeSite.Func-Cover1.char tb ct cd *> f.f#_f*-left *> pmap (f.f# __ x) prop-pi *> inv (f.f#_f*-left {_} {_} {_} {ct} {cover-mapsTo {X} {S} {f} ba tb})
+      }
+
+    \lemma coherence.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} {a : S} {b c : X} (ba : b f.<=f* a) (ca : c f.<=f* a) {x : S.R a}
+      : leftMap {X} {b} {c} (f.f# ba x) = {X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)} rightMap {X} {b} {c} (f.f# ca x)
+      => ext $ ext \lam j => basicSections-char {X} (left {X}) j.2 *> restrict-cover {X} {S} {f} ba _ *> pmap (f.f# __ x) prop-pi *> inv (basicSections-char {X} (right {X}) j.2 *> restrict-cover {X} {S} {f} ca _)
+
+    \lemma on-left.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} {a : S} {b c : X} (ba : b f.<=f* a) (ca : c f.<=f* a) {x : X.R b}
+      : overlapMap f ba ca (ringPushoutLeft x) = leftMap {X} {b} {c} x
+      => ringPushoutRec-left {S.R a} {X.R b} {X.R c} {X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)} {f.f# ba} {f.f# ca} {leftMap {X}} {rightMap {X}} {\lam x => coherence {X} {S} {f} ba ca}
+
+    \lemma on-right.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} {a : S} {b c : X} (ba : b f.<=f* a) (ca : c f.<=f* a) {x : X.R c}
+      : overlapMap f ba ca (ringPushoutRight x) = rightMap {X} {b} {c} x
+      => ringPushoutRec-right {S.R a} {X.R b} {X.R c} {X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)} {f.f# ba} {f.f# ca} {leftMap {X}} {rightMap {X}} {\lam x => coherence {X} {S} {f} ba ca}
+  }
+
+{- | If the intersection of the basic opens of `b` and `c` is the basic open of `w`, then {overlapMap} is surjective
+ -   if and only if the map from the tensor product of `O_b` and `O_c` to `O_w` is surjective.
+ -}
+\lemma overlapMap-basic.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} {a : S} {b c w : X} {ba : b f.<=f* a} {ca : c f.<=f* a} (wb : w <= b) (wc : w <= c)
+                            (p : embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c = {X.toScheme.L} embed {X.toSite} w)
+                            {s : \Pi (x : S.R a) -> X.R.Func wb (f.f# ba x) = X.R.Func wc (f.f# ca x)}
+  : IsSurj (overlapMap f ba ca) <-> IsSurj (ringPushoutRec (X.R.Func wb) (X.R.Func wc) s)
+  => \let | wU => \box (X.cover-lower wb, X.cover-lower wc)
+          | ev : RingHom (X.toScheme.R (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)) (X.R w) => evalAt {X} {embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c} {w} wU
+          | ev-equiv => evalAt-equiv {X} {embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c} {w} p wU
+          | ev-value (r : RingPushout (f.f# ba) (f.f# ca)) : ev (overlapMap f ba ca r) = ringPushoutRec (X.R.Func wb) (X.R.Func wc) s r
+              => ringPushout-unique {S.R a} {X.R b} {X.R c} {X.R w} {f.f# ba} {f.f# ca} {ev RingHom.∘ overlapMap f ba ca} {ringPushoutRec (X.R.Func wb) (X.R.Func wc) s}
+                  (\lam x => pmap ev (overlapMap.on-left {X} {S} {f} ba ca) *> basicSections-char {X} (overlapMap.left {X}) wU *> pmap (X.Func-Cover1 __ x) prop-pi *> X.Func-Cover1_<= *> inv (ringPushoutRec-left {S.R a} {X.R b} {X.R c} {X.R w}))
+                  (\lam x => pmap ev (overlapMap.on-right {X} {S} {f} ba ca) *> basicSections-char {X} (overlapMap.right {X}) wU *> pmap (X.Func-Cover1 __ x) prop-pi *> X.Func-Cover1_<= *> inv (ringPushoutRec-right {S.R a} {X.R b} {X.R c} {X.R w}))
+     \in (\lam t y => \case IsEquiv.isSurj ev-equiv y \with {
+            | inP (z,q) => \case t z \with {
+              | inP (r,q') => inP (r, inv (ev-value r) *> pmap ev q' *> q)
+            }
+          },
+          \lam t y => \case t (ev y) \with {
+            | inP (r,q) => inP (r, IsEquiv.isInj ev-equiv $ ev-value r *> q)
+          })
+  \where {
+    \func evalAt.{u} {X : SatSchemeSite.{u}} {U : X.toScheme.L} {w : X} (wU : U.1 w) : RingHom (X.toScheme.R U) (X.R w)
+      => (SiteLocaleSheaf.extend.lim {X.toSite} {CRingBicat} {X.R} U).coneMap (w,wU)
+
+    \lemma evalAt-equiv.{u} {X : SatSchemeSite.{u}} {U : X.toScheme.L} {w : X} (p : U = {X.toScheme.L} embed {X.toSite} w) (wU : U.1 w) : IsEquiv (evalAt {X} wU) \elim p
+      | idp => locally-affine.proj-equiv {X} w
+  }
+
+-- | If `w` is the meet of `b` and `c` in a scheme site, then the basic open of `w` is the intersection of the basic opens of `b` and `c` in the saturation.
+\lemma embed-meet.{u} {X : SchemeSite.{u}} {b c w : X} (wb : w <= b) (wc : w <= c) (univ : \Pi {z : X} -> z <= b -> z <= c -> z <= w)
+  : embed {(SatSite X).toSite} (b,1) ∧ {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (c,1) = {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (w,1)
+  => <=-antisymmetric {(SatSite X).toScheme.L}
+      (\lam {z} s => cover-trans* (cover-inter {(SatSite X).toSite} s.1 s.2) \lam {e} (inP (_, idp, _, idp, p, q)) => SchemeSite.cover-lower {SatSite X} {w,1} {e} (univ p.1 q.1, inP $ LDiv.make e.2 $ pmap (* e.2) (X.R.Func (univ p.1 q.1)).func-ide *> ide-left))
+      ((SatSite X).toScheme.L.meet-univ {embed {(SatSite X).toSite} (b,1)} {embed {(SatSite X).toSite} (c,1)} {embed {(SatSite X).toSite} (w,1)}
+        (embed-univ {(SatSite X).toSite} {w,1} {embed {(SatSite X).toSite} (b,1)} $ SchemeSite.cover-lower {SatSite X} {b,1} {w,1} $ overlapMap-sat.below {X} wb)
+        (embed-univ {(SatSite X).toSite} {w,1} {embed {(SatSite X).toSite} (c,1)} $ SchemeSite.cover-lower {SatSite X} {c,1} {w,1} $ overlapMap-sat.below {X} wc))
+
+-- | A version of {overlapMap-basic} for elements of a not necessarily saturated scheme site.
+\lemma overlapMap-sat.{u} {X : SchemeSite.{u}} {b c w : X} (wb : w <= b) (wc : w <= c)
+                          (p : embed {(SatSite X).toSite} (b,1) ∧ {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (c,1) = {(SatSite X).toScheme.L} embed {(SatSite X).toSite} (w,1))
+                          {s : \Pi (x : IntRing) -> X.R.Func wb (intMap x) = X.R.Func wc (intMap x)}
+  : IsSurj (overlapMap {SatSite X} {Spec.site IntRing} specIntMap {()} {b,1} {c,1} () ()) <-> IsSurj (ringPushoutRec {IntRing} {X.R b} {X.R c} {X.R w} {intMap} {intMap} (X.R.Func wb) (X.R.Func wc) s)
+  => \let | s' (x : IntRing) : restrict {X} wb (intMap x) = restrict {X} wc (intMap x)
+             => intMap-unique (restrict {X} wb RingHom.∘ intMap) x *> inv (intMap-unique (restrict {X} wc RingHom.∘ intMap) x)
+          | e => overlapMap-basic {SatSite X} {Spec.site IntRing} {specIntMap} {()} {b,1} {c,1} {w,1} {()} {()} (below {X} wb) (below {X} wc) p {s'}
+     \in (\lam t => ringPushoutRec-surj {IntRing} {LocRing (powers {X.R b} 1)} {LocRing (powers {X.R c} 1)} {LocRing (powers {X.R w} 1)} {IntRing} {X.R b} {X.R c} {X.R w} {intMap} {intMap}
+                      {restrict {X} wb} {restrict {X} wc} {s'} {intMap} {intMap} {X.R.Func wb} {X.R.Func wc} {s} {RingHom.id} {unlocalize} {unlocalize} {unlocalize}
+                      (\lam x => inP (locR x, unlocalize_locR)) (intMap-unique (unlocalize RingHom.∘ intMap)) (intMap-unique (unlocalize RingHom.∘ intMap))
+                      (unlocalize-natural {X} wb) (unlocalize-natural {X} wc) (e.1 t),
+          \lam t => e.2 $ ringPushoutRec-surj {IntRing} {X.R b} {X.R c} {X.R w} {IntRing} {LocRing (powers {X.R b} 1)} {LocRing (powers {X.R c} 1)} {LocRing (powers {X.R w} 1)} {intMap} {intMap}
+                      {X.R.Func wb} {X.R.Func wc} {s} {intMap} {intMap} {restrict {X} wb} {restrict {X} wc} {s'} {RingHom.id} {locR} {locR} {locR}
+                      (IsEquiv.isSurj $ inP $ Localization.localization1-equiv LocRing.isLocalization) (intMap-unique (locR RingHom.∘ intMap)) (intMap-unique (locR RingHom.∘ intMap))
+                      (\lam _ => restrict_locR {X} wb) (\lam _ => restrict_locR {X} wc) t)
+  \where {
+    \lemma below.{u} {X : SchemeSite.{u}} {a b : X} (ba : b <= a) : (b,1) <= {SatSite.P {X}} (a,1)
+      => (ba, inP $ transportInv (LDiv __ _) (X.R.Func ba).func-ide LDiv.id-div)
+
+    \func restrict.{u} {X : SchemeSite.{u}} {a b : X} (ba : b <= a) : RingHom (LocRing (powers {X.R a} 1)) (LocRing (powers {X.R b} 1))
+      => (SatSite X).R.Func {a,1} {b,1} (below {X} ba)
+
+    \lemma restrict_locR.{u} {X : SchemeSite.{u}} {a b : X} (ba : b <= a) {x : X.R a} : restrict {X} ba (locR x) = locR (X.R.Func ba x)
+      => Localization.lift_inL {LocRing.isLocalization {X.R a} {powers 1}} *> pmap locR (pmap (X.R.Func __ x) prop-pi)
+
+    \func unlocalize {A : CRing} : RingHom (LocRing (powers {A} 1)) A
+      => RingLocalization.liftHom1 (LocRing.isLocalization {A} {powers 1}) RingHom.id Inv.ide-isInv
+
+    \lemma unlocalize_locR {A : CRing} {x : A} : unlocalize (locR x) = x
+      => Localization.lift_inL {LocRing.isLocalization {A} {powers 1}}
+
+    \lemma unlocalize-natural.{u} {X : SchemeSite.{u}} {a b : X} (ba : b <= a) (x : LocRing (powers {X.R a} 1))
+      : X.R.Func ba (unlocalize x) = unlocalize (restrict {X} ba x)
+      => Localization.isEpi {LocRing.isLocalization {X.R a} {powers 1}} (X.R.Func ba RingHom.∘ unlocalize) (unlocalize RingHom.∘ restrict {X} ba)
+          (\lam y => pmap (X.R.Func ba) unlocalize_locR *> inv (pmap unlocalize (restrict_locR {X} ba) *> unlocalize_locR))
+  }
+
+{- | A morphism `f : X -> S` is separated if and only if, for all `b` and `c` which are mapped into the same element of `S`,
+ -   the intersection of the basic opens of `b` and `c` is affine and {overlapMap} is surjective.
+ -}
+\lemma separatedHom-char.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S}
+  : IsSeparatedHom f <-> (\Pi {a : S} {b c : X} (ba : b f.<=f* a) (ca : c f.<=f* a) -> \Sigma (IsSurj (overlapMap f ba ca)) (X.toScheme.IsAffineOpen (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)))
+  => (\lam s {a} {b} {c} ba ca =>
+        \let | e : PullbackSite f f => (b,c,a,ba,ca)
+             | t => (separated-siteDiagonal {X} {S} {f}).1 s e
+        \in (surj-sections {X.toScheme} {inverseImage (siteDiagonal f) e} {embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c} (below {X} {S} {f} e) (above {X} {S} {f} e)
+              {RingPushout (f.f# ba) (f.f# ca)} {RingPushout (f.f# ba) (f.f# ca)} {RingHom.id} (\lam r => inP (r,idp)) {sectionsMap (siteDiagonal f) e} t.1 {overlapMap f ba ca} \lam r => value {X} {S} {f} e,
+            transport X.toScheme.IsAffineOpen (<=-antisymmetric {X.toScheme.L} (above {X} {S} {f} e) (below {X} {S} {f} e)) t.2),
+      \lam h => (separated-siteDiagonal {X} {S} {f}).2 \lam e =>
+        \have t => h e.4 e.5
+        \in (surj-sections {X.toScheme} {embed {X.toSite} e.1 ∧ {X.toScheme.L} embed {X.toSite} e.2} {inverseImage (siteDiagonal f) e} (above {X} {S} {f} e) (below {X} {S} {f} e)
+              {RingPushout (f.f# e.4) (f.f# e.5)} {RingPushout (f.f# e.4) (f.f# e.5)} {RingHom.id} (\lam r => inP (r,idp)) {overlapMap f e.4 e.5} t.1 {sectionsMap (siteDiagonal f) e}
+              \lam r => inv $ pmap (X.toScheme.R.F.Func (above {X} {S} {f} e)) (value {X} {S} {f} e) *>
+                surj-sections.restrict-restrict {X.toScheme} {embed {X.toSite} e.1 ∧ {X.toScheme.L} embed {X.toSite} e.2} {inverseImage (siteDiagonal f) e} {above {X} {S} {f} e} {below {X} {S} {f} e},
+            transportInv X.toScheme.IsAffineOpen (<=-antisymmetric {X.toScheme.L} (above {X} {S} {f} e) (below {X} {S} {f} e)) t.2))
+  \where {
+    \lemma above.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} (e : PullbackSite f f)
+      : inverseImage (siteDiagonal f) e <= {X.toScheme.L} (embed {X.toSite} e.1 ∧ {X.toScheme.L} embed {X.toSite} e.2)
+      => \lam s => (cover-trans* s.1 \lam p => X.cover-lower p, cover-trans* s.2 \lam p => X.cover-lower p)
+
+    \lemma below.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} (e : PullbackSite f f)
+      : (embed {X.toSite} e.1 ∧ {X.toScheme.L} embed {X.toSite} e.2) <= {X.toScheme.L} inverseImage (siteDiagonal f) e
+      => \lam s => (cover-below {X} s.1, cover-below {X} s.2)
+
+    \lemma cover-below.{u} {X : SatSchemeSite.{u}} {t b : X} (tb : Cover1 {X.toSite} t b) : t SchemeSiteHom.id.<=f* b
+      => cover-sub (cover-down tb) \lam (inP (_,idp,db,_)) => db
+
+    \lemma id-value.{u} {X : SatSchemeSite.{u}} {t b : X} (tb : Cover1 {X.toSite} t b) (tb' : t SchemeSiteHom.id.<=f* b) {x : X.R b}
+      : X.Func-Cover1 tb x = SchemeSiteHom.id.f# tb' x
+      => X.toRLSite.R-equals tb \lam {c} {d} p ct cd => \case \elim d, p, cd \with {
+        | _, idp, cd => SchemeSite.Func-Cover1.char tb ct cd *> inv (SchemeSitePrehom.f#_f*-left {SchemeSiteHom.id {X}} *> SchemeSitePrehom.f#-cover_f# {SchemeSitePrehom.id {X}} cd)
+      }
+
+    \lemma value.{u} {X : SatSchemeSite.{u}} {S : SchemeSite.{u}} {f : SchemeSiteHom X S} (e : PullbackSite f f) {r : RingPushout (f.f# e.4) (f.f# e.5)}
+      : overlapMap f e.4 e.5 r = X.toScheme.R.F.Func (below {X} {S} {f} e) (sectionsMap (siteDiagonal f) e r)
+      => ringPushout-unique {S.R e.3} {X.R e.1} {X.R e.2} {X.toScheme.R (embed {X.toSite} e.1 ∧ {X.toScheme.L} embed {X.toSite} e.2)} {f.f# e.4} {f.f# e.5} {overlapMap f e.4 e.5} {X.toScheme.R.F.Func (below {X} {S} {f} e) RingHom.∘ sectionsMap (siteDiagonal f) e}
+          (\lam b => overlapMap.on-left {X} {S} {f} e.4 e.5 *> ext (ext \lam j => basicSections-char {X} (overlapMap.left {X}) j.2 *> id-value {X} _ (below {X} {S} {f} e j.2).1 *>
+              inv (sectionsMap-char {X} {PullbackSite f f} {siteDiagonal f} (below {X} {S} {f} e j.2) *> pullbackLift.map-left {X} {X} {X} {S} {f} {f})))
+          (\lam c => overlapMap.on-right {X} {S} {f} e.4 e.5 *> ext (ext \lam j => basicSections-char {X} (overlapMap.right {X}) j.2 *> id-value {X} _ (below {X} {S} {f} e j.2).2 *>
+              inv (sectionsMap-char {X} {PullbackSite f f} {siteDiagonal f} (below {X} {S} {f} e j.2) *> pullbackLift.map-right {X} {X} {X} {S} {f} {f})))
+  }
+
+{- | A scheme site is separated if and only if, for all `b` and `c`, the intersection of their basic opens is affine
+ -   and the map from the tensor product of `O_b` and `O_c` over the ring of integers to the ring of sections over this intersection is surjective.
+ -}
+\lemma separated-char.{u} {X : SatSchemeSite.{u}}
+  : IsSeparated X <-> (\Pi (b c : X) -> \Sigma (IsSurj (overlapMap {X} {Spec.site IntRing} specIntMap {()} {b} {c} () ())) (X.toScheme.IsAffineOpen (embed {X.toSite} b ∧ {X.toScheme.L} embed {X.toSite} c)))
+  => (\lam s b c => (separatedHom-char {X} {Spec.site IntRing} {specIntMap}).1 s () (), \lam h => (separatedHom-char {X} {Spec.site IntRing} {specIntMap}).2 \lam {_} {b} {c} _ _ => h b c)
+
+-- | Separated scheme sites are quasi-separated.
+\lemma separated-quasiSeparated.{u} {X : SatSchemeSite.{u}} (s : IsSeparated X) : IsQuasiSeparated X
+  => \lam b c => affineOpen-quasiCompact {X} (separated-char.1 s b c).2

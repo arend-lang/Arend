@@ -16,11 +16,14 @@
 \import Algebra.Ring.RingCat
 \import Algebra.Ring.RingHom
 \import Category
+\import Arith.Int
 \import Category.Functor
+\import Category.Limit
 \import Category.Subcat
 \import Equiv
 \import Function.Meta
 \import Logic
+\import Logic.Unique
 \import Meta
 \import Order.Lattice
 \import Order.Lattice.CompleteLattice
@@ -110,6 +113,36 @@
           | <=f*-loc _ {b} _ => cover-refl ((), inP (b, <=-refl, (), 1, Localization.id1,
             transport2 (\lam x y => Localization (powers x) _ y) (inv $ pmap (liftHom1 _ _ _) (g.f# _).func-ide *> lift_inL) (inv X.R.Func-id) Localization.id1))
       }
+  }
+
+-- | The unique morphism into the affine scheme site of the ring of integers.
+\func specIntMap.{u} {X : SchemeSite.{u}} : SchemeSiteHom X (Spec.site.{u} IntRing) \cowith
+  | <=f* _ _ => \Sigma
+  | <=f*-cover-left _ => ()
+  | <=f*-right _ _ => ()
+  | f# _ => intMap
+  | f#-left b'b _ _ {x} => intMap-unique (X.R.Func b'b RingHom.∘ intMap) x
+  | f#-right _ _ _ {_} => idp
+  | <=f*-top => cover-refl $ inP ((), ())
+  | <=f*-meet _ _ => cover-refl $ inP ((), (), (), ())
+  | <=f*-loc _ {b} _ => cover-refl ((), inP (b, <=-refl, (), 1, Localization.id1,
+      transport2 (\lam x y => Localization (powers x) _ y) (inv intMap.func-ide) (inv X.R.Func-id) Localization.id1))
+
+\lemma specIntMap-unique.{u} {X : SchemeSite.{u}} {f g : SchemeSiteHom X (Spec.site.{u} IntRing)} : f = g
+  => SchemeSiteHom.equals-affine () (\lam _ => ()) \lam {b} {p} {q} {x} => intMap-unique (f.f# p) x *> inv (intMap-unique (g.f# q) x)
+
+-- | The affine scheme site of the ring of integers is terminal.
+\lemma specInt-isTerminal.{u} : IsTerminal {SchemeSitePrecat.{u}} (Spec.site IntRing)
+  => \lam {X} => \new Contr {
+    | center => specIntMap {X}
+    | contraction _ => specIntMap-unique {X}
+  }
+
+-- | The spectrum of the ring of integers is terminal among saturated scheme sites.
+\lemma specInt-satTerminal.{u} : IsTerminal {SatSchemeSitePrecat.{u}} (Spec.satSite IntRing)
+  => \lam {X} => \new Contr {
+    | center => satLift (specIntMap {X})
+    | contraction f => satCounit.isMono {X} {Spec.site IntRing} {satLift specIntMap} {f} $ specIntMap-unique {X}
   }
 
 \func SpecLRLFunctor.{u} : ReflectiveSubPrecat CRingCat.{u}.op LocallyRingedLocaleCat.{u} \cowith

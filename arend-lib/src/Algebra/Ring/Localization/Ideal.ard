@@ -145,3 +145,17 @@
       | inP (a,n,q) => inP (a, n, pmap2 (*) (inv r) (inv $ c _) *> inv p.func-* *> pmap p q *> c a)
     }
   }
+
+{- | Consider a square of ring homomorphisms in which the horizontal maps are localizations at `x` and at the image of `x`.
+ -   If the first vertical map is surjective, then so is the second one.
+ -}
+\lemma surjective-localization {A B A' B' : CRing} {f : RingHom A B} {x : A} (L : Localization (powers x) B f) {g : RingHom A A'} (gs : IsSurj g) {h : RingHom B B'}
+                               {f' : RingHom A' B'} (L' : Localization (powers (g x)) B' f') (c : \Pi (a : A) -> h (f a) = f' (g a)) : IsSurj h
+  => \lam b' => \case Localization.localization-surj1 L' b' \with {
+    | inP (a',n,p) => \case gs a' \with {
+      | inP (a,q) =>
+        \let xi : Inv (f (pow x n)) => L.localization-inv (inP (n,idp))
+        \in inP (f a * xi.inv, (h.func-Inv xi).inv-cancel-right $ inv h.func-* *> pmap h (*-assoc *> pmap (f a *) xi.inv-left *> ide-right) *> c a *> pmap f' q *> inv p *>
+                    pmap (b' *) (pmap f' (inv g.func-pow) *> inv (c (pow x n))))
+    }
+  }

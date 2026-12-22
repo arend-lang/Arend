@@ -186,6 +186,11 @@
       inv (pmap2 (__ + negative __) (natCoefSuc n) (natCoefSuc m) *> +-assoc)
   }
 
+-- | There is a unique ring homomorphism from the ring of integers.
+\lemma intMap-unique {R : Ring} (g : RingHom IntRing R) (x : Int) : g x = intMap x \elim x
+  | pos n => g.func-natCoef
+  | neg (suc n) => g.func-negative {pos (suc n)} *> pmap negative g.func-natCoef *> inv (Ring.intCoef_neg (suc n))
+
 \lemma intComm {R : Ring} (n : Int) (x : R) : intMap n * x = x * intMap n \elim n
   | pos n => natComm n x
   | neg n => rewrite Ring.intCoef_neg (Ring.negative_*-left *> pmap negative (natComm n x) *> inv Ring.negative_*-right)

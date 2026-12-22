@@ -19,6 +19,7 @@
 \import Algebra.Ring.RingHom
 \import Algebra.Semiring
 \import Equiv
+\import Function
 \import Function.Meta
 \import Logic
 \import Meta
@@ -183,6 +184,22 @@
                             {p : \Pi (x : A) -> b (f x) = f' (a x)} {q : \Pi (x : A) -> c (g x) = g' (a x)} {x : C}
   : ringPushoutMap b c p q (ringPushoutRight x) = ringPushoutRight (c x)
   => ringPushoutRec-right {A} {B} {C} {RingPushout f' g'} {f} {g} {ringPushoutLeft RingHom.∘ b} {ringPushoutRight RingHom.∘ c}
+
+-- | A map from a pushout is surjective if it is obtained from a surjective map from another pushout by composing it with a surjective map.
+\lemma ringPushoutRec-surj.{u} {A B C D A' B' C' D' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D} {s : \Pi (x : A) -> h (f x) = k (g x)}
+                               {f' : RingHom A' B'} {g' : RingHom A' C'} {h' : RingHom B' D'} {k' : RingHom C' D'} {s' : \Pi (x : A') -> h' (f' x) = k' (g' x)}
+                               {a : RingHom A A'} {b : RingHom B B'} {c : RingHom C C'} {d : RingHom D D'} (ds : IsSurj d)
+                               (p : \Pi (x : A) -> b (f x) = f' (a x)) (q : \Pi (x : A) -> c (g x) = g' (a x))
+                               (hb : \Pi (x : B) -> h' (b x) = d (h x)) (kc : \Pi (x : C) -> k' (c x) = d (k x)) (t : IsSurj (ringPushoutRec h k s)) : IsSurj (ringPushoutRec h' k' s')
+  => \lam y => \case ds y \with {
+    | inP (z,dz) => \case t z \with {
+      | inP (r,tr) => inP (ringPushoutMap b c p q r,
+          ringPushout-unique {A} {B} {C} {D'} {f} {g} {ringPushoutRec h' k' s' RingHom.∘ ringPushoutMap b c p q} {d RingHom.∘ ringPushoutRec h k s}
+            (\lam x => pmap (ringPushoutRec h' k' s') (ringPushoutMap-left {A} {B} {C} {A'} {B'} {C'} {f} {g} {f'} {g'} {a} {b} {c}) *> ringPushoutRec-left {A'} {B'} {C'} {D'} *> hb x *> inv (pmap d $ ringPushoutRec-left {A} {B} {C} {D}))
+            (\lam x => pmap (ringPushoutRec h' k' s') (ringPushoutMap-right {A} {B} {C} {A'} {B'} {C'} {f} {g} {f'} {g'} {a} {b} {c}) *> ringPushoutRec-right {A'} {B'} {C'} {D'} *> kc x *> inv (pmap d $ ringPushoutRec-right {A} {B} {C} {D}))
+          *> pmap d tr *> dz)
+    }
+  }
 
 -- | The pushout of localizations is a localization.
 \lemma ringPushout-loc.{u} {A B C A' B' C' : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {f' : RingHom A' B'} {g' : RingHom A' C'}

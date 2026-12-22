@@ -8,6 +8,8 @@
 \import AG.RingedLocale
 \import AG.RingedLocale.RingedLocaleCat
 \import AG.SchemeSite
+\import AG.SchemeSite.AffineCover
+\import AG.SchemeSite.LocalMorphism
 \import AG.SchemeSite.SchemeEquiv
 \import AG.SchemeSite.SchemeSitePrecat
 \import Algebra.Meta
@@ -17,7 +19,10 @@
 \import Algebra.Pointed
 \import Algebra.Pointed.PointedHom
 \import Algebra.Ring.Ideal
+\import Algebra.Ring.RingCat
+\import Algebra.Ring.RingHom
 \import Category
+\import Category.Topos.Sheaf.DenseExtend
 \import Data.Array
 \import Equiv
 \import Function.Meta
@@ -27,6 +32,7 @@
 \import Order.Lattice
 \import Order.PartialOrder
 \import Paths
+\import Paths.Meta
 \import Set
 \import Set.Fin
 \import Set.Fin.Instances
@@ -153,4 +159,29 @@
         \let | I : Ideal (F.R d) => Ideal.sclosure \lam v => (\lam s => meetElem y z (d,(db,dc)) = s) (d,v)
              | p : w * w = (yw.inv * zw.inv) * (F.R.Func db y * F.R.Func dc z) => equation.cMonoid {yw.inv-right,zw.inv-right}
         \in SatSite.Ideal_Cover {F} {d,w} $ later $ inP (2, transportInv I (pmap (* w) ide-left *> p) $ I.ideal-left $ Ideal.sclosure-superset $ later idp)
+  }
+
+-- | Affine opens are quasi-compact.
+\lemma affineOpen-quasiCompact.{u} {X : SatSchemeSite.{u}} {U : X.toScheme.L} (aff : X.toScheme.IsAffineOpen U) : IsQuasiCompactOpen X U
+  => \case affineCover {X} {U} aff {U.1} (=_<= {X.toScheme.L} $ element_SJoin {X.toSite}) \with {
+    | inP (l,p) => \case FinSet.finiteAC (\lam j => (l j).2.2) \with {
+      | inP h => \case FinSet.finiteAC (\lam j => (h j).2) \with {
+        | inP d =>
+          \let ds : Array X => mkArray \lam j => (d j).1
+          \in inP (ds, <=-antisymmetric {X.toScheme.L} (\lam {y} Uy =>
+            \let | proj : RingHom (X.toScheme.R U) (X.R y) => (SiteLocaleSheaf.extend.lim {X.toSite} {CRingBicat} {X.R} U).coneMap (y,Uy)
+                 | V x => ∃ (j : Fin l.len) (proj (l j).2.1 = x)
+                 | c : Ideal.sclosure V 1 => inP (mkArray \lam j => later (proj (l j).1, (proj (l j).2.1, inP (j,idp))),
+                      inv proj.func-ide *> pmap proj p *> AddMonoidHom.func-BigSum {proj} *> pmap AddMonoid.BigSum (exts \lam j => proj.func-*))
+            \in cover-trans* (idealCover {X} {y} {V} c) \lam {z} (inP (zy, x, inP (j,q), xi)) =>
+                  \have zU : embed {X.toSite} z <= {X.toScheme.L} U => embed-univ {X.toSite} $ U.2 $ cover-inj zy Uy
+                  \in cover-sub (transport (\lam (W : X.toScheme.L) => W.1 z) (d j).5 $ (h j).4.2 zU (sections-Inv {X} zU Uy zy $ transportInv (\lam x => Inv (X.R.Func zy x)) q xi) (cover-refl idp)) \lam {_} (idp) => TSetIm-con j)
+            (closure-univ {X.toSite} {TSetIm ds} {U} $ unfolds $ TSetIm-elim \lam j => U.2 $ cover-inj (d j).4 (d j).3))
+      }
+    }
+  }
+  \where {
+    \lemma sections-Inv.{u} {X : SatSchemeSite.{u}} {U : X.toScheme.L} {z y : X} (zU : embed {X.toSite} z <= {X.toScheme.L} U) (Uy : U.1 y) (zy : z <= y) {s : X.toScheme.R U}
+                            (si : Inv (X.R.Func zy (s.1 (y,Uy)))) : Inv {X.toScheme.R (embed {X.toSite} z)} (X.toScheme.R.F.Func zU s)
+      => RingHom.equiv-Inv {locally-affine.proj {X} z} (locally-affine.proj-equiv {X} z) $ transport Inv (s.2 {y,Uy} {z, zU (cover-refl idp)} zy) si
   }

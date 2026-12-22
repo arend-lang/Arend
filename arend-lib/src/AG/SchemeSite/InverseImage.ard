@@ -101,3 +101,15 @@
       \in SchemeSitePrehom.f#_f*-left {f SchemeSiteHom.∘ g} *> SchemeSiteHom.compose-eval {Z} {Y} {X} {f} {g} cy ya *>
           inv (schemeHom-eval {Z} {Y} {g} {inverseImage f a} {sectionsMap f a r} cy ya (((locally-affine.schemeHom g).f* (inverseImage f a)).2 $ cover-inj cj (p {j.1} j.2)) *> pmap (g.f# cy) (sectionsMap-char {Y} {X} {f} ya)) *>
           inv (((locally-affine.schemeHom g).f# (inverseImage f a) (sectionsMap f a r)).2 {j.1, p {j.1} j.2} {c, ((locally-affine.schemeHom g).f* (inverseImage f a)).2 $ cover-inj cj (p {j.1} j.2)} cj)
+
+-- | The map from `O_b` to the ring of sections over an open contained in the basic open of `b`.
+\sfunc basicSections.{u} {X : SatSchemeSite.{u}} {b : X.P} {U : X.toScheme.L} (\property Ub : U <= {X.toScheme.L} embed {X.toSite} b) : RingHom (X.R b) (X.toScheme.R U)
+  => (SiteLocaleSheaf.extend.lim {X.toSite} {CRingBicat} {X.R} U).limMap \new Cone {
+    | coneMap j => X.Func-Cover1 (Ub j.2)
+    | coneCoh {j} {j'} j'<=j => exts \lam x => inv X.Func-Cover1_<= *> X.Func-Cover1-o *> pmap (X.Func-Cover1 __ x) prop-pi
+  }
+
+-- | The components of the section corresponding to an element of `O_b`.
+\lemma basicSections-char.{u} {X : SatSchemeSite.{u}} {b : X.P} {U : X.toScheme.L} (Ub : U <= {X.toScheme.L} embed {X.toSite} b) {t : X} (Ut : U.1 t) {r : X.R b}
+  : (basicSections Ub r).1 (t,Ut) = X.Func-Cover1 (Ub Ut) r
+  => path (\lam i => ((\peval basicSections Ub) i r).1 (t,Ut)) *> pmap (X.Func-Cover1 __ r) prop-pi

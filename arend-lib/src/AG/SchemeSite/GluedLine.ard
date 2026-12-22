@@ -131,7 +131,7 @@
     \func const.{u} {R : CRing.{u}} : RingHom R (LaurentRing R)
       => locR {PolyAlgebra R} {powers {PolyAlgebra R} var} RingHom.∘ polyHom
 
-    \func embed.{u} {R : CRing.{u}} : RingHom (PolyAlgebra R) (LaurentRing R)
+    \protected \func embed.{u} {R : CRing.{u}} : RingHom (PolyAlgebra R) (LaurentRing R)
       => locR {PolyAlgebra R} {powers {PolyAlgebra R} var}
 
     \lemma isLoc.{u} {R : CRing.{u}} : Localization {PolyAlgebra R} (powers {PolyAlgebra R} (var {R})) (LaurentRing R) embed
