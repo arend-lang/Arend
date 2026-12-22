@@ -991,7 +991,7 @@ public class StdImplicitArgsInference implements ImplicitArgsInference {
       expectedType.getPiParameters(expectedParams, true);
       if (expectedParams.size() > actualParams.size()) {
         TypecheckingResult result1 = result.toResult(myVisitor);
-        if (!result1.type.reportIfError(myVisitor.getErrorReporter(), expr)) {
+        if (result1 != null && !result1.type.reportIfError(myVisitor.getErrorReporter(), expr)) {
           myVisitor.getErrorReporter().report(new TypeMismatchError(expectedType, result1.type, expr));
         }
         return null;

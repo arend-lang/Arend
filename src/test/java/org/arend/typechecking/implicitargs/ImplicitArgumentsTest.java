@@ -427,4 +427,9 @@ public class ImplicitArgumentsTest extends TypeCheckingTestCase {
       "\\func f {n : Nat} {g : Nat -> Nat} (p : g = (\\lam x => n)) => 0\n" +
       "\\func h => f (path (\\lam _ x => x))", 1);
   }
+
+  @Test
+  public void tooManyExpectedImplicitParameters() {
+    typeCheckModule("\\func test : \\Pi {x y z : Nat} -> x = x => idp", 1);
+  }
 }
