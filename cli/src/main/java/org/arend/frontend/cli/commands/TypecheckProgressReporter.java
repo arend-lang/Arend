@@ -61,7 +61,7 @@ class TypecheckProgressReporter implements ProgressReporter<List<? extends Concr
   private boolean myClosed;
 
   /**
-   * @param modules   errors are printed only for these modules.
+   * @param modules   only these modules are counted, and errors are printed only for them.
    * @param reporter  also receives all the events; it must be thread-safe.
    */
   TypecheckProgressReporter(CommandContext context, Set<ModuleLocation> modules, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> reporter) {
@@ -71,11 +71,12 @@ class TypecheckProgressReporter implements ProgressReporter<List<? extends Concr
     myTimer.scheduleWithFixedDelay(this::showSlowDefinition, 1, 1, TimeUnit.SECONDS);
   }
 
-  private static Set<ModuleLocation> getModules(List<? extends Concrete.ResolvableDefinition> item) {
+  /** Only the modules from {@link #myModules}: definitions of others, such as generated ones, may also be checked. */
+  private Set<ModuleLocation> getModules(List<? extends Concrete.ResolvableDefinition> item) {
     Set<ModuleLocation> result = new HashSet<>();
     for (Concrete.ResolvableDefinition definition : item) {
       ModuleLocation module = definition.getData().getLocation();
-      if (module != null) result.add(module);
+      if (module != null && myModules.contains(module)) result.add(module);
     }
     return result;
   }
@@ -139,11 +140,12 @@ class TypecheckProgressReporter implements ProgressReporter<List<? extends Concr
     myReported.add(referable);
     if (error.level == GeneralError.Level.ERROR) myErrors++;
     if (error.level == GeneralError.Level.GOAL) myGoals++;
-    myOutput.accept(() -> myContext.reportAndPrint(error));
+    myOutput.accept(() -> myContext.reportAndPrint(referable.getLocation(), error));
     myOutdated = true;
   }
 
   private void show(TCDefReferable slowDefinition) {
+    if (myTotal == 0) return;
     String text;
     if (slowDefinition != null) {
       text = "Typechecking " + slowDefinition.getRefFullName();

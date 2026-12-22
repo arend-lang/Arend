@@ -14,6 +14,7 @@ import org.arend.frontend.ConsoleMain;
 import org.arend.frontend.TimedProgressReporter;
 import org.arend.frontend.cli.CliSetup;
 import org.arend.frontend.cli.CommandContext;
+import org.arend.frontend.cli.DiagnosticCounts;
 import org.arend.frontend.library.LibraryManager;
 import org.arend.frontend.library.SourceLibrary;
 import org.arend.frontend.query.QualifiedName;
@@ -58,8 +59,8 @@ import java.util.Set;
  * persist. Everything the CLI does that is not a query tool.
  *
  * <p>Two shapes, chosen by whether any module was named on the command line. With none, every
- * requested library is typechecked whole and reported as a per-module table. With some, only
- * those modules (or single definitions inside them) are, and there is no table.
+ * requested library is typechecked whole. With some, only those modules (or single
+ * definitions inside them) are. Both end with the same summary, see {@link #reportSummary}.
  */
 public final class TypecheckPipeline {
   public static final String SHOW_TIMES = "show-times";
@@ -180,25 +181,13 @@ public final class TypecheckPipeline {
 
         time = System.currentTimeMillis() - time;
 
-        // Output nice per-module typechecking results
-        int numWithErrors = 0;
-        int numWithGoals = 0;
+        List<ModuleLocation> libraryModules = new ArrayList<>();
         for (ModuleLocation module : ctx.server.getModules()) {
           if (module.getLocationKind() == ModuleLocation.LocationKind.SOURCE && module.getLibraryName().equals(library.getLibraryName())) {
-            GeneralError.Level result = ctx.moduleResults.get(module);
-            reportTypeCheckResult(ctx, module.getModulePath(), result);
-            if (result == GeneralError.Level.ERROR) numWithErrors++;
-            if (result == GeneralError.Level.GOAL) numWithGoals++;
+            libraryModules.add(module);
           }
         }
-
-        if (numWithErrors > 0) {
-          ctx.exitWithError = true;
-          System.out.println("Number of modules with errors: " + numWithErrors);
-        }
-        if (numWithGoals > 0) {
-          System.out.println("Number of modules with goals: " + numWithGoals);
-        }
+        boolean hasErrors = reportSummary(ctx, libraryModules);
         System.out.println("--- Done (" + TimedProgressReporter.timeToString(time) + ") ---");
         printTimes(timedProgressReporter);
 
@@ -229,7 +218,7 @@ public final class TypecheckPipeline {
           lint(ctx, library);
         }
 
-        if (ctx.doubleCheck && numWithErrors == 0) {
+        if (ctx.doubleCheck && !hasErrors) {
           List<Pair<ModuleLocation, LongName>> targets = new ArrayList<>();
           for (ModuleLocation module : ctx.server.getModules()) {
             if (module.getLocationKind() == ModuleLocation.LocationKind.SOURCE && module.getLibraryName().equals(library.getLibraryName())) {
@@ -249,7 +238,7 @@ public final class TypecheckPipeline {
     } else {
       // Times and sizes are reported once for all requested modules, in one list each, so
       // everything is typechecked first and double-checked only after they are printed.
-      // Reported like a whole-library run: one banner, a progress line, the result table and
+      // Reported like a whole-library run: one banner, a progress line, the summary and
       // the total time, rather than a banner and a time per requested module.
       System.out.println();
       System.out.println("--- Typechecking ---");
@@ -285,22 +274,7 @@ public final class TypecheckPipeline {
 
       time = System.currentTimeMillis() - time;
 
-      int numWithErrors = 0;
-      int numWithGoals = 0;
-      for (ModuleLocation module : checkedModules) {
-        GeneralError.Level result = ctx.moduleResults.get(module);
-        reportTypeCheckResult(ctx, module.getModulePath(), result);
-        if (result == GeneralError.Level.ERROR) numWithErrors++;
-        if (result == GeneralError.Level.GOAL) numWithGoals++;
-      }
-
-      if (numWithErrors > 0) {
-        ctx.exitWithError = true;
-        System.out.println("Number of modules with errors: " + numWithErrors);
-      }
-      if (numWithGoals > 0) {
-        System.out.println("Number of modules with goals: " + numWithGoals);
-      }
+      boolean hasErrors = reportSummary(ctx, checkedModules);
       System.out.println("--- Done (" + TimedProgressReporter.timeToString(time) + ") ---");
 
       boolean qualify = checkedModules.size() > 1;
@@ -309,7 +283,7 @@ public final class TypecheckPipeline {
         showSizes(ctx, checkedModules, qualify);
       }
 
-      if (ctx.doubleCheck && numWithErrors == 0 && !targetsToDoubleCheck.isEmpty()) {
+      if (ctx.doubleCheck && !hasErrors && !targetsToDoubleCheck.isEmpty()) {
         doubleCheck(ctx, "Checking", targetsToDoubleCheck, ConsoleMain.getDoubleCheckThreads(cmdLine), timedProgressReporter, qualify);
       }
       if (cmdLine.hasOption(LINT)) {
@@ -583,19 +557,59 @@ public final class TypecheckPipeline {
     }.order();
   }
 
-  private static void reportTypeCheckResult(CommandContext ctx, ModulePath modulePath, GeneralError.Level result) {
-    System.out.println("[" + resultChar(result) + "]" + " " + modulePath);
+  /**
+   * Lists the modules with errors, goals, or warnings, the worst ones last, and prints the statistics.
+   *
+   * @return true if some module has errors.
+   */
+  private static boolean reportSummary(CommandContext ctx, Collection<ModuleLocation> modules) {
+    List<ModuleLocation> listed = new ArrayList<>();
+    DiagnosticCounts total = new DiagnosticCounts();
+    int withErrors = 0;
+    int withGoals = 0;
+    int withWarnings = 0;
+    int width = 0;
+    for (ModuleLocation module : modules) {
+      GeneralError.Level result = ctx.moduleResults.get(module);
+      DiagnosticCounts counts = ctx.moduleCounts.getOrDefault(module, new DiagnosticCounts());
+      // The level is also consulted, so that a module with a recorded error never looks fine
+      if (counts.isEmpty() && (result == null || result == GeneralError.Level.INFO)) continue;
+      listed.add(module);
+      total.add(counts);
+      if (counts.getErrors() > 0 || result == GeneralError.Level.ERROR) withErrors++;
+      if (counts.getGoals() > 0 || result == GeneralError.Level.GOAL) withGoals++;
+      if (counts.getWarnings() > 0 || result == GeneralError.Level.WARNING || result == GeneralError.Level.WARNING_UNUSED) withWarnings++;
+      width = Math.max(width, module.getModulePath().toString().length());
+    }
+
+    if (!listed.isEmpty()) System.out.println();
+    listed.sort(Comparator.comparingInt((ModuleLocation module) -> severity(ctx, module)).thenComparing(module -> module.getModulePath().toString()));
+    for (ModuleLocation module : listed) {
+      DiagnosticCounts counts = ctx.moduleCounts.get(module);
+      String name = module.getModulePath().toString();
+      String line = "[" + "·◯✗".charAt(severity(ctx, module)) + "] " + name;
+      System.out.println(counts == null ? line : line + " ".repeat(width - name.length() + 2) + counts);
+    }
+    if (!listed.isEmpty()) System.out.println();
+
+    // A cancelled run did not get to all of the modules
+    System.out.println("Modules: " + modules.size() + (ctx.cancellation.isCanceled() ? " requested" : " checked")
+        + (withErrors > 0 ? ", " + withErrors + " with errors" : "")
+        + (withGoals > 0 ? ", " + withGoals + " with goals" : "")
+        + (withWarnings > 0 ? ", " + withWarnings + " with warnings" : ""));
+    if (!total.isEmpty()) System.out.println("Total:   " + total);
+
+    if (withErrors > 0) ctx.exitWithError = true;
+    return withErrors > 0;
   }
 
-  private static char resultChar(GeneralError.Level result) {
-    if (result == null) {
-      return ' ';
-    }
-    return switch (result) {
-      case GOAL -> '◯';
-      case ERROR -> '✗';
-      default -> '·';
-    };
+  /** @return 2 for errors, 1 for goals, 0 for anything else. */
+  private static int severity(CommandContext ctx, ModuleLocation module) {
+    GeneralError.Level result = ctx.moduleResults.get(module);
+    DiagnosticCounts counts = ctx.moduleCounts.get(module);
+    if (result == GeneralError.Level.ERROR || counts != null && counts.getErrors() > 0) return 2;
+    if (result == GeneralError.Level.GOAL || counts != null && counts.getGoals() > 0) return 1;
+    return 0;
   }
 
   private static void typecheckUncachedDependencyModules(CommandContext ctx, SourceLibrary library, int numberOfThreads) {
@@ -671,8 +685,8 @@ public final class TypecheckPipeline {
    * That second case is the whole point. Name-resolution errors are pushed to the reporters
    * only by {@code ErrorService.setResolverErrors}, i.e. only when a module is actually
    * (re-)resolved, so on a context that outlives one command they were reported once and never
-   * again -- the module then listed as fine, no error printed, no "Number of modules with
-   * errors" line, exit 0, while the source on disk was still broken (arend-lang/Arend#138).
+   * again -- the module then listed as fine, no error printed, no "with errors"
+   * statistics, exit 0, while the source on disk was still broken (arend-lang/Arend#138).
    *
    * <p>Reading the verdict from the same place that prints it is what keeps the two from
    * disagreeing: {@link CommandContext#reportAndPrint} records the level as it prints, so the
@@ -688,10 +702,10 @@ public final class TypecheckPipeline {
     if (!(ctx.server instanceof ArendServerImpl impl) || !reported.add(module)) return;
     ErrorService errorService = impl.getErrorService();
     for (GeneralError error : errorService.getResolverErrors(module)) {
-      ctx.reportAndPrint(error);
+      ctx.reportAndPrint(module, error);
     }
     for (GeneralError error : errorService.getTypecheckingErrors(module, reportedDefinitions)) {
-      ctx.reportAndPrint(error);
+      ctx.reportAndPrint(module, error);
     }
   }
 

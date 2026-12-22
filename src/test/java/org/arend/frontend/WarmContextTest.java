@@ -16,9 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 /**
  * Running more than one command against a single {@link CommandContext}.
@@ -78,9 +76,9 @@ public class WarmContextTest {
 
   private record Run(int exitCode, String output) {}
 
-  /** Whether the result table lists {@code module}; the progress line does not count. */
-  private static boolean reportsModule(String output, String module) {
-    return Pattern.compile("(?m)^\\[.\\] " + Pattern.quote(module) + "$").matcher(output).find();
+  /** Whether {@code module} was a target, by the progress line: the summary does not name clean modules. */
+  private static boolean checksModule(String output, String module) {
+    return Pattern.compile("\\] Typechecking " + Pattern.quote(module) + "(?=\\s|$)").matcher(output).find();
   }
 
   private Run run(String... args) {
@@ -99,7 +97,7 @@ public class WarmContextTest {
   public void aCommandRunsAgainstTheLoadedContext() {
     Run good = run("Good");
     assertEquals(good.output(), 0, good.exitCode());
-    assertTrue(good.output(), reportsModule(good.output(), "Good"));
+    assertTrue(good.output(), checksModule(good.output(), "Good"));
   }
 
   /** The scope of one command must not widen the next: `Good` then `Other` targets only Other. */
@@ -107,9 +105,8 @@ public class WarmContextTest {
   public void targetsDoNotAccumulateAcrossCommands() {
     run("Good");
     Run other = run("Other");
-    assertTrue(other.output(), reportsModule(other.output(), "Other"));
-    assertTrue("the previous command's target must not still be in scope:\n" + other.output(),
-        !reportsModule(other.output(), "Good"));
+    assertTrue(other.output(), checksModule(other.output(), "Other"));
+    assertFalse("the previous command's target must not still be in scope:\n" + other.output(), checksModule(other.output(), "Good"));
   }
 
   /** A failed command must not make the next one fail. */
@@ -118,8 +115,8 @@ public class WarmContextTest {
     Run bad = run("No-Such-Module");
     assertEquals(bad.output(), 1, bad.exitCode());
     assertTrue(bad.output(), bad.output().contains("No-Such-Module"));
-    assertTrue("a rejected target must not have widened the scope to the whole library:\n"
-        + bad.output(), !bad.output().contains("--- Typechecking lib ---"));
+    assertFalse("a rejected target must not have widened the scope to the whole library:\n"
+        + bad.output(), bad.output().contains("--- Typechecking lib ---"));
 
     Run good = run("Good");
     assertEquals("the next command must not inherit the failure:\n" + good.output(),

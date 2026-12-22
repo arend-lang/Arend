@@ -75,6 +75,9 @@ public class CommandContext {
   public boolean exitWithError;
   public final Map<ModuleLocation, GeneralError.Level> moduleResults = new LinkedHashMap<>();
 
+  /** What was printed for each module by {@link #reportAndPrint(ModuleLocation, GeneralError)}. */
+  public final Map<ModuleLocation, DiagnosticCounts> moduleCounts = new LinkedHashMap<>();
+
   /**
    * Whether a diagnostic the server reports is printed as it arrives. The typecheck pipeline
    * turns this off for its own duration: it prints each module's diagnostics from the server's
@@ -168,6 +171,7 @@ public class CommandContext {
   public void beginCommand() {
     exitWithError = false;
     moduleResults.clear();
+    moduleCounts.clear();
     streamDiagnostics = true;
     requestedModules.clear();
     requestedModulePatterns.clear();
@@ -195,6 +199,18 @@ public class CommandContext {
   public void reportAndPrint(GeneralError error) {
     recordLevels(error);
     dispatchError(error);
+  }
+
+  /**
+   * Same as {@link #reportAndPrint(GeneralError)}, and also counts {@code error} for {@code module}.
+   *
+   * <p>The module is a parameter since it cannot be computed from the error: an error affecting
+   * several definitions is split into one error for each of them, but every part still names all
+   * of the definitions.
+   */
+  public void reportAndPrint(ModuleLocation module, GeneralError error) {
+    moduleCounts.computeIfAbsent(module, k -> new DiagnosticCounts()).add(error.level);
+    reportAndPrint(error);
   }
 
   private void recordLevels(GeneralError error) {

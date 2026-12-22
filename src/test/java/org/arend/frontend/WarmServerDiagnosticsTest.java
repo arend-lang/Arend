@@ -24,7 +24,7 @@ import static org.junit.Assert.*;
  * Regression tests for arend-lang/Arend#138: on a reused {@code CommandContext} — a long-lived
  * process's situation, and no other — a name-resolution error was reported only on the run that
  * (re-)resolved the module. Every later run listed the module as fine, printed no error, omitted the
- * {@code Number of modules with errors:} line and exited 0, while the source on disk was
+ * {@code with errors} statistics and exited 0, while the source on disk was
  * still broken.
  *
  * <p>The cause was that the report was a side effect of printing: {@code moduleResults} was
@@ -120,13 +120,13 @@ public class WarmServerDiagnosticsTest {
       assertTrue(phase + ": expected [✗] " + module + " in\n" + output,
           output.contains("[✗] " + module));
       assertTrue(phase + ": expected the error-count line in\n" + output,
-          output.contains("Number of modules with errors:"));
+          output.contains(" with errors"));
       assertEquals(phase + ": expected a failing exit code for\n" + output, 1, exitCode);
     }
 
     void assertClean(String phase) {
       assertFalse(phase + ": expected no [ERROR] in\n" + output, output.contains("[ERROR]"));
-      assertFalse(phase + ": expected no error-count line in\n" + output, output.contains("Number of modules with errors:"));
+      assertFalse(phase + ": expected no error-count line in\n" + output, output.contains(" with errors"));
       assertEquals(phase + ": expected exit code 0 for\n" + output, 0, exitCode);
     }
 
@@ -257,6 +257,24 @@ public class WarmServerDiagnosticsTest {
           r.output().contains("[◯] Goals"));
       assertEquals("run " + i + ": a goal alone must not fail the run\n" + r.output(),
           0, r.exitCode());
+    }
+  }
+
+  /** Clean modules are only counted; the others are listed, the worst ones last. */
+  @Test
+  public void theSummaryListsOnlyModulesWithDiagnostics() throws IOException {
+    writeModule("Fine", "\\func fine : Nat => 0\n");
+    writeModule("Broken", "\\func a : Nat => noSuchName\n\\func b : Nat => noSuchName\n\\func c : Nat => {?}\n");
+    writeModule("Goals", "\\func g : Nat => {?}\n");
+
+    for (int i = 1; i <= 2; i++) {
+      String output = run("lib").output();
+      assertFalse("run " + i + ": a clean module is listed in\n" + output, output.contains("] Fine"));
+      int goals = output.indexOf("[◯] Goals   1 goal");
+      int broken = output.indexOf("[✗] Broken  2 errors, 1 goal");
+      assertTrue("run " + i + ": wrong list in\n" + output, goals >= 0 && broken > goals);
+      assertTrue("run " + i + ": wrong statistics in\n" + output, output.contains(" checked, 1 with errors, 2 with goals"));
+      assertTrue("run " + i + ": wrong total in\n" + output, output.contains("Total:   2 errors, 2 goals"));
     }
   }
 

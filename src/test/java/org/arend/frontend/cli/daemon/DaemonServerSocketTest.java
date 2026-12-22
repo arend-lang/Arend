@@ -94,9 +94,9 @@ public class DaemonServerSocketTest {
   /** One request, with its streamed output collected in arrival order. */
   private record Result(int exitCode, String output) {}
 
-  /** Whether the result table lists {@code module}; the progress line does not count. */
-  private static boolean reportsModule(String output, String module) {
-    return Pattern.compile("(?m)^\\[.\\] " + Pattern.quote(module) + "$").matcher(output).find();
+  /** Whether {@code module} was a target, by the progress line: the summary does not name clean modules. */
+  private static boolean checksModule(String output, String module) {
+    return Pattern.compile("\\] Typechecking " + Pattern.quote(module) + "(?=\\s|$)").matcher(output).find();
   }
 
   private Result invoke(String op, Map<String, Object> extra) throws IOException {
@@ -173,7 +173,7 @@ public class DaemonServerSocketTest {
   public void aCommandStreamsItsOutputAndReportsItsExitCode() throws IOException {
     Result good = cli("Good");
     assertEquals(0, good.exitCode());
-    assertTrue(good.output(), reportsModule(good.output(), "Good"));
+    assertTrue(good.output(), checksModule(good.output(), "Good"));
     assertTrue(good.output(), good.output().contains("--- Done ("));
   }
 
@@ -271,8 +271,8 @@ public class DaemonServerSocketTest {
     assertEquals(0, cli("Good").exitCode());
     Result result = invoke("refresh", Map.of());
     assertEquals(result.output(), 0, result.exitCode());
-    assertTrue(result.output(), reportsModule(result.output(), "Good"));
-    assertFalse("Bad was never requested: " + result.output(), reportsModule(result.output(), "Bad"));
+    assertTrue(result.output(), checksModule(result.output(), "Good"));
+    assertFalse("Bad was never requested: " + result.output(), checksModule(result.output(), "Bad"));
   }
 
   @Test
