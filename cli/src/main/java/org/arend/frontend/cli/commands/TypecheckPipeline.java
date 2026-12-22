@@ -20,6 +20,7 @@ import org.arend.frontend.query.QualifiedName;
 import org.arend.module.error.DefinitionNotFoundError;
 import org.arend.module.error.ModuleNotFoundError;
 import org.arend.naming.reference.GlobalReferable;
+import org.arend.naming.reference.LocatedReferable;
 import org.arend.naming.reference.TCDefReferable;
 import org.arend.prelude.Prelude;
 import org.arend.error.SourcePosition;
@@ -37,7 +38,6 @@ import org.arend.term.group.ConcreteStatement;
 import org.arend.term.prettyprint.ToAbstractVisitor;
 import org.arend.typechecking.doubleChecker.ParallelCoreChecker;
 import org.arend.typechecking.order.MapTarjanSCC;
-import org.jetbrains.annotations.NotNull;
 
 import static org.arend.ext.prettyprinting.PrettyPrinterConfig.DEFAULT;
 
@@ -156,13 +156,20 @@ public final class TypecheckPipeline {
         int checkedModules = 0;
         if (numberOfThreads > 1) {
           // Definitions of all modules are checked together, since those of a single one are often a long chain.
-          // The loop below then has nothing left to typecheck; it only reports the results of each module.
+          // Errors are printed as soon as they are found, and the loop below only prints what is left:
+          // resolver errors and errors of definitions that were typechecked by an earlier command.
           List<ModuleLocation> modules = modulesToTypecheck.stream()
               .map(modulePath -> new ModuleLocation(library.getLibraryName(), ModuleLocation.LocationKind.SOURCE, modulePath))
               .toList();
-          ctx.server.getCheckerFor(modules).typecheck(null, DummyErrorReporter.INSTANCE, ctx.cancellation, new DefinitionProgressReporter(ctx, progressReporter), numberOfThreads);
-        }
-        for (ModulePath modulePath : modulesToTypecheck) {
+          Set<LocatedReferable> reportedDefinitions;
+          try (TypecheckProgressReporter reporter = new TypecheckProgressReporter(ctx, new HashSet<>(modules), progressReporter)) {
+            ctx.server.getCheckerFor(modules).typecheck(null, DummyErrorReporter.INSTANCE, ctx.cancellation, reporter, numberOfThreads);
+            reportedDefinitions = reporter.getReportedDefinitions();
+          }
+          for (ModuleLocation module : modules) {
+            reportStoredDiagnostics(ctx, module, reported, reportedDefinitions);
+          }
+        } else for (ModulePath modulePath : modulesToTypecheck) {
           ctx.reportModuleProgress("Typechecking", checkedModules, totalModules, modulePath);
           ModuleLocation module = new ModuleLocation(library.getLibraryName(), ModuleLocation.LocationKind.SOURCE, modulePath);
           ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(ctx.cancellation, progressReporter);
@@ -374,48 +381,6 @@ public final class TypecheckPipeline {
     }
 
     return true;
-  }
-
-  /** Shows how many definitions are typechecked. It can be used from several threads if the given reporter can. */
-  private static class DefinitionProgressReporter implements ProgressReporter<List<? extends Concrete.ResolvableDefinition>> {
-    private static final long INTERVAL = 100;
-
-    private final CommandContext myContext;
-    private final ProgressReporter<List<? extends Concrete.ResolvableDefinition>> myReporter;
-    private int myTotal;
-    private int myFinished;
-    private long myLastTime;
-
-    DefinitionProgressReporter(CommandContext context, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> reporter) {
-      myContext = context;
-      myReporter = reporter;
-    }
-
-    @Override
-    public synchronized void beginProcessing(int numberOfItems) {
-      myTotal = numberOfItems;
-      myReporter.beginProcessing(numberOfItems);
-    }
-
-    @Override
-    public void beginItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {
-      synchronized (this) {
-        long time = System.currentTimeMillis();
-        if (time - myLastTime >= INTERVAL) {
-          myLastTime = time;
-          myContext.reportModuleProgress("Typechecking", myFinished, myTotal, item.getFirst().getData().getRefFullName().toString());
-        }
-      }
-      myReporter.beginItem(item);
-    }
-
-    @Override
-    public void endItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {
-      myReporter.endItem(item);
-      synchronized (this) {
-        myFinished++;
-      }
-    }
   }
 
   /**
@@ -715,12 +680,17 @@ public final class TypecheckPipeline {
    * happened to be emitted.
    */
   private static void reportStoredDiagnostics(CommandContext ctx, ModuleLocation module, Set<ModuleLocation> reported) {
+    reportStoredDiagnostics(ctx, module, reported, Collections.emptySet());
+  }
+
+  /** @param reportedDefinitions  definitions whose errors are already printed. */
+  private static void reportStoredDiagnostics(CommandContext ctx, ModuleLocation module, Set<ModuleLocation> reported, Set<LocatedReferable> reportedDefinitions) {
     if (!(ctx.server instanceof ArendServerImpl impl) || !reported.add(module)) return;
     ErrorService errorService = impl.getErrorService();
     for (GeneralError error : errorService.getResolverErrors(module)) {
       ctx.reportAndPrint(error);
     }
-    for (GeneralError error : errorService.getTypecheckingErrors(module)) {
+    for (GeneralError error : errorService.getTypecheckingErrors(module, reportedDefinitions)) {
       ctx.reportAndPrint(error);
     }
   }

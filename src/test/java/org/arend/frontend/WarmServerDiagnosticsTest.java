@@ -185,6 +185,27 @@ public class WarmServerDiagnosticsTest {
         1, run("lib").count("Cannot resolve reference"));
   }
 
+  /** With several threads, type errors are printed during typechecking and are also kept in the store. */
+  @Test
+  public void typeErrorsAreCountedAndPrintedOnceInParallel() throws IOException {
+    writeModule("Broken", "\\func broken : Nat => 0 0\n\\func goal : Nat => {?}\n\\func loop1 : Nat => loop2\n\\func loop2 : Nat => loop1\n");
+    // Depends on all of Broken, so it is checked after the errors are printed; Leaf and Mid are already checked
+    writeModule("Last", "\\import Broken\n\\func last : \\Sigma Nat Nat Nat => (broken, goal, loop1)\n");
+
+    Run first = run("--typecheck-threads", "4", "lib");
+    first.assertReportsBrokenModule("first run", "Broken", "Expression is applied to an argument");
+    assertEquals(first.output(), 1, first.count("Expression is applied to an argument"));
+    assertTrue("the progress line must show the totals in\n" + first.output(),
+        first.output().contains("[2/2] (3 errors, 1 goal) Last"));
+
+    // Nothing is typechecked now, so everything comes from the store
+    Run second = run("--typecheck-threads", "4", "lib");
+    second.assertReportsBrokenModule("second run", "Broken", "Expression is applied to an argument");
+    for (String level : new String[] { "[ERROR]", "[GOAL]" }) {
+      assertEquals(first.output() + second.output(), second.count(level), first.count(level));
+    }
+  }
+
   /** …and it must disappear once the source is fixed, rather than being replayed forever. */
   @Test
   public void aFixedModuleStopsBeingReported() throws IOException {

@@ -6,7 +6,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Per-thread redirection of {@link System#out} / {@link System#err} for the daemon
@@ -83,6 +83,32 @@ public final class StreamRedirector {
       outTl.remove();
       errTl.remove();
     }
+  }
+
+  /**
+   * Captures the redirect of the current thread, so that other threads that work for the same client can write to it.
+   *
+   * @return a function that runs an action with the captured redirect in whatever thread calls it.
+   */
+  public static Consumer<Runnable> bindCurrentThread() {
+    OutputStream out = outTl.get();
+    OutputStream err = errTl.get();
+    return action -> {
+      OutputStream oldOut = outTl.get();
+      OutputStream oldErr = errTl.get();
+      set(outTl, out);
+      set(errTl, err);
+      try {
+        action.run();
+      } finally {
+        set(outTl, oldOut);
+        set(errTl, oldErr);
+      }
+    };
+  }
+
+  private static void set(ThreadLocal<OutputStream> threadLocal, OutputStream stream) {
+    if (stream == null) threadLocal.remove(); else threadLocal.set(stream);
   }
 
   private static void flushQuietly(OutputStream stream) {

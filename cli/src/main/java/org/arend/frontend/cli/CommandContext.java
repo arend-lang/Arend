@@ -105,7 +105,12 @@ public class CommandContext {
 
   /** Same as {@link #reportModuleProgress(String, int, int, ModulePath)}, for an arbitrary target such as {@code Module:def}. */
   public void reportModuleProgress(String action, int checked, int total, String target) {
-    String line = "[" + (checked + 1) + "/" + total + "] " + action + " " + target;
+    reportProgress(checked + 1, total, action + " " + target);
+  }
+
+  /** Overwrites the progress line with an arbitrary text after the counter; see {@link #reportModuleProgress(String, int, int, ModulePath)}. */
+  public void reportProgress(int count, int total, String text) {
+    String line = "[" + count + "/" + total + "] " + text;
     StringBuilder sb = new StringBuilder().append('\r').append(line);
     int pad = myLastProgressLength - line.length();
     if (pad > 0) {

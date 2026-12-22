@@ -12,6 +12,7 @@ import java.nio.channels.ReadableByteChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -84,5 +85,26 @@ public class StreamRedirectorTest {
     List<Map<String, Object>> frames = framesFrom(() -> System.out.println(line));
     assertTrue("an oversize line must be split across frames, not sent as one", frames.size() > 1);
     assertEquals("every byte of the line must arrive", line + System.lineSeparator(), dataOf(frames, "stdout"));
+  }
+
+  /** Worker threads of a command write to its client only while they use the captured redirect. */
+  @Test
+  public void anotherThreadCanUseTheCapturedRedirect() throws IOException {
+    List<Map<String, Object>> frames = framesFrom(() -> {
+      Consumer<Runnable> output = StreamRedirector.bindCurrentThread();
+      Thread thread = new Thread(() -> {
+        output.accept(() -> System.out.println("from a worker"));
+        output.accept(() -> System.err.println("error"));
+      });
+      thread.start();
+      try {
+        thread.join();
+      } catch (InterruptedException e) {
+        throw new RuntimeException(e);
+      }
+      System.out.println("from the command");
+    });
+    assertEquals("from a worker" + System.lineSeparator() + "from the command" + System.lineSeparator(), dataOf(frames, "stdout"));
+    assertEquals("error" + System.lineSeparator(), dataOf(frames, "stderr"));
   }
 }

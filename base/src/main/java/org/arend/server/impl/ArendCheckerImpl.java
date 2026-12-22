@@ -417,9 +417,10 @@ public class ArendCheckerImpl implements ArendChecker {
       graph.addTask(dependencies.get(i), () -> {
         for (CollectingOrderingListener.Element element : parts.get(index)) {
           indicator.checkCanceled();
+          int errorsBefore = partErrorReporter.getErrorList().size();
           progressReporter.beginItem(element.getAllDefinitions());
           element.feedTo(listener);
-          progressReporter.endItem(element.getAllDefinitions());
+          progressReporter.endItem(element.getAllDefinitions(), getErrorsSince(partErrorReporter, errorsBefore));
         }
         finished[index] = true;
       });
@@ -534,11 +535,12 @@ public class ArendCheckerImpl implements ArendChecker {
           boolean inParallel = checkerFactory == null && numberOfThreads > 1 && collector.getElements().size() > 1;
 
           try {
-            progressReporter.beginProcessing(collector.getElements().size());
+            progressReporter.beginProcessing(collector.getElements().stream().map(CollectingOrderingListener.Element::getAllDefinitions).toList());
             if (inParallel) {
               recordedElements.addAll(typecheckInParallel(collector, ordering, concreteProvider, dependencyCollector, listErrorReporter, usedInstances, typecheckingIndicator, progressReporter, numberOfThreads, listeners));
             } else for (CollectingOrderingListener.Element element : collector.getElements()) {
               typecheckingIndicator.checkCanceled();
+              int errorsBefore = listErrorReporter.getErrorList().size();
               progressReporter.beginItem(element.getAllDefinitions());
 
               if (checkerFactory == null) {
@@ -567,7 +569,7 @@ public class ArendCheckerImpl implements ArendChecker {
                 }
               }
 
-              progressReporter.endItem(element.getAllDefinitions());
+              progressReporter.endItem(element.getAllDefinitions(), getErrorsSince(listErrorReporter, errorsBefore));
             }
 
             // Only in parallel mode some elements may be missing, and only if the computation was cancelled
@@ -665,6 +667,11 @@ public class ArendCheckerImpl implements ArendChecker {
     } finally {
       myServer.notifyTypecheckingFinished();
     }
+  }
+
+  private static List<GeneralError> getErrorsSince(ListErrorReporter errorReporter, int start) {
+    List<GeneralError> errors = errorReporter.getErrorList();
+    return List.copyOf(errors.subList(start, errors.size()));
   }
 
   private ModuleLocation findChanged(Map<ModuleLocation, GroupData> modules) {

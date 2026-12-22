@@ -45,6 +45,7 @@ public interface ArendChecker {
    * If the computation is cancelled, the definitions that are already checked are kept.
    *
    * @param progressReporter  is invoked from several threads if {@code numberOfThreads} is greater than 1, so it must be thread-safe.
+   *                          It receives the errors of definitions as soon as they are checked, that is in an arbitrary order.
    */
   default int typecheck(@Nullable List<FullName> definitions, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads) {
     return typecheck(definitions, errorReporter, indicator, progressReporter);

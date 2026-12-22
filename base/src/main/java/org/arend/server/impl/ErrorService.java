@@ -59,10 +59,15 @@ public class ErrorService implements ErrorReporter {
   }
 
   public List<GeneralError> getTypecheckingErrors(ModuleLocation module) {
+    return getTypecheckingErrors(module, Collections.emptySet());
+  }
+
+  /** Like {@link #getTypecheckingErrors(ModuleLocation)}, but without the errors of the referables in {@code excluded}. */
+  public List<GeneralError> getTypecheckingErrors(ModuleLocation module, Set<? extends LocatedReferable> excluded) {
     List<GeneralError> result = new ArrayList<>();
     for (Map.Entry<LocatedReferable, List<GeneralError>> entry : myTypecheckingErrors.entrySet()) {
       ModuleLocation errorModule = entry.getKey().getLocation();
-      if (module.equals(errorModule)) {
+      if (module.equals(errorModule) && !excluded.contains(entry.getKey())) {
         result.addAll(entry.getValue());
       }
     }
