@@ -1,0 +1,46 @@
+{- | Splitting the statement that an ideal is the unit ideal.
+ -   If the extensions of an ideal to `A/b` and to `A[b⁻¹]` are the unit ideals, then so is the ideal itself ({ideal-split}).
+ -   The same holds if its extensions to `A[u_1⁻¹]`, ... `A[u_n⁻¹]` are the unit ideals, where `u_1`, ... `u_n` generate the unit ideal ({ideal-split-cover}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.PowLinComb
+\import Algebra.Ring.RingHom
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Relation.Equivalence
+\open Monoid
+\open SubMonoid
+
+-- | Every element of the extension of an ideal to a quotient is the class of an element of the ideal.
+\lemma extIdeal-factor {A : CRing} {J I : Ideal A} {r : A} (e : extIdeal (factorHom {J}) I (factorHom {J} r)) : ∃ (i : A) (I i) (J (r - i))
+  => \case extIdeal.univ {A} {FactorRing J} {factorHom} {I} {imageIdeal factorHom (\case \elim __ \with { | in~ a => inP (a,idp) }) I} (\lam {a} Ia => inP (a,Ia,idp)) e \with {
+    | inP (i,Ii,p) => inP (i, Ii, FactorRing.unfequiv {J} (inv p))
+  }
+
+\lemma ideal-split {A B : CRing} {f : RingHom A B} {b : A} (L : Localization (powers b) B f) {I : Ideal A}
+                   (p : extIdeal (factorHom {Ideal.closure1 b}) I 1) (q : extIdeal f I 1) : I 1
+  => \case extIdeal-factor {A} {Ideal.closure1 b} {I} {1} p, (extIdeal-contains L).1 $ transportInv (extIdeal f I) f.func-ide q \with {
+    | inP (i,Ii,c), inP (n,In) => \case Ideal.closure1-lem.1 c \with {
+      | inP (a,s) => \case pow-lin-comb-pair i (b * a) 1 n \with {
+        | inP (x,y,k,t) => transport I (inv t *> pmap (pow __ k) (equation.cRing {s}) *> pow_ide) $
+            I.contains_+ (ideal-left $ transportInv I ide-left Ii) $ ideal-left $ transportInv I A.pow_*-comm $ ideal-right $ transport I ide-right In
+      }
+    }
+  }
+
+\lemma ideal-split-cover {A : CRing} {l : Array (\Sigma A A)} (lc : A.BigSum (\lam j => (l j).1 * (l j).2) = 1)
+                         {B : Fin l.len -> CRing} {f : \Pi (j : Fin l.len) -> RingHom A (B j)} (L : \Pi (j : Fin l.len) -> Localization (powers (l j).2) (B j) (f j))
+                         {I : Ideal A} (p : \Pi (j : Fin l.len) -> extIdeal (f j) I 1) : I 1
+  => ideal-local lc \lam j => (extIdeal-contains (L j)).1 $ transportInv (extIdeal (f j) I) (f j).func-ide (p j)

@@ -1,0 +1,43 @@
+{- | Modules over a factor ring `R / I`.
+ -   * {FactorLModule}: a module over `R` annihilated by `I` is a module over `R / I`.
+ -   * {factorLinearMap}: a linear map over `R` between a module over `R / I` and `R / I` itself is linear over `R / I`.
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Function.Meta
+\import Paths
+\import Relation.Equivalence
+
+-- | A module annihilated by an ideal is a module over the factor ring.
+\func FactorLModule {R : CRing} (I : Ideal R) (M : LModule R) (c : \Pi {a : R} -> I a -> \Pi (m : M) -> a *c m = 0) : LModule (FactorRing I) M \cowith
+  | AbGroup => M
+  | *c => act c
+  | *c-assoc {x} {y} {m} => \case \elim x, \elim y \with {
+    | in~ a, in~ b => M.*c-assoc
+  }
+  | *c-ldistr {x} {m} {n} => \case \elim x \with {
+    | in~ a => M.*c-ldistr
+  }
+  | *c-rdistr {x} {y} {m} => \case \elim x, \elim y \with {
+    | in~ a, in~ b => M.*c-rdistr
+  }
+  | ide_*c {m} => M.ide_*c {m}
+  \where
+    \protected \func act {R : CRing} {I : Ideal R} {M : LModule R} (c : \Pi {a : R} -> I a -> \Pi (m : M) -> a *c m = 0) (x : FactorRing I) (m : M) : M \elim x
+      | in~ a => a *c m
+      | ~-equiv a b r => M.fromZero $ inv M.*c-rdistr_- *> c r m
+
+-- | A map which is linear over `R` is linear over `R / I`.
+\func factorLinearMap {R : CRing} {I : Ideal R} {M : LModule R} (c : \Pi {a : R} -> I a -> \Pi (m : M) -> a *c m = 0) (f : M -> FactorRing I)
+                      (fp : \Pi {m n : M} -> f (m + n) = f m + f n) (fc : \Pi {a : R} {m : M} -> f (a *c m) = factorHom {I} a * f m)
+  : LinearMap (FactorLModule I M c) (RingLModule (FactorRing I)) f \cowith
+  | func-+ => fp
+  | func-*c {x} {m} => \case \elim x \with {
+    | in~ a => fc
+  }

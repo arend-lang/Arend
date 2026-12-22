@@ -8,14 +8,15 @@
 \import Algebra.Group
 \import Algebra.Group.Symmetric
 \import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Minor
 \import Algebra.Meta
 \import Algebra.Module
-\import Algebra.Module.FinModule
 \import Algebra.Module.LinearMap
 \import Algebra.Monoid
 \import Algebra.Monoid.GCD
 \import Algebra.Pointed
 \import Algebra.Ring
+\import Algebra.Ring.Ideal
 \import Algebra.Ring.Reduced
 \import Algebra.Semiring
 \import Arith.Fin.Order
@@ -435,36 +436,6 @@
        | (inP d, inP d') => R.div-associates d d'
      }
   \where {
-    \func subMatrix {R : \Type} {n m : Nat} (A : Matrix R n m) (li : Array (Fin n)) (lj : Array (Fin m)) : Matrix R li.len lj.len
-      => mkMatrix \lam i j => A (li i) (lj j)
-
-    \func subMatrix_perm {R : \Type} {n m : Nat} {A : Matrix R n m} {k : Nat} {li li' : Array (Fin n) k} {lj : Array (Fin m)} (p : Perm li li')
-      : Perm (subMatrix A li lj) (subMatrix A li' lj) \elim k, li, li', p
-      | 0, nil, nil, perm-nil => perm-nil
-      | suc k, x :: li, _ :: li', perm-:: idp q => perm-:: idp (subMatrix_perm q)
-      | suc (suc k), x :: (x' :: li), _ :: (_ :: _), perm-swap idp idp idp => perm-swap idp idp idp
-      | k, li, li', perm-trans p1 p2 => perm-trans (subMatrix_perm p1) (subMatrix_perm p2)
-
-    \open isMultiLinear
-
-    \lemma subMatrix-div {R : CRing} {n m k s : Nat} {B : Matrix R n m} {A : Matrix R m k} {C : Matrix R k s} {d : R}
-                         {l : Nat} (p : \Pi (li : Array (Fin m) l) (lj : Array (Fin k) l) -> TruncP (LDiv d (determinant (subMatrix A li lj))))
-                         (li : Array (Fin n) l) (lj : Array (Fin s) l) : TruncP (LDiv d (determinant (subMatrix (B MatrixRing.product A MatrixRing.product C) li lj)))
-      => rewriteI determinant_transpose $ transportInv (\lam x => TruncP (LDiv d (determinant (subMatrix x lj li)))) (transpose_*.product {_} {_} {_} {_} {B MatrixRing.product A}) $
-          subMatrix-div-left (transpose C) (transpose (B MatrixRing.product A)) lj li \lam lk => transportInv (\lam x => TruncP (LDiv d x)) (determinant_transpose (subMatrix (B MatrixRing.product A) li lk)) $
-          subMatrix-div-left B A li lk \lam lm => p lm lk
-      \where
-        \lemma subMatrix-div-left {R : CRing} {n m k : Nat} (B : Matrix R n m) (A : Matrix R m k) {d : R}
-                                  {l : Nat} (li : Array (Fin n) l) (lj : Array (Fin k) l)
-                                  (p : \Pi (li : Array (Fin m) l) -> TruncP (LDiv d (determinant (subMatrix A li lj))))
-          : TruncP (LDiv d (determinant (subMatrix (B MatrixRing.product A) li lj)))
-          => \let | args : Array _ l => \lam i => makeLinearComb {R} {ArrayFinModule l} (\lam i j => A i (lj j)) (\lam j => (B (li i) j, j))
-                  | q : mkMatrix (\lam i j => (args i).1 j) = subMatrix (B MatrixRing.product A) li lj
-                      => matrixExt \lam i j => ArrayLModule.BigSum-index
-                  | c : IsLinearComb (determinant $ subMatrix (B MatrixRing.product A) li lj) (\lam (g : Fin l -> Fin m) => determinant (subMatrix A g lj))
-                      => rewrite q in multiLinear-comb {R} {ArrayFinModule l} {RingLModule R} args (\lam l => determinant l) determinant.multilinear
-             \in linearComb-div c \lam j => p j
-
     \func index {n k : Nat} (p : k <= n) (i : Fin k) => toFin i (fin_< i NatSemiring.<∘l p)
 
     \func diagProd {M : Monoid} {n m k : Nat} (A : Matrix M n m) (p : k <= n) (q : k <= m) : M
@@ -517,7 +488,8 @@
 
     \lemma prod-div {R : CRing} {n m k : Nat} {A B : Matrix R n m} (As : IsSmith A) (Bs : IsSmith B) (A~B : A M~ B) (p : k <= n) (q : k <= m)
                     : TruncP (LDiv (diagProd A p q) (diagProd B p q)) \elim A~B
-      | inP (C,D,B=CAD) => rewrite (diag-sub Bs.1 p q, B=CAD) $ subMatrix-div (diag-div As p q) (index p) (index q)
+      | inP (C,D,B=CAD) => rewrite (diag-sub Bs.1 p q, B=CAD) $ Ideal.closure1_LDiv.1 $
+          minor-product {_} {_} {_} {_} {_} {C.val} {_} {D.val} {Ideal.closure1 (diagProd A p q)} (\lam li lj => Ideal.closure1_LDiv.2 $ diag-div As p q li lj) (index p) (index q)
 
     \lemma smith-div {R : ReducedCRing} {n m : Nat} {A B : Matrix R n m} (As : IsSmith A) (Bs : IsSmith B) (A~B : A M~ B)
                      (i : Fin n) (j : Fin m) : TruncP (LDiv (A i j) (B i j))

@@ -1,0 +1,165 @@
+{- | Matrices of decided rank over an arbitrary commutative ring.
+ -   * {HasRank}: a matrix has rank `r` if it is equivalent to the matrix {rankMatrix} with `r` ones on the diagonal and zeros elsewhere.
+ -   * {HasRank-zero}, {HasRank-pivot}: the steps of the elimination: a zero matrix has rank 0, and
+ -     if `A i j` is invertible and the Schur complement {schurComplement} has rank `r`, then `A` has rank `r + 1`.
+ -   * {HasRank-exists}: a matrix over a ring in which every element is zero or invertible has a rank.
+ -   * {HasRank-map}: ranks are preserved by ring homomorphisms.
+ -
+ -   The uniqueness of the rank and the description of kernels, images, and cokernels are in {Algebra.Linear.SplitRank}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Block
+\import Algebra.Linear.Matrix.FieldExtension
+\import Algebra.Linear.Matrix.Smith
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Relation.Equivalence
+\import Set
+\import Set.Fin
+\open Monoid
+
+-- | The matrix with `r` ones on the diagonal and zeros elsewhere.
+\func rankMatrix {R : Ring} {n m : Nat} (r : Nat) : Matrix R n m
+  => mkMatrix \lam i j => elem r i j
+  \where {
+    \func elem {R : Ring} (r i j : Nat) : R
+      | 0, _, _ => 0
+      | suc r, 0, 0 => 1
+      | suc r, 0, suc j => 0
+      | suc r, suc i, 0 => 0
+      | suc r, suc i, suc j => elem r i j
+
+    \lemma elem-diagonal {R : Ring} {r i : Nat} (p : i < r) : elem {R} r i i = 1 \elim r, i, p
+      | suc r, 0, _ => idp
+      | suc r, suc i, NatOrder.suc<suc p => elem-diagonal p
+
+    \lemma elem-offDiagonal {R : Ring} {r i j : Nat} (p : i /= j) : elem {R} r i j = 0 \elim r, i, j
+      | 0, _, _ => idp
+      | suc r, 0, 0 => absurd (p idp)
+      | suc r, 0, suc j => idp
+      | suc r, suc i, 0 => idp
+      | suc r, suc i, suc j => elem-offDiagonal \lam q => p (pmap suc q)
+
+    \lemma elem-large {R : Ring} {r i j : Nat} (p : r <= i) : elem {R} r i j = 0 \elim r, i, j
+      | 0, _, _ => idp
+      | suc r, 0, _ => absurd (p NatOrder.zero<suc)
+      | suc r, suc i, 0 => idp
+      | suc r, suc i, suc j => elem-large (suc<=suc.conv p)
+  }
+
+\type HasRank {R : Ring} {n m : Nat} (A : Matrix R n m) (r : Nat) : \Prop
+  => \Sigma (r <= n) (r <= m) (A M~ rankMatrix r)
+
+-- | A zero matrix has rank 0.
+\lemma HasRank-zero {R : CRing} {n m : Nat} {A : Matrix R n m} (p : \Pi (i : Fin n) (j : Fin m) -> A i j = 0) : HasRank A 0
+  => (zero<=_, zero<=_, transport (A M~) (matrixExt p) ~-reflexive)
+
+-- | The matrix obtained from `A` by the elimination with the invertible element `A i j`.
+\func schurComplement {R : CRing} {n m : Nat} (A : Matrix R (suc n) (suc m)) (i : Fin (suc n)) (j : Fin (suc m)) (u : Inv (A i j)) : Matrix R n m
+  => mkMatrix \lam k l => A (sface i k) (sface j l) - A (sface i k) j * u.inv * A i (sface j l)
+
+-- | If `A i j` is invertible and its Schur complement has rank `r`, then `A` has rank `r + 1`.
+\lemma HasRank-pivot {R : CRing} {n m : Nat} {A : Matrix R (suc n) (suc m)} (i : Fin (suc n)) (j : Fin (suc m)) (u : Inv (A i j)) {r : Nat} (Sr : HasRank (schurComplement A i j u) r) : HasRank A (suc r)
+  => (suc<=suc Sr.1, suc<=suc Sr.2, ~-transitive (toCorner A i j) $ ~-transitive (corner (mkMatrix \lam k l => A (pivotFirst i k) (pivotFirst j l)) u) $
+      transport (_ M~) (matrixExt {_} {suc n} {suc m} \case \elim __, \elim __ \with {
+        | 0, 0 => idp
+        | 0, suc l => idp
+        | suc k, 0 => idp
+        | suc k, suc l => idp
+      }) $ blockMatrix_M~ (unit u) Sr.3)
+  \where {
+    -- | The enumeration of indices starting with `i`.
+    \func pivotFirst {n : Nat} (i : Fin (suc n)) : Array (Fin (suc n)) (suc n)
+      => i :: sface i
+
+    \func pivotFirst-surj {n : Nat} (i k : Fin (suc n)) : \Sigma (l : Fin (suc n)) (pivotFirst i l = k)
+      => \case decideEq i k \with {
+        | yes p => (0, p)
+        | no q => (suc (FinSet.skip i k q), FinSet.sface_skip)
+      }
+
+    \lemma permuteRows {R : CRing} {n m : Nat} (A : Matrix R n m) (e : Fin n -> Fin n) (s : \Pi (k : Fin n) -> \Sigma (l : Fin n) (e l = k)) : A M~ mkMatrix (\lam k l => A (e k) l)
+      => \let | P : Matrix R n n => mkMatrix \lam k l => ide {MatrixRing R n} (e k) l
+              | Q : Matrix R n n => mkMatrix \lam k l => ide {MatrixRing R n} (s k).1 l
+         \in inP (matrix-inv {R} {n} {Q} {P} $ matrixExt \lam k l => path (\lam i => MatrixRing.product_ide-left {R} {n} {n} {P} i (s k).1 l) *> pmap (\lam x => ide {MatrixRing R n} x l) (s k).2, Inv.ide-isInv,
+              inv $ MatrixRing.product_ide-right {R} {n} {m} {P MatrixRing.product A} *> matrixExt \lam k l => path \lam i => MatrixRing.product_ide-left {R} {n} {m} {A} i (e k) l)
+
+    \lemma toCorner {R : CRing} {n m : Nat} (A : Matrix R (suc n) (suc m)) (i : Fin (suc n)) (j : Fin (suc m)) : A M~ mkMatrix (\lam k l => A (pivotFirst i k) (pivotFirst j l))
+      => ~-transitive (permuteRows A (pivotFirst i) (pivotFirst-surj i)) $
+          M~.transposed $ permuteRows (transpose $ mkMatrix \lam k l => A (pivotFirst i k) l) (pivotFirst j) (pivotFirst-surj j)
+
+    \lemma unit {R : CRing} {a : R} (u : Inv a) : mkMatrix {_} {1} {1} (\lam _ _ => a) M~ ide {MatrixRing R 1}
+      => \let V : Matrix R 1 1 => mkMatrix \lam _ _ => u.inv
+         \in inP (matrix-inv {R} {1} {mkMatrix \lam _ _ => a} {V} $ matrixExt \case \elim __, \elim __ \with {
+              | 0, 0 => zro-right *> u.inv-right
+            }, Inv.ide-isInv, inv $ MatrixRing.product_ide-right {R} {1} {1} {V MatrixRing.product mkMatrix {_} {1} {1} (\lam _ _ => a)} *> matrixExt \case \elim __, \elim __ \with {
+              | 0, 0 => zro-right *> u.inv-left
+            })
+
+    -- | Subtract multiples of the first row from the other rows.
+    \lemma clearColumn {R : CRing} {n m : Nat} (A : Matrix R (suc n) (suc m)) (c : Array R n) : A M~ makeMatrix (A 0 :: \lam k => \new Array R (suc m) \lam l => A (suc k) l - c k * A 0 l)
+      => \let C => lowerUnitriangular {R} {1} {n} (mkMatrix \lam k _ => negative (c k))
+         \in inP (determinant1_Inv C (lowerUnitriangular-determinant {R} {1} {n} (mkMatrix \lam k _ => negative (c k))), Inv.ide-isInv, inv $ MatrixRing.product_ide-right {R} {suc n} {suc m} {C MatrixRing.product A} *> matrixExt \case \elim __, \elim __ \with {
+              | 0, l => pmap2 (+) ide-left (R.BigSum_zro \lam k => R.zro_*-left) *> zro-right
+              | suc k, l => pmap2 (+) R.negative_*-left (path \lam i => MatrixRing.product_ide-left {R} {n} {suc m} {mkMatrix \lam k => A (suc k)} i k l) *> +-comm
+            })
+
+    \lemma fromEquality {R : Ring} {n m : Nat} {A B : Matrix R n m} (p : A = B) : A M~ B
+      => transport (A M~) p ~-reflexive
+
+    \lemma corner {R : CRing} {n m : Nat} (A : Matrix R (suc n) (suc m)) (u : Inv (A 0 0))
+      : A M~ blockMatrix (mkMatrix {_} {1} {1} \lam _ _ => A 0 0) (mkMatrix \lam k l => A (suc k) (suc l) - A (suc k) 0 * u.inv * A 0 (suc l))
+      => \let B : Matrix R (suc n) (suc m) => makeMatrix $ A 0 :: \lam k => \new Array R (suc m) \lam l => A (suc k) l - A (suc k) 0 * u.inv * A 0 l
+         \in ~-transitive (clearColumn A \lam k => A (suc k) 0 * u.inv) $ ~-transitive (M~.transposed $ clearColumn (transpose B) \lam l => A 0 (suc l) * u.inv) $
+              fromEquality (matrixExt {_} {suc n} {suc m} \case \elim __, \elim __ \with {
+                | 0, 0 => idp
+                | 0, suc l => equation.cRing {pmap (A 0 (suc l) *) u.inv-left}
+                | suc k, 0 => equation.cRing {pmap (A (suc k) 0 *) u.inv-left}
+                | suc k, suc l => equation.cRing {pmap (A (suc k) 0 * A 0 (suc l) * u.inv *) u.inv-left}
+              })
+  }
+
+-- | A matrix has a rank if every element of the ring is zero or invertible.
+\lemma HasRank-exists {R : CRing} (d : \Pi (a : R) -> (a = 0) || Inv a) {n m : Nat} (A : Matrix R n m) : ∃ (r : Nat) (HasRank A r) \elim n, m
+  | 0, m => inP (0, HasRank-zero \case __ \with {})
+  | suc n, 0 => inP (0, HasRank-zero \lam _ => \case __ \with {})
+  | suc n, suc m => \case search (\lam i => search \lam j => d (A i j)) \with {
+    | byLeft p => inP (0, HasRank-zero p)
+    | byRight (inP (i, inP (j,u))) => TruncP.map (HasRank-exists d $ schurComplement A i j u) \lam t => (suc t.1, HasRank-pivot i j u t.2)
+  }
+  \where
+    \lemma search {n : Nat} {P Q : Fin n -> \Prop} (h : \Pi (j : Fin n) -> P j || Q j) : (\Pi (j : Fin n) -> P j) || (∃ (j : Fin n) (Q j)) \elim n
+      | 0 => byLeft \case __ \with {}
+      | suc n => \case h 0, search (\lam j => h (suc j)) \with {
+        | byRight q, _ => byRight $ inP (0,q)
+        | _, byRight (inP (j,q)) => byRight $ inP (suc j, q)
+        | byLeft p, byLeft q => byLeft \case \elim __ \with {
+          | 0 => p
+          | suc j => q j
+        }
+      }
+
+\lemma HasRank-map {R S : CRing} (f : RingHom R S) {n m : Nat} {A : Matrix R n m} {r : Nat} (Ar : HasRank A r) : HasRank (matrix-map f A) r
+  => (Ar.1, Ar.2, \case Ar.3 \with {
+    | inP (C,D,p) => inP (matrix-map_Inv f C, matrix-map_Inv f D, inv (matrixExt \lam i j => elem-map f) *> pmap (matrix-map f) p *>
+        matrix-map_product f {_} {_} {_} {C.val MatrixRing.product A} {D.val} *> pmap (MatrixRing.product matrix-map f D.val) (matrix-map_product f {_} {_} {_} {C.val} {A}))
+  })
+  \where
+    \lemma elem-map {R S : CRing} (f : RingHom R S) {r i j : Nat} : f (rankMatrix.elem r i j) = rankMatrix.elem r i j \elim r, i, j
+      | 0, _, _ => f.func-zro
+      | suc r, 0, 0 => f.func-ide
+      | suc r, 0, suc j => f.func-zro
+      | suc r, suc i, 0 => f.func-zro
+      | suc r, suc i, suc j => elem-map f

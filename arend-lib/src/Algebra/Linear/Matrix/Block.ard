@@ -1,0 +1,107 @@
+{- | Matrices consisting of four blocks.
+ -   * {fourBlockMatrix}: the matrix with blocks `A`, `B` in the upper rows and `C`, `D` in the lower ones, and its entries.
+ -   * {fourBlockMatrix-comb}: linear combinations with coefficients from the rows of a block matrix.
+ -   * {lowerUnitriangular-determinant}, {upperUnitriangular-determinant}: a triangular block matrix with identity matrices on the diagonal has determinant 1.
+ -}
+
+\import Algebra.Linear.Matrix
+\import Algebra.Module
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Nat
+\import Data.Array
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+
+\func fourBlockMatrix {R : \Type} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') : Matrix R (n Nat.+ m) (n' Nat.+ m')
+  => makeMatrix $ (\new Array (Array R (n' Nat.+ m')) n \lam i => A i ++' B i) ++' (\new Array (Array R (n' Nat.+ m')) m \lam i => C i ++' D i)
+  \where {
+    \lemma row-upper {R : \Set} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') (i : Fin n)
+      : fourBlockMatrix A B C D (fin-inc i) = A i ++' B i
+      => ++'.++'_index-left {Array R (n' Nat.+ m')} {\new Array (Array R (n' Nat.+ m')) n \lam i => A i ++' B i}
+
+    \lemma row-lower {R : \Set} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') (i : Fin m)
+      : fourBlockMatrix A B C D (fin-raise i) = C i ++' D i
+      => ++'.++'_index-right {Array R (n' Nat.+ m')} {\new Array (Array R (n' Nat.+ m')) n \lam i => A i ++' B i}
+
+    \lemma elem00 {R : \Set} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') (i : Fin n) (j : Fin n')
+      : fourBlockMatrix A B C D (fin-inc i) (fin-inc j) = A i j
+      => path (\lam i' => row-upper A B C D i i' (fin-inc j)) *> ++'.++'_index-left
+
+    \lemma elem01 {R : \Set} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') (i : Fin n) (j : Fin m')
+      : fourBlockMatrix A B C D (fin-inc i) (fin-raise j) = B i j
+      => path (\lam i' => row-upper A B C D i i' (fin-raise j)) *> ++'.++'_index-right
+
+    \lemma elem10 {R : \Set} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') (i : Fin m) (j : Fin n')
+      : fourBlockMatrix A B C D (fin-raise i) (fin-inc j) = C i j
+      => path (\lam i' => row-lower A B C D i i' (fin-inc j)) *> ++'.++'_index-left
+
+    \lemma elem11 {R : \Set} {n m n' m' : Nat} (A : Matrix R n n') (B : Matrix R n m') (C : Matrix R m n') (D : Matrix R m m') (i : Fin m) (j : Fin m')
+      : fourBlockMatrix A B C D (fin-raise i) (fin-raise j) = D i j
+      => path (\lam i' => row-lower A B C D i i' (fin-raise j)) *> ++'.++'_index-right
+  }
+
+-- | A linear combination of the elements of a concatenation.
+\lemma comb_++' {R : Ring} {M : LModule R} {n k : Nat} (a : Array R n) (b : Array R k) (x : Array M n) (y : Array M k)
+  : M.BigSum (\lam j => (++') a b j *c (++') x y j) = M.BigSum (\lam j => a j *c x j) + M.BigSum (\lam j => b j *c y j)
+  => pmap M.BigSum (map2_++' (*c)) *> M.BigSum_++'
+
+-- | If `u = A x + B y` and `v = C x + D y`, then the concatenation of `u` and `v` is the product of the block matrix and the concatenation of `x` and `y`.
+\lemma fourBlockMatrix-comb {R : Ring} {M : LModule R} {n m n' m' : Nat} {A : Matrix R n n'} {B : Matrix R n m'} {C : Matrix R m n'} {D : Matrix R m m'}
+                            {x : Array M n'} {y : Array M m'} {u : Array M n} {v : Array M m}
+                            (p : \Pi (i : Fin n) -> u i = M.BigSum (\lam j => A i j *c x j) + M.BigSum (\lam j => B i j *c y j))
+                            (q : \Pi (i : Fin m) -> v i = M.BigSum (\lam j => C i j *c x j) + M.BigSum (\lam j => D i j *c y j))
+                            (i : Fin (n Nat.+ m)) : (++') u v i = M.BigSum (\lam j => fourBlockMatrix A B C D i j *c (++') x y j)
+  => \case \elim i, ++'.split-index i \with {
+    | _, inl (i,idp) => ++'.++'_index-left *> p i *> inv (comb_++' (A i) (B i) x y) *> pmap (\lam (r : Array R (n' Nat.+ m')) => M.BigSum \lam j => r j *c (++') x y j) (inv (fourBlockMatrix.row-upper A B C D i))
+    | _, inr (i,idp) => ++'.++'_index-right *> q i *> inv (comb_++' (C i) (D i) x y) *> pmap (\lam (r : Array R (n' Nat.+ m')) => M.BigSum \lam j => r j *c (++') x y j) (inv (fourBlockMatrix.row-lower A B C D i))
+  }
+
+\lemma ide-diagonal {R : Ring} {n : Nat} {i : Fin n} : ide {MatrixRing R n} i i = 1
+  => rewrite (decideEq=_reduce idp) idp
+
+\lemma ide-offDiagonal {R : Ring} {n : Nat} {i j : Fin n} (p : i /= j) : ide {MatrixRing R n} i j = 0
+  => rewrite (decideEq/=_reduce p) idp
+
+\func lowerUnitriangular {R : Ring} {n m : Nat} (S : Matrix R m n) : Matrix R (n Nat.+ m) (n Nat.+ m)
+  => fourBlockMatrix ide (0 : Matrix R n m) S ide
+
+\func upperUnitriangular {R : Ring} {n m : Nat} (S : Matrix R n m) : Matrix R (n Nat.+ m) (n Nat.+ m)
+  => fourBlockMatrix ide S (0 : Matrix R m n) ide
+
+\lemma lowerUnitriangular-determinant {R : CRing} {n m : Nat} (S : Matrix R m n) : determinant (lowerUnitriangular S) = 1
+  => determinant_IsLowerTriangular {_} {_} {lowerUnitriangular S} (\lam i j => \case \elim i, \elim j, ++'.split-index i, ++'.split-index j \with {
+       | _, _, inl (i,idp), inl (j,idp) => \lam i<j => fourBlockMatrix.elem00 ide 0 S ide i j *> ide-offDiagonal \lam (p : i = j) => NatSemiring.<-irreflexive $ rewrite p in i<j
+       | _, _, inl (i,idp), inr (j,idp) => \lam _ => fourBlockMatrix.elem01 ide 0 S ide i j
+       | _, _, inr (i,idp), inl (j,idp) => \lam i<j => absurd $ raise</inc i<j
+       | _, _, inr (i,idp), inr (j,idp) => \lam i<j => fourBlockMatrix.elem11 ide 0 S ide i j *> ide-offDiagonal \lam (p : i = j) => NatSemiring.<-irreflexive $ rewrite p in i<j
+     }) *> R.BigProd_ide {\lam j => lowerUnitriangular S j j} \lam i => \case \elim i, ++'.split-index i \with {
+       | _, inl (i,idp) => fourBlockMatrix.elem00 ide 0 S ide i i *> ide-diagonal
+       | _, inr (i,idp) => fourBlockMatrix.elem11 ide 0 S ide i i *> ide-diagonal
+     }
+  \where {
+    \lemma raise</inc {n m : Nat} {i : Fin m} {j : Fin n} (p : fin-raise {m} {n} i NatSemiring.< fin-inc {n} {m} j) : Empty
+      => \have | s => fin-raise.char {m} {n} {i}
+               | t => fin-inc.char {n} {m} {j}
+               | q => fin_< j
+         \in linarith
+  }
+
+\lemma upperUnitriangular-determinant {R : CRing} {n m : Nat} (S : Matrix R n m) : determinant (upperUnitriangular S) = 1
+  => determinant_IsUpperTriangular {_} {_} {upperUnitriangular S} (\lam i j => \case \elim i, \elim j, ++'.split-index i, ++'.split-index j \with {
+       | _, _, inl (i,idp), inl (j,idp) => \lam j<i => fourBlockMatrix.elem00 ide S 0 ide i j *> ide-offDiagonal \lam (p : i = j) => NatSemiring.<-irreflexive $ rewrite p in j<i
+       | _, _, inl (i,idp), inr (j,idp) => \lam j<i => absurd $ lowerUnitriangular-determinant.raise</inc j<i
+       | _, _, inr (i,idp), inl (j,idp) => \lam _ => fourBlockMatrix.elem10 ide S 0 ide i j
+       | _, _, inr (i,idp), inr (j,idp) => \lam j<i => fourBlockMatrix.elem11 ide S 0 ide i j *> ide-offDiagonal \lam (p : i = j) => NatSemiring.<-irreflexive $ rewrite p in j<i
+     }) *> R.BigProd_ide {\lam j => upperUnitriangular S j j} \lam i => \case \elim i, ++'.split-index i \with {
+       | _, inl (i,idp) => fourBlockMatrix.elem00 ide S 0 ide i i *> ide-diagonal
+       | _, inr (i,idp) => fourBlockMatrix.elem11 ide S 0 ide i i *> ide-diagonal
+     }

@@ -1,0 +1,183 @@
+{- | Linear maps of decided rank between free modules over an arbitrary commutative ring.
+ -   * {HasSplitRank}: a linear map `f` between modules with bases of sizes `n` and `m` has split rank `r`
+ -     if there are bases `a, a'` and `b, b'` such that `a` and `b` are of size `r`, `f` maps `a` to `b`, and it maps `a'` to 0.
+ -   * {HasRank-split}: this holds if the matrix of `f` has rank `r` (see {HasRank}).
+ -   * {HasSplitRank.kernel-basis}, {HasSplitRank.image-basis}, {HasSplitRank.cokernel-basis}: the kernel, the image, and the cokernel are free
+ -     modules of ranks `n - r`, `r`, and `m - r`.
+ -   * {HasSplitRank.image-inclusion}: if the image of a map of rank `r` is contained in the image of a map of rank `s < r`, then `0 = 1`,
+ -     and if `r = s`, then the images are equal ({HasSplitRank.image-equal}).
+ -   * {HasRank-unique}: the rank of a matrix over a non-trivial ring is unique.
+ -}
+
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Block
+\import Algebra.Linear.Matrix.DecidedRank
+\import Algebra.Linear.VectorSpace
+\import Algebra.Module
+\import Algebra.Module.FinModule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Presentation
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open LinearMap
+\open rankMatrix
+
+\type HasSplitRank {R : Ring} {U V : LModule R} (f : LinearMap U V) (n m r : Nat) : \Prop
+  => ∃ (n' m' : Nat) (r Nat.+ n' = n) (r Nat.+ m' = m) (a : Array U r) (a' : Array U n') (b : Array V r) (b' : Array V m')
+       (U.IsBasis (a ++' a')) (V.IsBasis (b ++' b')) (\Pi (i : Fin r) -> f (a i) = b i) (\Pi (i : Fin n') -> f (a' i) = 0)
+  \where {
+    \open LModule
+
+    -- | Every element is a combination of `a` and `a'` if they form a generating system.
+    \lemma generated-split {R : Ring} {U : LModule R} {r n : Nat} {a : Array U r} {a' : Array U n} (g : U.IsGenerated (a ++' a')) (x : U)
+      : ∃ (c : Array R r) (d : Array R n) (x = U.BigSum (\lam j => c j *c a j) + U.BigSum (\lam j => d j *c a' j))
+      => \case g x \with {
+        | inP (c,p) => inP (\lam j => c (fin-inc j), \lam j => c (fin-raise j), p *>
+            pmap (\lam (c : Array R (r Nat.+ n)) => U.BigSum \lam j => c j *c (++') a a' j) (++'-split {R} {r} {n} {c}) *> comb_++' _ _ a a')
+      }
+
+    \lemma independent-split {R : Ring} {U : LModule R} {r n : Nat} {a : Array U r} {a' : Array U n} (h : U.IsIndependent (a ++' a')) (c : Array R r) (d : Array R n)
+                             (p : U.BigSum (\lam j => c j *c a j) + U.BigSum (\lam j => d j *c a' j) = 0) : \Sigma (\Pi (j : Fin r) -> c j = 0) (\Pi (j : Fin n) -> d j = 0)
+      => \have t => h (c ++' d) (comb_++' c d a a' *> p)
+         \in (\lam j => inv ++'.++'_index-left *> t (fin-inc j), \lam j => inv ++'.++'_index-right *> t (fin-raise j))
+
+    \lemma independent-left {R : Ring} {U : LModule R} {r n : Nat} {a : Array U r} {a' : Array U n} (h : U.IsIndependent (a ++' a')) : U.IsIndependent a
+      => \lam c p => (independent-split {_} {_} {_} {_} {a} {a'} h c (\lam _ => 0) (pmap2 (+) p (U.BigSum_zro \lam j => U.*c_zro-left) *> zro-left)).1
+
+    \lemma independent-right {R : Ring} {U : LModule R} {r n : Nat} {a : Array U r} {a' : Array U n} (h : U.IsIndependent (a ++' a')) : U.IsIndependent a'
+      => \lam c p => (independent-split {_} {_} {_} {_} {a} {a'} h (\lam _ => 0) c (pmap2 (+) (U.BigSum_zro \lam j => U.*c_zro-left) p *> zro-left)).2
+
+    -- | The value of `f` on a combination of `a` and `a'`.
+    \lemma map-split {R : Ring} {U V : LModule R} (f : LinearMap U V) {r n : Nat} {a : Array U r} {a' : Array U n} {b : Array V r}
+                     (fa : \Pi (i : Fin r) -> f (a i) = b i) (fa' : \Pi (i : Fin n) -> f (a' i) = 0) (c : Array R r) (d : Array R n)
+      : f (U.BigSum (\lam j => c j *c a j) + U.BigSum (\lam j => d j *c a' j)) = V.BigSum (\lam j => c j *c b j)
+      => f.func-+ *> pmap2 (+) (f.linearComb {c} {a} *> pmap V.BigSum (exts \lam j => pmap (c j *c) (fa j)))
+          (f.linearComb {d} {a'} *> V.BigSum_zro (\lam j => pmap (d j *c) (fa' j) *> V.*c_zro-right)) *> zro-right
+
+    -- | The kernel is a free module of rank `n - r`.
+    \lemma kernel-basis {R : Ring} {U V : LModule R} {f : LinearMap U V} {n m r : Nat} (fr : HasSplitRank f n m r)
+      : ∃ (k : Nat) (r Nat.+ k = n) (l : Array (IModule (KernelLModule f)) k) (LModule.IsBasis {IModule (KernelLModule f)} l) \elim fr
+      | inP (n',m',p,q,a,a',b,b',ab,bb,fa,fa') => inP (n', p, \lam i => (a' i, fa' i), (
+          \lam c s => independent-right {_} {_} {_} {_} {a} {a'} ab.1 c $ inv (AddMonoidHom.func-BigSum {IModule.embed {KernelLModule f}}) *> pmap __.1 s,
+          \lam (x,fx) => \case generated-split {_} {_} {_} {_} {a} {a'} ab.2 x \with {
+            | inP (c,d,s) =>
+              \have c=0 => independent-left {_} {_} {_} {_} {b} {b'} bb.1 c $ inv (map-split f fa fa' c d) *> pmap f (inv s) *> fx
+              \in inP (d, ext $ s *> pmap (+ _) (U.BigSum_zro \lam j => pmap (*c _) (c=0 j) *> U.*c_zro-left) *> zro-left *> inv (AddMonoidHom.func-BigSum {IModule.embed {KernelLModule f}}))
+          }))
+
+    -- | The image is a free module of rank `r`.
+    \lemma image-basis {R : Ring} {U V : LModule R} {f : LinearMap U V} {n m r : Nat} (fr : HasSplitRank f n m r)
+      : ∃ (l : Array (ImLModule f) r) (LModule.IsBasis {ImLModule f} l) \elim fr
+      | inP (n',m',p,q,a,a',b,b',ab,bb,fa,fa') => inP (\lam i => (b i, inP (a i, fa i)), (
+          \lam c s => independent-left {_} {_} {_} {_} {b} {b'} bb.1 c $ inv (AddMonoidHom.func-BigSum {IModule.embed {ImageLModule f}}) *> pmap __.1 s,
+          \lam (y, inP (x,fx)) => \case generated-split {_} {_} {_} {_} {a} {a'} ab.2 x \with {
+            | inP (c,d,s) => inP (c, ext $ inv fx *> pmap f s *> map-split f fa fa' c d *> inv (AddMonoidHom.func-BigSum {IModule.embed {ImageLModule f}}))
+          }))
+
+    -- | The cokernel is a free module of rank `m - r`.
+    \lemma cokernel-basis {R : Ring} {U V : LModule R} {f : LinearMap U V} {n m r : Nat} (fr : HasSplitRank f n m r)
+      : ∃ (k : Nat) (r Nat.+ k = m) (l : Array (QuotientLModule V (ImageLModule f)) k) (LModule.IsBasis {QuotientLModule V (ImageLModule f)} l) \elim fr
+      | inP (n',m',p,q,a,a',b,b',ab,bb,fa,fa') => inP (m', q, \lam i => quotientClass (b' i), (
+          \lam d s => \case quotientClass-zero.1 $ (quotientMap V (ImageLModule f)).linearComb {d} {b'} *> s \with {
+            | inP (x,fx) => \case generated-split {_} {_} {_} {_} {a} {a'} ab.2 x \with {
+              | inP (c,e,t) => (independent-split {_} {_} {_} {_} {b} {b'} bb.1 (\lam j => negative (c j)) d $
+                  pmap2 (+) (pmap V.BigSum (exts \lam j => V.*c_negative-left) *> inv V.BigSum_negative) (inv fx *> pmap f t *> map-split f fa fa' c e) *> negative-left).2
+            }
+          },
+          \lam y => \case quotientClass-surj y \with {
+            | inP (v,vy) => \case generated-split {_} {_} {_} {_} {b} {b'} bb.2 v \with {
+              | inP (c,d,s) => inP (d, inv vy *> quotientClass-equal {R} {V} {ImageLModule f} {v} {V.BigSum (\lam j => d j *c b' j)} (inP (U.BigSum (\lam j => c j *c a j), f.linearComb {c} {a} *> pmap V.BigSum (exts \lam j => pmap (c j *c) (fa j)) *>
+                inv (pmap (- _) s *> +-assoc *> pmap (_ +) negative-right *> zro-right))) *> (quotientMap V (ImageLModule f)).linearComb {d} {b'})
+            }
+          }))
+
+    {- | Suppose that the image of `f` is contained in the image of `g`, that `f` has rank `r`, and `g` has rank `s`.
+     -   Then there are matrices `X` and `Y` such that `X * Y = 1`.
+     -}
+    \lemma image-matrices {R : CRing} {V : LModule R} {r s m' : Nat} {b : Array V r} {b' : Array V m'} (bb : V.IsBasis (b ++' b')) {c : Array V s} {X : Matrix R r s}
+                          (p : \Pi (i : Fin r) -> b i = V.BigSum (\lam j => X i j *c c j)) : ∃ (Y : Matrix R s r) (X MatrixRing.product Y = ide)
+      => \let | M => ArrayLModule r (RingLModule R)
+              | e : LinearMap V M => extend bb ((\new Array (Array R r) r \lam i => ide {MatrixRing R r} i) ++' \new Array (Array R r) m' \lam _ => replicate r 0)
+              | eb (i : Fin r) : e (b i) = ide {MatrixRing R r} i => pmap e (inv ++'.++'_index-left) *> extend-char bb _ (fin-inc i) *> ++'.++'_index-left
+         \in inP (mkMatrix \lam j => e (c j), matrixExt \lam i k => inv (ArrayLModule.BigSum-index {R} {r} {RingLModule R} {\lam j => X i j *c {M} e (c j)} {k}) *>
+              pmap (\lam (l : Array R r) => l k) (inv (e.linearComb {X i} {c}) *> pmap e (inv (p i)) *> eb i))
+
+    -- | If the image of `f` is contained in the image of `g`, then the rank of `f` is not greater than the rank of `g` unless `0 = 1`.
+    \lemma image-inclusion {R : CRing} {U W V : LModule R} {f : LinearMap U V} {g : LinearMap W V} {n m r n' m' s : Nat} (fr : HasSplitRank f n m r) (gs : HasSplitRank g n' m' s)
+                           (h : \Pi (x : U) -> ∃ (y : W) (f x = g y)) (s<r : s < r) : 0 = {R} 1
+      => \case factorization fr gs h \with {
+        | inP (b,c,X,Y,XY,_,_,_) => matrix-split-trivial s<r XY
+      }
+
+    -- | If the image of `f` is contained in the image of `g` and they have the same rank, then the images are equal.
+    \lemma image-equal {R : CRing} {U W V : LModule R} {f : LinearMap U V} {g : LinearMap W V} {n m r n' m' : Nat} (fr : HasSplitRank f n m r) (gr : HasSplitRank g n' m' r)
+                       (h : \Pi (x : U) -> ∃ (y : W) (f x = g y)) (y : W) : ∃ (x : U) (g y = f x)
+      => \case factorization fr gr h \with {
+        | inP (b,c,X,Y,XY,bX,bf,gen) => \case FinSet.finiteAC bf, gen y \with {
+          | inP x, inP (d,p) =>
+            \let | Yi : Monoid.Inv {MatrixRing R r} Y => matrix-inv {R} {r} {X} {Y} XY
+                 | YX : Y MatrixRing.product X = ide => pmap (Y MatrixRing.product) (inv (MatrixRing.product_ide-right {R} {r} {r} {X}) *> pmap (X MatrixRing.product) (inv Yi.inv-right) *>
+                     inv (MatrixRing.product-assoc X Y Yi.inv) *> pmap (MatrixRing.product Yi.inv) XY *> MatrixRing.product_ide-left {R} {r} {r} {Yi.inv}) *> Yi.inv-right
+            \in inP (U.BigSum (\lam j => rowComb d Y j *c (x j).1), p *>
+                  pmap V.BigSum (exts \lam j => pmap (d j *c) $ inv (rowComb.recover YX c j) *> pmap V.BigSum (exts \lam k => pmap (Y j k *c) $ inv (bX k))) *>
+                  rowComb.comb d Y b *> pmap V.BigSum (exts \lam j => pmap (_ *c) $ inv (x j).2) *> inv (f.linearComb {rowComb d Y} {\lam j => (x j).1}))
+        }
+      }
+
+    -- | Generators `b` and `c` of the images of `f` and `g` together with matrices `X` and `Y` such that `b = X c` and `X * Y = 1`.
+    \lemma factorization {R : CRing} {U W V : LModule R} {f : LinearMap U V} {g : LinearMap W V} {n m r n' m' s : Nat} (fr : HasSplitRank f n m r) (gs : HasSplitRank g n' m' s)
+                         (h : \Pi (x : U) -> ∃ (y : W) (f x = g y))
+      : ∃ (b : Array V r) (c : Array V s) (X : Matrix R r s) (Y : Matrix R s r) (X MatrixRing.product Y = ide) (\Pi (i : Fin r) -> b i = V.BigSum (\lam j => X i j *c c j))
+          (\Pi (i : Fin r) -> ∃ (x : U) (f x = {V} b i)) (\Pi (y : W) -> ∃ (d : Array R s) (g y = V.BigSum (\lam j => d j *c c j))) \elim fr, gs
+      | inP (_,_,_,_,a,a',b,b',ab,bb,fa,fa'), inP (_,_,_,_,c,c',d,d',cb,db,gc,gc') =>
+        \have | gen (y : W) : ∃ (e : Array R s) (g y = V.BigSum (\lam j => e j *c d j)) => \case generated-split {_} {_} {_} {_} {c} {c'} cb.2 y \with {
+                  | inP (e,e',p) => inP (e, pmap g p *> map-split g gc gc' e e')
+                }
+              | (inP X) => FinSet.finiteAC {r} {\lam i => \Sigma (e : Array R s) (b i = V.BigSum (\lam j => e j *c d j))} \lam i => \case h (a i) \with {
+                  | inP (y,p) => TruncP.map (gen y) \lam (e,q) => (e, inv (fa i) *> p *> q)
+                }
+              | (inP (Y,q)) => image-matrices {_} {_} {_} {_} {_} {b} {b'} bb {d} {mkMatrix \lam i => (X i).1} (\lam i => (X i).2)
+        \in inP (b, d, mkMatrix \lam i => (X i).1, Y, q, \lam i => (X i).2, \lam i => inP (a i, fa i), gen)
+  }
+
+\lemma HasRank-split {R : CRing} {U V : LModule R} {n m : Nat} {lu : Array U n} (bu : U.IsBasis lu) {lv : Array V m} (bv : V.IsBasis lv) (f : LinearMap U V) {r : Nat} (Ar : HasRank (toMatrix lu bv f) r)
+  : HasSplitRank f n m r
+  => \case smith-bases.M~_toLinearMap bu bv Ar.3 \with {
+    | inP (lu',lv',bu',bv',p) => fromBases f (<=_exists Ar.1) (<=_exists Ar.2) bu' bv' \lam i => pmap (\lam (h : LinearMap U V) => h (lu' i)) (inv ((matrix-equiv bu bv).ret_f f) *> p) *> toLinearMap-basis bu' lv' {rankMatrix r}
+  }
+  \where {
+    \lemma inc-char {r n m : Nat} (i : Fin r) : fin-inc {r} {n} i = {Nat} fin-inc {r} {m} i
+      => fin-inc.char *> inv fin-inc.char
+
+    \lemma fromBases {R : CRing} {U V : LModule R} (f : LinearMap U V) {n m r n' m' : Nat} (p : r Nat.+ n' = n) (q : r Nat.+ m' = m) {lu : Array U n} (bu : U.IsBasis lu) {lv : Array V m} (bv : V.IsBasis lv)
+                     (h : \Pi (i : Fin n) -> f (lu i) = V.BigSum \lam j => rankMatrix r i j *c lv j) : HasSplitRank f n m r \elim n, m, p, q
+      | _, _, idp, idp => inP (n', m', idp, idp, \lam i => lu (fin-inc i), \lam i => lu (fin-raise i), \lam i => lv (fin-inc i), \lam i => lv (fin-raise i),
+          transport (\lam (l : Array U (r Nat.+ n')) => U.IsBasis l) (++'-split {U} {r} {n'} {lu}) bu, transport (\lam (l : Array V (r Nat.+ m')) => V.IsBasis l) (++'-split {V} {r} {m'} {lv}) bv,
+          \lam i => h (fin-inc i) *> V.BigSum-unique {\new Array V (r Nat.+ m') \lam j => rankMatrix.elem r (fin-inc i) j *c lv j} (fin-inc i) (\lam j i/=j => pmap (*c lv j) (elem-offDiagonal {R} {r} {fin-inc i} {j} \lam p => i/=j $ fin_nat-inj $ inv (inc-char i) *> p) *> V.*c_zro-left) *>
+            pmap (*c lv (fin-inc i)) (pmap (rankMatrix.elem r __ _) (inc-char i) *> elem-diagonal (transportInv (NatSemiring.< r) fin-inc.char (fin_< i))) *> ide_*c,
+          \lam i => h (fin-raise i) *> V.BigSum_zro {\new Array V (r Nat.+ m') \lam j => rankMatrix.elem r (fin-raise i) j *c lv j} \lam j => pmap (*c lv j) (elem-large $ transportInv (r <=) fin-raise.char $ later $ <=_+ <=-refl zero<=_) *> V.*c_zro-left)
+  }
+
+-- | The rank of a matrix is unique unless `0 = 1`.
+\lemma HasRank-unique {R : CRing} {n m : Nat} {A : Matrix R n m} {r s : Nat} (Ar : HasRank A r) (As : HasRank A s) (s<r : s < r) : 0 = {R} 1
+  => \let | f => toLinearMap {R} {ArrayLModule n (RingLModule R)} {ArrayLModule m (RingLModule R)} (ArrayFinModule.basis {R} {n}) (ide {MatrixRing R m}) A
+         | q => (matrix-equiv {R} {ArrayLModule n (RingLModule R)} {ArrayLModule m (RingLModule R)} (ArrayFinModule.basis {R} {n}) (ArrayFinModule.basis {R} {m})).f_sec A
+         | rank {t : Nat} (At : HasRank A t) => HasRank-split {R} {ArrayLModule n (RingLModule R)} {ArrayLModule m (RingLModule R)} (ArrayFinModule.basis {R} {n}) (ArrayFinModule.basis {R} {m}) f (transportInv (HasRank __ t) q At)
+     \in HasSplitRank.image-inclusion (rank Ar) (rank As) (\lam x => inP (x, idp)) s<r

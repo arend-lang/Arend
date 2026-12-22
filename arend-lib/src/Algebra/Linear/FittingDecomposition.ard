@@ -1,0 +1,142 @@
+{- | The Fitting decomposition of an endomorphism of a free module over an arbitrary commutative ring.
+ -   * {IsFittingIndex}: the module is the direct sum of the kernel and the image of `f^k`, and `f` is bijective on the image of `f^k`.
+ -   * {fitting-decomposition}: if the matrices of `f^0`, ... `f^(n+1)` have decided ranks, where `n` is the rank of the module,
+ -     then there is such an index `k <= n`.
+ -   * {fitting-decomposition-field}: this applies to all endomorphisms if every element of the ring is zero or invertible.
+ -
+ -   The proof: the ranks of `f^k` do not increase, so `f^k` and `f^(k+1)` have the same rank for some `k <= n`.
+ -   Then they have the same image, so `f` maps the image of `f^k` onto itself. Since the image is finitely generated, `f` is bijective on it.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Linear.Matrix.DecidedRank
+\import Algebra.Linear.SplitRank
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Instances
+\import Algebra.Module.LinearMap
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Nakayama
+\import Arith.Nat
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Order.Biordered
+\import Paths
+\import Paths.Meta
+\open LinearMap
+
+-- | The `k`-th iteration of an endomorphism.
+\func iterateMap {R : Ring} {U : LModule R} (f : LinearMap U U) (k : Nat) : LinearMap U U
+  => Monoid.pow {LinearMapRing U} f k
+
+\lemma iterateMap-comm {R : Ring} {U : LModule R} {f : LinearMap U U} {k : Nat} {x : U} : iterateMap f k (f x) = f (iterateMap f k x) \elim k
+  | 0 => idp
+  | suc k => pmap f iterateMap-comm
+
+-- | The restriction of `f` to the image of its power.
+\func restrictToImage {R : Ring} {U : LModule R} (f : LinearMap U U) (k : Nat) : LinearMap (ImLModule (iterateMap f k)) (ImLModule (iterateMap f k)) \cowith
+  | func s => (f s.1, TruncP.map s.2 \lam (x,p) => (f x, iterateMap-comm *> pmap f p))
+  | func-+ => ext f.func-+
+  | func-*c => ext f.func-*c
+
+-- | The map from the direct sum of the kernel and the image of an endomorphism given by the addition.
+\func kernelImageSum {R : Ring} {U : LModule R} (g : LinearMap U U) : LinearMap (ProductLModule R (IModule (KernelLModule g)) (ImLModule g)) U \cowith
+  | func s => s.1.1 + s.2.1
+  | func-+ => equation.abMonoid
+  | func-*c => inv U.*c-ldistr
+
+-- | The module is the direct sum of the kernel and the image of `f^k`, and `f` is bijective on the image.
+\type IsFittingIndex {R : Ring} {U : LModule R} (f : LinearMap U U) (k : Nat) : \Prop
+  => \Sigma (IsEquiv (kernelImageSum (iterateMap f k))) (IsEquiv (restrictToImage f k))
+
+-- | If `f` is bijective on the image of `f^k`, then `U` is the direct sum of the kernel and the image of `f^k`.
+\lemma fittingIndex-fromImage {R : Ring} {U : LModule R} {f : LinearMap U U} {k : Nat} (e : IsEquiv (restrictToImage f k)) : IsFittingIndex f k
+  => (IsEquiv.fromInjSurj
+        (AddGroupHom.injective {kernelImageSum (iterateMap f k)} \lam {s} s=0 =>
+          \have s2=0 : s.2.1 = 0 => power-inj e s.2.2 $ inv zro-left *> pmap (+ _) (inv s.1.2) *> inv (iterateMap f k).func-+ *> pmap (iterateMap f k) s=0 *> (iterateMap f k).func-zro
+          \in ext (ext $ inv zro-right *> pmap (_ +) (inv s2=0) *> s=0, ext s2=0))
+        (\lam x => \case power-surj e {iterateMap f k x} (inP (x,idp)) {k} \with {
+          | inP (y,yi,p) => inP (((x - y, (iterateMap f k).func-minus *> pmap (_ -) p *> negative-right), (y,yi)), +-assoc *> pmap (x +) negative-left *> zro-right)
+        }), e)
+  \where {
+    \lemma power-inj {R : Ring} {U : LModule R} {f : LinearMap U U} {k : Nat} (e : IsEquiv (restrictToImage f k)) {y : U} (yi : ∃ (x : U) (iterateMap f k x = y)) {m : Nat} (p : iterateMap f m y = 0) : y = 0 \elim m
+      | 0 => p
+      | suc m =>
+        \have q : (y,yi) = {ImLModule (iterateMap f k)} 0 => IsEquiv.isInj e $ ext $ power-inj e (restrictToImage f k (y,yi)).2 (iterateMap-comm {_} {_} {f} {m} *> p) *> inv f.func-zro
+        \in pmap __.1 q
+
+    \lemma power-surj {R : Ring} {U : LModule R} {f : LinearMap U U} {k : Nat} (e : IsEquiv (restrictToImage f k)) {z : U} (zi : ∃ (x : U) (iterateMap f k x = z)) {m : Nat}
+      : ∃ (y : U) (∃ (x : U) (iterateMap f k x = y)) (iterateMap f m y = z) \elim m
+      | 0 => inP (z, zi, idp)
+      | suc m => \case IsEquiv.isSurj e (z,zi) \with {
+        | inP ((y,yi),p) => \case power-surj e yi {m} \with {
+          | inP (w,wi,q) => inP (w, wi, pmap f q *> pmap __.1 p)
+        }
+      }
+  }
+
+-- | If `U` has a basis of size `n` and the matrices of `f^0`, ... `f^(n+1)` have decided ranks, then `f` has a Fitting decomposition with an index `k <= n`.
+\lemma fitting-decomposition {R : CRing} {U : LModule R} {n : Nat} {l : Array U n} (lb : U.IsBasis l) (f : LinearMap U U)
+                             (d : \Pi (k : Nat) -> k <= suc n -> ∃ (r : Nat) (HasRank (toMatrix l lb (iterateMap f k)) r)) : ∃ (k : Nat) (k <= n) (IsFittingIndex f k)
+  => \case d 0 zero<=_ \with {
+    | inP (r0,p0) => \case stabilize d {0 = {R} 1} (\lam {k} {r} {s} p q => \case LinearOrder.dec<_<= r s \with {
+        | inl r<s => byRight $ HasSplitRank.image-inclusion (HasRank-split lb lb (iterateMap f (suc k)) q) (HasRank-split lb lb (iterateMap f k) p) (\lam x => inP (f x, inv iterateMap-comm)) r<s
+        | inr s<=r => byLeft s<=r
+      }) {n} {0} {r0} <=-refl p0.1 p0 \with {
+        | byLeft (inP (k,r,k<=n,p,q)) => inP (k, k<=n, fromEqual (HasRank-split lb lb (iterateMap f k) p) (HasRank-split lb lb (iterateMap f (suc k)) q))
+        | byRight c => inP (0, zero<=_, fromTrivial \lam x => inv U.ide_*c *> pmap (*c x) (inv c) *> U.*c_zro-left)
+      }
+  }
+  \where {
+    -- | A sequence of natural numbers which does not increase (unless `Q` holds) and is bounded by `n` stabilizes in at most `n` steps.
+    \lemma stabilize {n : Nat} {P : Nat -> Nat -> \Prop} (h : \Pi (k : Nat) -> k <= suc n -> ∃ (r : Nat) (P k r)) {Q : \Prop}
+                     (Ps : \Pi {k r s : Nat} -> P k r -> P (suc k) s -> (s <= r) || Q) {b k r : Nat} (bk : b Nat.+ k <= n) (rb : r <= b) (p : P k r)
+      : ∃ (k r : Nat) (k <= n) (P k r) (P (suc k) r) || Q \elim b
+      | 0 => \case step h Ps (later linarith) p \with {
+        | byLeft t => t
+        | byRight (inP (s,s<r,_)) => absurd linarith
+      }
+      | suc b => \case step h Ps (later linarith) p \with {
+        | byLeft t => t
+        | byRight (inP (s,s<r,q)) => stabilize h Ps {b} {suc k} {s} bk (<_suc_<= $ s<r <∘l rb) q
+      }
+      \where
+        \lemma step {n : Nat} {P : Nat -> Nat -> \Prop} (h : \Pi (k : Nat) -> k <= suc n -> ∃ (r : Nat) (P k r)) {Q : \Prop}
+                    (Ps : \Pi {k r s : Nat} -> P k r -> P (suc k) s -> (s <= r) || Q) {k r : Nat} (k<=n : k <= n) (p : P k r)
+          : (∃ (k r : Nat) (k <= n) (P k r) (P (suc k) r) || Q) || ∃ (s : Nat) (s < r) (P (suc k) s)
+          => \case h (suc k) (suc<=suc k<=n) \with {
+            | inP (s,q) => \case Ps p q \with {
+              | byRight e => byLeft (byRight e)
+              | byLeft s<=r => \case LinearOrder.dec<_<= s r \with {
+                | inr r<=s => byLeft $ byLeft $ inP (k, r, k<=n, p, transportInv (P (suc k)) (<=-antisymmetric r<=s s<=r) q)
+                | inl s<r => byRight $ inP (s, s<r, q)
+              }
+            }
+          }
+
+    \lemma fromTrivial {R : Ring} {U : LModule R} {f : LinearMap U U} {k : Nat} (t : \Pi (x : U) -> x = 0) : IsFittingIndex f k
+      => \have eq (x y : U) : x = y => t x *> inv (t y)
+         \in (IsEquiv.fromInjSurj (\lam _ => ext (ext (eq _ _), ext (eq _ _))) (\lam x => inP (((0, (iterateMap f k).func-zro), (0, inP (0, (iterateMap f k).func-zro))), eq _ _)), IsEquiv.fromInjSurj (\lam _ => ext (eq _ _)) (\lam y => inP (y, ext (eq _ _))))
+
+    \lemma fromEqual {R : CRing} {U : LModule R} {f : LinearMap U U} {k n r : Nat} (p : HasSplitRank (iterateMap f k) n n r) (q : HasSplitRank (iterateMap f (suc k)) n n r) : IsFittingIndex f k
+      => fittingIndex-fromImage $ linear-surj-equiv (\case HasSplitRank.image-basis p \with {
+           | inP (l,lb) => inP (l, lb.2)
+         }) {restrictToImage f k} \lam (y, inP (x,xy)) => \case HasSplitRank.image-equal q p (\lam x => inP (f x, inv iterateMap-comm)) x \with {
+           | inP (z,q) => inP ((iterateMap f k z, inP (z, idp)), ext $ inv q *> xy)
+         }
+  }
+
+\lemma fitting-decomposition-field {R : CRing} (d : \Pi (a : R) -> (a = 0) || Monoid.Inv a) {U : LModule R} {n : Nat} {l : Array U n} (lb : U.IsBasis l) (f : LinearMap U U)
+  : ∃ (k : Nat) (k <= n) (IsFittingIndex f k)
+  => fitting-decomposition lb f \lam k _ => HasRank-exists d _
