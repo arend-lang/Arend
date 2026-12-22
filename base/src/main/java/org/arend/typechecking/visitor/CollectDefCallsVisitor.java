@@ -47,6 +47,13 @@ public class CollectDefCallsVisitor extends VoidConcreteVisitor<Void> {
     }
   }
 
+  // Usually, a class containing the field is a dependency anyway, but this may be not the case if the definition is incorrect.
+  private void addFieldDependency(Referable field) {
+    if (field instanceof TCDefReferable ref && (myExcluded == null || !myExcluded.contains(ref))) {
+      addDependency(ref);
+    }
+  }
+
   @Override
   protected void visitFunctionBody(Concrete.BaseFunctionDefinition def, Void params) {
     if (myWithBodies) {
@@ -97,6 +104,14 @@ public class CollectDefCallsVisitor extends VoidConcreteVisitor<Void> {
       }
     }
 
+    if (myWithBodies) {
+      for (Concrete.ClassElement element : def.getElements()) {
+        if (element instanceof Concrete.OverriddenField field) {
+          addFieldDependency(field.getOverriddenField());
+        }
+      }
+    }
+
     visitClassBody(def, null);
 
     myExcluded = null;
@@ -105,6 +120,7 @@ public class CollectDefCallsVisitor extends VoidConcreteVisitor<Void> {
 
   @Override
   protected void visitClassFieldImpl(Concrete.ClassFieldImpl classFieldImpl, Void params) {
+    addFieldDependency(classFieldImpl.getImplementedField());
     if (classFieldImpl.implementation != null && !(classFieldImpl instanceof Concrete.CoClauseFunctionReference && classFieldImpl.isDefault())) {
       classFieldImpl.implementation.accept(this, params);
     }

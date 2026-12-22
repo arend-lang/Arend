@@ -37,6 +37,19 @@ public interface ArendChecker {
    */
   int typecheck(@Nullable List<FullName> definitions, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter);
 
+  /**
+   * The same as {@link #typecheck(List, ErrorReporter, CancellationIndicator, ProgressReporter)}, but uses several threads.
+   * Definitions are scheduled according to their dependencies, and errors are reported in the same order as with a single thread.
+   * The core terms of a few definitions may slightly vary between runs, since some algorithms iterate over identity-based hash collections.
+   * This also happens with a single thread, but identity hash codes vary much more if there are several of them.
+   * If the computation is cancelled, the definitions that are already checked are kept.
+   *
+   * @param progressReporter  is invoked from several threads if {@code numberOfThreads} is greater than 1, so it must be thread-safe.
+   */
+  default int typecheck(@Nullable List<FullName> definitions, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads) {
+    return typecheck(definitions, errorReporter, indicator, progressReporter);
+  }
+
   default int typecheck(@NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
     return typecheck(null, DummyErrorReporter.INSTANCE, indicator, progressReporter);
   }

@@ -120,7 +120,8 @@ public sealed interface SortExpression extends CoreSortExpression permits SortEx
 
     @Override
     public @NotNull SortExpression subst(@NotNull List<? extends Expression> arguments, @NotNull LevelSubstitution substitution, @NotNull GetTypeVisitor visitor) {
-      return new Const(sort.subst(substitution));
+      Sort newSort = sort.subst(substitution);
+      return newSort == sort ? this : new Const(newSort);
     }
 
     @Override
@@ -427,7 +428,26 @@ public sealed interface SortExpression extends CoreSortExpression permits SortEx
       for (SortExpression sort : mySorts) {
         sorts.add(sort.subst(arguments, substitution, visitor));
       }
-      return makeMax(sorts);
+      return makeSame(sorts);
+    }
+
+    /**
+     * The same as {@link #makeMax}, but returns this expression if the result coincides with it.
+     */
+    public @NotNull SortExpression makeSame(@NotNull List<SortExpression> sorts) {
+      SortExpression result = makeMax(sorts);
+      if (!(result instanceof Max max) || max.mySorts.size() != mySorts.size()) return result;
+      for (int i = 0; i < mySorts.size(); i++) {
+        SortExpression sort1 = max.mySorts.get(i);
+        SortExpression sort2 = mySorts.get(i);
+        // makeMax always creates a new constant
+        if (sort1 != sort2 && !(sort1 instanceof Const(Sort aSort1) && sort2 instanceof Const(Sort aSort2) && isSame(aSort1, aSort2))) return result;
+      }
+      return this;
+    }
+
+    private static boolean isSame(Sort sort1, Sort sort2) {
+      return !sort1.getPLevel().hasInferenceVariables() && !sort2.getPLevel().hasInferenceVariables() && sort1.equals(sort2);
     }
 
     @Override
@@ -516,7 +536,15 @@ public sealed interface SortExpression extends CoreSortExpression permits SortEx
 
     @Override
     public @NotNull SortExpression subst(@NotNull List<? extends Expression> arguments, @NotNull LevelSubstitution substitution, @NotNull GetTypeVisitor visitor) {
-      return makePi(myDomain.subst(arguments, substitution, visitor), myCodomain.subst(arguments, substitution, visitor));
+      return makeSame(myDomain.subst(arguments, substitution, visitor), myCodomain.subst(arguments, substitution, visitor));
+    }
+
+    /**
+     * The same as {@link #makePi}, but returns this expression if the result coincides with it.
+     */
+    public @NotNull SortExpression makeSame(@NotNull SortExpression domain, @NotNull SortExpression codomain) {
+      SortExpression result = makePi(domain, codomain);
+      return result instanceof Pi && domain == myDomain && codomain == myCodomain ? this : result;
     }
 
     @Override
@@ -561,7 +589,15 @@ public sealed interface SortExpression extends CoreSortExpression permits SortEx
 
     @Override
     public @NotNull SortExpression subst(@NotNull List<? extends Expression> arguments, @NotNull LevelSubstitution substitution, @NotNull GetTypeVisitor visitor) {
-      return makePrev(mySort.subst(arguments, substitution, visitor));
+      return makeSame(mySort.subst(arguments, substitution, visitor));
+    }
+
+    /**
+     * The same as {@link #makePrev}, but returns this expression if the result coincides with it.
+     */
+    public @NotNull SortExpression makeSame(@NotNull SortExpression sort) {
+      SortExpression result = makePrev(sort);
+      return result instanceof Prev && sort == mySort ? this : result;
     }
 
     @Override
@@ -606,7 +642,15 @@ public sealed interface SortExpression extends CoreSortExpression permits SortEx
 
     @Override
     public @NotNull SortExpression subst(@NotNull List<? extends Expression> arguments, @NotNull LevelSubstitution substitution, @NotNull GetTypeVisitor visitor) {
-      return makeSucc(mySort.subst(arguments, substitution, visitor));
+      return makeSame(mySort.subst(arguments, substitution, visitor));
+    }
+
+    /**
+     * The same as {@link #makeSucc}, but returns this expression if the result coincides with it.
+     */
+    public @NotNull SortExpression makeSame(@NotNull SortExpression sort) {
+      SortExpression result = makeSucc(sort);
+      return result instanceof Succ && sort == mySort ? this : result;
     }
 
     @Override

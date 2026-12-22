@@ -100,7 +100,9 @@ public class Sort implements CoreSort {
   }
 
   public Sort subst(LevelSubstitution subst) {
-    return subst.isEmpty() || myPLevel.isClosed() ? this : new Sort(myPLevel.subst(subst), myHLevel);
+    if (subst.isEmpty() || myPLevel.isClosed()) return this;
+    Level pLevel = myPLevel.subst(subst);
+    return pLevel == myPLevel ? this : new Sort(pLevel, myHLevel);
   }
 
   @Override

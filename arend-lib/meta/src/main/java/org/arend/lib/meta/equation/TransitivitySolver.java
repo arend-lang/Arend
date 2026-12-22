@@ -103,27 +103,9 @@ public class TransitivitySolver implements EquationSolver {
       instanceDefinition = fieldCall.getDefinition();
     } else {
       CoreDefCallExpression defCall = relationData.defCall;
-      EquationMeta.TransitivityInstanceCache cache = meta.transitivityInstanceCache.get(defCall.getDefinition());
-      CoreClassField relationField;
-      TypedExpression instance;
-      if (cache != null) {
-        List<ConcreteExpression> args = new ArrayList<>();
-        for (CoreParameter param = cache.instance().getParameters(); param.hasNext(); param = param.getNext()) {
-          if (param.isExplicit()) {
-            args.add(factory.hole());
-          }
-        }
-        instance = typechecker.typecheck(factory.app(factory.ref(cache.instance().getRef()), true, args), null);
-        relationField = cache.relationField();
-      } else {
-        MyInstanceSearchParameters parameters = new MyInstanceSearchParameters(defCall.getDefinition());
-        instance = typechecker.findInstance(parameters, null, null, refExpr);
-        if (instance != null && instance.getExpression() instanceof CoreFunCallExpression) {
-          meta.transitivityInstanceCache.put(defCall.getDefinition(), new EquationMeta.TransitivityInstanceCache(((CoreFunCallExpression) instance.getExpression()).getDefinition(), parameters.getRelationField()));
-        }
-        relationField = parameters.getRelationField();
-      }
-
+      MyInstanceSearchParameters parameters = new MyInstanceSearchParameters(defCall.getDefinition());
+      TypedExpression instance = typechecker.findInstance(parameters, null, null, refExpr);
+      CoreClassField relationField = parameters.getRelationField();
       if (instance == null || !(instance.getType() instanceof CoreClassCallExpression)) {
         return false;
       }

@@ -10,6 +10,7 @@ import java.util.Set;
 public class TypecheckingCancellationIndicator extends BooleanCancellationIndicator {
   private final CancellationIndicator myIndicator;
   private List<CollectingOrderingListener.Element> myElements;
+  private volatile boolean myInvalidated;
 
   public TypecheckingCancellationIndicator(CancellationIndicator indicator) {
     myIndicator = indicator;
@@ -17,6 +18,13 @@ public class TypecheckingCancellationIndicator extends BooleanCancellationIndica
 
   public void setElements(List<CollectingOrderingListener.Element> elements) {
     myElements = elements;
+  }
+
+  /**
+   * @return true if the computation was cancelled because some of the definitions were changed, so the results cannot be used.
+   */
+  public boolean isInvalidated() {
+    return myInvalidated;
   }
 
   @Override
@@ -36,6 +44,7 @@ public class TypecheckingCancellationIndicator extends BooleanCancellationIndica
     for (CollectingOrderingListener.Element element : myElements) {
       for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
         if (definitions.contains(definition.getData())) {
+          myInvalidated = true;
           cancel();
           return;
         }

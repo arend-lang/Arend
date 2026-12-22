@@ -432,7 +432,7 @@ public final class ConsoleHelp {
             "libdir", "sources", "extensions", "extension-main")),
         new Group("Typecheck workflows (load the library and verify it; default workflow when "
             + "no retrieval / REPL flag is given)", List.of(
-            "test", "print", "recompile", "double-check", "double-check-threads", "serialize")),
+            "test", "print", "recompile", "typecheck-threads", "double-check", "double-check-threads", "serialize")),
         new Group("Daemon control (a long-lived JVM holding a warm ArendServer; an ordinary "
             + "call auto-routes to it unless --no-daemon is given)", List.of(
             "daemon", "daemon-status", "daemon-ping", "daemon-refresh", "daemon-stop", "no-daemon")),

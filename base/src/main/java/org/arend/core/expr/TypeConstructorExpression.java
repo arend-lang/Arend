@@ -166,7 +166,13 @@ public class TypeConstructorExpression extends Expression implements CoreTypeCon
   }
 
   public void substSort(LevelSubstitution substitution) {
-    myLevels = myLevels.subst(substitution);
+    // Only the inference variables of the definition being checked are substituted.
+    // Terms of other definitions never contain them, so they are left unchanged,
+    // and they must not be written since they are shared.
+    Levels levels = myLevels.subst(substitution);
+    if (levels != myLevels) {
+      myLevels = levels;
+    }
   }
 
   @Override

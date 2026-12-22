@@ -35,7 +35,14 @@ public class UniverseExpression extends Expression implements CoreUniverseExpres
   }
 
   public void substSort(LevelSubstitution substitution) {
-    if (!substitution.isEmpty()) mySortExpression = mySortExpression.subst(substitution);
+    if (substitution.isEmpty()) return;
+    // Only the inference variables of the definition being checked are substituted.
+    // Terms of other definitions never contain them, so they are left unchanged,
+    // and they must not be written since they are shared.
+    SortExpression sort = mySortExpression.subst(substitution);
+    if (sort != mySortExpression) {
+      mySortExpression = sort;
+    }
   }
 
   @NotNull

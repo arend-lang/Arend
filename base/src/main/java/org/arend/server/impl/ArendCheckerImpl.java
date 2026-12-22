@@ -35,6 +35,7 @@ import org.arend.typechecking.provider.ConcreteProvider;
 import org.arend.typechecking.provider.SimpleConcreteProvider;
 import org.arend.typechecking.visitor.ArendCheckerFactory;
 import org.arend.util.ComputationInterruptedException;
+import org.arend.util.TaskGraph;
 import org.arend.ext.module.FullName;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -329,19 +330,121 @@ public class ArendCheckerImpl implements ArendChecker {
 
   @Override
   public int typecheck(@Nullable List<FullName> definitions, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
-    return typecheck(definitions, null, null, errorReporter, indicator, progressReporter);
+    return typecheck(definitions, null, null, errorReporter, indicator, progressReporter, 1);
+  }
+
+  @Override
+  public int typecheck(@Nullable List<FullName> definitions, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads) {
+    return typecheck(definitions, null, null, errorReporter, indicator, progressReporter, numberOfThreads);
   }
 
   @Override
   public int typecheck(@Nullable FullName definition, @NotNull ArendCheckerFactory checkerFactory, @Nullable Map<TCDefReferable, TCDefReferable> renamed, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
-    return typecheck(Collections.singletonList(definition), checkerFactory, renamed, errorReporter, indicator, progressReporter);
+    return typecheck(Collections.singletonList(definition), checkerFactory, renamed, errorReporter, indicator, progressReporter, 1);
   }
 
   private static Concrete.ResolvableDefinition copyDefinition(Concrete.ResolvableDefinition definition, Map<TCDefReferable, TCDefReferable> renamed) {
     return definition.accept(new ReplaceTCRefVisitor(renamed), null);
   }
 
-  private int typecheck(@Nullable List<FullName> definitions, @Nullable ArendCheckerFactory checkerFactory, @Nullable Map<TCDefReferable, TCDefReferable> renamed, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter) {
+  private static void addOwner(TCDefReferable referable, int index, ConcreteProvider concreteProvider, Map<TCDefReferable, Integer> owners) {
+    if (owners.putIfAbsent(referable, index) == null && concreteProvider.getConcrete(referable) instanceof Concrete.ResolvableDefinition definition) {
+      for (TCDefReferable usedDefinition : definition.getUsedDefinitions()) {
+        addOwner(usedDefinition, index, concreteProvider, owners);
+      }
+    }
+  }
+
+  /**
+   * Typechecks collected definitions in several threads.
+   * Every definition (or a group of mutually recursive ones) is checked by its own listener after all of its dependencies.
+   * The listeners share only thread-safe collections and data that is not modified during typechecking.
+   *
+   * @param allListeners    listeners that are used will be added to this list.
+   * @return elements that were typechecked. Some of them may be missing only if the computation was cancelled.
+   */
+  private List<CollectingOrderingListener.Element> typecheckInParallel(CollectingOrderingListener collector, Ordering ordering, ConcreteProvider concreteProvider, DependencyCollector dependencyCollector, ErrorReporter errorReporter, Map<TCDefReferable, Set<TCDefReferable>> usedInstances, TypecheckingCancellationIndicator indicator, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads, List<TypecheckingOrderingListener> allListeners) {
+    List<List<CollectingOrderingListener.Element>> parts = collector.getParts();
+    Map<TCDefReferable, Integer> owners = new HashMap<>();
+    for (int i = 0; i < parts.size(); i++) {
+      for (CollectingOrderingListener.Element element : parts.get(i)) {
+        for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
+          addOwner(definition.getData(), i, concreteProvider, owners);
+        }
+      }
+    }
+
+    List<Set<Integer>> dependencies = new ArrayList<>(parts.size());
+    for (int i = 0; i < parts.size(); i++) {
+      Set<Integer> partDependencies = new HashSet<>();
+      for (CollectingOrderingListener.Element element : parts.get(i)) {
+        for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
+          for (TCDefReferable dependency : ordering.getDependencies().getOrDefault(definition.getData(), Collections.emptyList())) {
+            Integer owner = owners.get(dependency);
+            if (owner != null && owner != i) partDependencies.add(owner);
+          }
+        }
+      }
+      dependencies.add(partDependencies);
+    }
+
+    // Some instances are not dependencies: they are used only if they are already typechecked.
+    // To get the same result as in a single thread, wait for the preceding ones and ignore the rest.
+    Map<TCDefReferable, List<TCDefReferable>> instanceDependencies = new HashMap<>();
+    for (Map.Entry<TCDefReferable, List<TCDefReferable>> entry : ordering.getInstanceDependencies().entrySet()) {
+      Integer index = owners.get(entry.getKey());
+      if (index == null) continue;
+      List<TCDefReferable> instances = new ArrayList<>(entry.getValue().size());
+      for (TCDefReferable instance : entry.getValue()) {
+        Integer owner = owners.get(instance);
+        if (owner == null || owner <= index) instances.add(instance);
+        if (owner != null && owner < index) dependencies.get(index).add(owner);
+      }
+      instanceDependencies.put(entry.getKey(), instances);
+    }
+
+    TaskGraph graph = new TaskGraph();
+    boolean[] finished = new boolean[parts.size()];
+    List<ListErrorReporter> errorReporters = new ArrayList<>(parts.size());
+    List<TypecheckingOrderingListener> listeners = new ArrayList<>(parts.size());
+    for (int i = 0; i < parts.size(); i++) {
+      ListErrorReporter partErrorReporter = new ListErrorReporter();
+      errorReporters.add(partErrorReporter);
+      TypecheckingOrderingListener listener = new TypecheckingOrderingListener(ArendCheckerFactory.DEFAULT, myServer.getInstanceScopeProvider(), instanceDependencies, concreteProvider, partErrorReporter, dependencyCollector, new GroupComparator(myDependencies), myServer.getExtensionProvider(), myServer.getRequester(), myServer.doClearLemmas());
+      listener.setUsedInstancesCollector(usedInstances);
+      listeners.add(listener);
+      int index = i;
+      graph.addTask(dependencies.get(i), () -> {
+        for (CollectingOrderingListener.Element element : parts.get(index)) {
+          indicator.checkCanceled();
+          progressReporter.beginItem(element.getAllDefinitions());
+          element.feedTo(listener);
+          progressReporter.endItem(element.getAllDefinitions());
+        }
+        finished[index] = true;
+      });
+    }
+
+    allListeners.addAll(listeners);
+    try {
+      graph.run(numberOfThreads, "arend-typechecker");
+    } catch (ComputationInterruptedException e) {
+      if (indicator.isInvalidated()) throw e;
+    }
+
+    List<CollectingOrderingListener.Element> result = new ArrayList<>();
+    for (int i = 0; i < parts.size(); i++) {
+      if (finished[i]) {
+        result.addAll(parts.get(i));
+        errorReporters.get(i).reportTo(errorReporter);
+      } else {
+        listeners.get(i).computationInterrupted();
+      }
+    }
+    return result;
+  }
+
+  private int typecheck(@Nullable List<FullName> definitions, @Nullable ArendCheckerFactory checkerFactory, @Nullable Map<TCDefReferable, TCDefReferable> renamed, @NotNull ErrorReporter errorReporter, @NotNull CancellationIndicator indicator, @NotNull ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter, int numberOfThreads) {
     myLogger.info(() -> definitions == null ? "Begin typechecking definitions in " + myModules : "Begin typechecking definitions " + definitions);
 
     if (checkerFactory != null && definitions == null) {
@@ -427,10 +530,14 @@ public class ArendCheckerImpl implements ArendChecker {
           Map<TCDefReferable, Set<TCDefReferable>> usedInstances = new ConcurrentHashMap<>();
           dependencyTypechecker.setUsedInstancesCollector(usedInstances);
           List<CollectingOrderingListener.Element> recordedElements = new ArrayList<>();
+          List<TypecheckingOrderingListener> listeners = new ArrayList<>(List.of(dependencyTypechecker, typechecker));
+          boolean inParallel = checkerFactory == null && numberOfThreads > 1 && collector.getElements().size() > 1;
 
           try {
             progressReporter.beginProcessing(collector.getElements().size());
-            for (CollectingOrderingListener.Element element : collector.getElements()) {
+            if (inParallel) {
+              recordedElements.addAll(typecheckInParallel(collector, ordering, concreteProvider, dependencyCollector, listErrorReporter, usedInstances, typecheckingIndicator, progressReporter, numberOfThreads, listeners));
+            } else for (CollectingOrderingListener.Element element : collector.getElements()) {
               typecheckingIndicator.checkCanceled();
               progressReporter.beginItem(element.getAllDefinitions());
 
@@ -463,8 +570,14 @@ public class ArendCheckerImpl implements ArendChecker {
               progressReporter.endItem(element.getAllDefinitions());
             }
 
+            // Only in parallel mode some elements may be missing, and only if the computation was cancelled
+            List<CollectingOrderingListener.Element> checkedElements = inParallel ? recordedElements : collector.getElements();
             withTCDefLock(() -> {
-              typecheckingIndicator.checkCanceled();
+              if (inParallel) {
+                if (typecheckingIndicator.isInvalidated()) throw new ComputationInterruptedException();
+              } else {
+                typecheckingIndicator.checkCanceled();
+              }
               if (checkerFactory == null) {
                 // Drop the previously stored typechecking errors before re-reporting the fresh ones,
                 // so that stale errors that are no longer produced (e.g. an error that disappeared
@@ -485,7 +598,7 @@ public class ArendCheckerImpl implements ArendChecker {
                   // errors untouched.
                   Set<ModuleLocation> modulesToClear = new HashSet<>();
                   Set<TCDefReferable> retypechecked = new HashSet<>();
-                  for (CollectingOrderingListener.Element element : collector.getElements()) {
+                  for (CollectingOrderingListener.Element element : checkedElements) {
                     for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
                       retypechecked.add(definition.getData());
                       ModuleLocation module = definition.getData().getLocation();
@@ -511,7 +624,7 @@ public class ArendCheckerImpl implements ArendChecker {
                   // Targeted typechecking of specific definitions: only reset the definitions that
                   // are actually re-typechecked, to avoid dropping errors of other definitions in
                   // the same module that are not re-checked in this run.
-                  for (CollectingOrderingListener.Element element : collector.getElements()) {
+                  for (CollectingOrderingListener.Element element : checkedElements) {
                     for (Concrete.ResolvableDefinition definition : element.getAllDefinitions()) {
                       myServer.getErrorService().resetDefinition(definition.getData());
                     }
@@ -536,8 +649,9 @@ public class ArendCheckerImpl implements ArendChecker {
 
             myLogger.info(() -> "<Unlock> Typechecking of definitions (" + collector.getElements().size() + ") " + (definitions == null ? "in " + myModules : definitions) + " is commited");
           } catch (Exception | StackOverflowError e) {
-            dependencyTypechecker.computationInterrupted();
-            typechecker.computationInterrupted();
+            for (TypecheckingOrderingListener listener : listeners) {
+              listener.computationInterrupted();
+            }
             myLogger.info(() -> "<Unlock> Typechecking of definitions (" + collector.getElements().size() + ") " + (definitions == null ? "in " + myModules : definitions) + " is interrupted");
             throw e;
           }

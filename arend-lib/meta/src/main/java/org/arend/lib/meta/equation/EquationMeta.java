@@ -31,10 +31,6 @@ public class EquationMeta extends BaseEquationMeta {
   @Dependency                                   ArendRef idEquiv;
   @Dependency                                   ArendRef transQEquiv;
 
-  public record TransitivityInstanceCache(CoreFunctionDefinition instance, CoreClassField relationField) {}
-
-  public final Map<CoreDefinition, TransitivityInstanceCache> transitivityInstanceCache = new HashMap<>();
-
   public EquationMeta(StdExtension ext) {
     this.ext = ext;
   }

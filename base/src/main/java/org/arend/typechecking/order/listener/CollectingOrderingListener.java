@@ -91,6 +91,31 @@ public class CollectingOrderingListener implements OrderingListener {
     return myElements;
   }
 
+  /**
+   * Splits elements into parts that can be fed to different listeners.
+   * All elements of a group of mutually recursive definitions belong to the same part.
+   */
+  public List<List<Element>> getParts() {
+    List<List<Element>> result = new ArrayList<>();
+    List<Element> current = null;
+    for (Element element : myElements) {
+      MyDefinitions.Kind kind = element instanceof MyDefinitions definitions ? definitions.kind : null;
+      if (kind == MyDefinitions.Kind.PRE_BODIES) {
+        current = new ArrayList<>();
+        result.add(current);
+      }
+      if (current == null) {
+        result.add(Collections.singletonList(element));
+      } else {
+        current.add(element);
+      }
+      if (kind == MyDefinitions.Kind.BODIES) {
+        current = null;
+      }
+    }
+    return result;
+  }
+
   @Override
   public void unitFound(Concrete.ResolvableDefinition unit, boolean recursive) {
     myElements.add(new MyUnit(unit, recursive));

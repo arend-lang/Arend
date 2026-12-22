@@ -3,6 +3,7 @@ package org.arend.frontend.cli.commands;
 import org.apache.commons.cli.CommandLine;
 import org.arend.core.definition.Definition;
 import org.arend.core.expr.visitor.SizeExpressionVisitor;
+import org.arend.error.DummyErrorReporter;
 import org.arend.ext.error.GeneralError;
 import org.arend.ext.module.FullName;
 import org.arend.ext.module.LongName;
@@ -36,6 +37,7 @@ import org.arend.term.group.ConcreteStatement;
 import org.arend.term.prettyprint.ToAbstractVisitor;
 import org.arend.typechecking.doubleChecker.ParallelCoreChecker;
 import org.arend.typechecking.order.MapTarjanSCC;
+import org.jetbrains.annotations.NotNull;
 
 import static org.arend.ext.prettyprinting.PrettyPrinterConfig.DEFAULT;
 
@@ -61,6 +63,7 @@ import java.util.Set;
  */
 public final class TypecheckPipeline {
   public static final String SHOW_TIMES = "show-times";
+  public static final String TYPECHECK_THREADS = "typecheck-threads";
   public static final String DOUBLE_CHECK_THREADS = "double-check-threads";
   public static final String SHOW_SIZES = "show-sizes";
   public static final String SHOW_MODULES = "show-modules";
@@ -95,6 +98,8 @@ public final class TypecheckPipeline {
 
     TimedProgressReporter timedProgressReporter = cmdLine.hasOption(SHOW_TIMES) ? new TimedProgressReporter() : null;
     ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter = timedProgressReporter != null ? timedProgressReporter : ProgressReporter.empty();
+
+    int numberOfThreads = ConsoleMain.getTypecheckThreads(cmdLine);
 
     // Pre-load binary caches (unless --recompile is set)
     if (!ctx.recompile) {
@@ -134,7 +139,7 @@ public final class TypecheckPipeline {
         for (SourceLibrary library : dependencyFirstLibraries(ctx)) {
           ctx.binaryLoader.loadBinaryCache(library, ctx.server);
           if (!libraryNames.contains(library.getLibraryName())) {
-            typecheckUncachedDependencyModules(ctx, library);
+            typecheckUncachedDependencyModules(ctx, library, numberOfThreads);
           }
         }
       }
@@ -149,6 +154,14 @@ public final class TypecheckPipeline {
         List<ModulePath> modulesToTypecheck = library.findModules(false);
         int totalModules = modulesToTypecheck.size();
         int checkedModules = 0;
+        if (numberOfThreads > 1) {
+          // Definitions of all modules are checked together, since those of a single one are often a long chain.
+          // The loop below then has nothing left to typecheck; it only reports the results of each module.
+          List<ModuleLocation> modules = modulesToTypecheck.stream()
+              .map(modulePath -> new ModuleLocation(library.getLibraryName(), ModuleLocation.LocationKind.SOURCE, modulePath))
+              .toList();
+          ctx.server.getCheckerFor(modules).typecheck(null, DummyErrorReporter.INSTANCE, ctx.cancellation, new DefinitionProgressReporter(ctx, progressReporter), numberOfThreads);
+        }
         for (ModulePath modulePath : modulesToTypecheck) {
           ctx.reportModuleProgress("Typechecking", checkedModules, totalModules, modulePath);
           ModuleLocation module = new ModuleLocation(library.getLibraryName(), ModuleLocation.LocationKind.SOURCE, modulePath);
@@ -250,12 +263,12 @@ public final class TypecheckPipeline {
           ctx.systemErrErrorReporter.report(new ModuleNotFoundError(modulePath));
         } else if (definitionName != null) {
           FullName fullName = new FullName(module, definitionName);
-          ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(Collections.singletonList(fullName), ctx.errorReporter, ctx.cancellation, progressReporter);
+          ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(Collections.singletonList(fullName), ctx.errorReporter, ctx.cancellation, progressReporter, numberOfThreads);
           reportStoredDiagnostics(ctx, module, reported);
           checkedModules.add(module);
           targetsToDoubleCheck.add(new Pair<>(module, definitionName));
         } else {
-          ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(ctx.cancellation, progressReporter);
+          ctx.server.getCheckerFor(Collections.singletonList(module)).typecheck(null, DummyErrorReporter.INSTANCE, ctx.cancellation, progressReporter, numberOfThreads);
           reportStoredDiagnostics(ctx, module, reported);
           checkedModules.add(module);
           targetsToDoubleCheck.add(new Pair<>(module, null));
@@ -361,6 +374,48 @@ public final class TypecheckPipeline {
     }
 
     return true;
+  }
+
+  /** Shows how many definitions are typechecked. It can be used from several threads if the given reporter can. */
+  private static class DefinitionProgressReporter implements ProgressReporter<List<? extends Concrete.ResolvableDefinition>> {
+    private static final long INTERVAL = 100;
+
+    private final CommandContext myContext;
+    private final ProgressReporter<List<? extends Concrete.ResolvableDefinition>> myReporter;
+    private int myTotal;
+    private int myFinished;
+    private long myLastTime;
+
+    DefinitionProgressReporter(CommandContext context, ProgressReporter<List<? extends Concrete.ResolvableDefinition>> reporter) {
+      myContext = context;
+      myReporter = reporter;
+    }
+
+    @Override
+    public synchronized void beginProcessing(int numberOfItems) {
+      myTotal = numberOfItems;
+      myReporter.beginProcessing(numberOfItems);
+    }
+
+    @Override
+    public void beginItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {
+      synchronized (this) {
+        long time = System.currentTimeMillis();
+        if (time - myLastTime >= INTERVAL) {
+          myLastTime = time;
+          myContext.reportModuleProgress("Typechecking", myFinished, myTotal, item.getFirst().getData().getRefFullName().toString());
+        }
+      }
+      myReporter.beginItem(item);
+    }
+
+    @Override
+    public void endItem(@NotNull List<? extends Concrete.ResolvableDefinition> item) {
+      myReporter.endItem(item);
+      synchronized (this) {
+        myFinished++;
+      }
+    }
   }
 
   /**
@@ -578,7 +633,7 @@ public final class TypecheckPipeline {
     };
   }
 
-  private static void typecheckUncachedDependencyModules(CommandContext ctx, SourceLibrary library) {
+  private static void typecheckUncachedDependencyModules(CommandContext ctx, SourceLibrary library, int numberOfThreads) {
     List<ModuleLocation> modules = new ArrayList<>();
     for (ModuleLocation module : ctx.server.getModules()) {
       if (module.getLocationKind() == ModuleLocation.LocationKind.SOURCE
@@ -592,7 +647,7 @@ public final class TypecheckPipeline {
     // Nothing needs silencing here any more: the pipeline prints from the store, per module,
     // and only for the libraries that were asked for. Whatever is wrong in a dependency is
     // recorded but not printed, and will be reported by the pass that actually asks for it.
-    ctx.server.getCheckerFor(modules).typecheck(ctx.cancellation, ProgressReporter.empty());
+    ctx.server.getCheckerFor(modules).typecheck(null, DummyErrorReporter.INSTANCE, ctx.cancellation, ProgressReporter.empty(), numberOfThreads);
   }
 
   /**

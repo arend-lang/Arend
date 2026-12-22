@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
   private final InstanceScopeProvider myInstanceScopeProvider;
   private final Map<TCDefReferable, List<TCDefReferable>> myInstanceDependencies;
+  private final Map<TCDefReferable, List<TCDefReferable>> myDependencies;
   private final ConcreteProvider myConcreteProvider;
   private OrderingListener myOrderingListener;
   private final DependencyListener myDependencyListener;
@@ -41,6 +42,7 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
     myAllowedDependencies = allowedDependencies;
     myStage = stage;
     myInstanceDependencies = stage == Stage.EVERYTHING ? new HashMap<>() : null;
+    myDependencies = stage == Stage.EVERYTHING ? new HashMap<>() : null;
   }
 
   private Ordering(Ordering ordering, Set<TCDefReferable> allowedDependencies, Stage stage) {
@@ -53,6 +55,14 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
 
   public Map<TCDefReferable, List<TCDefReferable>> getInstanceDependencies() {
     return myInstanceDependencies == null ? Collections.emptyMap() : myInstanceDependencies;
+  }
+
+  /**
+   * @return direct dependencies of ordered definitions.
+   *         They do not include all of {@link #getInstanceDependencies}: some of those instances can be used only if they are already typechecked.
+   */
+  public Map<TCDefReferable, List<TCDefReferable>> getDependencies() {
+    return myDependencies == null ? Collections.emptyMap() : myDependencies;
   }
 
   public OrderingListener getListener() {
@@ -229,6 +239,9 @@ public class Ordering extends TarjanSCC<Concrete.ResolvableDefinition> {
         }
       } else {
         myDependencyListener.dependsOn(definition.getData(), tcReferable);
+        if (myDependencies != null) {
+          myDependencies.computeIfAbsent(definition.getData(), k -> new ArrayList<>()).add(tcReferable);
+        }
         if (!tcReferable.isTypechecked()) {
           if (dependency instanceof Concrete.ResolvableDefinition && !dependency.getData().isTypechecked()) {
             consumer.accept((Concrete.ResolvableDefinition) dependency);
