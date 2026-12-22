@@ -260,6 +260,21 @@ public class WarmServerDiagnosticsTest {
     }
   }
 
+  /** Every requested definition is reported, also when an earlier target is in the same module. */
+  @Test
+  public void severalDefinitionsOfOneModuleAreAllReported() throws IOException {
+    writeModule("Broken", "\\func a : Nat => 0 0\n\\func b : Nat => 1 1\n\\func c : Nat => noSuchName\n");
+
+    for (int i = 1; i <= 2; i++) {
+      Run r = run("Broken:a", "Broken:b", "Broken");
+      for (String position : new String[] {"Broken:1:", "Broken:2:", "Broken:3:"}) {
+        assertEquals("run " + i + ": expected one error at " + position + " in\n" + r.output(), 1, r.count("[ERROR] " + position));
+      }
+      assertTrue("run " + i + ": wrong total in\n" + r.output(), r.output().contains("Total:   3 errors"));
+      assertEquals("run " + i + ": expected a failing exit code for\n" + r.output(), 1, r.exitCode());
+    }
+  }
+
   /** Clean modules are only counted; the others are listed, the worst ones last. */
   @Test
   public void theSummaryListsOnlyModulesWithDiagnostics() throws IOException {

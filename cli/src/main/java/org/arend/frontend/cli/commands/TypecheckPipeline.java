@@ -48,6 +48,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -94,8 +95,9 @@ public final class TypecheckPipeline {
     extendScopeForPrintTarget(ctx, cmdLine);
     dropDeletedModules(ctx);
 
-    // Modules whose stored diagnostics have already been printed by this run.
-    Set<ModuleLocation> reported = new HashSet<>();
+    // Stored diagnostics that have already been printed by this run. Not their modules: several
+    // definitions of one module may be requested, and each of them adds its own diagnostics.
+    Set<GeneralError> reported = Collections.newSetFromMap(new IdentityHashMap<>());
 
     TimedProgressReporter timedProgressReporter = cmdLine.hasOption(SHOW_TIMES) ? new TimedProgressReporter() : null;
     ProgressReporter<List<? extends Concrete.ResolvableDefinition>> progressReporter = timedProgressReporter != null ? timedProgressReporter : ProgressReporter.empty();
@@ -678,10 +680,10 @@ public final class TypecheckPipeline {
   }
 
   /**
-   * Prints everything the server's error store holds for {@code module}, once per run.
+   * Prints everything the server's error store holds for {@code module}, each diagnostic once per run.
    *
-   * <p>Called after the module has been checked, so the store is final: whatever this run
-   * produced is in it, and so is whatever an earlier run produced and this one did not repeat.
+   * <p>Called after the module or a definition in it has been checked: whatever this run has
+   * produced so far is in the store, and so is whatever an earlier run produced and this one did not repeat.
    * That second case is the whole point. Name-resolution errors are pushed to the reporters
    * only by {@code ErrorService.setResolverErrors}, i.e. only when a module is actually
    * (re-)resolved, so on a context that outlives one command they were reported once and never
@@ -693,19 +695,19 @@ public final class TypecheckPipeline {
    * module list and the exit code follow from the store rather than from whether anything
    * happened to be emitted.
    */
-  private static void reportStoredDiagnostics(CommandContext ctx, ModuleLocation module, Set<ModuleLocation> reported) {
+  private static void reportStoredDiagnostics(CommandContext ctx, ModuleLocation module, Set<GeneralError> reported) {
     reportStoredDiagnostics(ctx, module, reported, Collections.emptySet());
   }
 
   /** @param reportedDefinitions  definitions whose errors are already printed. */
-  private static void reportStoredDiagnostics(CommandContext ctx, ModuleLocation module, Set<ModuleLocation> reported, Set<LocatedReferable> reportedDefinitions) {
-    if (!(ctx.server instanceof ArendServerImpl impl) || !reported.add(module)) return;
+  private static void reportStoredDiagnostics(CommandContext ctx, ModuleLocation module, Set<GeneralError> reported, Set<LocatedReferable> reportedDefinitions) {
+    if (!(ctx.server instanceof ArendServerImpl impl)) return;
     ErrorService errorService = impl.getErrorService();
     for (GeneralError error : errorService.getResolverErrors(module)) {
-      ctx.reportAndPrint(module, error);
+      if (reported.add(error)) ctx.reportAndPrint(module, error);
     }
     for (GeneralError error : errorService.getTypecheckingErrors(module, reportedDefinitions)) {
-      ctx.reportAndPrint(module, error);
+      if (reported.add(error)) ctx.reportAndPrint(module, error);
     }
   }
 
