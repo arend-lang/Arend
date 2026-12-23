@@ -135,21 +135,10 @@
 \lemma HasRank-exists {R : CRing} (d : \Pi (a : R) -> (a = 0) || Inv a) {n m : Nat} (A : Matrix R n m) : ∃ (r : Nat) (HasRank A r) \elim n, m
   | 0, m => inP (0, HasRank-zero \case __ \with {})
   | suc n, 0 => inP (0, HasRank-zero \lam _ => \case __ \with {})
-  | suc n, suc m => \case search (\lam i => search \lam j => d (A i j)) \with {
+  | suc n, suc m => \case FinSet.searchFin-or (\lam i => FinSet.searchFin-or \lam j => d (A i j)) \with {
     | byLeft p => inP (0, HasRank-zero p)
     | byRight (inP (i, inP (j,u))) => TruncP.map (HasRank-exists d $ schurComplement A i j u) \lam t => (suc t.1, HasRank-pivot i j u t.2)
   }
-  \where
-    \lemma search {n : Nat} {P Q : Fin n -> \Prop} (h : \Pi (j : Fin n) -> P j || Q j) : (\Pi (j : Fin n) -> P j) || (∃ (j : Fin n) (Q j)) \elim n
-      | 0 => byLeft \case __ \with {}
-      | suc n => \case h 0, search (\lam j => h (suc j)) \with {
-        | byRight q, _ => byRight $ inP (0,q)
-        | _, byRight (inP (j,q)) => byRight $ inP (suc j, q)
-        | byLeft p, byLeft q => byLeft \case \elim __ \with {
-          | 0 => p
-          | suc j => q j
-        }
-      }
 
 \lemma HasRank-map {R S : CRing} (f : RingHom R S) {n m : Nat} {A : Matrix R n m} {r : Nat} (Ar : HasRank A r) : HasRank (matrix-map f A) r
   => (Ar.1, Ar.2, \case Ar.3 \with {

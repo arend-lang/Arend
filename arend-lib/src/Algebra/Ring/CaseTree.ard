@@ -1,0 +1,168 @@
+{- | Dynamical evaluation: proofs of open statements about a commutative ring by finite case analysis.
+ -   A field argument decides finitely many elements `b`: either `b` is zero or it is invertible.
+ -   Over an arbitrary ring `A`, such a decision is replaced with the pair of rings `A/b` and `A[b⁻¹]`.
+ -   * {CaseTree}: finite trees of such decisions; every leaf is an `A`-algebra obtained from `A` by quotients and localizations.
+ -   * {ForallLeaves}: a property of `A`-algebras holds at every leaf of a tree.
+ -   * {Dynamically}: a property of `A`-algebras holds at every leaf of some tree.
+ -     This is a monad: {dynamically-return}, {dynamically-bind}, {dynamically-map}.
+ -     Properties that are stable under base change can be combined ({dynamically-product}, {dynamically-all}) and transferred to other rings ({dynamically-base}).
+ -   * {dynamically-decide}, {dynamically-field}: decisions; the latter one says that finitely many elements are either all zero or one of them is invertible.
+ -   * {dynamically-ideal}: an ideal is the unit ideal if it is so dynamically.
+ -     Special cases are the invertibility of an element ({dynamically-inv}) and the triviality of a ring ({dynamically-trivial}).
+ -
+ -   Ranks of matrices are decided in {Algebra.Linear.Matrix.DynamicRank}.
+ -}
+
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.Localization.IdealSplit
+\import Algebra.Ring.RingHom
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open Monoid(Inv)
+\open SubMonoid
+
+-- | Properties of algebras over a commutative ring.
+\func AlgebraProperty.{u} (A : CRing.{u}) => \Pi {B : CRing.{u}} -> RingHom A B -> \Prop
+
+-- | The node `split b s t` consists of a tree `s` over `A/b` and a tree `t` over `A[b⁻¹]`.
+\data CaseTree.{u} (A : CRing.{u})
+  | leaf
+  | split (b : A) (CaseTree (FactorRing (Ideal.closure1 b))) (CaseTree (LocRing (powers b)))
+
+-- | The property `P` holds at every leaf of a tree.
+\func ForallLeaves.{u} {A : CRing.{u}} (t : CaseTree A) (P : AlgebraProperty A) : \Prop \elim t
+  | leaf => P RingHom.id
+  | split b s t => \Sigma (ForallLeaves s \lam f => P (f RingHom.∘ factorHom)) (ForallLeaves t \lam f => P (f RingHom.∘ locR))
+
+\lemma ForallLeaves-map.{u} {A : CRing.{u}} (t : CaseTree A) {P Q : AlgebraProperty A} (h : \Pi {B : CRing.{u}} (f : RingHom A B) -> P f -> Q f) (p : ForallLeaves t P) : ForallLeaves t Q \elim t
+  | leaf => h RingHom.id p
+  | split b s t => (ForallLeaves-map.{u} s (\lam f => h (f RingHom.∘ factorHom)) p.1, ForallLeaves-map.{u} t (\lam f => h (f RingHom.∘ locR)) p.2)
+
+-- | The property `P` holds after finitely many decisions.
+\type Dynamically.{u} (A : CRing.{u}) (P : AlgebraProperty A) : \Prop
+  => ∃ (t : CaseTree A) (ForallLeaves t P)
+
+-- | A property of `A`-algebras is stable if it is preserved by homomorphisms of `A`-algebras.
+\type IsStableProperty.{u} {A : CRing.{u}} (P : AlgebraProperty A) : \Prop
+  => \Pi {B C : CRing.{u}} (f : RingHom A B) (g : RingHom B C) -> P f -> P (g RingHom.∘ f)
+
+\lemma dynamically-return.{u} {A : CRing.{u}} {P : AlgebraProperty A} (p : P RingHom.id) : Dynamically A P
+  => inP (leaf, p)
+
+\lemma dynamically-split.{u} {A : CRing.{u}} {P : AlgebraProperty A} (b : A)
+                         (p : Dynamically (FactorRing (Ideal.closure1 b)) \lam f => P (f RingHom.∘ factorHom))
+                         (q : Dynamically (LocRing (powers b)) \lam f => P (f RingHom.∘ locR)) : Dynamically A P \elim p, q
+  | inP (s,p), inP (t,q) => inP (split b s t, (p,q))
+
+-- | A case analysis can be continued at the leaves.
+\lemma dynamically-bind.{u} {A : CRing.{u}} {P Q : AlgebraProperty A} (p : Dynamically A P)
+                        (h : \Pi {B : CRing.{u}} (f : RingHom A B) -> P f -> Dynamically B \lam g => Q (g RingHom.∘ f)) : Dynamically A Q \elim p
+  | inP (t,p) => fromTree t p h
+  \where
+    \lemma fromTree.{u} {A : CRing.{u}} {P Q : AlgebraProperty A} (t : CaseTree A) (p : ForallLeaves t P)
+                    (h : \Pi {B : CRing.{u}} (f : RingHom A B) -> P f -> Dynamically B \lam g => Q (g RingHom.∘ f)) : Dynamically A Q \elim t
+      | leaf => h RingHom.id p
+      | split b s t => dynamically-split {A} {Q} b
+          (fromTree s p.1 \lam f => h (f RingHom.∘ factorHom))
+          (fromTree t p.2 \lam f => h (f RingHom.∘ locR))
+
+\lemma dynamically-map.{u} {A : CRing.{u}} {P Q : AlgebraProperty A} (p : Dynamically A P)
+                       (h : \Pi {B : CRing.{u}} (f : RingHom A B) -> P f -> Q f) : Dynamically A Q
+  => dynamically-bind {A} {P} {Q} p \lam f Pf => dynamically-return.{u} {_} {\lam g => Q (g RingHom.∘ f)} (h f Pf)
+
+-- | A case analysis over `A` gives a case analysis over every `A`-algebra.
+\lemma dynamically-base.{u} {A : CRing.{u}} {P : AlgebraProperty A} (Ps : IsStableProperty P) (p : Dynamically A P)
+                        {B : CRing.{u}} (h : RingHom A B) : Dynamically B \lam g => P (g RingHom.∘ h) \elim p
+  | inP (t,p) => fromTree Ps t p h
+  \where
+    \lemma fromTree.{u} {A : CRing.{u}} {P : AlgebraProperty A} (Ps : IsStableProperty P) (t : CaseTree A) (p : ForallLeaves t P)
+                    {B : CRing.{u}} (h : RingHom A B) : Dynamically B \lam g => P (g RingHom.∘ h) \elim t
+      | leaf => dynamically-return {B} {\lam g => P (g RingHom.∘ h)} $ Ps RingHom.id h p
+      | split b s t => dynamically-split {B} {\lam g => P (g RingHom.∘ h)} (h b)
+          (dynamically-map.{u} {_} {\lam g => P (g RingHom.∘ (toFactor h b RingHom.∘ factorHom))} {\lam g => P (g RingHom.∘ factorHom RingHom.∘ h)}
+            (fromTree.{u} {_} {\lam f => P (f RingHom.∘ factorHom)} (\lam f g => Ps (f RingHom.∘ factorHom) g) s p.1 (toFactor h b)) \lam g c => c)
+          (dynamically-map.{u} {_} {\lam g => P (g RingHom.∘ (toLocalization h b RingHom.∘ locR))} {\lam g => P (g RingHom.∘ locR RingHom.∘ h)}
+            (fromTree.{u} {_} {\lam f => P (f RingHom.∘ locR)} (\lam f g => Ps (f RingHom.∘ locR) g) t p.2 (toLocalization h b))
+            \lam g => transport P $ exts \lam a => pmap g $ (LocRing.isLocalization {A} {powers b}).lift_inL)
+
+    \func toFactor.{u} {A B : CRing.{u}} (h : RingHom A B) (b : A) : RingHom (FactorRing (Ideal.closure1 b)) (FactorRing (Ideal.closure1 (h b)))
+      => factor-map h {Ideal.closure1 b} {Ideal.closure1 (h b)} \lam c => \case Ideal.closure1-lem.1 c \with {
+        | inP (d,p) => Ideal.closure1-lem.2 $ inP (h d, pmap h p *> h.func-*)
+      }
+
+    \func toLocalization.{u} {A B : CRing.{u}} (h : RingHom A B) (b : A) : RingHom (LocRing (powers b)) (LocRing (powers (h b)))
+      => RingLocalization.liftHom1 (LocRing.isLocalization {A} {powers b}) (locR {B} {powers (h b)} RingHom.∘ h) $
+          (LocRing.isLocalization {B} {powers (h b)}).localization-inv powers-id
+
+-- | Stable properties can be proved by separate case analyses.
+\lemma dynamically-product.{u} {A : CRing.{u}} {P Q : AlgebraProperty A} (Ps : IsStableProperty P) (Qs : IsStableProperty Q)
+                           (p : Dynamically A P) (q : Dynamically A Q) : Dynamically A \lam f => \Sigma (P f) (Q f)
+  => dynamically-bind {A} {P} {\lam f => \Sigma (P f) (Q f)} p \lam {B} f Pf =>
+      dynamically-map {B} {\lam g => Q (g RingHom.∘ f)} {\lam g => \Sigma (P (g RingHom.∘ f)) (Q (g RingHom.∘ f))} (dynamically-base {A} {Q} Qs q f) \lam g Qg => (Ps f g Pf, Qg)
+
+\lemma dynamically-all.{u} {A : CRing.{u}} {n : Nat} {P : Fin n -> AlgebraProperty A} (Ps : \Pi (j : Fin n) -> IsStableProperty (P j))
+                       (p : \Pi (j : Fin n) -> Dynamically A (P j)) : Dynamically A \lam f => \Pi (j : Fin n) -> P j f \elim n
+  | 0 => dynamically-return {A} {\lam f => \Pi (j : Fin 0) -> P j f} \case __ \with {}
+  | suc n => dynamically-map {A} {\lam f => \Sigma (P 0 f) (\Pi (j : Fin n) -> P (suc j) f)} {\lam f => \Pi (j : Fin (suc n)) -> P j f}
+      (dynamically-product {A} {P 0} {\lam f => \Pi (j : Fin n) -> P (suc j) f} (Ps 0) (\lam f g h j => Ps (suc j) f g (h j)) (p 0) $
+        dynamically-all {A} {n} {\lam j => P (suc j)} (\lam j => Ps (suc j)) \lam j => p (suc j))
+      \lam f s => \case \elim __ \with {
+        | 0 => s.1
+        | suc j => s.2 j
+      }
+
+-- | The image of `b` is decided to be zero or invertible.
+\func IsDecided.{u} {A : CRing.{u}} (b : A) {B : CRing.{u}} (f : RingHom A B) : \Prop
+  => (f b = 0) || Inv (f b)
+
+\lemma isDecided-stable.{u} {A : CRing.{u}} {b : A} : IsStableProperty (IsDecided b)
+  => \lam f g => \case __ \with {
+    | byLeft p => byLeft $ pmap g p *> g.func-zro
+    | byRight u => byRight $ g.func-Inv u
+  }
+
+-- | Every element can be decided.
+\lemma dynamically-decide.{u} {A : CRing.{u}} (b : A) : Dynamically A (IsDecided b)
+  => dynamically-split {A} {IsDecided b} b
+      (dynamically-return.{u} {_} {\lam f => IsDecided b (f RingHom.∘ factorHom)} $ byLeft $ FactorRing.fequiv0 $ Ideal.closure1-lem.2 $ inP (1, inv ide-right))
+      (dynamically-return.{u} {_} {\lam f => IsDecided b (f RingHom.∘ locR)} $ byRight $ (LocRing.isLocalization {A} {powers b}).localization-inv powers-id)
+
+-- | Finitely many elements can be decided: either all of them are zero or one of them is invertible.
+\lemma dynamically-field.{u} {A : CRing.{u}} {n : Nat} (l : Array A n) : Dynamically A \lam f => (\Pi (j : Fin n) -> f (l j) = 0) || ∃ (j : Fin n) (Inv (f (l j)))
+  => dynamically-map {A} {\lam f => \Pi (j : Fin n) -> IsDecided (l j) f} {\lam f => (\Pi (j : Fin n) -> f (l j) = 0) || ∃ (j : Fin n) (Inv (f (l j)))}
+      (dynamically-all {A} {n} {\lam j => IsDecided (l j)} (\lam j => isDecided-stable) \lam j => dynamically-decide (l j)) \lam f => FinSet.searchFin-or
+
+-- | An ideal is the unit ideal if its extension to every leaf is the unit ideal.
+\lemma dynamically-ideal.{u} {A : CRing.{u}} {I : Ideal A} (p : Dynamically A \lam f => extIdeal f I 1) : I 1 \elim p
+  | inP (t,p) => fromTree t p
+  \where
+    \lemma fromTree.{u} {A : CRing.{u}} {I : Ideal A} (t : CaseTree A) (p : ForallLeaves t \lam f => extIdeal f I 1) : I 1 \elim t
+      | leaf => extIdeal.univ {A} {A} {RingHom.id} {I} {I} (\lam c => c) p
+      | split b s t => ideal-split (LocRing.isLocalization {A} {powers b})
+          (fromTree {_} {extIdeal factorHom I} s $ ForallLeaves-map.{u} s (\lam f => transportInv (\lam (J : Ideal _) => J 1) $ extIdeal-comp {_} {_} {_} {factorHom} {f} {f RingHom.∘ factorHom} \lam a => idp) p.1)
+          (fromTree {_} {extIdeal locR I} t $ ForallLeaves-map.{u} t (\lam f => transportInv (\lam (J : Ideal _) => J 1) $ extIdeal-comp {_} {_} {_} {locR} {f} {f RingHom.∘ locR} \lam a => idp) p.2)
+
+-- | An element is invertible if it is invertible at every leaf.
+\lemma dynamically-inv.{u} {A : CRing.{u}} {a : A} (p : Dynamically A \lam f => Inv (f a)) : Inv a
+  => \case Ideal.closure1-lem.1 (dynamically-ideal {A} {Ideal.closure1 a} $ dynamically-map {A} {\lam f => Inv (f a)} {\lam f => extIdeal f (Ideal.closure1 a) 1} p
+              \lam f u => transportInv (\lam (J : Ideal _) => J 1) extIdeal-closure1 $ Ideal.closure1-lem.2 $ inP (u.inv, inv u.inv-right)) \with {
+    | inP (c,q) => Inv.lmake c $ *-comm *> inv q
+  }
+
+-- | A ring is trivial if all leaves are trivial.
+\lemma dynamically-trivial.{u} {A : CRing.{u}} (p : Dynamically A \lam {B} _ => 0 = {B} 1) : 0 = {A} 1
+  => \have u : Inv {A} 0 => dynamically-inv $ dynamically-map {A} {\lam {B} _ => 0 = {B} 1} {\lam f => Inv (f 0)} p \lam f q => transportInv Inv (f.func-zro *> q) Inv.ide-isInv
+     \in inv A.zro_*-left *> u.inv-right

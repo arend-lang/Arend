@@ -109,6 +109,18 @@
          | inr q => inr \lam b Ab => q (e.ret b) $ transportInv A (e.f_ret b) Ab
        }
 
+  -- | If each of finitely many indices satisfies `P` or `Q`, then all of them satisfy `P` or one of them satisfies `Q`.
+  \lemma searchFin-or {n : Nat} {P Q : Fin n -> \Prop} (d : \Pi (j : Fin n) -> P j || Q j) : (\Pi (j : Fin n) -> P j) || ∃ (j : Fin n) (Q j) \elim n
+    | 0 => byLeft \case __ \with {}
+    | suc n => \case d 0, searchFin-or (\lam j => d (suc j)) \with {
+      | byRight q, _ => byRight $ inP (0,q)
+      | _, byRight (inP (j,q)) => byRight $ inP (suc j, q)
+      | byLeft p, byLeft q => byLeft \case \elim __ \with {
+        | 0 => p
+        | suc j => q j
+      }
+    }
+
   \lemma searchFin-unique {n : Nat} (A : Fin n -> \Prop) (d : \Pi (j : Fin n) -> Dec (A j)) (c : ∃ (j : Fin n) (A j))
       : Contr (\Sigma (j0 : Fin n) (A j0) (\Pi (j : Fin n) -> A j -> (j0 : Nat) <= j))
       => \case \elim c \with {

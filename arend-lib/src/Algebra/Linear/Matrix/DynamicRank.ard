@@ -1,0 +1,65 @@
+{- | Dynamical evaluation for matrices over an arbitrary commutative ring.
+ -   * {dynamically-rank}: every matrix has a rank after finitely many decisions; this is the Gaussian elimination in which each pivot is a node of a case tree.
+ -     Finitely many matrices can be treated together with {dynamically-all}, since ranks are stable under base change ({hasRank-stable}).
+ -   * {dynamically-minors}, {dynamically-surj}: a matrix is surjective if it is surjective at every leaf.
+ -   * {dynamically-zeroModule}: a finitely presented module is trivial if the maximal minors of its matrix generate the unit ideal at every leaf.
+ -}
+
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.DecidedRank
+\import Algebra.Linear.Matrix.Minor
+\import Algebra.Module
+\import Algebra.Module.FittingIdeal
+\import Algebra.Module.Presentation
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.CaseTree
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingHom
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set.Fin
+\open Monoid(Inv)
+
+\lemma hasRank-stable.{u} {A : CRing.{u}} {n m : Nat} {M : Matrix A n m} : IsStableProperty.{u} {A} \lam f => ∃ (r : Nat) (HasRank (matrix-map f M) r)
+  => \lam f g => TruncP.map __ \lam s => (s.1, HasRank-map g s.2)
+
+-- | Every matrix has a rank after finitely many decisions.
+\lemma dynamically-rank.{u} {A : CRing.{u}} {n m : Nat} (M : Matrix A n m) : Dynamically A \lam f => ∃ (r : Nat) (HasRank (matrix-map f M) r) \elim n, m
+  | 0, m => dynamically-return $ inP (0, HasRank-zero \case __ \with {})
+  | suc n, 0 => dynamically-return $ inP (0, HasRank-zero \lam _ => \case __ \with {})
+  | suc n, suc m => dynamically-bind (dynamically-entries M) \lam {B} f => \case __ \with {
+    | byLeft p => dynamically-return $ inP (0, HasRank-zero \lam i j => p i j)
+    | byRight (inP (i, inP (j,u))) => dynamically-map (dynamically-rank $ schurComplement (matrix-map f M) i j u) \lam g => TruncP.map __ \lam s =>
+        (suc s.1, HasRank-pivot {_} {_} {_} {matrix-map (g RingHom.∘ f) M} i j (g.func-Inv u) $ transport (HasRank __ s.1) (schurComplement-map g {_} {_} {matrix-map f M} {i} {j} u) s.2)
+  }
+  \where {
+    \lemma dynamically-entries.{u} {A : CRing.{u}} {n m : Nat} (M : Matrix A n m)
+      : Dynamically A \lam f => (\Pi (i : Fin n) (j : Fin m) -> f (M i j) = 0) || ∃ (i : Fin n) (∃ (j : Fin m) (Inv (f (M i j))))
+      => dynamically-map (dynamically-all {A} {n} {\lam i f => \Pi (j : Fin m) -> IsDecided (M i j) f} (\lam i f g d j => isDecided-stable f g (d j)) \lam i =>
+          dynamically-all {A} {m} {\lam j => IsDecided (M i j)} (\lam j => isDecided-stable) \lam j => dynamically-decide (M i j)) \lam f d => FinSet.searchFin-or \lam i => FinSet.searchFin-or (d i)
+
+    \lemma schurComplement-map {R S : CRing} (g : RingHom R S) {n m : Nat} {M : Matrix R (suc n) (suc m)} {i : Fin (suc n)} {j : Fin (suc m)} (u : Inv (M i j))
+      : matrix-map g (schurComplement M i j u) = schurComplement (matrix-map g M) i j (g.func-Inv u)
+      => matrixExt \lam k l => g.func-+ *> pmap (_ +) (g.func-negative *> pmap negative (g.func-* *> pmap (* _) g.func-*))
+  }
+
+-- | The maximal minors of a matrix generate the unit ideal if they do so at every leaf.
+\lemma dynamically-minors.{u} {A : CRing.{u}} {m n : Nat} {M : Matrix A m n} (p : Dynamically A \lam f => maximalMinorIdeal (matrix-map f M) 1) : maximalMinorIdeal M 1
+  => dynamically-ideal $ dynamically-map p \lam f => transport (\lam (I : Ideal _) => I 1) (maximalMinorIdeal-map f)
+
+-- | The rows of a matrix generate all vectors if they do so at every leaf.
+\lemma dynamically-surj.{u} {A : CRing.{u}} {m n : Nat} {M : Matrix A m n}
+                        (p : Dynamically A \lam {B} f => \Pi (v : Array B n) -> ∃ (s : Array B m) (v = rowComb s (matrix-map f M)))
+                        (v : Array A n) : ∃ (s : Array A m) (v = rowComb s M)
+  => matrix-surj.2 (dynamically-minors $ dynamically-map p \lam f => (matrix-surj {_} {_} {_} {matrix-map f M}).1) v
+
+-- | A finitely presented module is trivial if the maximal minors of its matrix generate the unit ideal at every leaf.
+\lemma dynamically-zeroModule.{u} {A : CRing.{u}} {X : LModule A} {n m : Nat} {x : Array X n} {M : Matrix A m n} (P : IsPresentation x M)
+                              (p : Dynamically A \lam f => maximalMinorIdeal (matrix-map f M) 1) (a : X) : a = 0
+  => (fittingIdeal-unit P.1).1 (transportInv (\lam (I : Ideal A) => I 1) (fittingIdeal-presentation P) $ dynamically-minors p) a
