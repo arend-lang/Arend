@@ -1,0 +1,97 @@
+{- | Sums of the form `q_0 + q_1 x + q_2 x^2`, where `x` satisfies a Weierstrass equation.
+ -   Let `x` be an element of a ring `B` under a graded ring `Q` and let `y` and `z` be elements of `Q` of degree 1 such that `(x,y,z)` satisfies a Weierstrass equation.
+ -   Then the set of sums `q_0 + q_1 x + q_2 x^2`, where `q_i` is homogeneous of degree `n - i`, is mapped to the corresponding set for `n + 1` by the multiplication by `x`, `y`, and `z` ({IsHomogenSum}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Semiring
+\import Arith.Int
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The sum `q_0 + q_1 x + q_2 x^2`.
+\func quadraticSum {S B : CRing} (f : RingHom S B) (x : B) (q0 q1 q2 : S) : B
+  => f q0 + f q1 * x + f q2 * (x * x)
+  \where {
+    \lemma isBigSum {S B : CRing} {f : RingHom S B} {x : B} (q : Array S 3) : B.BigSum (\lam (j : Fin 3) => f (q j) * Monoid.pow x j) = quadraticSum f x (q 0) (q 1) (q 2)
+      => identity
+      \where
+        \lemma identity {B : CRing} {a b c x : B} : a * 1 + (b * (1 * x) + (c * (1 * x * x) + 0)) = a + b * x + c * (x * x)
+          => equation.cRing
+
+    \lemma add {S B : CRing} {f : RingHom S B} {x : B} {p0 p1 p2 q0 q1 q2 : S} : quadraticSum f x p0 p1 p2 + quadraticSum f x q0 q1 q2 = quadraticSum f x (p0 + q0) (p1 + q1) (p2 + q2)
+      => equation.cRing {f.func-+ {p0} {q0}, f.func-+ {p1} {q1}, f.func-+ {p2} {q2}}
+
+    \lemma scale {S B : CRing} {f : RingHom S B} {x : B} {a q0 q1 q2 : S} : f a * quadraticSum f x q0 q1 q2 = quadraticSum f x (a * q0) (a * q1) (a * q2)
+      => equation.cRing {f.func-* {a} {q0}, f.func-* {a} {q1}, f.func-* {a} {q2}}
+
+    \lemma map {S B C : CRing} (g : RingHom B C) {f : RingHom S B} {x : B} {q0 q1 q2 : S} : g (quadraticSum f x q0 q1 q2) = quadraticSum (g RingHom.∘ f) (g x) q0 q1 q2
+      => g.func-+ *> pmap2 (+) (g.func-+ *> pmap (_ +) g.func-*) (g.func-* *> pmap (_ *) g.func-*)
+
+    \lemma congr {S S' B : CRing} {f : RingHom S B} {f' : RingHom S' B} {x : B} {q0 q1 q2 : S} {q0' q1' q2' : S'} (p0 : f q0 = f' q0') (p1 : f q1 = f' q1') (p2 : f q2 = f' q2')
+      : quadraticSum f x q0 q1 q2 = quadraticSum f' x q0' q1' q2'
+      => pmap2 (+) (pmap2 (+) p0 (pmap (* x) p1)) (pmap (* (x * x)) p2)
+
+    \lemma ofElement {S B : CRing} {f : RingHom S B} {x : B} {a : S} : f a = quadraticSum f x a 0 0
+      => equation.cRing {f.func-zro}
+
+    \lemma ofZero {S B : CRing} {f : RingHom S B} {x : B} : 0 = quadraticSum f x 0 0 0
+      => equation.cRing {f.func-zro}
+
+    -- | The product with `x` can be computed using the Weierstrass equation.
+    \lemma shift {R S B : CRing} {W : WeierstrassCoefs R} {h : RingHom R S} {f : RingHom S B} {x : B} {y z : S} (p : W.form (f RingHom.∘ h) x (f y) (f z) = 0) {q0 q1 q2 : S}
+      : x * quadraticSum f x q0 q1 q2
+         = quadraticSum f x (q2 * (y * y * z + h W.coef3 * (y * z * z) - h W.coef6 * (z * z * z))) (q0 + q2 * (h W.coef1 * (y * z) - h W.coef4 * (z * z))) (q1 - q2 * (h W.coef2 * z))
+      => \have | triple (a b c : S) : f (a * b * c) = f a * f b * f c => f.func-* *> pmap (* _) f.func-*
+               | e0 => f.func-* {q2} *> pmap (f q2 *) (f.func-minus *> pmap2 (-) (f.func-+ *> pmap2 (+) (triple y y z) (f.func-* *> pmap (_ *) (triple y z z))) (f.func-* *> pmap (_ *) (triple z z z)))
+               | e1 => f.func-+ {q0} *> pmap (_ +) (f.func-* {q2} *> pmap (f q2 *) (f.func-minus *> pmap2 (-) (f.func-* *> pmap (_ *) f.func-*) (f.func-* *> pmap (_ *) f.func-*)))
+               | e2 => f.func-minus {q1} *> pmap (_ -) (f.func-* {q2} *> pmap (f q2 *) f.func-*)
+         \in inv zro-right *> pmap (_ +) (inv $ pmap (f q2 *) p *> B.zro_*-right) *> identity {R} {B} {W} {f RingHom.∘ h} *> inv (pmap2 (+) (pmap2 (+) e0 (pmap (* x) e1)) (pmap (* (x * x)) e2))
+      \where
+        \lemma identity {R B : CRing} {W : WeierstrassCoefs R} {f : RingHom R B} {x y z a b c : B}
+          : x * (a + b * x + c * (x * x)) + c * W.form f x y z
+              = c * (y * y * z + f W.coef3 * (y * z * z) - f W.coef6 * (z * z * z)) + (a + c * (f W.coef1 * (y * z) - f W.coef4 * (z * z))) * x + (b - c * (f W.coef2 * z)) * (x * x)
+          => equation.cRing
+  }
+
+-- | The set of sums `q_0 + q_1 x + q_2 x^2`, where `q_i` is homogeneous of degree `n - i`.
+\type IsHomogenSum {Q : GradedCRing} {B : CRing} (f : RingHom Q B) (x b : B) (n : Int) : \Prop
+  => ∃ (q0 q1 q2 : Q) (HomogenInt q0 n) (HomogenInt q1 (n - 1)) (HomogenInt q2 (n - 2)) (b = quadraticSum f x q0 q1 q2)
+  \where {
+    \lemma zero {Q : GradedCRing} {B : CRing} {f : RingHom Q B} {x : B} {n : Int} : IsHomogenSum f x 0 n
+      => inP (0, 0, 0, HomogenInt.zero, HomogenInt.zero, HomogenInt.zero, quadraticSum.ofZero {_} {_} {f})
+
+    \lemma sum {Q : GradedCRing} {B : CRing} {f : RingHom Q B} {x b c : B} {n : Int} (bh : IsHomogenSum f x b n) (ch : IsHomogenSum f x c n) : IsHomogenSum f x (b + c) n \elim bh, ch
+      | inP (p0,p1,p2,p0h,p1h,p2h,p), inP (q0,q1,q2,q0h,q1h,q2h,q) => inP (p0 + q0, p1 + q1, p2 + q2, HomogenInt.sum p0h q0h, HomogenInt.sum p1h q1h, HomogenInt.sum p2h q2h, pmap2 (+) p q *> quadraticSum.add {_} {_} {f})
+
+    \lemma ofElement {Q : GradedCRing} {B : CRing} {f : RingHom Q B} {x : B} {a : Q} {n : Int} (ah : HomogenInt a n) : IsHomogenSum f x (f a) n
+      => inP (a, 0, 0, ah, HomogenInt.zero, HomogenInt.zero, quadraticSum.ofElement {_} {_} {f})
+
+    \lemma scale {Q : GradedCRing} {B : CRing} {f : RingHom Q B} {x b : B} {a : Q} {m n : Int} (ah : HomogenInt a m) (bh : IsHomogenSum f x b n) : IsHomogenSum f x (f a * b) (m + n) \elim bh
+      | inP (q0,q1,q2,q0h,q1h,q2h,p) => inP (a * q0, a * q1, a * q2, HomogenInt.product ah q0h, transport (HomogenInt _) (inv +-assoc) $ HomogenInt.product ah q1h, transport (HomogenInt _) (inv +-assoc) $ HomogenInt.product ah q2h, pmap (_ *) p *> quadraticSum.scale {_} {_} {f})
+
+    \lemma shift {R : CRing} {Q : GradedCRing} {B : CRing} {W : WeierstrassCoefs R} {h : RingHom R Q} (hh : \Pi (r : R) -> Q.isHomogen (h r) 0) {f : RingHom Q B} {x : B} {y z : Q} (yh : Q.isHomogen y 1) (zh : Q.isHomogen z 1)
+                 (p : W.form (f RingHom.∘ h) x (f y) (f z) = 0) {b : B} {n : Int} (bh : IsHomogenSum f x b n) : IsHomogenSum f x (x * b) (1 + n) \elim bh
+      | inP (q0,q1,q2,q0h,q1h,q2h,e) =>
+        \have | minus {k : Int} {a b : Q} (ah : HomogenInt a k) (bh : HomogenInt b k) : HomogenInt (a - b) k => HomogenInt.sum ah (HomogenInt.neg' bh)
+              | cubic {a b c : Q} (ah : Q.isHomogen a 1) (bh : Q.isHomogen b 1) (ch : Q.isHomogen c 1) : HomogenInt (a * b * c) 3 => Q.homogen-* (Q.homogen-* ah bh) ch
+              | term (r : R) {k : Nat} {a : Q} (ah : HomogenInt a k) : HomogenInt (h r * a) k => transport (HomogenInt (h r * a)) (IntRing.zro-left {k}) $ HomogenInt.product {Q} {0} {k} {h r} {a} (hh r) ah
+              | cast {k l : Int} {a : Q} (e : k = l) (ah : HomogenInt a k) : HomogenInt a l => transport (HomogenInt a) e ah
+              | h0 => minus {3} (HomogenInt.sum {_} {3} (cubic yh yh zh) (term W.coef3 {3} (cubic yh zh zh))) (term W.coef6 {3} (cubic zh zh zh))
+              | h1 => minus {2} (term W.coef1 {2} (Q.homogen-* yh zh)) (term W.coef4 {2} (Q.homogen-* zh zh))
+        \in inP (_, _, _,
+                 cast linarith $ HomogenInt.product {Q} {_} {3} q2h h0,
+                 HomogenInt.sum (cast linarith q0h) $ cast linarith $ HomogenInt.product {Q} {_} {2} q2h h1,
+                 minus (cast linarith q1h) $ cast linarith $ HomogenInt.product {Q} {_} {1} q2h (term W.coef2 {1} zh),
+                 pmap (x *) e *> quadraticSum.shift p)
+  }

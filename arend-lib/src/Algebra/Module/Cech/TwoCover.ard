@@ -1,0 +1,76 @@
+{- | The Čech complex with respect to two elements.
+ -   Let `A` be a presheaf of modules and let `u 0` and `u 1` be elements of a meet-semilattice.
+ -   The Čech complex of `A` on `w` with respect to them is the map {twoDiff} from `A (w ∧ u 0) × A (w ∧ u 1)` to `A (w ∧ u 0 ∧ u 1)`.
+ -   Thus, its cohomology in degree 0 is the kernel of this map ({twoZero-equiv}), its cohomology in degree 1 is the cokernel ({twoOne-equiv}), and the other cohomology modules vanish ({twoCohomology-vanish}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Nat
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | The difference of the restrictions of sections over `w ∧ u 1` and `w ∧ u 0` to `w ∧ u 0 ∧ u 1`.
+\func twoDiff.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (u : Fin 2 -> L)
+  : LinearMap (ProductLModule R (A.sections (w ∧ u 0)) (A.sections (w ∧ u 1))) (A.sections (w ∧ u 0 ∧ u 1)) \cowith
+  | func s => A.restrict (L.meet-monotone meet-left <=-refl) s.2 - A.restrict meet-left s.1
+  | func-+ => pmap2 (-) (A.restrict _).func-+ (A.restrict _).func-+ *> fiberComplex.minus_+
+  | func-*c => pmap2 (-) (A.restrict _).func-*c (A.restrict _).func-*c *> inv (LModule.*c-ldistr_- {A.sections (w ∧ u 0 ∧ u 1)})
+
+-- | The kernel of {twoDiff} is the cohomology in degree 0.
+\func twoZero.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (u : Fin 2 -> L)
+  : LinearMap (IModule (KernelLModule (twoDiff A w u))) (cechCohomology A w (\new Array L 2 u) 0) \cowith
+  | func k => CochainComplex.cohomologyClass {cechComplex A w (\new Array L 2 u)} {0} (((), k.1.2), k.1.1) (pmap (\lam t => (((),()),((),t))) k.2)
+  | func-+ {k} {k'} => CochainComplex.cohomologyClass_+ {cechComplex A w (\new Array L 2 u)} {0} {((), k.1.2), k.1.1} {((), k'.1.2), k'.1.1}
+  | func-*c {r} {k} => CochainComplex.cohomologyClass-*c {cechComplex A w (\new Array L 2 u)} {0} {r} {((), k.1.2), k.1.1}
+
+\lemma twoZero-equiv.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {u : Fin 2 -> L} : IsEquiv (twoZero A w u)
+  => IsEquiv.fromInjSurj (AddGroupHom.injective {twoZero A w u} \lam {k} p => \have q => (CochainComplex.cohomologyClass-zero {cechComplex A w (\new Array L 2 u)} {0}).1 p
+                                                                                \in ext (ext (pmap __.2 q, pmap (\lam z => z.1.2) q)))
+      \lam h => \case CochainComplex.cohomologyClass-surj {cechComplex A w (\new Array L 2 u)} {0} h \with {
+        | inP (z,p,e) => inP (((z.2, z.1.2), pmap (\lam z => z.2.2) p), e)
+      }
+
+-- | The cokernel of {twoDiff}.
+\func twoCokernel.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (u : Fin 2 -> L) : LModule.{u} R
+  => QuotientLModule (A.sections (w ∧ u 0 ∧ u 1)) (ImageLModule (twoDiff A w u))
+
+-- | The cokernel of {twoDiff} is the cohomology in degree 1.
+\func twoOne.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (u : Fin 2 -> L) : LinearMap (twoCokernel A w u) (cechCohomology A w (\new Array L 2 u) 1)
+  => quotientLift (ImageLModule (twoDiff A w u)) (classMap A w u) \lam {t} => \case \elim __ \with {
+    | inP (s,e) => (CochainComplex.cohomologyClass-zero {cechComplex A w (\new Array L 2 u)} {1}).2 $ inP ((((), s.2), s.1), pmap (\lam t => (((),()),((),t))) e)
+  }
+  \where
+    \func classMap.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) (u : Fin 2 -> L) : LinearMap (A.sections (w ∧ u 0 ∧ u 1)) (cechCohomology A w (\new Array L 2 u) 1) \cowith
+      | func t => CochainComplex.cohomologyClass {cechComplex A w (\new Array L 2 u)} {1} (((),()),((),t)) idp
+      | func-+ => CochainComplex.cohomologyClass_+ {cechComplex A w (\new Array L 2 u)} {1}
+      | func-*c => CochainComplex.cohomologyClass-*c {cechComplex A w (\new Array L 2 u)} {1}
+
+\lemma twoOne-equiv.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {u : Fin 2 -> L} : IsEquiv (twoOne A w u)
+  => IsEquiv.fromInjSurj (AddGroupHom.injective {twoOne A w u} \lam {c} p => \case quotientClass-surj c \with {
+        | inP (t,ct) => \case (CochainComplex.cohomologyClass-zero {cechComplex A w (\new Array L 2 u)} {1}).1 (pmap (twoOne A w u) ct *> p) \with {
+          | inP (s,e) => inv ct *> (quotientClass-zero {R} {A.sections (w ∧ u 0 ∧ u 1)} {ImageLModule (twoDiff A w u)}).2 (inP ((s.2, s.1.2), pmap (\lam z => z.2.2) e))
+        }
+      })
+      \lam h => \case CochainComplex.cohomologyClass-surj {cechComplex A w (\new Array L 2 u)} {1} h \with {
+        | inP (z,p,e) => inP (quotientClass z.2.2, e)
+      }
+
+-- | The cohomology in degrees greater than 1 vanishes.
+\lemma twoCohomology-vanish.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} {u : Fin 2 -> L} {n : Nat} (p : 2 <= n) (c : cechCohomology A w u n) : c = 0
+  => cechCohomology-vanish A w u p c

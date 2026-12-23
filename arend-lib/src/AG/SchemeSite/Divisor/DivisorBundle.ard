@@ -1,0 +1,55 @@
+{- | The line bundle `O(D)` of an effective Cartier divisor `D`.
+ -   It is the dual of the line bundle `O(-D)` given by the ideal of `D` ({divisorBundle}), and it has the canonical section `s_D` ({divisorSection}),
+ -   which corresponds to the inclusion of the ideal.
+ -   If the ideal of `D` over `a` contains a regular element `t`, then sections of `O(D)` over `a` are fractions `f` with the denominator `t^n` such that `f I ⊆ A` ({divisorBundle-local}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.Effective
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Module
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\open SubMonoid
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.IdealDual
+\import Algebra.Ring.Uniformizer (pow-regular)
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+
+-- | The line bundle `O(D)`.
+\func divisorBundle.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) : LineBundle.{u} X
+  => dualBundle D.toLineBundle
+
+-- | The inclusion of an ideal.
+\func idealInclusion {A : CRing} (I : Ideal A) : LinearMap (Ideal.module {I}) (RingLModule A) \cowith
+  | func s => s.1
+  | func-+ => idp
+  | func-*c => idp
+
+-- | The canonical section `s_D` of `O(D)`.
+\func divisorSection.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) : ModulePresheafHom (structureModule X) (divisorBundle D) \cowith
+  | hom a => \new LinearMap {
+    | func r => r *c {DualModule (Ideal.module {D a})} idealInclusion (D a)
+    | func-+ => LModule.*c-rdistr {DualModule (Ideal.module {D a})}
+    | func-*c => LModule.*c-assoc {DualModule (Ideal.module {D a})}
+  }
+  | hom-natural {b} {a} ba {r} => inv $ LinearMap.func-*c {dualBundle.restrictMap D.toModule ba} *> pmap (X.R.Func ba r *c {DualModule (Ideal.module {D b})}) (inclusion-restrict D ba)
+  \where
+    \lemma inclusion-restrict.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) {b a : X} (ba : b <= a)
+      : dualBundle.restrictMap D.toModule ba (idealInclusion (D a)) = idealInclusion (D b)
+      => dualBundle.restrict-unique D.toModule {b} {a} {ba} \lam m => dualBundle.restrictMap_restrict
+
+-- | If the ideal of `D` over `a` contains a regular element `t`, then sections of `O(D)` over `a` are fractions `f` with the denominator `t^n` such that `f I ⊆ A`.
+\lemma divisorBundle-local.{u} {X : SchemeSite.{u}} {D : EffectiveCartierDivisor.{u} X} {a : X} {t : X.R a} (tr : CMonoid.IsRegularElem t) (tI : D a t)
+  : IsEquiv (multiplierMap (LocRing.isLocalization {X.R a} {powers t}) (D a) (powers-id {X.R a} {t}) tI)
+  => multiplierMap-equiv {X.R a} {LocRing (powers t)} {powers t} {locR} {LocRing.isLocalization} {D a} (\lam {s} (inP (n,p)) => transport CMonoid.IsRegularElem p (pow-regular tr)) (powers-id {X.R a} {t}) tI

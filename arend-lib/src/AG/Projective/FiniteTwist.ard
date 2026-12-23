@@ -8,6 +8,7 @@
 \import AG.Projective.Twist
 \import AG.SchemeSite.QuasiCoherent.LineBundle
 \import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.Picard
 \import AG.SchemeSite.QuasiCoherent.QMod
 \import AG.SchemeSite.QuasiCoherent.Tensor
 \import Algebra.Group
@@ -126,3 +127,23 @@
           (\lam y => TruncP.map (IsEquiv.isSurj (faceBasis-equiv xh {T} Tt) y) \lam s => (s.1, inv s.2))
           (transportInv (\lam e => IsEquiv (\lam a => a *c {TwistModule (powers (faceProd x T.1)) (k + m)} e)) twistBasis.product $ faceBasis-equiv xh {T} Tt)
   }
+
+-- | The sheaf `O(0)` is the structure sheaf.
+\func finiteTwistingSheafZero.{u} (R : GradedCRing.{u}) {n : Nat} (x : Array R n) (xh : \Pi (i : Fin n) -> isHomogen (x i) 1)
+  : ModulePresheafHom (structureModule (finiteProjSite R x xh)) (finiteTwistingSheaf R x xh 0) \cowith
+  | hom T => TwistModule.zeroTwist (powers (faceProd x T.1))
+  | hom-natural ba {m} => idp
+
+\lemma finiteTwistingSheafZero-iso.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1}
+  : Iso {QMod (finiteProjSite R x xh)} {structureModule (finiteProjSite R x xh)} {finiteTwistingSheaf R x xh 0} (finiteTwistingSheafZero R x xh)
+  => quasiCoherent-iso {finiteProjSite R x xh} {structureModule (finiteProjSite R x xh)} {finiteTwistingSheaf R x xh 0} (finiteTwistingSheafZero R x xh) \lam T =>
+      TwistModule.zeroTwist-equiv {R} {powers (faceProd x T.1)} \lam {y} (inP (k,p)) => transport R.IsHomogen p $ R.IsHomogen_pow $ inP (_, faceProd.isHomogen xh T.1)
+
+-- | The class of `O(-k)` is the inverse of the class of `O(k)`.
+\lemma finiteTwist-inverse.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {k : Int}
+  : PicardGroup.inverse (linePic (finiteTwistingSheaf R x xh k)) = linePic (finiteTwistingSheaf R x xh (negative k))
+  => \let | X => finiteProjSite R x xh
+          | L k => linePic (finiteTwistingSheaf R x xh k)
+     \in PicardGroup.inverse-unique (PicardMonoid X) {L k} {L k} idp (PicardGroup.inverse-product (finiteTwistingSheaf R x xh k)) $
+          linePic.equality (tensorBundle (finiteTwistingSheaf R x xh (negative k)) (finiteTwistingSheaf R x xh k)) (finiteTwistingSheaf R x xh (negative k + k)) finiteTwistingSheaf-product-iso *>
+          pmap L (IntRing.negative-left {k}) *> inv (linePic.equality (structureBundle X) (finiteTwistingSheaf R x xh 0) finiteTwistingSheafZero-iso)

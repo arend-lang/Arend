@@ -1,0 +1,150 @@
+{- | Products of presheaves of modules on subsets of a finite set.
+ -   If presheaves `A` and `B` have bases consisting of monomials, then so does their product {productPresheaf} ({productMonomial}).
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.Cech.Monomial
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Data.Array
+\import Data.Bool
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.Lattice.SubsetLattice
+\import Order.PartialOrder
+\import Paths
+\import Set
+
+-- | The pointwise product of presheaves of modules.
+\func productPresheaf.{u} {R : Ring} {L : MeetSemilattice} (A B : LinearPresheaf.{u} R L) : LinearPresheaf.{u} R L \cowith
+  | sections w => ProductLModule R (A.sections w) (B.sections w)
+  | restrict p => \new LinearMap {
+    | func x => (A.restrict p x.1, B.restrict p x.2)
+    | func-+ => pmap2 (__,__) (A.restrict p).func-+ (B.restrict p).func-+
+    | func-*c => pmap2 (__,__) (A.restrict p).func-*c (B.restrict p).func-*c
+  }
+  | restrict-id => pmap2 (__,__) A.restrict-id B.restrict-id
+  | restrict-comp => pmap2 (__,__) A.restrict-comp B.restrict-comp
+
+\instance SumDecSet (I J : DecSet) : DecSet (Or I J)
+  | decideEq => \case \elim __, \elim __ \with {
+    | inl i, inl i' => \case decideEq i i' \with {
+      | yes e => yes (pmap inl e)
+      | no q => no \lam p => q (inl-inj p)
+    }
+    | inl i, inr j => no \case __ \with {}
+    | inr j, inl i => no \case __ \with {}
+    | inr j, inr j' => \case decideEq j j' \with {
+      | yes e => yes (pmap inr e)
+      | no q => no \lam p => q (inr-inj p)
+    }
+  }
+  \where {
+    \lemma inl-inj {A B : \Set} {a a' : A} (p : inl a = {Or A B} inl a') : a = a'
+      => pmap (Or.rec (\lam x => x) (\lam _ => a)) p
+
+    \lemma inr-inj {A B : \Set} {b b' : B} (p : inr b = {Or A B} inr b') : b = b'
+      => pmap (Or.rec (\lam _ => b) (\lam x => x)) p
+  }
+
+-- | The support function on the disjoint union.
+\func sumSupport {I J : \Set} {m : Nat} (N : I -> Fin m -> Bool) (M : J -> Fin m -> Bool) (k : Or I J) : Fin m -> Bool \elim k
+  | inl i => N i
+  | inr j => M j
+
+-- | The basis of the product consists of the bases of the factors.
+\func productMonomial.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                          (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) : MonomialPresheaf (productPresheaf A B) {SumDecSet I J} (sumSupport N M) \cowith
+  | coef k => coefficient P Q k
+  | coef-natural {_} {_} {_} {k} => natural P Q k
+  | coef-ext p => pmap2 (__,__) (P.coef-ext \lam i => p (inl i)) (Q.coef-ext \lam j => p (inr j))
+  | coef-support {_} {k} Nkj wj => support P Q k Nkj wj
+  | coef-finite x => \case P.coef-finite x.1, Q.coef-finite x.2 \with {
+    | inP (l,p), inP (l',q) => inP (map inl l ++ map inr l', finite P Q p q)
+  }
+  | monomial k d => element P Q k d
+  | monomial-coef {_} {k} => element-coef P Q k
+  | monomial-coef/= {_} {k} {k'} k/=k' => element-coef/= P Q k k' k/=k'
+  \where {
+    \func coefficient.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                          (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {w : Fin m -> Bool} (k : Or I J) : LinearMap (ProductLModule R (A.sections w) (B.sections w)) (RingLModule R) \elim k
+      | inl i => \new LinearMap {
+        | func x => P.coef i x.1
+        | func-+ => (P.coef i).func-+
+        | func-*c => (P.coef i).func-*c
+      }
+      | inr j => \new LinearMap {
+        | func x => Q.coef j x.2
+        | func-+ => (Q.coef j).func-+
+        | func-*c => (Q.coef j).func-*c
+      }
+
+    \lemma natural.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                       (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {b a : Fin m -> Bool} {p : b <= a} (k : Or I J) {x : ProductLModule R (A.sections a) (B.sections a)}
+      : coefficient P Q k (A.restrict p x.1, B.restrict p x.2) = coefficient P Q k x \elim k
+      | inl i => P.coef-natural
+      | inr j => Q.coef-natural
+
+    \lemma support.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                       (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {w : Fin m -> Bool} (k : Or I J) {j : Fin m} (Nkj : sumSupport N M k j = true) (wj : w j = false)
+                       {x : ProductLModule R (A.sections w) (B.sections w)} : coefficient P Q k x = 0 \elim k
+      | inl i => P.coef-support Nkj wj
+      | inr i => Q.coef-support Nkj wj
+
+    \lemma finite.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                      (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {w : Fin m -> Bool} {x : ProductLModule R (A.sections w) (B.sections w)}
+                      {l : Array I} (p : \Pi (i : I) -> (\Pi (j : Fin l.len) -> l j /= i) -> P.coef i x.1 = 0)
+                      {l' : Array J} (q : \Pi (i : J) -> (\Pi (j : Fin l'.len) -> l' j /= i) -> Q.coef i x.2 = 0)
+                      (k : Or I J) (h : \Pi (j : Fin (Array.len {map inl l ++ map {_} {Or I J} inr l'})) -> (map inl l ++ map inr l') j /= k) : coefficient P Q k x = 0 \elim k
+      | inl i => p i \lam j e => h (++.index-left {_} {map inl l} j) $ ++.++_index-left {_} {map inl l} j *> pmap inl e
+      | inr i => q i \lam j e => h (++.index-right {_} {map inl l} {map inr l'} j) $ ++.++_index-right {_} {map inl l} {map inr l'} {j} *> pmap inr e
+
+    \func element.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                      (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {w : Fin m -> Bool} (k : Or I J) (d : \Pi (j : Fin m) -> sumSupport N M k j = true -> w j = true)
+      : ProductLModule R (A.sections w) (B.sections w) \elim k
+      | inl i => (P.monomial i d, 0)
+      | inr j => (0, Q.monomial j d)
+
+    \lemma element-coef.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                            (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {w : Fin m -> Bool} (k : Or I J) {d : \Pi (j : Fin m) -> sumSupport N M k j = true -> w j = true}
+      : coefficient P Q k (element P Q k d) = 1 \elim k
+      | inl i => P.monomial-coef
+      | inr j => Q.monomial-coef
+
+    \lemma element-coef/=.{u} {R : CRing} {m : Nat} {A B : LinearPresheaf.{u} R (SubsetSemilattice m)} {I J : DecSet} {N : I -> Fin m -> Bool} {M : J -> Fin m -> Bool}
+                              (P : MonomialPresheaf A N) (Q : MonomialPresheaf B M) {w : Fin m -> Bool} (k k' : Or I J) (k/=k' : k /= k') {d : \Pi (j : Fin m) -> sumSupport N M k' j = true -> w j = true}
+      : coefficient P Q k (element P Q k' d) = 0 \elim k, k'
+      | inl i, inl i' => P.monomial-coef/= \lam e => k/=k' (pmap inl e)
+      | inl i, inr j => (P.coef i).func-zro
+      | inr j, inl i => (Q.coef j).func-zro
+      | inr j, inr j' => Q.monomial-coef/= \lam e => k/=k' (pmap inr e)
+  }
+
+-- | A dependent pair over `Or I J` is an element of one of the two summands.
+\func sigmaOr-equiv {I J : \Set} (P : Or I J -> \Type) : QEquiv {Or (\Sigma (i : I) (P (inl i))) (\Sigma (j : J) (P (inr j)))} {\Sigma (k : Or I J) (P k)} \cowith
+  | f => toSigma P
+  | ret => fromSigma P
+  | ret_f => ret-to P
+  | f_sec => to-ret P
+  \where {
+    \func toSigma {I J : \Set} (P : Or I J -> \Type) (e : Or (\Sigma (i : I) (P (inl i))) (\Sigma (j : J) (P (inr j)))) : \Sigma (k : Or I J) (P k) \elim e
+      | inl (i,p) => (inl i, p)
+      | inr (j,p) => (inr j, p)
+
+    \func fromSigma {I J : \Set} (P : Or I J -> \Type) (s : \Sigma (k : Or I J) (P k)) : Or (\Sigma (i : I) (P (inl i))) (\Sigma (j : J) (P (inr j))) \elim s
+      | (inl i, p) => inl (i,p)
+      | (inr j, p) => inr (j,p)
+
+    \func ret-to {I J : \Set} (P : Or I J -> \Type) (e : Or (\Sigma (i : I) (P (inl i))) (\Sigma (j : J) (P (inr j)))) : fromSigma P (toSigma P e) = e \elim e
+      | inl _ => idp
+      | inr _ => idp
+
+    \func to-ret {I J : \Set} (P : Or I J -> \Type) (s : \Sigma (k : Or I J) (P k)) : toSigma P (fromSigma P s) = s \elim s
+      | (inl _, _) => idp
+      | (inr _, _) => idp
+  }

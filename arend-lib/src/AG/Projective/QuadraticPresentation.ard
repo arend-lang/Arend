@@ -1,0 +1,290 @@
+{- | Twisting sheaves on finite projective sites of graded rings which are free over rings of polynomials with the basis `1`, `x`, `x^2`.
+ -   Let `B` be a graded ring with a {QuadraticCover} over the ring of polynomials in `m` variables and let `x_j` be the images of the variables.
+ -   Then the sheaf `O(k)` on the finite projective site of `B` with respect to `x_j` is presented by the product of presheaves of homogeneous Laurent polynomials of degrees `k`, `k-1`, and `k-2` ({quadraticPresentation}).
+ -   Its cohomology is described by the basis of Laurent monomials of these presheaves: {quadraticCohomology-zero}, {quadraticCohomology-middle}, and {quadraticCohomology-top}.
+ -}
+
+\import AG.Projective
+\import AG.Projective.BinaryExponent
+\import AG.Projective.Cohomology
+\import AG.Projective.FiniteProj
+\import AG.Projective.FiniteTwist
+\import AG.Projective.LaurentPresheaf
+\import AG.Projective.Separated
+\import AG.Projective.Twist
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.Monomial
+\import Algebra.Module.Cech.MonomialProduct
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.ModuleIso
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Graded.QuadraticCover
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassCover
+\import Arith.Int
+\import Arith.Nat
+\import Category.Functor
+\import Data.Array
+\import Data.Bool
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice.SubsetLattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Topology.Locale.PreorderSite
+\open SubMonoid
+
+-- | The product of presheaves of homogeneous Laurent polynomials of degrees `k`, `k-1`, and `k-2`.
+\func quadraticPresheaf.{u} (m : Nat) (R : CRing.{u}) (k : Int) : LinearPresheaf.{u} R (SubsetSemilattice m)
+  => productPresheaf (facePresheaf m R k) (productPresheaf (facePresheaf m R (k - 1)) (facePresheaf m R (k - 2)))
+
+-- | The basis of {quadraticPresheaf} consisting of Laurent monomials.
+\func quadraticMonomial.{u} (m : Nat) (R : CRing.{u}) (k : Int)
+  => productMonomial {R} {m} {facePresheaf m R k} {productPresheaf (facePresheaf m R (k - 1)) (facePresheaf m R (k - 2))} (facePresheaf-monomial m R k)
+      (productMonomial {R} {m} {facePresheaf m R (k - 1)} {facePresheaf m R (k - 2)} (facePresheaf-monomial m R (k - 1)) (facePresheaf-monomial m R (k - 2)))
+
+-- | The data of a graded ring `B` with a quadratic cover and coordinates `x_j` which are the images of the variables.
+\record QuadraticCoordinates.{u} (R : CRing.{u}) (m : Nat) (B : GradedCRing.{u}) {
+  | cover : QuadraticCover (GradedMPoly (Fin m) R) B
+  | coord : Array B m
+  | coord-char (j : Fin m) : cover.cover (mVar j) = coord j
+
+  \lemma coord-homogen (j : Fin m) : isHomogen (coord j) 1
+    => transport (isHomogen __ 1) (coord-char j) $ cover.cover.func-homogen (GradedMPoly.var-homogen j)
+
+  -- | The finite projective site.
+  \func site : SchemeSite.{u} (FacePreorder m)
+    => finiteProjSite B coord coord-homogen
+
+  \lemma varProd-char (S : Fin m -> Bool) : cover.cover (varProd {m} {R} S) = faceProd coord S
+    => cover.cover.func-BigProd *> B.BigProd-ext \lam i => later $ cases (S i) \with {
+      | true => coord-char i
+      | false => cover.cover.func-ide
+    }
+
+  -- | The homomorphism from the localization of the ring of polynomials to the localization of `B`.
+  \func faceHom (S : Fin m -> Bool) : RingHom (FaceLocRing {m} {R} S) (LocRing (powers (faceProd coord S)))
+    => cover.fractionHom (varProd-char S)
+
+  -- | The constants as elements of the rings of sections.
+  \func scalar (S : Fin m -> Bool) : RingHom R (HomogenLocRing (powers (faceProd coord S))) \cowith
+    | func r => (locR (cover.cover (mPolyHom r)), IsTwisted.toHomogen $ IsTwisted.fromHomogen $ cover.cover.func-homogen (GradedMPoly.const-homogen r))
+    | func-+ {r} {r'} => ext $ pmap (\lam a => locR (cover.cover a)) mPolyHom.func-+ *> pmap locR (cover.cover.func-+ {mPolyHom r} {mPolyHom r'}) *> locR.func-+
+    | func-ide => ext $ pmap (\lam a => locR (cover.cover a)) mPolyHom.func-ide *> pmap locR cover.cover.func-ide *> locR.func-ide
+    | func-* {r} {r'} => ext $ pmap (\lam a => locR (cover.cover a)) mPolyHom.func-* *> pmap locR (cover.cover.func-* {mPolyHom r} {mPolyHom r'}) *> locR.func-*
+
+  \lemma scalar-natural {T S : Face m} (TS : T <= S) (r : R) : site.R.Func {S} {T} TS (scalar S.1 r) = scalar T.1 r
+    => ext $ twistingSheaf.Func_locR {B} {faceIncl coord coord-homogen T} {faceIncl coord coord-homogen S} ((faceIncl coord coord-homogen).func-<= {T} {S} TS)
+
+  -- | Constants determine global functions.
+  \func scalars : RingHom R (SatSite site).toScheme.GlobalSections
+    => siteScalars {site} (\lam S => scalar S.1) \lam {T} {S} TS r => scalar-natural TS r
+
+  -- | The map from sections of {quadraticPresheaf} to sections of `O(k)`.
+  \func faceValue (k : Int) (S : Fin m -> Bool) : AddGroupHom (LinearPresheaf.sections {quadraticPresheaf m R k} S) (TwistModule (powers (faceProd coord S)) k) \cowith
+    | func t => (cover.fractionSum (varProd-char S) t.1.1 t.2.1.1 t.2.2.1, cover.twisted-sum {_} {_} {varProd-char S} t.1.2 t.2.1.2 t.2.2.2)
+    | func-+ {t} {t'} => ext $ inv $ quadraticSum.add {_} {_} {faceHom S} {_} {t.1.1} {t.2.1.1} {t.2.2.1} {t'.1.1} {t'.2.1.1} {t'.2.2.1}
+
+  \lemma faceValue_*c {k : Int} {S : Fin m -> Bool} {r : R} {t : LinearPresheaf.sections {quadraticPresheaf m R k} S}
+    : faceValue k S (r *c {LinearPresheaf.sections {quadraticPresheaf m R k} S} t) = scalar S r *c {TwistModule (powers (faceProd coord S)) k} faceValue k S t
+    => ext $ inv $ pmap (* _) (inv $ cover.fractionHom_locR (varProd-char S) (mPolyHom r)) *> quadraticSum.scale {_} {_} {faceHom S}
+
+  \lemma faceValue-equiv {k : Int} {S : Fin m -> Bool} : IsEquiv (faceValue k S)
+    => IsEquiv.fromInjSurj (AddGroupHom.injective {faceValue k S} \lam {t} p => \have u => cover.fraction-unique {_} {_} {varProd-char S} (pmap __.1 p) \in ext (ext u.1, ext (ext u.2, ext u.3)))
+        \lam y => \case cover.fraction-twisted {_} {_} (faceProd.isHomogen GradedMPoly.var-homogen S) {_} {varProd-char S} y.2 \with {
+          | inP (q0,q1,q2,q0t,q1t,q2t,e) => inP (((q0,q0t),((q1,q1t),(q2,q2t))), ext $ inv e)
+        }
+
+  -- | The restriction maps of the structure sheaf.
+  \func restrictHom {T S : Face m} (TS : T <= S) : RingHom (LocRing (powers (faceProd coord S.1))) (LocRing (powers (faceProd coord T.1)))
+    => Functor.Func {Proj.SpecStructureSheaf {B}} {faceIncl coord coord-homogen S} {faceIncl coord coord-homogen T} ((faceIncl coord coord-homogen).func-<= {T} {S} TS)
+
+  \lemma faceHom-restrict {T S : Face m} (TS : T <= S) (q : FaceLocRing {m} {R} S.1)
+    : restrictHom TS (faceHom S.1 q) = faceHom T.1 (faceRestrict (\lam i => TS {i}) q)
+    => locMap.unique {GradedMPoly (Fin m) R} {_} {varProd {m} {R} S.1} {restrictHom TS RingHom.∘ faceHom S.1} {faceHom T.1 RingHom.∘ faceRestrict (\lam i => TS {i})}
+        (\lam b => pmap (restrictHom TS) (cover.fractionHom_locR (varProd-char S.1) b) *> twistingSheaf.Func_locR {B} {faceIncl coord coord-homogen T} {faceIncl coord coord-homogen S} ((faceIncl coord coord-homogen).func-<= {T} {S} TS) *> inv (pmap (faceHom T.1) (faceRestrict.on-poly (\lam i => TS {i})) *> cover.fractionHom_locR (varProd-char T.1) b)) q
+
+  -- | The presentation of `O(k)` by {quadraticPresheaf}.
+  \func presentation (k : Int) : CechPresentation (finiteTwistingSheaf B coord coord-homogen k) scalars (quadraticPresheaf m R k) \cowith
+    | domain S => ∃ (i : Fin m) (S i = true)
+    | domain-down p (inP (i,Si)) => inP (i, p Si)
+    | element {S} d => (S,d)
+    | element-mono p e d => p
+    | element-meet {S} {T} d e c {U} US UT => cover-inj {site.toSite} {U} {_} {\lam i => S i or T i, c} (\lam {_} => finiteProjSite-separated.union-univ {m} {S,d} {T,e} {U} (\lam {_} => US) (\lam {_} => UT) {_}) idp
+    | scalar {S} d => scalar S
+    | scalar-char d {r} => idp
+    | value {S} d => faceValue k S
+    | value_*c d => faceValue_*c
+    | value-equiv d => faceValue-equiv
+    | value-natural {T} {S} TS e d {t} => ext $ inv $ quadraticSum.map {FaceLocRing {m} {R} S} {LocRing (powers (faceProd coord S))} {LocRing (powers (faceProd coord T))} (restrictHom {_} {T,e} {S,d} TS) {faceHom S} *>
+        quadraticSum.congr {FaceLocRing {m} {R} S} {FaceLocRing {m} {R} T} {LocRing (powers (faceProd coord T))} {restrictHom {_} {T,e} {S,d} TS RingHom.∘ faceHom S} {faceHom T} (faceHom-restrict {_} {T,e} {S,d} TS t.1.1) (faceHom-restrict {_} {T,e} {S,d} TS t.2.1.1) (faceHom-restrict {_} {T,e} {S,d} TS t.2.2.1) *> pmap (quadraticSum (faceHom T) __ _ _ _) (twistingSheaf.Func_locR {B} {faceIncl coord coord-homogen (T,e)} {faceIncl coord coord-homogen (S,d)} ((faceIncl coord coord-homogen).func-<= {T,e} {S,d} TS))
+}
+
+-- | The cohomology of `O(k)` on the finite projective site as a module over `R`.
+\sfunc quadraticCohomology.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R m B) (k : Int) (p : Nat) : LModule.{u} R
+  => LModule.pullback C.scalars $ cohomology {SatSite C.site} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (finiteTwistingSheaf B C.coord C.coord-homogen k)) p
+
+-- | The Čech cohomology which computes {quadraticCohomology}.
+\func quadraticCech.{u} (m : Nat) (R : CRing.{u}) (k : Int) (p : Nat) : LModule.{u} R
+  => cechCohomology (quadraticPresheaf.{u} m R k) emptySubset (map singleSubset (vertices m)) p
+  \where {
+    \func vertices (m : Nat) : Array (Fin m) m
+      => \new Array (Fin m) m \lam j => j
+
+    \lemma disjoint.{u} {m : Nat} {R : CRing.{u}} {k : Int} : MonomialPresheaf.IsDisjoint {quadraticMonomial.{u} m R k} emptySubset (vertices m)
+      => (\lam p => p, \lam _ => idp)
+  }
+
+-- | The canonical map from the Čech cohomology to the cohomology of `O(k)`.
+\func quadraticCechMap.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R m B) (k : Int) (p : Nat) : LinearMap (quadraticCech.{u} m R k p) (quadraticCohomology C k p)
+  => (withEquiv C k p).1
+  \where {
+    \func siteMap.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R m B) (k : Int) (p : Nat)
+      : LinearMap (quadraticCech.{u} m R k p) (LModule.pullback C.scalars $ cohomology {SatSite C.site} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (finiteTwistingSheaf B C.coord C.coord-homogen k)) p)
+      => siteCohomology {C.site} finiteProjSite-quasiCompact finiteProjSite-separated {finiteTwistingSheaf B C.coord C.coord-homogen k} {R} {C.scalars} {SubsetSemilattice m} {quadraticPresheaf.{u} m R k} (C.presentation k) {emptySubset {m}} {m} {map singleSubset (quadraticCech.vertices m)}
+          (\lam j => projectiveCechMap.absurdSubset) (\lam j => inP (j, singleSubset.member j)) (\lam S => cover C S) p
+
+    \lemma siteMap-equiv.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R m B} {k : Int} {p : Nat} : IsEquiv (siteMap C k p)
+      => siteCohomology-equiv {C.site} finiteProjSite-quasiCompact finiteProjSite-separated {finiteTwistingSheaf B C.coord C.coord-homogen k} {R} {C.scalars} {SubsetSemilattice m} {quadraticPresheaf.{u} m R k} (C.presentation k) {emptySubset {m}} {m} {map singleSubset (quadraticCech.vertices m)}
+          (\lam j => projectiveCechMap.absurdSubset) (\lam j => inP (j, singleSubset.member j)) (\lam S => cover C S) p
+
+    \sfunc withEquiv.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R m B) (k : Int) (p : Nat) : \Sigma (f : LinearMap (quadraticCech.{u} m R k p) (quadraticCohomology C k p)) (IsEquiv f)
+      => transportInv (\lam (M : LModule.{u} R) => \Sigma (f : LinearMap (quadraticCech.{u} m R k p) M) (IsEquiv f)) (\peval quadraticCohomology C k p) (siteMap C k p, siteMap-equiv)
+
+    \lemma cover.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R m B) (S : Face m)
+      : Cover {C.site.toSite} S (TSetIm {_} {Face m} \lam (j : Fin m) => (singleSubset j, inP (j, singleSubset.member j)))
+      => \case S.2 \with {
+        | inP (i,Si) => cover-inj (\lam {j} p => transport (\lam j => S.1 j = true) (singleSubset.equal p) Si) (TSetIm-con i)
+      }
+  }
+
+\lemma quadraticCechMap-equiv.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R m B} {k : Int} {p : Nat} : IsEquiv (quadraticCechMap C k p)
+  => (quadraticCechMap.withEquiv C k p).2
+
+-- | The cohomology class in degree 0 corresponding to a section over the empty subset.
+\func quadraticZeroClass.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R m B) {k : Int} (i : MonomialPresheaf.SectionIndex {quadraticMonomial.{u} m R k} emptySubset) : quadraticCohomology C k 0
+  => quadraticCechMap C k 0 $ cechZero (quadraticPresheaf.{u} m R k) emptySubset (map singleSubset (quadraticCech.vertices m)) (MonomialPresheaf.monomial {quadraticMonomial.{u} m R k} i.1 i.2)
+
+-- | If there are at least two coordinates, then the cohomology in degree 0 is a free module with the basis consisting of polynomials `x^a`, `x^a x_0`, and `x^a x_0^2`.
+\lemma quadraticCohomology-zero.{u} {R : CRing.{u}} {n : Nat} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R (suc (suc n)) B} {k : Int}
+  : LModule.IsBasisSet {quadraticCohomology C k 0} (quadraticZeroClass C {k})
+  => equiv-basisSet {R} {quadraticCech.{u} (suc (suc n)) R k 0} {quadraticCohomology C k 0} (quadraticCechMap C k 0) quadraticCechMap-equiv $
+      equiv-basisSet {R} {LinearPresheaf.sections {quadraticPresheaf.{u} (suc (suc n)) R k} emptySubset} {quadraticCech.{u} (suc (suc n)) R k 0} (cechZero (quadraticPresheaf.{u} (suc (suc n)) R k) emptySubset (map singleSubset (quadraticCech.vertices (suc (suc n)))))
+        (MonomialPresheaf.zeroCohomology-equiv {quadraticMonomial.{u} (suc (suc n)) R k} (quadraticCech.vertices (suc (suc n))) quadraticCech.disjoint)
+        (MonomialPresheaf.sections-basis {quadraticMonomial.{u} (suc (suc n)) R k})
+
+-- | The cohomology in degrees different from 0 and `m - 1` is trivial.
+\lemma quadraticCohomology-middle.{u} {R : CRing.{u}} {m : Nat} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R m B} {k : Int} {p : Nat} (p/=0 : p /= 0) (p/=n : suc p /= m) (x : quadraticCohomology C k p) : x = 0
+  => equiv-trivial {R} {quadraticCech.{u} m R k p} {quadraticCohomology C k p} (quadraticCechMap C k p) quadraticCechMap-equiv (cech.{u} {m} {R} {k} {p} p/=0 p/=n) x
+  \where
+    \lemma cech.{u} {m : Nat} {R : CRing.{u}} {k : Int} {p : Nat} (p/=0 : p /= 0) (p/=n : suc p /= m) (y : quadraticCech.{u} m R k p) : y = zro {quadraticCech.{u} m R k p} \elim p
+      | 0 => absurd (p/=0 idp)
+      | suc p => \case LinearOrder.trichotomy (suc (suc p)) m \with {
+        | less p<m => MonomialPresheaf.cohomology-trivial {quadraticMonomial.{u} m R k} (quadraticCech.vertices m) (quadraticCech.disjoint {m} {R} {k}) {p} p<m y
+        | equals e => absurd (p/=n e)
+        | greater m<p => cechCohomology-vanish (quadraticPresheaf.{u} m R k) emptySubset (map singleSubset (quadraticCech.vertices m)) (<_suc_<= m<p) y
+      }
+
+-- | The cohomology class in degree `m - 1` corresponding to an index of {MonomialPresheaf.TopIndex}.
+\func quadraticTopClass.{u} {R : CRing.{u}} {n : Nat} {B : GradedCRing.{u}} (C : QuadraticCoordinates.{u} R (suc (suc n)) B) {k : Int}
+                           (i : MonomialPresheaf.TopIndex {quadraticMonomial.{u} (suc (suc n)) R k} emptySubset (quadraticCech.vertices (suc (suc n)))) : quadraticCohomology C k (suc n)
+  => quadraticCechMap C k (suc n) $ MonomialPresheaf.topCohomologyClass {quadraticMonomial.{u} (suc (suc n)) R k} (quadraticCech.vertices (suc (suc n))) i
+
+-- | The cohomology in degree `m - 1` is a free module with the basis consisting of Laurent monomials with negative exponents of degrees `k`, `k - 1`, and `k - 2`.
+\lemma quadraticCohomology-top.{u} {R : CRing.{u}} {n : Nat} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R (suc (suc n)) B} {k : Int}
+  : LModule.IsBasisSet {quadraticCohomology C k (suc n)} (quadraticTopClass C {k})
+  => equiv-basisSet {R} {quadraticCech.{u} (suc (suc n)) R k (suc n)} {quadraticCohomology C k (suc n)} (quadraticCechMap C k (suc n)) quadraticCechMap-equiv $
+      MonomialPresheaf.topCohomology-basis {quadraticMonomial.{u} (suc (suc n)) R k} (quadraticCech.vertices (suc (suc n))) quadraticCech.disjoint
+
+-- # Quadratic covers of the projective line
+
+-- | The rank of the cohomology of `O(k)` in degree 0 for a quadratic cover of the projective line.
+\func quadraticZeroRank (k : Int) : Nat
+  => nonnegCount k + (nonnegCount (k - 1) + nonnegCount (k - 2))
+
+-- | The basis of the cohomology of `O(k)` in degree 0 for a quadratic cover of the projective line is indexed by `Fin (quadraticZeroRank k)`.
+\func quadraticZeroIndex.{u} (R : CRing.{u}) (k : Int) : QEquiv {Fin (quadraticZeroRank k)} {MonomialPresheaf.SectionIndex {quadraticMonomial.{u} 2 R k} emptySubset}
+  => transQEquiv OrFin.aux $ transQEquiv (Or.Or_QEquiv idEquiv OrFin.aux) $
+      transQEquiv (Or.Or_QEquiv (nonnegBinary-equiv k) (Or.Or_QEquiv (nonnegBinary-equiv (k - 1)) (nonnegBinary-equiv (k - 2)))) $
+        transQEquiv (Or.Or_QEquiv idEquiv (sigmaOr-equiv {DegreeExponent 2 (k - 1)} {DegreeExponent 2 (k - 2)} \lam x => \Pi (j : Fin 2) -> sumSupport (support (k - 1)) (support (k - 2)) x j = true -> false = true))
+          (sigmaOr-equiv {DegreeExponent 2 k} {Or (DegreeExponent 2 (k - 1)) (DegreeExponent 2 (k - 2))} \lam x => \Pi (j : Fin 2) -> sumSupport (support k) (sumSupport (support (k - 1)) (support (k - 2))) x j = true -> false = true)
+  \where
+    \func support (d : Int) (i : DegreeExponent 2 d) : Fin 2 -> Bool
+      => negativePart i.1
+
+-- | The cohomology of `O(k)` in degree 0 for a quadratic cover of the projective line is free of rank {quadraticZeroRank}.
+\lemma quadraticZero-basis.{u} {R : CRing.{u}} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R 2 B} {k : Int}
+  : LModule.IsBasisSet {quadraticCohomology C k 0} (\lam (j : Fin (quadraticZeroRank k)) => quadraticZeroClass C (quadraticZeroIndex R k j))
+  => LModule.IsBasisSet-equiv (quadraticZeroIndex R k) (quadraticCohomology-zero {R} {0} {B} {C} {k})
+
+-- | The rank of the cohomology of `O(n)` in degree 0 is `3n` if `n` is positive.
+\lemma quadraticZeroRank-positive {n : Nat} : quadraticZeroRank (pos (suc n)) = 3 Nat.* suc n \elim n
+  | 0 => idp
+  | suc n => linarith
+
+-- | The cohomology of the structure sheaf in degree 0 is the ring of scalars.
+\lemma quadraticZero-structure.{u} {R : CRing.{u}} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R 2 B}
+  : IsEquiv (\lam (r : R) => r *c quadraticZeroClass C (quadraticZeroIndex R 0 0))
+  => basis-one {R} {quadraticCohomology C 0 0} quadraticZero-basis 0 \case \elim __ \with {
+    | 0 => idp
+  }
+
+-- | The cohomology of `O(n)` in degree 0 is free of rank `3n` if `n` is positive.
+\lemma quadraticZero-free.{u} {R : CRing.{u}} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R 2 B} {n : Nat}
+  : ∃ (l : Array (quadraticCohomology C (pos (suc n)) 0) (3 Nat.* suc n)) (LModule.IsBasis l)
+  => transport (\lam r => ∃ (l : Array (quadraticCohomology C (pos (suc n)) 0) r) (LModule.IsBasis l)) quadraticZeroRank-positive $
+      inP (\new Array (quadraticCohomology C (pos (suc n)) 0) (quadraticZeroRank (pos (suc n))) (\lam j => quadraticZeroClass C (quadraticZeroIndex R (pos (suc n)) j)),
+           (LModule.IsBasis<->IsBasisSet {quadraticCohomology C (pos (suc n)) 0}).2 quadraticZero-basis)
+
+-- | The cohomology of `O(k)` in degree 1 vanishes if `k` is positive.
+\lemma quadraticTop-vanish.{u} {R : CRing.{u}} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R 2 B} {k : Int} (p : 1 <= k) (x : quadraticCohomology C k 1) : x = 0
+  => basis-empty {R} {quadraticCohomology C k 1} (quadraticCohomology-top {R} {0} {B} {C} {k}) (\lam t => topIndex-empty p t.1 t.3) x
+  \where
+    \lemma topIndex-empty {k : Int} (p : 1 <= k) (i : Or (DegreeExponent 2 k) (Or (DegreeExponent 2 (k - 1)) (DegreeExponent 2 (k - 2))))
+                          (h : \Pi (j : Fin 2) -> sumSupport (\lam (i : DegreeExponent 2 k) => negativePart i.1) (sumSupport (\lam (i : DegreeExponent 2 (k - 1)) => negativePart i.1) (\lam (i : DegreeExponent 2 (k - 2)) => negativePart i.1)) i j = true) : Empty \elim i
+      | inl i => negativeBinary-empty linarith (i,h)
+      | inr (inl i) => negativeBinary-empty linarith (i,h)
+      | inr (inr i) => negativeBinary-empty linarith (i,h)
+
+-- | The index of the basis of the cohomology of the structure sheaf in degree 1.
+\func quadraticTopUnit.{u} (R : CRing.{u}) : MonomialPresheaf.TopIndex {quadraticMonomial.{u} 2 R 0} emptySubset (quadraticCech.vertices 2)
+  => (inr (inr negativeBinary-unit.1), \lam j _ => byRight (inP (j, idp)), negativeBinary-unit.2)
+
+-- | The cohomology of the structure sheaf in degree 1 is free of rank 1.
+\lemma quadraticTop-structure.{u} {R : CRing.{u}} {B : GradedCRing.{u}} {C : QuadraticCoordinates.{u} R 2 B}
+  : IsEquiv (\lam (r : R) => r *c quadraticTopClass C (quadraticTopUnit R))
+  => basis-one {R} {quadraticCohomology C 0 1} (quadraticCohomology-top {R} {0} {B} {C} {0}) (quadraticTopUnit R) \lam t => unique t.1 t.2 t.3
+  \where
+    \lemma unique.{u} {R : CRing.{u}} (i : Or (DegreeExponent 2 0) (Or (DegreeExponent 2 (pos 0 - 1)) (DegreeExponent 2 (pos 0 - 2))))
+                      (c : MonomialPresheaf.IsCovered {quadraticMonomial.{u} 2 R 0} (sumSupport (\lam (i : DegreeExponent 2 0) => negativePart i.1) (sumSupport (\lam (i : DegreeExponent 2 (pos 0 - 1)) => negativePart i.1) (\lam (i : DegreeExponent 2 (pos 0 - 2)) => negativePart i.1)) i) emptySubset (quadraticCech.vertices 2))
+                      (h : \Pi (j : Fin 2) -> sumSupport (\lam (i : DegreeExponent 2 0) => negativePart i.1) (sumSupport (\lam (i : DegreeExponent 2 (pos 0 - 1)) => negativePart i.1) (\lam (i : DegreeExponent 2 (pos 0 - 2)) => negativePart i.1)) i j = true)
+      : (i,c,h) = {MonomialPresheaf.TopIndex {quadraticMonomial.{u} 2 R 0} emptySubset (quadraticCech.vertices 2)} quadraticTopUnit R \elim i
+      | inl i => absurd $ negativeBinary-empty linarith (i,h)
+      | inr (inl i) => absurd $ negativeBinary-empty linarith (i,h)
+      | inr (inr i) => ext $ pmap (\lam x => inr (inr x)) $ pmap (\lam (s : NegativeBinary -2) => s.1) (negativeBinary-unique (i,h))

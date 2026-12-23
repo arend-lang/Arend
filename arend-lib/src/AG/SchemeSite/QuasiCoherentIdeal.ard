@@ -21,6 +21,7 @@
 \import Algebra.Ring.RingHom
 \import Arith.Nat
 \import Data.Array
+\import Data.Or
 \import Function.Meta
 \import Logic
 \import Logic.Meta
@@ -146,4 +147,16 @@
     \lemma restrict_locR.{u} {X : SchemeSite.{u}} {t s : SatSite X} (ts : t <= {(SatSite X).P} s) {r : X.R s.1}
       : (SatSite X).R.Func {s} {t} ts (locR r) = locR (X.R.Func ts.1 r)
       => Localization.lift_inL
+  }
+
+-- | The sum of quasi-coherent ideals.
+\func sumIdeal.{u} {X : SchemeSite.{u}} (I J : QuasiCoherentIdeal.{u} X) : QuasiCoherentIdeal.{u} X \cowith
+  | ideal a => IdealLattice.join (I a) (J a)
+  | ideal-restrict {b} {a} ba => Ideal.closure-univ {X.R a} {Or (\Sigma (r : X.R a) (I a r)) (\Sigma (r : X.R a) (J a r))} {Or.rec __.1 __.1} {PseudoRingHom.func-Ideal (X.R.Func ba) (IdealLattice.join (I b) (J b))} \case \elim __ \with {
+    | inl (_,c) => IdealLattice.join-left (I.ideal-restrict ba c)
+    | inr (_,c) => IdealLattice.join-right (J.ideal-restrict ba c)
+  }
+  | ideal-generated {b} {a} ba => Ideal.closure-univ {X.R b} {Or (\Sigma (r : X.R b) (I b r)) (\Sigma (r : X.R b) (J b r))} {Or.rec __.1 __.1} {extIdeal (X.R.Func ba) (IdealLattice.join (I a) (J a))} \case \elim __ \with {
+    | inl (_,c) => extIdeal.univ {_} {_} {X.R.Func ba} {I a} {extIdeal (X.R.Func ba) (IdealLattice.join (I a) (J a))} (\lam d => extIdeal.superset {_} {_} {X.R.Func ba} {IdealLattice.join (I a) (J a)} (IdealLattice.join-left {I a} {J a} d)) (I.ideal-generated ba c)
+    | inr (_,c) => extIdeal.univ {_} {_} {X.R.Func ba} {J a} {extIdeal (X.R.Func ba) (IdealLattice.join (I a) (J a))} (\lam d => extIdeal.superset {_} {_} {X.R.Func ba} {IdealLattice.join (I a) (J a)} (IdealLattice.join-right {I a} {J a} d)) (J.ideal-generated ba c)
   }

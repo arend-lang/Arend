@@ -1,0 +1,59 @@
+{- | The cohomology of the twisting sheaves `O(k)` on a Weierstrass curve `E` over an arbitrary commutative ring `R`.
+ -   The homogeneous coordinate ring of `E` is free with the basis `1`, `x`, `x^2` over the ring of polynomials in `y` and `z` ({weierstrassQuadratic}).
+ -   Thus, `O(k)` is the direct sum of `O(k)`, `O(k-1)`, and `O(k-2)` on the projective line, and we have:
+ -   * `H^0(E,O) = R` ({weierstrassCohomology-zero-structure}) and `H^1(E,O) = R` ({weierstrassCohomology-one-structure}),
+ -   * `H^0(E,O(n))` is free of rank `3n` ({weierstrassCohomology-zero-free}) and `H^1(E,O(n)) = 0` ({weierstrassCohomology-one-vanish}) if `n > 0`,
+ -   * `H^p(E,O(k)) = 0` if `p > 1` ({weierstrassCohomology-vanish}).
+ -}
+
+\import AG.Projective.QuadraticPresentation
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassCover
+\import Algebra.Module
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.WeierstrassForm
+\import Arith.Int
+\import Arith.Nat
+\import Equiv
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+
+-- | The quadratic cover of the projective line by the Weierstrass curve.
+\func weierstrassQuadraticCoordinates.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : QuadraticCoordinates.{u} R 2 (WeierstrassRing W) \cowith
+  | cover => weierstrassQuadratic W
+  | coord => weierstrassChartSite.coords W
+  | coord-char j => weierstrassCover.on-var {R} {W} j
+
+-- | The cohomology of `O(k)` on the Weierstrass curve as a module over `R`.
+\func weierstrassCohomology.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) (p : Nat) : LModule.{u} R
+  => quadraticCohomology (weierstrassQuadraticCoordinates W) k p
+
+-- | `H^0(E,O)` is isomorphic to `R`.
+\lemma weierstrassCohomology-zero-structure.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : IsEquiv (\lam (r : R) => r *c {weierstrassCohomology W 0 0} quadraticZeroClass (weierstrassQuadraticCoordinates W) (quadraticZeroIndex R 0 0))
+  => quadraticZero-structure
+
+-- | `H^1(E,O)` is isomorphic to `R`.
+\lemma weierstrassCohomology-one-structure.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : IsEquiv (\lam (r : R) => r *c {weierstrassCohomology W 0 1} quadraticTopClass (weierstrassQuadraticCoordinates W) (quadraticTopUnit R))
+  => quadraticTop-structure
+
+-- | `H^0(E,O(n))` is free of rank `3n` if `n > 0`.
+\lemma weierstrassCohomology-zero-free.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {n : Nat}
+  : ∃ (l : Array (weierstrassCohomology W (pos (suc n)) 0) (3 Nat.* suc n)) (LModule.IsBasis l)
+  => quadraticZero-free
+
+-- | `H^1(E,O(k))` vanishes if `k > 0`.
+\lemma weierstrassCohomology-one-vanish.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} (p : 1 <= k) (x : weierstrassCohomology W k 1) : x = 0
+  => quadraticTop-vanish p x
+
+-- | `H^p(E,O(k))` vanishes if `p > 1`.
+\lemma weierstrassCohomology-vanish.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} {p : Nat} (p>1 : 1 NatOrder.< p) (x : weierstrassCohomology W k p) : x = 0
+  => quadraticCohomology-middle (degree p>1).1 (degree p>1).2 x
+  \where
+    \lemma degree {p : Nat} (q : 1 NatOrder.< p) : \Sigma (p /= 0) (suc p /= 2) \elim p, q
+      | 1, NatOrder.suc<suc ()
+      | suc (suc p), NatOrder.suc<suc NatOrder.zero<suc => (suc/=0, \lam e => suc/=0 (pmap pred (pmap pred e)))

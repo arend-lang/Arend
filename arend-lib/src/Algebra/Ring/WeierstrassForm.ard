@@ -54,6 +54,10 @@
   \lemma form-affine {S : CRing} {f : RingHom R S} {x y : S} : form f x y 1 = y * y + f coef1 * x * y + f coef3 * y - x * x * x - f coef2 * x * x - f coef4 * x - f coef6
     => equation.cRing
 
+  -- | The form is homogeneous of degree 3.
+  \lemma form-scale {S : CRing} {f : RingHom R S} {c x y z : S} : form f (c * x) (c * y) (c * z) = c * c * c * form f x y z
+    => equation.cRing
+
   -- | The form of the equation in a neighborhood of the point at infinity.
   \lemma form-infinity {S : CRing} {f : RingHom R S} {x z : S} : form f x 1 z = z + f coef1 * x * z + f coef3 * z * z - x * x * x - f coef2 * x * x * z - f coef4 * x * z * z - f coef6 * z * z * z
     => equation.cRing

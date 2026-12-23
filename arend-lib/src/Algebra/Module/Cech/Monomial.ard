@@ -128,6 +128,34 @@
           }, \lam i t => q i \lam k => t (suc k))
         }
 
+  -- | The indices of the basis of sections over `w`.
+  \func SectionIndex (w : Fin m -> Bool) : \Set
+    => \Sigma (i : I) (\Pi (j : Fin m) -> N i j = true -> w j = true)
+
+  -- | The sections over `w` form a free module with the basis consisting of monomials `i` such that `N(i)` is contained in `w`.
+  \lemma sections-basis {w : Fin m -> Bool} : LModule.IsBasisSet {A.sections w} (\lam (i : SectionIndex w) => monomial i.1 i.2)
+    => basis-fromCoefs {_} {_} {sectionIndexDec w} (\lam i => coef i.1) (\lam {x} {y} p => coef-ext \lam i => \case subset-dec (N i) w \with {
+          | yes d => p (i,d)
+          | no d => \case covered-search (N i) w nil \with {
+            | byLeft c => absurd $ d (covered-nil c)
+            | byRight (inP (j,Nij,wj,_)) => coef-support Nij wj *> inv (coef-support Nij wj)
+          }
+        })
+        (\lam {i} => monomial-coef) (\lam {i} {j} i/=j => monomial-coef/= \lam p => i/=j (ext p))
+        (\lam x => \case coef-finite x \with {
+          | inP (l,h) => \case topCohomology-basis.select {\this} {w} {0} {nil} l \with {
+            | inP (l',s) => inP (\new Array (SectionIndex w) l'.len \lam k => ((l' k).1, covered-nil (l' k).2), \lam i q => h i.1 \lam k p => \case s (i.1, \lam j Nj => byLeft (i.2 j Nj), \case __ \with {}) k p \with {
+              | inP (k',r) => q k' (ext (pmap (\lam (t : TopIndex w nil) => t.1) r))
+            })
+          }
+        })
+    \where
+      \instance sectionIndexDec (w : Fin m -> Bool) : DecSet (SectionIndex w)
+        | decideEq x y => \case decideEq x.1 y.1 \with {
+          | yes e => yes (ext e)
+          | no q => no \lam e => q (pmap (\lam (x : SectionIndex w) => x.1) e)
+        }
+
   -- | The augmented Čech complex with respect to singletons.
   \func singlesCech (w : Fin m -> Bool) {n : Nat} (l : Array (Fin m) n) : CochainComplex.{u} R
     => augmentedCech A w (map singleSubset l)

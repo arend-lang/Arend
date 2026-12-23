@@ -1,0 +1,90 @@
+{- | Linear functions on ideals containing regular elements.
+ -   Let `B` be a localization of a ring `A` at a submonoid `S` of regular elements and let `I` be an ideal of `A` containing an element `t` of `S`.
+ -   Then linear functions `I → A` correspond to elements `h` of `B` such that `h I ⊆ A` ({multiplierMap-equiv}).
+ -   A function `g` corresponds to `g(t)/t`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+-- | The elements `h` of `B` such that `h I` is contained in `A`.
+\func multipliers {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (I : Ideal A) : SubLModule A (LModule.pullback f (RingLModule B)) \cowith
+  | contains h => \Pi {i : A} -> I i -> ∃ (a : A) (h * f i = f a)
+  | contains_zro Ii => inP (0, B.zro_*-left *> inv f.func-zro)
+  | contains_+ p q Ii => \case p Ii, q Ii \with {
+    | inP (a,e), inP (b,e') => inP (a + b, B.rdistr *> pmap2 (+) e e' *> inv f.func-+)
+  }
+  | contains_negative p Ii => \case p Ii \with {
+    | inP (a,e) => inP (negative a, B.negative_*-left *> pmap negative e *> inv f.func-negative)
+  }
+  | contains_*c {r} p Ii => \case p Ii \with {
+    | inP (a,e) => inP (r * a, B.*-assoc *> pmap (f r *) e *> inv f.func-*)
+  }
+
+-- | A function `g` corresponds to `g(t)/t`.
+\func multiplierMap {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (I : Ideal A) {t : A} (tS : S t) (tI : I t)
+  : LinearMap (DualModule (Ideal.module {I})) (IModule (multipliers L I)) \cowith
+  | func g => (value L tS (g (t,tI)), \lam {i} Ii => inP (g (i,Ii), value-char L tS $ inv f.func-* *> pmap f (exchange g tI Ii) *> f.func-*))
+  | func-+ {g} {g'} => ext $ pmap (`* _) (f.func-+ {g (t,tI)} {g' (t,tI)}) *> B.rdistr
+  | func-*c {r} {g} => ext $ pmap (`* _) (f.func-* {r} {g (t,tI)}) *> B.*-assoc
+  \where {
+    \func value {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {t : A} (tS : S t) (a : A) : B
+      => f a * Monoid.Inv.inv {L.localization-inv tS}
+
+    \lemma value-char {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {t : A} (tS : S t) {a i b : A} (p : f a * f i = f t * f b) : value L tS a * f i = f b
+      => equation.cRing *> pmap (_ *) p *> inv B.*-assoc *> pmap (`* f b) (Monoid.Inv.inv-left {L.localization-inv tS}) *> B.ide-left
+
+    \lemma value-mult {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {t : A} (tS : S t) (a : A) : value L tS a * f t = f a
+      => B.*-assoc *> pmap (f a *) (Monoid.Inv.inv-left {L.localization-inv tS}) *> B.ide-right
+
+    \lemma exchange {A : CRing} {I : Ideal A} (g : DualModule (Ideal.module {I})) {t i : A} (tI : I t) (Ii : I i) : g (t,tI) * i = t * g (i,Ii)
+      => *-comm *> inv (LinearMap.func-*c {g}) *> pmap g (ext *-comm) *> LinearMap.func-*c {g}
+  }
+
+-- | Linear functions `I → A` correspond to multipliers if `S` consists of regular elements.
+\lemma multiplierMap-equiv {A B : CRing} {S : SubMonoid A} {f : RingHom A B} {L : RingLocalization S B f} {I : Ideal A}
+                           (Sr : \Pi {s : A} -> S s -> A.IsRegularElem s) {t : A} (tS : S t) (tI : I t) : IsEquiv (multiplierMap L I tS tI)
+  => IsEquiv.fromInjSurj (AddGroupHom.injective {multiplierMap L I tS tI} \lam {g} p =>
+      \have | gt=0 : g (t,tI) = 0 => f-zero L Sr $ inv (multiplierMap.value-mult L tS (g (t,tI))) *> pmap (`* f t) (pmap __.1 p) *> B.zro_*-left
+      \in exts \lam s => A.regulars-zro-char.1 (Sr tS) $ inv (multiplierMap.exchange g tI s.2) *> pmap (`* s.1) gt=0 *> A.zro_*-left)
+      \lam m => inP (preimageMap L Sr m, ext $ inv (pmap (`* _) (preimage L Sr m tI).2) *> B.*-assoc *> pmap (m.1 *) (Monoid.Inv.inv-right {L.localization-inv tS}) *> B.ide-right)
+  \where {
+    \lemma f-inj {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (Sr : \Pi {s : A} -> S s -> A.IsRegularElem s) {a a' : A} (p : f a = f a') : a = a'
+      => \case L.localization-inj p \with {
+        | inP (s,Ss,q) => Sr Ss (*-comm *> q *> *-comm)
+      }
+
+    \lemma f-zero {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (Sr : \Pi {s : A} -> S s -> A.IsRegularElem s) {a : A} (p : f a = 0) : a = 0
+      => f-inj L Sr (p *> inv f.func-zro)
+
+    \lemma preimage {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (Sr : \Pi {s : A} -> S s -> A.IsRegularElem s) {I : Ideal A}
+                   (m : IModule (multipliers L I)) {i : A} (Ii : I i) : \Sigma (a : A) (m.1 * f i = f a)
+      \level \lam s s' => ext (f-inj L Sr (inv s.2 *> s'.2))
+      => \case m.2 Ii \with {
+        | inP (a,e) => (a,e)
+      }
+
+    \func preimageMap {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) (Sr : \Pi {s : A} -> S s -> A.IsRegularElem s) {I : Ideal A}
+                      (m : IModule (multipliers L I)) : LinearMap (Ideal.module {I}) (RingLModule A) \cowith
+      | func s => (preimage L Sr m s.2).1
+      | func-+ {s} {s'} => f-inj L Sr $ inv (preimage L Sr m _).2 *> pmap (m.1 *) f.func-+ *> B.ldistr *> pmap2 (+) (preimage L Sr m s.2).2 (preimage L Sr m s'.2).2 *> inv f.func-+
+      | func-*c {r} {s} => f-inj L Sr $ inv (preimage L Sr m _).2 *> pmap (m.1 *) f.func-* *> equation.cRing *> pmap (f r *) (preimage L Sr m s.2).2 *> inv f.func-*
+  }

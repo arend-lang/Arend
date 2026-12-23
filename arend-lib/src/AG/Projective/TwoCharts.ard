@@ -1,0 +1,115 @@
+{- | The cohomology of quasi-coherent modules on a finite projective site with two coordinates.
+ -   Let `M` be a quasi-coherent module on the finite projective site of a graded ring with respect to two coordinates `x_0` and `x_1`.
+ -   Then the cohomology of the saturation of `M` is computed by the map {twoDiff} from `M_0 × M_1` to `M_01`:
+ -   its kernel is `H^0` ({twoCharts-zero}), its cokernel is `H^1` ({twoCharts-one}), and the higher cohomology vanishes ({twoCharts-vanish}).
+ -}
+
+\import AG.Projective.FiniteProj
+\import AG.Projective.Separated
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyFamily
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.ExtendTop
+\import Algebra.Module.Cech.TwoCover
+\import Algebra.Module.ComplexPresheaf (LinearPresheaf)
+\import Algebra.Module.LinearMap
+\import Algebra.Module.ModuleIso
+\import Algebra.Module.SubLModule
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Data.Bool
+\import Data.Maybe
+\import Equiv
+\import Logic
+\import Order.Lattice
+\import Order.Lattice.SubsetLattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Topology.Locale.PreorderSite
+
+-- | Faces form a meet-semilattice with respect to the reverse inclusion.
+\func FaceSemilattice (n : Nat) : MeetSemilattice (Face n) \cowith
+  | Preorder => FacePreorder n
+  | <=-antisymmetric {S} {T} ST TS => ext (path (\lam i' j => bool-ext {S.1 j} {T.1 j} (\lam p => ST p) (\lam p => TS p) @ i'))
+  | meet => Face.union
+  | meet-left {S} {T} => finiteProjSite-separated.left S T
+  | meet-right {S} {T} => finiteProjSite-separated.right S T
+  | meet-univ {S} {T} {U} US UT => finiteProjSite-separated.union-univ {n} {S} {T} {U} (\lam {_} => US) (\lam {_} => UT)
+  \where
+    \lemma bool-ext {a b : Bool} (p : b = true -> a = true) (q : a = true -> b = true) : a = b \elim a, b
+      | true, true => idp
+      | false, false => idp
+      | true, false => inv (q idp)
+      | false, true => p idp
+
+-- | The faces `{0}` and `{1}`.
+\func twoFaces : Array (Face 2) 2
+  => \new Array (Face 2) 2 \lam j => (singleSubset j, inP (j, singleSubset.member j))
+
+-- | The presheaf of modules on the faces defined by `M`.
+\func twoPresheaf.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} (M : QuasiCoherentModule.{u} (finiteProjSite B x xh))
+                     {K : Ring} (phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections)
+  : LinearPresheaf.{u} K (TopSemilattice (FaceSemilattice 2))
+  => extendTop (familyPresheaf M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p))
+
+-- | The map from `M_0 × M_1` to `M_01`.
+\func twoChartsDiff.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} (M : QuasiCoherentModule.{u} (finiteProjSite B x xh))
+                       {K : Ring} (phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections)
+  => twoDiff (twoPresheaf M phi) nothing (\lam j => just (twoFaces j))
+
+\func twoChartsMap.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} (M : QuasiCoherentModule.{u} (finiteProjSite B x xh))
+                       {K : Ring} (phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections) (k : Nat)
+  : LinearMap (familyCohomology M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p) twoFaces k)
+              (LModule.pullback phi (cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) k))
+  => familyCohomologyMap finiteProjSite-quasiCompact finiteProjSite-separated M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p)
+      (\lam {S} {T} {U} US UT => SchemeSite.cover-lower {finiteProjSite B x xh} (MeetSemilattice.meet-univ {FaceSemilattice 2} US UT)) twoFaces covers k
+  \where
+    \lemma covers.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} (S : Face 2)
+      : Cover {(finiteProjSite B x xh).toSite} S (TSetIm {_} {Face 2} \lam (j : Fin 2) => twoFaces j)
+      => \case S.2 \with {
+        | inP (i,Si) => cover-inj (\lam {j} p => transport (\lam j => S.1 j = true) (singleSubset.equal p) Si) (TSetIm-con i)
+      }
+
+\lemma twoChartsMap-equiv.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} {M : QuasiCoherentModule.{u} (finiteProjSite B x xh)}
+                             {K : Ring} {phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections} {k : Nat} : IsEquiv (twoChartsMap M phi k)
+  => familyCohomology-equiv finiteProjSite-quasiCompact finiteProjSite-separated M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p)
+      (\lam {S} {T} {U} US UT => SchemeSite.cover-lower {finiteProjSite B x xh} (MeetSemilattice.meet-univ {FaceSemilattice 2} US UT)) twoFaces twoChartsMap.covers k
+
+-- | `H^0` is the kernel of {twoChartsDiff}.
+\func twoCharts-zero.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} (M : QuasiCoherentModule.{u} (finiteProjSite B x xh))
+                         {K : Ring} (phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections)
+  : LinearMap (IModule (KernelLModule (twoChartsDiff M phi))) (LModule.pullback phi (cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) 0))
+  => LinearMap.compose {K} {_} {familyCohomology M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p) twoFaces 0} (twoChartsMap M phi 0) (twoZero (twoPresheaf M phi) nothing (\lam j => just (twoFaces j)))
+
+\lemma twoCharts-zero-equiv.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} {M : QuasiCoherentModule.{u} (finiteProjSite B x xh)}
+                               {K : Ring} {phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections} : IsEquiv (twoCharts-zero M phi)
+  => compose-isEquiv {K} {IModule (KernelLModule (twoChartsDiff M phi))} {familyCohomology M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p) twoFaces 0}
+      {LModule.pullback phi (cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) 0)} (twoChartsMap M phi 0) (twoChartsMap-equiv {B} {x} {xh} {M} {K} {phi} {0}) (twoZero (twoPresheaf M phi) nothing (\lam j => just (twoFaces j))) (twoZero-equiv {K} {_} {twoPresheaf M phi} {nothing} {\lam j => just (twoFaces j)})
+
+-- | `H^1` is the cokernel of {twoChartsDiff}.
+\func twoCharts-one.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} (M : QuasiCoherentModule.{u} (finiteProjSite B x xh))
+                       {K : Ring} (phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections)
+  : LinearMap (twoCokernel (twoPresheaf M phi) nothing (\lam j => just (twoFaces j))) (LModule.pullback phi (cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) 1))
+  => LinearMap.compose {K} {_} {familyCohomology M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p) twoFaces 1} (twoChartsMap M phi 1) (twoOne (twoPresheaf M phi) nothing (\lam j => just (twoFaces j)))
+
+\lemma twoCharts-one-equiv.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} {M : QuasiCoherentModule.{u} (finiteProjSite B x xh)}
+                              {K : Ring} {phi : RingHom K (SatSite (finiteProjSite B x xh)).toScheme.GlobalSections} : IsEquiv (twoCharts-one M phi)
+  => compose-isEquiv {K} {twoCokernel (twoPresheaf M phi) nothing (\lam j => just (twoFaces j))} {familyCohomology M phi {FaceSemilattice 2} (\lam S => S) (\lam p => p) twoFaces 1}
+      {LModule.pullback phi (cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) 1)} (twoChartsMap M phi 1) (twoChartsMap-equiv {B} {x} {xh} {M} {K} {phi} {1}) (twoOne (twoPresheaf M phi) nothing (\lam j => just (twoFaces j))) (twoOne-equiv {K} {_} {twoPresheaf M phi} {nothing} {\lam j => just (twoFaces j)})
+
+-- | The cohomology in degrees greater than 1 vanishes.
+\lemma twoCharts-vanish.{u} {B : GradedCRing.{u}} {x : Array B 2} {xh : \Pi (i : Fin 2) -> isHomogen (x i) 1} {M : QuasiCoherentModule.{u} (finiteProjSite B x xh)} {n : Nat} (p : 2 <= n)
+                           (c : cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) n) : c = AddPointed.zro {cohomology {SatSite (finiteProjSite B x xh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule M) n}
+  => pullback-trivial RingHom.id (twoChartsMap M RingHom.id n) (twoChartsMap-equiv {B} {x} {xh} {M} {_} {RingHom.id} {n})
+      (\lam a => cechCohomology-vanish (twoPresheaf M RingHom.id) nothing (\new Array _ 2 \lam j => just (twoFaces j)) p a) c
+  \where
+    \lemma pullback-trivial {K S : Ring} (phi : RingHom K S) {A : LModule K} {C : LModule S} (f : LinearMap A (LModule.pullback phi C)) (fe : IsEquiv f) (t : \Pi (a : A) -> a = 0) (c : C) : c = 0
+      => equiv-trivial f fe t c

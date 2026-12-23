@@ -1,0 +1,56 @@
+{- | Regular elements of rings of polynomials.
+ -   A regular constant is regular in the ring of polynomials ({polyHom-regular}), and so are variables of rings of polynomials in several variables ({mVar-regular}).
+ -   Regular scalars stay regular in modules with a finite basis ({basis-regular}), in particular in algebras which are free as modules ({basisAlgebra-regular}).
+ -}
+
+\import Algebra.Algebra
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.ContentIdeal
+\import Algebra.Ring.Poly.Expand
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Paths
+\import Paths.Meta
+
+-- | A regular constant is regular in the ring of polynomials.
+\lemma polyHom-regular {A : CRing} {a : A} (ar : A.IsRegularElem a) : CRing.IsRegularElem {PolyAlgebra A} (polyHom a)
+  => (CRing.regulars-zro-char {PolyAlgebra A} {polyHom a}).2 \lam {q} p => poly-ext {A} {q} {0} \lam k => A.regulars-zro-char.1 ar $
+      inv polyCoef_*c *> pmap (polyCoef __ k) (const_* *> p)
+  \where
+    \lemma const_* {A : CRing} {a : A} {q : Poly A} : a PolyRing.*c q = polyHom a * q
+      => inv (pmap (a *c) (Monoid.ide-left {PolyAlgebra A})) *> CAlgebra.*c-comm-left {PolyAlgebra A} {a} {1} {q} *> pmap (`* q) (pmap (padd pzero) A.ide-right)
+
+-- | Variables are regular in rings of polynomials.
+\lemma mVar-regular {n : Nat} {R : CRing} (j : Fin n) : CRing.IsRegularElem {MPoly (Fin n) R} (mVar j) \elim n, j
+  | suc n, 0 => \lam {x} {y} p => QEquiv.isInj {MPoly_Fin-suc {n} {R}} $ mccoy-regular {MPoly (Fin n) R} {hom {n} {R} (mVar (0 : Fin (suc n)))} (transportInv (contentIdeal __ 1) on-var0 (contentIdeal-coef 1)) $ inv (RingHom.func-* {hom}) *> pmap hom p *> RingHom.func-* {hom}
+  | suc n, suc j => \lam {x} {y} p => QEquiv.isInj {MPoly_Fin-suc {n} {R}} $ transportInv (CRing.IsRegularElem {PolyAlgebra (MPoly (Fin n) R)}) on-suc (polyHom-regular (mVar-regular j)) $ inv (RingHom.func-* {hom}) *> pmap hom p *> RingHom.func-* {hom}
+  \where
+  {
+    \func hom {n : Nat} {R : CRing} => MPoly_Fin-suc.fHom {n} {R}
+
+    \lemma on-var0 {n : Nat} {R : CRing} : hom {n} {R} (mVar (0 : Fin (suc n))) = padd 1 0
+      => zro-right {PolyAlgebra (MPoly (Fin n) R)} *> LModule.ide_*c {PolyAlgebra (MPoly (Fin n) R)} *> Monoid.ide-right {PolyAlgebra (MPoly (Fin n) R)}
+
+    \lemma on-suc {n : Nat} {R : CRing} {j : Fin n} : hom (mVar (suc j : Fin (suc n))) = polyHom (mVar j)
+      => zro-right {PolyAlgebra (MPoly (Fin n) R)} *> LModule.ide_*c {PolyAlgebra (MPoly (Fin n) R)} *> Monoid.ide-right {PolyAlgebra (MPoly (Fin n) R)}
+  }
+
+-- | A regular scalar does not annihilate non-zero elements of a module with a finite basis.
+\lemma basis-regular {A : CRing} {M : LModule A} {l : Array M} (b : M.IsBasis l) {a : A} (ar : A.IsRegularElem a) {m : M} (p : a *c m = 0) : m = 0
+  => \case b.2 m \with {
+    | inP (c,q) =>
+      \have c=0 j : c j = 0 => A.regulars-zro-char.1 ar $ b.1 (\lam j => a * c j) (pmap M.BigSum (exts \lam j => M.*c-assoc) *> inv M.*c_BigSum-ldistr *> pmap (a *c) (inv q) *> p) j
+      \in q *> M.BigSum_zro {\lam i => c i *c l i} \lam j => pmap (`*c _) (c=0 j) *> M.*c_zro-left
+  }
+
+-- | The image of a regular element is regular if the target is free as a module.
+\lemma basisAlgebra-regular {A B : CRing} {f : RingHom A B} {l : Array B} (b : LModule.IsBasis {homLModule f} l) {a : A} (ar : A.IsRegularElem a) : B.IsRegularElem (f a)
+  => B.regulars-zro-char.2 \lam p => basis-regular {A} {homLModule f} b ar p

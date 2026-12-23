@@ -1,0 +1,132 @@
+{- | Laurent exponents in two variables.
+ -   Exponents of degree `d` with nonnegative entries are counted by {nonnegCount}: there are `d + 1` of them if `d` is nonnegative and none otherwise ({nonnegBinary-equiv}).
+ -   Exponents of degree `d` with negative entries do not exist if `d >= -1` ({negativeBinary-empty}), and there is only one of them if `d = -2` ({negativeBinary-unique}).
+ -}
+
+\import AG.Projective.LaurentPresheaf
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.MPoly.Laurent
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Data.Bool
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.LinearOrder
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+
+-- | Exponents of degree `d` in two variables with nonnegative entries.
+\func NonnegBinary (d : Int) : \Set
+  => \Sigma (i : DegreeExponent 2 d) (\Pi (j : Fin 2) -> negativePart i.1 j = true -> false = true)
+
+-- | Exponents of degree `d` in two variables with negative entries.
+\func NegativeBinary (d : Int) : \Set
+  => \Sigma (i : DegreeExponent 2 d) (\Pi (j : Fin 2) -> negativePart i.1 j = true)
+
+-- | The number of exponents of degree `d` with nonnegative entries.
+\func nonnegCount (d : Int) : Nat \elim d
+  | pos n => suc n
+  | neg (suc n) => 0
+
+-- | The elements of {NonnegBinary} are counted by {nonnegCount}.
+\func nonnegBinary-equiv (d : Int) : QEquiv {Fin (nonnegCount d)} {NonnegBinary d} \elim d
+  | pos n => nonnegPos n
+  | neg (suc n) => \new QEquiv {
+    | f => \lam (j : Fin 0) => \case j \with {}
+    | ret => \lam s => absurd (nonnegBinary-empty (neg<neg NatOrder.zero<suc) s)
+    | ret_f => \lam (j : Fin 0) => \case j \with {}
+    | f_sec => \lam s => absurd (nonnegBinary-empty (neg<neg NatOrder.zero<suc) s)
+  }
+  \where {
+
+    \func nonnegPos (n : Nat) : QEquiv {Fin (suc n)} {NonnegBinary (pos n)} \cowith
+      | f j => ((pos j :: (pos n - pos j) :: nil, degree), nonneg-intro (pos<=pos zero<=_) (bound-sub j))
+      | ret s => natPart n (s.1.1 0) (nonneg-elim s.2 0) (bound s)
+      | ret_f j => fin_nat-inj toFin=id
+      | f_sec s => ext (ext $ arrayExt \case \elim __ \with {
+        | 0 => natPart-char
+        | 1 => second (natPart-char {n} {s.1.1 0} {nonneg-elim s.2 0} {bound s}) (inv (degree2 {s.1.1}) *> s.1.2)
+      })
+      \where {
+        \lemma bound-sub {n : Nat} (j : Fin (suc n)) : 0 <= pos n - pos j
+          => \have t => pos<=pos (<_suc_<= (fin_< j)) \in linarith
+
+        \lemma degree {n : Nat} {j : Nat} : totalDegree (pos j :: (pos n - pos j) :: nil) = pos n
+          => equation.cRing
+
+        \lemma second {n : Nat} {x y : Int} {j : Nat} (p : pos j = x) (q : x + y = pos n) : pos n - pos j = y
+          => rewrite p linarith
+
+        \lemma bound {n : Nat} (s : NonnegBinary (pos n)) : s.1.1 0 <= pos n
+          => \have | t => nonneg-elim s.2 1
+                   | d => inv (degree2 {s.1.1}) *> s.1.2
+             \in linarith
+      }
+
+    \func natPart (n : Nat) (x : Int) (h0 : 0 <= x) (h1 : x <= pos n) : Fin (suc n) \elim x
+      | pos x => toFin x (<=_<_suc (pos<=pos.conv h1))
+      | neg (suc x) => absurd (\case pos/<=neg h0 \with {})
+
+    \lemma natPart-char {n : Nat} {x : Int} {h0 : 0 <= x} {h1 : x <= pos n} : pos (natPart n x h0 h1) = x \elim x
+      | pos x => pmap pos toFin=id
+      | neg (suc x) => absurd (\case pos/<=neg h0 \with {})
+  }
+
+-- | There are no exponents with nonnegative entries of a negative degree.
+\lemma nonnegBinary-empty {d : Int} (p : d < 0) (s : NonnegBinary d) : Empty
+  => \have | t0 => nonneg-elim s.2 0
+           | t1 => nonneg-elim s.2 1
+           | e => inv (degree2 {s.1.1}) *> s.1.2
+     \in linarith
+
+-- | There are no exponents with negative entries of degree at least `-1`.
+\lemma negativeBinary-empty {d : Int} (p : -1 <= d) (s : NegativeBinary d) : Empty
+  => \have | t0 => lt-suc-le (negativePart.isTrue {2} {s.1.1} {0} (s.2 0))
+           | t1 => lt-suc-le (negativePart.isTrue {2} {s.1.1} {1} (s.2 1))
+           | e => inv (degree2 {s.1.1}) *> s.1.2
+     \in linarith
+
+-- | The exponent `(-1,-1)`.
+\func negativeBinary-unit : NegativeBinary -2
+  => ((-1 :: -1 :: nil, idp), \case \elim __ \with {
+    | 0 => idp
+    | 1 => idp
+  })
+
+-- | The only exponent of degree `-2` with negative entries is `(-1,-1)`.
+\lemma negativeBinary-unique (s : NegativeBinary -2) : s = negativeBinary-unit
+  => \have | t0 => lt-suc-le (negativePart.isTrue {2} {s.1.1} {0} (s.2 0))
+           | t1 => lt-suc-le (negativePart.isTrue {2} {s.1.1} {1} (s.2 1))
+           | e => inv (degree2 {s.1.1}) *> s.1.2
+     \in ext (ext $ arrayExt \case \elim __ \with {
+       | 0 => (linarith : s.1.1 0 = -1)
+       | 1 => (linarith : s.1.1 1 = -1)
+     })
+
+\lemma degree2 {a : Array Int 2} : totalDegree a = a 0 + a 1
+  => pmap totalDegree array2-eta *> pmap (a 0 +) zro-right
+
+\lemma array2-eta {a : Array Int 2} : a = a 0 :: a 1 :: nil
+  => arrayExt \case \elim __ \with {
+    | 0 => idp
+    | 1 => idp
+  }
+
+\lemma nonneg-intro {x y : Int} (hx : 0 <= x) (hy : 0 <= y) (j : Fin 2) (p : negativePart (x :: y :: nil) j = true) : false = true \elim j
+  | 0 => absurd $ <-irreflexive (hx <∘r negativePart.isTrue {2} {x :: y :: nil} {0} p)
+  | 1 => absurd $ <-irreflexive (hy <∘r negativePart.isTrue {2} {x :: y :: nil} {1} p)
+
+\lemma nonneg-elim {a : Array Int 2} (c : \Pi (j : Fin 2) -> negativePart a j = true -> false = true) (j : Fin 2) : 0 <= a j
+  => \case LinearOrder.dec<_<= (a j) 0 \with {
+    | inl q => \case c j (negativePart.make q) \with {}
+    | inr q => q
+  }

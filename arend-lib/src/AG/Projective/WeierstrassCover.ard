@@ -1,0 +1,138 @@
+{- | The projection of a Weierstrass curve onto the projective line.
+ -   The homogeneous coordinate ring of the curve is a free module over the ring of polynomials in `y` and `z` with the basis `1`, `x`, and `x^2` ({weierstrassCover-basis}).
+ -   This decomposition is compatible with the grading: a homogeneous element of degree `n` is the sum `q_0 + q_1 x + q_2 x^2`, where `q_i` is homogeneous of degree `n - i` ({weierstrassCover-homogen}).
+ -}
+
+\import AG.Projective.Weierstrass
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Eval
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.QuadraticCover
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Regular
+\import Algebra.Ring.MPoly.Symmetric (mPolyMapEval-const)
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.MonicQuotient
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassCover
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Semiring
+\import Arith.Int
+\import Function
+\import Function.Meta
+\import Logic
+\import Paths
+\import Relation.Equivalence
+
+-- | The homomorphism from the ring of polynomials in two variables that maps them to `y` and `z`.
+\func weierstrassCover.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : GradedHom (GradedMPoly (Fin 2) R) (WeierstrassRing W) 1
+  => gradedEval {Fin 2} {R} {WeierstrassRing W} (WeierstrassRing.scalars W) (scalars-homogen {R} {W}) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W})
+  \where {
+    \lemma scalars-homogen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : GradedCRing.isHomogen {WeierstrassRing W} (WeierstrassRing.scalars W r) 0
+      => GradedHom.func-homogen {WeierstrassRing.proj W} {mConst r} {0} (GradedMPoly.const-homogen r)
+
+    \lemma on-const.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : weierstrassCover W (mConst r) = WeierstrassRing.scalars W r
+      => mPolyMapEval-const (WeierstrassRing.scalars W) (weierstrassChartSite.coords W) r
+
+    \lemma on-var.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : weierstrassCover W (mVar j) = weierstrassChartSite.coords W j
+      => mPolyMapEval-var (WeierstrassRing.scalars W) (weierstrassChartSite.coords W) j
+  }
+
+-- | The elements `1`, `x`, and `x^2` form a basis of the coordinate ring of the curve over the ring of polynomials in `y` and `z`.
+\lemma weierstrassCover-basis.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : LModule.IsBasis {homLModule (weierstrassCover W)} (\new Array (WeierstrassRing W) 3 \lam j => Monoid.pow (WeierstrassRing.coord W 0) j)
+  => transport (\lam x => LModule.IsBasis {homLModule (weierstrassCover W)} (\new Array (WeierstrassRing W) 3 \lam j => Monoid.pow x j)) (polyMapEval-var (weierstrassCover W) (WeierstrassRing.coord W 0)) $
+      homLModule-basis {_} {_} {evalHom W RingHom.∘ polyHom} {weierstrassCover W} (polyMapEval-const (weierstrassCover W) (WeierstrassRing.coord W 0)) $
+      monicQuotient-basis (evalHom W) surjective {negative (image {W})} {3} idp (AddGroup.negative-isInv {MPoly (Fin 2) R} *> Monoid.ide-right {MPoly (Fin 2) R} *> Monoid.ide-right {MPoly (Fin 2) R})
+        ((evalHom W).func-negative {image {W}} *> pmap negative (pmap (evalHom W) (inv (image-char {W})) *> factors W.poly *> FactorRing.fequiv0 {principalHomogenIdeal {GradedMPoly (Fin 3) R} (inP (3,W.poly-homogen))} (Ideal.closure1-lem.2 $ inP (1, inv ide-right))) *> AddGroup.negative_zro) kernel
+  \where {
+    \open WeierstrassCoefs.poly-regular
+
+    \func evalHom.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (PolyAlgebra (MPoly (Fin 2) R)) (WeierstrassRing W)
+      => polyMapEvalRingHom (weierstrassCover W) (WeierstrassRing.coord W 0)
+
+    \lemma on-const {R : CRing} (r : R) : MPoly_Fin-suc.fHom {2} {R} (mConst r) = padd 0 (mConst r)
+      => simplify
+
+    \lemma factors.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (q : MPoly (Fin 3) R) : evalHom W (MPoly_Fin-suc.fHom {2} {R} q) = WeierstrassRing.proj W q
+      => mPolyRingHom-unique (evalHom W RingHom.∘ MPoly_Fin-suc.fHom {2} {R}) (WeierstrassRing.proj W)
+          (\lam r => pmap (evalHom W) (on-const {R} r) *> polyMapEval-const (weierstrassCover W) (WeierstrassRing.coord W 0) (mConst r) *> weierstrassCover.on-const r)
+          (\case \elim __ \with {
+            | 0 => pmap (evalHom W) (on-var0 {W}) *> polyMapEval-var (weierstrassCover W) (WeierstrassRing.coord W 0)
+            | suc j => pmap (evalHom W) (on-suc {W} j) *> polyMapEval-const (weierstrassCover W) (WeierstrassRing.coord W 0) (mVar j) *> weierstrassCover.on-var j
+          }) q
+
+    \lemma surjective.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsSurj (evalHom W)
+      => \lam (in~ q) => inP (MPoly_Fin-suc.fHom {2} {R} q, factors q)
+
+    \lemma kernel.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {q : Poly (MPoly (Fin 2) R)} (p : evalHom W q = 0) : Ideal.closure1 {PolyAlgebra (MPoly (Fin 2) R)} (negative (image {W})) q
+      => \case Ideal.closure1-lem.1 $ FactorRing.unfequiv0 {principalHomogenIdeal {GradedMPoly (Fin 3) R} (inP (3,W.poly-homogen))} {MPoly_Fin-suc.ret q} $ inv (factors (MPoly_Fin-suc.ret q)) *> pmap (evalHom W) (MPoly_Fin-suc.f_sec q) *> p \with {
+        | inP (c,e) => Ideal.closure1-lem.2 $ inP (negative (MPoly_Fin-suc.fHom {2} {R} c),
+            inv (MPoly_Fin-suc.f_sec q) *> pmap (MPoly_Fin-suc.fHom {2} {R}) e *> RingHom.func-* {MPoly_Fin-suc.fHom {2} {R}} {W.poly} {c} *> pmap (Semigroup.`* {PolyAlgebra (MPoly (Fin 2) R)} (MPoly_Fin-suc.fHom {2} {R} c)) (image-char {W}) *> inv (Ring.negative_* {PolyAlgebra (MPoly (Fin 2) R)} {image {W}} {MPoly_Fin-suc.fHom {2} {R} c}))
+      }
+  }
+
+-- | The sum `q_0 + q_1 x + q_2 x^2` in the coordinate ring of the curve.
+\func weierstrassSum.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (q0 q1 q2 : MPoly (Fin 2) R) : WeierstrassRing W
+  => quadraticSum (weierstrassCover W) (WeierstrassRing.coord W 0) q0 q1 q2
+
+-- | The coefficients of an element of the coordinate ring are unique.
+\lemma weierstrassSum-zero.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {q0 q1 q2 : MPoly (Fin 2) R} (p : weierstrassSum W q0 q1 q2 = 0) : \Sigma (q0 = 0) (q1 = 0) (q2 = 0)
+  => \have t => (weierstrassCover-basis {R} {W} : \Sigma _ _).1 (q0 :: q1 :: q2 :: nil) (quadraticSum.isBigSum {_} {_} {weierstrassCover W} {WeierstrassRing.coord W 0} (q0 :: q1 :: q2 :: nil) *> p) \in (t 0, t 1, t 2)
+
+-- | Homogeneous elements of the coordinate ring have homogeneous coefficients.
+\lemma weierstrassCover-homogen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {b : WeierstrassRing W} {n : Int} (bh : HomogenInt {WeierstrassRing W} b n)
+  : IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) b n \elim n
+  | pos n => \case \elim b, \elim bh \with {
+    | _, inP (q,qh,idp) => homogenPoly-ind (\lam q n => IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) (WeierstrassRing.proj W q) n) (\lam {n} => zeroSum {R} {W} n) (\lam {n} {p} {q} => IsHomogenSum.sum {_} {WeierstrassRing W} {weierstrassCover W} {WeierstrassRing.coord W 0} {WeierstrassRing.proj W p} {WeierstrassRing.proj W q} {n}) (monomial {R} {W}) qh
+  }
+  | neg (suc n) => transportInv (IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) __ _) bh (zeroSum {R} {W} _)
+  \where {
+    \lemma zeroSum.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Int) : IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) 0 n
+      => IsHomogenSum.zero {GradedMPoly (Fin 2) R} {WeierstrassRing W} {weierstrassCover W} {WeierstrassRing.coord W 0} {n}
+
+    \lemma relation.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+      : W.form (weierstrassCover W RingHom.∘ mPolyHom) (WeierstrassRing.coord W 0) (weierstrassCover W (mVar (0 : Fin 2))) (weierstrassCover W (mVar (1 : Fin 2))) = 0
+      => W.form-natural {WeierstrassRing W} {WeierstrassRing W} {weierstrassCover W RingHom.∘ mPolyHom} {WeierstrassRing.scalars W} RingHom.id (weierstrassCover.on-const {R} {W})
+          {WeierstrassRing.coord W 0} {weierstrassCover W (mVar (0 : Fin 2))} {weierstrassCover W (mVar (1 : Fin 2))} {WeierstrassRing.coord W 0} {WeierstrassRing.coord W 1} {WeierstrassRing.coord W 2}
+          idp (weierstrassCover.on-var {R} {W} 0) (weierstrassCover.on-var {R} {W} 1) *> WeierstrassRing.relation {R} {W}
+
+    \lemma multiply.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 3) {b : WeierstrassRing W} {n : Int} (bh : IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) b n)
+      : IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) (WeierstrassRing.coord W j * b) (1 + n) \elim j
+      | 0 => IsHomogenSum.shift {R} {GradedMPoly (Fin 2) R} {WeierstrassRing W} {W} {mPolyHom} GradedMPoly.const-homogen {weierstrassCover W} {WeierstrassRing.coord W 0} {mVar (0 : Fin 2)} {mVar (1 : Fin 2)} (GradedMPoly.var-homogen (0 : Fin 2)) (GradedMPoly.var-homogen (1 : Fin 2)) relation bh
+      | suc j => transport (\lam y => IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) (y * b) (1 + n)) (weierstrassCover.on-var {R} {W} j) $
+          IsHomogenSum.scale {GradedMPoly (Fin 2) R} {WeierstrassRing W} {weierstrassCover W} {WeierstrassRing.coord W 0} {b} {mVar j} {1} {n} (GradedMPoly.var-homogen j) bh
+
+    \lemma monomial.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) (l : Array (Fin 3))
+      : IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) (WeierstrassRing.proj W (mConst r * {MPoly (Fin 3) R} Monoid.BigProd {MPoly (Fin 3) R} (\lam j => mVar (l j)))) l.len \elim l
+      | nil => transportInv (IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) __ 0) (pmap (WeierstrassRing.proj W) (Monoid.ide-right {MPoly (Fin 3) R}) *> inv (weierstrassCover.on-const {R} {W} r)) $
+          IsHomogenSum.ofElement {GradedMPoly (Fin 2) R} {WeierstrassRing W} {weierstrassCover W} {WeierstrassRing.coord W 0} {mConst r} {0} (GradedMPoly.const-homogen r)
+      | j :: l => transportInv (IsHomogenSum (weierstrassCover W) (WeierstrassRing.coord W 0) __ _)
+          (pmap (WeierstrassRing.proj W) (exchange (mConst r) (mVar j) _) *> RingHom.func-* {WeierstrassRing.proj W} {mVar j}) $ multiply j (monomial r l)
+
+    \lemma exchange {M : CMonoid} (a b c : M) : a * (b * c) = b * (a * c)
+      => equation.cMonoid
+  }
+
+-- | The coordinate ring as a graded free module over the ring of polynomials in `y` and `z`.
+\func weierstrassQuadratic.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : QuadraticCover (GradedMPoly (Fin 2) R) (WeierstrassRing W) \cowith
+  | cover => weierstrassCover W
+  | variable => WeierstrassRing.coord W 0
+  | variable-homogen => WeierstrassRing.coord-homogen {R} {W} 0
+  | sum-unique p => weierstrassSum-zero p
+  | sum-homogen bh => weierstrassCover-homogen bh
+
+-- | The coordinates `y` and `z` are regular in the coordinate ring of the curve.
+\lemma weierstrassCoords-regular.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : CMonoid.IsRegularElem {WeierstrassRing W} (weierstrassChartSite.coords W j)
+  => transport (CMonoid.IsRegularElem {WeierstrassRing W}) (weierstrassCover.on-var j) $ basisAlgebra-regular {GradedMPoly (Fin 2) R} {WeierstrassRing W} {weierstrassCover W} weierstrassCover-basis (mVar-regular j)

@@ -1,0 +1,142 @@
+{- | Graded rings with bases of the form `1`, `x`, `x^2`.
+ -   A {QuadraticCover} consists of graded rings `Q` and `B` and an element `x` of `B` of degree 1 such that `B` is a graded free module over `Q` with the basis `1`, `x`, and `x^2`.
+ -   Localizations of `B` at elements of `Q` have the same property ({QuadraticCover.fraction-unique}), and it is compatible with the grading ({QuadraticCover.fraction-twisted}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Module.SubLModule
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassCover
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open Monoid
+\open SubMonoid
+
+-- | The product of a fraction and its denominator.
+\lemma fraction-value {R : CRing} {S : SubMonoid R} {x y : R} {Sy : S y} : inl~ {_} {S} (x,y,Sy) * locR y = locR x
+  => ~-lequiv1 {_} {S} {x * y, y * 1, _} {x, 1, _} equation.cMonoid
+
+\lemma fraction-equal {R L : CRing} {S : SubMonoid R} {i : RingHom R L} (LR : RingLocalization S L i) {c : R} (Sc : S c) {a b : L} (e : a * i c = b * i c) : a = b
+  => (LR.localization-inv Sc).inv-cancel-right e
+
+-- | Properties of sums {quadraticSum} in localizations of rings `Q` and `B`.
+\module QuadraticFractions \where {
+  -- | If the coefficients have a common denominator, then so does the sum.
+  \lemma value {Q B L M : CRing} {cover : RingHom Q B} {iq : RingHom Q L} {ib : RingHom B M} {f : RingHom L M} (comm : \Pi (a : Q) -> f (iq a) = ib (cover a)) {x : B}
+               {q0 q1 q2 : L} {a0 a1 a2 c : Q} (e0 : q0 * iq c = iq a0) (e1 : q1 * iq c = iq a1) (e2 : q2 * iq c = iq a2)
+    : quadraticSum f (ib x) q0 q1 q2 * ib (cover c) = ib (quadraticSum cover x a0 a1 a2)
+    => \have | hom {q : L} {a : Q} (e : q * iq c = iq a) : f q * ib (cover c) = ib (cover a) => pmap (_ *) (inv $ comm c) *> inv f.func-* *> pmap f e *> comm a
+             | t : ib (quadraticSum cover x a0 a1 a2) = ib (cover a0) + ib (cover a1) * ib x + ib (cover a2) * (ib x * ib x) => ib.func-+ *> pmap2 (+) (ib.func-+ *> pmap (_ +) ib.func-*) (ib.func-* *> pmap (_ *) ib.func-*)
+       \in distribute *> pmap2 (+) (pmap2 (+) (hom e0) (pmap (* ib x) (hom e1))) (pmap (* (ib x * ib x)) (hom e2)) *> inv t
+    \where
+      \lemma distribute {M : CRing} {a b c x d : M} : (a + b * x + c * (x * x)) * d = a * d + b * d * x + c * d * (x * x)
+        => equation.cRing
+
+  \lemma denominators {Q L : CRing} {S : SubMonoid Q} {iq : RingHom Q L} (LQ : RingLocalization S L iq) (q0 q1 q2 : L)
+    : ∃ (a0 a1 a2 c : Q) (S c) (q0 * iq c = iq a0) (q1 * iq c = iq a1) (q2 * iq c = iq a2)
+    => \case LQ.localization-surj q0, LQ.localization-surj q1, LQ.localization-surj q2 \with {
+      | inP (a0,c0,s0,e0), inP (a1,c1,s1,e1), inP (a2,c2,s2,e2) => inP (a0 * (c1 * c2), a1 * (c0 * c2), a2 * (c0 * c1), c0 * c1 * c2, S.contains_* (S.contains_* s0 s1) s2,
+          extend {_} {_} {iq} {q0} {a0} {c1 * c2} e0 equation.cMonoid, extend {_} {_} {iq} {q1} {a1} {c0 * c2} e1 equation.cMonoid, extend {_} {_} {iq} {q2} {a2} {c0 * c1} e2 equation.cMonoid)
+    }
+    \where
+      \lemma extend {Q L : CRing} {iq : RingHom Q L} {q : L} {a d c c' : Q} (e : q * iq c = iq a) (p : c' = c * d) : q * iq c' = iq (a * d)
+        => pmap (\lam c => q * iq c) p *> pmap (q *) iq.func-* *> inv *-assoc *> pmap (* iq d) e *> inv iq.func-*
+
+  \lemma unique {Q B L M : CRing} {cover : RingHom Q B} {x : B} (u : \Pi {q0 q1 q2 : Q} -> quadraticSum cover x q0 q1 q2 = 0 -> \Sigma (q0 = 0) (q1 = 0) (q2 = 0)) {h : Q}
+                {iq : RingHom Q L} (LQ : RingLocalization (powers h) L iq) {ib : RingHom B M} (LB : RingLocalization (powers (cover h)) M ib)
+                {f : RingHom L M} (comm : \Pi (a : Q) -> f (iq a) = ib (cover a)) {q0 q1 q2 : L} (e : quadraticSum f (ib x) q0 q1 q2 = 0) : \Sigma (q0 = 0) (q1 = 0) (q2 = 0)
+    => \case denominators LQ q0 q1 q2 \with {
+      | inP (a0,a1,a2,c,cp,e0,e1,e2) => \case Localization.localization-inj1 LB (inv (value {Q} {B} {L} {M} {cover} {iq} {ib} {f} comm e0 e1 e2) *> pmap (* _) e *> M.zro_*-left *> inv ib.func-zro) \with {
+        | inP (m,r) => \have t => u $ inv (quadraticSum.scale {_} {_} {cover} {x} {pow h m} {a0} {a1} {a2}) *> *-comm *> pmap (_ *) cover.func-pow *> r *> B.zro_*-left
+                       \in (cancel LQ cp e0 t.1, cancel LQ cp e1 t.2, cancel LQ cp e2 t.3)
+      }
+    }
+    \where
+      \lemma cancel {Q L : CRing} {h : Q} {iq : RingHom Q L} (LQ : RingLocalization (powers h) L iq) {q : L} {a c : Q} (cp : powers h c) (e : q * iq c = iq a) {m : Nat} (r : pow h m * a = 0) : q = 0
+        => \have | u => LQ.localization-inv cp
+                 | v => LQ.localization-inv (inP (m,idp) : powers h (pow h m))
+           \in u.inv-cancel-right $ v.inv-cancel-right $ pmap (* _) e *> inv iq.func-* *> pmap iq (*-comm *> r) *> iq.func-zro *> inv (pmap (* _) L.zro_*-left *> L.zro_*-left)
+}
+
+-- | A graded ring which is a free module with the basis `1`, `x`, and `x^2`, where `x` has degree 1.
+\record QuadraticCover (Q B : GradedCRing) {
+  | cover : GradedHom Q B 1
+  | variable : B
+  | variable-homogen : isHomogen variable 1
+  | sum-unique {q0 q1 q2 : Q} : quadraticSum cover variable q0 q1 q2 = 0 -> \Sigma (q0 = 0) (q1 = 0) (q2 = 0)
+  | sum-homogen {b : B} {n : Int} : HomogenInt b n -> IsHomogenSum cover variable b n
+
+  -- | The homomorphism between localizations.
+  \func fractionHom {h : Q} {g : B} (p : cover h = g) : RingHom (LocRing (powers h)) (LocRing (powers g))
+    => locMap cover (inP (1, LDiv.make 1 $ ide-right *> p *> inv ide-left))
+
+  \lemma fractionHom_locR {h : Q} {g : B} (p : cover h = g) (a : Q) : fractionHom p (locR a) = locR (cover a)
+    => locMap.on-locR {Q} {B} {cover} {h} {g} {inP (1, LDiv.make 1 $ ide-right *> p *> inv ide-left)}
+
+  -- | The sum `q_0 + q_1 x + q_2 x^2` in the localization.
+  \func fractionSum {h : Q} {g : B} (p : cover h = g) (q0 q1 q2 : LocRing (powers h)) : LocRing (powers g)
+    => quadraticSum (fractionHom p) (locR variable) q0 q1 q2
+
+  \lemma fraction-unique {h : Q} {g : B} {p : cover h = g} {q0 q1 q2 : LocRing (powers h)} (e : fractionSum p q0 q1 q2 = 0) : \Sigma (q0 = 0) (q1 = 0) (q2 = 0) \elim p
+    | idp => QuadraticFractions.unique {Q} {B} {LocRing (powers h)} {LocRing (powers (cover h))} {cover} {variable} sum-unique {h} {locR} LocRing.isLocalization {locR} LocRing.isLocalization {fractionHom idp} (fractionHom_locR idp) e
+
+  -- | Fractions of degree `n` have coefficients of degrees `n`, `n - 1`, and `n - 2`.
+  \lemma fraction-twisted {h : Q} {d : Nat} (hh : isHomogen h d) {g : B} {p : cover h = g} {n : Int} {z : LocRing (powers g)} (zt : IsTwisted n z)
+    : ∃ (q0 q1 q2 : LocRing (powers h)) (IsTwisted n q0) (IsTwisted (n - 1) q1) (IsTwisted (n - 2) q2) (z = fractionSum p q0 q1 q2) \elim p, zt
+    | idp, inP ((y1,_,inP (m,idp)),zp,k,y2h,y1h) => \case sum-homogen y1h, B.degree-unique y2h (transport (isHomogen __ _) cover.func-pow $ cover.func-homogen $ Q.homogen-pow hh) \with {
+      | inP (q0,q1,q2,q0h,q1h,q2h,e), inr k=dm =>
+        \have hm : isHomogen (pow h m) k => transportInv (isHomogen _) k=dm $ Q.homogen-pow hh
+        \in inP (inl~ (q0, pow h m, inP (m,idp)), inl~ (q1, pow h m, inP (m,idp)), inl~ (q2, pow h m, inP (m,idp)),
+                 inP (_, idp, k, hm, q0h), inP (_, idp, k, hm, transport (HomogenInt q1) linarith q1h), inP (_, idp, k, hm, transport (HomogenInt q2) linarith q2h),
+                 zp *> pmap (\lam b => inl~ {B} {powers (cover h)} (b, pow (cover h) m, inP (m,idp))) e *> inv sum-value)
+      | _, inl h=0 =>
+        \have t : 0 = {LocRing (powers (cover h))} 1 => (RingLocalization.loc-trivial-char {LocRing.isLocalization {B} {powers (cover h)}}).2 $ transport (powers (cover h)) h=0 $ inP (m,idp)
+        \in inP (0, 0, 0, IsTwisted.zero, IsTwisted.zero, IsTwisted.zero, trivial t)
+    }
+    \where {
+      \lemma trivial {R : Ring} (t : 0 = {R} 1) {a b : R} : a = b
+        => inv ide-left *> pmap (* a) (inv t) *> R.zro_*-left *> inv R.zro_*-left *> pmap (* b) t *> ide-left
+
+      \lemma sum-value {h q0 q1 q2 : Q} {m : Nat}
+        : fractionSum {_} {h} idp (inl~ (q0, pow h m, inP (m,idp))) (inl~ (q1, pow h m, inP (m,idp))) (inl~ (q2, pow h m, inP (m,idp))) = inl~ (quadraticSum cover variable q0 q1 q2, pow (cover h) m, inP (m,idp))
+        => fraction-equal {B} {LocRing (powers (cover h))} {powers (cover h)} {locR} LocRing.isLocalization (inP (m,idp) : powers (cover h) (pow (cover h) m)) $
+            pmap (_ *) (pmap locR (inv cover.func-pow)) *> QuadraticFractions.value {Q} {B} {LocRing (powers h)} {LocRing (powers (cover h))} {cover} {locR} {locR} {fractionHom idp} (fractionHom_locR idp) {variable} {_} {_} {_} {q0} {q1} {q2} {pow h m} fraction-value fraction-value fraction-value *> inv fraction-value
+    }
+
+  -- | The homomorphism between localizations preserves the degree.
+  \lemma fractionHom-twisted {h : Q} {g : B} (p : cover h = g) {n : Int} {q : LocRing (powers h)} (qt : IsTwisted n q) : IsTwisted n (fractionHom p q) \elim p, qt
+    | idp, inP ((y1,_,inP (m,idp)),qp,k,y2h,y1h) => inP ((cover y1, pow (cover h) m, inP (m,idp)),
+        locMap-value qp, k, transport (isHomogen __ _) cover.func-pow $ cover.func-homogen y2h, hom-int y1h)
+    \where {
+      \lemma locMap-value {h : Q} {q : LocRing (powers h)} {y : Q} {m : Nat} (e : q = inl~ (y, pow h m, inP (m,idp))) : fractionHom idp q = inl~ (cover y, pow (cover h) m, inP (m,idp))
+        => fraction-equal {B} {LocRing (powers (cover h))} {powers (cover h)} {locR} LocRing.isLocalization (inP (m,idp) : powers (cover h) (pow (cover h) m)) $
+            pmap (_ *) (pmap locR (inv cover.func-pow) *> inv (fractionHom_locR idp (pow h m))) *> inv (fractionHom idp).func-* *> pmap (fractionHom idp) (pmap (* locR (pow h m)) e *> fraction-value) *> fractionHom_locR idp y *> inv fraction-value
+
+      \lemma hom-int {y : Q} {n : Int} (yh : HomogenInt y n) : HomogenInt (cover y) n \elim n
+        | pos n => cover.func-homogen yh
+        | neg (suc n) => pmap cover yh *> cover.func-zro
+    }
+
+  -- | The converse of {fraction-twisted}.
+  \lemma twisted-sum {h : Q} {g : B} {p : cover h = g} {n : Int} {q0 q1 q2 : LocRing (powers h)} (q0t : IsTwisted n q0) (q1t : IsTwisted (n - 1) q1) (q2t : IsTwisted (n - 2) q2)
+    : IsTwisted n (fractionSum p q0 q1 q2)
+    => \have xt : IsTwisted 1 (locR variable) => IsTwisted.fromHomogen {B} {powers g} variable-homogen
+       \in SubLModule.contains_+ {twistSubmodule (powers g) n} (SubLModule.contains_+ {twistSubmodule (powers g) n} (fractionHom-twisted p q0t)
+            (transport (IsTwisted __ _) linarith $ IsTwisted.product (fractionHom-twisted p q1t) xt)) (transport (IsTwisted __ _) linarith $ IsTwisted.product (fractionHom-twisted p q2t) (IsTwisted.product xt xt))
+}
