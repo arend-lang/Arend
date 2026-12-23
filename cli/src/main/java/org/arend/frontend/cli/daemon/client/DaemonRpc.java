@@ -3,6 +3,7 @@ package org.arend.frontend.cli.daemon.client;
 import org.arend.frontend.cli.daemon.DaemonPaths;
 import org.arend.frontend.cli.daemon.LockFile;
 import org.arend.frontend.cli.daemon.wire.SocketAddress;
+import org.arend.util.FileUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -270,8 +271,9 @@ public final class DaemonRpc {
       DaemonPaths d = named.get(i);
       if (d != null) {
         if (!d.libraryHash.equals(chosen.libraryHash)) return null;
-      } else if (Files.exists(Paths.get(positional.get(i)))) {
-        return null;
+      } else {
+        Path path = FileUtils.parsePath(positional.get(i));
+        if (path != null && Files.exists(path)) return null;
       }
     }
     return chosen;

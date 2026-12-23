@@ -108,7 +108,9 @@ public final class DaemonPaths {
       if (warnOnShadow) warnIfShadowed(libName, cwd.libraryConfig, libDirs);
       return cwd;
     }
-    DaemonPaths direct = resolve(Paths.get(libName));
+    Path path = FileUtils.parsePath(libName);
+    if (path == null) return null; // Not a path, such as Module:definition on Windows
+    DaemonPaths direct = resolve(path);
     if (direct != null) return direct;
     for (Path libDir : libDirs) {
       DaemonPaths d = resolve(libDir.resolve(libName));

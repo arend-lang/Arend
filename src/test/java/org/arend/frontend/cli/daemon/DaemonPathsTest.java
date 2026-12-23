@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -54,6 +55,14 @@ public class DaemonPathsTest {
   public void somethingThatIsNotALibraryDoesNotResolve() throws IOException {
     assertNull(DaemonPaths.resolve(tempFolder.newFolder("empty").toPath()));
     assertNull(DaemonPaths.resolve(tempFolder.newFile("loose.txt").toPath()));
+  }
+
+  /** Windows rejects the colon of {@code Module:definition}; the zero character is rejected everywhere. */
+  @Test
+  public void aNameThatCannotBeAPathDoesNotResolve() throws IOException {
+    List<Path> libDirs = List.of(tempFolder.getRoot().toPath());
+    assertNull(DaemonPaths.resolveByName("Module:definition", libDirs, false));
+    assertNull(DaemonPaths.resolveByName("Module\0definition", libDirs, false));
   }
 
   /** The directory holds the socket, so its permissions are the daemon's access control. */

@@ -284,7 +284,10 @@ public class WarmServerDiagnosticsTest {
 
     for (int i = 1; i <= 2; i++) {
       String output = run("lib").output();
-      assertFalse("run " + i + ": a clean module is listed in\n" + output, output.contains("] Fine"));
+      // Not just "] Fine": the progress line may be "[1/3] Fine"
+      for (String mark : new String[] {"[·]", "[◯]", "[✗]"}) {
+        assertFalse("run " + i + ": a clean module is listed in\n" + output, output.contains(mark + " Fine"));
+      }
       int goals = output.indexOf("[◯] Goals   1 goal");
       int broken = output.indexOf("[✗] Broken  2 errors, 1 goal");
       assertTrue("run " + i + ": wrong list in\n" + output, goals >= 0 && broken > goals);

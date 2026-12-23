@@ -174,8 +174,8 @@ public final class CliSetup {
 
     Collection<String> argFiles = cmdLine.getArgList();
     for (String fileName : argFiles) {
-      Path path = Paths.get(fileName);
-      if (Files.exists(path)) {
+      Path path = FileUtils.parsePath(fileName);
+      if (path != null && Files.exists(path)) {
         if (Files.isDirectory(path)) {
           loadFileLibrary(ctx, path.resolve(FileUtils.LIBRARY_CONFIG_FILE), ctx.requestedLibraries);
         } else if (path.endsWith(FileUtils.LIBRARY_CONFIG_FILE)) {
@@ -244,7 +244,9 @@ public final class CliSetup {
     for (String positional : cmdLine.getArgList()) {
       // A positional may name the library the way classifyRequestedTargets accepts one, which
       // includes a path: `arend .` is the library in the current directory.
-      if (loadedLibNames.contains(positional) || Files.exists(against(clientCwd, positional))) continue;
+      if (loadedLibNames.contains(positional)) continue;
+      Path path = against(clientCwd, positional);
+      if (path != null && Files.exists(path)) continue;
       if (positional.indexOf(':') >= 0) {
         // parseFullName reports what is wrong with it and returns null.
         Pair<ModulePath, LongName> parsed = ctx.parseFullName(positional);
@@ -326,10 +328,13 @@ public final class CliSetup {
 
   // ───────── helpers ─────────
 
-  /** {@code path} as the client would have seen it: resolved against {@code clientCwd} if given. */
+  /**
+   * {@code path} as the client would have seen it: resolved against {@code clientCwd} if given.
+   * Returns null if it cannot be a path on this system.
+   */
   private static Path against(String clientCwd, String path) {
-    Path p = Paths.get(path);
-    return clientCwd == null || p.isAbsolute() ? p : Paths.get(clientCwd).resolve(p);
+    Path p = FileUtils.parsePath(path);
+    return p == null || clientCwd == null || p.isAbsolute() ? p : Paths.get(clientCwd).resolve(p);
   }
 
   private static void loadLibrary(CommandContext ctx, SourceLibrary library) {

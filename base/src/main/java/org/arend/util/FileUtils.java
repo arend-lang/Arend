@@ -7,6 +7,7 @@ import org.arend.ext.module.ModulePath;
 import org.arend.library.error.LibraryIOError;
 import org.arend.module.error.ExceptionError;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -37,6 +38,19 @@ public class FileUtils {
 
   public static Path defaultLogFile() {
     return configDir().resolve(LOG_FILE);
+  }
+
+  /**
+   * For a string that may be something other than a path, such as {@code Module:definition}, which Windows rejects because of the colon.
+   *
+   * @return null if the string cannot be a path on this system.
+   */
+  public static @Nullable Path parsePath(String path) {
+    try {
+      return Paths.get(path);
+    } catch (InvalidPathException e) {
+      return null;
+    }
   }
 
   private static Path baseFile(Path root, ModulePath modulePath) {
