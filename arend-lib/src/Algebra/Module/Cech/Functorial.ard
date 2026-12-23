@@ -1,0 +1,133 @@
+{- | Functoriality of Čech cohomology with respect to maps of presheaves of modules.
+ -   The maps {cechCohomologyHom} preserve identity maps and compositions, and they commute with the maps induced by sublists ({cechCohomologyHom-sublist}).
+ -   Thus, a map of presheaves induces a map between the cohomology modules which do not depend on a cover ({coverCohomologyHom}).
+ -   Isomorphisms of presheaves induce isomorphisms in cohomology ({cechCohomologyHom-equiv}, {coverCohomologyHom-equiv}).
+ -}
+
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.Exact
+\import Algebra.Module.Cech.Sublist
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | The identity map of a presheaf of modules.
+\func presheafId.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) : LinearPresheafHom A A \cowith
+  | homOver w => LinearMap.id
+  | homOver-natural _ {_} => idp
+
+-- | The composition of maps of presheaves of modules.
+\func presheafCompose.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} (g : LinearPresheafHom B C) (f : LinearPresheafHom A B) : LinearPresheafHom A C \cowith
+  | homOver w => g w LinearMap.∘ f w
+  | homOver-natural p {_} => pmap (g _) (f.homOver-natural p) *> g.homOver-natural p
+
+-- | The inverse of a map of presheaves of modules which is bijective over all elements.
+\func presheafInverse.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (e : \Pi (w : L) -> IsEquiv (f w)) : LinearPresheafHom B A \cowith
+  | homOver w => linearMap-inverse (f w) (e w)
+  | homOver-natural {v} {w} p {x} => IsEquiv.isInj (e v) $ IsEquiv.f_ret (e v) {B.restrict p x} *> pmap (B.restrict p) (inv $ IsEquiv.f_ret (e w)) *> inv (f.homOver-natural p)
+
+\lemma cechMap-comp.{u} {R : Ring} {L : MeetSemilattice} {Rel : L -> L -> \Prop} {A B C : LinearPresheaf.{u} R L}
+                        (f : LinearPresheafMap RingHom.id Rel A B) (g : LinearPresheafMap RingHom.id Rel B C) (h : LinearPresheafMap RingHom.id Rel A C)
+                        (gf : \Pi {w w' w'' : L} (r : Rel w w') (s : Rel w' w'') (t : Rel w w'') (a : A.sections w) -> g.linearOver s (f.linearOver r a) = h.linearOver t a)
+                        {n : Nat} (l : Array L n) (step : \Pi (j : Fin n) {w w' : L} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l j)) {w w' w'' : L} (r : Rel w w') (s : Rel w' w'') (t : Rel w w'') (k : Nat)
+                        (a : CochainComplex.cochains {augmentedCech A w l} k)
+  : ComplexPresheafMap.mapOver {cechMap g l l step} s k (ComplexPresheafMap.mapOver {cechMap f l l step} r k a) = ComplexPresheafMap.mapOver {cechMap h l l step} t k a \elim n, l, k
+  | 0, nil, 0 => gf r s t a
+  | 0, nil, suc k => idp
+  | suc n, u :: l, 0 => cechMap-comp f g h gf l (\lam j => step (suc j)) r s t 0 a
+  | suc n, u :: l, suc k => ext (cechMap-comp f g h gf l (\lam j => step (suc j)) r s t (suc k) a.1, cechMap-comp f g h gf l (\lam j => step (suc j)) (step 0 r) (step 0 s) (step 0 t) k a.2)
+
+\lemma cechMap-id.{u} {R : Ring} {L : MeetSemilattice} {Rel : L -> L -> \Prop} {A : LinearPresheaf.{u} R L}
+                      (f : LinearPresheafMap RingHom.id Rel A A) (fp : \Pi {w : L} (r : Rel w w) (a : A.sections w) -> f.linearOver r a = a)
+                      {n : Nat} (l : Array L n) (step : \Pi (j : Fin n) {w w' : L} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l j)) {w : L} (r : Rel w w) (k : Nat)
+                      (a : CochainComplex.cochains {augmentedCech A w l} k) : ComplexPresheafMap.mapOver {cechMap f l l step} r k a = a \elim n, l, k
+  | 0, nil, 0 => fp r a
+  | 0, nil, suc k => idp
+  | suc n, u :: l, 0 => cechMap-id f fp l (\lam j => step (suc j)) r 0 a
+  | suc n, u :: l, suc k => ext (cechMap-id f fp l (\lam j => step (suc j)) r (suc k) a.1, cechMap-id f fp l (\lam j => step (suc j)) (step 0 r) k a.2)
+
+-- | The maps of Čech complexes induced by maps of presheaves commute with the maps induced by sublists.
+\lemma cechMap-sublist.{u} {R : Ring} {L : MeetSemilattice} {Rel : L -> L -> \Prop} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafMap RingHom.id Rel A B)
+                           {l l' : Array L} (s : Sublist l l') (step : \Pi (j : Fin l.len) {w w' : L} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l j)) (step' : \Pi (j : Fin l'.len) {w w' : L} -> Rel w w' -> Rel (w ∧ l' j) (w' ∧ l' j))
+                           {w v w' v' : L} (r : Rel w w') (r' : Rel v v') (p : v <= w) (p' : v' <= w') (k : Nat) (a : CochainComplex.cochains {augmentedCech A w l} k)
+  : ComplexPresheafMap.mapOver {cechMap f (\new l') (\new l') step'} r' k (ComplexPresheafMap.mapOver {cechSublist A s} p k a) = ComplexPresheafMap.mapOver {cechSublist B s} p' k (ComplexPresheafMap.mapOver {cechMap f (\new l) (\new l) step} r k a) \elim l, l', s, k
+  | nil, _, sublist-nil idp, 0 => f.linearOver-natural
+  | nil, _, sublist-nil idp, suc k => idp
+  | x :: l, l', sublist-drop s, 0 => cechMap-sublist f s (\lam j => step (suc j)) step' r r' p p' 0 a
+  | x :: l, l', sublist-drop s, suc k => cechMap-sublist f s (\lam j => step (suc j)) step' r r' p p' (suc k) a.1
+  | x :: l, _, sublist-keep idp _ s, 0 => cechMap-sublist f s (\lam j => step (suc j)) (\lam j => step' (suc j)) r r' p p' 0 a
+  | x :: l, _, sublist-keep idp _ s, suc k => ext (cechMap-sublist f s (\lam j => step (suc j)) (\lam j => step' (suc j)) r r' p p' (suc k) a.1,
+                                                   cechMap-sublist f s (\lam j => step (suc j)) (\lam j => step' (suc j)) (step 0 r) (step' 0 r') _ _ k a.2)
+
+\lemma cechCohomologyHom-id.{u} {R : Ring} {L : MeetSemilattice} (A : LinearPresheaf.{u} R L) (w : L) {n : Nat} (l : Array L n) {k : Nat} (c : cechCohomology A w l k) : cechCohomologyHom (presheafId A) w l k c = c
+  => cohomologyMap-id {R} {cechComplex A w l} (shiftMap (cechHom (presheafId A) w l)) (\lam k => cechMap-id (LinearPresheafHom.toMap {presheafId A}) (\lam r a => A.restrict-id) l (\lam j => pmap (∧ l j)) idp (suc k)) c
+
+\lemma cechCohomologyHom-comp.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} (g : LinearPresheafHom B C) (f : LinearPresheafHom A B) (w : L) {n : Nat} (l : Array L n) {k : Nat} (c : cechCohomology A w l k)
+  : cechCohomologyHom g w l k (cechCohomologyHom f w l k c) = cechCohomologyHom (presheafCompose g f) w l k c
+  => cohomologyMap-comp {R} {cechComplex A w l} {cechComplex B w l} {cechComplex C w l} (shiftMap (cechHom f w l)) (shiftMap (cechHom g w l)) (shiftMap (cechHom (presheafCompose g f) w l))
+      (\lam k => cechMap-comp f.toMap g.toMap (LinearPresheafHom.toMap {presheafCompose g f}) (\lam r s t a => pmap (C.restrict _) (g.homOver-natural _) *> C.restrict-comp) l (\lam j => pmap (∧ l j)) idp idp idp (suc k)) c
+
+-- | The map induced by a map of presheaves commutes with the map induced by a sublist.
+\lemma cechCohomologyHom-sublist.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (w : L) {l l' : Array L} (s : Sublist l l') {k : Nat} (c : cechCohomology A w l k)
+  : cechCohomologyHom f w (\new l') k (cechCohomologyMap A w s k c) = cechCohomologyMap B w s k (cechCohomologyHom f w (\new l) k c)
+  => \let | g : CochainMap (cechComplex A w l) (cechComplex A w l') => cechSublistMap A w s
+          | h : CochainMap (cechComplex A w l') (cechComplex B w l') => shiftMap (cechHom f w (\new l'))
+     \in cohomologyMap-comp {R} {cechComplex A w l} {cechComplex A w l'} {cechComplex B w l'} g h (cochainCompose {R} {cechComplex A w l} {cechComplex A w l'} {cechComplex B w l'} h g) (\lam k x => idp) c *>
+          inv (cohomologyMap-comp {R} {cechComplex A w l} {cechComplex B w l} {cechComplex B w l'} (shiftMap (cechHom f w (\new l))) (cechSublistMap B w s) (cochainCompose {R} {cechComplex A w l} {cechComplex A w l'} {cechComplex B w l'} h g)
+            (\lam k x => inv $ cechMap-sublist f.toMap s (\lam j => pmap (∧ l j)) (\lam j => pmap (∧ l' j)) idp idp <=-refl <=-refl (suc k) x) c)
+  \where {
+    \func cochainCompose.{u} {R : Ring} {C D E : CochainComplex.{u} R} (g : CochainMap D E) (f : CochainMap C D) : CochainMap C E \cowith
+      | hom n => g n LinearMap.∘ f n
+      | hom_diff => pmap (g _) f.hom_diff *> g.hom_diff
+  }
+
+\lemma cechCohomologyHom-cong.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} {f g : LinearPresheafHom A B} (p : \Pi (w : L) (x : A.sections w) -> f w x = g w x) (w : L) {n : Nat} (l : Array L n) {k : Nat} (c : cechCohomology A w l k)
+  : cechCohomologyHom f w l k c = cechCohomologyHom g w l k c
+  => pmap (\lam (h : LinearPresheafHom A B) => cechCohomologyHom h w l k c) (exts \lam w => exts (p w))
+
+-- | An isomorphism of presheaves induces an isomorphism in Čech cohomology.
+\lemma cechCohomologyHom-equiv.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (e : \Pi (w : L) -> IsEquiv (f w)) (w : L) {n : Nat} (l : Array L n) (k : Nat) : IsEquiv (cechCohomologyHom f w l k)
+  => \let g => presheafInverse f e
+     \in inP \new QEquiv {
+       | ret => cechCohomologyHom g w l k
+       | ret_f c => cechCohomologyHom-comp g f w l c *> cechCohomologyHom-cong {_} {_} {A} {A} {presheafCompose g f} {presheafId A} (\lam v x => IsEquiv.ret_f (e v)) w l c *> cechCohomologyHom-id A w l c
+       | f_sec c => cechCohomologyHom-comp f g w l c *> cechCohomologyHom-cong {_} {_} {B} {B} {presheafCompose f g} {presheafId B} (\lam v x => IsEquiv.f_ret (e v)) w l c *> cechCohomologyHom-id B w l c
+     }
+
+-- | The map in the cohomology which does not depend on a cover. It exists if every cover from `D` belongs to `C`.
+\func coverCohomologyHom.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) (D : AcyclicCovers.{u} B w) (DC : \Pi {l : Array L} -> D.IsCover l -> C.IsCover l)
+                             (f : LinearPresheafHom A B) (k : Nat) : LinearMap (CoverCohomology C k) (CoverCohomology D k) \cowith
+  | func h => (\lam {l} c => cechCohomologyHom f w (\new l) k (h.1 (DC c)), \lam {l} {l'} c c' s => inv (cechCohomologyHom-sublist f w s _) *> pmap (cechCohomologyHom f w (\new l') k) (h.2 (DC c) (DC c') s))
+  | func-+ => family-ext {_} {_} {B} {w} {D} \lam l c => (cechCohomologyHom f w (\new l) k).func-+
+  | func-*c => family-ext {_} {_} {B} {w} {D} \lam l c => (cechCohomologyHom f w (\new l) k).func-*c
+
+\lemma coverCohomologyHom-id.{u} {R : Ring} {L : MeetSemilattice} {A : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) (CC : \Pi {l : Array L} -> C.IsCover l -> C.IsCover l) {k : Nat} (h : CoverCohomology C k)
+  : coverCohomologyHom C C CC (presheafId A) k h = h
+  => family-ext {_} {_} {A} {w} {C} \lam l c => cechCohomologyHom-id A w (\new l) _ *> pmap (\lam (c : C.IsCover l) => h.1 c) prop-pi
+
+\lemma coverCohomologyHom-comp.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} {w : L} (D : AcyclicCovers.{u} A w) (E : AcyclicCovers.{u} B w) (F : AcyclicCovers.{u} C w)
+                                   (ED : \Pi {l : Array L} -> E.IsCover l -> D.IsCover l) (FE : \Pi {l : Array L} -> F.IsCover l -> E.IsCover l) (FD : \Pi {l : Array L} -> F.IsCover l -> D.IsCover l)
+                                   (g : LinearPresheafHom B C) (f : LinearPresheafHom A B) {k : Nat} (h : CoverCohomology D k)
+  : coverCohomologyHom E F FE g k (coverCohomologyHom D E ED f k h) = coverCohomologyHom D F FD (presheafCompose g f) k h
+  => family-ext {_} {_} {C} {w} {F} \lam l c => cechCohomologyHom-comp g f w (\new l) _ *> pmap (\lam (c : D.IsCover l) => cechCohomologyHom (presheafCompose g f) w (\new l) k (h.1 c)) prop-pi
+
+-- | An isomorphism of presheaves induces an isomorphism in cohomology.
+\lemma coverCohomologyHom-equiv.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} {w : L} (C : AcyclicCovers.{u} A w) (D : AcyclicCovers.{u} B w) (DC : \Pi {l : Array L} -> D.IsCover l -> C.IsCover l) (CD : \Pi {l : Array L} -> C.IsCover l -> D.IsCover l)
+                                    (f : LinearPresheafHom A B) (e : \Pi (v : L) -> IsEquiv (f v)) (k : Nat) : IsEquiv (coverCohomologyHom C D DC f k)
+  => \let g => presheafInverse f e
+     \in inP \new QEquiv {
+       | ret => coverCohomologyHom D C CD g k
+       | ret_f h => family-ext {_} {_} {A} {w} {C} \lam l c => cechCohomologyHom-comp g f w (\new l) _ *> cechCohomologyHom-cong {_} {_} {A} {A} {presheafCompose g f} {presheafId A} (\lam v x => IsEquiv.ret_f (e v)) w (\new l) _ *> cechCohomologyHom-id A w (\new l) _ *> pmap (\lam (c : C.IsCover l) => h.1 c) prop-pi
+       | f_sec h => family-ext {_} {_} {B} {w} {D} \lam l c => cechCohomologyHom-comp f g w (\new l) _ *> cechCohomologyHom-cong {_} {_} {B} {B} {presheafCompose f g} {presheafId B} (\lam v x => IsEquiv.f_ret (e v)) w (\new l) _ *> cechCohomologyHom-id B w (\new l) _ *> pmap (\lam (c : D.IsCover l) => h.1 c) prop-pi
+     }

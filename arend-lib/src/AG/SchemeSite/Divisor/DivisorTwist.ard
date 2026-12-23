@@ -1,0 +1,110 @@
+{- | The line bundles `O(kD)` of an effective Cartier divisor `D` for all integers `k` ({divisorTwist}).
+ -   For `k ≥ 0`, it is `O(kD) = Hom(I_D^k, O)`, and for `k < 0`, it is the ideal `I_D^(-k)`.
+ -   The maps `O(kD) → O((k+1)D)` ({divisorTwistStep}) are induced by the inclusions `I_D^{n+1} ⊆ I_D^n`.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.DivisorBundle
+\import AG.SchemeSite.Divisor.Effective
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Category
+\import AG.SchemeSite.QuasiCoherentIdeal
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization.PointPowers
+\import Algebra.Ring.RingHom
+\import Algebra.Pointed
+\import Arith.Int
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | The inclusion of quasi-coherent ideals as a map of modules.
+\func idealInclusionHom.{u} {X : SchemeSite.{u}} {I J : QuasiCoherentIdeal.{u} X} (IJ : \Pi {a : X} {r : X.R a} -> I a r -> J a r) : ModulePresheafHom I.toModule J.toModule \cowith
+  | hom a => idealIncl {X.R a} {I a} {J a} \lam c => IJ c
+  | hom-natural ba {m} => ext idp
+
+-- | The dual of an inclusion of effective Cartier divisors.
+\func dualInclusionHom.{u} {X : SchemeSite.{u}} {I J : EffectiveCartierDivisor.{u} X} (IJ : \Pi {a : X} {r : X.R a} -> I a r -> J a r) : ModulePresheafHom (divisorBundle J) (divisorBundle I) \cowith
+  | hom a => dualIncl {X.R a} {J a} {I a} \lam c => IJ c
+  | hom-natural {b} {a} ba {g} => dualBundle.restrict-unique I.toModule {b} {a} {ba} \lam m =>
+      pmap (LinearMap.func {dualBundle.restrictMap (EffectiveCartierDivisor.toLineBundle {J}) ba g}) (ext idp) *>
+      dualBundle.restrictMap_restrict {X} {EffectiveCartierDivisor.toLineBundle {J}} {b} {a} {ba} {g} {m.1, IJ m.2} *>
+      inv (dualBundle.restrictMap_restrict {X} {EffectiveCartierDivisor.toLineBundle {I}} {b} {a} {ba} {dualIncl {X.R a} {J a} {I a} (\lam c => IJ c) g} {m})
+
+-- | The map `I → O → Hom(O, O)`.
+\func idealToDualHom.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) : ModulePresheafHom D.toModule (divisorBundle (Monoid.ide {EffectiveDivisorMonoid X})) \cowith
+  | hom a => idealToDual {X.R a} {D a}
+  | hom-natural {b} {a} ba {g} => dualBundle.restrict-unique (EffectiveCartierDivisor.toModule {Monoid.ide {EffectiveDivisorMonoid X}}) {b} {a} {ba} \lam m =>
+      inv (RingHom.func-* {X.R.Func ba}) *> inv dualBundle.restrictMap_restrict
+
+-- | The line bundle `O(kD)`.
+\func divisorTwist.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) (k : Int) : LineBundle.{u} X \elim k
+  | pos n => divisorBundle (pow D n)
+  | neg (suc n) => EffectiveCartierDivisor.toLineBundle {pow D (suc n)}
+
+-- | The map `O(kD) → O((k+1)D)`.
+\func divisorTwistStep.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) (k : Int) : ModulePresheafHom (divisorTwist D k) (divisorTwist D (isuc k)) \elim k
+  | pos n => dualInclusionHom {X} {pow D (suc n)} {pow D n} \lam {a} c => IdealMonoid.product-left {X.R a} {QuasiCoherentIdeal.ideal {pow D n} a} {D a} c
+  | neg 1 => idealToDualHom (pow D 1)
+  | neg (suc (suc n)) => idealInclusionHom {X} {pow D (suc (suc n))} {pow D (suc n)} \lam {a} c => IdealMonoid.product-left {X.R a} {QuasiCoherentIdeal.ideal {pow D (suc n)} a} {D a} c
+
+-- | If `I_D` contains `1` over `a`, then so do its powers.
+\lemma pow-unit.{u} {X : SchemeSite.{u}} {D : EffectiveCartierDivisor.{u} X} {a : X} (D1 : D a 1) (n : Nat) (r : X.R a) : pow D n a r \elim n
+  | 0 => ()
+  | suc n => transport (pow D (suc n) a) ide-left $ Ideal.ideal-right {pow D (suc n) a} {r} $ transport (pow D (suc n) a) ide-left $
+              Ideal.closure-superset {X.R a} {\Sigma (b c : X.R a) (pow D n a b) (D a c)} {IdealMonoid.func (pow D n a) (D a)} (1, 1, pow-unit D1 n 1, D1)
+
+-- | If `I_D` contains `1` over `a`, then the map `O(kD) → O((k+1)D)` is bijective over `a`.
+\lemma divisorTwistStep-equiv.{u} {X : SchemeSite.{u}} {D : EffectiveCartierDivisor.{u} X} {a : X} (D1 : D a 1) (k : Int) : IsEquiv (divisorTwistStep D k a) \elim k
+  | pos n => inP (\new QEquiv {
+    | ret g => dualIncl {X.R a} {pow D (suc n) a} {pow D n a} (\lam _ => pow-unit D1 (suc n) _) g
+    | ret_f g => exts \lam s => pmap g (ext idp)
+    | f_sec g => exts \lam s => pmap g (ext idp)
+  })
+  | neg 1 => inP (\new QEquiv {
+    | ret g => (g (1, ()), pow-unit D1 1 _)
+    | ret_f s => ext ide-left
+    | f_sec g => exts \lam t => inv (LinearMap.func-*c {g} {t.1} {1, ()}) *> pmap g (ext ide-right)
+  })
+  | neg (suc (suc n)) => inP (\new QEquiv {
+    | ret s => (s.1, pow-unit D1 (suc (suc n)) _)
+    | ret_f s => ext idp
+    | f_sec s => ext idp
+  })
+
+-- | If `I_D` contains a regular element over `a`, then the map `O(kD) → O((k+1)D)` is injective over `a`.
+\lemma divisorTwistStep-inj.{u} {X : SchemeSite.{u}} {D : EffectiveCartierDivisor.{u} X} {a : X} {r : X.R a} (Dr : D a r) (rr : CMonoid.IsRegularElem r) (k : Int)
+  {x y : LineBundle.mod-sections {divisorTwist D k} a} (p : divisorTwistStep D k a x = divisorTwistStep D k a y) : x = y \elim k
+  | pos n => exts \lam s => rr $ inv (LinearMap.func-*c {x}) *> pmap x (ext *-comm) *> path (\lam i => LinearMap.func {p i} (s.1 * r, product-mem s.2 Dr)) *> pmap y (ext *-comm) *> LinearMap.func-*c {y}
+  | neg 1 => ext $ inv ide-left *> path (\lam i => LinearMap.func {p i} (1, ())) *> ide-left
+  | neg (suc (suc n)) => ext (pmap __.1 p)
+
+-- | The ideal of `nD` is the `n`-th power of the ideal of `D`.
+\lemma pow-ideal.{u} {X : SchemeSite.{u}} {D : EffectiveCartierDivisor.{u} X} {a : X} (n : Nat)
+  : QuasiCoherentIdeal.ideal {pow D n} a = pow {IdealMonoid} (D a) n \elim n
+  | 0 => idp
+  | suc n => pmap (IdealMonoid.product __ (D a)) (pow-ideal n)
+
+-- | The isomorphism `O ≅ O(0D)`.
+\func divisorTwistZero.{u} {X : SchemeSite.{u}} (D : EffectiveCartierDivisor.{u} X) : ModulePresheafHom (structureModule X) (divisorTwist D 0) \cowith
+  | hom a => \new LinearMap {
+    | func r => idealToDual {X.R a} {IdealLattice.top {X.R a}} (r, ())
+    | func-+ => LinearMap.func-+ {idealToDual {X.R a} {IdealLattice.top {X.R a}}} {_, ()} {_, ()}
+    | func-*c => LinearMap.func-*c {idealToDual {X.R a} {IdealLattice.top {X.R a}}} {_} {_, ()}
+  }
+  | hom-natural {b} {a} ba {r} => dualBundle.restrict-unique (EffectiveCartierDivisor.toModule {Monoid.ide {EffectiveDivisorMonoid X}}) {b} {a} {ba} \lam m =>
+      inv (RingHom.func-* {X.R.Func ba}) *> inv dualBundle.restrictMap_restrict
+
+\lemma divisorTwistZero-iso.{u} {X : SchemeSite.{u}} {D : EffectiveCartierDivisor.{u} X} : Iso {QMod X} {structureModule X} {divisorTwist D 0} (divisorTwistZero D)
+  => quasiCoherent-iso {X} {structureModule X} {divisorTwist D 0} (divisorTwistZero D) \lam a => inP (\new QEquiv {
+    | ret g => g (1, ())
+    | ret_f r => ide-left
+    | f_sec g => exts \lam s => inv (LinearMap.func-*c {g} {s.1} {1, ()}) *> pmap g (ext ide-right)
+  })

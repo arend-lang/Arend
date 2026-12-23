@@ -1,0 +1,471 @@
+{- | Powers of the ideal of a point near which the ideal `(u, v)` satisfies `v w = u^3` with `w ≡ 1`.
+ -   Let `A` be an algebra over `R` with a retraction `ε : A → R` whose kernel is the ideal `I = (u, v)`, and let `D = A[1/v]`.
+ -   Suppose that `v w = u^3`, `ε(w) = 1`, `v` and `w` generate the unit ideal, and `u` is regular in `D`.
+ -   Then `I^n / I^{n+1}` and `Hom(I^{n+1}, A) / Hom(I^n, A)` are free of rank 1 over `R`, and the leading coefficients
+ -   {PointChart.lowerLead} and {PointChart.upperLead} give the isomorphisms with `R`.
+ -   Both are computed with the element `t = u^2 / v` of `D`, which satisfies `t u = w` and `t I ⊆ A`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Invertible (DualModule)
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+\record PointChart (R A D : CRing) {
+  | constMap : RingHom R A
+  | eval : RingHom A R
+  | eval-constMap (r : R) : eval (constMap r) = r
+  | ideal : Ideal A
+  -- | The generator `u` of the ideal.
+  | genU : A
+  -- | The generator `v` of the ideal, which is inverted in `D`.
+  | genV : A
+  -- | The element `w` such that `v w = u^3`.
+  | cofactor : A
+  | ideal-genU : ideal genU
+  | ideal-genV : ideal genV
+  | ideal-char {g : A} : ideal g -> ∃ (c d : A) (g = genU * c + genV * d)
+  | eval-genU : eval genU = 0
+  | eval-genV : eval genV = 0
+  | eval-cofactor : eval cofactor = 1
+  | eval-kernel (a : A) : ideal (a - constMap (eval a))
+  | relation : genV * cofactor = genU * genU * genU
+  | cofactor-cover : ∃ (a b : A) (a * genV + b * cofactor = 1)
+  | restr : RingHom A D
+  | restr-inj {a b : A} : restr a = restr b -> a = b
+  | genV-inv : Inv (restr genV)
+  | genU-regular : CMonoid.IsRegularElem (restr genU)
+  | restr-loc (d : D) : ∃ (n : Nat) (a : A) (d * pow (restr genV) n = restr a)
+
+  -- | The element `t = u^2 / v`.
+  \func elemT : D
+    => restr genU * restr genU * genV-inv.inv
+
+  \lemma elemT-genV : elemT * restr genV = restr genU * restr genU
+    => *-assoc *> pmap (_ *) genV-inv.inv-left *> ide-right
+
+  \lemma elemT-genU : elemT * restr genU = restr cofactor
+    => inv-cancel genV-inv $ *-assoc *> pmap (elemT *) *-comm *> inv *-assoc *> pmap (`* restr genU) elemT-genV *>
+         inv (restr.func-* *> pmap (`* restr genU) restr.func-*) *> pmap restr (inv relation) *> restr.func-* *> *-comm
+
+  -- | The elements of `D` which come from `A`.
+  \func InA (d : D) : \Prop
+    => ∃ (a : A) (restr a = d)
+
+  -- | The unique preimage of an element of `D` which comes from `A`.
+  \lemma preimage {d : D} (p : InA d) : \Sigma (a : A) (restr a = d)
+    \level \lam s s' => ext (restr-inj (s.2 *> inv s'.2))
+    => \case p \with {
+      | inP s => s
+    }
+
+  \lemma inA-restr (a : A) : InA (restr a)
+    => inP (a, idp)
+
+  \lemma inA-+ {d d' : D} (p : InA d) (q : InA d') : InA (d + d')
+    => \case p, q \with {
+      | inP (a,e), inP (b,e') => inP (a + b, restr.func-+ *> pmap2 (+) e e')
+    }
+
+  \lemma inA-* {d d' : D} (p : InA d) (q : InA d') : InA (d * d')
+    => \case p, q \with {
+      | inP (a,e), inP (b,e') => inP (a * b, restr.func-* *> pmap2 (*) e e')
+    }
+
+  -- | The ideal of elements `g` such that `x g` comes from `A`.
+  \func multIdeal (x : D) : Ideal A \cowith
+    | contains g => InA (x * restr g)
+    | contains_zro => inP (0, restr.func-zro *> inv (pmap (x *) restr.func-zro *> zro_*-right))
+    | contains_+ p q => transportInv InA (pmap (x *) restr.func-+ *> ldistr) (inA-+ p q)
+    | ideal-left {c} p => transportInv InA (pmap (x *) restr.func-* *> inv *-assoc *> pmap (`* _) *-comm *> *-assoc) (inA-* (inA-restr c) p)
+
+  -- | The ideal of elements `g` such that `x g` comes from the ideal `I`.
+  \func idealMultIdeal (x : D) : Ideal A \cowith
+    | contains g => ∃ (a : A) (ideal a) (restr a = x * restr g)
+    | contains_zro => inP (0, ideal.contains_zro, restr.func-zro *> inv (pmap (x *) restr.func-zro *> zro_*-right))
+    | contains_+ (inP (a,Ia,e)) (inP (b,Ib,e')) => inP (a + b, ideal.contains_+ Ia Ib, restr.func-+ *> pmap2 (+) e e' *> inv (pmap (x *) restr.func-+ *> ldistr))
+    | ideal-left {c} (inP (a,Ia,e)) => inP (c * a, ideal.ideal-left Ia, restr.func-* *> pmap (_ *) e *> inv (pmap (x *) restr.func-* *> inv *-assoc *> pmap (`* _) *-comm *> *-assoc))
+
+  -- | Elements of `I` vanish at the point.
+  \lemma eval-zero {a : A} (Ia : ideal a) : eval a = 0
+    => \case ideal-char Ia \with {
+      | inP (c,d,p) => pmap eval p *> eval.func-+ *> pmap2 (+) (eval.func-* *> pmap (`* _) eval-genU *> zro_*-left) (eval.func-* *> pmap (`* _) eval-genV *> zro_*-left) *> zro-left
+    }
+
+  -- | Elements vanishing at the point belong to `I`.
+  \lemma eval-ideal {a : A} (p : eval a = 0) : ideal a
+    => transport ideal (pmap (a -) (pmap constMap p *> constMap.func-zro) *> AddGroup.minus_zro) (eval-kernel a)
+
+  -- | The powers of `I`.
+  \func power (n : Nat) : Ideal A
+    => pow {IdealMonoid} ideal n
+
+  \lemma power-mem {x : A} (Ix : ideal x) (n : Nat) : power n (pow x n) \elim n
+    | 0 => ()
+    | suc n => product-mem (power-mem Ix n) Ix
+
+  \lemma power-incl {n : Nat} {g : A} (Pg : power (suc n) g) : power n g
+    => IdealMonoid.product-left Pg
+
+  -- | `t I ⊆ A`.
+  \lemma elemT-ideal {g : A} (Ig : ideal g) : InA (elemT * restr g)
+    => \case ideal-char Ig \with {
+      | inP (c,d,p) => inP (cofactor * c + genU * genU * d, restr.func-+ *> pmap2 (+) restr.func-* (restr.func-* *> pmap (`* restr d) restr.func-*) *>
+                           combine elemT-genU elemT-genV *> inv (pmap (elemT *) (pmap restr p *> restr.func-+ *> pmap2 (+) restr.func-* restr.func-*)))
+    }
+    \where
+      \lemma combine {E : CRing} {t U V W c d : E} (pu : t * U = W) (pv : t * V = U * U) : W * c + U * U * d = t * (U * c + V * d)
+        => rewrite (inv pu, inv pv) equation.cRing
+
+  -- | `t^n I^n ⊆ A`.
+  \lemma elemT-power {n : Nat} {g : A} (Pg : power n g) : InA (pow elemT n * restr g) \elim n
+    | 0 => inP (g, inv ide-left)
+    | suc n => Ideal.closure-univ {A} {_} {IdealMonoid.func (power n) ideal} {multIdeal (pow elemT (suc n))}
+        (\lam s => transportInv InA (pmap (_ *) restr.func-* *> swap) (inA-* (elemT-power s.3) (elemT-ideal s.4))) Pg
+    \where
+      \lemma swap {E : CRing} {P t a b : E} : P * t * (a * b) = P * a * (t * b)
+        => equation.cRing
+
+  -- | If `d u I^n ⊆ A` and `d v I^n ⊆ A`, then `d I^{n+1} ⊆ A`.
+  \lemma mult-step {d : D} {n : Nat} (pu : \Pi {g : A} -> power n g -> InA (d * restr genU * restr g)) (pv : \Pi {g : A} -> power n g -> InA (d * restr genV * restr g))
+                   {g : A} (Pg : power (suc n) g) : InA (d * restr g)
+    => Ideal.closure-univ {A} {_} {IdealMonoid.func (power n) ideal} {multIdeal d}
+        (\lam s => \case ideal-char s.4 \with {
+          | inP (c,c',e) => transportInv InA (pmap (\lam b => d * restr (s.1 * b)) e *> pmap (d *) (restr.func-* *> pmap (_ *) (restr.func-+ *> pmap2 (+) restr.func-* restr.func-*)) *> expand)
+                              (inA-+ (inA-* (pu s.3) (inA-restr c)) (inA-* (pv s.3) (inA-restr c')))
+        }) Pg
+    \where
+      \lemma expand {E : CRing} {d a U C V C' : E} : d * (a * (U * C + V * C')) = d * U * a * C + d * V * a * C'
+        => equation.cRing
+
+  -- | The element `x = u / v` of `D`.
+  \func elemX : D
+    => restr genU * genV-inv.inv
+
+  \lemma elemX-genV : elemX * restr genV = restr genU
+    => *-assoc *> pmap (_ *) genV-inv.inv-left *> ide-right
+
+  \lemma elemX-genU : elemX * restr genU = elemT
+    => *-assoc *> pmap (restr genU *) *-comm *> inv *-assoc
+
+  -- | `x I^2 ⊆ A`.
+  \lemma elemX-ideal {g : A} (Pg : power 2 g) : InA (elemX * restr g)
+    => mult-step {_} {elemX} {1} (\lam {g} Pg => transportInv InA (pmap (`* restr g) elemX-genU) (elemT-ideal (IdealMonoid.product-right {A} {power 0} {ideal} Pg)))
+                             (\lam {g} _ => transportInv InA (pmap (`* restr g) elemX-genV) (inA-* (inA-restr genU) (inA-restr g))) Pg
+
+  \lemma elemX-lead : elemX * restr (pow genU 2) = restr cofactor
+    => pmap (elemX *) (restr.func-pow {genU} {2} *> pmap (`* _) ide-left) *> inv *-assoc *> pmap (`* restr genU) elemX-genU *> elemT-genU
+
+  -- | `v^(-1) I^3 ⊆ A`.
+  \lemma elemY-ideal {g : A} (Pg : power 3 g) : InA (genV-inv.inv * restr g)
+    => mult-step {_} {genV-inv.inv} {2} (\lam {g} Pg => transportInv InA (pmap (`* restr g) *-comm) (elemX-ideal Pg))
+                                 (\lam {g} _ => transportInv InA (pmap (`* restr g) genV-inv.inv-left *> ide-left) (inA-restr g)) Pg
+
+  \lemma elemY-lead : genV-inv.inv * restr (pow genU 3) = restr cofactor
+    => pmap (genV-inv.inv *) (restr.func-pow {genU} {3} *> *-comm) *> inv *-assoc *> pmap (`* _) *-comm *> pmap (elemX *) (inv (restr.func-pow {genU} {2})) *> elemX-lead
+
+  -- | `1 I^0 ⊆ A`.
+  \lemma elemOne-ideal {g : A} (Pg : power 0 g) : InA (1 * restr g)
+    => transportInv InA ide-left (inA-restr g)
+
+  -- | Multiplication by an element `d` of `D` with `d I^n ⊆ A` as a linear function on an ideal `J ⊆ I^n`.
+  \func multMap {d : D} {n : Nat} {J : Ideal A} (JP : J <= power n) (p : \Pi {g : A} -> power n g -> InA (d * restr g)) : LinearMap (Ideal.module {J}) (RingLModule A) \cowith
+    | func g => (preimage (p (JP g.2))).1
+    | func-+ {g} {g'} => restr-inj $ (preimage (p (JP (Ideal.contains_+ g.2 g'.2)))).2 *> pmap (d *) restr.func-+ *> ldistr *> inv (restr.func-+ *> pmap2 (+) (preimage (p (JP g.2))).2 (preimage (p (JP g'.2))).2)
+    | func-*c {c} {g} => restr-inj $ (preimage (p (JP (Ideal.ideal-left g.2)))).2 *> pmap (d *) restr.func-* *> inv *-assoc *> pmap (`* _) *-comm *> *-assoc *> inv (restr.func-* *> pmap (_ *) (preimage (p (JP g.2))).2)
+
+  \lemma multMap-char {d : D} {n : Nat} {J : Ideal A} {JP : J <= power n} {p : \Pi {g : A} -> power n g -> InA (d * restr g)} {g : Ideal.module {J}}
+    : restr (multMap JP p g) = d * restr g.1
+    => (preimage (p (JP g.2))).2
+
+  -- | The leading coefficient of {multMap} is `ε(d u^n)`.
+  \lemma multMap-lead {d : D} {n : Nat} {J : Ideal A} {JP : J <= power n} {p : \Pi {g : A} -> power n g -> InA (d * restr g)} {a : A} (e : restr a = d * restr (pow genU n)) (Ju : J (pow genU n))
+    : eval (multMap JP p (pow genU n, Ju)) = eval a
+    => pmap eval (restr-inj (multMap-char {_} {d} {n} {J} {JP} {p} {pow genU n, Ju} *> inv e))
+
+  -- | The element of `A` equal to `t^n g`.
+  \func lowerValue {n : Nat} (g : Ideal.module {power n}) : A
+    => (preimage (elemT-power g.2)).1
+
+  \lemma lowerValue-char {n : Nat} {g : Ideal.module {power n}} : restr (lowerValue g) = pow elemT n * restr g.1
+    => (preimage (elemT-power g.2)).2
+
+  -- | Multiplication by `t^n` as a linear function on `I^n`.
+  \func elemTMap (n : Nat) : LinearMap (Ideal.module {power n}) (RingLModule A) \cowith
+    | func => lowerValue
+    | func-+ {g} {g'} => restr-inj $ lowerValue-char {_} {n} {g AddMonoid.+ {Ideal.module {power n}} g'} *> pmap (_ *) restr.func-+ *> ldistr *> inv (restr.func-+ *> pmap2 (+) (lowerValue-char {_} {n} {g}) (lowerValue-char {_} {n} {g'}))
+    | func-*c {c} {g} => restr-inj $ lowerValue-char {_} {n} {c LModule.*c {Ideal.module {power n}} g} *> pmap (_ *) restr.func-* *> inv *-assoc *> pmap (`* _) *-comm *> *-assoc *> inv (restr.func-* *> pmap (_ *) (lowerValue-char {_} {n} {g}))
+
+  -- | `t^n u^n = w^n`.
+  \lemma elemT-pow {n : Nat} : pow elemT n * restr (pow genU n) = restr (pow cofactor n)
+    => pmap (_ *) restr.func-pow *> inv CMonoid.pow_*-comm *> pmap (pow __ n) elemT-genU *> inv restr.func-pow
+
+  -- | The leading coefficient of an element of `I^n`.
+  \func lowerLead (n : Nat) : LinearMap (Ideal.module {power n}) (LModule.pullback eval (RingLModule R)) \cowith
+    | func g => eval (lowerValue g)
+    | func-+ => pmap eval (elemTMap n).func-+ *> eval.func-+
+    | func-*c => pmap eval (elemTMap n).func-*c *> eval.func-*
+
+  -- | Elements of `I^{n+1}` have the leading coefficient `0`.
+  \lemma lowerLead-lower {n : Nat} {g : A} (Pg : power (suc n) g) : lowerLead n (g, power-incl Pg) = 0
+    => \case Ideal.closure-univ {A} {_} {IdealMonoid.func (power n) ideal} {idealMultIdeal (pow elemT n)}
+              (\lam s => inP (lowerValue (s.1,s.3) * s.2, ideal.ideal-left s.4, restr.func-* *> pmap (`* _) (lowerValue-char {_} {n} {s.1, s.3}) *> *-assoc *> inv (pmap (_ *) restr.func-*))) Pg \with {
+         | inP (a,Ia,e) => pmap eval (restr-inj (lowerValue-char {_} {n} {g, power-incl Pg} *> inv e)) *> eval-zero Ia
+       }
+
+  -- | Elements of `I^n` with the leading coefficient `0` belong to `I^{n+1}`.
+  \lemma lowerLead-kernel {n : Nat} {g : Ideal.module {power n}} (z : lowerLead n g = 0) : power (suc n) g.1
+    => \let | a => lowerValue g
+            | Ia : ideal a => eval-ideal z
+            | wg : pow cofactor n * g.1 = pow genU n * a => restr-inj $ restr.func-* *> pmap (`* _) (inv elemT-pow) *> swap *> inv (restr.func-* *> pmap (_ *) lowerValue-char)
+            | I1 : ideal (1 - pow cofactor n) => eval-ideal $ eval.func-minus *> pmap2 (-) eval.func-ide (eval.func-pow *> pmap (pow __ n) eval-cofactor *> pow_ide) *> negative-right
+       \in transport (power (suc n)) split $ (power (suc n)).contains_+ (transportInv (power (suc n)) wg (product-mem (power-mem ideal-genU n) Ia))
+                                                                       (transportInv (power (suc n)) *-comm (product-mem g.2 I1))
+    \where {
+      \lemma swap {E : CRing} {T U G : E} : T * U * G = U * (T * G)
+        => equation.cRing
+
+      \lemma split {E : CRing} {W g : E} : W * g + (1 - W) * g = g
+        => equation.cRing
+    }
+
+  -- | The leading coefficient of `u^n r` is `r`.
+  \lemma lowerLead-surj {n : Nat} (r : R) : lowerLead n (pow genU n * constMap r, (power n).ideal-right (power-mem ideal-genU n)) = r
+    => pmap eval (restr-inj $ lowerValue-char {_} {n} {pow genU n * constMap r, (power n).ideal-right (power-mem ideal-genU n)} *> pmap (_ *) restr.func-* *> inv *-assoc *> pmap (`* _) elemT-pow *> inv restr.func-*) *>
+       eval.func-* *> pmap2 (*) (eval.func-pow *> pmap (pow __ n) eval-cofactor *> pow_ide) (eval-constMap r) *> ide-left
+
+  -- | `v` belongs to `I^2`.
+  \lemma genV-square : power 2 genV
+    => \have | Iw : ideal (1 - cofactor) => eval-ideal $ eval.func-minus *> pmap2 (-) eval.func-ide eval-cofactor *> negative-right
+             | Pv : power 1 genV => transport (power 1) ide-left (product-mem {A} {power 0} {ideal} () ideal-genV)
+             | Pu : power 1 genU => transport (power 1) ide-left (product-mem {A} {power 0} {ideal} () ideal-genU)
+       \in transport (power 2) (split relation) $ (power 2).contains_+ (product-mem {A} {power 1} {ideal} ((power 1).ideal-right Pu) ideal-genU) (product-mem {A} {power 1} {ideal} Pv Iw)
+    \where
+      \lemma split {E : CRing} {u v w : E} (p : v * w = u * u * u) : u * u * u + v * (1 - w) = v
+        => equation.cRing {p}
+
+  -- | Every element of `I^n` is `u^n c` modulo `I^{n+1}`.
+  \lemma power-split {n : Nat} {g : A} (Pg : power n g) : ∃ (c : A) (power (suc n) (g - pow genU n * c)) \elim n
+    | 0 => inP (g, transportInv (power 1) (pmap (g -) ide-left *> negative-right) (power 1).contains_zro)
+    | suc n => \let K : Ideal A => \new Ideal {
+                 | contains g => ∃ (c : A) (power (suc (suc n)) (g - pow genU (suc n) * c))
+                 | contains_zro => inP (0, transportInv (power (suc (suc n))) (pmap (0 -) zro_*-right *> negative-right) (power (suc (suc n))).contains_zro)
+                 | contains_+ (inP (c,p)) (inP (c',p')) => inP (c + c', transportInv (power (suc (suc n))) add-char $ (power (suc (suc n))).contains_+ p p')
+                 | ideal-left {e} (inP (c,p)) => inP (e * c, transportInv (power (suc (suc n))) mult-char $ (power (suc (suc n))).ideal-left p)
+               }
+               \in Ideal.closure-univ {A} {_} {IdealMonoid.func (power n) ideal} {K} (\lam s => \case power-split {_} {n} s.3, ideal-char s.4 \with {
+                 | inP (c,p), inP (c',d',q) => inP (c * c', transportInv (power (suc (suc n))) (gen-char {\this} {A} {s.1} {s.2} {pow genU n} {genU} {genV} {c} {c'} {d'} q) $ (power (suc (suc n))).contains_+ (product-mem {A} {power (suc n)} {ideal} p s.4)
+                     ((power (suc (suc n))).ideal-right $
+                         transport (\lam (J : Ideal A) => J (pow genU n * genV)) (inv (Monoid.pow_+ {IdealMonoid} {ideal} {n} {2})) (product-mem {A} {power n} {power 2} (power-mem ideal-genU n) genV-square)))
+               }) Pg
+    \where {
+      \lemma add-char {E : CRing} {g g' P c c' : E} : g + g' - P * (c + c') = (g - P * c) + (g' - P * c')
+        => equation.cRing
+
+      \lemma mult-char {E : CRing} {e g P c : E} : e * g - P * (e * c) = e * (g - P * c)
+        => equation.cRing
+
+      \lemma gen-char {E : CRing} {a b P U V c c' d' : E} (q : b = U * c' + V * d') : a * b - P * U * (c * c') = (a - P * c) * b + P * V * (c * d')
+        => rewrite q equation.cRing
+    }
+
+  -- | The restriction of linear functions on `I^n` to `I^{n+1}`.
+  \func powerIncl (n : Nat) : LinearMap (DualModule (Ideal.module {power n})) (DualModule (Ideal.module {power (suc n)}))
+    => dualIncl {A} {power n} {power (suc n)} \lam p => power-incl {_} {n} p
+
+  -- | The leading coefficient of a linear function on `I^n`, that is, of an element of `O(n e)`.
+  \func upperLead (n : Nat) : LinearMap (DualModule (Ideal.module {power n})) (LModule.pullback eval (RingLModule R)) \cowith
+    | func g => eval (g (pow genU n, power-mem ideal-genU n))
+    | func-+ => eval.func-+
+    | func-*c => eval.func-*
+
+  -- | Restrictions of linear functions on `I^n` to `I^{n+1}` have the leading coefficient `0`.
+  \lemma upperLead-lower {n : Nat} (g : DualModule (Ideal.module {power n})) : upperLead (suc n) (powerIncl n g) = 0
+    => pmap eval (pmap g (ext *-comm) *> LinearMap.func-*c {g} {genU} {pow genU n, power-mem ideal-genU n}) *> eval.func-* *> pmap (`* _) eval-genU *> zro_*-left
+
+  -- | Linear functions on `I^{n+1}` with the leading coefficient `0` extend to `I^n`.
+  \lemma upperLead-kernel {n : Nat} {g : DualModule (Ideal.module {power (suc n)})} (z : upperLead (suc n) g = 0)
+    : ∃ (h : DualModule (Ideal.module {power n})) (powerIncl n h = g)
+    => \let | vn => pow genV (suc n)
+            | Pv : power (suc n) vn => power-mem ideal-genV (suc n)
+            | vi : Inv (restr vn) => transportInv Inv (restr.func-pow {genV} {suc n}) (Inv.Inv_pow genV-inv {suc n})
+            | b => restr (g (vn,Pv)) * vi.inv
+            | b-char {a : A} (Pa : power (suc n) a) : b * restr a = restr (g (a,Pa)) => *-assoc *> pmap (_ *) *-comm *> inv *-assoc *> inv (pmap (`* _) restr.func-*) *>
+                pmap (\lam x => restr x * vi.inv) (dual-exchange {A} {power (suc n)} g Pv Pa) *> pmap (`* _) (restr.func-* *> *-comm) *> *-assoc *> pmap (_ *) vi.inv-right *> ide-right
+            | gI {a : A} (Pa : power (suc n) a) : ideal (g (a,Pa)) => upper-ideal z Pa
+            | inA {a : A} (Pa : power n a) : InA (b * restr a) => multiplier-ideal $ \case gI (product-mem Pa ideal-genU) \with {
+                | c => inP (_, c, inv (b-char (product-mem Pa ideal-genU)) *> pmap (b *) restr.func-* *> inv *-assoc)
+              }
+            | h => \new LinearMap (Ideal.module {power n}) (RingLModule A) {
+              | func s => (preimage (inA s.2)).1
+              | func-+ {s} {s'} => restr-inj $ (preimage (inA _)).2 *> pmap (b *) restr.func-+ *> ldistr *> inv (restr.func-+ *> pmap2 (+) (preimage (inA s.2)).2 (preimage (inA s'.2)).2)
+              | func-*c {c} {s} => restr-inj $ (preimage (inA _)).2 *> pmap (b *) restr.func-* *> inv *-assoc *> pmap (`* _) *-comm *> *-assoc *> inv (restr.func-* *> pmap (_ *) (preimage (inA s.2)).2)
+            }
+       \in inP (h, exts \lam s => restr-inj $ (preimage (inA (power-incl {_} {n} s.2))).2 *> b-char s.2)
+
+  -- | A linear function on `I^{n+1}` with the leading coefficient `0` maps `I^{n+1}` to `I`.
+  \lemma upper-ideal {n : Nat} {g : DualModule (Ideal.module {power (suc n)})} (z : upperLead (suc n) g = 0) {a : A} (Pa : power (suc n) a) : ideal (g (a,Pa))
+    => \case power-split {_} {suc n} Pa \with {
+      | inP (c,p) => \let | Pu : power (suc n) (pow genU (suc n) * c) => (power (suc n)).ideal-right (power-mem ideal-genU (suc n))
+                           | Pd : power (suc n) (a - pow genU (suc n) * c) => IdealMonoid.product-left {_} {power (suc n)} {ideal} p
+                    \in transport ideal (inv (LinearMap.func-+ {g} {_, Pd} {_, Pu}) *> pmap g (ext minus-cancel)) $
+                          ideal.contains_+ (dual-product g p) (transport ideal (inv (LinearMap.func-*c {g} {c} {pow genU (suc n), power-mem ideal-genU (suc n)}) *> pmap g (ext *-comm)) $ ideal.ideal-left $ eval-ideal z)
+    }
+    \where {
+      \lemma minus-cancel {E : AddGroup} {a b : E} : a - b + b = a
+        => +-assoc *> pmap (a +) negative-left *> zro-right
+    }
+
+  -- | If `d u` comes from `I`, then `d` comes from `A`.
+  \lemma multiplier-ideal {d : D} (p : ∃ (a : A) (ideal a) (restr a = d * restr genU)) : InA d
+    => \case p \with {
+      | inP (a,Ia,e) => \case ideal-char Ia \with {
+        | inP (c,c',q) => cofactor-descent $ inP (cofactor * c + genU * genU * c', inv $ genU-regular $ *-comm *> *-assoc *> pmap (_ *) (inv e) *> inv restr.func-* *>
+            pmap restr (pmap (cofactor *) q *> combine relation) *> restr.func-*)
+      }
+    }
+    \where
+      \lemma combine {E : CRing} {u v w c c' : E} (rel : v * w = u * u * u) : w * (u * c + v * c') = u * (w * c + u * u * c')
+        => equation.cRing {rel}
+
+  -- | If `w d` comes from `A`, then so does `d`.
+  \lemma cofactor-descent {d : D} (p : InA (restr cofactor * d)) : InA d
+    => \case restr-loc d \with {
+      | inP (m,a,e) => cofactor-descent-step p m (transportInv InA e (inA-restr a))
+    }
+
+  \lemma cofactor-descent-step {d : D} (p : InA (restr cofactor * d)) (m : Nat) (q : InA (d * pow (restr genV) m)) : InA d \elim m
+    | 0 => transport InA ide-right q
+    | suc m => cofactor-descent-step p m $ \case cofactor-cover \with {
+      | inP (a0,b0,c) => transport InA (combine (inv (restr.func-+ *> pmap2 (+) restr.func-* restr.func-*) *> pmap restr c *> restr.func-ide)) $
+          inA-+ (inA-* (inA-restr a0) q) (inA-* (transport InA (pmap (_ *) restr.func-pow) (inA-* (inA-restr b0) (inA-restr (pow genV m)))) p)
+    }
+    \where
+      \lemma combine {E : CRing} {A0 B0 V W X P : E} (c : A0 * V + B0 * W = 1) : A0 * (X * (P * V)) + B0 * P * (W * X) = X * P
+        => equation.cRing {c}
+
+  -- | A linear function on `J` maps `J K` to `K`.
+  \lemma dual-product {I K : Ideal A} (g : DualModule (Ideal.module {I})) {a : A} (Pa : IdealMonoid.product I K a) : K (g (a, IdealMonoid.product-left Pa))
+    => \let K' : Ideal A => \new Ideal {
+              | contains a => ∃ (Ia : I a) (K (g (a,Ia)))
+              | contains_zro => inP (I.contains_zro, transportInv K (LinearMap.func-zro {g}) K.contains_zro)
+              | contains_+ (inP (Ia,Ka)) (inP (Ib,Kb)) => inP (I.contains_+ Ia Ib, transportInv K (LinearMap.func-+ {g}) (K.contains_+ Ka Kb))
+              | ideal-left {c} (inP (Ia,Ka)) => inP (I.ideal-left Ia, transportInv K (LinearMap.func-*c {g}) (K.ideal-left Ka))
+            }
+       \in \case Ideal.closure-univ {A} {_} {IdealMonoid.func I K} {K'} (\lam s => inP (I.ideal-right s.3, transportInv K (pmap g (ext *-comm) *> LinearMap.func-*c {g} {s.2} {s.1, s.3} *> *-comm) (K.ideal-left s.4))) Pa \with {
+         | inP (Ia,Ka) => transport K (pmap g (ext idp)) Ka
+       }
+
+  -- | The leading coefficient of `r t^n` is `r`.
+  \lemma upperLead-surj {n : Nat} (r : R) : upperLead n (constMap r *c {DualModule (Ideal.module {power n})} elemTMap n) = r
+    => eval.func-* *> pmap2 (*) (eval-constMap r) (pmap eval (restr-inj $ lowerValue-char {_} {n} {pow genU n, power-mem ideal-genU n} *> elemT-pow) *> eval.func-pow *> pmap (pow __ n) eval-cofactor *> pow_ide) *> ide-right
+
+  -- | Elements of `I` have the leading coefficient `0` as elements of `O`.
+  \lemma upperLead-zero {g : A} (Pg : power 1 g) : upperLead 0 (idealToDual {A} {power 1} (g,Pg)) = 0
+    => pmap eval ide-left *> eval-zero (IdealMonoid.product-right {A} {power 0} {ideal} Pg)
+
+  -- | Elements of `O` with the leading coefficient `0` come from `I`.
+  \lemma upperLead-zero-kernel {g : DualModule (Ideal.module {power 0})} (z : upperLead 0 g = 0) : ∃ (a : Ideal.module {power 1}) (idealToDual {A} {power 1} a = g)
+    => inP ((g (1,()), transport (power 1) ide-left $ product-mem {A} {power 0} {ideal} () (eval-ideal z)), exts \lam s => inv (LinearMap.func-*c {g}) *> pmap g (ext ide-right))
+}
+
+-- | The cancellation of an invertible element.
+\lemma inv-cancel {M : CMonoid} {a b y : M} (yi : Monoid.Inv y) (p : a * y = b * y) : a = b
+  => inv ide-right *> pmap (a *) (inv yi.inv-right) *> inv *-assoc *> pmap (`* _) p *> *-assoc *> pmap (b *) yi.inv-right *> ide-right
+
+-- | Restriction of linear functions along an inclusion of ideals.
+\func dualIncl {A : CRing} {I J : Ideal A} (JI : J <= I) : LinearMap (DualModule (Ideal.module {I})) (DualModule (Ideal.module {J})) \cowith
+  | func g => \new LinearMap {
+    | func s => g (s.1, JI s.2)
+  | func-+ {x} {y} => pmap g (ext idp) *> LinearMap.func-+ {g} {x.1, JI x.2} {y.1, JI y.2}
+  | func-*c {c} {x} => pmap g (ext idp) *> LinearMap.func-*c {g} {c} {x.1, JI x.2}
+  }
+  | func-+ => idp
+  | func-*c => idp
+
+-- | Elements of an ideal as linear functions on the unit ideal.
+\func idealToDual {A : CRing} {J : Ideal A} : LinearMap (Ideal.module {J}) (DualModule (Ideal.module {IdealLattice.top {A}})) \cowith
+  | func g => \new LinearMap {
+    | func s => s.1 * g.1
+    | func-+ => rdistr
+    | func-*c => *-assoc
+  }
+  | func-+ => exts \lam s => ldistr
+  | func-*c => exts \lam s => inv *-assoc *> pmap (`* _) *-comm *> *-assoc
+
+-- | Linear functions on an ideal commute with multiplication by its elements.
+\lemma dual-exchange {A : CRing} {I : Ideal A} (g : DualModule (Ideal.module {I})) {t i : A} (tI : I t) (Ii : I i) : g (t,tI) * i = t * g (i,Ii)
+  => *-comm *> inv (LinearMap.func-*c {g}) *> pmap g (ext *-comm) *> LinearMap.func-*c {g}
+
+-- | A product of elements of `I` and `J` belongs to `I J`.
+\lemma product-mem {A : CRing} {I J : Ideal A} {a b : A} (Ia : I a) (Jb : J b) : IdealMonoid.product I J (a * b)
+  => Ideal.closure-superset {A} {\Sigma (a b : A) (I a) (J b)} {IdealMonoid.func I J} (a, b, Ia, Jb)
+
+-- | The inclusion of ideals as a linear map.
+\func idealIncl {A : CRing} {I J : Ideal A} (IJ : I <= J) : LinearMap (Ideal.module {I}) (Ideal.module {J}) \cowith
+  | func s => (s.1, IJ s.2)
+  | func-+ => ext idp
+  | func-*c => ext idp
+
+{- | A surjection `leadMap : M → R` over `eval : A → R` whose kernel is the image of an injection `step : M' → M`.
+ -   This is the data of a short exact sequence `0 → M' → M → R → 0`.
+ -}
+\record LeadData {A R : CRing} (eval : RingHom A R) {M' M : LModule A} (step : LinearMap M' M)
+  | leadMap : LinearMap M (LModule.pullback eval (RingLModule R))
+  | leadMap-step (s : M') : leadMap (step s) = 0
+  | leadMap-kernel {t : M} : leadMap t = 0 -> ∃ (s : M') (step s = t)
+  | leadMap-surj (r : R) : ∃ (t : M) (leadMap t = r)
+
+-- | The leading coefficient on `Hom(I^{n+1}, A)` for ideals equal to the powers of `I`.
+\func upperLeadData {R A D : CRing} (C : PointChart R A D) {n : Nat} {J J' : Ideal A} (p : J = C.power n) (p' : J' = C.power (suc n)) (JJ : J' <= J)
+  : LeadData C.eval (dualIncl {A} {J} {J'} JJ) \elim p, p'
+  | idp, idp => \new LeadData {
+    | leadMap => C.upperLead (suc n)
+    | leadMap-step g => pmap C.eval (pmap g (ext idp)) *> C.upperLead-lower g
+    | leadMap-kernel z => \case C.upperLead-kernel z \with {
+      | inP (h,e) => inP (h, exts (\lam s => pmap h (ext idp)) *> e)
+    }
+    | leadMap-surj r => inP (C.constMap r *c {DualModule (Ideal.module {C.power (suc n)})} C.elemTMap (suc n), C.upperLead-surj {suc n} r)
+  }
+
+-- | The leading coefficient on `O`, with `I` mapping to `O`.
+\func zeroLeadData {R A D : CRing} (C : PointChart R A D) {J : Ideal A} (p : J = C.power 1)
+  : LeadData C.eval (idealToDual {A} {J}) \elim p
+  | idp => \new LeadData {
+    | leadMap => C.upperLead 0
+    | leadMap-step s => C.upperLead-zero s.2
+    | leadMap-kernel => C.upperLead-zero-kernel
+    | leadMap-surj r => inP (C.constMap r *c {DualModule (Ideal.module {C.power 0})} C.elemTMap 0, C.upperLead-surj {0} r)
+  }
+
+-- | The leading coefficient on `I^{n+1}`, with `I^{n+2}` mapping to it.
+\func lowerLeadData {R A D : CRing} (C : PointChart R A D) {n : Nat} {J J' : Ideal A} (p : J = C.power (suc n)) (p' : J' = C.power (suc (suc n))) (JJ : J' <= J)
+  : LeadData C.eval (idealIncl {A} {J'} {J} JJ) \elim p, p'
+  | idp, idp => \new LeadData {
+    | leadMap => C.lowerLead (suc n)
+    | leadMap-step s => C.lowerLead-lower s.2
+    | leadMap-kernel {t} z => inP ((t.1, C.lowerLead-kernel z), ext idp)
+    | leadMap-surj r => inP ((pow C.genU (suc n) * C.constMap r, (C.power (suc n)).ideal-right (C.power-mem C.ideal-genU (suc n))), C.lowerLead-surj {suc n} r)
+  }
+
+\lemma upperLeadData-char {R A D : CRing} {C : PointChart R A D} {n : Nat} {J J' : Ideal A} {p : J = C.power n} {p' : J' = C.power (suc n)} {JJ : J' <= J}
+  (g : DualModule (Ideal.module {J'})) (Ju : J' (pow C.genU (suc n))) : LeadData.leadMap {upperLeadData C p p' JJ} g = C.eval (g (pow C.genU (suc n), Ju)) \elim p, p'
+  | idp, idp => pmap C.eval (pmap g (ext idp))
+
+\lemma zeroLeadData-char {R A D : CRing} {C : PointChart R A D} {J : Ideal A} {p : J = C.power 1}
+  (g : DualModule (Ideal.module {IdealLattice.top {A}})) : LeadData.leadMap {zeroLeadData C p} g = C.eval (g (1, ())) \elim p
+  | idp => idp

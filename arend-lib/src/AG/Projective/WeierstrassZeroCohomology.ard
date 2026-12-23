@@ -1,0 +1,367 @@
+{- | The cohomology of the line bundles `O(ke)` of the zero section `e` of a Weierstrass curve over any commutative ring `R`, for all integers `k`.
+ -   - If `k > 0`, then `H^0(O(ke))` is free of rank `k` ({zeroCohomology-zero-pos}) and `H^1(O(ke)) = 0` ({zeroCohomology-one-pos}).
+ -   - If `k = 0`, then `H^0` and `H^1` are free of rank 1 ({zeroCohomology-zero-rank}, {zeroCohomology-one-rank}).
+ -   - If `k < 0`, then `H^0(O(ke)) = 0` ({zeroCohomology-zero-neg}) and `H^1(O(ke))` is free of rank `-k` ({zeroCohomology-one-neg}).
+ -   - `H^p(O(ke)) = 0` for `p > 1` ({zeroCohomology-vanish}).
+ -   By {two-charts}, `H^0` and `H^1` are the kernel and the cokernel of a map `O(ke)_Y × O(ke)_Z → O(ke)_{YZ}` ({zeroDiff}).
+ -   The inclusion `O(ke) → O((k+1)e)` is bijective on the charts `Z` and `YZ`, and on the chart `Y` its cokernel is identified with `R`
+ -   by the leading coefficient at `e` ({zeroLead}). The snake lemma gives an exact sequence
+ -   `0 → H^0(O(ke)) → H^0(O((k+1)e)) → R → H^1(O(ke)) → H^1(O((k+1)e)) → 0` ({zeroSnakeAt}).
+ -   The base cases are `k = 0` ({weierstrassTwistCohomology} of `O(0)`) and `H^1(O(3e)) = 0`, since `O(3e) ≅ O(1)` in the Picard group ({zeroTwist-three}).
+ -   The sections `1`, `x`, and `y` have leading coefficient `1` at `e` ({zeroOne-lead}, {zeroX-lead}, {zeroY-lead}),
+ -   so the connecting maps vanish for `k = -1, 1, 2`, and the rest follows by induction ({Algebra.Module.SnakeBasis}).
+ -}
+
+\import AG.Projective.FiniteProj
+\import AG.Projective.FiniteTwist
+\import AG.Projective.Separated
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyFunctor
+\import AG.SchemeSite.Divisor.DivisorBundle
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Module.Cech.TwoCover
+\import Algebra.Module.Basis1
+\import Algebra.Module.ExactBasis
+\import Algebra.Module.SnakeBasis
+\import AG.Projective.QuadraticPresentation
+\import AG.Projective.TwoCharts
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassCohomology
+\import AG.Projective.WeierstrassZeroDivisor
+\import AG.Projective.WeierstrassZeroPoint
+\import AG.SchemeSite.Divisor.DivisorTwist
+\import AG.Projective.WeierstrassCover
+\import AG.SchemeSite.CohomologyFamily
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherentIdeal
+\import AG.SchemeSite.Divisor.Effective
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.TwoTermSnake
+\import Algebra.Module.SubLModule
+\import Algebra.Semiring
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Ring.Localization
+\import Data.Maybe
+\import Paths.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Ring
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.Localization.PointPowers
+\import Order.PartialOrder
+\import Arith.Int
+\import Arith.Nat
+\import Paths
+
+-- | The line bundle `O(ke)`.
+\func zeroTwist.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) : LineBundle.{u} (weierstrassChartSite W)
+  => divisorTwist (weierstrassZeroDivisor W) k
+
+-- | The presheaf on the two charts which computes the cohomology of `O(ke)`.
+\func zeroPresheaf.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int)
+  => twoPresheaf {WeierstrassRing W} {weierstrassChartSite.coords W} {weierstrassChartSite.coords-homogen {R} {W}} (zeroTwist W k) (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W})
+
+-- | The map `M_Y × M_Z → M_YZ` for `O(ke)`.
+\func zeroDiff.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int)
+  => twoChartsDiff {WeierstrassRing W} {weierstrassChartSite.coords W} {weierstrassChartSite.coords-homogen {R} {W}} (zeroTwist W k) (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W})
+
+-- | The constants act on the sections over a face by {faceScalar}.
+\lemma zeroPresheaf-scalar.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : Face 2} (r : R)
+  : siteValue {weierstrassChartSite W} S (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W} r) = faceScalar W S r
+  => siteValue.scalars {weierstrassChartSite W} {R} {\lam S => QuadraticCoordinates.scalar {weierstrassQuadraticCoordinates W} S.1}
+       {\lam TS r => QuadraticCoordinates.scalar-natural {weierstrassQuadraticCoordinates W} TS r} {S} {r} *> ext (pmap locR (weierstrassCover.on-const r))
+
+-- | The map `O(ke) → O((k+1)e)` over a face.
+\func zeroStep.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) (S : Face 2)
+  : LinearMap (LinearPresheaf.sections {zeroPresheaf W k} (just S)) (LinearPresheaf.sections {zeroPresheaf W (isuc k)} (just S)) \cowith
+  | func => divisorTwistStep (weierstrassZeroDivisor W) k S
+  | func-+ => LinearMap.func-+ {divisorTwistStep (weierstrassZeroDivisor W) k S}
+  | func-*c => LinearMap.func-*c {divisorTwistStep (weierstrassZeroDivisor W) k S}
+
+-- | The map `O(ke) → O((k+1)e)` is bijective on the chart `z ≠ 0`.
+\lemma zeroStep-equivZ.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (k : Int) : IsEquiv (zeroStep W k faceZZ)
+  => divisorTwistStep-equiv {_} {weierstrassZeroDivisor W} {faceZZ} (weierstrassZeroIdeal-unit {R} {W} {faceZZ} faceZZ-mem) k
+
+-- | The map `O(ke) → O((k+1)e)` is bijective on the intersection of the charts.
+\lemma zeroStep-equivYZ.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (k : Int) : IsEquiv (zeroStep W k faceYZ)
+  => divisorTwistStep-equiv {_} {weierstrassZeroDivisor W} {faceYZ} (weierstrassZeroIdeal-unit {R} {W} {faceYZ} idp) k
+
+-- | The map `O(ke) → O((k+1)e)` is injective on the chart `y ≠ 0`.
+\lemma zeroStep-injY.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (k : Int) {x y : LinearPresheaf.sections {zeroPresheaf W k} (just faceY)}
+  (p : zeroStep W k faceY x = zeroStep W k faceY y) : x = y
+  => divisorTwistStep-inj {_} {weierstrassZeroDivisor W} {faceY} (zeroIdeal-coord 1) faceCoord-regular k p
+
+-- | The leading coefficient `O((k+1)e) → R` on the chart `y ≠ 0`.
+\func zeroLead.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) : LeadData (zeroEval W) (divisorTwistStep (weierstrassZeroDivisor W) k faceY) \elim k
+  | pos n => upperLeadData (zeroPointChart W) {n} (pow-ideal n) (pow-ideal (suc n)) \lam c => IdealMonoid.product-left c
+  | neg 1 => zeroLeadData (zeroPointChart W) (pow-ideal {_} {weierstrassZeroDivisor W} {faceY} 1)
+  | neg (suc (suc m)) => lowerLeadData (zeroPointChart W) {m} (pow-ideal {_} {weierstrassZeroDivisor W} {faceY} (suc m)) (pow-ideal {_} {weierstrassZeroDivisor W} {faceY} (suc (suc m)))
+      (IdealMonoid.product-left {_} {QuasiCoherentIdeal.ideal {Monoid.pow {EffectiveDivisorMonoid.{u} (weierstrassChartSite.{u} W)} (weierstrassZeroDivisor.{u} W) (suc m)} faceY} {weierstrassZeroIdeal W faceY})
+
+-- | The data of the snake lemma for `0 → O(ke) → O((k+1)e) → O_e → 0`, given the leading coefficient on the chart `y ≠ 0`.
+\func zeroSnake.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int)
+  (L : LeadData (zeroEval W) (divisorTwistStep (weierstrassZeroDivisor W) k faceY))
+  : TwoTermSnake {R} {_} {_} {_} {_} {RingLModule R} (zeroDiff W k) (zeroDiff W (isuc k)) \cowith
+  | sourceMap => \new LinearMap {
+    | func s => (zeroStep W k faceY s.1, zeroStep W k faceZZ s.2)
+    | func-+ => ext ((zeroStep W k faceY).func-+, (zeroStep W k faceZZ).func-+)
+    | func-*c => ext ((zeroStep W k faceY).func-*c, (zeroStep W k faceZZ).func-*c)
+  }
+  | targetMap => zeroStep W k faceYZ
+  | square x => pmap2 (-) (inv (ModulePresheafHom.hom-natural {divisorTwistStep (weierstrassZeroDivisor W) k} _)) (inv (ModulePresheafHom.hom-natural {divisorTwistStep (weierstrassZeroDivisor W) k} _)) *> inv (LinearMap.func-minus {zeroStep W k faceYZ})
+  | sourceMap-inj p => ext (zeroStep-injY k (pmap __.1 p), IsEquiv.isInj (zeroStep-equivZ k) (pmap __.2 p))
+  | targetMap-inj => IsEquiv.isInj (zeroStep-equivYZ k)
+  | targetMap-surj => IsEquiv.isSurj (zeroStep-equivYZ k)
+  | lead => \new LinearMap {
+    | func s => L.leadMap s.1
+    | func-+ => L.leadMap.func-+
+    | func-*c {r} {s} => L.leadMap.func-*c *> pmap (`* _) (pmap (zeroEval W) (zeroPresheaf-scalar {R} {W} {faceY} r) *> zeroEval-scalar r)
+  }
+  | lead-surj r => \case L.leadMap-surj r \with {
+    | inP (t,p) => inP ((t, 0), p)
+  }
+  | lead-sourceMap x => L.leadMap-step x.1
+  | lead-kernel {p} q => \case L.leadMap-kernel q, IsEquiv.isSurj (zeroStep-equivZ k) p.2 \with {
+    | inP (s,e), inP (s',e') => inP ((s,s'), ext (e,e'))
+  }
+
+-- | The sections of `O(ke)` over the two charts, that is, `H^0`.
+\func zeroKernel.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) => IModule (KernelLModule (zeroDiff W k))
+
+-- | The cokernel of {zeroDiff}, that is, `H^1`.
+\func zeroCokernel.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) => twoCokernel (zeroPresheaf W k) nothing (\lam j => just (twoFaces j))
+
+{- | A global section of `O(ne)` given by an element `b` of the ring of the chart `z ≠ 0`.
+ -   On the chart `y ≠ 0`, it is a linear function `h` on `I_e^n` which agrees with multiplication by `b` on the intersection.
+ -}
+\func zeroSection.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (n : Nat) (b : faceRing W faceZZ)
+  (h : LinearMap (Ideal.module {QuasiCoherentIdeal.ideal {Monoid.pow {EffectiveDivisorMonoid (weierstrassChartSite W)} (weierstrassZeroDivisor W) n} faceY}) (RingLModule (faceRing W faceY)))
+  (hp : \Pi (m : Ideal.module {QuasiCoherentIdeal.ideal {Monoid.pow {EffectiveDivisorMonoid (weierstrassChartSite W)} (weierstrassZeroDivisor W) n} faceY}) -> restrictY W (h m) = restrictZ W b * {faceRing W faceYZ} restrictY W m.1)
+  : zeroKernel W (pos n)
+  => \let | D => Monoid.pow {EffectiveDivisorMonoid (weierstrassChartSite W)} (weierstrassZeroDivisor W) n
+          | zMap : LinearMap (Ideal.module {QuasiCoherentIdeal.ideal {D} faceZZ}) (RingLModule (faceRing W faceZZ)) => \new LinearMap {
+            | func t => t.1 * {faceRing W faceZZ} b
+            | func-+ => Semiring.rdistr {faceRing W faceZZ}
+            | func-*c => Monoid.*-assoc {faceRing W faceZZ}
+          }
+          | M => EffectiveCartierDivisor.toModule {D}
+          | P1 : D faceYZ (Monoid.ide {faceRing W faceYZ}) => pow-unit (weierstrassZeroIdeal-unit {R} {W} {faceYZ} idp) n (Monoid.ide {faceRing W faceYZ})
+          | P1' : D faceZZ (Monoid.ide {faceRing W faceZZ}) => pow-unit (weierstrassZeroIdeal-unit {R} {W} {faceZZ} faceZZ-mem) n (Monoid.ide {faceRing W faceZZ})
+          | phi => dualBundle.restrictMap M faceYZ-Z zMap
+     \in ((h, zMap), AddGroup.toZero {LinearPresheaf.sections {zeroPresheaf W (pos n)} (just faceYZ)} $ dualBundle.restrict-unique M {faceYZ} {faceY} {faceYZ-Y} \lam m =>
+            pmap phi (ext (inv (Monoid.ide-right {faceRing W faceYZ}))) *> LinearMap.func-*c {phi} {restrictY W m.1} {Monoid.ide {faceRing W faceYZ}, P1} *>
+            pmap (\lam t => restrictY W m.1 * {faceRing W faceYZ} t) (pmap phi (ext (inv (RingHom.func-ide {restrictZ W}))) *> dualBundle.restrictMap_restrict {_} {M} {faceYZ} {faceZZ} {faceYZ-Z} {zMap} {Monoid.ide {faceRing W faceZZ}, P1'} *> pmap (restrictZ W) (Monoid.ide-left {faceRing W faceZZ})) *>
+            CMonoid.*-comm {faceRing W faceYZ} {restrictY W m.1} {restrictZ W b} *> inv (hp m) *> inv (dualBundle.restrictMap_restrict {_} {M} {faceYZ} {faceY} {faceYZ-Y} {h} {m}))
+
+-- | The snake lemma for `0 → O(ke) → O((k+1)e) → O_e → 0`.
+\func zeroSnakeAt.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) => zeroSnake W k (zeroLead W k)
+
+\lemma zeroPow-incl.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat)
+  : QuasiCoherentIdeal.ideal {Monoid.pow {EffectiveDivisorMonoid (weierstrassChartSite W)} (weierstrassZeroDivisor W) n} faceY <= PointChart.power {zeroPointChart W} n
+  => \lam c => transport (\lam (J : Ideal (faceRing W faceY)) => J _) (pow-ideal n) c
+
+\lemma zeroPow-u.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat)
+  : QuasiCoherentIdeal.ideal {Monoid.pow {EffectiveDivisorMonoid (weierstrassChartSite W)} (weierstrassZeroDivisor W) n} faceY (Monoid.pow {faceRing W faceY} (faceCoord W 0) n)
+  => transportInv (\lam (J : Ideal (faceRing W faceY)) => J _) (pow-ideal n) (PointChart.power-mem {zeroPointChart W} (PointChart.ideal-genU {zeroPointChart W}) n)
+
+-- | The ideal of `ne` on the chart `y ≠ 0`.
+\func zeroIdealPow.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (n : Nat) : Ideal (faceRing W faceY)
+  => QuasiCoherentIdeal.ideal {Monoid.pow {EffectiveDivisorMonoid (weierstrassChartSite W)} (weierstrassZeroDivisor W) n} faceY
+
+-- | Multiplication by `d` as a linear function on the ideal of `ne`.
+\func zeroMult.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (n : Nat) (d : faceRing W faceYZ)
+  (p : \Pi {g : faceRing W faceY} -> PointChart.power {zeroPointChart W} n g -> PointChart.InA {zeroPointChart W} (d * {faceRing W faceYZ} restrictY W g))
+  => PointChart.multMap {zeroPointChart W} {d} {n} {zeroIdealPow W n} (zeroPow-incl n) p
+
+\lemma zeroMult-char.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {n : Nat} {d : faceRing W faceYZ}
+  {p : \Pi {g : faceRing W faceY} -> PointChart.power {zeroPointChart W} n g -> PointChart.InA {zeroPointChart W} (d * {faceRing W faceYZ} restrictY W g)}
+  (m : Ideal.module {zeroIdealPow W n}) : restrictY W (zeroMult W n d p m) = d * {faceRing W faceYZ} restrictY W m.1
+  => PointChart.multMap-char {zeroPointChart W} {d} {n} {zeroIdealPow W n} {zeroPow-incl n} {p} {m}
+
+\lemma zeroMult-lead.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {n : Nat} {d : faceRing W faceYZ}
+  {p : \Pi {g : faceRing W faceY} -> PointChart.power {zeroPointChart W} n g -> PointChart.InA {zeroPointChart W} (d * {faceRing W faceYZ} restrictY W g)}
+  {a : faceRing W faceY} (e : restrictY W a = d * {faceRing W faceYZ} restrictY W (Monoid.pow {faceRing W faceY} (faceCoord W 0) n))
+  : zeroEval W (zeroMult W n d p (Monoid.pow {faceRing W faceY} (faceCoord W 0) n, zeroPow-u n)) = zeroEval W a
+  => PointChart.multMap-lead {zeroPointChart W} {d} {n} {zeroIdealPow W n} {zeroPow-incl n} {p} e (zeroPow-u n)
+
+-- | The constant section `1` of `O`.
+\func zeroOne.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : zeroKernel W (pos 0)
+  => zeroSection W 0 (Monoid.ide {faceRing W faceZZ}) (zeroMult W 0 (Monoid.ide {faceRing W faceYZ}) (PointChart.elemOne-ideal {zeroPointChart W}))
+      \lam m => zeroMult-char {R} {W} {0} {Monoid.ide {faceRing W faceYZ}} {PointChart.elemOne-ideal {zeroPointChart W}} m *> pmap (\lam t => t * {faceRing W faceYZ} restrictY W m.1) (inv (RingHom.func-ide {restrictZ W}))
+
+-- | The section `x` of `O(2e)`.
+\func zeroX.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : zeroKernel W (pos 2)
+  => zeroSection W 2 (affCoord W 0) (zeroMult W 2 (PointChart.elemX {zeroPointChart W}) (PointChart.elemX-ideal {zeroPointChart W}))
+      \lam m => zeroMult-char {R} {W} {2} {PointChart.elemX {zeroPointChart W}} {PointChart.elemX-ideal {zeroPointChart W}} m *> pmap (\lam t => t * {faceRing W faceYZ} restrictY W m.1) (inv affX-elem)
+
+-- | The section `y` of `O(3e)`.
+\func zeroY.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : zeroKernel W (pos 3)
+  => zeroSection W 3 (affCoord W 1) (zeroMult W 3 (Monoid.Inv.inv {PointChart.genV-inv {zeroPointChart W}}) (PointChart.elemY-ideal {zeroPointChart W}))
+      \lam m => zeroMult-char {R} {W} {3} {Monoid.Inv.inv {PointChart.genV-inv {zeroPointChart W}}} {PointChart.elemY-ideal {zeroPointChart W}} m *> pmap (\lam t => t * {faceRing W faceYZ} restrictY W m.1) (inv affY-inv)
+
+\lemma zeroOne-lead.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : TwoTermSnake.kernelLead {zeroSnakeAt W (neg 1)} (zeroOne W) = 1
+  => zeroLeadData-char _ *> zeroMult-lead {R} {W} {0} {Monoid.ide {faceRing W faceYZ}} {PointChart.elemOne-ideal {zeroPointChart W}} (inv (Monoid.ide-left {faceRing W faceYZ})) *> RingHom.func-ide {zeroEval W}
+
+\lemma zeroX-lead.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : TwoTermSnake.kernelLead {zeroSnakeAt W (pos 1)} (zeroX W) = 1
+  => upperLeadData-char _ (zeroPow-u {R} {W} 2) *> zeroMult-lead {R} {W} {2} {PointChart.elemX {zeroPointChart W}} {PointChart.elemX-ideal {zeroPointChart W}} (inv (PointChart.elemX-lead {zeroPointChart W})) *> PointChart.eval-cofactor {zeroPointChart W}
+
+\lemma zeroY-lead.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : TwoTermSnake.kernelLead {zeroSnakeAt W (pos 2)} (zeroY W) = 1
+  => upperLeadData-char _ (zeroPow-u {R} {W} 3) *> zeroMult-lead {R} {W} {3} {Monoid.Inv.inv {PointChart.genV-inv {zeroPointChart W}}} {PointChart.elemY-ideal {zeroPointChart W}} (inv (PointChart.elemY-lead {zeroPointChart W})) *> PointChart.eval-cofactor {zeroPointChart W}
+
+-- | The cohomology of `O(ke)` as a module over `R`.
+\func zeroCohomology.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) (p : Nat) : LModule.{u} R
+  => LModule.pullback (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W})
+      (cohomology {SatSite (weierstrassChartSite W)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (zeroTwist W k)) p)
+
+-- | `H^0` is the kernel of {zeroDiff}.
+\func zeroH0.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) : LinearMap (zeroKernel W k) (zeroCohomology W k 0)
+  => twoCharts-zero (zeroTwist W k) (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W})
+
+\lemma zeroH0-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} : IsEquiv (zeroH0 W k)
+  => twoCharts-zero-equiv
+
+\func zeroH0-inv.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) : LinearMap (zeroCohomology W k 0) (zeroKernel W k)
+  => equiv-inverse {R} {zeroKernel W k} {zeroCohomology W k 0} (zeroH0 W k) zeroH0-equiv
+
+\lemma zeroH0-inv-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} : IsEquiv (zeroH0-inv W k)
+  => IsEquiv.ret-equiv (zeroH0-equiv {R} {W} {k})
+
+-- | `H^1` is the cokernel of {zeroDiff}.
+\func zeroH1.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) : LinearMap (zeroCokernel W k) (zeroCohomology W k 1)
+  => twoCharts-one (zeroTwist W k) (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W})
+
+\lemma zeroH1-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} : IsEquiv (zeroH1 W k)
+  => twoCharts-one-equiv
+
+\func zeroH1-inv.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) : LinearMap (zeroCohomology W k 1) (zeroCokernel W k)
+  => equiv-inverse {R} {zeroCokernel W k} {zeroCohomology W k 1} (zeroH1 W k) zeroH1-equiv
+
+\lemma zeroH1-inv-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} : IsEquiv (zeroH1-inv W k)
+  => IsEquiv.ret-equiv (zeroH1-equiv {R} {W} {k})
+
+-- | The constants of the Weierstrass curve as global functions.
+\func zeroScalars.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) => QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W}
+
+-- | The cohomology of `O(k)` as in {weierstrassTwistCohomology}, unfolded.
+\func twistCohomology.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (k : Int) (p : Nat) : LModule.{u} R
+  => LModule.pullback (QuadraticCoordinates.scalars {weierstrassQuadraticCoordinates W}) (cohomology {SatSite (QuadraticCoordinates.site {weierstrassQuadraticCoordinates W})} finiteProjSite-quasiCompact finiteProjSite-separated
+      (SatModule (finiteTwistingSheaf (WeierstrassRing W) (QuadraticCoordinates.coord {weierstrassQuadraticCoordinates W}) (QuadraticCoordinates.coord-homogen {weierstrassQuadraticCoordinates W}) k)) p)
+
+\func twistCohomology-path.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} {p : Nat} : weierstrassTwistCohomology W k p = twistCohomology W k p
+  => \peval quadraticCohomology (weierstrassQuadraticCoordinates W) k p
+
+-- | The cohomology of the structure sheaf.
+\func structCohomology.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (p : Nat) : LModule.{u} R
+  => LModule.pullback (zeroScalars W) (cohomology {SatSite (weierstrassChartSite W)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (structureModule (weierstrassChartSite W))) p)
+
+\func twistToStruct.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (p : Nat) : LinearMap (twistCohomology W 0 p) (structCohomology W p)
+  => pullback-linear (zeroScalars W) (equiv-inverse {_}
+      {cohomology {SatSite (weierstrassChartSite W)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (structureModule (weierstrassChartSite W))) p}
+      {cohomology {SatSite (weierstrassChartSite W)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (finiteTwistingSheaf (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W}) 0)) p}
+      (siteCohomologyHom {weierstrassChartSite W} finiteProjSite-quasiCompact finiteProjSite-separated {structureModule (weierstrassChartSite W)} {finiteTwistingSheaf (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W}) 0} (finiteTwistingSheafZero (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W})) p)
+                                                    (siteCohomologyHom-equiv {weierstrassChartSite W} finiteProjSite-quasiCompact finiteProjSite-separated {structureModule (weierstrassChartSite W)} {finiteTwistingSheaf (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W}) 0} finiteTwistingSheafZero-iso p))
+
+\lemma twistToStruct-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {p : Nat} : IsEquiv (twistToStruct W p)
+  => IsEquiv.ret-equiv (siteCohomologyHom-equiv {weierstrassChartSite W} finiteProjSite-quasiCompact finiteProjSite-separated {structureModule (weierstrassChartSite W)} {finiteTwistingSheaf (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W}) 0} finiteTwistingSheafZero-iso p)
+
+\func structToZero.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (p : Nat) : LinearMap (structCohomology W p) (zeroCohomology W 0 p)
+  => pullback-linear (zeroScalars W) (siteCohomologyHom {weierstrassChartSite W} finiteProjSite-quasiCompact finiteProjSite-separated {structureModule (weierstrassChartSite W)} {zeroTwist W 0} (divisorTwistZero (weierstrassZeroDivisor W)) p)
+
+\lemma structToZero-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {p : Nat} : IsEquiv (structToZero W p)
+  => siteCohomologyHom-equiv {weierstrassChartSite W} finiteProjSite-quasiCompact finiteProjSite-separated {structureModule (weierstrassChartSite W)} {zeroTwist W 0} divisorTwistZero-iso p
+
+-- | `H^p(O) ≅ H^p(O(0e))` is free of rank 1 for `p = 0, 1`.
+\lemma zeroCohomology-zero-rank.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : ∃ (a : zeroCohomology W 0 0) (LModule.IsBasis1 a)
+  => equiv-basis1-exists {R} {structCohomology W 0} {zeroCohomology W 0 0} (structToZero W 0) structToZero-equiv $
+      equiv-basis1-exists {R} {twistCohomology W 0 0} {structCohomology W 0} (twistToStruct W 0) twistToStruct-equiv $
+      transport (\lam (M : LModule.{u} R) => ∃ (a : M) (M.IsBasis1 a)) (twistCohomology-path {R} {W} {0} {0}) (inP (_, basis1-line.2 (weierstrassTwistCohomology-zero-structure {R} {W})))
+
+\lemma zeroCohomology-one-rank.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : ∃ (a : zeroCohomology W 0 1) (LModule.IsBasis1 a)
+  => equiv-basis1-exists {R} {structCohomology W 1} {zeroCohomology W 0 1} (structToZero W 1) structToZero-equiv $
+      equiv-basis1-exists {R} {twistCohomology W 0 1} {structCohomology W 1} (twistToStruct W 1) twistToStruct-equiv $
+      transport (\lam (M : LModule.{u} R) => ∃ (a : M) (M.IsBasis1 a)) (twistCohomology-path {R} {W} {0} {1}) (inP (_, basis1-line.2 (weierstrassTwistCohomology-one-structure {R} {W})))
+
+\lemma zeroKernel-zero-rank.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : ∃ (a : zeroKernel W 0) (LModule.IsBasis1 a)
+  => equiv-basis1-exists {R} {zeroCohomology W 0 0} {zeroKernel W 0} (zeroH0-inv W 0) zeroH0-inv-equiv zeroCohomology-zero-rank
+
+\lemma zeroCokernel-zero-rank.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : ∃ (a : zeroCokernel W 0) (LModule.IsBasis1 a)
+  => equiv-basis1-exists {R} {zeroCohomology W 0 1} {zeroCokernel W 0} (zeroH1-inv W 0) zeroH1-inv-equiv zeroCohomology-one-rank
+
+-- | `O(3e) ≅ O(1)`.
+\lemma zeroTwist-three.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : linePic (finiteTwistingSheaf (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W}) 1) = linePic (zeroTwist W 3)
+  => inv $ pmap (\lam (E : EffectiveCartierDivisor (weierstrassChartSite W)) => linePic (divisorBundle E)) (pmap (\lam E => E * weierstrassZeroDivisor W * weierstrassZeroDivisor W) ide-left) *> weierstrassZero-three
+
+\lemma weierstrassTwistCohomology-one-zero.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : AddPointed.IsZero {weierstrassTwistCohomology W 1 1}
+  => \lam x => weierstrassTwistCohomology-one-vanish {R} {W} {1} <=-refl x
+
+\lemma twistCohomology-one-zero.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : AddPointed.IsZero {twistCohomology W 1 1}
+  => transport (\lam (M : LModule.{u} R) => M.IsZero) (twistCohomology-path {R} {W} {1} {1}) weierstrassTwistCohomology-one-zero
+
+-- | `H^1(O(3e)) = 0`.
+\lemma zeroCokernel-three.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : AddPointed.IsZero {zeroCokernel W 3}
+  => \case picard-cohomology {weierstrassChartSite W} finiteProjSite-quasiCompact finiteProjSite-separated {finiteTwistingSheaf (WeierstrassRing W) (QuadraticCoordinates.coord {weierstrassQuadraticCoordinates W}) (QuadraticCoordinates.coord-homogen {weierstrassQuadraticCoordinates W}) 1} {zeroTwist W 3} zeroTwist-three 1 \with {
+    | inP (f,fe) => zero-transport {R} {zeroCohomology W 3 1} {zeroCokernel W 3} (zeroH1-inv W 3) (IsEquiv.isSurj zeroH1-inv-equiv) $
+        zero-transport {R} {twistCohomology W 1 1} {zeroCohomology W 3 1} (pullback-linear (zeroScalars W) f) (IsEquiv.isSurj fe) twistCohomology-one-zero
+  }
+
+\lemma zeroCokernel-two.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : AddPointed.IsZero {zeroCokernel W 2}
+  => snake-cokernel-zero (zeroSnakeAt W 2) {zeroY W} zeroY-lead zeroCokernel-three
+
+\lemma zeroCokernel-one.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : AddPointed.IsZero {zeroCokernel W 1}
+  => snake-cokernel-zero (zeroSnakeAt W 1) {zeroX W} zeroX-lead zeroCokernel-two
+
+\lemma zeroCokernel-pos.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : AddPointed.IsZero {zeroCokernel W (pos (suc n))} \elim n
+  | 0 => zeroCokernel-one
+  | suc n => snake-cokernel-up (zeroSnakeAt W (pos (suc n))) (zeroCokernel-pos n)
+
+\lemma zeroKernel-one-rank.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : ∃ (a : zeroKernel W 1) (LModule.IsBasis1 a)
+  => equiv-basis1-exists {R} {zeroKernel W 0} {zeroKernel W 1} (TwoTermSnake.kernelMap {zeroSnakeAt W 0}) (snake-kernel-equiv (zeroSnakeAt W 0) zeroCokernel-zero-rank zeroCokernel-one) zeroKernel-zero-rank
+
+\lemma zeroKernel-pos.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : ∃ (l : Array (zeroKernel W (pos (suc n))) (suc n)) (LModule.IsBasis l) \elim n
+  | 0 => TruncP.map zeroKernel-one-rank \lam s => (s.1 :: nil, basis1-basis.1 s.2)
+  | suc n => snake-kernel-basis (zeroSnakeAt W (pos (suc n))) (zeroCokernel-pos n) (zeroKernel-pos n)
+
+\lemma zeroKernel-neg.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : AddPointed.IsZero {zeroKernel W (neg (suc n))} \elim n
+  | 0 => snake-kernel-zero (zeroSnakeAt W (neg 1)) zeroKernel-zero-rank {zeroOne W} zeroOne-lead
+  | suc n => snake-kernel-down (zeroSnakeAt W (neg (suc (suc n)))) (zeroKernel-neg n)
+
+\lemma zeroCokernel-neg-rank.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : ∃ (a : zeroCokernel W (neg 1)) (LModule.IsBasis1 a)
+  => \let e => snake-cokernel-equiv (zeroSnakeAt W (neg 1)) {zeroOne W} zeroOne-lead
+     \in equiv-basis1-exists {R} {zeroCokernel W 0} {zeroCokernel W (neg 1)} (equiv-inverse {R} {zeroCokernel W (neg 1)} {zeroCokernel W 0} _ e) (IsEquiv.ret-equiv e) zeroCokernel-zero-rank
+
+\lemma zeroCokernel-neg.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : ∃ (l : Array (zeroCokernel W (neg (suc n))) (suc n)) (LModule.IsBasis l) \elim n
+  | 0 => TruncP.map zeroCokernel-neg-rank \lam s => (s.1 :: nil, basis1-basis.1 s.2)
+  | suc n => snake-cokernel-basis (zeroSnakeAt W (neg (suc (suc n)))) (zeroKernel-neg n) (zeroCokernel-neg n)
+
+-- | `H^0(O(ke))` is free of rank `k` if `k > 0`.
+\lemma zeroCohomology-zero-pos.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : ∃ (l : Array (zeroCohomology W (pos (suc n)) 0) (suc n)) (LModule.IsBasis l)
+  => equiv-basis-exists {R} {zeroKernel W (pos (suc n))} {zeroCohomology W (pos (suc n)) 0} (zeroH0 W (pos (suc n))) (zeroH0-equiv {R} {W} {pos (suc n)}) (zeroKernel-pos n)
+
+-- | `H^1(O(ke))` vanishes if `k > 0`.
+\lemma zeroCohomology-one-pos.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : AddPointed.IsZero {zeroCohomology W (pos (suc n)) 1}
+  => zero-transport {R} {zeroCokernel W (pos (suc n))} {zeroCohomology W (pos (suc n)) 1} (zeroH1 W (pos (suc n))) (IsEquiv.isSurj (zeroH1-equiv {R} {W} {pos (suc n)})) (zeroCokernel-pos n)
+
+-- | `H^0(O(ke))` vanishes if `k < 0`.
+\lemma zeroCohomology-zero-neg.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : AddPointed.IsZero {zeroCohomology W (neg (suc n)) 0}
+  => zero-transport {R} {zeroKernel W (neg (suc n))} {zeroCohomology W (neg (suc n)) 0} (zeroH0 W (neg (suc n))) (IsEquiv.isSurj (zeroH0-equiv {R} {W} {neg (suc n)})) (zeroKernel-neg n)
+
+-- | `H^1(O(ke))` is free of rank `-k` if `k < 0`.
+\lemma zeroCohomology-one-neg.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (n : Nat) : ∃ (l : Array (zeroCohomology W (neg (suc n)) 1) (suc n)) (LModule.IsBasis l)
+  => equiv-basis-exists {R} {zeroCokernel W (neg (suc n))} {zeroCohomology W (neg (suc n)) 1} (zeroH1 W (neg (suc n))) (zeroH1-equiv {R} {W} {neg (suc n)}) (zeroCokernel-neg n)
+
+-- | `H^p(O(ke))` vanishes if `p > 1`.
+\lemma zeroCohomology-vanish.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {k : Int} {p : Nat} (p>1 : 2 <= p) : AddPointed.IsZero {zeroCohomology W k p}
+  => \lam x => twoCharts-vanish p>1 x

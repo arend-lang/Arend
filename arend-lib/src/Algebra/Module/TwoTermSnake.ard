@@ -1,0 +1,147 @@
+{- | The snake lemma for a map of two-term complexes.
+ -   Let `d' : P' → Q'` and `d : P → Q` be linear maps, and let `f : P' → P` and `g : Q' → Q` be maps with `d f = g d'` ({TwoTermSnake}).
+ -   Suppose that `f` is injective, `g` is bijective, and the cokernel of `f` is identified with `N` by a surjection `lead : P → N`.
+ -   Then the sequence `0 → ker d' → ker d → N → coker d' → coker d → 0` is exact.
+ -   The maps are {TwoTermSnake.kernelMap}, {TwoTermSnake.kernelLead}, {TwoTermSnake.connecting}, and {TwoTermSnake.cokernelMap}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+\record TwoTermSnake {K : Ring} {P' Q' P Q N : LModule K} (d' : LinearMap P' Q') (d : LinearMap P Q) {
+  -- | The map `f` between the sources of `d'` and `d`.
+  | sourceMap : LinearMap P' P
+  -- | The map `g` between the targets of `d'` and `d`.
+  | targetMap : LinearMap Q' Q
+  | square (x : P') : d (sourceMap x) = targetMap (d' x)
+  | sourceMap-inj {x y : P'} : sourceMap x = sourceMap y -> x = y
+  | targetMap-inj {x y : Q'} : targetMap x = targetMap y -> x = y
+  | targetMap-surj (q : Q) : ∃ (q' : Q') (targetMap q' = q)
+  | lead : LinearMap P N
+  | lead-surj (n : N) : ∃ (p : P) (lead p = n)
+  | lead-sourceMap (x : P') : lead (sourceMap x) = 0
+  | lead-kernel {p : P} : lead p = 0 -> ∃ (x : P') (sourceMap x = p)
+
+  -- | The kernel of `d'`.
+  \func Kernel' => IModule (KernelLModule d')
+
+  -- | The kernel of `d`.
+  \func Kernel => IModule (KernelLModule d)
+
+  -- | The cokernel of `d'`.
+  \func Cokernel' => QuotientLModule Q' (ImageLModule d')
+
+  -- | The cokernel of `d`.
+  \func Cokernel => QuotientLModule Q (ImageLModule d)
+
+  \func kernelMap : LinearMap Kernel' Kernel \cowith
+    | func x => (sourceMap x.1, square x.1 *> pmap targetMap x.2 *> targetMap.func-zro)
+    | func-+ => ext sourceMap.func-+
+    | func-*c => ext sourceMap.func-*c
+
+  \lemma kernelMap-inj {x y : Kernel'} (p : kernelMap x = kernelMap y) : x = y
+    => ext (sourceMap-inj (pmap __.1 p))
+
+  \func kernelLead : LinearMap Kernel N \cowith
+    | func x => lead x.1
+    | func-+ => lead.func-+
+    | func-*c => lead.func-*c
+
+  \lemma kernelLead-kernelMap (x : Kernel') : kernelLead (kernelMap x) = 0
+    => lead-sourceMap x.1
+
+  -- | Exactness at `ker d`.
+  \lemma kernelLead-kernel {x : Kernel} (z : kernelLead x = 0) : ∃ (y : Kernel') (kernelMap y = x)
+    => \case lead-kernel z \with {
+      | inP (y,e) => inP ((y, targetMap-inj $ inv (square y) *> pmap d e *> x.2 *> inv targetMap.func-zro), ext e)
+    }
+
+  -- | The connecting map is determined by an element of `P` with the given leading coefficient.
+  \lemma connecting-value (n : N) : \Sigma (c : Cokernel') (\Pi {p : P} {q : Q'} -> lead p = n -> targetMap q = d p -> c = quotientClass q)
+    \level \lam s t => ext $ \case lead-surj n \with {
+      | inP (p,e) => \case targetMap-surj (d p) \with {
+        | inP (q,e') => s.2 e e' *> inv (t.2 e e')
+      }
+    }
+    => \case lead-surj n \with {
+      | inP (p,e) => \case targetMap-surj (d p) \with {
+        | inP (q,e') => (quotientClass q, \lam {p'} {q'} e1 e2 => well-defined (e *> inv e1) e' e2)
+      }
+    }
+    \where
+      \lemma well-defined {p p' : P} {q q' : Q'} (e : lead p = lead p') (gq : targetMap q = d p) (gq' : targetMap q' = d p') : quotientClass q = {Cokernel'} quotientClass q'
+        => \case lead-kernel (lead.func-minus *> pmap (_ -) (inv e) *> negative-right) \with {
+          | inP (x,fx) => quotientClass-equal {K} {Q'} {ImageLModule d'} $ inP (x, targetMap-inj $ inv (square x) *> pmap d fx *> d.func-minus *> inv (targetMap.func-minus *> pmap2 (-) gq gq'))
+        }
+
+  -- | The connecting map.
+  \func connecting : LinearMap N Cokernel' \cowith
+    | func n => (connecting-value n).1
+    | func-+ {n} {n'} => \case lead-surj n, lead-surj n' \with {
+      | inP (p,e), inP (p',e') => \case targetMap-surj (d p), targetMap-surj (d p') \with {
+        | inP (q,gq), inP (q',gq') => (connecting-value _).2 (lead.func-+ *> pmap2 (+) e e') (targetMap.func-+ *> pmap2 (+) gq gq' *> inv d.func-+) *>
+                                       inv (pmap2 (+) ((connecting-value n).2 e gq) ((connecting-value n').2 e' gq'))
+      }
+    }
+    | func-*c {r} {n} => \case lead-surj n \with {
+      | inP (p,e) => \case targetMap-surj (d p) \with {
+        | inP (q,gq) => (connecting-value _).2 (lead.func-*c *> pmap (r *c) e) (targetMap.func-*c *> pmap (r *c) gq *> inv d.func-*c) *>
+                         inv (pmap (r *c) ((connecting-value n).2 e gq))
+      }
+    }
+
+  \lemma connecting-char {n : N} {p : P} {q : Q'} (e : lead p = n) (gq : targetMap q = d p) : connecting n = quotientClass q
+    => (connecting-value n).2 e gq
+
+  \lemma connecting-kernelLead (x : Kernel) : connecting (kernelLead x) = 0
+    => connecting-char idp (targetMap.func-zro *> inv x.2) *> (quotientClass-zero {K} {Q'} {ImageLModule d'}).2 (inP (0, d'.func-zro))
+
+  -- | Exactness at `N`.
+  \lemma connecting-kernel {n : N} (z : connecting n = 0) : ∃ (x : Kernel) (kernelLead x = n)
+    => \case lead-surj n \with {
+      | inP (p,e) => \case targetMap-surj (d p) \with {
+        | inP (q,gq) => \case (quotientClass-zero {K} {Q'} {ImageLModule d'}).1 (inv (connecting-char e gq) *> z) \with {
+          | inP (y,dy) => inP ((p - sourceMap y, d.func-minus *> pmap2 (-) (inv gq) (square y *> pmap targetMap dy) *> negative-right),
+                               lead.func-minus *> pmap2 (-) e (lead-sourceMap y) *> AddGroup.minus_zro)
+        }
+      }
+    }
+
+  \func cokernelMap : LinearMap Cokernel' Cokernel
+    => quotientLift (ImageLModule d') (LinearMap.compose {K} {Q'} {Q} {Cokernel} (quotientMap Q (ImageLModule d)) targetMap) \lam {q} => \case \elim __ \with {
+      | inP (x,e) => (quotientClass-zero {K} {Q} {ImageLModule d}).2 $ inP (sourceMap x, square x *> pmap targetMap e)
+    }
+
+  \lemma cokernelMap-surj (c : Cokernel) : ∃ (c' : Cokernel') (cokernelMap c' = c)
+    => \case quotientClass-surj c \with {
+      | inP (q,e) => \case targetMap-surj q \with {
+        | inP (q',gq) => inP (quotientClass q', pmap quotientClass gq *> e)
+      }
+    }
+
+  \lemma cokernelMap-connecting (n : N) : cokernelMap (connecting n) = 0
+    => \case lead-surj n \with {
+      | inP (p,e) => \case targetMap-surj (d p) \with {
+        | inP (q,gq) => pmap cokernelMap (connecting-char e gq) *> (quotientClass-zero {K} {Q} {ImageLModule d}).2 (inP (p, inv gq))
+      }
+    }
+
+  -- | Exactness at `coker d'`.
+  \lemma cokernelMap-kernel {c : Cokernel'} (z : cokernelMap c = 0) : ∃ (n : N) (connecting n = c)
+    => \case quotientClass-surj c \with {
+      | inP (q,e) => \case (quotientClass-zero {K} {Q} {ImageLModule d}).1 (pmap cokernelMap e *> z) \with {
+        | inP (p,dp) => inP (lead p, connecting-char idp (inv dp) *> e)
+      }
+    }
+}

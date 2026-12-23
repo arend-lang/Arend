@@ -1,0 +1,78 @@
+{- | Bases of extensions by a free module of rank 1.
+ -   If `0 → A → B → R → 0` is exact and `l` is a basis of `A`, then `b_0 :: f(l)` is a basis of `B` for every lift `b_0` of `1` ({basis-extend-quotient}).
+ -   If `0 → R → B → C → 0` is exact and `l` is a basis of `C`, then `δ(1) :: s` is a basis of `B` for all lifts `s` of `l` ({basis-extend-sub}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The image of a basis under an equivalence is a basis.
+\lemma equiv-basis {R : Ring} {U V : LModule R} (f : LinearMap U V) (fe : IsEquiv f) {l : Array U} (lb : U.IsBasis l) : V.IsBasis (map f l)
+  => (\lam c p j => lb.1 c (IsEquiv.isInj fe $ f.linearComb {c} {\lam (j : Fin l.len) => l j} *> p *> inv f.func-zro) j,
+      \lam v => \case lb.2 (IsEquiv.ret fe v) \with {
+        | inP (c,q) => inP (c, inv (IsEquiv.f_ret fe) *> pmap f q *> f.linearComb {c} {\lam (j : Fin l.len) => l j})
+      })
+
+-- | If `0 → A → B → R → 0` is exact, then a basis of `A` together with a lift of `1` is a basis of `B`.
+\lemma basis-extend-quotient {R : Ring} {A B : LModule R} (f : LinearMap A B) (fi : IsInj f) (h : LinearMap B (RingLModule R))
+                             (hf : \Pi (a : A) -> h (f a) = 0) (hk : \Pi {b : B} -> h b = 0 -> ∃ (a : A) (f a = b)) {b0 : B} (hb : h b0 = 1)
+                             {l : Array A} (lb : A.IsBasis l) : B.IsBasis (b0 :: map f l)
+  => (\lam c p => \have | c0 : c 0 = 0 => inv ide-right *> inv (pmap (c 0 *) hb) *> inv h.func-*c *> inv zro-right *>
+                                           pmap (_ +) (inv (pmap h.func (inv (f.linearComb {\lam (j : Fin l.len) => c (suc j)} {\lam (j : Fin l.len) => l j})) *> hf _)) *> inv h.func-+ *> pmap h p *> h.func-zro
+                         | cl : A.BigSum (\lam (j : Fin l.len) => c (suc j) *c l j) = 0 => fi $ f.linearComb {\lam (j : Fin l.len) => c (suc j)} {\lam (j : Fin l.len) => l j} *> inv zro-left *> pmap (`+ _) (inv (pmap (`*c b0) c0 *> B.*c_zro-left)) *> p *> inv f.func-zro
+                    \in \case \elim __ \with {
+                      | 0 => c0
+                      | suc j => lb.1 (\lam (j : Fin l.len) => c (suc j)) cl j
+                    },
+      \lam b => \case hk {b - h b *c b0} (h.func-minus *> pmap (_ -) (h.func-*c *> pmap (_ *) hb *> ide-right) *> negative-right) \with {
+        | inP (a,e) => \case lb.2 a \with {
+          | inP (c,q) => inP (h b :: c, inv (pmap (h b *c b0 +) (inv (f.linearComb {c} {\lam (j : Fin l.len) => l j}) *> inv (pmap f q) *> e) *> cancel-add))
+        }
+      })
+
+-- | If `0 → R → B → C → 0` is exact, then the image of `1` together with lifts of a basis of `C` is a basis of `B`.
+\lemma basis-extend-sub {R : Ring} {B C : LModule R} (h : LinearMap (RingLModule R) B) (hi : IsInj h) (g : LinearMap B C)
+                        (gh : \Pi (r : R) -> g (h r) = 0) (gk : \Pi {b : B} -> g b = 0 -> ∃ (r : R) (h r = b))
+                        {l : Array C} (lb : C.IsBasis l) {s : Array B l.len} (gs : \Pi (j : Fin l.len) -> g (s j) = l j) : B.IsBasis (h 1 :: s)
+  => (\lam c p => \have | cs : \Pi (j : Fin l.len) -> c (suc j) = 0 => lb.1 (\lam (j : Fin l.len) => c (suc j)) $ C.BigSum-ext {l.len} {\lam j => c (suc j) *c l j} {\lam j => c (suc j) *c g (s j)} (\lam j => pmap (_ *c) (inv (gs j))) *>
+                                                                inv (g.linearComb {\lam (j : Fin l.len) => c (suc j)} {s}) *> inv zro-left *> pmap (`+ _) (inv (pmap g (inv h.func-*c *> pmap h ide-right) *> gh _)) *> inv g.func-+ *> pmap g p *> g.func-zro
+                         | c0 : c 0 = 0 => hi $ inv (pmap h ide-right) *> h.func-*c *> inv zro-right *> pmap (_ +) (inv (B.BigSum-ext {l.len} {\lam j => c (suc j) *c s j} {\lam _ => 0} (\lam j => pmap (`*c _) (cs j) *> B.*c_zro-left) *> B.BigSum_zro {\new Array B l.len (\lam _ => 0)} (\lam _ => idp))) *> p *> inv h.func-zro
+                    \in \case \elim __ \with {
+                      | 0 => c0
+                      | suc j => cs j
+                    },
+      \lam b => \case lb.2 (g b) \with {
+        | inP (c,q) => \case gk {b - B.BigSum (\lam j => c j *c s j)} (g.func-minus *> pmap2 (-) q (g.linearComb {c} {s} *> C.BigSum-ext {l.len} {\lam j => c j *c g (s j)} {\lam j => c j *c l j} (\lam j => pmap (_ *c) (gs j))) *> negative-right) \with {
+          | inP (r,e) => inP (r :: c, inv (pmap (`+ _) (inv h.func-*c *> pmap h ide-right *> e) *> minus-cancel))
+        }
+      })
+
+-- | The inverse of a linear equivalence.
+\func equiv-inverse {R : Ring} {M N : LModule R} (e : LinearMap M N) (ee : IsEquiv e) : LinearMap N M \cowith
+  | func => IsEquiv.ret ee
+  | func-+ => IsEquiv.isInj ee $ IsEquiv.f_ret ee *> inv (e.func-+ *> pmap2 (+) (IsEquiv.f_ret ee) (IsEquiv.f_ret ee))
+  | func-*c => IsEquiv.isInj ee $ IsEquiv.f_ret ee *> inv (e.func-*c *> pmap (_ *c) (IsEquiv.f_ret ee))
+
+\lemma cancel-add {E : AbGroup} {a b : E} : a + (b - a) = b
+  => +-comm *> +-assoc *> pmap (b +) negative-left *> zro-right
+
+\lemma minus-cancel {E : AddGroup} {a b : E} : a - b + b = a
+  => +-assoc *> pmap (a +) negative-left *> zro-right
+
+-- | A regular scalar acts injectively on a free module.
+\lemma basis-regular {R : CRing} {M : LModule R} {l : Array M} (lb : M.IsBasis l) {r : R} (rr : R.IsRegularElem r) {m : M} (p : r *c m = 0) : m = 0
+  => \let | s => M.basis-split-pair lb m
+          | cz (j : Fin l.len) : s.1 j = 0 => rr $ lb.1 (\lam j => r * s.1 j) (M.BigSum-ext {l.len} {\lam j => (r * s.1 j) *c l j} {\lam j => r *c (s.1 j *c l j)} (\lam j => M.*c-assoc) *> inv (M.*c_BigSum-ldistr {r} {\new Array M l.len \lam j => s.1 j *c l j}) *> pmap (r *c) (inv s.2) *> p) j *> inv zro_*-right
+     \in s.2 *> M.BigSum_zro {\new Array M l.len \lam j => s.1 j *c l j} (\lam j => pmap (`*c _) (cz j) *> M.*c_zro-left)

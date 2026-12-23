@@ -1,0 +1,343 @@
+{- | The zero section of a Weierstrass curve on the chart `y ≠ 0`.
+ -   The ring `A_Y` of this chart is `R[x',z'] / (z' w' - x'^3)`, and the zero section is the point `x' = z' = 0`.
+ -   We construct the evaluation `A_Y → R` at this point ({zeroEval}) and the data {zeroPointChart} of {PointChart},
+ -   where the second ring is the ring `A_{YZ}` of the intersection of the two charts.
+ -   The coordinate `x'` is regular in `A_{YZ}` since `x/z` is regular in the affine chart, which is free over `R[x/z]`.
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.Hypersurface
+\import AG.Projective.HypersurfaceChart
+\import AG.Projective.HypersurfaceSite
+\import AG.Projective.ProjectiveSpace
+\import AG.Projective.Separated
+\import AG.Projective.TwoCharts
+\import AG.Projective.Twist
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassChart
+\import AG.Projective.WeierstrassCover
+\import AG.Projective.WeierstrassZeroDivisor
+\import AG.SchemeSite
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.ExactBasis
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Dehomogenize
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.FactorLocalization
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.PointPowers
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.Localization.RegularPair
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.PlanePoint
+\import Algebra.Ring.MPoly.PlaneQuotient
+\import Algebra.Ring.MPoly.Symmetric (mPolyEval-const, mPolyEval-var)
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Uniformizer (pow-regular)
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Algebra.Ring.WeierstrassForm
+\import Category.Functor
+\import Data.Bool
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.Lattice.SubsetLattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open Monoid
+\open SubMonoid
+
+-- | The fraction `F / x_t` multiplied by `x_t` is `F`.
+\lemma equation-char {B : GradedCRing} {n : Nat} {x : Array B n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {F : B} (Fh : isHomogen F 1) {T : Face n} {t : Fin n} (Tt : T.1 t = true)
+  : (hypersurface.equation xh Fh {T} Tt).1 * locR (x t) = locR F
+  => *-assoc *> pmap (_ *) *-comm *> inv *-assoc *> pmap (`* _) (faceBasis-inv Tt) *> ide-left
+
+-- | Restrictions preserve equations of the form `a * s = f`.
+\lemma restrict-frac.{u} {B : GradedCRing.{u}} {n : Nat} {x : Array B n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {T U : Face n} (UT : U <= T)
+                     {a : HomogenLocRing (powers (faceProd x T.1))} {s f : B} (p : a.1 * locR s = locR f)
+  : (Functor.Func {SchemeSite.R {finiteProjSite B x xh}} {T} {U} UT a).1 * locR s = locR f
+  => \let | ba => (faceIncl x xh).func-<= {U} {T} UT
+          | h => Functor.Func {Proj.SpecStructureSheaf {B}} {faceIncl x xh T} {faceIncl x xh U} ba
+     \in pmap (_ *) (inv (twistingSheaf.Func_locR ba)) *> inv (RingHom.func-* {h}) *> pmap h p *> twistingSheaf.Func_locR ba
+
+-- | The fraction `y / a` multiplied by `a` is `y`.
+\lemma frac-char {B : CRing} {y a : B} : inl~ {B} {powers a} (y, a, powers-id) * locR a = locR y
+  => ~-lequiv1 {B} {powers a} {y * a, a * 1, _} {y, 1, _} equation.cMonoid
+
+-- | The variable `j` of the chart `x_i ≠ 0` of a hypersurface is the fraction `x_{sface i j} / x_i`.
+\lemma hypersurfaceChart-var.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d}
+                                 (i : Fin (suc n)) {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} (p : hypersurfaceVar Fh i = b) {G : MPoly (Fin n) R} (q : chart-equiv.setOne i F = G) (j : Fin n)
+  : (hypersurfaceChart Fh i p q (FactorRing.inF (mVar j))).1 * locR b = locR (hypersurfaceVar Fh (sface i j)) \elim p
+  | idp => \let | I => principalHomogenIdeal {GradedMPoly (Fin (suc n)) R} (inP (d,Fh))
+                | L => locMap (GradedHom.factor I) (factorLocMap.divides {_} {I} {mVar i} idp)
+           \in pmap (\lam (z : HomogenLocRing (powers (mVar i))) => L z.1 * _) (dehomogenize.on-var {GradedMPoly (Fin (suc n)) R} {Fin n} {R} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {mVar i} {chartHom.varHomogen idp} j) *> pmap (_ *) (inv locMap.on-locR) *> inv (RingHom.func-* {L}) *> pmap L frac-char *> locMap.on-locR
+
+-- | Elements of a localization are determined by their product with an invertible element.
+\lemma frac-unique {B : CRing} {S : SubMonoid B} {a b : LocRing S} {s f : B} (si : Inv {LocRing S} (locR s)) (p : a * locR s = locR f) (q : b * locR s = locR f) : a = b
+  => si.inv-cancel-right (p *> inv q)
+
+-- | The inverse of a bijective ring homomorphism.
+\func ringHom-inverse {A B : Ring} (f : RingHom A B) (fe : IsEquiv f) : RingHom B A \cowith
+  | func => IsEquiv.ret fe
+  | func-+ => IsEquiv.isInj fe $ IsEquiv.f_ret fe *> inv (f.func-+ *> pmap2 (+) (IsEquiv.f_ret fe) (IsEquiv.f_ret fe))
+  | func-ide => IsEquiv.isInj fe $ IsEquiv.f_ret fe *> inv f.func-ide
+  | func-* => IsEquiv.isInj fe $ IsEquiv.f_ret fe *> inv (f.func-* *> pmap2 (*) (IsEquiv.f_ret fe) (IsEquiv.f_ret fe))
+
+-- | The face `{y}` of the Weierstrass chart site.
+\func faceY : Face 2 => twoFaces 0
+
+-- | The face `{z}` of the Weierstrass chart site.
+\func faceZZ : Face 2 => twoFaces 1
+
+-- | The face `{y, z}`.
+\func faceYZ : Face 2 => Face.union faceY faceZZ
+
+\lemma faceY-mem : faceY.1 0 = true
+  => singleSubset.member 0
+
+\lemma faceZZ-mem : faceZZ.1 1 = true
+  => singleSubset.member 1
+
+-- | The fraction `x_j / y` on the chart `y ≠ 0`.
+\func faceCoord.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (j : Fin 3) : faceRing W faceY
+  => hypersurface.equation {WeierstrassRing W} {2} {weierstrassChartSite.coords W} (weierstrassChartSite.coords-homogen {R} {W}) {WeierstrassRing.coord W j} {1} (WeierstrassRing.coord-homogen {R} {W} j) {faceY} {0} faceY-mem
+
+\lemma faceY-inv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : Inv {LocRing (powers (faceProd (weierstrassChartSite.coords W) faceY.1))} (locR (weierstrassChartSite.coords W 0))
+  => transport (\lam b => Inv {LocRing (powers (faceProd (weierstrassChartSite.coords W) faceY.1))} (locR b)) (faceProd.single {_} {2} {weierstrassChartSite.coords W} {0}) $
+      Localization.localization-inv {LocRing.isLocalization {_} {powers (faceProd (weierstrassChartSite.coords W) faceY.1)}} powers-id
+
+-- | The variables of the chart at infinity are `x / y` and `z / y`.
+\lemma infinityChart-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : infinityChart W (FactorRing.inF (mVar j)) = faceCoord W (sface 1 j)
+  => ext $ frac-unique faceY-inv (pmap (_ *) (pmap locR (inv (faceProd.single {_} {2} {weierstrassChartSite.coords W} {0}))) *> hypersurfaceChart-var {2} {R} {W.poly} {3} {W.poly-homogen} 1 _ (infinityPoly.char {R} {W}) j)
+                                 (equation-char (WeierstrassRing.coord-homogen {R} {W} (sface 1 j)) {faceY} {0} faceY-mem)
+
+-- | The equation of the chart at infinity is `v w' - u^3`.
+\lemma infinityPoly-split {R : CRing} {W : WeierstrassCoefs R}
+  : infinityPoly W = mVar (1 : Fin 2) * {MPoly (Fin 2) R} ZeroChart.factor W mPolyHom (mVar (0 : Fin 2)) (mVar (1 : Fin 2)) - {MPoly (Fin 2) R} mVar (0 : Fin 2) * {MPoly (Fin 2) R} mVar (0 : Fin 2) * {MPoly (Fin 2) R} mVar (0 : Fin 2)
+  => generic {R} {W} {MPoly (Fin 2) R} mPolyHom (mVar (0 : Fin 2)) (mVar (1 : Fin 2))
+  \where
+    \lemma generic {S : CRing} (f : RingHom R S) (u v : S)
+      : v + f W.coef1 * u * v + f W.coef3 * v * v - u * u * u - f W.coef2 * u * u * v - f W.coef4 * u * v * v - f W.coef6 * v * v * v = v * ZeroChart.factor W f u v - u * u * u
+      => unfold ZeroChart.factor equation.cRing
+
+-- | The evaluation at the point `u = v = 0` of the chart at infinity.
+\func infinityEval {R : CRing} (W : WeierstrassCoefs R) : RingHom (FactorRing (Ideal.closure1 (infinityPoly W))) R
+  => factor-lift (mPolyEval (planePoint {R} 0 0)) \lam {a} c => \case Ideal.closure1-lem.1 c \with {
+    | inP (b,p) => pmap (mPolyEval (planePoint {R} 0 0)) (p *> pmap (`* b) infinityPoly-split) *> RingHom.func-* {mPolyEval (planePoint {R} 0 0)} *> pmap (`* _) (generator-value W) *> zro_*-left
+  }
+  \where
+    \lemma generator-value {R : CRing} (W : WeierstrassCoefs R)
+      : mPolyEval (planePoint {R} 0 0) (mVar (1 : Fin 2) * {MPoly (Fin 2) R} ZeroChart.factor W mPolyHom (mVar (0 : Fin 2)) (mVar (1 : Fin 2)) - {MPoly (Fin 2) R} mVar (0 : Fin 2) * {MPoly (Fin 2) R} mVar (0 : Fin 2) * {MPoly (Fin 2) R} mVar (0 : Fin 2)) = 0
+      => \let | ev => mPolyEval {Fin 2} {R} (planePoint {R} 0 0)
+              | e0 : ev (mVar (0 : Fin 2)) = 0 => mPolyEval-var (planePoint {R} 0 0) (0 : Fin 2)
+              | e1 : ev (mVar (1 : Fin 2)) = 0 => mPolyEval-var (planePoint {R} 0 0) (1 : Fin 2)
+              | u : MPoly (Fin 2) R => mVar (0 : Fin 2)
+              | v : MPoly (Fin 2) R => mVar (1 : Fin 2)
+         \in RingHom.func-minus {ev} {v * ZeroChart.factor W mPolyHom u v} {u * u * u} *> pmap2 (-) (RingHom.func-* {ev} {v} {ZeroChart.factor W mPolyHom u v} *> pmap (`* _) e1 *> zro_*-left)
+              (RingHom.func-* {ev} {u * u} {u} *> pmap (`* _) (RingHom.func-* {ev} {u} {u} *> pmap (`* _) e0 *> zro_*-left) *> zro_*-left) *> negative-right
+
+-- | Constants of the chart `x_i ≠ 0` of a hypersurface.
+\lemma hypersurfaceChart-const.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d}
+                                   (i : Fin (suc n)) {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} (p : hypersurfaceVar Fh i = b) {G : MPoly (Fin n) R} (q : chart-equiv.setOne i F = G) (r : R)
+  : (hypersurfaceChart Fh i p q (FactorRing.inF (mConst r))).1 = locR (FactorRing.inF (mConst r)) \elim p
+  | idp => \let | I => principalHomogenIdeal {GradedMPoly (Fin (suc n)) R} (inP (d,Fh))
+                | L => locMap (GradedHom.factor I) (factorLocMap.divides {_} {I} {mVar i} idp)
+           \in pmap (\lam (z : HomogenLocRing (powers (mVar i))) => L z.1) (dehomogenize.on-const {GradedMPoly (Fin (suc n)) R} {Fin n} {R} {chartHom.constHom} {\lam j => mVar (sface i j)} {\lam j => GradedMPoly.var-homogen (sface i j)} {mVar i} {chartHom.varHomogen idp} r) *> locMap.on-locR
+
+\lemma infinityChart-const.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : infinityChart W (FactorRing.inF (mConst r)) = faceScalar W faceY r
+  => ext $ hypersurfaceChart-const {2} {R} {W.poly} {3} {W.poly-homogen} 1 _ (infinityPoly.char {R} {W}) r
+
+-- | The evaluation at the zero section on the chart `y ≠ 0`.
+\func zeroEval.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (faceRing W faceY) R
+  => infinityEval W RingHom.∘ ringHom-inverse (infinityChart W) infinityChart-equiv
+
+\lemma zeroEval-chart.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (q : FactorRing (Ideal.closure1 (infinityPoly W))) : zeroEval W (infinityChart W q) = infinityEval W q
+  => pmap (infinityEval W) (IsEquiv.ret_f infinityChart-equiv)
+
+\lemma zeroEval-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : zeroEval W (faceCoord W (sface 1 j)) = 0
+  => pmap (zeroEval W) (inv (infinityChart-coord j)) *> zeroEval-chart (FactorRing.inF (mVar j)) *> mPolyEval-var (planePoint {R} 0 0) j *> (\case \elim j \with { | 0 => idp | 1 => idp })
+
+\lemma zeroEval-scalar.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : zeroEval W (faceScalar W faceY r) = r
+  => pmap (zeroEval W) (inv (infinityChart-const r)) *> zeroEval-chart (FactorRing.inF (mConst r)) *> mPolyEval-const (planePoint {R} 0 0) r
+
+\lemma zeroIdeal-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : weierstrassZeroIdeal W faceY (faceCoord W (sface 1 j))
+  => \let | X => Ideal.closure1 (faceX W faceY-mem)
+          | Z => Ideal.closure1 (faceZ W faceY-mem)
+     \in transportInv (\lam (K : Ideal (faceRing W faceY)) => K (faceCoord W (sface 1 j))) (weierstrassZeroIdeal-face {R} {W} {faceY} faceY-mem) $ \case \elim j \with {
+       | 0 => IdealLattice.join-left {X} {Z} (Ideal.closure1-lem.2 $ inP (Monoid.ide {faceRing W faceY}, inv (Monoid.ide-right {faceRing W faceY})))
+       | 1 => IdealLattice.join-right {X} {Z} (Ideal.closure1-lem.2 $ inP (Monoid.ide {faceRing W faceY}, inv (Monoid.ide-right {faceRing W faceY})))
+     }
+
+-- | Every element is congruent to its value at the zero section modulo the ideal of the zero section.
+\lemma zeroEval-kernel.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (a : faceRing W faceY) : weierstrassZeroIdeal W faceY (a - {faceRing W faceY} faceScalar W faceY (zeroEval W a))
+  => \case IsQuotientBy.isSurj infinitySections-quotient a \with {
+    | inP (p,gp) => transport (\lam a => weierstrassZeroIdeal W faceY (a - {faceRing W faceY} faceScalar W faceY (zeroEval W a))) gp (image p)
+  }
+  \where {
+    \func chartMap.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (MPoly (Fin 2) R) (faceRing W faceY)
+      => infinityChart W RingHom.∘ factorHom
+
+    \lemma line.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : weierstrassZeroIdeal W faceY (chartMap W (coordLine j 0))
+      => transportInv (weierstrassZeroIdeal W faceY) (RingHom.func-minus {chartMap W} {mVar j} {mConst 0} *> pmap (\lam t => chartMap W (mVar j) - {faceRing W faceY} t) (pmap (chartMap W) (RingHom.func-zro {mPolyHom {Fin 2} {R}}) *> RingHom.func-zro {chartMap W}) *> AddGroup.minus_zro {faceRing W faceY}) $
+          transportInv (weierstrassZeroIdeal W faceY) (infinityChart-coord j) (zeroIdeal-coord j)
+
+    \lemma image.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (p : MPoly (Fin 2) R) : weierstrassZeroIdeal W faceY (chartMap W p - {faceRing W faceY} faceScalar W faceY (zeroEval W (chartMap W p)))
+      => \let | J => weierstrassZeroIdeal W faceY
+              | q => mPolyHom {Fin 2} {R} (mPolyEval (planePoint {R} 0 0) p)
+         \in transport J (RingHom.func-minus {chartMap W} {p} {q} *> pmap (\lam t => chartMap W p - {faceRing W faceY} t) (infinityChart-const _ *> inv (pmap (faceScalar W faceY) (zeroEval-chart {R} {W} (FactorRing.inF p))))) $
+          \case join-closure1-char (pointIdeal-value {R} 0 0 p) \with {
+            | inP (c,d,e) => transportInv J (pmap (chartMap W) e *> RingHom.func-+ {chartMap W} *> pmap2 (+) (RingHom.func-* {chartMap W}) (RingHom.func-* {chartMap W})) $
+                J.contains_+ (J.ideal-right {chartMap W c} (line 0)) (J.ideal-right {chartMap W d} (line 1))
+          }
+  }
+
+\lemma faceYZ-diffY : (\lam (i : Fin 2) => faceYZ.1 i and not (faceY.1 i)) = singleSubset {2} 1
+  => ext \lam i => \case \elim i \with { | 0 => idp | 1 => idp }
+
+\lemma faceYZ-diffZ : (\lam (i : Fin 2) => faceYZ.1 i and not (faceZZ.1 i)) = singleSubset {2} 0
+  => ext \lam i => \case \elim i \with { | 0 => idp | 1 => idp }
+
+\lemma faceYZ-Y : faceYZ <= faceY
+  => finiteProjSite-separated.left faceY faceZZ
+
+\lemma faceYZ-Z : faceYZ <= faceZZ
+  => finiteProjSite-separated.right faceY faceZZ
+
+-- | The restriction from the chart `y ≠ 0` to the intersection.
+\func restrictY.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (faceRing W faceY) (faceRing W faceYZ)
+  => Functor.Func {SchemeSite.R {weierstrassChartSite W}} {faceY} {faceYZ} faceYZ-Y
+
+-- | The restriction from the chart `z ≠ 0` to the intersection.
+\func restrictZ.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (faceRing W faceZZ) (faceRing W faceYZ)
+  => Functor.Func {SchemeSite.R {weierstrassChartSite W}} {faceZZ} {faceYZ} faceYZ-Z
+
+-- | The fraction `x_j / z` on the chart `z ≠ 0`.
+\func affCoord.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (j : Fin 3) : faceRing W faceZZ
+  => hypersurface.equation {WeierstrassRing W} {2} {weierstrassChartSite.coords W} (weierstrassChartSite.coords-homogen {R} {W}) {WeierstrassRing.coord W j} {1} (WeierstrassRing.coord-homogen {R} {W} j) {faceZZ} {1} faceZZ-mem
+
+-- | The restriction to the intersection is the localization at `z / y`.
+\lemma restrictY-loc.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : Localization (powers {faceRing W faceY} (faceCoord W 2)) (faceRing W faceYZ) (restrictY W)
+  => finiteProjSite.restrict-loc {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {weierstrassChartSite.coords-homogen {R} {W}} {faceY} {faceYZ} faceYZ-Y {0} faceY-mem {1}
+      (pmap (_ *) (pmap locR ide-left) *> equation-char (WeierstrassRing.coord-homogen {R} {W} 2) {faceY} {0} faceY-mem *> inv (pmap (\lam S => locR (faceProd (weierstrassChartSite.coords W) S)) faceYZ-diffY *> pmap locR (faceProd.single {_} {2} {weierstrassChartSite.coords W} {1})))
+
+-- | The restriction to the intersection is the localization at `y / z`.
+\lemma restrictZ-loc.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : Localization (powers {faceRing W faceZZ} (affCoord W 1)) (faceRing W faceYZ) (restrictZ W)
+  => finiteProjSite.restrict-loc {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {weierstrassChartSite.coords-homogen {R} {W}} {faceZZ} {faceYZ} faceYZ-Z {1} faceZZ-mem {1}
+      (pmap (_ *) (pmap locR ide-left) *> equation-char (WeierstrassRing.coord-homogen {R} {W} 1) {faceZZ} {1} faceZZ-mem *> inv (pmap (\lam S => locR (faceProd (weierstrassChartSite.coords W) S)) faceYZ-diffZ *> pmap locR (faceProd.single {_} {2} {weierstrassChartSite.coords W} {0})))
+
+\lemma faceZ-inv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : Inv {LocRing (powers (faceProd (weierstrassChartSite.coords W) faceZZ.1))} (locR (weierstrassChartSite.coords W 1))
+  => transport (\lam b => Inv {LocRing (powers (faceProd (weierstrassChartSite.coords W) faceZZ.1))} (locR b)) (faceProd.single {_} {2} {weierstrassChartSite.coords W} {1}) $
+      Localization.localization-inv {LocRing.isLocalization {_} {powers (faceProd (weierstrassChartSite.coords W) faceZZ.1)}} powers-id
+
+-- | The variables of the affine chart are `x / z` and `y / z`.
+\lemma affineChart-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : affineChart W (FactorRing.inF (mVar j)) = affCoord W (sface 2 j)
+  => ext $ frac-unique faceZ-inv (pmap (_ *) (pmap locR (inv (faceProd.single {_} {2} {weierstrassChartSite.coords W} {1}))) *> hypersurfaceChart-var {2} {R} {W.poly} {3} {W.poly-homogen} 2 _ (affinePoly.char {R} {W}) j)
+                                 (equation-char (WeierstrassRing.coord-homogen {R} {W} (sface 2 j)) {faceZZ} {1} faceZZ-mem)
+
+-- | The fraction `x / z` is regular in the affine chart, which is free over `R[x/z]`.
+\lemma affCoord-regular.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : CMonoid.IsRegularElem {faceRing W faceZZ} (affCoord W 0)
+  => \let | g => affineChart W RingHom.∘ factorHom
+          | lb => affineRing-basis {R} {_} {W} {g} affineSections-quotient
+     \in transport (CMonoid.IsRegularElem {faceRing W faceZZ}) (affineChart-coord 0) \lam {a} {b} p => AddGroup.fromZero $
+          basis-regular {PolyAlgebra R} {homLModule (lineHom g 0)} lb {padd 1 0} polyVar-regular {a - {faceRing W faceZZ} b}
+            (pmap (\lam t => t * {faceRing W faceZZ} (a - {faceRing W faceZZ} b)) (lineHom-var {R} {faceRing W faceZZ} {g} {0}) *> Ring.ldistr_- {faceRing W faceZZ} {g (mVar (0 : Fin 2))} {a} {b} *> AddGroup.toZero {faceRing W faceZZ} p)
+
+-- | The fraction `z / y` is regular on the chart `y ≠ 0`.
+\lemma faceCoord-regular.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : CMonoid.IsRegularElem {faceRing W faceY} (faceCoord W 2)
+  => hypersurface.equation-regular {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {weierstrassChartSite.coords-homogen {R} {W}} {WeierstrassRing.coord W 2} {1} (WeierstrassRing.coord-homogen {R} {W} 2) (weierstrassCoords-regular 1) {faceY} {0} faceY-mem
+
+-- | The restriction to the intersection is injective.
+\lemma restrictY-inj.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {a b : faceRing W faceY} (p : restrictY W a = restrictY W b) : a = b
+  => \case restrictY-loc.localization-inj p \with {
+    | inP (s, inP (k,ks), q) => pow-regular {faceRing W faceY} faceCoord-regular {k} $ transportInv (\lam s => s * {faceRing W faceY} a = s * {faceRing W faceY} b) ks $ *-comm {faceRing W faceY} *> q *> *-comm {faceRing W faceY}
+  }
+
+\lemma faceYZ-inv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : Inv {LocRing (powers (faceProd (weierstrassChartSite.coords W) faceYZ.1))} (locR (weierstrassChartSite.coords W j))
+  => \case faceProd.divides-elem {_} {_} {weierstrassChartSite.coords W} {faceYZ.1} {j} (\case \elim j \with { | 0 => idp | 1 => idp }) \with {
+    | inP d => Inv.Inv_LDiv (Localization.localization-inv {LocRing.isLocalization {_} {powers (faceProd (weierstrassChartSite.coords W) faceYZ.1)}} powers-id) $ RingHom.func-LDiv {locR {_} {powers (faceProd (weierstrassChartSite.coords W) faceYZ.1)}} d
+  }
+
+-- | `(x/y)(y/z) = x/z` on the intersection.
+\lemma restrict-relation.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : restrictY W (faceCoord W 0) * {faceRing W faceYZ} restrictZ W (affCoord W 1) = restrictZ W (affCoord W 0)
+  => \let | c => weierstrassChartSite.coords W
+          | ry => restrict-frac {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} {faceY} {faceYZ} faceYZ-Y {faceCoord W 0} (equation-char {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} (WeierstrassRing.coord-homogen {R} {W} 0) {faceY} {0} faceY-mem)
+          | rz1 => restrict-frac {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} {faceZZ} {faceYZ} faceYZ-Z {affCoord W 1} (equation-char {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} (WeierstrassRing.coord-homogen {R} {W} 1) {faceZZ} {1} faceZZ-mem)
+          | rz0 => restrict-frac {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} {faceZZ} {faceYZ} faceYZ-Z {affCoord W 0} (equation-char {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} (WeierstrassRing.coord-homogen {R} {W} 0) {faceZZ} {1} faceZZ-mem)
+     \in ext $ frac-unique (faceYZ-inv 1) (*-assoc *> pmap (_ *) rz1 *> ry) rz0
+
+-- | If `u y` is regular, then so is `u`.
+\lemma regular-factor {M : CMonoid} {u y x : M} (e : u * y = x) (xr : CMonoid.IsRegularElem x) : CMonoid.IsRegularElem u
+  => \lam {a} {b} p => xr $ pmap (`* a) (inv e) *> *-assoc *> pmap (u *) *-comm *> inv *-assoc *> pmap (`* y) p *> *-assoc *> pmap (u *) *-comm *> inv *-assoc *> pmap (`* b) e
+
+-- | The fraction `x / y` is regular on the intersection.
+\lemma restrictY-regular.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : CMonoid.IsRegularElem {faceRing W faceYZ} (restrictY W (faceCoord W 0))
+  => regular-factor {faceRing W faceYZ} {restrictY W (faceCoord W 0)} {restrictZ W (affCoord W 1)} {restrictZ W (affCoord W 0)} restrict-relation
+      (regular-localization {faceRing W faceZZ} {faceRing W faceYZ} {restrictZ W} {_} restrictZ-loc {affCoord W 0} affCoord-regular)
+
+-- | The factor `w'` is `1` modulo `x'` and `z'`.
+\lemma factor-eval {R A : CRing} {W : WeierstrassCoefs R} {f : RingHom R A} (e : RingHom A R) {x z : A} (ex : e x = 0) (ez : e z = 0) : e (ZeroChart.factor W f x z) = 1
+  => pmap e split *> e.func-+ *> pmap2 (+) (e.func-+ *> pmap2 (+) e.func-ide (e.func-* *> pmap (`* _) ex *> zro_*-left) *> zro-right) (e.func-* *> pmap (`* _) ez *> zro_*-left) *> zro-right
+  \where
+    \lemma split {R A : CRing} {W : WeierstrassCoefs R} {f : RingHom R A} {x z : A}
+      : ZeroChart.factor W f x z = 1 + x * (f W.coef1 - f W.coef2 * x - f W.coef4 * z) + z * (f W.coef3 - f W.coef6 * z)
+      => unfold ZeroChart.factor equation.cRing
+
+-- | The data of {PointChart} for the zero section on the chart `y ≠ 0`.
+\func zeroPointChart.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : PointChart R (faceRing W faceY) (faceRing W faceYZ) \cowith
+  | constMap => faceScalar W faceY
+  | eval => zeroEval W
+  | eval-constMap => zeroEval-scalar
+  | ideal => weierstrassZeroIdeal W faceY
+  | genU => faceCoord W 0
+  | genV => faceCoord W 2
+  | cofactor => ZeroChart.factor W (faceScalar W faceY) (faceCoord W 0) (faceCoord W 2)
+  | ideal-genU => zeroIdeal-coord 0
+  | ideal-genV => zeroIdeal-coord 1
+  | ideal-char {g} Jg => join-closure1-char {faceRing W faceY} {faceCoord W 0} {faceCoord W 2} {g} (transport (\lam (K : Ideal (faceRing W faceY)) => K _) (weierstrassZeroIdeal-face {R} {W} {faceY} faceY-mem) Jg)
+  | eval-genU => zeroEval-coord 0
+  | eval-genV => zeroEval-coord 1
+  | eval-cofactor => factor-eval {R} {faceRing W faceY} {W} {faceScalar W faceY} (zeroEval W) (zeroEval-coord 0) (zeroEval-coord 1)
+  | eval-kernel => zeroEval-kernel
+  | relation => face-relation {R} {W} {faceY} faceY-mem
+  | cofactor-cover => ZeroChart.cover {R} {faceRing W faceY} {W} {faceScalar W faceY} {faceCoord W 0} {faceCoord W 2} (face-relation {R} {W} {faceY} faceY-mem)
+  | restr => restrictY W
+  | restr-inj => restrictY-inj
+  | genV-inv => restrictY-loc.localization-inv (powers-id {faceRing W faceY} {faceCoord W 2})
+  | genU-regular => restrictY-regular
+  | restr-loc d => \case restrictY-loc.localization-surj d \with {
+    | inP (a, c, inP (n,nc), p) => inP (n, a, pmap (d *) (inv (pmap (restrictY W) (inv nc) *> RingHom.func-pow {restrictY W} {faceCoord W 2} {n})) *> p)
+  }
+
+-- | `(z/y)(y/z) = 1` on the intersection.
+\lemma restrict-relationZ.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : restrictY W (faceCoord W 2) * {faceRing W faceYZ} restrictZ W (affCoord W 1) = Monoid.ide {faceRing W faceYZ}
+  => \let | c => weierstrassChartSite.coords W
+          | ry => restrict-frac {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} {faceY} {faceYZ} faceYZ-Y {faceCoord W 2} (equation-char {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} (WeierstrassRing.coord-homogen {R} {W} 2) {faceY} {0} faceY-mem)
+          | rz1 => restrict-frac {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} {faceZZ} {faceYZ} faceYZ-Z {affCoord W 1} (equation-char {WeierstrassRing W} {2} {c} {weierstrassChartSite.coords-homogen {R} {W}} (WeierstrassRing.coord-homogen {R} {W} 1) {faceZZ} {1} faceZZ-mem)
+     \in ext $ frac-unique (faceYZ-inv 1) (*-assoc *> pmap (_ *) rz1 *> ry) (Monoid.ide-left {LocRing {WeierstrassRing W} (powers (faceProd c faceYZ.1))} {locR (WeierstrassRing.coord W 2)})
+
+-- | `y/z` is the inverse of `z/y` on the intersection.
+\lemma affY-inv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : restrictZ W (affCoord W 1) = Monoid.Inv.inv {PointChart.genV-inv {zeroPointChart W}}
+  => \let i => PointChart.genV-inv {zeroPointChart W}
+     \in inv (Monoid.ide-left {faceRing W faceYZ} {restrictZ W (affCoord W 1)}) *> pmap (\lam t => t * {faceRing W faceYZ} restrictZ W (affCoord W 1)) (inv i.inv-left) *>
+         Monoid.*-assoc {faceRing W faceYZ} {i.inv} {restrictY W (faceCoord W 2)} {restrictZ W (affCoord W 1)} *> pmap (i.inv *) restrict-relationZ *> Monoid.ide-right {faceRing W faceYZ}
+
+-- | `x/z` is the element `x` of {PointChart}.
+\lemma affX-elem.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : restrictZ W (affCoord W 0) = PointChart.elemX {zeroPointChart W}
+  => inv restrict-relation *> pmap (restrictY W (faceCoord W 0) *) affY-inv

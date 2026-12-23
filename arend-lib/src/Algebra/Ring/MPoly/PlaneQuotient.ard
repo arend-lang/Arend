@@ -1,0 +1,176 @@
+{- | Quotients of the ring of polynomials in two variables.
+ -   A polynomial in two variables can be regarded as a polynomial in one of them with coefficients in the ring of polynomials in the other one ({nestedPoly}).
+ -   If it is monic of degree `n` in the former variable, then the quotient by it is a free module over the ring of polynomials in the latter variable with the basis consisting of the first `n` powers of the former one ({planeQuotient-basis}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Symmetric (mPolyMapEval-const)
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.MonicQuotient
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Paths
+\import Relation.Equivalence
+
+-- | The other variable.
+\func otherVar (i : Fin 2) : Fin 2
+  | 0 => 1
+  | 1 => 0
+
+-- | The homomorphism that maps the inner variable to `s` and the outer variable to `t`.
+\func nestedEval {R B : CRing} (f : RingHom R B) (s t : B) : RingHom (PolyAlgebra (PolyAlgebra R)) B
+  => polyMapEvalRingHom (polyMapEvalRingHom f s) t
+  \where {
+    \lemma on-const {R B : CRing} {f : RingHom R B} {s t : B} (r : R) : nestedEval f s t (polyHom {PolyAlgebra R} (polyHom {R} r)) = f r
+      => polyMapEval-const (polyMapEvalRingHom f s) t (polyHom {R} r) *> polyMapEval-const f s r
+
+    \lemma on-inner {R B : CRing} {f : RingHom R B} {s t : B} : nestedEval f s t (polyHom {PolyAlgebra R} (padd {R} 1 0)) = s
+      => polyMapEval-const (polyMapEvalRingHom f s) t (padd {R} 1 0) *> polyMapEval-var f s
+
+    \lemma on-outer {R B : CRing} {f : RingHom R B} {s t : B} : nestedEval f s t (padd {PolyAlgebra R} 1 0) = t
+      => polyMapEval-var (polyMapEvalRingHom f s) t
+
+    \lemma unique {R B : CRing} {g h : RingHom (PolyAlgebra (PolyAlgebra R)) B} (c : \Pi (r : R) -> g (polyHom {PolyAlgebra R} (polyHom {R} r)) = h (polyHom {PolyAlgebra R} (polyHom {R} r)))
+                  (s : g (polyHom {PolyAlgebra R} (padd {R} 1 0)) = h (polyHom {PolyAlgebra R} (padd {R} 1 0))) (t : g (padd {PolyAlgebra R} 1 0) = h (padd {PolyAlgebra R} 1 0)) (p : PolyAlgebra (PolyAlgebra R)) : g p = h p
+      => polyMapEval-unique g h (polyMapEval-unique (g RingHom.∘ polyHom) (h RingHom.∘ polyHom) c s) t p
+  }
+
+-- | A polynomial in two variables as a polynomial in the variable `otherVar i` with coefficients in the ring of polynomials in the variable `i`.
+\func nestedPoly {R : CRing} (i : Fin 2) : RingHom (MPoly (Fin 2) R) (PolyAlgebra (PolyAlgebra R))
+  => mPolyMapEvalRingHom (polyHom {PolyAlgebra R} RingHom.∘ polyHom {R}) (variable {R} i)
+  \where {
+    \func variable {R : CRing} (i j : Fin 2) : PolyAlgebra (PolyAlgebra R) \elim i, j
+      | 0, 0 => polyHom {PolyAlgebra R} (padd {R} 1 0)
+      | 0, 1 => padd {PolyAlgebra R} 1 0
+      | 1, 0 => padd {PolyAlgebra R} 1 0
+      | 1, 1 => polyHom {PolyAlgebra R} (padd {R} 1 0)
+
+    \lemma on-const {R : CRing} {i : Fin 2} (r : R) : nestedPoly i (mPolyHom r) = polyHom {PolyAlgebra R} (polyHom {R} r)
+      => mPolyMapEval-const (polyHom {PolyAlgebra R} RingHom.∘ polyHom {R}) (variable {R} i) r
+
+    \lemma on-var {R : CRing} {i : Fin 2} (j : Fin 2) : nestedPoly {R} i (mVar j) = variable {R} i j
+      => mPolyMapEval-var (polyHom {PolyAlgebra R} RingHom.∘ polyHom {R}) (variable {R} i) j
+
+    -- | The inverse homomorphism.
+    \func inverse {R : CRing} (i : Fin 2) : RingHom (PolyAlgebra (PolyAlgebra R)) (MPoly (Fin 2) R)
+      => nestedEval mPolyHom (mVar i) (mVar (otherVar i))
+
+    \lemma inverse-left {R : CRing} (i : Fin 2) (p : PolyAlgebra (PolyAlgebra R)) : nestedPoly i (inverse i p) = p
+      => nestedEval.unique {R} {PolyAlgebra (PolyAlgebra R)} {nestedPoly i RingHom.∘ inverse i} {RingHom.id}
+          (\lam r => pmap (nestedPoly i) (nestedEval.on-const {R} {MPoly (Fin 2) R} {mPolyHom} {mVar i} {mVar (otherVar i)} r) *> on-const {R} {i} r)
+          (pmap (nestedPoly i) (nestedEval.on-inner {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar i} {mVar (otherVar i)}) *> on-var i *> inner i)
+          (pmap (nestedPoly i) (nestedEval.on-outer {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar i} {mVar (otherVar i)}) *> on-var (otherVar i) *> outer i) p
+
+    \lemma inner {R : CRing} (i : Fin 2) : variable {R} i i = polyHom {PolyAlgebra R} (padd {R} 1 0) \elim i
+      | 0 => idp
+      | 1 => idp
+
+    \lemma outer {R : CRing} (i : Fin 2) : variable {R} i (otherVar i) = padd {PolyAlgebra R} 1 0 \elim i
+      | 0 => idp
+      | 1 => idp
+
+    \lemma inverse-right {R : CRing} (i : Fin 2) (p : MPoly (Fin 2) R) : inverse i (nestedPoly i p) = p
+      => mPolyRingHom-unique (inverse i RingHom.∘ nestedPoly i) RingHom.id
+          (\lam r => pmap (inverse i) (on-const {R} {i} r) *> nestedEval.on-const {R} {MPoly (Fin 2) R} {mPolyHom} {mVar i} {mVar (otherVar i)} r)
+          (\lam j => pmap (inverse i) (on-var j) *> var-inverse i j) p
+
+    \lemma var-inverse {R : CRing} (i j : Fin 2) : inverse {R} i (variable {R} i j) = mVar j \elim i, j
+      | 0, 0 => nestedEval.on-inner {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar (0 : Fin 2)} {mVar (1 : Fin 2)}
+      | 0, 1 => nestedEval.on-outer {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar (0 : Fin 2)} {mVar (1 : Fin 2)}
+      | 1, 0 => nestedEval.on-outer {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar (1 : Fin 2)} {mVar (0 : Fin 2)}
+      | 1, 1 => nestedEval.on-inner {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar (1 : Fin 2)} {mVar (0 : Fin 2)}
+  }
+
+-- | A homomorphism `g` presents a ring as the quotient by the ideal generated by `F`.
+\type IsQuotientBy {A B : CRing} (F : A) (g : RingHom A B) : \Prop
+  => \Sigma (IsSurj g) (\Pi {q : A} -> g q = 0 <-> Ideal.closure1 F q)
+  \where {
+    \lemma isSurj {A B : CRing} {F : A} {g : RingHom A B} (e : IsQuotientBy F g) : IsSurj g
+      => (e : \Sigma _ _).1
+
+    \lemma kernel {A B : CRing} {F : A} {g : RingHom A B} (e : IsQuotientBy F g) {q : A} : g q = 0 <-> Ideal.closure1 F q
+      => \have (_,k) => (e : \Sigma _ _) \in k {q}
+
+    \lemma factor {A : CRing} {F : A} : IsQuotientBy F (factorHom {Ideal.closure1 F})
+      => (\lam b => \case \elim b \with { | in~ a => inP (a, idp) }, \lam {q} => (\lam p => FactorRing.unfequiv0 p, \lam c => FactorRing.fequiv0 c))
+
+    \lemma generator {A B : CRing} {F : A} {g : RingHom A B} (e : IsQuotientBy F g) : g F = 0
+      => (kernel e).2 $ Ideal.closure1-lem.2 $ inP (1, inv ide-right)
+
+    \lemma compose-equiv {A B C : CRing} {F : A} {g : RingHom A B} (e : IsQuotientBy F g) (h : RingHom B C) (he : IsEquiv h) : IsQuotientBy F (h RingHom.∘ g)
+      => (\lam c => \case IsEquiv.isSurj he c \with {
+            | inP (b,p) => \case isSurj e b \with {
+              | inP (a,q) => inP (a, pmap h q *> p)
+            }
+          }, \lam {q} => (\lam p => (kernel e).1 $ IsEquiv.isInj he $ p *> inv h.func-zro, \lam c => pmap h ((kernel e).2 c) *> h.func-zro))
+
+    \lemma negate {A B : CRing} {F : A} {g : RingHom A B} (e : IsQuotientBy F g) : IsQuotientBy (negative F) g
+      => (isSurj e, \lam {q} => (\lam p => \case Ideal.closure1-lem.1 ((kernel e).1 p) \with {
+            | inP (c,r) => Ideal.closure1-lem.2 $ inP (negative c, r *> equation.cRing)
+          }, \lam c => \case Ideal.closure1-lem.1 c \with {
+            | inP (c,r) => pmap g r *> g.func-* *> pmap (* _) (g.func-negative *> pmap negative (generator e) *> AddGroup.negative_zro) *> Ring.zro_*-left
+          }))
+  }
+
+{- | Let `B` be the quotient of the ring of polynomials in two variables by `F`.
+ -   If `F` is monic of degree `n` as a polynomial in the variable `otherVar i`, then the first `n` powers of this variable form a basis of `B` over the ring of polynomials in the variable `i`.
+ -}
+\lemma planeQuotient-basis {R B : CRing} {F : MPoly (Fin 2) R} (g : RingHom (MPoly (Fin 2) R) B) (e : IsQuotientBy {MPoly (Fin 2) R} F g)
+                           (i : Fin 2) {n : Nat} (Fd : degree<= (nestedPoly i F) n) (Fm : polyCoef (nestedPoly i F) n = 1)
+  : LModule.IsBasis {homLModule (polyMapEvalRingHom (g RingHom.∘ mPolyHom) (g (mVar i)))} (\new Array B n \lam j => Monoid.pow (g (mVar (otherVar i))) j)
+  => \let | phi => nestedPoly.inverse {R} i
+          | h => g RingHom.∘ phi
+     \in transport (\lam x => LModule.IsBasis {homLModule (polyMapEvalRingHom (g RingHom.∘ mPolyHom) (g (mVar i)))} (\new Array B n \lam j => Monoid.pow x j))
+          (pmap g $ nestedEval.on-outer {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar i} {mVar (otherVar i)}) $
+         homLModule-basis {_} {_} {h RingHom.∘ polyHom} {polyMapEvalRingHom (g RingHom.∘ mPolyHom) (g (mVar i))}
+          (polyMapEval-unique (h RingHom.∘ polyHom) (polyMapEvalRingHom (g RingHom.∘ mPolyHom) (g (mVar i)))
+            (\lam r => pmap g (nestedEval.on-const {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar i} {mVar (otherVar i)} r) *> inv (polyMapEval-const (g RingHom.∘ mPolyHom) (g (mVar i)) r))
+            (pmap g (nestedEval.on-inner {R} {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar i} {mVar (otherVar i)}) *> inv (polyMapEval-var (g RingHom.∘ mPolyHom) (g (mVar i))))) $
+         monicQuotient-basis h (\lam b => \case IsQuotientBy.isSurj e b \with { | inP (q,e) => inP (nestedPoly i q, pmap g (nestedPoly.inverse-right {R} i q) *> e) }) Fd Fm
+          (pmap g (nestedPoly.inverse-right {R} i F) *> IsQuotientBy.generator e)
+          \lam {q} p => \case (Ideal.closure1-lem {MPoly (Fin 2) R}).1 ((IsQuotientBy.kernel e {phi q}).1 p) \with {
+            | inP (c,e) => (Ideal.closure1-lem {PolyAlgebra (PolyAlgebra R)}).2 $ inP (nestedPoly i c, inv (nestedPoly.inverse-left {R} i q) *> pmap (nestedPoly i) e *> RingHom.func-* {nestedPoly i})
+          }
+
+
+{- | Let `B` be an algebra over the ring of polynomials `R[t]` which is a free module with a finite basis.
+ -   Then the images of its elements form a basis of `B / t` over `R`.
+ -}
+\lemma polyFiber-basis {R B C : CRing} (f : RingHom (PolyAlgebra R) B) {l : Array B} (lb : LModule.IsBasis {homLModule f} l) (h : RingHom B C) (e : IsQuotientBy (f (padd 1 0)) h)
+  : LModule.IsBasis {homLModule (h RingHom.∘ (f RingHom.∘ polyHom))} (map h l)
+  => \have | hf (p : Poly R) : h (f p) = h (f (polyHom (polyCoef p 0))) => \case \elim p \with {
+               | pzero => pmap (\lam q => h (f q)) $ inv (polyHom {R}).func-zro
+               | padd p r => pmap (\lam q => h (f q)) (split p r) *> pmap h (f.func-+ *> pmap (+ _) f.func-*) *> h.func-+ *> pmap (+ _) (h.func-* *> pmap (_ *) (IsQuotientBy.generator e) *> C.zro_*-right) *> C.zro-left
+             }
+           | li => (lb : \Sigma _ _).1
+     \in (\lam c p j => \case Ideal.closure1-lem.1 $ (IsQuotientBy.kernel e {B.BigSum \lam j => f (polyHom (c j)) * l j}).1 $ h.func-BigSum *> C.BigSum-ext {l.len} {\lam j => h (f (polyHom (c j)) * l j)} {\lam j => h (f (polyHom (c j))) * h (l j)} (\lam j => h.func-*) *> p \with {
+            | inP (b,q) => \case (lb : \Sigma _ _).2 b \with {
+              | inP (d,r) =>
+                \have s => LModule.independent-split-unique {homLModule f} li {\lam j => polyHom (c j)} {\lam j => padd 1 0 * d j}
+                            (q *> pmap (_ *) r *> B.BigSum-ldistr *> B.BigSum-ext {l.len} {\lam j => f (padd 1 0) * (f (d j) * l j)} {\lam j => f (padd 1 0 * d j) * l j} (\lam j => inv $ pmap (* l j) (f.func-* {padd 1 0} {d j}) *> *-assoc)) j
+                \in pmap (polyCoef __ 0) s *> coef-zero (d j)
+            }
+          }, \lam x => \case IsQuotientBy.isSurj e x \with {
+            | inP (b,bx) => \case (lb : \Sigma _ _).2 b \with {
+              | inP (d,r) => inP (\lam j => polyCoef (d j) 0, inv bx *> pmap h r *> h.func-BigSum *> C.BigSum-ext {l.len} {\lam j => h (f (d j) * l j)} {\lam j => h (f (polyHom (polyCoef (d j) 0))) * h (l j)} \lam j => h.func-* *> pmap (* _) (hf (d j)))
+            }
+          })
+  \where {
+    \lemma split {R : CRing} (p : Poly R) (r : R) : padd p r = {PolyAlgebra R} p * padd 1 0 + padd 0 r
+      => padd-expand
+
+    \lemma coef-zero {R : CRing} (p : Poly R) : polyCoef (padd 1 0 * p) 0 = 0
+      => pmap (polyCoef __ 0) {padd 1 0 * p} {padd (p * 1) 0} (*-comm {PolyAlgebra R} *> PolyRing.padd0_*-comm)
+  }

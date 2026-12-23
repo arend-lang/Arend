@@ -1,0 +1,84 @@
+{- | Consequences of the exact sequence `0 → ker d' → ker d → R → coker d' → coker d → 0` of {TwoTermSnake} for free modules.
+ -   If `ker d` contains an element with the leading coefficient `1`, then the connecting map vanishes,
+ -   so `coker d' ≅ coker d` ({snake-cokernel-equiv}).
+ -   If `coker d'` vanishes, then a basis of `ker d'` extends to a basis of `ker d` ({snake-kernel-basis}).
+ -   If `ker d` vanishes, then a basis of `coker d` lifts to a basis of `coker d'` ({snake-cokernel-basis}).
+ -   If `coker d'` is free of rank 1 and `coker d` vanishes, then `ker d' ≅ ker d` ({snake-kernel-equiv}).
+ -   If `ker d` is free of rank 1 and contains an element with the leading coefficient `1`, then `ker d'` vanishes ({snake-kernel-zero}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.Basis1
+\import Algebra.Module.ExactBasis
+\import Algebra.Module.LinearMap
+\import Algebra.Module.TwoTermSnake
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set.Fin
+
+\lemma equiv-basis-exists {R : Ring} {U V : LModule R} (f : LinearMap U V) (fe : IsEquiv f) {n : Nat} (b : ∃ (l : Array U n) (LModule.IsBasis l)) : ∃ (l : Array V n) (LModule.IsBasis l) \elim b
+  | inP (l,lb) => inP (map f l, equiv-basis f fe lb)
+
+\lemma zero-transport {R : Ring} {M N : LModule R} (f : LinearMap M N) (fs : IsSurj f) (z : M.IsZero) : N.IsZero
+  => \lam n => \case fs n \with {
+    | inP (m,fm) => inv fm *> pmap f (z m) *> f.func-zro
+  }
+
+\lemma lead-one {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) {x : S.Kernel} (p : S.kernelLead x = 1) (r : R) : S.kernelLead (r *c {S.Kernel} x) = r
+  => S.kernelLead.func-*c *> pmap (r *) p *> ide-right
+
+-- | If `ker d` contains an element with the leading coefficient `1`, then the connecting map vanishes.
+\lemma snake-connecting-zero {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) {x : S.Kernel} (p : S.kernelLead x = 1) (r : R) : S.connecting r = 0
+  => pmap S.connecting (inv (lead-one S p r)) *> S.connecting-kernelLead (r *c {S.Kernel} x)
+
+\lemma snake-cokernel-equiv {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) {x : S.Kernel} (p : S.kernelLead x = 1) : IsEquiv S.cokernelMap
+  => IsEquiv.fromInjSurj (\lam {c} {c'} q => AddGroup.fromZero $ \case S.cokernelMap-kernel (S.cokernelMap.func-minus *> AddGroup.toZero q) \with {
+      | inP (r,e) => inv e *> snake-connecting-zero S p r
+    }) S.cokernelMap-surj
+
+\lemma snake-cokernel-zero {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) {x : S.Kernel} (p : S.kernelLead x = 1) (z : AddPointed.IsZero {S.Cokernel}) : AddPointed.IsZero {S.Cokernel'}
+  => \lam c => \case S.cokernelMap-kernel (z (S.cokernelMap c)) \with {
+    | inP (r,e) => inv e *> snake-connecting-zero S p r
+  }
+
+\lemma snake-cokernel-up {R : Ring} (S : TwoTermSnake { | K => R }) (z : AddPointed.IsZero {S.Cokernel'}) : AddPointed.IsZero {S.Cokernel}
+  => zero-transport {R} {S.Cokernel'} {S.Cokernel} S.cokernelMap S.cokernelMap-surj z
+
+-- | If `coker d'` vanishes, a basis of `ker d'` extends to a basis of `ker d`.
+\lemma snake-kernel-basis {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) (z : AddPointed.IsZero {S.Cokernel'}) {n : Nat}
+  (b : ∃ (l : Array S.Kernel' n) (LModule.IsBasis l)) : ∃ (l : Array S.Kernel (suc n)) (LModule.IsBasis l) \elim b
+  | inP (l,lb) => \case S.connecting-kernel (z (S.connecting 1)) \with {
+    | inP (x,e) => inP (x :: map S.kernelMap l, basis-extend-quotient {R} {S.Kernel'} {S.Kernel} S.kernelMap S.kernelMap-inj S.kernelLead S.kernelLead-kernelMap S.kernelLead-kernel e lb)
+  }
+
+-- | If `ker d` vanishes, a basis of `coker d` lifts to a basis of `coker d'`.
+\lemma snake-cokernel-basis {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) (z : AddPointed.IsZero {S.Kernel}) {n : Nat}
+  (b : ∃ (l : Array S.Cokernel n) (LModule.IsBasis l)) : ∃ (l : Array S.Cokernel' (suc n)) (LModule.IsBasis l) \elim b
+  | inP (l,lb) => \case FinSet.choice {FinFin n} (\lam j => S.cokernelMap-surj (l j)) \with {
+    | inP s => inP (S.connecting 1 :: (\lam j => (s j).1), basis-extend-sub {R} {S.Cokernel'} {S.Cokernel} S.connecting (\lam {r} {r'} q => \case S.connecting-kernel (S.connecting.func-minus *> AddGroup.toZero q) \with {
+        | inP (x,e) => AddGroup.fromZero (inv e *> pmap S.kernelLead (z x) *> S.kernelLead.func-zro)
+      }) S.cokernelMap S.cokernelMap-connecting S.cokernelMap-kernel lb (\lam j => (s j).2))
+  }
+
+-- | If `coker d'` is free of rank 1 and `coker d` vanishes, then `ker d' ≅ ker d`.
+\lemma snake-kernel-equiv {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) (c : ∃ (a : S.Cokernel') (LModule.IsBasis1 {S.Cokernel'} a)) (z : AddPointed.IsZero {S.Cokernel}) : IsEquiv S.kernelMap \elim c
+  | inP (a,ab) => IsEquiv.fromInjSurj S.kernelMap-inj \lam x => S.kernelLead-kernel $
+      basis1-surj-inj {R} {RingLModule R} {S.Cokernel'} ring-basis1 ab S.connecting
+        (\lam c => S.cokernelMap-kernel (z (S.cokernelMap c))) (S.connecting-kernelLead x)
+
+-- | If `ker d` is free of rank 1 and contains an element with the leading coefficient `1`, then `ker d'` vanishes.
+\lemma snake-kernel-zero {R : CRing} (S : TwoTermSnake { | K => R | N => RingLModule R }) (k : ∃ (a : S.Kernel) (LModule.IsBasis1 {S.Kernel} a)) {x : S.Kernel} (p : S.kernelLead x = 1) : AddPointed.IsZero {S.Kernel'} \elim k
+  | inP (a,ab) => \lam y => S.kernelMap-inj $ basis1-surj-inj {R} {S.Kernel} {RingLModule R} ab ring-basis1 S.kernelLead
+      (\lam r => inP (r *c {S.Kernel} x, lead-one S p r)) (S.kernelLead-kernelMap y) *> inv S.kernelMap.func-zro
+
+\lemma snake-kernel-down {R : Ring} (S : TwoTermSnake { | K => R }) (z : AddPointed.IsZero {S.Kernel}) : AddPointed.IsZero {S.Kernel'}
+  => \lam y => S.kernelMap-inj (z _ *> inv (z _) *> inv S.kernelMap.func-zro)

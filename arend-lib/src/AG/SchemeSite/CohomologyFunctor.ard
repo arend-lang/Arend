@@ -1,0 +1,101 @@
+{- | Functoriality of the cohomology of quasi-coherent modules on separated quasi-compact scheme sites.
+ -   A morphism of modules induces linear maps in cohomology ({cohomologyHom}), which preserve identity maps and compositions.
+ -   Isomorphic modules have isomorphic cohomology ({cohomologyHom-equiv}). In particular, this is true for line bundles which are equal in the Picard group ({picard-cohomology}).
+ -}
+
+\import AG.Cohomology.Cech
+\import AG.QuasiCoherentSheaf
+\import AG.RingedLocale
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.QuasiCoherent.Equivalence
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SemiSeparated
+\import AG.SchemeSite.Separated
+\import Algebra.Module.Cech.Exact
+\import Algebra.Module.Cech.Functorial
+\import Algebra.Module.LinearMap
+\import Category
+\import Category.Functor
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+
+-- | The map of presheaves of modules over the ring of global sections induced by a map of sheaves of modules.
+\func globalPresheafHom.{u} {S : RingedLocale.{u}} {M N : ModulePresheaf.{u} S.R.F} (f : ModulePresheafHom M N) : LinearPresheafHom (globalPresheaf M) (globalPresheaf N) \cowith
+  | homOver v => pullback-linear (S.R.F.Func S.L.top-univ) (f v)
+  | homOver-natural p {_} => f.hom-natural p
+
+-- | The map in Čech cohomology with respect to affine covers induced by a map of quasi-coherent sheaves.
+\func affineCechCohomologyHom.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) {M N : QuasiCoherentSheaf.{u} S} (f : ModulePresheafHom M N) (n : Nat) : LinearMap (affineCechCohomology ss M n) (affineCechCohomology ss N n)
+  => coverCohomologyHom {S.GlobalSections} {S.L} {globalPresheaf M} {globalPresheaf N} {top} (affineCovers ss M) (affineCovers ss N) (\lam {_} c => (c.1,c.2)) (globalPresheafHom {S} {M} {N} f) n
+  \where {
+    \lemma preserves-id.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) {M : QuasiCoherentSheaf.{u} S} (f : ModulePresheafHom M M) (fp : \Pi (v : S.L) (x : M.mod-sections v) -> f v x = x) {n : Nat} (h : affineCechCohomology ss M n)
+      : affineCechCohomologyHom ss f n h = h
+      => pmap (\lam g => coverCohomologyHom {S.GlobalSections} {S.L} {globalPresheaf M} {globalPresheaf M} {top} (affineCovers ss M) (affineCovers ss M) (\lam {_} c => (c.1,c.2)) g n h)
+          {globalPresheafHom {S} {M} {M} f} {presheafId (globalPresheaf M)} (exts \lam v => exts (fp v)) *>
+         coverCohomologyHom-id {S.GlobalSections} {S.L} {globalPresheaf M} {top} (affineCovers ss M) (\lam {_} c => (c.1,c.2)) h
+
+    \lemma preserves-comp.{u} {S : RingedLocale.{u}} (ss : IsSemiSeparated S) {M N K : QuasiCoherentSheaf.{u} S} (g : ModulePresheafHom N K) (f : ModulePresheafHom M N) (e : ModulePresheafHom M K) (p : \Pi (v : S.L) (x : M.mod-sections v) -> g v (f v x) = e v x)
+                              {n : Nat} (h : affineCechCohomology ss M n) : affineCechCohomologyHom ss g n (affineCechCohomologyHom ss f n h) = affineCechCohomologyHom ss e n h
+      => coverCohomologyHom-comp {S.GlobalSections} {S.L} {globalPresheaf M} {globalPresheaf N} {globalPresheaf K} {top} (affineCovers ss M) (affineCovers ss N) (affineCovers ss K) (\lam {_} c => (c.1,c.2)) (\lam {_} c => (c.1,c.2)) (\lam {_} c => (c.1,c.2))
+            (globalPresheafHom {S} {N} {K} g) (globalPresheafHom {S} {M} {N} f) h *>
+         pmap (\lam d => coverCohomologyHom {S.GlobalSections} {S.L} {globalPresheaf M} {globalPresheaf K} {top} (affineCovers ss M) (affineCovers ss K) (\lam {_} c => (c.1,c.2)) d n h)
+          {presheafCompose {S.GlobalSections} {S.L} {globalPresheaf M} {globalPresheaf N} {globalPresheaf K} (globalPresheafHom {S} {N} {K} g) (globalPresheafHom {S} {M} {N} f)} {globalPresheafHom {S} {M} {K} e} (exts \lam v => exts (p v))
+  }
+
+-- | The map in cohomology induced by a morphism of quasi-coherent modules.
+\func cohomologyHom.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) {M N : QuasiCoherentModule.{u} X} (f : ModulePresheafHom M N) (n : Nat) : LinearMap (cohomology Xc Xs M n) (cohomology Xc Xs N n)
+  => affineCechCohomologyHom (separated-semiSeparated Xs) {extendModule M} {extendModule N} (ExtendModuleFunctor.extendHom {X} f) n
+
+\lemma cohomologyHom-id.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) {M : QuasiCoherentModule.{u} X} {n : Nat} (h : cohomology Xc Xs M n) : cohomologyHom Xc Xs (id {QMod X} {M}) n h = h
+  => affineCechCohomologyHom.preserves-id (separated-semiSeparated Xs) {extendModule M} (ExtendModuleFunctor.extendHom {X} (id {QMod X} {M})) (\lam v x => ext $ ext \lam j => idp) h
+
+\lemma cohomologyHom-comp.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) {M N K : QuasiCoherentModule.{u} X} (g : ModulePresheafHom N K) (f : ModulePresheafHom M N) {n : Nat} (h : cohomology Xc Xs M n)
+  : cohomologyHom Xc Xs g n (cohomologyHom Xc Xs f n h) = cohomologyHom Xc Xs (g ∘ {QMod X} f) n h
+  => affineCechCohomologyHom.preserves-comp (separated-semiSeparated Xs) {extendModule M} {extendModule N} {extendModule K} (ExtendModuleFunctor.extendHom {X} g) (ExtendModuleFunctor.extendHom {X} f) (ExtendModuleFunctor.extendHom {X} (g ∘ {QMod X} f)) (\lam v x => ext $ ext \lam j => idp) h
+
+-- | An isomorphism of quasi-coherent modules induces an isomorphism in cohomology.
+\lemma cohomologyHom-equiv.{u} {X : SatSchemeSite.{u}} (Xc : IsQuasiCompact X) (Xs : IsSeparated X) {M N : QuasiCoherentModule.{u} X} (f : Iso {QMod X} {M} {N}) (n : Nat) : IsEquiv (cohomologyHom Xc Xs f.f n)
+  => inP \new QEquiv {
+    | ret => cohomologyHom Xc Xs f.hinv n
+    | ret_f h => cohomologyHom-comp Xc Xs f.hinv f.f h *> pmap (\lam (g : ModulePresheafHom M M) => cohomologyHom Xc Xs g n h) f.hinv_f *> cohomologyHom-id Xc Xs h
+    | f_sec h => cohomologyHom-comp Xc Xs f.f f.hinv h *> pmap (\lam (g : ModulePresheafHom N N) => cohomologyHom Xc Xs g n h) f.f_hinv *> cohomologyHom-id Xc Xs h
+  }
+
+-- | The map in the cohomology of the saturation of a scheme site induced by a morphism of quasi-coherent modules.
+\func siteCohomologyHom.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {M N : QuasiCoherentModule.{u} F} (f : ModulePresheafHom M N) (n : Nat)
+  : LinearMap (cohomology {SatSite F} Xc Xs (SatModule M) n) (cohomology {SatSite F} Xc Xs (SatModule N) n)
+  => cohomologyHom {SatSite F} Xc Xs (SatModuleFunctor.satHom f) n
+
+\lemma siteCohomologyHom-comp.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {M N K : QuasiCoherentModule.{u} F} (g : ModulePresheafHom N K) (f : ModulePresheafHom M N) {n : Nat} (h : cohomology {SatSite F} Xc Xs (SatModule M) n)
+  : siteCohomologyHom Xc Xs g n (siteCohomologyHom Xc Xs f n h) = siteCohomologyHom Xc Xs (g ∘ {QMod F} f) n h
+  => cohomologyHom-comp {SatSite F} Xc Xs (SatModuleFunctor.satHom g) (SatModuleFunctor.satHom f) h *>
+      pmap (\lam (e : ModulePresheafHom (SatModule M) (SatModule K)) => cohomologyHom {SatSite F} Xc Xs e n h) (inv $ Functor.Func-o {SatModuleFunctor F} {M} {N} {K} {g} {f})
+
+\lemma siteCohomologyHom-id.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {M : QuasiCoherentModule.{u} F} {n : Nat} (h : cohomology {SatSite F} Xc Xs (SatModule M) n)
+  : siteCohomologyHom Xc Xs (id {QMod F} {M}) n h = h
+  => pmap (\lam (e : ModulePresheafHom (SatModule M) (SatModule M)) => cohomologyHom {SatSite F} Xc Xs e n h) (Functor.Func-id {SatModuleFunctor F} {M}) *> cohomologyHom-id {SatSite F} Xc Xs h
+
+\lemma siteCohomologyHom-equiv.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {M N : QuasiCoherentModule.{u} F} (f : Iso {QMod F} {M} {N}) (n : Nat) : IsEquiv (siteCohomologyHom Xc Xs f.f n)
+  => inP \new QEquiv {
+    | ret => siteCohomologyHom Xc Xs f.hinv n
+    | ret_f h => siteCohomologyHom-comp Xc Xs f.hinv f.f h *> pmap (\lam (g : ModulePresheafHom M M) => siteCohomologyHom Xc Xs g n h) f.hinv_f *> siteCohomologyHom-id Xc Xs h
+    | f_sec h => siteCohomologyHom-comp Xc Xs f.f f.hinv h *> pmap (\lam (g : ModulePresheafHom N N) => siteCohomologyHom Xc Xs g n h) f.f_hinv *> siteCohomologyHom-id Xc Xs h
+  }
+
+-- | Line bundles which are equal in the Picard group have isomorphic cohomology.
+\lemma picard-cohomology.{u} {F : SchemeSite.{u}} (Xc : IsQuasiCompact (SatSite F)) (Xs : IsSeparated (SatSite F)) {L L' : LineBundle.{u} F} (p : linePic L = linePic L') (n : Nat)
+  : ∃ (f : LinearMap (cohomology {SatSite F} Xc Xs (SatModule L) n) (cohomology {SatSite F} Xc Xs (SatModule L') n)) (IsEquiv f)
+  => \case linePic.char.1 p \with {
+    | inP f => inP (siteCohomologyHom Xc Xs f.f n, siteCohomologyHom-equiv Xc Xs f n)
+  }

@@ -46,6 +46,11 @@
 
     \lemma natural.{u} {F : SchemeSite.{u}} {y x : F} (yx : y <= x) {r : (SatSite F).toScheme.GlobalSections} : F.R.Func yx (siteValue x r) = siteValue y r
       => overlapMap-sat.unlocalize-natural {F} yx _ *> pmap overlapMap-sat.unlocalize (r.2 {(x,1), member x} {(y,1), member y} (overlapMap-sat.below {F} yx))
+
+    -- | The value of a global function defined by a compatible family of homomorphisms.
+    \lemma scalars.{u} {F : SchemeSite.{u}} {K : Ring} {f : \Pi (x : F) -> RingHom K (F.R x)} {fn : \Pi {y x : F} (yx : y <= x) (k : K) -> F.R.Func yx (f x k) = f y k} {x : F} {k : K}
+      : siteValue x (siteScalars f fn k) = f x k
+      => overlapMap-sat.unlocalize_locR
   }
 
 -- | The presheaf of modules `M (c a)` over a ring which maps to the ring of global functions.

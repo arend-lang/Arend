@@ -1,0 +1,71 @@
+{- | Bases of modules which consist of one element ({LModule.IsBasis1}).
+ -   * {basis1-line}: `a` is a basis if and only if the map `r ↦ r * a` is an equivalence.
+ -   * {basis1-basis}: `a` is a basis if and only if the array `a :: nil` is a basis.
+ -   * {basis1-char}: a module has a basis with one element if and only if it is isomorphic to the ring.
+ -   * {equiv-basis1}: linear equivalences preserve bases.
+ -   * {basis1-surj-inj}: a surjective linear map between such modules over a commutative ring is injective.
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open LModule
+
+-- | Multiplication of an element by scalars.
+\func scalarLine {R : Ring} {M : LModule R} (a : M) : LinearMap (RingLModule R) M \cowith
+  | func r => r *c a
+  | func-+ => *c-rdistr
+  | func-*c => *c-assoc
+
+\lemma basis1-line {R : Ring} {M : LModule R} {a : M} : IsBasis1 a <-> IsEquiv (\lam (r : R) => r *c a)
+  => (\lam ab => IsEquiv.fromInjSurj (\lam p => M.basis1-unique ab p) (\lam m => \case ab.1 m \with {
+        | inP (r,p) => inP (r, inv p)
+      }),
+      \lam e => transport IsBasis1 ide_*c (RingLModule.basis1-fromEquiv {R} {M} {scalarLine a} e))
+
+\lemma basis1-basis {R : Ring} {M : LModule R} {a : M} : IsBasis1 a <-> IsBasis (a :: nil)
+  => (\lam ab => (\lam c p (0) => ab.2 (inv zro-right *> p), \lam m => \case ab.1 m \with {
+        | inP (r,p) => inP (r :: nil, p *> inv zro-right)
+      }),
+      \lam ab => (\lam m => \case ab.2 m \with {
+        | inP (c,p) => inP (c 0, p *> zro-right)
+      }, \lam {r} p => ab.1 (r :: nil) (zro-right *> p) 0))
+
+-- | A module has a basis with one element if and only if it is isomorphic to the ring.
+\lemma basis1-char {R : Ring} {M : LModule R} : ∃ (a : M) (IsBasis1 a) <-> ∃ (e : LinearMap (RingLModule R) M) (IsEquiv e)
+  => (\lam (inP (a,ab)) => inP (scalarLine a, basis1-line.1 ab),
+      \lam (inP (e,ee)) => inP (e 1, RingLModule.basis1-fromEquiv ee))
+
+\lemma ring-basis1 {R : Ring} : IsBasis1 {RingLModule R} 1
+  => (\lam r => inP (r, inv ide-right), \lam p => inv ide-right *> p)
+
+-- | The image of a basis under an equivalence is a basis.
+\lemma equiv-basis1 {R : Ring} {M N : LModule R} (f : LinearMap M N) (fe : IsEquiv f) {a : M} (ab : IsBasis1 a) : IsBasis1 (f a)
+  => (\lam n => \case IsEquiv.isSurj fe n \with {
+        | inP (m,p) => \case ab.1 m \with {
+          | inP (r,q) => inP (r, inv p *> pmap f q *> f.func-*c)
+        }
+      }, \lam p => ab.2 $ IsEquiv.isInj fe $ f.func-*c *> p *> inv f.func-zro)
+
+\lemma equiv-basis1-exists {R : Ring} {M N : LModule R} (f : LinearMap M N) (fe : IsEquiv f) (b : ∃ (a : M) (IsBasis1 a)) : ∃ (a : N) (IsBasis1 a) \elim b
+  | inP (a,ab) => inP (f a, equiv-basis1 f fe ab)
+
+-- | A surjective linear map between modules with one-element bases is injective.
+\lemma basis1-surj-inj {R : CRing} {M N : LModule R} {a : M} (ab : IsBasis1 a) {b : N} (bb : IsBasis1 b) (f : LinearMap M N) (fs : IsSurj f) {m : M} (p : f m = 0) : m = 0
+  => \case ab.1 m, bb.1 (f a), fs b \with {
+    | inP (r,m=ra), inP (t,fa=tb), inP (m',fm'=b) => \case ab.1 m' \with {
+      | inP (s,m'=sa) =>
+        \have | st=1 : s * t = 1 => N.basis1-unique bb $ *c-assoc *> pmap (s *c) (inv fa=tb) *> inv f.func-*c *> pmap f (inv m'=sa) *> fm'=b *> inv ide_*c
+              | rt=0 : r * t = 0 => bb.2 $ *c-assoc *> pmap (r *c) (inv fa=tb) *> inv f.func-*c *> pmap f (inv m=ra) *> p
+              | r=0 : r = 0 => inv ide-right *> pmap (r *) (inv st=1 *> *-comm) *> inv *-assoc *> pmap (* s) rt=0 *> R.zro_*-left
+        \in m=ra *> pmap (*c a) r=0 *> M.*c_zro-left
+    }
+  }

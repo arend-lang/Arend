@@ -1,0 +1,229 @@
+{- | The rings of the affine charts of a Weierstrass curve as free modules over rings of polynomials in one variable.
+ -   The affine coordinate ring is free over `R[x]` with the basis `1`, `y` ({affineRing-basis}), and it is free over `R[y]` with the basis `1`, `x`, `x^2` ({affineRing-basisX}).
+ -   The coordinate ring of the chart containing the point at infinity is free over `R[z]` with the basis `1`, `x`, `x^2` ({infinityRing-basis}).
+ -   The fibres of the affine chart over `y = 0` and of the chart at infinity over `z = 0` are free of rank 3 over `R` ({affineFiber-basis}, {infinityFiber-basis}).
+ -   All these statements hold for every ring presented as the quotient by the Weierstrass equation, in particular for the rings of sections of {weierstrassChartSite} ({affineSections-quotient}, {infinitySections-quotient}).
+ -   The affine coordinate ring has an involution over `R[x]` ({affineInvolution}) and a multiplicative norm with values in `R[x]` ({affineNorm}), which maps `p + q y` to `p^2 - (a1 x + a3) p q - (x^3 + a2 x^2 + a4 x + a6) q^2` ({affineNorm-value}).
+ -}
+
+\import AG.Projective.FiniteProj
+\import AG.Projective.Weierstrass
+\import AG.SchemeSite
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.PlaneQuotient
+\import Algebra.Ring.MPoly.Symmetric (mPolyMapEval-const)
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.MonicQuotient
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+-- | The ring of sections over the chart `z ≠ 0` is the affine coordinate ring.
+\lemma affineSections-quotient.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : IsQuotientBy {MPoly (Fin 2) R} {SchemeSite.R {weierstrassChartSite W} (Face.single 1)} (affinePoly W) (affineChart W RingHom.∘ factorHom)
+  => IsQuotientBy.compose-equiv IsQuotientBy.factor (affineChart W) (affineChart-equiv {R} {W})
+
+-- | The ring of sections over the chart `y ≠ 0` is the quotient by the equation of the curve near the point at infinity.
+\lemma infinitySections-quotient.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : IsQuotientBy {MPoly (Fin 2) R} {SchemeSite.R {weierstrassChartSite W} (Face.single 0)} (infinityPoly W) (infinityChart W RingHom.∘ factorHom)
+  => IsQuotientBy.compose-equiv IsQuotientBy.factor (infinityChart W) (infinityChart-equiv {R} {W})
+
+-- | The homomorphism from the ring of polynomials in the variable `i`.
+\func lineHom {R B : CRing} (g : RingHom (MPoly (Fin 2) R) B) (i : Fin 2) : RingHom (PolyAlgebra R) B
+  => polyMapEvalRingHom (g RingHom.∘ mPolyHom) (g (mVar i))
+
+-- | The affine coordinate ring is free over `R[x]` with the basis `1`, `y`.
+\lemma affineRing-basis {R B : CRing} {W : WeierstrassCoefs R} {g : RingHom (MPoly (Fin 2) R) B} (e : IsQuotientBy {MPoly (Fin 2) R} (affinePoly W) g)
+  : LModule.IsBasis {homLModule (lineHom g 0)} (\new Array B 2 \lam j => Monoid.pow (g (mVar (1 : Fin 2))) j)
+  => planeQuotient-basis {R} {B} {affinePoly W} g e 0 {2} idp (leading $ pmap (polyHom {R}) {1 * 1} {1} R.ide-left)
+  \where {
+    \lemma leading {S : CRing} {c : S} (e : c = 1) : c * (1 * (0 + 1 * 1)) = 1
+      => equation.cRing {e}
+  }
+
+-- | The affine coordinate ring is free over `R[y]` with the basis `1`, `x`, `x^2`.
+\lemma affineRing-basisX {R B : CRing} {W : WeierstrassCoefs R} {g : RingHom (MPoly (Fin 2) R) B} (e : IsQuotientBy {MPoly (Fin 2) R} (affinePoly W) g)
+  : LModule.IsBasis {homLModule (lineHom g 1)} (\new Array B 3 \lam j => Monoid.pow (g (mVar (0 : Fin 2))) j)
+  => planeQuotient-basis {R} {B} {negative (affinePoly W)} g (IsQuotientBy.negate e) 1 {3} idp (leading $ pmap (polyHom {R}) {negative (negative (1 * 1 * 1))} {1} simplify)
+
+  \where {
+    \lemma leading {S : CRing} {c : S} (e : c = 1) : c * (1 * (1 * (0 + 1 * 1))) = 1
+      => equation.cRing {e}
+  }
+
+-- | The coordinate ring of the chart at infinity is free over `R[z]` with the basis `1`, `x`, `x^2`.
+\lemma infinityRing-basis {R B : CRing} {W : WeierstrassCoefs R} {g : RingHom (MPoly (Fin 2) R) B} (e : IsQuotientBy {MPoly (Fin 2) R} (infinityPoly W) g)
+  : LModule.IsBasis {homLModule (lineHom g 1)} (\new Array B 3 \lam j => Monoid.pow (g (mVar (0 : Fin 2))) j)
+  => planeQuotient-basis {R} {B} {negative (infinityPoly W)} g (IsQuotientBy.negate e) 1 {3} idp (affineRing-basisX.leading $ pmap (polyHom {R}) {negative (negative (1 * 1 * 1))} {1} simplify)
+
+-- | The value of {lineHom} at the variable.
+\lemma lineHom-var {R B : CRing} {g : RingHom (MPoly (Fin 2) R) B} {i : Fin 2} : lineHom g i (padd 1 0) = g (mVar i)
+  => polyMapEval-var (g RingHom.∘ mPolyHom) (g (mVar i))
+
+\lemma lineHom-const {R B : CRing} {g : RingHom (MPoly (Fin 2) R) B} {i : Fin 2} (r : R) : lineHom g i (polyHom r) = g (mPolyHom r)
+  => polyMapEval-const (g RingHom.∘ mPolyHom) (g (mVar i)) r
+
+-- | The fibre of a basis over the ring of polynomials in the variable `i`.
+\lemma lineFiber-basis {R B C : CRing} {g : RingHom (MPoly (Fin 2) R) B} {i : Fin 2} {l : Array B} (lb : LModule.IsBasis {homLModule (lineHom g i)} l)
+                       (h : RingHom B C) (e : IsQuotientBy (g (mVar i)) h) : LModule.IsBasis {homLModule (h RingHom.∘ (g RingHom.∘ mPolyHom))} (map h l)
+  => homLModule-basis {R} {C} {h RingHom.∘ (lineHom g i RingHom.∘ polyHom)} {h RingHom.∘ (g RingHom.∘ mPolyHom)} (\lam r => pmap h (lineHom-const r)) $
+      polyFiber-basis (lineHom g i) lb h $ transportInv (IsQuotientBy __ h) lineHom-var e
+
+-- | The fibre `y = 0` of the affine chart is a free module of rank 3.
+\lemma affineFiber-basis {R B C : CRing} {W : WeierstrassCoefs R} {g : RingHom (MPoly (Fin 2) R) B} (e : IsQuotientBy {MPoly (Fin 2) R} (affinePoly W) g)
+                         {h : RingHom B C} (he : IsQuotientBy (g (mVar (1 : Fin 2))) h)
+  : LModule.IsBasis {homLModule (h RingHom.∘ (g RingHom.∘ mPolyHom))} (\new Array C 3 \lam j => h (Monoid.pow (g (mVar (0 : Fin 2))) j))
+  => lineFiber-basis (affineRing-basisX e) h he
+
+-- | The fibre `z = 0` of the chart at infinity is a free module of rank 3.
+\lemma infinityFiber-basis {R B C : CRing} {W : WeierstrassCoefs R} {g : RingHom (MPoly (Fin 2) R) B} (e : IsQuotientBy {MPoly (Fin 2) R} (infinityPoly W) g)
+                           {h : RingHom B C} (he : IsQuotientBy (g (mVar (1 : Fin 2))) h)
+  : LModule.IsBasis {homLModule (h RingHom.∘ (g RingHom.∘ mPolyHom))} (\new Array C 3 \lam j => h (Monoid.pow (g (mVar (0 : Fin 2))) j))
+  => lineFiber-basis (infinityRing-basis e) h he
+
+-- | The affine coordinate ring of the curve.
+\func AffineWeierstrassRing {R : CRing} (W : WeierstrassCoefs R) : CRing
+  => FactorRing (Ideal.closure1 {MPoly (Fin 2) R} (affinePoly W))
+  \where {
+    \func proj {R : CRing} (W : WeierstrassCoefs R) : RingHom (MPoly (Fin 2) R) (AffineWeierstrassRing W)
+      => factorHom
+
+    \func coordX {R : CRing} (W : WeierstrassCoefs R) : AffineWeierstrassRing W
+      => proj W (mVar {Fin 2} {R} 0)
+
+    \func coordY {R : CRing} (W : WeierstrassCoefs R) : AffineWeierstrassRing W
+      => proj W (mVar {Fin 2} {R} 1)
+
+    -- | Polynomials in `x`.
+    \func line {R : CRing} (W : WeierstrassCoefs R) : RingHom (PolyAlgebra R) (AffineWeierstrassRing W)
+      => lineHom (proj W) 0
+
+    \func scalars {R : CRing} (W : WeierstrassCoefs R) : RingHom R (AffineWeierstrassRing W)
+      => proj W RingHom.∘ mPolyHom
+
+    \lemma relation {R : CRing} {W : WeierstrassCoefs R} : W.form (scalars W) (coordX W) (coordY W) 1 = 0
+      => inv (W.form-natural {_} {_} {mPolyHom {Fin 2} {R}} {scalars W} (proj W) (\lam _ => idp) {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1} {ide {MPoly (Fin 2) R}} idp idp idp) *>
+          pmap (proj W) (W.form-affine {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1}) *> IsQuotientBy.generator {MPoly (Fin 2) R} {_} {affinePoly W} IsQuotientBy.factor
+  }
+
+-- | The involution of the affine coordinate ring over `R[x]` that maps `y` to `-y - a1 x - a3`.
+\func affineInvolution {R : CRing} (W : WeierstrassCoefs R) : RingHom (AffineWeierstrassRing W) (AffineWeierstrassRing W)
+  => factor-lift {Ideal.closure1 {MPoly (Fin 2) R} (affinePoly W)} (evalHom W) \lam c => \case (Ideal.closure1-lem {MPoly (Fin 2) R}).1 c \with {
+    | inP (d,p) => pmap (evalHom W) p *> RingHom.func-* {evalHom W} *> pmap (* _) (equation-zero {R} {W}) *> Ring.zro_*-left
+  }
+  \where {
+    \open AffineWeierstrassRing
+
+    \func image {R : CRing} (W : WeierstrassCoefs R) : AffineWeierstrassRing W
+      => negative (coordY W) - scalars W W.coef1 * coordX W - scalars W W.coef3 * 1
+
+    \func evalHom {R : CRing} (W : WeierstrassCoefs R) : RingHom (MPoly (Fin 2) R) (AffineWeierstrassRing W)
+      => mPolyMapEvalRingHom (scalars W) (coordX W :: image W :: nil)
+
+    \lemma eval-coordX {R : CRing} {W : WeierstrassCoefs R} : evalHom W (mVar {Fin 2} {R} 0) = coordX W
+      => mPolyMapEval-var (scalars W) (coordX W :: image W :: nil) (0 : Fin 2)
+
+    \lemma eval-coordY {R : CRing} {W : WeierstrassCoefs R} : evalHom W (mVar {Fin 2} {R} 1) = image W
+      => mPolyMapEval-var (scalars W) (coordX W :: image W :: nil) (1 : Fin 2)
+
+    \lemma equation-zero {R : CRing} {W : WeierstrassCoefs R} : evalHom W (affinePoly W) = 0
+      => pmap (evalHom W) (inv (W.form-affine {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1})) *> W.form-natural {MPoly (Fin 2) R} {AffineWeierstrassRing W} {mPolyHom {Fin 2} {R}} {scalars W} (evalHom W) (mPolyMapEval-const (scalars W) (coordX W :: image W :: nil))
+          {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1} {ide {MPoly (Fin 2) R}} (eval-coordX {R} {W}) (eval-coordY {R} {W}) (evalHom W).func-ide *> W.form-negation {_} {scalars W} {coordX W} {coordY W} {1} *> relation
+
+    \lemma on-scalar {R : CRing} {W : WeierstrassCoefs R} (r : R) : affineInvolution W (scalars W r) = scalars W r
+      => mPolyMapEval-const (scalars W) (coordX W :: image W :: nil) r
+
+    \lemma on-coordX {R : CRing} {W : WeierstrassCoefs R} : affineInvolution W (coordX W) = coordX W
+      => eval-coordX
+
+    \lemma on-coordY {R : CRing} {W : WeierstrassCoefs R} : affineInvolution W (coordY W) = negative (coordY W) - scalars W W.coef1 * coordX W - scalars W W.coef3
+      => eval-coordY *> pmap (negative (coordY W) - scalars W W.coef1 * coordX W -) (ide-right {_} {scalars W W.coef3})
+
+    \lemma on-line {R : CRing} {W : WeierstrassCoefs R} (p : Poly R) : affineInvolution W (line W p) = line W p
+      => polyMapEval-unique (affineInvolution W RingHom.∘ line W) (line W)
+          (\lam r => pmap (affineInvolution W) (lineHom-const {_} {_} {proj W} {0} r) *> on-scalar r *> inv (lineHom-const {_} {_} {proj W} {0} r))
+          (pmap (affineInvolution W) (lineHom-var {_} {_} {proj W} {0}) *> on-coordX *> inv (lineHom-var {_} {_} {proj W} {0})) p
+  }
+
+{- | The norm of the affine coordinate ring over `R[x]`.
+ -   It is the unique polynomial that is mapped to `t * affineInvolution W t` ({affineNorm-char}).
+ -}
+\sfunc affineNorm {R : CRing} (W : WeierstrassCoefs R) (t : AffineWeierstrassRing W) : Poly R
+  => (unique-norm t).1
+  \where {
+    \open AffineWeierstrassRing
+
+    \lemma line-inj {R : CRing} {W : WeierstrassCoefs R} {p q : Poly R} (e : line W p = line W q) : p = q
+      => \have li => (affineRing-basis {R} {AffineWeierstrassRing W} {W} {proj W} IsQuotientBy.factor : \Sigma _ _).1
+         \in AddGroup.fromZero {PolyAlgebra R} $ li ((p - q) :: 0 :: nil) (equation.cRing {(line W).func-minus *> AddGroup.toZero e}) 0
+
+    -- | Every element is of the form `p + q y`.
+    \lemma split {R : CRing} {W : WeierstrassCoefs R} (t : AffineWeierstrassRing W) : ∃ (p q : Poly R) (t = line W p + line W q * coordY W)
+      => \case (affineRing-basis {R} {AffineWeierstrassRing W} {W} {proj W} IsQuotientBy.factor : \Sigma _ _).2 t \with {
+           | inP (c,e) => inP (c 0, c 1, e *> equation.cRing {ide-left {_} {coordY W}})
+         }
+
+    -- | The norm of `p + q y`.
+    \func value {S : CRing} (a1 a2 a3 a4 a6 x p q : S) : S
+      => p * p - (a1 * x + a3) * p * q - (x * x * x + a2 * x * x + a4 * x + a6) * q * q
+
+    \lemma value-natural {S T : CRing} (f : RingHom S T) {a1 a2 a3 a4 a6 x p q : S} {b1 b2 b3 b4 b6 y : T} (e1 : f a1 = b1) (e2 : f a2 = b2) (e3 : f a3 = b3) (e4 : f a4 = b4) (e6 : f a6 = b6) (ey : f x = y)
+      : f (value a1 a2 a3 a4 a6 x p q) = value b1 b2 b3 b4 b6 y (f p) (f q) \elim e1, e2, e3, e4, e6, ey
+      | idp, idp, idp, idp, idp, idp =>
+        \have | two {a b : S} : f (a * b) = f a * f b => f.func-*
+               | three {a b c : S} : f (a * b * c) = f a * f b * f c => f.func-* *> pmap (* _) f.func-*
+         \in f.func-minus *> pmap2 (-) (f.func-minus *> pmap2 (-) two (three *> pmap (\lam s => s * f p * f q) (f.func-+ *> pmap (+ _) two)))
+              (three *> pmap (\lam s => s * f q * f q) (f.func-+ *> pmap (+ _) (f.func-+ *> pmap2 (+) (f.func-+ *> pmap2 (+) three three) two)))
+
+    \lemma value-char {S : CRing} {a1 a2 a3 a4 a6 x y p q : S} (e : y * y + a1 * x * y + a3 * y - x * x * x - a2 * x * x - a4 * x - a6 = 0)
+      : value a1 a2 a3 a4 a6 x p q = (p + q * y) * (p + q * (negative y - a1 * x - a3))
+      => equation.cRing {pmap (q * q *) e}
+
+    -- | The norm of `p + q y` as a polynomial.
+    \func polyValue {R : CRing} (W : WeierstrassCoefs R) (p q : Poly R) : Poly R
+      => value {PolyAlgebra R} (polyHom W.coef1) (polyHom W.coef2) (polyHom W.coef3) (polyHom W.coef4) (polyHom W.coef6) (padd 1 0) p q
+
+    \lemma value-norm {R : CRing} {W : WeierstrassCoefs R} (p q : Poly R)
+      : line W (polyValue W p q) = (line W p + line W q * coordY W) * affineInvolution W (line W p + line W q * coordY W)
+      => \have cc (r : R) => lineHom-const {_} {_} {proj W} {0} r
+         \in value-natural (line W) {polyHom W.coef1} {polyHom W.coef2} {polyHom W.coef3} {polyHom W.coef4} {polyHom W.coef6} {padd 1 0} (cc W.coef1) (cc W.coef2) (cc W.coef3) (cc W.coef4) (cc W.coef6) (lineHom-var {_} {_} {proj W} {0}) *>
+              value-char {_} {scalars W W.coef1} {scalars W W.coef2} {scalars W W.coef3} {scalars W W.coef4} {scalars W W.coef6} {coordX W} {coordY W} (inv (W.form-affine {_} {scalars W} {coordX W} {coordY W}) *> relation) *>
+              pmap (_ *) (inv $ RingHom.func-+ {affineInvolution W} *> pmap2 (+) (affineInvolution.on-line p) (RingHom.func-* {affineInvolution W} *> pmap2 (*) (affineInvolution.on-line q) affineInvolution.on-coordY))
+
+    \lemma unique-norm {R : CRing} {W : WeierstrassCoefs R} (t : AffineWeierstrassRing W) : \Sigma (n : Poly R) (line W n = t * affineInvolution W t)
+      \level \lam s s' => ext (line-inj $ s.2 *> inv s'.2)
+      => \case split t \with {
+           | inP (p,q,e) => (polyValue W p q, value-norm p q *> pmap (\lam x => x * affineInvolution W x) (inv e))
+         }
+  }
+
+\lemma affineNorm-char {R : CRing} {W : WeierstrassCoefs R} (t : AffineWeierstrassRing W) : AffineWeierstrassRing.line W (affineNorm W t) = t * affineInvolution W t
+  => rewrite (\peval affineNorm W t) (affineNorm.unique-norm t).2
+
+\lemma affineNorm-unique {R : CRing} {W : WeierstrassCoefs R} {t : AffineWeierstrassRing W} {n : Poly R} (e : AffineWeierstrassRing.line W n = t * affineInvolution W t) : affineNorm W t = n
+  => affineNorm.line-inj $ affineNorm-char t *> inv e
+
+-- | The norm is multiplicative.
+\lemma affineNorm-* {R : CRing} {W : WeierstrassCoefs R} {s t : AffineWeierstrassRing W} : affineNorm W (s * t) = affineNorm W s * affineNorm W t
+  => affineNorm-unique $ RingHom.func-* {AffineWeierstrassRing.line W} *> pmap2 (*) (affineNorm-char s) (affineNorm-char t) *> equation.cRing {RingHom.func-* {affineInvolution W} {s} {t}}
+
+\lemma affineNorm-ide {R : CRing} {W : WeierstrassCoefs R} : affineNorm W 1 = 1
+  => affineNorm-unique $ RingHom.func-ide {AffineWeierstrassRing.line W} *> inv (ide-left {_} {affineInvolution W 1} *> RingHom.func-ide {affineInvolution W})
+
+-- | The norm of `p + q y` is `p^2 - (a1 x + a3) p q - (x^3 + a2 x^2 + a4 x + a6) q^2`.
+\lemma affineNorm-value {R : CRing} {W : WeierstrassCoefs R} (p q : Poly R)
+  : affineNorm W (AffineWeierstrassRing.line W p + AffineWeierstrassRing.line W q * AffineWeierstrassRing.coordY W) = affineNorm.polyValue W p q
+  => affineNorm-unique (affineNorm.value-norm p q)
