@@ -173,8 +173,13 @@ public sealed interface SortExpression extends CoreSortExpression permits SortEx
     public @NotNull SortExpression subst(@NotNull List<? extends Expression> arguments, @NotNull LevelSubstitution substitution, @NotNull GetTypeVisitor visitor) {
       if (index >= arguments.size()) return this;
       Expression arg = arguments.get(index);
-      if (arg == null) return this;
+      return arg == null ? this : visitor.getArgumentSort(arg, this);
+    }
 
+    /**
+     * Computes the sort to which this variable evaluates if the corresponding argument is {@code arg}.
+     */
+    public @NotNull SortExpression evaluate(@NotNull Expression arg, @NotNull GetTypeVisitor visitor) {
       for (ClassField field : fields) {
         arg = arg.normalize(NormalizationMode.WHNF);
         Expression argType = visitor.getArgumentType(arg).normalize(NormalizationMode.WHNF);

@@ -419,6 +419,113 @@ public class ComparisonTest extends TypeCheckingTestCase {
     assertFalse(compareBodies(visitor, "t3", "t2"));
   }
 
+  // The head of an evaluated projection should not be unfolded if the other expression has the same head
+  @Test
+  public void eliminationsAreEvaluatedOnlyToHead() {
+    typeCheckModule("""
+      \\func D (n : Nat) : \\Type => n = n
+      \\func next (n : Nat) => suc n
+      \\func pair (n : Nat) : \\Sigma Nat (Nat -> Nat) => (next n, \\lam m => next m)
+      \\record R (x : Nat)
+      \\func rec (n : Nat) : R \\cowith | x => next n
+      \\func t1 (n : Nat) => D (pair n).1
+      \\func t2 (n : Nat) => D ((pair n).2 n)
+      \\func t3 (n : Nat) => D (R.x {rec n})
+      \\func t4 (n : Nat) => D (next n)
+      \\func t5 (n : Nat) => D (next (next n))
+      \\func t6 (n : Nat) => D (suc n)
+      """);
+    CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+    for (String name : List.of("t1", "t2", "t3")) {
+      assertTrue(name, compareBodies(visitor, name, "t4"));
+      assertTrue(name, compareBodies(visitor, "t4", name));
+      assertFalse(name, compareBodies(visitor, name, "t5"));
+    }
+    // If the heads are different, then the evaluated expression should be normalized
+    for (String name : List.of("t1", "t2")) {
+      assertTrue(name, compareBodies(visitor, name, "t6"));
+      assertTrue(name, compareBodies(visitor, "t6", name));
+    }
+  }
+
+  // This happens when \new R { | A => b.A | a => b.a } is double-checked: the fields of \this are compared with the fields of b
+  @Test
+  public void knownInstancesWithoutNormalization() {
+    typeCheckModule("""
+      \\record R (A : \\Type) (a : A)
+      \\record S \\extends R | b : A
+      \\func D (n : Nat) : \\Type => n = n
+      \\func E (r : R) : \\Type => r.a = r.a
+      \\func fields (y : R Nat) (x : R Nat y.a) => (D y.a, D x.a)
+      \\func variable (y : R Nat) (x : R Nat y.a) => (E y, E x)
+      \\func subclass (y : S Nat) (x : R Nat y.a) => (E y, E x)
+      \\func new (y : R Nat) => (E y, E (\\new R Nat y.a))
+      \\func news (n : Nat) => (E (\\new R Nat n), E (\\new R Nat n))
+      \\func fields' (y z : R Nat) (x : R Nat y.a) => (D z.a, D x.a)
+      \\func variable' (y z : R Nat) (x : R Nat y.a) => (E z, E x)
+      \\func new' (y : R Nat) => (E y, E (\\new R Nat (suc y.a)))
+      \\func news' (n : Nat) => (E (\\new R Nat n), E (\\new R Nat (suc n)))
+      \\func unknown (y z : R Nat) => (E y, E z)
+      """);
+    for (String name : List.of("fields", "variable", "subclass", "new", "news")) {
+      assertTrue(name, compareComponents(name, false));
+      assertTrue(name, compareComponents(name, true));
+    }
+    for (String name : List.of("fields'", "variable'", "new'", "news'", "unknown")) {
+      assertFalse(name, compareComponents(name, false));
+      assertFalse(name, compareComponents(name, true));
+    }
+  }
+
+  // Without the evaluation of field calls, both expressions would be normalized
+  @Test
+  public void eliminationAbbreviationsWithoutNormalization() {
+    typeCheckModule("""
+      \\record F (fun : Nat -> Nat)
+      \\record R (f : F)
+      \\func D (n : Nat) : \\Type => n = n
+      \\func zero (r : R) => r.f.fun 0
+      \\func alias (r : R) => zero r
+      \\func one (r : R) => r.f.fun 1
+      \\func proj (s : \\Sigma (\\Sigma Nat Nat) Nat) => s.1
+      \\func test1 (r : R) => (D (r.f.fun 0), D (zero r))
+      \\func test2 (r : R) => (D (r.f.fun 0), D (alias r))
+      \\func test3 (s : \\Sigma (\\Sigma Nat Nat) Nat) => (D s.1.2, D (proj s).2)
+      \\func test4 (r : R) => (D (r.f.fun 0), D (one r))
+      \\func test5 (s : \\Sigma (\\Sigma Nat Nat) Nat) => (D s.1.1, D (proj s).2)
+      """);
+    for (String name : List.of("test1", "test2", "test3")) {
+      assertTrue(name, compareComponents(name, false));
+      assertTrue(name, compareComponents(name, true));
+    }
+    for (String name : List.of("test4", "test5")) {
+      assertFalse(name, compareComponents(name, false));
+      assertFalse(name, compareComponents(name, true));
+    }
+  }
+
+  // The values of fields may contain the instance itself
+  @Test
+  public void selfReferringInstancesWithoutNormalization() {
+    typeCheckModule("""
+      \\record R (n : Nat) (f : Nat)
+      \\func field (r : R) => r.n
+      \\func E (r : R) : \\Type => r.f = r.f
+      \\func inst (k : Nat) : R \\cowith | n => k | f => field (\\new R k 0)
+      \\func test1 (k : Nat) => (E (inst k), E (\\new R k (field (\\new R k 0))))
+      \\func test2 (k : Nat) => (E (inst (suc k)), E (\\new R k (field (\\new R k 0))))
+      """);
+    assertTrue(compareComponents("test1", false));
+    assertTrue(compareComponents("test1", true));
+    assertFalse(compareComponents("test2", false));
+    assertFalse(compareComponents("test2", true));
+  }
+
+  private boolean compareComponents(String name, boolean swap) {
+    List<Expression> fields = ((TupleExpression) getBody(name)).getFields();
+    return new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null).nonNormalizingCompare(fields.get(swap ? 1 : 0), fields.get(swap ? 0 : 1), null);
+  }
+
   @Test
   public void letVariablesWithoutNormalization() {
     typeCheckModule("""

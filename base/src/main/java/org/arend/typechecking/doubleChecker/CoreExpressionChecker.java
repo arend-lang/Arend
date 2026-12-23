@@ -37,6 +37,7 @@ import org.arend.util.SingletonMap;
 
 import java.math.BigInteger;
 import java.util.*;
+import java.util.function.Function;
 
 import static org.arend.core.expr.ExpressionFactory.*;
 
@@ -59,11 +60,32 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
    */
   private Map<Expression, Expression> myArgumentTypes = new IdentityHashMap<>();
 
+  /**
+   * The sorts of the arguments of definition calls computed so far in the current definition.
+   * The same argument often occurs in many calls, and its type must be normalized to compute the sort.
+   */
+  private Map<Expression, Map<SortExpression.Var, SortExpression>> myArgumentSorts = new IdentityHashMap<>();
+
+  /** The expressions checked so far in the current definition. It is not used if the context is not tracked. */
+  private final CheckedExpressions myCheckedExpressions = new CheckedExpressions();
+
   private final GetTypeVisitor myTypeVisitor = new GetTypeVisitor() {
     @Override
     public Expression getArgumentType(Expression argument) {
       Expression type = myArgumentTypes.get(argument);
       return type != null ? type : super.getArgumentType(argument);
+    }
+
+    @Override
+    public SortExpression getArgumentSort(Expression argument, SortExpression.Var var) {
+      Map<SortExpression.Var, SortExpression> sorts = myArgumentSorts.computeIfAbsent(argument, k -> new HashMap<>());
+      SortExpression.Var key = new SortExpression.Var(0, var.fields(), var.hLevel());
+      SortExpression sort = sorts.get(key);
+      if (sort == null) {
+        sort = super.getArgumentSort(argument, var);
+        sorts.put(key, sort);
+      }
+      return sort;
     }
   };
 
@@ -78,6 +100,8 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
   void clear() {
     if (myContext != null) myContext.clear();
     myArgumentTypes = new IdentityHashMap<>(); // clearing takes time proportional to the capacity, which never decreases
+    myArgumentSorts = new IdentityHashMap<>();
+    myCheckedExpressions.clear();
     myLevelParameters = null;
     myCheckLevelVariables = false;
     myInvariantParameters = Collections.emptySet();
@@ -90,6 +114,7 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   void setInvariantParameters(Set<DependentLink> parameters) {
     myInvariantParameters = parameters;
+    myCheckedExpressions.clear();
   }
 
   public Expression check(Expression expectedType, Expression actualType, Expression expression) {
@@ -159,6 +184,23 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
     return arg.accept(this, expectedType);
   }
 
+  /**
+   * Checks an expression unless it was already checked in a context with the same variables.
+   *
+   * @param checker returns the type of the expression; it should not depend on the expected type.
+   */
+  private <T extends Expression> Expression checkOnce(T expr, Expression expectedType, Function<T, Expression> checker) {
+    if (myContext == null) {
+      return check(expectedType, checker.apply(expr), expr);
+    }
+    Expression type = myCheckedExpressions.getType(expr, myContext);
+    if (type == null) {
+      type = checker.apply(expr);
+      myCheckedExpressions.add(expr, type);
+    }
+    return check(expectedType, type, expr);
+  }
+
   void checkLevels(Levels levels, Expression expr) {
     for (Level level : levels.toList()) {
       checkLevel(level, expr);
@@ -177,6 +219,10 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   @Override
   public Expression visitFunCall(FunCallExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkFunCall);
+  }
+
+  private Expression checkFunCall(FunCallExpression expr) {
     checkLevels(expr.getLevels(), expr);
     checkBoxes(expr);
     ExprSubstitution substitution = new ExprSubstitution();
@@ -191,11 +237,24 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
         resultType = expr.getDefinition() == Prelude.MOD ? ExpressionFactory.Fin(arg2) : ExpressionFactory.finDivModType(arg2);
       }
     }
-    return check(expectedType, resultType != null ? resultType : myTypeVisitor.visitFunCall(expr, null), expr);
+    return resultType != null ? resultType : myTypeVisitor.visitFunCall(expr, null);
   }
 
   @Override
   public Expression visitConCall(ConCallExpression expr, Expression expectedType) {
+    if (myContext == null) {
+      return checkConCall(expr, expectedType);
+    }
+    Expression type = myCheckedExpressions.getType(expr, myContext);
+    if (type != null) {
+      return check(expectedType, type, expr);
+    }
+    type = checkConCall(expr, expectedType);
+    myCheckedExpressions.add(expr, type);
+    return type;
+  }
+
+  private Expression checkConCall(ConCallExpression expr, Expression expectedType) {
     checkLevels(expr.getLevels(), expr);
     checkBoxes(expr);
     if (expr.getDefinition() == Prelude.FIN_ZERO || expr.getDefinition() == Prelude.FIN_SUC) {
@@ -260,14 +319,22 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   @Override
   public Expression visitDataCall(DataCallExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkDataCall);
+  }
+
+  private Expression checkDataCall(DataCallExpression expr) {
     checkLevels(expr.getLevels(), expr);
     checkBoxes(expr);
     checkList(expr.getDefCallArguments(), expr.getDefinition().getParameters(), new ExprSubstitution(), expr.getLevelSubstitution(), true, expr);
-    return check(expectedType, myTypeVisitor.visitDataCall(expr, null), expr);
+    return myTypeVisitor.visitDataCall(expr, null);
   }
 
   @Override
   public Expression visitFieldCall(FieldCallExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkFieldCall);
+  }
+
+  private Expression checkFieldCall(FieldCallExpression expr) {
     Expression argType = expr.getArgument().accept(this, null).normalize(NormalizationMode.WHNF);
     ClassCallExpression argClassCall = argType.cast(ClassCallExpression.class);
     if (argClassCall == null || !argClassCall.getDefinition().isSubClassOf(expr.getDefinition().getParentClass())) {
@@ -299,11 +366,15 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
         }
       }
     }
-    return check(expectedType, actualType, expr);
+    return actualType;
   }
 
   @Override
   public Expression visitClassCall(ClassCallExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkClassCall);
+  }
+
+  private Expression checkClassCall(ClassCallExpression expr) {
     if (!(expr.getImplementedHere().size() <= 1 || expr.getImplementedHere() instanceof LinkedHashMap)) {
       throw new CoreException(CoreErrorWrapper.make(new TypecheckingError("Implementations in a classCall have wrong type: " + expr.getImplementedHere().getClass(), mySourceNode), expr));
     }
@@ -327,11 +398,15 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
     }
     if (myContext != null) myContext.remove(expr.getThisBinding());
 
-    return check(expectedType, myTypeVisitor.visitClassCall(expr, null), expr);
+    return myTypeVisitor.visitClassCall(expr, null);
   }
 
   @Override
   public Expression visitApp(AppExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkApp);
+  }
+
+  private Expression checkApp(AppExpression expr) {
     Expression funType = expr.getFunction().accept(this, null).normalize(NormalizationMode.WHNF);
     PiExpression piType = funType.cast(PiExpression.class);
     if (piType == null) {
@@ -348,7 +423,7 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
     } else {
       expr.getArgument().accept(this, piType.getParameters().getType());
     }
-    return check(expectedType, piType.applyExpression(expr.getArgument()), expr);
+    return piType.applyExpression(expr.getArgument());
   }
 
   @Override
@@ -591,13 +666,21 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   @Override
   public Expression visitTuple(TupleExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkTuple);
+  }
+
+  private Expression checkTuple(TupleExpression expr) {
     visitSigma(expr.getSigmaType(), null);
     checkList(expr.getFields(), expr.getSigmaType().getParameters(), new ExprSubstitution(), LevelSubstitution.EMPTY, false, expr);
-    return check(expectedType, expr.getSigmaType(), expr);
+    return expr.getSigmaType();
   }
 
   @Override
   public Expression visitProj(ProjExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkProj);
+  }
+
+  private Expression checkProj(ProjExpression expr) {
     Expression type = expr.getExpression().accept(this, null).normalize(NormalizationMode.WHNF);
     SigmaExpression sigmaExpr = type.cast(SigmaExpression.class);
     if (sigmaExpr == null) {
@@ -617,7 +700,7 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
       param = param.getNext();
     }
 
-    return check(expectedType, param.getType().subst(substitution), expr);
+    return param.getType().subst(substitution);
   }
 
   void checkCocoverage(ClassCallExpression classCall) {
@@ -638,10 +721,14 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   @Override
   public Expression visitNew(NewExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkNew);
+  }
+
+  private Expression checkNew(NewExpression expr) {
     ClassCallExpression classCall = expr.getType();
     visitClassCall(classCall, null);
     checkCocoverage(classCall);
-    return check(expectedType, classCall, expr);
+    return classCall;
   }
 
   @Override
@@ -1087,6 +1174,10 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   @Override
   public Expression visitTypeConstructor(TypeConstructorExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkTypeConstructor);
+  }
+
+  private Expression checkTypeConstructor(TypeConstructorExpression expr) {
     if (expr.getDefinition().getReallyActualBody() instanceof ElimBody) {
       List<? extends ElimClause<Pattern>> clauses = ((ElimBody) expr.getDefinition().getReallyActualBody()).getClauses();
       if (expr.getClauseIndex() >= clauses.size()) {
@@ -1097,7 +1188,7 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
     ExprSubstitution substitution = new ExprSubstitution();
     checkList(expr.getClauseArguments(), expr.getParameters(), substitution, levelSubst, expr);
     expr.getArgument().accept(this, expr.getArgumentType());
-    return check(expectedType, expr.getType(), expr);
+    return expr.getType();
   }
 
   @Override
@@ -1111,6 +1202,10 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
 
   @Override
   public Expression visitArray(ArrayExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkArray);
+  }
+
+  private Expression checkArray(ArrayExpression expr) {
     Expression length;
     Expression tailLength = null;
     if (expr.getTail() == null) {
@@ -1135,33 +1230,45 @@ public class CoreExpressionChecker implements ExpressionVisitor<Expression, Expr
       TypedSingleDependentLink lamParam = new TypedSingleDependentLink(true, "j", DataCallExpression.make(Prelude.FIN, Levels.EMPTY, Collections.singletonList(tailLength)));
       expr.getTail().accept(this, new ClassCallExpression(Prelude.DEP_ARRAY, Levels.EMPTY, new SingletonMap<>(Prelude.ARRAY_ELEMENTS_TYPE, new LamExpression(lamParam, AppExpression.make(expr.getElementsType(), Suc(new ReferenceExpression(lamParam)), true)))));
     }
-    return check(expectedType, expr.getType(), expr);
+    return expr.getType();
   }
 
   @Override
   public Expression visitPath(PathExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkPath);
+  }
+
+  private Expression checkPath(PathExpression expr) {
     boolean isDirected = expr.isDirected();
     expr.getArgumentType().accept(this, new PiExpression(isDirected ? UnusedDirectedIntervalDependentLink.INSTANCE : UnusedIntervalDependentLink.INSTANCE, UniverseExpression.OMEGA));
     TypedSingleDependentLink param = new TypedSingleDependentLink(true, "i", isDirected ? ExpressionFactory.DI() : ExpressionFactory.Interval(), false, isDirected ? BindingVariance.COVARIANT : BindingVariance.INVARIANT);
     expr.getArgument().accept(this, new PiExpression(param, AppExpression.make(expr.getArgumentType(), new ReferenceExpression(param), true)));
-    return check(expectedType, expr.getType(), expr);
+    return expr.getType();
   }
 
   @Override
   public Expression visitPathType(PathTypeExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkPathType);
+  }
+
+  private Expression checkPathType(PathTypeExpression expr) {
     DataDefinition definition = expr.getDefinition();
     checkList(Arrays.asList(expr.getArgumentType(), expr.getLeftArgument(), expr.getRightArgument()), definition.getParameters(), new ExprSubstitution(), Levels.EMPTY.makeSubstitution(definition), expr);
-    return check(expectedType, myTypeVisitor.visitPathType(expr, null), expr);
+    return myTypeVisitor.visitPathType(expr, null);
   }
 
   @Override
   public Expression visitAt(AtExpression expr, Expression expectedType) {
+    return checkOnce(expr, expectedType, this::checkAt);
+  }
+
+  private Expression checkAt(AtExpression expr) {
     boolean directed = expr.isDirected();
     Expression type = expr.getPathArgument().accept(this, null).normalize(NormalizationMode.WHNF);
     if (!(type instanceof PathTypeExpression pathType && pathType.isDirected() == directed)) {
       throw new CoreException(CoreErrorWrapper.make(new TypeMismatchError(DocFactory.refDoc((directed ? Prelude.DPATH : Prelude.PATH).getRef()), type, mySourceNode), expr.getPathArgument()));
     }
     expr.getIntervalArgument().accept(this, directed ? ExpressionFactory.DI() : Interval());
-    return check(expectedType, AppExpression.make(pathType.getArgumentType(), expr.getIntervalArgument(), true), expr);
+    return AppExpression.make(pathType.getArgumentType(), expr.getIntervalArgument(), true);
   }
 }

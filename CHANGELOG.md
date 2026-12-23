@@ -22,6 +22,7 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 - `--double-check` checks definitions in parallel, which makes it about three times faster on arend-lib. `--double-check-threads <N>` sets the number of threads; the default is half of the available processors.
 - Comparing expressions is faster if they contain different level variables, functions defined as calls of other functions, or unevaluated fields and projections.
 - `--show-comparisons` prints the slowest comparisons of expressions and the subexpressions that caused them.
+- `--double-check` is about twice as fast: subterms that occur several times in a definition are checked once, and instances are compared field by field without unfolding them.
 
 ### arend-lib
 

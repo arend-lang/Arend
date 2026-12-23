@@ -58,6 +58,9 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   private boolean myCacheFailures = false;
   private Set<InferenceVariable> myBlockingVariables = Collections.emptySet(); // Unsolved variables which caused failures of comparisons without normalization
 
+  private static final int MAX_INSTANCE_DEPTH = 32;
+  private final Set<ExpressionPair> myComparedInstances = new HashSet<>(); // Instances which are being compared field by field without normalization
+
   private ComparisonProfiler.Session myProfilerSession = null;
   private ComparisonProfiler.Difference myDifference = null; // The innermost difference found by the last comparison without normalization; it is set only if the profiler is enabled
 
@@ -383,7 +386,8 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
    * If this method returns false, the expressions still may be equal.
    */
   private boolean quickCompare(Expression expr1, Expression expr2, Expression type) {
-    return shouldEquateLevels(expr1) ? nonNormalizingCompareWithLevels(expr1, expr2, type) : nonNormalizingCompare(expr1, expr2, type);
+    // The type is computed only if level equations can be added at all, which is never the case during the double-checking
+    return myNormalCompare && myEquations.supportsLevels() && shouldEquateLevels(expr1) ? nonNormalizingCompareWithLevels(expr1, expr2, type) : nonNormalizingCompare(expr1, expr2, type);
   }
 
   /**
@@ -684,6 +688,187 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     return (expr instanceof FieldCallExpression || expr instanceof ProjExpression) && !expr.isBoxed();
   }
 
+  /**
+   * Evaluates the field call or the projection at the head of {@code expr}.
+   *
+   * @return null if its argument is stuck.
+   */
+  private static Expression evaluateEliminationOnce(Expression expr) {
+    return switch (expr) {
+      case AppExpression app -> {
+        Expression function = evaluateEliminationOnce(app.getFunction().getUnderlyingExpression());
+        yield function == null ? null : AppExpression.make(function, app.getArgument(), app.isExplicit()).getUnderlyingExpression();
+      }
+      case ProjExpression proj -> {
+        TupleExpression tuple = proj.getExpression().normalize(NormalizationMode.WHNF).cast(TupleExpression.class);
+        yield tuple == null ? null : tuple.getFields().get(proj.getField()).getUnderlyingExpression();
+      }
+      case FieldCallExpression fieldCall when fieldCall.getDefinition() != Prelude.ARRAY_AT -> {
+        Expression result = evaluateFieldByType(FieldCallExpression.make(fieldCall.getDefinition(), fieldCall.getArgument().normalize(NormalizationMode.WHNF)).getUnderlyingExpression());
+        yield result instanceof FieldCallExpression resultCall && resultCall.getDefinition() == fieldCall.getDefinition() ? null : result;
+      }
+      default -> null;
+    };
+  }
+
+  /**
+   * Checks if both expressions are calls of the same field or the same projections applied to the same number of arguments.
+   */
+  private static boolean isSameElimination(Expression expr1, Expression expr2) {
+    while (expr1 instanceof AppExpression && expr2 instanceof AppExpression) {
+      expr1 = expr1.getFunction().getUnderlyingExpression();
+      expr2 = expr2.getFunction().getUnderlyingExpression();
+    }
+    return expr1 instanceof FieldCallExpression fieldCall1 && expr2 instanceof FieldCallExpression fieldCall2 && fieldCall1.getDefinition() == fieldCall2.getDefinition()
+      || expr1 instanceof ProjExpression proj1 && expr2 instanceof ProjExpression proj2 && proj1.getField() == proj2.getField();
+  }
+
+  /**
+   * If {@code expr} is a call of a function defined as a field call or a projection, returns its body.
+   *
+   * @return null if {@code expr} is not such a call.
+   */
+  private static Expression unfoldToElimination(Expression expr) {
+    if (!(expr instanceof FunCallExpression funCall)) return null;
+    List<FunctionDefinition> aliases = getAliases(funCall.getDefinition());
+    FunctionDefinition last = aliases.getLast();
+    if (last.isSFunc() || last.getBodyHiddenStatus() == FunctionDefinition.HiddenStatus.HIDDEN || !(last.getReallyActualBody() instanceof Expression body) || !isElimination(body.getUnderlyingExpression())) {
+      return null;
+    }
+    FunCallExpression lastCall = (FunCallExpression) unfoldAliases(funCall, aliases.size() - 1);
+    return body.subst(new ExprSubstitution().add(last.getParameters(), lastCall.getDefCallArguments()), lastCall.getLevelSubstitution()).getUnderlyingExpression();
+  }
+
+  /**
+   * Evaluates {@code expr} before it is compared with {@code other} if at least one of them is a field call or a projection.
+   * The result is not normalized further if its head is the same as the head of {@code other}.
+   *
+   * @return {@code expr} itself if it cannot be evaluated.
+   */
+  private static Expression evaluateElimination(Expression expr, Expression other) {
+    if (!isElimination(expr)) {
+      // A function may be just an abbreviation of a field call
+      Expression body = unfoldToElimination(expr);
+      while (body != null && isElimination(other)) {
+        if (isSameElimination(body, other)) return body;
+        other = evaluateEliminationOnce(other);
+      }
+      return expr;
+    }
+
+    Expression otherBody = unfoldToElimination(other);
+    Expression result = expr;
+    while (isElimination(result)) {
+      if (otherBody != null && isSameElimination(result, otherBody)) return result;
+      Expression evaluated = evaluateEliminationOnce(result);
+      if (evaluated == null) {
+        if (isElimination(other)) return result;
+        Expression normalized = expr.normalize(NormalizationMode.WHNF).getUnderlyingExpression();
+        return isElimination(normalized) ? expr : normalized;
+      }
+      result = evaluated;
+    }
+    return isElimination(other) || haveSameHead(result, other) ? result : result.normalize(NormalizationMode.WHNF).getUnderlyingExpression();
+  }
+
+  /**
+   * Checks if expressions can be compared without unfolding the definitions at their heads.
+   */
+  private static boolean haveSameHead(Expression expr1, Expression expr2) {
+    while (expr1 instanceof AppExpression && expr2 instanceof AppExpression) {
+      expr1 = expr1.getFunction().getUnderlyingExpression();
+      expr2 = expr2.getFunction().getUnderlyingExpression();
+    }
+    if (expr1 instanceof FunCallExpression funCall1 && expr2 instanceof FunCallExpression funCall2) {
+      return funCall1.getDefinition() == funCall2.getDefinition() || !Collections.disjoint(getAliases(funCall1.getDefinition()), getAliases(funCall2.getDefinition()));
+    }
+    return expr1.getClass() == expr2.getClass();
+  }
+
+  /**
+   * Checks if at least one of the expressions is a variable, and they are not the same variable.
+   */
+  private boolean areDifferentVariables(Expression expr1, Expression expr2) {
+    expr1 = expr1.getUnderlyingExpression();
+    expr2 = expr2.getUnderlyingExpression();
+    if (expr1 instanceof ReferenceExpression ref1 && expr2 instanceof ReferenceExpression ref2) {
+      return ref1.getBinding() != ref2.getBinding() && ref1.getBinding() != substBinding(ref2.getBinding());
+    }
+    return expr1 instanceof ReferenceExpression || expr2 instanceof ReferenceExpression;
+  }
+
+  /**
+   * @return the type of {@code expr} if it is a {@code \new} expression or a variable such that all fields are implemented in its type, and null otherwise.
+   */
+  private static ClassCallExpression getKnownInstanceType(Expression expr) {
+    ClassCallExpression classCall = expr instanceof NewExpression newExpr ? newExpr.getType()
+      : expr instanceof ReferenceExpression ref && !(ref.getBinding() instanceof EvaluatingBinding) ? ref.getBinding().getType().cast(ClassCallExpression.class) : null;
+    return classCall == null || classCall.getNumberOfNotImplementedFields() != 0 ? null : classCall;
+  }
+
+  /**
+   * Compares instances field by field without normalizing them if all fields of at least one of them are known.
+   *
+   * @return null if there are no such instances.
+   */
+  private Boolean compareKnownInstances(Expression expr1, Expression expr2) {
+    if (expr1.getClass() == expr2.getClass() && !(expr1 instanceof NewExpression) && !areDifferentVariables(expr1, expr2)) return null;
+    ClassCallExpression classCall1 = getKnownInstanceType(expr1);
+    ClassCallExpression classCall2 = getKnownInstanceType(expr2);
+    if (classCall1 == null && classCall2 == null) return null;
+
+    if (classCall1 != null && classCall2 != null) {
+      if (classCall1.getDefinition() != classCall2.getDefinition()) return null;
+    } else {
+      // An expression can be compared with fields of a known instance only if it has all of them
+      Expression type = (classCall1 == null ? expr1 : expr2).getType();
+      ClassCallExpression classCall = type == null ? null : type.cast(ClassCallExpression.class);
+      if (classCall == null || !classCall.getDefinition().isSubClassOf((classCall1 == null ? classCall2 : classCall1).getDefinition())) return null;
+      if (classCall1 == null) {
+        classCall1 = classCall;
+      } else {
+        classCall2 = classCall;
+      }
+    }
+
+    // Implementations may refer to the instance itself, so the comparison of its fields may require the comparison of the same instances
+    ExpressionPair pair = new ExpressionPair(expr1, expr2);
+    if (myComparedInstances.size() >= MAX_INSTANCE_DEPTH || !myComparedInstances.add(pair)) return null;
+    try {
+      ClassDefinition definition = classCall1.getDefinition().isSubClassOf(classCall2.getDefinition()) ? classCall2.getDefinition() : classCall1.getDefinition();
+      for (ClassField field : definition.getNotImplementedFields()) {
+        if (!field.isProperty() && !compareFieldValues(field, expr1, classCall1, expr2, classCall2)) {
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      myComparedInstances.remove(pair);
+    }
+  }
+
+  private boolean compareFieldValues(ClassField field, Expression expr1, ClassCallExpression classCall1, Expression expr2, ClassCallExpression classCall2) {
+    Expression impl1 = classCall1.getAbsImplementationHere(field);
+    Expression impl2 = classCall2.getAbsImplementationHere(field);
+    if (impl1 == null || impl2 == null || classCall1.getThisBinding() == classCall2.getThisBinding()) {
+      return compare(getFieldValue(field, expr1, classCall1), getFieldValue(field, expr2, classCall2), null, true);
+    }
+
+    Binding prevBinding = mySubstitution.put(classCall2.getThisBinding(), classCall1.getThisBinding());
+    boolean ok = compare(impl1, impl2, null, true);
+    if (prevBinding == null) {
+      mySubstitution.remove(classCall2.getThisBinding());
+    } else {
+      mySubstitution.put(classCall2.getThisBinding(), prevBinding);
+    }
+    return ok;
+  }
+
+  private static Expression getFieldValue(ClassField field, Expression expr, ClassCallExpression classCall) {
+    Expression impl = classCall.getImplementation(field, expr);
+    return impl != null ? impl : FieldCallExpression.make(field, expr);
+  }
+
   private record ExpressionPair(Expression expr1, Expression expr2) {
     @Override
     public int hashCode() {
@@ -826,20 +1011,26 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
 
     // Without this, terms such as x.A and T, where x : R { | A => T }, would be considered different, and the expressions containing them would be normalized.
     // Fields are evaluated only if the heads are different, so that expressions are not compared twice.
-    if (!myNormalCompare && !(expr1 instanceof FieldCallExpression fieldCall1 && expr2 instanceof FieldCallExpression fieldCall2 && fieldCall1.getDefinition() == fieldCall2.getDefinition())) {
+    if (!myNormalCompare && !(expr1 instanceof FieldCallExpression fieldCall1 && expr2 instanceof FieldCallExpression fieldCall2 && fieldCall1.getDefinition() == fieldCall2.getDefinition() && !areDifferentVariables(fieldCall1.getArgument(), fieldCall2.getArgument()))) {
       Expression evaluated1 = evaluateFieldByType(expr1);
       Expression evaluated2 = evaluateFieldByType(expr2);
       if (evaluated1 != expr1 || evaluated2 != expr2) {
         return compare(evaluated1, evaluated2, type, useType);
       }
 
-      // If only one of the expressions is a field call or a projection, then it should be evaluated, so that the rest of the expressions is not normalized
-      if (myNormalize && stuckVar1 == null && stuckVar2 == null && isElimination(expr1) != isElimination(expr2)) {
-        boolean isFirst = isElimination(expr1);
-        Expression expr = isFirst ? expr1 : expr2;
-        Expression normalized = expr.normalize(NormalizationMode.WHNF).getUnderlyingExpression();
-        if (normalized != expr && !isElimination(normalized)) {
-          return compare(isFirst ? normalized : expr1, isFirst ? expr2 : normalized, type, useType);
+      // If one of the expressions is a field call or a projection, then it should be evaluated, so that the rest of the expressions is not normalized
+      if (myNormalize && stuckVar1 == null && stuckVar2 == null && (isElimination(expr1) || isElimination(expr2)) && !isSameElimination(expr1, expr2)) {
+        Expression value1 = evaluateElimination(expr1, expr2);
+        Expression value2 = evaluateElimination(expr2, expr1);
+        if (value1 != expr1 || value2 != expr2) {
+          return compare(value1, value2, type, useType);
+        }
+      }
+
+      if (myNormalize && stuckVar1 == null && stuckVar2 == null) {
+        Boolean ok = compareKnownInstances(expr1, expr2);
+        if (ok != null) {
+          return ok;
         }
       }
     }

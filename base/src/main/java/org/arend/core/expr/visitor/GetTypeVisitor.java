@@ -50,6 +50,14 @@ public class GetTypeVisitor implements ExpressionVisitor<Void, Expression> {
   }
 
   /**
+   * Computes the sort which replaces {@code var} if the corresponding argument of a definition is {@code argument}.
+   * The result depends only on {@code argument}, the fields of {@code var}, and its homotopy level.
+   */
+  public SortExpression getArgumentSort(Expression argument, SortExpression.Var var) {
+    return var.evaluate(argument, this);
+  }
+
+  /**
    * @return true if {@code expr} depends on the categorical context, that is, has a free covariant variable.
    *         Since an unsolved inference variable may be solved with an expression that depends on its bounds, they are also taken into account.
    */
