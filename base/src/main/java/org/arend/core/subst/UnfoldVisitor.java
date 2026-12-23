@@ -73,9 +73,33 @@ public class UnfoldVisitor extends SubstVisitor {
     }
   }
 
+  /**
+   * Checks if {@code expr} is a call of a predicate, that is, a field of type {@code ... -> \Prop}, which can be evaluated only by unfolding its argument.
+   * Such predicates are often defined recursively (for example, powers of ideals), so their values may be much larger than the calls.
+   */
+  private static boolean isFoldedPredicate(FieldCallExpression expr) {
+    Expression argument = expr.getArgument().getUnderlyingExpression();
+    if (argument instanceof FunCallExpression funCall) {
+      if (funCall.getDefinition().getResultType() instanceof ClassCallExpression classCall && classCall.isImplemented(expr.getDefinition())) {
+        return false;
+      }
+    } else if (!(argument instanceof AppExpression)) {
+      return false;
+    }
+
+    Expression type = expr.getDefinition().getType().getCodomain().getUnderlyingExpression();
+    if (!(type instanceof PiExpression)) {
+      return false;
+    }
+    while (type instanceof PiExpression piExpr) {
+      type = piExpr.getCodomain().getUnderlyingExpression();
+    }
+    return type instanceof UniverseExpression universe && universe.getSortExpression().isProp();
+  }
+
   @Override
   public Expression visitFieldCall(FieldCallExpression expr, Void params) {
-    if (!expr.getDefinition().isProperty() && (myUnfoldFields == UnfoldFields.ALL_FIELDS || myUnfoldFields == UnfoldFields.ONLY_PARAMETERS && expr.getDefinition().getReferable().isParameterField() || myVariables.contains(expr.getDefinition()))) {
+    if (!expr.getDefinition().isProperty() && (myUnfoldFields == UnfoldFields.ALL_FIELDS || myUnfoldFields == UnfoldFields.ONLY_PARAMETERS && expr.getDefinition().getReferable().isParameterField() && !isFoldedPredicate(expr) || myVariables.contains(expr.getDefinition()))) {
       Expression result = NormalizeVisitor.INSTANCE.evalFieldCall(expr.getDefinition(), expr.getArgument());
       if (result != null && !NormalizeVisitor.compareFieldCalls(expr, result)) {
         if (myUnfolded != null) {

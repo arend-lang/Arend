@@ -1,10 +1,12 @@
 package org.arend.typechecking.implicitargs;
 
+import org.arend.core.expr.visitor.SizeExpressionVisitor;
 import org.arend.typechecking.TypeCheckingTestCase;
 import org.junit.Test;
 
 import static org.arend.Matchers.goal;
 import static org.arend.Matchers.typeMismatchError;
+import static org.junit.Assert.assertTrue;
 
 public class InferenceTest extends TypeCheckingTestCase {
   @Test
@@ -192,5 +194,24 @@ public class InferenceTest extends TypeCheckingTestCase {
       \\func test {X : Site} {RZ : F X.P} {Z : Site X.P RZ} (i : Sub X RZ Z) => lem {X} {_} {_} {i}
       """, 1);
     assertThatErrorsAre(typeMismatchError());
+  }
+
+  // Predicates should not be unfolded when an equation is solved; otherwise, the size of the solution is exponential in this example.
+  @Test
+  public void foldedPredicateTest() {
+    typeCheckModule("""
+      \\record Subset (E : \\Set) (contains : E -> \\Prop)
+      \\data And (A B : \\Prop) | and A B
+      \\func power (I : Subset Nat) (n : Nat) : Subset Nat \\elim n
+        | 0 => I
+        | suc n => \\new Subset Nat (\\lam x => And (Subset.contains {power I n} x) (Subset.contains {power I n} x))
+      \\func trans {A : \\Type} {a a' a'' : A} (p : a = a') (q : a' = a'') : a = a'' \\elim q
+        | idp => p
+      \\data Box (I : Subset Nat) (n : Nat) | box (\\Pi (x : Nat) -> Subset.contains {power I n} x -> Nat)
+      \\func box-idp (I : Subset Nat) (n : Nat) (f : \\Pi (x : Nat) -> Subset.contains {power I n} x -> Nat) : box {I} {n} f = box f => idp
+      \\func test (I : Subset Nat) => trans (box-idp I 8 (\\lam x _ => x)) idp
+      """);
+    int size = SizeExpressionVisitor.getSize(getDefinition("test"));
+    assertTrue("size: " + size, size < 200);
   }
 }
