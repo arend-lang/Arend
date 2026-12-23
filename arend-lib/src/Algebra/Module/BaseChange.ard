@@ -1,0 +1,69 @@
+{- | The base change of modules along a ring homomorphism `f : A -> B`.
+ -   The underlying `A`-module of {BaseChangeModule} is the tensor product of `B` and `M`.
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization.Tensor
+\import Algebra.Module.TensorProduct
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Function.Meta
+\import Paths
+\open LModule
+
+-- | The `B`-module obtained from an `A`-module `M` by extension of scalars.
+\func BaseChangeModule {A B : CRing} (f : RingHom A B) (M : LModule A) : LModule B (TensorProduct (homLModule f) M) \cowith
+  | AbGroup => TensorProductModule (homLModule f) M
+  | *c b => scale f b
+  | *c-assoc {b} {b'} {x} => tensorLift-unique {A} {homLModule f} {M} {TensorProductModule (homLModule f) M} (scale f (b * b')) (scale f b LinearMap.∘ scale f b')
+      (\lam c m => scale_tensor *> pmap (tensor {A} {homLModule f} {M} __ m) *-assoc *> inv (pmap (scale f b) scale_tensor *> scale_tensor)) {x}
+  | *c-ldistr {b} => (scale f b).func-+
+  | *c-rdistr {b} {b'} {x} => tensorLift-unique {A} {homLModule f} {M} {TensorProductModule (homLModule f) M} (scale f (b + b')) (linearMap_+ {A} (scale f b) (scale f b'))
+      (\lam c m => scale_tensor *> pmap (tensor {A} {homLModule f} {M} __ m) rdistr *> tensor_+-left {A} {homLModule f} {M} *> inv (pmap2 (+ {TensorProductModule (homLModule f) M}) (scale_tensor {A} {B} {f} {M}) (scale_tensor {A} {B} {f} {M}))) {x}
+  | ide_*c {x} => tensorLift-unique {A} {homLModule f} {M} {TensorProductModule (homLModule f) M} (scale f 1) (LinearMap.id {A} {TensorProductModule (homLModule f) M})
+      (\lam c m => scale_tensor *> pmap (tensor {A} {homLModule f} {M} __ m) ide-left) {x}
+  \where {
+    \func mult {A B : CRing} (f : RingHom A B) (b : B) : LinearMap (homLModule f) (homLModule f) \cowith
+      | func => b *
+      | func-+ => ldistr
+      | func-*c => inv *-assoc *> pmap (* _) *-comm *> *-assoc
+
+    \func scale {A B : CRing} (f : RingHom A B) {M : LModule A} (b : B) : LinearMap (TensorProductModule (homLModule f) M) (TensorProductModule (homLModule f) M)
+      => tensorMap {A} {homLModule f} {homLModule f} {M} {M} (mult f b) (LinearMap.id {A} {M})
+
+    \lemma scale_tensor {A B : CRing} {f : RingHom A B} {M : LModule A} {b c : B} {m : M} : scale f b (tensor {A} {homLModule f} {M} c m) = tensor {A} {homLModule f} {M} (b * c) m
+      => tensorMap_tensor {A} {homLModule f} {homLModule f} {M} {M} (mult f b) (LinearMap.id {A} {M})
+  }
+
+\lemma baseChange_*c {A B : CRing} {f : RingHom A B} {M : LModule A} {b c : B} {m : M} : b *c {BaseChangeModule f M} tensor {A} {homLModule f} {M} c m = tensor {A} {homLModule f} {M} (b * c) m
+  => BaseChangeModule.scale_tensor
+
+-- | The universal map from a module to its base change.
+\func baseChangeUnit {A B : CRing} (f : RingHom A B) (M : LModule A) : LinearMap M (pullback f (BaseChangeModule f M)) \cowith
+  | func m => tensor {A} {homLModule f} {M} 1 m
+  | func-+ => tensor_+-right {A} {homLModule f} {M}
+  | func-*c {a} {m} => tensor_*c-right {A} {homLModule f} {M} *> inv (baseChange_*c {A} {B} {f} {M})
+
+-- | The map from the base change corresponding to a map which is linear over a ring homomorphism.
+\func baseChangeLift {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} (g : LinearMap M (pullback f N)) : LinearMap (BaseChangeModule f M) N \cowith
+  | func => baseChangeMap {A} {B} {f} {M} {N} g
+  | func-+ => (baseChangeMap {A} {B} {f} {M} {N} g).func-+
+  | func-*c {b} {x} => tensor-induction {A} {homLModule f} {M} (\lam x => baseChangeMap {A} {B} {f} {M} {N} g (b *c {BaseChangeModule f M} x) = b *c baseChangeMap {A} {B} {f} {M} {N} g x)
+      (pmap (baseChangeMap {A} {B} {f} {M} {N} g) (*c_zro-right {BaseChangeModule f M} {b}) *> inv N.*c_zro-right)
+      (\lam p q => pmap (baseChangeMap {A} {B} {f} {M} {N} g) (*c-ldistr {BaseChangeModule f M}) *> (baseChangeMap {A} {B} {f} {M} {N} g).func-+ *> pmap2 (+) p q *>
+        inv (pmap (b *c) (baseChangeMap {A} {B} {f} {M} {N} g).func-+ *> N.*c-ldistr))
+      (\lam c m => pmap (baseChangeMap {A} {B} {f} {M} {N} g) (baseChange_*c {A} {B} {f} {M}) *> baseChangeMap_tensor *> N.*c-assoc *> inv (pmap (b *c) (baseChangeMap_tensor {A} {B} {f} {M} {N}))) x
+
+\lemma baseChangeLift_unit {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)} {m : M}
+  : baseChangeLift {A} {B} {f} {M} {N} g (baseChangeUnit f M m) = g m
+  => baseChangeMap_tensor *> N.ide_*c
+
+\lemma baseChangeLift-unique {A B : CRing} {f : RingHom A B} {M : LModule A} {N : LModule B} (g h : LinearMap (BaseChangeModule f M) N)
+                             (p : \Pi (m : M) -> g (baseChangeUnit f M m) = h (baseChangeUnit f M m)) {x : BaseChangeModule f M} : g x = h x
+  => \have split (b : B) (m : M) : tensor {A} {homLModule f} {M} b m = b *c {BaseChangeModule f M} baseChangeUnit f M m => inv $ baseChange_*c {A} {B} {f} {M} *> pmap (tensor {A} {homLModule f} {M} __ m) ide-right
+     \in tensor-induction {A} {homLModule f} {M} (\lam x => g x = h x) (g.func-zro *> inv h.func-zro) (\lam p q => g.func-+ *> pmap2 (+) p q *> inv h.func-+)
+          (\lam b m => pmap g (split b m) *> g.func-*c *> pmap (b *c) (p m) *> inv h.func-*c *> inv (pmap h (split b m))) x

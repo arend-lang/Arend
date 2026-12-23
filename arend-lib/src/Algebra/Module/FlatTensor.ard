@@ -1,0 +1,217 @@
+{- | Flat modules and tensor products.
+ -   A module is flat if and only if tensoring with it preserves injective maps (see {flat-tensor-inj} and {flat-fromTensor}).
+ -   Flat modules are stable under base change (see {baseChange-flat}), and tensoring with any module preserves injectivity of a map with a flat cokernel (see {flatCokernel-tensor-inj}).
+ -   In particular, regular elements remain regular after a base change if the quotient is flat (see {regular-pushout}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.BaseChange
+\import Algebra.Module.Flat
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.Localization.Tensor
+\import Algebra.Module.SubLModule
+\import Algebra.Module.TensorProduct
+\import Algebra.Module.TensorVanishing
+\import Algebra.Module.TrivialRelation
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.Exact
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Data.Array
+\import Data.Array.EPerm
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open LModule
+\open EPerm
+
+-- | Pairs `(0,n)` can be omitted in the criterion {tensorSum-zero} if each of them can be omitted separately.
+\lemma vanishing-strip {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)}
+                       (h : \Pi (n : N) (e : Array N) -> IsTrivialRelation {R} {M} {N} ((0,n) :: IsVanishing.zeros e ++ l) -> IsTrivialRelation {R} {M} {N} (IsVanishing.zeros e ++ l)) (v : IsVanishing l) : IsTrivialRelation l \elim v
+  | inP (e,t) => aux h e $ trivialRelation-perm (eperm-++-comm {_} {l} {IsVanishing.zeros e}) t
+  \where {
+    \private \lemma aux {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)}
+                        (h : \Pi (n : N) (e : Array N) -> IsTrivialRelation {R} {M} {N} ((0,n) :: IsVanishing.zeros e ++ l) -> IsTrivialRelation {R} {M} {N} (IsVanishing.zeros e ++ l))
+                        (e : Array N) (t : IsTrivialRelation {R} {M} {N} (IsVanishing.zeros e ++ l)) : IsTrivialRelation l \elim e
+      | nil => t
+      | n :: e => aux h e (h n e t)
+  }
+
+-- | If `M` is flat, then a sum of pure tensors is zero if and only if it is a trivial relation.
+\lemma flat-vanishing {R : CRing} {M N : LModule R} (Mf : IsFlat M) {l : Array (\Sigma M N)} (v : IsVanishing l) : IsTrivialRelation l
+  => vanishing-strip (\lam n e => strip Mf) v
+  \where {
+    \lemma strip {R : CRing} {M N : LModule R} (Mf : IsFlat M) {l : Array (\Sigma M N)} {n : N} (t : IsTrivialRelation {R} {M} {N} ((0,n) :: l)) : IsTrivialRelation l \elim t
+      | inP (w,p,q) => trivialRelation-refine {R} {M} {N} {RingLModule R} {l} (\new Array (\Sigma (Array R l.len) M) w.len (\lam k => (\new Array R l.len (\lam i => (w k).1 (suc i)), (w k).2))) (\lam i => q (suc i)) {\lam k => (w k).1 0}
+          (Mf (\lam k => (w k).1 0) (\lam k => (w k).2) (inv (q 0)))
+          \lam d dp => pmap N.BigSum (exts \lam k => pmap (d k *c) (N.negative-unique ((w k).1 0 *c n) (N.+-comm *> p k) N.negative-right *> inv N.*c_negative-left) *> inv N.*c-assoc) *>
+            inv (N.*c_BigSum-rdistr {\lam k => d k * negative ((w k).1 0)}) *> pmap (N.`*c n) (pmap R.BigSum (exts \lam k => R.negative_*-right) *> inv (R.BigSum_negative {\lam k => d k * (w k).1 0}) *> pmap negative dp *> R.negative_zro) *> N.*c_zro-left
+  }
+
+-- * The characterization of flat modules
+
+-- | Tensoring with a flat module preserves injective maps.
+\lemma flat-tensor-inj {R : CRing} {M N K : LModule R} (Mf : IsFlat M) (f : LinearMap N K) (fi : IsInj f) : IsInj (tensorMap (LinearMap.id {R} {M}) f)
+  => AddGroupHom.injective {tensorMap (LinearMap.id {R} {M}) f} \lam {x} => \case \elim x \with {
+    | tensorSum l => \lam p => \case flat-vanishing Mf ((tensorBigSum-zero {R} {M} {K} {l.len} {\lam i => (l i).1} {\lam i => f (l i).2}).1 p) \with {
+      | inP (w,q,r) => tensorSum_BigSum *> trivialRelation-tensor {R} {M} {N} {_} {\lam i => (l i).1} {\lam i => (l i).2} (inP (w, \lam k => fi $ f.linearComb {(w k).1} {\lam i => (l i).2} *> q k *> inv f.func-zro, r))
+    }
+  }
+
+-- | A module is flat if tensoring with it preserves injective maps between modules in the universe of the base ring.
+\lemma flat-fromTensor.{u} {R : CRing.{u}} {M : LModule R} (h : \Pi {N K : LModule.{u} R} (f : LinearMap N K) -> IsInj f -> IsInj (tensorMap (LinearMap.id {R} {M}) f)) : IsFlat M
+  => \lam {n} a x p =>
+      \let | S : SubLModule R (RingLModule R) => ImageLModule (arrayLinearMap {R} {RingLModule R} a)
+           | N => IModule S
+           | embed : LinearMap N (RingLModule R) => IModule.embed {S}
+           | a' (i : Fin n) : N => (a i, basis a i)
+           | t => tensorMap (LinearMap.id {R} {M}) embed
+           | z : t (AddMonoid.BigSum {TensorProductModule M N} (\lam i => tensor (x i) (a' i))) = {TensorProductModule M (RingLModule R)} 0
+             => t.func-BigSum {\lam i => tensor (x i) (a' i)} *> pmap (AddMonoid.BigSum {TensorProductModule M (RingLModule R)}) (exts \lam i => tensorMap_tensor (LinearMap.id {R} {M}) embed {x i} {a' i} *>
+                  pmap (tensor {R} {M} {RingLModule R} (x i)) (inv ide-right) *> tensor_*c-right {R} {M} {RingLModule R} {a i} {x i} {1}) *>
+                inv ((tensor-linear-left {R} {M} {RingLModule R} {1}).func-BigSum {\lam i => a i *c x i}) *> pmap (tensor {R} {M} {RingLModule R} __ 1) p *> tensor_zro-left
+           | v => (tensorBigSum-zero {R} {M} {N} {n} {x} {a'}).1 $ h embed (\lam q => ext q) $ z *> inv t.func-zro
+           | gen (b : N) : ∃ (c : Array R n) (b = N.BigSum (\lam i => c i *c a' i)) => \case b.2 \with {
+             | inP (c,q) => inP (c, ext $ inv q *> inv (embed.linearComb {c} {a'}))
+           }
+      \in trivialRelation-mapRight {R} {M} {N} {RingLModule R} embed {n} {x} {a'} $ vanishing-strip (\lam b e t => \case generated-zeros {R} {M} {N} gen e b \with {
+            | inP (c,q) => trivialRelation-remove c q t
+          }) v
+  \where {
+    \lemma basis {R : CRing} {n : Nat} (a : Array R n) (i : Fin n) : ∃ (c : Array R n) (R.BigSum (\lam j => c j * a j) = a i)
+      => inP (\lam j => trivialRelation-zeroRight.delta i j, R.BigSum-unique {\lam j => trivialRelation-zeroRight.delta i j * a j} i (\lam j i/=j => pmap (* _) (trivialRelation-zeroRight.delta_/= i/=j) *> R.zro_*-left) *>
+            pmap (* _) trivialRelation-zeroRight.delta_= *> ide-left)
+
+    \lemma generated-zeros {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} (h : \Pi (b : N) -> ∃ (c : Array R l.len) (b = N.BigSum (\lam i => c i *c (l i).2))) (e : Array N) (b : N)
+      : ∃ (c : Array R (DArray.len {IsVanishing.zeros {R} {M} {N} e ++ l})) (b = N.BigSum (\lam i => c i *c ((IsVanishing.zeros {R} {M} {N} e ++ l) i).2)) \elim e
+      | nil => h b
+      | n :: e => \case generated-zeros {R} {M} {N} h e b \with {
+        | inP (c,q) => inP (0 :: c, q *> inv (pmap (+ _) N.*c_zro-left *> N.zro-left))
+      }
+  }
+
+-- * Base change
+
+-- | The base change of a flat module is flat.
+\lemma baseChange-flat {A B : CRing} (f : RingHom A B) {M : LModule A} (Mf : IsFlat M) : IsFlat (BaseChangeModule f M)
+  => \lam {n} a X p =>
+      \let | C => homLModule f
+           | T => TensorProductModule C M
+           | (inP (w,wp)) => columns {A} {C} {M} X
+           | u (k : Fin w.len) => B.BigSum (\lam i => a i * (w k).1 i)
+           | sum : AddMonoid.BigSum {T} (\lam k => tensor {A} {C} {M} (u k) (w k).2) = 0
+             => pmap (AddMonoid.BigSum {T}) (exts \lam k => (tensor-linear-left {A} {C} {M} {(w k).2}).func-BigSum {\lam i => a i * (w k).1 i} *>
+                      pmap (AddMonoid.BigSum {T}) (exts \lam i => inv $ baseChange_*c {A} {B} {f} {M})) *>
+                AbMonoid.BigSum-transpose {T} (\lam k i => a i *c {BaseChangeModule f M} tensor {A} {C} {M} ((w k).1 i) (w k).2) *>
+                pmap (AddMonoid.BigSum {T}) (exts \lam i => inv (*c_BigSum-ldistr {BaseChangeModule f M} {a i} {\lam k => tensor {A} {C} {M} ((w k).1 i) (w k).2}) *> pmap (a i *c {BaseChangeModule f M}) (inv (wp i))) *> p
+           | sum' : AddMonoid.BigSum {TensorProductModule M C} (\lam k => tensor {A} {M} {C} (w k).2 (u k)) = 0
+             => inv ((tensorComm C M).func-BigSum {\lam k => tensor {A} {C} {M} (u k) (w k).2} *> pmap (AddMonoid.BigSum {TensorProductModule M C}) (exts \lam k => tensorComm_tensor {A} {C} {M})) *> pmap (tensorComm C M) sum *> (tensorComm C M).func-zro
+      \in \case flat-vanishing Mf ((tensorBigSum-zero {A} {M} {C} {w.len} {\lam k => (w k).2} {u}).1 sum') \with {
+        | inP (v,vp,vq) => trivialRelation-make {B} {BaseChangeModule f M} {RingLModule B} {\lam i => (X i, a i)} (\lam r i => B.BigSum (\lam k => f ((v r).1 k) * (w k).1 i)) (\lam r => baseChangeUnit f M (v r).2)
+            (\lam r => inv (trivialRelation-refine.combine {B} {RingLModule B} (\lam k => f ((v r).1 k)) (\lam k i => (w k).1 i) a) *>
+              pmap B.BigSum (exts \lam k => pmap (f ((v r).1 k) *) $ pmap B.BigSum $ exts \lam i => *-comm {_} {(w k).1 i} {a i}) *> vp r)
+            (\lam i => wp i *> pmap (AddMonoid.BigSum {T}) (exts \lam k => pmap (tensor {A} {C} {M} _) (vq k) *> (tensor-linear-right {A} {C} {M} {(w k).1 i}).func-BigSum {\lam r => (v r).1 k *c (v r).2}) *>
+              AbMonoid.BigSum-transpose {T} (\lam k r => tensor {A} {C} {M} ((w k).1 i) ((v r).1 k *c (v r).2)) *>
+              pmap (AddMonoid.BigSum {T}) (exts \lam r => pmap (AddMonoid.BigSum {T}) (exts \lam k => tensor_*c-right {A} {C} {M}) *>
+                inv ((tensor-linear-left {A} {C} {M} {(v r).2}).func-BigSum {\lam k => f ((v r).1 k) * (w k).1 i}) *>
+                inv (baseChange_*c {A} {B} {f} {M} *> pmap (tensor {A} {C} {M} __ (v r).2) ide-right)))
+      }
+  \where {
+    -- | Finitely many elements of a tensor product can be written as sums of pure tensors with the same second components.
+    \lemma columns {R : CRing} {M N : LModule R} {n : Nat} (X : Array (TensorProduct M N) n)
+      : ∃ (w : Array (\Sigma (Array M n) N)) (\Pi (i : Fin n) -> X i = AddMonoid.BigSum {TensorProductModule M N} (\lam k => tensor ((w k).1 i) (w k).2)) \elim n, X
+      | 0, _ => inP (nil, \case __ \with {})
+      | suc n, x :: X => \case tensor-repr x, columns X \with {
+        | inP (l,p), inP (w,q) =>
+          \let | T => TensorProductModule M N
+               | left : Array (\Sigma (Array M (suc n)) N) => \new Array (\Sigma (Array M (suc n)) N) l.len (\lam k => ((l k).1 :: (\new Array M n (\lam _ => 0)), (l k).2))
+               | right : Array (\Sigma (Array M (suc n)) N) => \new Array (\Sigma (Array M (suc n)) N) w.len (\lam k => (0 :: (w k).1, (w k).2))
+               | split (i : Fin (suc n)) : T.BigSum (map (\lam (s : \Sigma (Array M (suc n)) N) => tensor (s.1 i) s.2) (left ++ right)) = T.BigSum (\lam k => tensor ((left k).1 i) (left k).2) + T.BigSum (\lam k => tensor ((right k).1 i) (right k).2)
+                 => pmap T.BigSum (map_++ \lam (s : \Sigma (Array M (suc n)) N) => tensor (s.1 i) s.2) *> T.BigSum_++
+          \in inP (left ++ right, \case \elim __ \with {
+            | 0 => p *> inv (split 0 *> pmap (_ +) (T.BigSum_zro {\lam k => tensor 0 (w k).2} \lam k => tensor_zro-left) *> T.zro-right)
+            | suc i => q i *> inv (split (suc i) *> pmap (T.`+ _) (T.BigSum_zro {\lam k => tensor 0 (l k).2} \lam k => tensor_zro-left) *> T.zro-left)
+          })
+      }
+  }
+
+-- | The localization of a flat `A`-module is flat over the localization of `A`.
+\lemma moduleLocalization-flat {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                               (U : ModuleLocalization S f {M} {N} g) (Mf : IsFlat M) : IsFlat N
+  => flat-iso {B} {BaseChangeModule f M} {N} {baseChangeLift {A} {B} {f} {M} {N} g} ((baseChange-char L {M} {N}).1 U) (baseChange-flat f Mf)
+
+-- * Exactness
+
+-- | Let `i : M' -> M` be an injective map with a flat cokernel. Then a relation in `M'` is trivial if it is trivial in `M`.
+\lemma flatCokernel-relation {R : CRing} {M' M M'' N : LModule R} {i : LinearMap M' M} {p : LinearMap M M''} (ii : IsInj i) (e : IsExactAt i p) (ps : IsSurj p) (Mf : IsFlat M'')
+                             {n : Nat} {x : Array M' n} {y : Array N n} (t : IsTrivialRelation {R} {M} {N} (\lam j => (i (x j), y j))) : IsTrivialRelation {R} {M'} {N} (\lam j => (x j, y j)) \elim t
+  | inP (w,wp,wq) => \case flat-system Mf (\lam k => (w k).1) (\lam k => p (w k).2) (\lam j => inv (p.linearComb {\lam k => (w k).1 j} {\lam k => (w k).2}) *> pmap p (inv (wq j)) *> (e _).2 (inP (x j, idp))) \with {
+    | inP (v,vp,vq) =>
+      \let | (inP c) => FinSet.finiteAC (\lam r => ps (v r).2)
+           | rest (k : Fin w.len) => (w k).2 - M.BigSum (\lam r => (v r).1 k *c (c r).1)
+           | (inP d) => FinSet.finiteAC (\lam k => (e (rest k)).1 $ p.func-minus *> M''.toZero (vq k *> inv (p.linearComb {\lam r => (v r).1 k} {\lam r => (c r).1} *> pmap M''.BigSum (exts \lam r => pmap (_ *c) (c r).2))))
+           | killed (j : Fin n) : M.BigSum (\lam k => (w k).1 j *c M.BigSum (\lam r => (v r).1 k *c (c r).1)) = 0
+             => trivialRelation-refine.combine {R} {M} (\lam k => (w k).1 j) (\lam k r => (v r).1 k) (\lam r => (c r).1) *>
+                M.BigSum_zro {\lam r => R.BigSum (\lam k => (w k).1 j * (v r).1 k) *c (c r).1} \lam r => pmap (*c (c r).1) (pmap R.BigSum (exts \lam k => *-comm) *>
+                  inv (ArrayLModule.BigSum-index {R} {n} {RingLModule R} {\lam k => (v r).1 k *c {ArrayLModule n (RingLModule R)} (w k).1} {j}) *> pmap {Array R n} (__ j) (vp r)) *> M.*c_zro-left
+      \in trivialRelation-make {R} {M'} {N} {\lam j => (x j, y j)} (\lam k => (w k).1) (\lam k => (d k).1) wp \lam j => ii $ inv $
+            i.linearComb {\lam k => (w k).1 j} {\lam k => (d k).1} *> pmap M.BigSum (exts \lam k => pmap (_ *c) (d k).2 *> M.*c-ldistr_-) *>
+            M.BigSum_- {w.len} {\lam k => (w k).1 j *c (w k).2} {\lam k => (w k).1 j *c M.BigSum (\lam r => (v r).1 k *c (c r).1)} *> pmap (_ -) (killed j) *> pmap (_ +) M.negative_zro *> M.zro-right *> inv (wq j)
+  }
+
+-- | If the cokernel of an injective map `i` is flat, then `i` remains injective after tensoring with any module.
+\lemma flatCokernel-tensor-inj {R : CRing} {M' M M'' N : LModule R} {i : LinearMap M' M} {p : LinearMap M M''} (ii : IsInj i) (e : IsExactAt i p) (ps : IsSurj p) (Mf : IsFlat M'')
+  : IsInj (tensorMap i (LinearMap.id {R} {N}))
+  => AddGroupHom.injective {tensorMap i (LinearMap.id {R} {N})} \lam {x} => \case \elim x \with {
+    | tensorSum l => \lam q => \case (tensorBigSum-zero {R} {M} {N} {l.len} {\lam j => i (l j).1} {\lam j => (l j).2}).1 q \with {
+      | inP (z,t) => tensorSum-zero.2 $ inP (z, flatCokernel-relation {R} {M'} {M} {M''} {N} {i} {p} ii e ps Mf {_} {\lam j => ((l ++ IsVanishing.zeros z) j).1} {\lam j => ((l ++ IsVanishing.zeros z) j).2} $
+          transportInv IsTrivialRelation (map-zeros i l z) t)
+    }
+  }
+  \where {
+    \lemma map-zeros {R : CRing} {M' M N : LModule R} (i : LinearMap M' M) (l : Array (\Sigma M' N)) (z : Array N)
+      : map (\lam s => (i s.1, s.2)) (l ++ IsVanishing.zeros z) = {Array (\Sigma M N)} map (\lam s => (i s.1, s.2)) l ++ IsVanishing.zeros z
+      => map_++ (\lam (s : \Sigma M' N) => (i s.1, s.2)) *> pmap (map (\lam (s : \Sigma M' N) => (i s.1, s.2)) l ++) (exts \lam j => ext (i.func-zro, idp))
+  }
+
+{- | Let `A` be an `R`-algebra, and let `q : A -> C` be a surjective homomorphism whose kernel is generated by a regular element `t`.
+ -   If `C` is flat over `R`, then `t` remains regular after any base change `R -> R'`.
+ -}
+\lemma regular-pushout.{u} {R A C R' : CRing.{u}} {f : RingHom R A} {g : RingHom R R'} {q : RingHom A C} (qs : IsSurj q) {t : A} (tr : A.IsRegularElem t)
+                           (qt : \Pi (a : A) -> (q a = 0) <-> ∃ (b : A) (t * b = a)) (Cf : IsFlat (homLModule (q RingHom.∘ f)))
+  : CMonoid.IsRegularElem {RingPushout f g} (ringPushoutLeft t)
+  => \have | inj => flatCokernel-tensor-inj {R} {homLModule f} {homLModule f} {homLModule (q RingHom.∘ f)} {homLModule g} {BaseChangeModule.mult f t} {quotient f q} tr qt qs Cf
+           | inj' {x y : RingPushout.Tensor f g} (p : RingPushout.pure f g t 1 * {RingPushout.Tensor f g} x = RingPushout.pure f g t 1 * {RingPushout.Tensor f g} y) : x = y
+             => inj {x} {y} $ inv (multiply x) *> p *> multiply y
+     \in \lam {x} {y} p => inv RingPushout.from_to *> pmap RingPushout.from (inj' $ pmap (* {RingPushout.Tensor f g} _) (inv left) *> inv RingPushout.to.func-* *> pmap RingPushout.to p *>
+          RingPushout.to.func-* *> pmap (* {RingPushout.Tensor f g} _) left) *> RingPushout.from_to
+  \where {
+    \func quotient {R A C : CRing} (f : RingHom R A) (q : RingHom A C) : LinearMap (homLModule f) (homLModule (q RingHom.∘ f)) \cowith
+      | func => q
+      | func-+ => q.func-+
+      | func-*c => q.func-*
+
+    \lemma left.{u} {R A R' : CRing.{u}} {f : RingHom R A} {g : RingHom R R'} {t : A} : RingPushout.to {R} {A} {R'} {f} {g} (ringPushoutLeft t) = RingPushout.pure f g t 1
+      => rewrite (\peval ringPushoutLeft {R} {A} {R'} {f} {g}) RingPushout.to_from
+
+    \lemma multiply.{u} {R A R' : CRing.{u}} {f : RingHom R A} {g : RingHom R R'} {t : A} (x : RingPushout.Tensor f g)
+      : RingPushout.pure f g t 1 * {RingPushout.Tensor f g} x = tensorMap {R} {homLModule f} {homLModule f} {homLModule g} {homLModule g} (BaseChangeModule.mult f t) (LinearMap.id {R} {homLModule g}) x
+      => \let h => tensorMap {R} {homLModule f} {homLModule f} {homLModule g} {homLModule g} (BaseChangeModule.mult f t) (LinearMap.id {R} {homLModule g})
+         \in RingPushout.sum-induction f g (\lam x => RingPushout.pure f g t 1 * {RingPushout.Tensor f g} x = h x) (zro_*-right {RingPushout.Tensor f g} {RingPushout.pure f g t 1} *> inv h.func-zro)
+              (\lam b c x p => ldistr {RingPushout.Tensor f g} {RingPushout.pure f g t 1} {RingPushout.pure f g b c} {x} *> pmap2 (+ {RingPushout.Tensor f g}) (RingPushout.pure-mult f g *> pmap (RingPushout.pure f g _) ide-left *>
+                inv (tensorMap_tensor {R} {homLModule f} {homLModule f} {homLModule g} {homLModule g} (BaseChangeModule.mult f t) (LinearMap.id {R} {homLModule g}))) p *> inv h.func-+) x
+  }

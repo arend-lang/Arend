@@ -1,0 +1,234 @@
+{- | Flat modules over commutative rings.
+ -   A module is flat if every relation between its elements is a consequence of relations in the ring (see {IsFlat}).
+ -   This is equivalent to the condition that tensoring with it preserves injective maps (see {Algebra.Module.FlatTensor}).
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.TrivialRelation
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.PowLinComb
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open LModule
+\open Monoid
+\open SubMonoid
+
+-- | A module `M` is flat if, whenever $\sum_i a_i x_i = 0$, there are elements $z_k : M$ and $c_{ki} : R$ such that $x_i = \sum_k c_{ki} z_k$ and $\sum_i c_{ki} a_i = 0$.
+\type IsFlat {R : CRing} (M : LModule R) : \Prop
+  => \Pi {n : Nat} (a : Array R n) (x : Array M n) -> M.BigSum (\lam i => a i *c x i) = 0 -> IsTrivialRelation {R} {M} {RingLModule R} (\lam i => (x i, a i))
+
+-- | In a flat module, every finite system of relations is a consequence of relations in the ring.
+\lemma flat-system {R : CRing} {M : LModule R} (Mf : IsFlat M) {n p : Nat} (a : Fin n -> Array R p) (x : Array M n) (h : \Pi (j : Fin p) -> M.BigSum (\lam i => a i j *c x i) = 0)
+  : IsTrivialRelation {R} {M} {ArrayLModule p (RingLModule R)} (\lam i => (x i, a i)) \elim p
+  | 0 => trivialRelation-zeroRight \lam i => exts (\case __ \with {})
+  | suc p => \case flat-system Mf (\lam i => \new Array R p (\lam j => a i (suc j))) x (\lam j => h (suc j)) \with {
+    | inP (w,q,r) => trivialRelation-refine {R} {M} {ArrayLModule (suc p) (RingLModule R)} {RingLModule R} {\lam i => (x i, a i)} w r {\lam k => R.BigSum (\lam i => (w k).1 i * a i 0)}
+        (Mf (\lam k => R.BigSum (\lam i => (w k).1 i * a i 0)) (\lam k => (w k).2) $
+          pmap M.BigSum (exts \lam k => pmap (*c _) $ pmap R.BigSum $ exts \lam i => *-comm) *> inv (trivialRelation-refine.combine {R} {M} (\lam i => a i 0) (\lam i k => (w k).1 i) (\lam k => (w k).2)) *>
+          pmap M.BigSum (exts \lam i => pmap (_ *c) $ inv $ r i) *> h 0)
+        \lam d dp => exts \case \elim __ \with {
+          | 0 => ArrayLModule.BigSum-index {R} {suc p} {RingLModule R} *> pmap R.BigSum (exts \lam k => pmap (d k *) $ ArrayLModule.BigSum-index {R} {suc p} {RingLModule R}) *> dp
+          | suc j => ArrayLModule.BigSum-index {R} {suc p} {RingLModule R} *> R.BigSum_zro {\lam k => d k * AddMonoid.BigSum {ArrayLModule (suc p) (RingLModule R)} (\lam i => (w k).1 i *c {ArrayLModule (suc p) (RingLModule R)} a i) (suc j)} \lam k => pmap (d k *) (ArrayLModule.BigSum-index {R} {suc p} {RingLModule R} {\lam i => (w k).1 i *c {ArrayLModule (suc p) (RingLModule R)} a i} *>
+              inv (ArrayLModule.BigSum-index {R} {p} {RingLModule R} {\lam i => (w k).1 i *c {ArrayLModule p (RingLModule R)} (\lam j => a i (suc j))} {j}) *> pmap {Array R p} (__ j) (q k)) *> R.zro_*-right
+        }
+  }
+
+-- * Basic examples
+
+\lemma ring-flat {R : CRing} : IsFlat (RingLModule R)
+  => \lam a x p => trivialRelation-pure {R} {RingLModule R} {RingLModule R} {\lam i => (x i, a i)} x 1 (pmap R.BigSum (exts \lam i => *-comm) *> p) (\lam i => inv ide-right)
+
+-- | A retract of a flat module is flat.
+\lemma flat-retract {R : CRing} {M N : LModule R} (f : LinearMap M N) (g : LinearMap N M) (p : \Pi (y : N) -> f (g y) = y) (Mf : IsFlat M) : IsFlat N
+  => \lam {n} a x q => trivialRelation-eq {R} {N} {RingLModule R} {n} {\lam i => f (g (x i))} {x} (\lam i => p (x i)) $
+      trivialRelation-map f {n} {\lam i => g (x i)} $ Mf a (\lam i => g (x i)) $ inv (g.linearComb {a} {x}) *> pmap g q *> g.func-zro
+
+\lemma flat-iso {R : CRing} {M N : LModule R} {f : LinearMap M N} (e : IsEquiv f) (Mf : IsFlat M) : IsFlat N
+  => flat-retract f (linearMap-inverse f e) (\lam y => IsEquiv.f_ret e) Mf
+
+-- | A direct sum of two flat modules is flat.
+\lemma product-flat {R : CRing} {M N : LModule R} (Mf : IsFlat M) (Nf : IsFlat N) : IsFlat (ProductLModule R M N)
+  => \lam {n} a x p =>
+      \let P => ProductLModule R M N
+      \in trivialRelation-eq {R} {P} {RingLModule R} {n} {\lam i => ((x i).1 + 0, 0 + (x i).2)} {x} (\lam i => ext (zro-right, zro-left)) $
+            trivialRelation_+ {R} {P} {RingLModule R} {n} {\lam i => ((x i).1, 0)} {\lam i => (0, (x i).2)}
+              (trivialRelation-map (ProductLModule.in1 M N) {n} {\lam i => (x i).1} $ Mf a (\lam i => (x i).1) $ inv ((ProductLModule.proj1 M N).linearComb {a} {x}) *> pmap __.1 p)
+              (trivialRelation-map (ProductLModule.in2 M N) {n} {\lam i => (x i).2} $ Nf a (\lam i => (x i).2) $ inv ((ProductLModule.proj2 M N).linearComb {a} {x}) *> pmap __.2 p)
+
+-- | A module with a finite dual basis, that is a finitely generated projective module, is flat.
+\lemma dualBasis-flat {R : CRing} {M : LModule R} {m : Nat} (e : Array M m) (f : Fin m -> LinearMap M (RingLModule R)) (p : \Pi (x : M) -> x = M.BigSum (\lam j => f j x *c e j)) : IsFlat M
+  => \lam a x q => trivialRelation-make (\lam j i => f j (x i)) e
+      (\lam j => pmap R.BigSum (exts \lam i => *-comm) *> inv ((f j).linearComb {a} {x}) *> pmap (f j) q *> (f j).func-zro)
+      (\lam i => p (x i))
+
+-- | A finite free module is flat.
+\lemma free-flat {R : CRing} {M : LModule R} {l : Array M} (lb : M.IsBasis l) : IsFlat M
+  => dualBasis-flat (\new l) (\lam j => \new LinearMap M (RingLModule R) {
+       | func x => M.basis-split lb x j
+       | func-+ {x} {y} => M.basis-split-unique lb (\lam j => M.basis-split lb x j + M.basis-split lb y j)
+            (pmap2 (+) (M.basis-split-char {l} {lb}) (M.basis-split-char {l} {lb}) *> inv (M.BigSum_+ {l.len} {\lam j => M.basis-split lb x j *c l j} {\lam j => M.basis-split lb y j *c l j}) *> inv (pmap M.BigSum $ exts \lam j => M.*c-rdistr)) j
+       | func-*c {r} {x} => M.basis-split-unique lb (\lam j => r * M.basis-split lb x j)
+            (pmap (r *c) (M.basis-split-char {l} {lb}) *> M.*c_BigSum-ldistr *> inv (pmap M.BigSum $ exts \lam j => M.*c-assoc)) j
+     }) (\lam x => M.basis-split-char)
+
+\lemma invertible-flat {R : CRing} {M : LModule R} (Mi : IsInvertibleModule M) : IsFlat M
+  => \case IsRankOne.fromInvertible Mi \with {
+    | inP (l,p,q) => dualBasis-flat (\lam j => (l j).1) (\lam j => (l j).2) \lam x => IsRankOne.dualBasis p q
+  }
+
+-- | A finite power of a flat module is flat.
+\lemma power-flat {R : CRing} {M : LModule R} (Mf : IsFlat M) {m : Nat} : IsFlat (ArrayLModule m M)
+  => \lam {n} a x p =>
+      \let P => ArrayLModule m M
+      \in trivialRelation-eq {R} {P} {RingLModule R} {n} {\lam i => AddMonoid.BigSum {P} (\lam j => inj {R} {M} j (x i j))} {x} (\lam i => exts \lam k =>
+              ArrayLModule.BigSum-index {R} {m} {M} {\lam j => inj {R} {M} j (x i j)} {k} *> M.BigSum-unique {\lam j => inj {R} {M} j (x i j) k} k (\lam j k/=j => inj_/= k/=j) *> inj_=) $
+            trivialRelation_BigSum {R} {P} {RingLModule R} {n} {m} {\lam j i => inj {R} {M} j (x i j)} {a} \lam j =>
+              trivialRelation-map {R} {M} {P} {RingLModule R} (inj {R} {M} j) {n} {\lam i => x i j} $ Mf a (\lam i => x i j) $ inv (ArrayLModule.BigSum-index {R} {m} {M}) *> pmap {Array M m} (__ j) p
+  \where {
+    \func inj {R : CRing} {M : LModule R} {m : Nat} (j : Fin m) : LinearMap M (ArrayLModule m M) \cowith
+      | func x k => trivialRelation-zeroRight.delta k j *c x
+      | func-+ => exts \lam k => *c-ldistr
+      | func-*c => exts \lam k => inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc
+
+    \lemma inj_= {R : CRing} {M : LModule R} {m : Nat} {j : Fin m} {x : M} : inj {R} {M} j x j = x
+      => pmap (*c x) trivialRelation-zeroRight.delta_= *> ide_*c
+
+    \lemma inj_/= {R : CRing} {M : LModule R} {m : Nat} {k j : Fin m} (p : k /= j) {x : M} : inj {R} {M} j x k = 0
+      => pmap (*c x) (trivialRelation-zeroRight.delta_/= p) *> *c_zro-left
+  }
+
+-- * Change of rings and localization
+
+-- | A flat module over a flat algebra is flat over the base ring.
+\lemma flat-trans {R B : CRing} (f : RingHom R B) (Bf : IsFlat (homLModule f)) {M : LModule B} (Mf : IsFlat M) : IsFlat (pullback f M)
+  => \lam {n} a x p => \case Mf (\lam i => f (a i)) x p \with {
+    | inP (w,q,r) => trivialRelation-eq {R} {pullback f M} {RingLModule R} {n} {\lam i => M.BigSum (\lam k => (w k).1 i *c (w k).2)} {x} (\lam i => inv (r i)) $
+        trivialRelation_BigSum {R} {pullback f M} {RingLModule R} {n} {w.len} {\lam k i => (w k).1 i *c (w k).2} {a} \lam k =>
+          trivialRelation-map {R} {homLModule f} {pullback f M} {RingLModule R} (act f {M} (w k).2) {n} {(w k).1} $ Bf a (w k).1 $ pmap B.BigSum (exts \lam i => *-comm) *> q k
+  }
+  \where {
+    \func act {R B : CRing} (f : RingHom R B) {M : LModule B} (z : M) : LinearMap (homLModule f) (pullback f M) \cowith
+      | func b => b *c z
+      | func-+ => *c-rdistr
+      | func-*c => *c-assoc
+  }
+
+-- | A localization of a module which is flat over `R` is flat over `R`.
+\lemma localization-flat {R A B : CRing} (e : RingHom R A) {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                         (U : ModuleLocalization S f {M} {N} g) (Mf : IsFlat (pullback e M)) : IsFlat (pullback (f RingHom.∘ e) N)
+  => \lam {n} a y p => \case common-denominator U y \with {
+    | inP (x,s,Ss,q) => \case U.moduleLoc-inj {M.BigSum (\lam i => e (a i) *c x i)} $ g.linearComb {\lam i => e (a i)} {x} *>
+          pmap N.BigSum (exts \lam i => pmap (_ N.*c) (inv (q i)) *> inv N.*c-assoc *> pmap (N.`*c _) *-comm *> N.*c-assoc) *> inv (N.*c_BigSum-ldistr {f s} {\lam i => f (e (a i)) N.*c y i}) *> pmap (_ N.*c) p *> N.*c_zro-right \with {
+      | inP (t,St,r) =>
+        \let i => U.moduleLoc-inv (contains_* St Ss)
+        \in trivialRelation-eq {R} {pullback (f RingHom.∘ e) N} {RingLModule R} {n} {\lam j => i.inv N.*c g (t *c x j)} {y}
+              (\lam j => pmap (i.inv N.*c) (g.func-*c *> pmap (_ N.*c) (inv (q j)) *> inv N.*c-assoc *> pmap (N.`*c _) (inv f.func-*)) *> inv N.*c-assoc *> pmap (N.`*c _) i.inv-left *> N.ide_*c) $
+            trivialRelation-map {R} {pullback e M} {pullback (f RingHom.∘ e) N} {RingLModule R} (divide e {f} {M} {N} g i.inv) {n} {\lam j => t *c x j} $ Mf a (\lam j => t *c x j) $
+              pmap M.BigSum (exts \lam j => inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc) *> inv (M.*c_BigSum-ldistr {t} {\lam j => e (a j) *c x j}) *> r
+    }
+  }
+  \where {
+    -- | Finitely many elements of a localization have a common denominator.
+    \lemma common-denominator {A B : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                              (U : ModuleLocalization S f {M} {N} g) {n : Nat} (y : Array N n) : ∃ (x : Array M n) (s : A) (S s) (\Pi (i : Fin n) -> f s *c y i = g (x i)) \elim n, y
+      | 0, _ => inP (nil, 1, S.contains_ide, \case __ \with {})
+      | suc n, y0 :: y => \case U.moduleLoc-surj y0, common-denominator U y \with {
+        | inP (x0,s0,Ss0,p0), inP (x,s,Ss,p) => inP (s *c x0 :: \lam i => s0 *c x i, s0 * s, contains_* Ss0 Ss, \case \elim __ \with {
+          | 0 => pmap (N.`*c _) (f.func-* *> *-comm) *> N.*c-assoc *> pmap (_ N.*c) p0 *> inv g.func-*c
+          | suc i => pmap (N.`*c _) f.func-* *> N.*c-assoc *> pmap (_ N.*c) (p i) *> inv g.func-*c
+        })
+      }
+
+    -- | If finitely many pairs of elements become equal in a localization, then they become equal after multiplying by a single element.
+    \lemma common-equalizer {A B : CRing} {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                            (U : ModuleLocalization S f {M} {N} g) {n : Nat} (x x' : Fin n -> M) (p : \Pi (i : Fin n) -> g (x i) = g (x' i)) : ∃ (s : A) (S s) (\Pi (i : Fin n) -> s *c x i = s *c x' i) \elim n
+      | 0 => inP (1, S.contains_ide, \case __ \with {})
+      | suc n => \case U.moduleLoc-inj2 (p 0), common-equalizer U (\lam i => x (suc i)) (\lam i => x' (suc i)) (\lam i => p (suc i)) \with {
+        | inP (s0,Ss0,q0), inP (s,Ss,q) => inP (s0 * s, contains_* Ss0 Ss, \case \elim __ \with {
+          | 0 => pmap (*c _) *-comm *> *c-assoc *> pmap (s *c) q0 *> inv *c-assoc *> pmap (*c _) *-comm
+          | suc i => *c-assoc *> pmap (s0 *c) (q i) *> inv *c-assoc
+        })
+      }
+
+    \func divide {R A B : CRing} (e : RingHom R A) {f : RingHom A B} {M : LModule A} {N : LModule B} (g : LinearMap M (pullback f N)) (b : B) : LinearMap (pullback e M) (pullback (f RingHom.∘ e) N) \cowith
+      | func x => b *c g x
+      | func-+ => pmap (b N.*c) g.func-+ *> N.*c-ldistr
+      | func-*c => pmap (b N.*c) g.func-*c *> inv N.*c-assoc *> pmap (N.`*c _) *-comm *> N.*c-assoc
+  }
+
+-- | A localization of a ring is flat.
+\lemma ringLocalization-flat {R B : CRing} {S : SubMonoid R} {f : RingHom R B} (L : RingLocalization S B f) : IsFlat (homLModule f)
+  => localization-flat RingHom.id {S} {f} {RingLModule R} {RingLModule B} {unit f} (isLocalization L) ring-flat
+  \where {
+    \func unit {R B : CRing} (f : RingHom R B) : LinearMap (RingLModule R) (pullback f (RingLModule B)) \cowith
+      | func => f
+      | func-+ => f.func-+
+      | func-*c => f.func-*
+
+    \lemma isLocalization {R B : CRing} {S : SubMonoid R} {f : RingHom R B} (L : RingLocalization S B f) : ModuleLocalization S f {RingLModule R} {RingLModule B} (unit f) \cowith
+      | moduleLoc-inv => L.localization-inv
+      | moduleLoc-inj p => \case L.zro-char.1 p \with {
+        | inP (s,Ss,q) => inP (s, Ss, *-comm *> q)
+      }
+      | moduleLoc-surj n => \case L.localization-surj n \with {
+        | inP (m,s,Ss,r) => inP (m, s, Ss, *-comm *> r)
+      }
+  }
+
+{- | Flatness is local: if elements `u_j` generate the unit ideal of an `R`-algebra `B` and all localizations `M[u_j^{ -1}]` of a `B`-module `M` are flat over `R`, then `M` is flat over `R`.
+ -   For `B = R`, this gives the locality on the base.
+ -}
+\lemma flat-local {R B : CRing} (e : RingHom R B) {l : Array (\Sigma B B)} (lc : B.BigSum (map (\lam s => s.1 * s.2) l) = 1) {M : LModule B}
+                  {B' : Fin l.len -> CRing} {h : \Pi (j : Fin l.len) -> RingHom B (B' j)} {M' : \Pi (j : Fin l.len) -> LModule (B' j)}
+                  {g : \Pi (j : Fin l.len) -> LinearMap M (pullback (h j) (M' j))} (U : \Pi (j : Fin l.len) -> ModuleLocalization (powers (l j).2) (h j) {M} {M' j} (g j))
+                  (Mf : \Pi (j : Fin l.len) -> IsFlat (pullback (h j RingHom.∘ e) (M' j))) : IsFlat (pullback e M)
+  => \lam {n} a x p =>
+      \have | (inP H) => FinSet.finiteAC \lam j => descend e (U j) a x $ Mf j a (\lam i => g j (x i)) $ inv ((g j).linearComb {\lam i => e (a i)} {x}) *> pmap (g j) p *> (g j).func-zro
+            | (inP (ts,q)) => pow-lin-comb1 lc (\lam j => (H j).1)
+      \in trivialRelation-eq {R} {pullback e M} {RingLModule R} {n} {\lam i => M.BigSum (\lam j => ts j * pow (l j).2 (H j).1 *c x i)} {x}
+            (\lam i => inv (M.*c_BigSum-rdistr {\lam j => ts j * pow (l j).2 (H j).1}) *> pmap (M.`*c x i) q *> M.ide_*c) $
+          trivialRelation_BigSum {R} {pullback e M} {RingLModule R} {n} {l.len} {\lam j i => ts j * pow (l j).2 (H j).1 *c x i} {a} \lam j =>
+            trivialRelation-eq {R} {pullback e M} {RingLModule R} {n} {\lam i => ts j *c (pow (l j).2 (H j).1 *c x i)} {\lam i => ts j * pow (l j).2 (H j).1 *c x i} (\lam i => inv M.*c-assoc) $
+              trivialRelation-map {R} {pullback e M} {pullback e M} {RingLModule R} (scale e {M} (ts j)) {n} {\lam i => pow (l j).2 (H j).1 *c x i} (H j).2
+  \where {
+    \func scale {R B : CRing} (e : RingHom R B) {M : LModule B} (b : B) : LinearMap (pullback e M) (pullback e M) \cowith
+      | func x => b *c x
+      | func-+ => M.*c-ldistr
+      | func-*c => inv M.*c-assoc *> pmap (M.`*c _) *-comm *> M.*c-assoc
+
+    -- | If a relation is trivial in a localization, then it is trivial after multiplying by an element of the submonoid.
+    \lemma descend-submonoid {R A B : CRing} (e : RingHom R A) {S : SubMonoid A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                    (U : ModuleLocalization S f {M} {N} g) {n : Nat} (a : Array R n) (x : Array M n) (t : IsTrivialRelation {R} {pullback (f RingHom.∘ e) N} {RingLModule R} (\lam i => (g (x i), a i)))
+      : ∃ (s : A) (S s) (IsTrivialRelation {R} {pullback e M} {RingLModule R} (\lam i => (s *c x i, a i))) \elim t
+      | inP (w,p,q) => \case localization-flat.common-denominator U (\lam k => (w k).2) \with {
+        | inP (z,s,Ss,r) =>
+          \let x' i => M.BigSum (\lam k => e ((w k).1 i) *c z k)
+          \in \case localization-flat.common-equalizer U x' (\lam i => s *c x i) (\lam i =>
+                g.linearComb {\lam k => e ((w k).1 i)} {z} *> pmap N.BigSum (exts \lam k => pmap (_ N.*c) (inv (r k)) *> inv N.*c-assoc *> pmap (N.`*c _) *-comm *> N.*c-assoc) *>
+                inv (N.*c_BigSum-ldistr {f s} {\lam k => f (e ((w k).1 i)) N.*c (w k).2}) *> pmap (f s N.*c) (inv (q i)) *> inv g.func-*c) \with {
+            | inP (t,St,h) => inP (t * s, contains_* St Ss, trivialRelation-eq {R} {pullback e M} {RingLModule R} {n} {\lam i => t *c x' i} {\lam i => t * s *c x i} (\lam i => h i *> inv M.*c-assoc) $
+                trivialRelation-map {R} {pullback e M} {pullback e M} {RingLModule R} (scale e {M} t) {n} {x'} $ trivialRelation-make {R} {pullback e M} {RingLModule R} {\lam i => (x' i, a i)} (\lam k => (w k).1) z p (\lam i => idp))
+          }
+      }
+
+    \lemma descend {R A B : CRing} (e : RingHom R A) {u : A} {f : RingHom A B} {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                   (U : ModuleLocalization (powers u) f {M} {N} g) {n : Nat} (a : Array R n) (x : Array M n) (t : IsTrivialRelation {R} {pullback (f RingHom.∘ e) N} {RingLModule R} (\lam i => (g (x i), a i)))
+      : ∃ (k : Nat) (IsTrivialRelation {R} {pullback e M} {RingLModule R} (\lam i => (pow u k *c x i, a i)))
+      => \case descend-submonoid e U a x t \with {
+        | inP (_, inP (k,idp), t') => inP (k,t')
+      }
+  }

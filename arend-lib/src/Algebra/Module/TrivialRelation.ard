@@ -1,0 +1,150 @@
+{- | Trivial relations between elements of a module.
+ -   A list of pairs `(x_i,y_i)`, where `x_i : M` and `y_i : N`, represents the element $\sum_i x_i \otimes y_i$ of the tensor product of `M` and `N`.
+ -   It is trivial if there are $z_k : M$ and $c_{ki} : R$ such that $x_i = \sum_k c_{ki} z_k$ and $\sum_i c_{ki} y_i = 0$ for every `k`.
+ -   This notion is used in the definition of flat modules (see {Algebra.Module.Flat}) and in the description of zero elements of tensor products (see {Algebra.Module.TensorVanishing}).
+ -}
+
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Data.Array
+\import Data.Array.EPerm
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open EPerm
+
+\type IsTrivialRelation {R : CRing} {M N : LModule R} (l : Array (\Sigma M N)) : \Prop
+  => ∃ (w : Array (\Sigma (Array R l.len) M)) (\Pi (k : Fin w.len) -> N.BigSum (\lam i => (w k).1 i *c (l i).2) = 0) (\Pi (i : Fin l.len) -> (l i).1 = M.BigSum (\lam k => (w k).1 i *c (w k).2))
+
+-- | The definition in terms of families of coefficients and elements.
+\lemma trivialRelation-make {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {m : Nat} (c : Fin m -> Fin l.len -> R) (z : Fin m -> M)
+                            (p : \Pi (k : Fin m) -> N.BigSum (\lam i => c k i *c (l i).2) = 0) (q : \Pi (i : Fin l.len) -> (l i).1 = M.BigSum (\lam k => c k i *c z k)) : IsTrivialRelation l
+  => inP (\new Array (\Sigma (Array R l.len) M) m (\lam k => (\new Array R l.len (c k), z k)), p, q)
+
+-- | The elements of a trivial relation can be replaced with equal ones.
+\lemma trivialRelation-eq {R : CRing} {M N : LModule R} {n : Nat} {x x' : Array M n} {y : Array N n} (p : \Pi (i : Fin n) -> x i = x' i) (t : IsTrivialRelation {R} {M} {N} (\lam i => (x i, y i)))
+  : IsTrivialRelation {R} {M} {N} (\lam i => (x' i, y i)) \elim t
+  | inP (w,q,r) => inP (w, q, \lam i => inv (p i) *> r i)
+
+-- | A relation with one auxiliary element.
+\lemma trivialRelation-pure {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} (c : Array R l.len) (z : M) (p : N.BigSum (\lam i => c i *c (l i).2) = 0)
+                            (q : \Pi (i : Fin l.len) -> (l i).1 = c i *c z) : IsTrivialRelation l
+  => inP ((c,z) :: nil, \lam (0) => p, \lam i => q i *> inv zro-right)
+
+\lemma trivialRelation-zero {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} (p : \Pi (i : Fin l.len) -> (l i).1 = 0) : IsTrivialRelation l
+  => inP (nil, \case __ \with {}, p)
+
+\lemma trivialRelation_+ {R : CRing} {M N : LModule R} {n : Nat} {x x' : Array M n} {y : Array N n} (t : IsTrivialRelation {R} {M} {N} (\lam i => (x i, y i))) (t' : IsTrivialRelation {R} {M} {N} (\lam i => (x' i, y i)))
+  : IsTrivialRelation {R} {M} {N} (\lam i => (x i + x' i, y i)) \elim t, t'
+  | inP (w,p,q), inP (w',p',q') => inP (w ++ w',
+      ++-all {\Sigma (Array R n) M} {\lam s => N.BigSum (\lam i => s.1 i *c y i) = 0} {w} {w'} p p',
+      \lam i => pmap2 (+) (q i) (q' i) *> inv (pmap M.BigSum (map_++ \lam (s : \Sigma (Array R n) M) => s.1 i *c s.2) *> M.BigSum_++))
+  \where {
+    \lemma ++-all {A : \Type} {P : A -> \Prop} {l l' : Array A} (p : \Pi (j : Fin l.len) -> P (l j)) (p' : \Pi (j : Fin l'.len) -> P (l' j)) : \Pi (j : Fin (DArray.len {l ++ l'})) -> P ((l ++ l') j) \elim l
+      | nil => p'
+      | a :: l => \case \elim __ \with {
+        | 0 => p 0
+        | suc j => ++-all {A} {P} {l} {l'} (\lam j => p (suc j)) p' j
+      }
+  }
+
+\lemma trivialRelation_BigSum {R : CRing} {M N : LModule R} {n m : Nat} {x : Fin m -> Array M n} {y : Array N n} (t : \Pi (j : Fin m) -> IsTrivialRelation {R} {M} {N} (\lam i => (x j i, y i)))
+  : IsTrivialRelation {R} {M} {N} (\lam i => (M.BigSum (\lam j => x j i), y i)) \elim m
+  | 0 => trivialRelation-zero \lam i => idp
+  | suc m => trivialRelation_+ {R} {M} {N} {n} {x 0} {\lam i => M.BigSum (\lam (j : Fin m) => x (suc j) i)} (t 0) $ trivialRelation_BigSum {R} {M} {N} {n} {m} {\lam j => x (suc j)} (\lam j => t (suc j))
+
+-- | Trivial relations are preserved by linear maps.
+\lemma trivialRelation-map {R : CRing} {M M' N : LModule R} (f : LinearMap M M') {n : Nat} {x : Array M n} {y : Array N n} (t : IsTrivialRelation {R} {M} {N} (\lam i => (x i, y i)))
+  : IsTrivialRelation {R} {M'} {N} (\lam i => (f (x i), y i)) \elim t
+  | inP (w,p,q) => inP (map (\lam s => (s.1, f s.2)) w, p, \lam i => pmap f (q i) *> f.func-BigSum *> pmap M'.BigSum (exts \lam k => f.func-*c))
+
+-- | A property of families of elements of `M` holds for all families forming a trivial relation with `y` if it is closed under addition and holds for families with one auxiliary element.
+\lemma trivialRelation-induction {R : CRing} {M N : LModule R} {n : Nat} {y : Array N n} (P : (Fin n -> M) -> \Prop) (P0 : P (\lam _ => 0)) (P+ : \Pi {x x' : Fin n -> M} -> P x -> P x' -> P (\lam i => x i + x' i))
+                                 (Pp : \Pi (c : Array R n) (z : M) -> N.BigSum (\lam i => c i *c y i) = 0 -> P (\lam i => c i *c z)) {x : Array M n} (t : IsTrivialRelation {R} {M} {N} (\lam i => (x i, y i))) : P x \elim t
+  | inP (w,p,q) => transportInv P (ext q) $ sum P P0 P+ (\lam k i => (w k).1 i *c (w k).2) (\lam k => Pp (w k).1 (w k).2 (p k))
+  \where {
+    \lemma sum {M : AddMonoid} {n m : Nat} (P : (Fin n -> M) -> \Prop) (P0 : P (\lam _ => 0)) (P+ : \Pi {x x' : Fin n -> M} -> P x -> P x' -> P (\lam i => x i + x' i))
+               (u : Fin m -> Fin n -> M) (Pu : \Pi (k : Fin m) -> P (u k)) : P (\lam i => M.BigSum (\lam k => u k i)) \elim m
+      | 0 => P0
+      | suc m => P+ (Pu 0) $ sum P P0 P+ (\lam k => u (suc k)) (\lam k => Pu (suc k))
+  }
+
+{- | If `x_i` are linear combinations of `z_k` with coefficients `w_ki`, and `z_k` form a trivial relation with some `u_k`,
+ -   then `x_i` can be expressed in terms of the auxiliary elements of the latter relation. This is a trivial relation if every relation between `u_k` gives a relation between `y_i`.
+ -}
+\lemma trivialRelation-refine {R : CRing} {M N N' : LModule R} {l : Array (\Sigma M N)} (w : Array (\Sigma (Array R l.len) M)) (q : \Pi (i : Fin l.len) -> (l i).1 = M.BigSum (\lam k => (w k).1 i *c (w k).2))
+                              {u : Array N' w.len} (t : IsTrivialRelation {R} {M} {N'} (\lam k => ((w k).2, u k)))
+                              (h : \Pi (d : Array R w.len) -> N'.BigSum (\lam k => d k *c u k) = 0 -> N.BigSum (\lam k => d k *c N.BigSum (\lam i => (w k).1 i *c (l i).2)) = 0)
+  : IsTrivialRelation l \elim t
+  | inP (v,p,r) => trivialRelation-make (\lam j i => R.BigSum (\lam k => (v j).1 k * (w k).1 i)) (\lam j => (v j).2)
+      (\lam j => inv (combine (v j).1 (\lam k i => (w k).1 i) (\lam i => (l i).2)) *> h (v j).1 (p j))
+      (\lam i => q i *> pmap M.BigSum (exts \lam k => pmap (_ *c) (r k)) *> combine {R} {M} (\lam k => (w k).1 i) (\lam k j => (v j).1 k) (\lam j => (v j).2) *>
+          pmap M.BigSum (exts \lam j => pmap (*c _) $ pmap R.BigSum $ exts \lam k => *-comm))
+  \where {
+    -- | Associativity of linear combinations.
+    \lemma combine {R : CRing} {N : LModule R} {n m : Nat} (d : Array R m) (c : Fin m -> Fin n -> R) (y : Array N n)
+      : N.BigSum (\lam k => d k *c N.BigSum (\lam i => c k i *c y i)) = N.BigSum (\lam i => R.BigSum (\lam k => d k * c k i) *c y i)
+      => pmap N.BigSum (exts \lam k => N.*c_BigSum-ldistr *> pmap N.BigSum (exts \lam i => inv N.*c-assoc)) *> N.BigSum-transpose (\lam k i => d k * c k i *c y i) *> pmap N.BigSum (exts \lam i => inv N.*c_BigSum-rdistr)
+  }
+
+-- | If all elements `y_i` are zero, then the relation is trivial.
+\lemma trivialRelation-zeroRight {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} (p : \Pi (i : Fin l.len) -> (l i).2 = 0) : IsTrivialRelation l
+  => trivialRelation-make (\lam k i => delta i k) (\lam k => (l k).1)
+          (\lam k => N.BigSum_zro {\lam i => delta i k *c (l i).2} \lam i => pmap (_ *c) (p i) *> N.*c_zro-right)
+          (\lam i => inv $ M.BigSum-unique {\lam k => delta i k *c (l k).1} i (\lam k i/=k => pmap (*c _) (delta_/= i/=k) *> M.*c_zro-left) *> pmap (*c _) delta_= *> M.ide_*c)
+  \where {
+    \func delta {R : Ring} {n : Nat} (i k : Fin n) : R
+      => \case decideEq i k \with { | yes _ => 1 | no _ => 0 }
+
+    \lemma delta_= {R : Ring} {n : Nat} {i : Fin n} : delta {R} i i = 1
+      => unfold delta $ rewrite (decideEq=_reduce idp) idp
+
+    \lemma delta_/= {R : Ring} {n : Nat} {i k : Fin n} (p : i /= k) : delta {R} i k = 0
+      => unfold delta $ rewrite (decideEq/=_reduce p) idp
+  }
+
+\lemma trivialRelation-perm {R : CRing} {M N : LModule R} {l l' : Array (\Sigma M N)} (e : EPerm l l') (t : IsTrivialRelation l) : IsTrivialRelation l' \elim t
+  | inP (w,p,q) =>
+    \let (f,g) => eperm_equiv e
+    \in trivialRelation-make (\lam k i => (w k).1 (f i)) (\lam k => (w k).2)
+        (\lam k => pmap N.BigSum (exts \lam i => pmap (\lam z => _ *c z.2) (g i)) *> inv (N.BigSum_EPerm $ eperm_equiv.conv {_} {\lam i => (w k).1 i *c (l i).2} {\lam i => (w k).1 (f i) *c (l (f i)).2} (f, \lam i => idp)) *> p k)
+        (\lam i => pmap __.1 (g i) *> q (f i))
+
+-- | If an element `n` is a linear combination of `y_i`, then a pair `(0,n)` can be omitted.
+\lemma trivialRelation-remove {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {n : N} (c : Array R l.len) (np : n = N.BigSum (\lam i => c i *c (l i).2))
+                              (t : IsTrivialRelation {R} {M} {N} ((0,n) :: l)) : IsTrivialRelation l \elim t
+  | inP (w,p,q) => trivialRelation-make (\lam k i => (w k).1 (suc i) + (w k).1 0 * c i) (\lam k => (w k).2)
+      (\lam k => pmap N.BigSum (exts \lam i => N.*c-rdistr) *> N.BigSum_+ {l.len} {\lam i => (w k).1 (suc i) *c (l i).2} {\lam i => (w k).1 0 * c i *c (l i).2} *> N.+-comm *>
+        pmap (N.`+ _) (pmap N.BigSum (exts \lam i => N.*c-assoc) *> inv (N.*c_BigSum-ldistr {(w k).1 0} {\lam i => c i *c (l i).2}) *> pmap (_ N.*c) (inv np)) *> p k)
+      (\lam i => q (suc i) *> inv (pmap M.BigSum (exts \lam k => M.*c-rdistr) *> M.BigSum_+ {w.len} {\lam k => (w k).1 (suc i) *c (w k).2} {\lam k => (w k).1 0 * c i *c (w k).2} *>
+        pmap (_ M.+) (pmap M.BigSum (exts \lam k => pmap (M.`*c _) *-comm *> M.*c-assoc) *> inv (M.*c_BigSum-ldistr {c i} {\lam k => (w k).1 0 *c (w k).2}) *> pmap (_ M.*c) (inv (q 0)) *> M.*c_zro-right) *> zro-right))
+
+-- | A pair `(0,n)` can always be added.
+\lemma trivialRelation-pad {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} (n : N) (t : IsTrivialRelation l) : IsTrivialRelation {R} {M} {N} ((0,n) :: l) \elim t
+  | inP (w,p,q) => trivialRelation-make {R} {M} {N} {(0,n) :: l} (\lam k => 0 :: (w k).1) (\lam k => (w k).2)
+      (\lam k => pmap (N.`+ _) N.*c_zro-left *> N.zro-left *> p k)
+      (\case \elim __ \with {
+        | 0 => inv $ M.BigSum_zro {\lam k => 0 *c (w k).2} \lam k => M.*c_zro-left
+        | suc i => q i
+      })
+
+-- | A multiple of an element `z` can be added to elements `x_i` if its coefficients form a relation between `y_i`.
+\lemma trivialRelation-add {R : CRing} {M N : LModule R} {n : Nat} {l l' : Array (\Sigma M N) n} (t : IsTrivialRelation l) (c : Array R n) (z : M) (p : N.BigSum (\lam i => c i *c (l i).2) = 0)
+                           (q : \Pi (i : Fin n) -> (l' i).1 = (l i).1 + c i *c z) (r : \Pi (i : Fin n) -> (l' i).2 = (l i).2) : IsTrivialRelation l' \elim t
+  | inP (w,p',q') => inP ((c,z) :: w,
+      \case \elim __ \with {
+        | 0 => pmap N.BigSum (exts \lam i => pmap (_ *c) (r i)) *> p
+        | suc k => pmap N.BigSum (exts \lam i => pmap (_ *c) (r i)) *> p' k
+      }, \lam i => q i *> +-comm *> pmap (_ +) (q' i))
+
+\lemma trivialRelation-mapRight {R : CRing} {M N N' : LModule R} (f : LinearMap N N') {n : Nat} {x : Array M n} {y : Array N n} (t : IsTrivialRelation {R} {M} {N} (\lam i => (x i, y i)))
+  : IsTrivialRelation {R} {M} {N'} (\lam i => (x i, f (y i))) \elim t
+  | inP (w,p,q) => inP (w, \lam k => inv (f.linearComb {(w k).1} {y}) *> pmap f (p k) *> f.func-zro, q)

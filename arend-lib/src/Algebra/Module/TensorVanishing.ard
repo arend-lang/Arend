@@ -1,0 +1,130 @@
+{- | A criterion for an element of a tensor product to be zero:
+ -   $\sum_i x_i \otimes y_i = 0$ if and only if the list of pairs `(x_i,y_i)` becomes a trivial relation after adding finitely many pairs of the form `(0,n)` (see {tensorSum-zero}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.TensorProduct
+\import Algebra.Module.TrivialRelation
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Data.Array
+\import Data.Array.EPerm
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\open EPerm
+
+-- | The list `l` becomes a trivial relation after adding finitely many pairs `(0,n)`.
+\type IsVanishing {R : CRing} {M N : LModule R} (l : Array (\Sigma M N)) : \Prop
+  => ∃ (e : Array N) (IsTrivialRelation {R} {M} {N} (l ++ zeros e))
+  \where {
+    \func zeros {R : CRing} {M N : LModule R} (e : Array N) : Array (\Sigma M N)
+      => map (\lam n => (M.zro,n)) e
+
+    \lemma perm {R : CRing} {M N : LModule R} {l l' : Array (\Sigma M N)} (p : EPerm l l') (v : IsVanishing l) : IsVanishing l' \elim v
+      | inP (e,t) => inP (e, trivialRelation-perm (eperm-++-left p) t)
+
+    \lemma pad {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {n : N} (v : IsVanishing l) : IsVanishing {R} {M} {N} ((0,n) :: l) \elim v
+      | inP (e,t) => inP (e, trivialRelation-pad n t)
+
+    \lemma strip {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {n : N} (v : IsVanishing {R} {M} {N} ((0,n) :: l)) : IsVanishing l \elim v
+      | inP (e,t) => inP (n :: e, trivialRelation-perm (eperm-sym $ EPerm_++-swap {_} {l} {zeros e}) t)
+
+    \lemma swap {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {s s' : \Sigma M N} (v : IsVanishing (s :: s' :: l)) : IsVanishing (s' :: s :: l)
+      => perm (eperm-swap idp idp idp) v
+
+    \lemma rotate {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {s s' s'' : \Sigma M N} (v : IsVanishing (s :: s' :: s'' :: l)) : IsVanishing (s'' :: s :: s' :: l)
+      => swap $ perm (eperm-:: idp $ eperm-swap idp idp idp) v
+
+    \lemma add2 {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {x0 x1 x0' x1' : M} {y0 y1 : N} (v : IsVanishing {R} {M} {N} ((x0,y0) :: (x1,y1) :: l)) (c0 c1 : R) (z : M)
+                (p : c0 *c y0 + c1 *c y1 = 0) (q0 : x0' = x0 + c0 *c z) (q1 : x1' = x1 + c1 *c z) : IsVanishing {R} {M} {N} ((x0',y0) :: (x1',y1) :: l) \elim v
+      | inP (e,t) => inP (e, trivialRelation-add {R} {M} {N} {suc (suc (DArray.len {l ++ zeros e}))} {(x0,y0) :: (x1,y1) :: (\new (l ++ zeros e))} {(x0',y0) :: (x1',y1) :: (\new (l ++ zeros e))} t (c0 :: c1 :: \lam _ => 0) z
+          (pmap (\lam s => _ + (_ + s)) (tail {_} {_} {_} {l ++ zeros e}) *> pmap (_ +) N.zro-right *> p)
+          (\case \elim __ \with { | 0 => q0 | 1 => q1 | suc (suc i) => tail1 })
+          (\case \elim __ \with { | 0 => idp | 1 => idp | suc (suc i) => idp }))
+
+    \lemma add3 {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {x0 x1 x2 x0' x1' x2' : M} {y0 y1 y2 : N} (v : IsVanishing {R} {M} {N} ((x0,y0) :: (x1,y1) :: (x2,y2) :: l)) (c0 c1 c2 : R) (z : M)
+                (p : c0 *c y0 + (c1 *c y1 + c2 *c y2) = 0) (q0 : x0' = x0 + c0 *c z) (q1 : x1' = x1 + c1 *c z) (q2 : x2' = x2 + c2 *c z)
+      : IsVanishing {R} {M} {N} ((x0',y0) :: (x1',y1) :: (x2',y2) :: l) \elim v
+      | inP (e,t) => inP (e, trivialRelation-add {R} {M} {N} {suc (suc (suc (DArray.len {l ++ zeros e})))} {(x0,y0) :: (x1,y1) :: (x2,y2) :: (\new (l ++ zeros e))} {(x0',y0) :: (x1',y1) :: (x2',y2) :: (\new (l ++ zeros e))} t (c0 :: c1 :: c2 :: \lam _ => 0) z
+          (pmap (\lam s => _ + (_ + (_ + s))) (tail {_} {_} {_} {l ++ zeros e}) *> pmap (\lam s => _ + (_ + s)) N.zro-right *> p)
+          (\case \elim __ \with { | 0 => q0 | 1 => q1 | 2 => q2 | suc (suc (suc i)) => tail1 })
+          (\case \elim __ \with { | 0 => idp | 1 => idp | 2 => idp | suc (suc (suc i)) => idp }))
+
+    \private \lemma tail {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} : N.BigSum (\lam i => 0 *c (l i).2) = 0
+      => N.BigSum_zro {\lam i => 0 *c (l i).2} \lam i => N.*c_zro-left
+
+    \private \lemma tail1 {R : CRing} {M : LModule R} {x z : M} : x = x + 0 *c z
+      => inv $ pmap (x +) M.*c_zro-left *> M.zro-right
+
+    \private \lemma cancel {R : CRing} {M : LModule R} {x : M} : 0 = x + negative 1 *c x
+      => inv $ pmap (x +) M.neg_ide_*c *> M.negative-right
+
+    \private \lemma unit {R : CRing} {M : LModule R} {x : M} : x = 0 + 1 *c x
+      => inv $ M.zro-left *> M.ide_*c
+
+    \private \lemma opposite {R : CRing} {M : LModule R} {x : M} : 1 *c x + negative 1 *c x = 0
+      => pmap2 (+) M.ide_*c M.neg_ide_*c *> M.negative-right
+
+    \private \lemma opposite' {R : CRing} {M : LModule R} {x : M} : negative 1 *c x + 1 *c x = 0
+      => M.+-comm *> opposite
+
+    \private \lemma neg {R : CRing} {M : LModule R} {r : R} {x : M} : negative r *c x = negative 1 *c (r *c x)
+      => M.*c_negative-left *> inv M.neg_ide_*c
+
+    \lemma sum-left {R : CRing} {M N : LModule R} {a a' : M} {b : N} {l : Array (\Sigma M N)}
+      : IsVanishing {R} {M} {N} ((a + a', b) :: l) = IsVanishing {R} {M} {N} ((a,b) :: (a',b) :: l)
+      => propExt (\lam v => add2 (pad {_} {_} {_} {_} {b} v) 1 (negative 1) a opposite unit $ inv $ pmap (_ +) M.neg_ide_*c *> pmap (+ _) M.+-comm *> M.+-assoc *> pmap (a' +) M.negative-right *> M.zro-right)
+                 (\lam v => strip $ add2 v (negative 1) 1 a opposite' cancel $ M.+-comm *> pmap (a' +) (inv M.ide_*c))
+
+    \lemma sum-right {R : CRing} {M N : LModule R} {a : M} {b b' : N} {l : Array (\Sigma M N)}
+      : IsVanishing {R} {M} {N} ((a, b + b') :: l) = IsVanishing {R} {M} {N} ((a,b) :: (a,b') :: l)
+      => \have p : 1 *c b + (1 *c b' + negative 1 *c (b + b')) = 0 => inv N.+-assoc *> pmap (+ _) (inv N.*c-ldistr) *> opposite
+         \in propExt (\lam v => strip $ rotate $ add3 (pad {_} {_} {_} {_} {b} $ pad {_} {_} {_} {_} {b'} v) 1 1 (negative 1) a p unit unit cancel)
+                     (\lam v => strip $ strip $ rotate $ swap $ add3 (pad {_} {_} {_} {_} {b + b'} v) 1 (negative 1) (negative 1) a (pmap (_ +) (inv N.*c-ldistr) *> opposite) unit cancel cancel)
+
+    \lemma scalar {R : CRing} {M N : LModule R} {r : R} {a : M} {b : N} {l : Array (\Sigma M N)}
+      : IsVanishing {R} {M} {N} ((r *c a, b) :: l) = IsVanishing {R} {M} {N} ((a, r *c b) :: l)
+      => propExt (\lam v => strip $ swap $ add2 (pad {_} {_} {_} {_} {r *c b} v) 1 (negative r) a (pmap (_ +) neg *> opposite) unit (cancel *> pmap (_ +) (inv neg)))
+                 (\lam v => strip $ swap $ add2 (pad {_} {_} {_} {_} {b} v) r (negative 1) a (pmap (+ _) (inv N.ide_*c) *> opposite) (inv M.zro-left) cancel)
+
+    -- | The property of being zero, defined by recursion on elements of the tensor product.
+    \func code {R : CRing} {M N : LModule R} (x : TensorProduct M N) : \Prop
+      | tensorSum l => IsVanishing l
+      | tensorSum-perm e => propExt (perm e) (perm $ eperm-sym e)
+      | tensorSum_zro => propExt strip pad
+      | tensorSum_+-left => sum-left
+      | tensorSum_+-right => sum-right
+      | tensorSum-scalar => scalar
+  }
+
+-- | A trivial relation represents zero.
+\lemma trivialRelation-tensor {R : CRing} {M N : LModule R} {n : Nat} {x : Array M n} {y : Array N n} (t : IsTrivialRelation {R} {M} {N} (\lam i => (x i, y i)))
+  : AddMonoid.BigSum {TensorProductModule M N} (\lam i => tensor (x i) (y i)) = 0
+  => trivialRelation-induction {R} {M} {N} {n} {y} (\lam x => AddMonoid.BigSum {TensorProductModule M N} (\new Array (TensorProduct M N) n (\lam i => tensor (x i) (y i))) = 0)
+      (AddMonoid.BigSum_zro {TensorProductModule M N} {\lam (i : Fin n) => tensor 0 (y i)} \lam i => tensor_zro-left)
+      (\lam {x} {x'} p q => pmap (AddMonoid.BigSum {TensorProductModule M N}) (exts \lam i => tensor_+-left) *> AbMonoid.BigSum_+ {TensorProductModule M N} {n} {\lam i => tensor (x i) (y i)} {\lam i => tensor (x' i) (y i)} *> pmap2 (+) p q *> zro-left)
+      (\lam c z p => pmap (AddMonoid.BigSum {TensorProductModule M N}) (exts \lam i => inv (tensor_*c-right {R} {M} {N} {c i} {z} {y i})) *> inv ((tensor-linear-right {R} {M} {N} {z}).func-BigSum {\lam i => c i *c y i}) *> pmap (tensor z) p *> tensor_zro-right) t
+
+-- | The criterion for an element of a tensor product to be zero.
+\lemma tensorSum-zero {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} : (tensorSum l = {TensorProductModule M N} 0) <-> IsVanishing l
+  => (\lam p => transportInv IsVanishing.code p $ inP (nil, trivialRelation-zero (\case __ \with {})),
+      \lam (inP (e,t)) => tensorSum-zeros *> tensorSum_BigSum *> trivialRelation-tensor {R} {M} {N} {_} {\lam i => ((l ++ IsVanishing.zeros e) i).1} {\lam i => ((l ++ IsVanishing.zeros e) i).2} t)
+  \where {
+    \lemma tensorSum-zeros {R : CRing} {M N : LModule R} {l : Array (\Sigma M N)} {e : Array N} : tensorSum l = {TensorProductModule M N} tensorSum (l ++ IsVanishing.zeros e)
+      => inv $ pmap (tensorSum l + {TensorProductModule M N}) (aux e) *> AddMonoid.zro-right {TensorProductModule M N}
+
+    \private \lemma aux {R : CRing} {M N : LModule R} (e : Array N) : tensorSum (IsVanishing.zeros {R} {M} {N} e) = {TensorProductModule M N} 0 \elim e
+      | nil => idp
+      | n :: e => tensorSum_zro-left n *> aux e
+  }
+
+-- | A version of {tensorSum-zero} for sums of pure tensors.
+\lemma tensorBigSum-zero {R : CRing} {M N : LModule R} {n : Nat} {x : Array M n} {y : Array N n}
+  : (AddMonoid.BigSum {TensorProductModule M N} (\lam i => tensor (x i) (y i)) = 0) <-> IsVanishing {R} {M} {N} (\lam i => (x i, y i))
+  => (\lam p => tensorSum-zero.1 $ tensorSum_BigSum {R} {M} {N} *> p, \lam v => inv (tensorSum_BigSum {R} {M} {N}) *> tensorSum-zero.2 v)
