@@ -150,8 +150,7 @@ public final class TypecheckPipeline {
 
     if (ctx.requestedModules.isEmpty()) {
       for (SourceLibrary library : ctx.requestedLibraries) {
-        System.out.println();
-        System.out.println("--- Typechecking " + library.getLibraryName() + " ---");
+        ctx.printHeader("Typechecking " + library.getLibraryName());
         long time = System.currentTimeMillis();
 
         List<ModulePath> modulesToTypecheck = library.findModules(false);
@@ -242,8 +241,7 @@ public final class TypecheckPipeline {
       // everything is typechecked first and double-checked only after they are printed.
       // Reported like a whole-library run: one banner, a progress line, the summary and
       // the total time, rather than a banner and a time per requested module.
-      System.out.println();
-      System.out.println("--- Typechecking ---");
+      ctx.printHeader("Typechecking");
       long time = System.currentTimeMillis();
 
       Set<ModuleLocation> checkedModules = new LinkedHashSet<>();
@@ -306,8 +304,7 @@ public final class TypecheckPipeline {
 
     if (cmdLine.hasOption("t")) {
       for (SourceLibrary library : ctx.requestedLibraries) {
-        System.out.println();
-        System.out.println("--- Running tests in " + library.getLibraryName() + " ---");
+        ctx.printHeader("Running tests in " + library.getLibraryName());
         long time = System.currentTimeMillis();
 
         List<ModulePath> testModulesToTypecheck = library.findModules(true);
@@ -379,8 +376,7 @@ public final class TypecheckPipeline {
    * and prints how long each definition took if times were requested.
    */
   private static void doubleCheck(CommandContext ctx, String title, List<Pair<ModuleLocation, LongName>> targets, int numberOfThreads, TimedProgressReporter timedProgressReporter, boolean qualify) {
-    System.out.println();
-    System.out.println("--- " + title + " ---");
+    ctx.printHeader(title);
     long time = System.currentTimeMillis();
 
     try (ParallelCoreChecker checker = new ParallelCoreChecker(numberOfThreads, timedProgressReporter != null ? timedProgressReporter.forReferables() : ProgressReporter.empty())) {

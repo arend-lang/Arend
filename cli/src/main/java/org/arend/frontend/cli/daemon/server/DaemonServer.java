@@ -206,14 +206,14 @@ public final class DaemonServer {
         ch.write(FrameChannel.doneFrame(id, 0));
         workQueue.add(SHUTDOWN);
       }
-      case CLI_OP -> queue(new WorkItem(id, extractArgs(req), ch, extractCwd(req), false));
+      case CLI_OP -> queue(new WorkItem(id, extractArgs(req), ch, extractCwd(req), extractTerminal(req), false));
       case REFRESH_OP ->
         // Re-checks the modules the daemon already holds; the argv is built by the worker when it
         // gets to it (see refreshArgs), since only the worker may look at the server. Marked
         // internal: it starts from the bootstrap argv, which is what the locked flags are locked
         // *to*, so putting it through the client-facing policy would warn that the authoritative
         // values are being ignored -- false, and unactionable from a refresh.
-        queue(new WorkItem(id, null, ch, extractCwd(req), true));
+        queue(new WorkItem(id, null, ch, extractCwd(req), extractTerminal(req), true));
       default -> {
         ch.write(FrameChannel.errorFrame(id, "unknown op: " + op));
         ch.write(FrameChannel.doneFrame(id, 1));
@@ -269,6 +269,11 @@ public final class DaemonServer {
     return cwd;
   }
 
+  /** Whether stderr of the client is a terminal; false when the peer did not say. */
+  private static boolean extractTerminal(Map<String, Object> req) {
+    return Boolean.TRUE.equals(req.get("terminal"));
+  }
+
   private static String[] extractArgs(Map<String, Object> req) {
     Object raw = req.get("args");
     if (!(raw instanceof List<?> list)) return new String[0];
@@ -295,6 +300,7 @@ public final class DaemonServer {
       workerState.set("BUSY");
       currentTaskId.set(item.requestId());
       ctx.cancellation = new FlagCancellationIndicator(item.cancel());
+      ctx.terminal = item.terminal();
       int exitCode = 1;
       try {
         // Bind this thread's System.out / System.err to the originating client so the handler's
@@ -318,6 +324,7 @@ public final class DaemonServer {
             }
           }
         } catch (Throwable t) {
+          ctx.finishProgressLine();
           t.printStackTrace(); // goes to the client via the redirect
           exitCode = 1;
         } finally {
@@ -341,6 +348,7 @@ public final class DaemonServer {
         }
       } finally {
         ctx.cancellation = UnstoppableCancellationIndicator.INSTANCE;
+        ctx.terminal = false;
         workerState.set("IDLE");
         currentTaskId.set("");
         inFlight.remove(item.requestId());
@@ -370,15 +378,15 @@ public final class DaemonServer {
    * {@link CliDispatcher}.
    */
   private record WorkItem(String requestId, String[] args, FrameChannel replyTo,
-                          String clientCwd, boolean internal, AtomicBoolean cancel) {
+                          String clientCwd, boolean terminal, boolean internal, AtomicBoolean cancel) {
     WorkItem(String requestId, String[] args, FrameChannel replyTo, String clientCwd,
-             boolean internal) {
-      this(requestId, args, replyTo, clientCwd, internal, new AtomicBoolean());
+             boolean terminal, boolean internal) {
+      this(requestId, args, replyTo, clientCwd, terminal, internal, new AtomicBoolean());
     }
   }
 
   /** Makes the worker count down {@link #shutdownLatch}; recognised by identity. */
-  private static final WorkItem SHUTDOWN = new WorkItem("", null, null, null, false);
+  private static final WorkItem SHUTDOWN = new WorkItem("", null, null, null, false, false);
 
   /** Bridges the daemon's cancel flag into {@code ComputationRunner.checkCanceled()}. */
   private static final class FlagCancellationIndicator implements CancellationIndicator {

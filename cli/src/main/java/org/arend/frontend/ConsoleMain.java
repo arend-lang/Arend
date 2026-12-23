@@ -9,6 +9,7 @@ import org.arend.frontend.cli.daemon.LockedFlags;
 import org.arend.frontend.cli.daemon.client.DaemonRpc;
 import org.arend.frontend.cli.daemon.server.DaemonMain;
 import org.arend.frontend.cli.CommandContext;
+import org.arend.frontend.cli.TerminalDetector;
 import org.arend.frontend.cli.Dispatch;
 import org.arend.frontend.cli.JsonOutputRedirect;
 import org.arend.frontend.cli.commands.TypecheckPipeline;
@@ -248,6 +249,7 @@ public class ConsoleMain {
     CommandLine cmdLine = parsed.cmdLine();
 
     CommandContext ctx = new CommandContext();
+    ctx.terminal = TerminalDetector.isErrTerminal();
     if (!CliSetup.bootstrap(ctx, cmdLine)) return 1;
 
     // A recoverable error must not reach a daemon: -d would bake a bad -L into a server that

@@ -7,6 +7,7 @@ import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
 import org.arend.ext.prettyprinting.PrettyPrinterFlag;
 import org.arend.ext.util.Pair;
+import org.arend.frontend.cli.daemon.server.StreamRedirector;
 import org.arend.frontend.library.BinaryLoader;
 import org.arend.frontend.library.CliServerRequester;
 import org.arend.frontend.library.LibraryManager;
@@ -28,6 +29,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Per-run state shared across CLI command handlers: what used to be the fields and local
@@ -70,6 +74,12 @@ public class CommandContext {
    */
   public CancellationIndicator cancellation = UnstoppableCancellationIndicator.INSTANCE;
 
+  /**
+   * Whether stderr of the current command is a terminal, so that the progress line can be erased.
+   * The daemon worker sets it for each task to what the client says about itself.
+   */
+  public boolean terminal;
+
   // ───────── per-run bookkeeping consulted across phases ─────────
 
   public boolean exitWithError;
@@ -94,6 +104,16 @@ public class CommandContext {
   private int myLastProgressLength;
 
   /**
+   * How long the progress line is not redrawn after a diagnostic or a header. In {@code arend | tee log}, such output gets to the
+   * terminal through another process, while the progress line gets there directly and would come first.
+   */
+  private static final long PROGRESS_DELAY_MILLIS = 100;
+
+  // The delayed line is printed by another thread, so everything that prints a progress line, a diagnostic, or a header is synchronized
+  private String myDelayedProgress;
+  private long myLastOutputTime = System.nanoTime() - TimeUnit.MILLISECONDS.toNanos(PROGRESS_DELAY_MILLIS);
+
+  /**
    * Overwrites the single stderr line that says which module is being typechecked (or
    * double-checked; {@code action} names the phase). A cold run
    * over a library the size of arend-lib is two minutes of silence without it, with no way to
@@ -112,8 +132,28 @@ public class CommandContext {
   }
 
   /** Overwrites the progress line with an arbitrary text after the counter; see {@link #reportModuleProgress(String, int, int, ModulePath)}. */
-  public void reportProgress(int count, int total, String text) {
+  public synchronized void reportProgress(int count, int total, String text) {
     String line = "[" + count + "/" + total + "] " + text;
+    long delay = terminal ? TimeUnit.MILLISECONDS.toNanos(PROGRESS_DELAY_MILLIS) - (System.nanoTime() - myLastOutputTime) : 0;
+    if (delay <= 0) {
+      myDelayedProgress = null;
+      printProgress(line);
+      return;
+    }
+
+    myDelayedProgress = line;
+    Consumer<Runnable> output = StreamRedirector.bindCurrentThread();
+    CompletableFuture.delayedExecutor(delay, TimeUnit.NANOSECONDS).execute(() -> {
+      synchronized (this) {
+        // Compared by identity: it is null or another line if something was printed in the meantime
+        if (myDelayedProgress != line) return;
+        myDelayedProgress = null;
+        output.accept(() -> printProgress(line));
+      }
+    });
+  }
+
+  private void printProgress(String line) {
     StringBuilder sb = new StringBuilder().append('\r').append(line);
     int pad = myLastProgressLength - line.length();
     if (pad > 0) {
@@ -125,13 +165,33 @@ public class CommandContext {
     myProgressActive = true;
   }
 
-  /** Terminates the progress line if one is open, so the next write starts on a fresh line. */
-  public void finishProgressLine() {
+  /**
+   * Removes the progress line if one is open, so the next write starts on a fresh line.
+   *
+   * <p>It is erased on a terminal. Nothing can be erased in a file or a pipe, so there it is terminated instead:
+   * otherwise, the next write would be a continuation of it.
+   */
+  public synchronized void finishProgressLine() {
+    myDelayedProgress = null;
     if (myProgressActive) {
-      System.err.println();
+      if (terminal) {
+        System.err.print("\r" + " ".repeat(myLastProgressLength) + "\r");
+        System.err.flush();
+      } else {
+        System.err.println();
+      }
       myProgressActive = false;
       myLastProgressLength = 0;
     }
+  }
+
+  /** Prints the header of a phase; the progress line is delayed after it in the same way as after a diagnostic. */
+  public synchronized void printHeader(String title) {
+    finishProgressLine();
+    System.out.println();
+    System.out.println("--- " + title + " ---");
+    System.out.flush();
+    myLastOutputTime = System.nanoTime();
   }
 
   // ───────── reporters ─────────
@@ -144,9 +204,12 @@ public class CommandContext {
    * nothing was wrong. Callers that must fail on a lower level set the flag themselves.
    */
   public final ErrorReporter systemErrErrorReporter = error -> {
-    finishProgressLine();
-    System.err.println(error);
-    System.err.flush();
+    synchronized (this) {
+      finishProgressLine();
+      System.err.println(error);
+      System.err.flush();
+      myLastOutputTime = System.nanoTime();
+    }
     if (error.level == GeneralError.Level.ERROR) exitWithError = true;
   };
 
@@ -168,7 +231,7 @@ public class CommandContext {
    * <p>The reset lives here rather than at the call site: a field added to this class and
    * forgotten in a reset method somewhere else is a leak nobody would find.
    */
-  public void beginCommand() {
+  public synchronized void beginCommand() {
     exitWithError = false;
     moduleResults.clear();
     moduleCounts.clear();
@@ -180,6 +243,7 @@ public class CommandContext {
     // first diagnostic, and a padding width measured against somebody else's module name.
     myProgressActive = false;
     myLastProgressLength = 0;
+    myDelayedProgress = null;
   }
 
   public void updateSourceResult(ModuleLocation module, GeneralError.Level result) {
@@ -229,13 +293,16 @@ public class CommandContext {
       ppConfig.expressionFlags = EnumSet.of(PrettyPrinterFlag.SHOW_LOCAL_FIELD_INSTANCE);
     }
     String errorText = error.getDoc(ppConfig).toString();
-    finishProgressLine();
-    if (error.isSevere()) {
-      System.err.println(errorText);
-      System.err.flush();
-    } else {
-      System.out.println(errorText);
-      System.out.flush();
+    synchronized (this) {
+      finishProgressLine();
+      if (error.isSevere()) {
+        System.err.println(errorText);
+        System.err.flush();
+      } else {
+        System.out.println(errorText);
+        System.out.flush();
+      }
+      myLastOutputTime = System.nanoTime();
     }
   }
 

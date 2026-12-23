@@ -1,5 +1,6 @@
 package org.arend.frontend.cli.daemon.client;
 
+import org.arend.frontend.cli.TerminalDetector;
 import org.arend.frontend.cli.daemon.DaemonPaths;
 import org.arend.frontend.cli.daemon.LockFile;
 import org.arend.frontend.cli.daemon.wire.SocketAddress;
@@ -69,7 +70,7 @@ public final class DaemonRpc {
     }
 
     try (DaemonClient client = DaemonClient.connect(addr)) {
-      return invokeWithCancelHook(client, op, Map.of(), DaemonRpc::printFrame);
+      return invokeWithCancelHook(client, op, Map.of("terminal", TerminalDetector.isErrTerminal()), DaemonRpc::printFrame);
     } catch (IOException e) {
       System.err.println("[ERROR] " + op + ": cannot reach daemon at " + lf.socketPath() + ": " + e.getMessage());
       return 1;
@@ -169,7 +170,8 @@ public final class DaemonRpc {
       // lifetime.
       Map<String, Object> payload = Map.of(
           "args", Arrays.asList(origArgs),
-          "cwd", Paths.get(".").toAbsolutePath().normalize().toString());
+          "cwd", Paths.get(".").toAbsolutePath().normalize().toString(),
+          "terminal", TerminalDetector.isErrTerminal());
       int rc = invokeWithCancelHook(client, "cli", payload, DaemonRpc::printFrame);
       return OptionalInt.of(rc);
     } catch (IOException e) {
