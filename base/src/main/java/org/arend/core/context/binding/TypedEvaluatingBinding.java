@@ -5,10 +5,14 @@ import org.arend.core.expr.visitor.StripVisitor;
 import org.arend.core.subst.InPlaceLevelSubstVisitor;
 import org.arend.ext.core.context.BindingVariance;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Set;
 
 public class TypedEvaluatingBinding extends TypedBinding implements EvaluatingBinding {
   private Expression myExpression;
   private final BindingVariance myVariance;
+  private final FreeVariablesCache myFreeVariables = new FreeVariablesCache();
 
   public TypedEvaluatingBinding(String name, Expression expression, Expression type, BindingVariance variance) {
     super(name, type);
@@ -29,6 +33,11 @@ public class TypedEvaluatingBinding extends TypedBinding implements EvaluatingBi
   @Override
   public Expression getExpression() {
     return myExpression;
+  }
+
+  @Override
+  public @Nullable Set<Binding> getFreeVariables() {
+    return myFreeVariables.getFreeVariables(myExpression);
   }
 
   @Override

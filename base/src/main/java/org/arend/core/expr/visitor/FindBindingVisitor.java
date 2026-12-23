@@ -37,6 +37,10 @@ public class FindBindingVisitor extends SearchVisitor<Void> {
     return myResult;
   }
 
+  protected boolean isBound(Binding binding) {
+    return myAllowedBindings.contains(binding);
+  }
+
   @Override
   protected CoreExpression.FindAction processDefCall(DefCallExpression expression, Void param) {
     if (myBindings.contains(expression.getDefinition())) {

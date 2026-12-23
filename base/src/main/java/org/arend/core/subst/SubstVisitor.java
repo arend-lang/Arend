@@ -107,9 +107,10 @@ public class SubstVisitor extends ExpressionTransformer<Void> {
     if (result != null) {
       return result;
     }
-    if (expr.getBinding() instanceof EvaluatingBinding) {
-      Expression e = ((EvaluatingBinding) expr.getBinding()).getExpression();
-      boolean hasFreeVars = e.findFreeBindings(myExprSubstitution.getKeys()) != null;
+    if (expr.getBinding() instanceof EvaluatingBinding binding) {
+      Expression e = binding.getExpression();
+      Set<Binding> freeVars = myExprSubstitution.isEmpty() ? Collections.emptySet() : binding.getFreeVariables();
+      boolean hasFreeVars = freeVars != null ? !Collections.disjoint(freeVars, myExprSubstitution.getKeys()) : e.findFreeBindings(myExprSubstitution.getKeys()) != null;
       if (expr.getBinding() instanceof PersistentEvaluatingBinding) {
         Expression newExpr = hasFreeVars ? new ReferenceExpression(new PersistentEvaluatingBinding(expr.getBinding().getName(), e.accept(this, null))) : expr;
         myExprSubstitution.add(expr.getBinding(), newExpr);

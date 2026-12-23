@@ -2,15 +2,21 @@ package org.arend.term.expr.visitor;
 
 import org.arend.core.context.binding.Binding;
 import org.arend.core.context.binding.TypedBinding;
+import org.arend.core.context.binding.inference.LambdaInferenceVariable;
 import org.arend.core.context.param.DependentLink;
 import org.arend.core.context.param.SingleDependentLink;
 import org.arend.core.expr.Expression;
+import org.arend.core.expr.InferenceReferenceExpression;
+import org.arend.core.expr.let.LetClause;
 import org.arend.typechecking.TypeCheckingTestCase;
 import org.junit.Test;
 
+import java.util.Collections;
+import java.util.HashSet;
+
 import static org.arend.ExpressionFactory.*;
 import static org.arend.core.expr.ExpressionFactory.*;
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.*;
 
 public class SubstTest extends TypeCheckingTestCase {
   @Test
@@ -117,5 +123,46 @@ public class SubstTest extends TypeCheckingTestCase {
     Expression expr1 = let(lets(let("x", Lam(z, Ref(z))), let("y", Lam(w, Ref(a)))), Ref(a));
     Expression expr2 = let(lets(let("x", Lam(z, Ref(z))), let("y", Lam(w, Zero()))), Zero());
     assertEquals(expr2, expr1.subst(a, Zero()));
+  }
+
+  @Test
+  public void substLetReference() {
+    // a [x := zero] = suc zero and a [y := zero] = a, where \let a => suc x
+    Binding x = new TypedBinding("x", Nat());
+    LetClause a = let("a", Suc(Ref(x)));
+    Expression expr = Ref(a);
+    assertSame(expr, expr.subst(new TypedBinding("y", Nat()), Zero()));
+    assertEquals(Suc(Zero()), expr.subst(x, Zero()));
+  }
+
+  @Test
+  public void substLetReferenceBound() {
+    // Bound variables of the clause are not its free variables
+    SingleDependentLink x = singleParam("x", Nat());
+    LetClause a = let("a", Lam(x, Ref(x)));
+    assertEquals(Collections.emptySet(), a.getFreeVariables());
+    Expression expr = Ref(a);
+    assertSame(expr, expr.subst(x, Zero()));
+  }
+
+  @Test
+  public void substLetReferenceSolvedLater() {
+    // Free variables of a clause must not be cached until its inference variables are solved
+    Binding x = new TypedBinding("x", Nat());
+    InferenceReferenceExpression var = new InferenceReferenceExpression(new LambdaInferenceVariable("v", Nat(), null, false, null, new HashSet<>(Collections.singleton(x))));
+    LetClause a = let("a", Suc(var));
+    assertNull(a.getFreeVariables());
+    var.setSubstExpression(Ref(x));
+    assertEquals(Collections.singleton(x), a.getFreeVariables());
+    assertEquals(Suc(Zero()), Ref(a).subst(x, Zero()));
+  }
+
+  @Test
+  public void substLetReferenceChangedClause() {
+    Binding x = new TypedBinding("x", Nat());
+    LetClause a = let("a", Zero());
+    assertEquals(Collections.emptySet(), a.getFreeVariables());
+    a.setExpression(Suc(Ref(x)));
+    assertEquals(Suc(Zero()), Ref(a).subst(x, Zero()));
   }
 }

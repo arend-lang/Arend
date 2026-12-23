@@ -1,6 +1,5 @@
 package org.arend.lib.meta.linear;
 
-import org.arend.ext.concrete.ConcreteAppBuilder;
 import org.arend.ext.concrete.ConcreteFactory;
 import org.arend.ext.concrete.ConcreteSourceNode;
 import org.arend.ext.concrete.expr.ConcreteArgument;
@@ -32,6 +31,7 @@ import org.arend.lib.util.Utils;
 
 import java.math.BigInteger;
 import java.util.*;
+import java.util.function.Function;
 
 public class LinearSolver {
   private final Map<CoreDefinition, Pair<TypedExpression, CoreClassField>> instanceCache = new HashMap<>();
@@ -371,6 +371,15 @@ public class LinearSolver {
   }
 
   /**
+   * Binds the data to a variable. All functions in the types of the arguments of the solver lemmas take the data as an argument,
+   * so the values of the atoms would be copied for each of them otherwise.
+   */
+  private ConcreteExpression withData(ConcreteExpression data, Function<ConcreteExpression, ConcreteExpression> body) {
+    ArendRef dataRef = factory.local("d");
+    return factory.letExpr(false, false, Collections.singletonList(factory.letClause(dataRef, Collections.emptyList(), null, data)), body.apply(factory.ref(dataRef)));
+  }
+
+  /**
    * The first equation corresponds to the unit coefficient of the certificate.
    * For additive instances, there is no unit, so we add a trivial equation which is never used.
    */
@@ -546,17 +555,20 @@ public class LinearSolver {
           List<Hypothesis<CompiledTerm>> newCompiledRules = new ArrayList<>(compiledRules);
           newCompiledRules.add(new Hypothesis<>(null, null, null, compiledResults.term1, compiledResults.term2, BigInteger.ONE));
           removeUnusedVariables(newCompiledRules, values);
-          ConcreteAppBuilder builder = factory.appBuilder(factory.ref(function))
-            .app(makeData(classCall, factory.core(instance), compiler, values), false)
-            .app(equationsToConcrete(compiledRules))
-            .app(compiledResults.term1.concrete())
-            .app(compiledResults.term2.concrete());
+          List<ConcreteArgument> certificates = new ArrayList<>(solutions.size());
           for (int i = 0; i < solutions.size(); i++) {
             dropUnusedHypotheses(combinedSolutions, solutions.get(i).subList(2, solutions.get(i).size()));
             dropUnusedHypotheses(combinedSolutions, rulesSet.get(i).subList(2, rulesSet.get(i).size()));
-            builder.app(certificateToConcrete(solutions.get(i), rulesSet.get(i)));
+            certificates.add(factory.arg(certificateToConcrete(solutions.get(i), rulesSet.get(i)), true));
           }
-          return typechecker.typecheck(builder.app(witnessesToConcrete(compiledRules)).build(), null);
+          return typechecker.typecheck(withData(makeData(classCall, factory.core(instance), compiler, values), data -> factory.appBuilder(factory.ref(function))
+            .app(data, false)
+            .app(equationsToConcrete(compiledRules))
+            .app(compiledResults.term1.concrete())
+            .app(compiledResults.term2.concrete())
+            .app(certificates)
+            .app(witnessesToConcrete(compiledRules))
+            .build()), null);
         }
       }
     } else {
@@ -625,12 +637,12 @@ public class LinearSolver {
             solutionFound[0] = true;
             List<CoreExpression> values = compiler.getValues().getValues();
             removeUnusedVariables(compiledEquations, values);
-            return tc.typecheck(factory.appBuilder(factory.ref(meta.solveContrProblem))
-              .app(makeData(classCall, factory.core(instance), compiler, values), false)
+            return tc.typecheck(withData(makeData(classCall, factory.core(instance), compiler, values), data -> factory.appBuilder(factory.ref(meta.solveContrProblem))
+              .app(data, false)
               .app(equationsToConcrete(compiledEquations))
               .app(certificateToConcrete(solution, compiledEquations1))
               .app(witnessesToConcrete(compiledEquations))
-              .build(), null);
+              .build()), null);
           }
         }
         return null;
