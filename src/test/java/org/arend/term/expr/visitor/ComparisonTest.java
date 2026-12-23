@@ -2,6 +2,7 @@ package org.arend.term.expr.visitor;
 
 import org.arend.core.context.binding.Binding;
 import org.arend.core.context.binding.TypedBinding;
+import org.arend.core.context.binding.TypedEvaluatingBinding;
 import org.arend.core.context.param.DependentLink;
 import org.arend.core.context.param.SingleDependentLink;
 import org.arend.core.definition.Definition;
@@ -10,8 +11,12 @@ import org.arend.core.expr.Expression;
 import org.arend.core.expr.FunCallExpression;
 import org.arend.core.expr.PathTypeExpression;
 import org.arend.core.expr.PiExpression;
+import org.arend.core.expr.ReferenceExpression;
+import org.arend.core.expr.SigmaExpression;
+import org.arend.core.expr.TupleExpression;
 import org.arend.core.expr.let.LetClause;
 import org.arend.core.expr.visitor.CompareVisitor;
+import org.arend.core.expr.visitor.ComparisonProfiler;
 import org.arend.core.subst.Levels;
 import org.arend.ext.core.ops.CMP;
 import org.arend.prelude.Prelude;
@@ -341,6 +346,144 @@ public class ComparisonTest extends TypeCheckingTestCase {
     assertTrue(visitor.nonNormalizingCompare(getBody("const"), getBody("function"), null));
     assertFalse(visitor.nonNormalizingCompare(getBody("neutral"), getBody("const"), null));
     assertFalse(visitor.nonNormalizingCompare(getBody("other"), getBody("const"), null));
+  }
+
+  @Test
+  public void aliasesWithoutNormalization() {
+    typeCheckModule("""
+      \\record R (A : \\Type) (a : A)
+      \\func D (r : R) : \\Type => r.A
+      \\func base (n : Nat) : R \\cowith | A => Nat | a => n
+      \\func alias (n : Nat) : R => base (suc n)
+      \\func alias2 (n : Nat) : R => alias (suc n)
+      \\func alias3 (n : Nat) : R => base (suc (suc n))
+      \\sfunc strict (n : Nat) : R => base (suc n)
+      \\func t1 (n : Nat) => D (alias n)
+      \\func t2 (n : Nat) => D (alias2 n)
+      \\func t3 (n : Nat) => D (alias3 n)
+      \\func t4 (n : Nat) => D (base (suc n))
+      \\func t5 (n : Nat) => D (strict n)
+      """);
+    CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+    assertTrue(compareBodies(visitor, "t1", "t4"));
+    assertTrue(compareBodies(visitor, "t4", "t1"));
+    assertTrue(compareBodies(visitor, "t2", "t3"));
+    assertFalse(compareBodies(visitor, "t1", "t2"));
+    assertFalse(compareBodies(visitor, "t4", "t5"));
+  }
+
+  @Test
+  public void aliasesAreEqual() {
+    typeCheckModule("""
+      \\record R (a b : Nat)
+      \\func base (n : Nat) : R \\cowith | a => n | b => 0
+      \\func alias (n : Nat) : R => base (suc n)
+      \\func alias2 (n : Nat) : R => alias (suc n)
+      \\func test1 (n : Nat) : alias n = {R} base (suc n) => idp
+      \\func test2 (n : Nat) : alias2 n = {R} base (suc (suc n)) => idp
+      """);
+  }
+
+  @Test
+  public void aliasesAreNotEqual() {
+    typeCheckModule("""
+      \\record R (a b : Nat)
+      \\func base (n : Nat) : R \\cowith | a => n | b => 0
+      \\func alias (n : Nat) : R => base (suc n)
+      \\func test (n : Nat) : alias n = {R} base n => idp
+      """, 1);
+  }
+
+  // Levels should not be equated if it is enough to compare them
+  @Test
+  public void levelsAreNotEquated() {
+    typeCheckModule("""
+      \\func F.{u} (A : \\Type u) => A
+      \\func test.{u} (A : \\Type u) (x : F.{u} A) : F.{\\suc u} A => x
+      \\func test2.{u} (f : \\Type (\\suc u) -> Nat) (A : \\Type u) => f A
+      """);
+  }
+
+  @Test
+  public void eliminationsWithoutNormalization() {
+    typeCheckModule("""
+      \\func D (n : Nat) : \\Type => n = n
+      \\func pair (n : Nat) : \\Sigma Nat Nat => (suc n, n)
+      \\func t1 (n : Nat) => D (pair n).1
+      \\func t2 (n : Nat) => D (suc n)
+      \\func t3 (n : Nat) => D (pair n).2
+      """);
+    CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+    assertTrue(compareBodies(visitor, "t1", "t2"));
+    assertTrue(compareBodies(visitor, "t2", "t1"));
+    assertFalse(compareBodies(visitor, "t3", "t2"));
+  }
+
+  @Test
+  public void letVariablesWithoutNormalization() {
+    typeCheckModule("""
+      \\func D (n : Nat) : \\Type => n = n
+      \\func t1 (n : Nat) => D (suc n)
+      """);
+    CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+    FunctionDefinition def = (FunctionDefinition) getDefinition("t1");
+    Expression param = new ReferenceExpression(def.getParameters());
+    Expression x = new ReferenceExpression(new TypedEvaluatingBinding("x", Suc(param), Nat()));
+    Expression y = new ReferenceExpression(new TypedEvaluatingBinding("y", x, Nat()));
+    Expression z = new ReferenceExpression(new TypedEvaluatingBinding("z", param, Nat()));
+    Expression body = getBody("t1");
+    FunctionDefinition d = (FunctionDefinition) getDefinition("D");
+    assertTrue(visitor.nonNormalizingCompare(body, FunCallExpression.make(d, Levels.EMPTY, new ArrayList<>(List.of(x))), null));
+    assertTrue(visitor.nonNormalizingCompare(FunCallExpression.make(d, Levels.EMPTY, new ArrayList<>(List.of(y))), body, null));
+    assertFalse(visitor.nonNormalizingCompare(body, FunCallExpression.make(d, Levels.EMPTY, new ArrayList<>(List.of(z))), null));
+  }
+
+  // The comparison of D ?m and D n fails without normalization, but it succeeds after ?m is solved, so the second occurrence of E should not be unfolded.
+  @Test
+  public void failuresAreForgottenAfterVariablesAreSolved() {
+    ComparisonProfiler.start(1);
+    try {
+      typeCheckModule("""
+        \\func D (n : Nat) : \\Type => n = n
+        \\func E (A : \\Type) : \\Type => \\Sigma A Nat
+        \\func G (A : \\Type) : \\Type => \\Sigma (E A) (E A)
+        \\func f {m : Nat} (x : G (D m)) => m
+        \\func test (n : Nat) (x : G (D n)) => f x
+        """);
+      // Prelude may be loaded by this test, so its entries are ignored
+      List<ComparisonProfiler.Entry> entries = ComparisonProfiler.takeEntries().stream().filter(entry -> String.valueOf(entry.position()).startsWith("$TestCase$")).toList();
+      assertEquals(1, entries.size());
+      assertEquals(2, entries.getFirst().steps()); // G and the first occurrence of E
+    } finally {
+      ComparisonProfiler.stop();
+    }
+  }
+
+  @Test
+  public void profilerTest() {
+    typeCheckModule("""
+      \\func f (n : Nat) : Nat | 0 => 0 | suc n => suc (f n)
+      \\func t1 => f 1
+      \\func t2 => suc (f 0)
+      """);
+    ComparisonProfiler.start(1);
+    try {
+      CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+      assertTrue(visitor.normalizedCompare(new TupleExpression(List.of(getBody("t1")), new SigmaExpression(singleParam(null, Nat()))), new TupleExpression(List.of(getBody("t2")), new SigmaExpression(singleParam(null, Nat()))), null, true));
+      List<ComparisonProfiler.Entry> entries = ComparisonProfiler.takeEntries();
+      assertEquals(1, entries.size());
+      assertEquals(List.of(new ComparisonProfiler.Mismatch("f", "Nat.suc", "", 1)), entries.getFirst().mismatches());
+      assertTrue(ComparisonProfiler.takeEntries().isEmpty());
+    } finally {
+      ComparisonProfiler.stop();
+    }
+  }
+
+  private boolean compareBodies(CompareVisitor visitor, String name1, String name2) {
+    FunctionDefinition def1 = (FunctionDefinition) getDefinition(name1);
+    FunctionDefinition def2 = (FunctionDefinition) getDefinition(name2);
+    Expression body2 = ((Expression) def2.getBody()).subst(def2.getParameters(), new ReferenceExpression(def1.getParameters()));
+    return visitor.nonNormalizingCompare((Expression) def1.getBody(), body2, null);
   }
 
   private Expression getBody(String name) {

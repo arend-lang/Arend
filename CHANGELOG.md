@@ -20,6 +20,8 @@ The changes in each release of the Arend language, the CLI, the IntelliJ Arend p
 - `--show-times` with `--double-check` also prints how long double-checking each definition took, and `--double-check` works for single definitions (`Module:definition`).
 - Definitions are typechecked in parallel, which makes typechecking arend-lib about twice as fast. `--typecheck-threads <N>` sets the number of threads; the default is half of the available processors. When a whole library is typechecked, errors are printed as soon as they are found, and the progress line shows the number of errors and goals.
 - `--double-check` checks definitions in parallel, which makes it about three times faster on arend-lib. `--double-check-threads <N>` sets the number of threads; the default is half of the available processors.
+- Comparing expressions is faster if they contain different level variables, functions defined as calls of other functions, or unevaluated fields and projections.
+- `--show-comparisons` prints the slowest comparisons of expressions and the subexpressions that caused them.
 
 ### arend-lib
 

@@ -11,6 +11,7 @@ import org.arend.ext.module.ModuleLocation;
 import org.arend.ext.module.ModulePath;
 import org.arend.ext.util.Pair;
 import org.arend.frontend.ConsoleMain;
+import org.arend.core.expr.visitor.ComparisonProfiler;
 import org.arend.frontend.TimedProgressReporter;
 import org.arend.frontend.cli.CliSetup;
 import org.arend.frontend.cli.CommandContext;
@@ -65,12 +66,16 @@ import java.util.Set;
  */
 public final class TypecheckPipeline {
   public static final String SHOW_TIMES = "show-times";
+  public static final String SHOW_COMPARISONS = "show-comparisons";
   public static final String TYPECHECK_THREADS = "typecheck-threads";
   public static final String DOUBLE_CHECK_THREADS = "double-check-threads";
   public static final String SHOW_SIZES = "show-sizes";
   public static final String SHOW_MODULES = "show-modules";
   public static final String SHOW_MODULES_WITH_INSTANCES = "show-modules-with-instances";
   public static final String LINT = "lint";
+
+  private static final int MIN_COMPARISON_STEPS = 1000;
+  private static final int MAX_COMPARISONS = 20;
 
   private TypecheckPipeline() {}
 
@@ -82,9 +87,13 @@ public final class TypecheckPipeline {
     // diagnostics stream past as they arrive would simply print them a second time.
     boolean oldStream = ctx.streamDiagnostics;
     ctx.streamDiagnostics = false;
+    if (cmdLine.hasOption(SHOW_COMPARISONS)) {
+      ComparisonProfiler.start(MIN_COMPARISON_STEPS);
+    }
     try {
       return runPipeline(ctx, cmdLine);
     } finally {
+      ComparisonProfiler.stop();
       ctx.streamDiagnostics = oldStream;
     }
   }
@@ -366,8 +375,24 @@ public final class TypecheckPipeline {
   }
 
   private static void printTimes(TimedProgressReporter timedProgressReporter, boolean qualify) {
+    printComparisons();
     if (timedProgressReporter != null) {
       timedProgressReporter.print(qualify);
+    }
+  }
+
+  private static void printComparisons() {
+    // The double-checker does not know positions, so its comparisons would not be useful
+    List<ComparisonProfiler.Entry> entries = ComparisonProfiler.takeEntries().stream().filter(entry -> entry.position() != null).toList();
+    if (entries.isEmpty()) return;
+
+    System.out.println();
+    System.out.println("Slow comparisons: " + entries.size());
+    for (ComparisonProfiler.Entry entry : entries.subList(0, Math.min(MAX_COMPARISONS, entries.size()))) {
+      System.out.println("  " + entry.position() + ": " + entry.steps() + " steps");
+      for (ComparisonProfiler.Mismatch mismatch : entry.mismatches()) {
+        System.out.println("    " + mismatch.count() + " x " + mismatch.head1() + " and " + mismatch.head2() + (mismatch.details().isEmpty() ? "" : ": " + mismatch.details()));
+      }
     }
   }
 

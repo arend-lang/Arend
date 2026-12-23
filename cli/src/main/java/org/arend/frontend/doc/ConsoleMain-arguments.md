@@ -30,6 +30,7 @@ The Arend console app uses Apache Commons CLI for argument parsing. Below is the
 | *(none)* | `--daemon-refresh`              | No | Re-typecheck the modules the daemon already holds, picking up source edits           |
 | *(none)* | `--no-daemon`                   | No | Run in this process even if a daemon serves the library                              |
 | *(none)* | `--show-times`                  | No | Show typechecking times per definition, and double-checking times with `-c`          |
+| *(none)* | `--show-comparisons`            | No | Show the slowest comparisons of expressions and the subexpressions that caused them  |
 | *(none)* | `--show-sizes`                  | No | Show sizes (expression node counts) of typechecked definitions, sorted descending    |
 | *(none)* | `--show-modules`                | No | Show module dependency cycles                                                        |
 | *(none)* | `--show-modules-with-instances` | No | Show module dependency cycles, filtered to modules that contain instances            |

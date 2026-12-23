@@ -35,6 +35,7 @@ public class ConsoleMain {
   // Owned by TypecheckPipeline, which reads them back off the parsed CommandLine; re-declaring
   // them here would let the two drift apart silently.
   private final static String SHOW_TIMES = TypecheckPipeline.SHOW_TIMES;
+  private final static String SHOW_COMPARISONS = TypecheckPipeline.SHOW_COMPARISONS;
   private final static String TYPECHECK_THREADS = TypecheckPipeline.TYPECHECK_THREADS;
   private final static String DOUBLE_CHECK_THREADS = TypecheckPipeline.DOUBLE_CHECK_THREADS;
   private final static String SHOW_SIZES = TypecheckPipeline.SHOW_SIZES;
@@ -97,6 +98,7 @@ public class ConsoleMain {
       cmdOptions.addOption("t", "test", false, "run tests");
       cmdOptions.addOption("v", "version", false, "print language version");
       cmdOptions.addOption(Option.builder().longOpt(SHOW_TIMES).desc("print every definition's typecheck duration, sorted descending; with -c, also its double-check duration").build());
+      cmdOptions.addOption(Option.builder().longOpt(SHOW_COMPARISONS).desc("print the slowest comparisons of expressions, and which subexpressions had to be normalized the most because they looked different").build());
       cmdOptions.addOption(Option.builder().longOpt(SHOW_SIZES).desc("after typechecking, print every definition's typechecked core-term size (number of subterms), sorted descending").build());
       cmdOptions.addOption(Option.builder().longOpt(SHOW_MODULES).desc("after typechecking, print the module import-DAG in topological order via Tarjan SCC. Single modules: `[Module]`; import cycles: `[M1, M2, ...]`.").build());
       cmdOptions.addOption(Option.builder().longOpt(SHOW_MODULES_WITH_INSTANCES).desc("like --show-modules, but restricted to modules that define at least one \\instance -- useful for spotting cycles among instance-providing modules").build());
@@ -104,7 +106,7 @@ public class ConsoleMain {
       CommandLine cmdLine = new DefaultParser().parse(cmdOptions, args);
 
       if (cmdLine.hasOption("h")) {
-        ConsoleHelp.printGrouped(cmdOptions, List.of(SHOW_TIMES, SHOW_SIZES, SHOW_MODULES, SHOW_MODULES_WITH_INSTANCES, LINT));
+        ConsoleHelp.printGrouped(cmdOptions, List.of(SHOW_TIMES, SHOW_COMPARISONS, SHOW_SIZES, SHOW_MODULES, SHOW_MODULES_WITH_INSTANCES, LINT));
         return ParsedArgs.served();
       }
 

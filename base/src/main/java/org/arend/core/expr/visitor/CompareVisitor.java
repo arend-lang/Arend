@@ -52,6 +52,15 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   private Result myResult;
   private LevelEquationsBuffer myLevelBuffer;
 
+  // Pairs of expressions that were compared without normalization and turned out to be different.
+  // The result may depend on the context, so this set is used only if expressions are normalized and compared again after a failure.
+  private final Map<ExpressionPair, Failure> myFailedPairs = new HashMap<>();
+  private boolean myCacheFailures = false;
+  private Set<InferenceVariable> myBlockingVariables = Collections.emptySet(); // Unsolved variables which caused failures of comparisons without normalization
+
+  private ComparisonProfiler.Session myProfilerSession = null;
+  private ComparisonProfiler.Difference myDifference = null; // The innermost difference found by the last comparison without normalization; it is set only if the profiler is enabled
+
   public CompareVisitor(Equations equations, CMP cmp, Concrete.SourceNode sourceNode) {
     mySubstitution = new HashMap<>();
     myEquations = equations;
@@ -233,9 +242,58 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     return type2 != null && nonNormalizingCompare(type1, type2, UniverseExpression.OMEGA);
   }
 
+  private static final int MAX_ALIAS_DEPTH = 32;
+
+  /**
+   * If {@code def} is defined as a call of another function, returns this call.
+   * The bodies of functions with all fields implemented in the result type are hidden, but such a function is still equal to its body by eta.
+   */
+  private static FunCallExpression getAliasBody(FunctionDefinition def) {
+    if (def.isSFunc() || def.getBodyHiddenStatus() == FunctionDefinition.HiddenStatus.HIDDEN || !(def.getReallyActualBody() instanceof Expression body)) {
+      return null;
+    }
+    return body.getUnderlyingExpression() instanceof FunCallExpression funCall && funCall.getDefinition() != Prelude.ARRAY_INDEX ? funCall : null;
+  }
+
+  private static List<FunctionDefinition> getAliases(FunctionDefinition def) {
+    List<FunctionDefinition> result = new ArrayList<>();
+    result.add(def);
+    while (result.size() < MAX_ALIAS_DEPTH) {
+      FunCallExpression body = getAliasBody(def);
+      if (body == null) break;
+      def = body.getDefinition();
+      result.add(def);
+    }
+    return result;
+  }
+
+  private static Expression unfoldAliases(FunCallExpression funCall, int n) {
+    for (int i = 0; i < n; i++) {
+      funCall = (FunCallExpression) getAliasBody(funCall.getDefinition()).subst(new ExprSubstitution().add(funCall.getDefinition().getParameters(), funCall.getDefCallArguments()), funCall.getLevelSubstitution()).getUnderlyingExpression();
+    }
+    return funCall;
+  }
+
   public boolean nonNormalizingCompare(Expression expr1, Expression expr2, Expression type) {
     expr1 = expr1.getUnderlyingExpression();
     expr2 = expr2.getUnderlyingExpression();
+
+    // If one function is an alias of another one, unfold it only until the heads are the same.
+    // Without this, both expressions would be normalized and compared field by field.
+    if (myNormalize && expr1 instanceof FunCallExpression funCall1 && expr2 instanceof FunCallExpression funCall2 && funCall1.getDefinition() != funCall2.getDefinition()) {
+      List<FunctionDefinition> aliases1 = getAliases(funCall1.getDefinition());
+      List<FunctionDefinition> aliases2 = getAliases(funCall2.getDefinition());
+      if (aliases1.size() > 1 || aliases2.size() > 1) {
+        for (int i = 0; i < aliases1.size(); i++) {
+          int j = aliases2.indexOf(aliases1.get(i));
+          if (j >= 0) {
+            expr1 = unfoldAliases(funCall1, i);
+            expr2 = unfoldAliases(funCall2, j);
+            break;
+          }
+        }
+      }
+    }
 
     // Without this, terms that differ only in proofs would be normalized
     if (areEqualProofs(expr1, expr2, type)) {
@@ -265,6 +323,8 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       CMP origCMP = myCMP;
       myCMP = CMP.EQ;
       boolean normalCompare = myNormalCompare;
+      boolean cacheFailures = myCacheFailures;
+      myCacheFailures = myNormalize && (normalCompare || cacheFailures);
       myNormalCompare = false;
       int levelMark = myLevelBuffer == null ? 0 : myLevelBuffer.mark();
 
@@ -274,6 +334,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       }
 
       myNormalCompare = normalCompare;
+      myCacheFailures = cacheFailures;
       myCMP = origCMP;
       return ok;
     }
@@ -317,6 +378,24 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     }
   }
 
+  /**
+   * Compares expressions without normalizing them. If levels contain inference variables, they are equated only if the comparison succeeds.
+   * If this method returns false, the expressions still may be equal.
+   */
+  private boolean quickCompare(Expression expr1, Expression expr2, Expression type) {
+    return shouldEquateLevels(expr1) ? nonNormalizingCompareWithLevels(expr1, expr2, type) : nonNormalizingCompare(expr1, expr2, type);
+  }
+
+  /**
+   * Types are compared up to cumulativity, so equating levels in them may be too restrictive.
+   */
+  private boolean shouldEquateLevels(Expression expr) {
+    if (myCMP == CMP.EQ) return true;
+    if (!(expr instanceof FunCallExpression || expr instanceof FieldCallExpression || expr instanceof ProjExpression)) return false;
+    Expression type = expr.getType();
+    return type != null && !(type.normalize(NormalizationMode.WHNF) instanceof UniverseExpression);
+  }
+
   private Equations levelEquations() {
     return myNormalCompare ? myEquations : myLevelBuffer != null ? myLevelBuffer : DummyEquations.getInstance();
   }
@@ -351,6 +430,25 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
   }
 
   public boolean normalizedCompare(Expression expr1, Expression expr2, Expression type, boolean useType) {
+    if (myProfilerSession != null) {
+      return doNormalizedCompare(expr1, expr2, type, useType);
+    }
+
+    ComparisonProfiler profiler = ComparisonProfiler.getInstance();
+    if (profiler == null) {
+      return doNormalizedCompare(expr1, expr2, type, useType);
+    }
+
+    myProfilerSession = new ComparisonProfiler.Session(profiler);
+    try {
+      return doNormalizedCompare(expr1, expr2, type, useType);
+    } finally {
+      myProfilerSession.finish(mySourceNode);
+      myProfilerSession = null;
+    }
+  }
+
+  private boolean doNormalizedCompare(Expression expr1, Expression expr2, Expression type, boolean useType) {
     Expression stuck1 = expr1.getStuckExpression();
     Expression stuck2 = expr2.getStuckExpression();
     if (stuck1 != null) stuck1 = stuck1.getUnderlyingExpression();
@@ -565,9 +663,115 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     return arg == origArg ? expr : FieldCallExpression.make(fieldCall.getDefinition(), arg);
   }
 
+  private static boolean isSameVariable(Expression expr1, Expression expr2) {
+    return expr1 instanceof ReferenceExpression ref1 && expr2 instanceof ReferenceExpression ref2 && ref1.getBinding() == ref2.getBinding();
+  }
+
+  private static Expression unfoldLetVariable(Expression expr) {
+    while (expr instanceof ReferenceExpression ref && ref.getBinding() instanceof EvaluatingBinding binding) {
+      expr = binding.getExpression().getUnderlyingExpression();
+    }
+    return expr;
+  }
+
+  /**
+   * Checks if {@code expr} is a field call or a projection applied to some arguments.
+   */
+  private static boolean isElimination(Expression expr) {
+    while (expr instanceof AppExpression) {
+      expr = expr.getFunction().getUnderlyingExpression();
+    }
+    return (expr instanceof FieldCallExpression || expr instanceof ProjExpression) && !expr.isBoxed();
+  }
+
+  private record ExpressionPair(Expression expr1, Expression expr2) {
+    @Override
+    public int hashCode() {
+      return 31 * System.identityHashCode(expr1) + System.identityHashCode(expr2);
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+      return obj instanceof ExpressionPair pair && pair.expr1 == expr1 && pair.expr2 == expr2;
+    }
+  }
+
+  /**
+   * A failed comparison without normalization.
+   *
+   * @param variables the variables because of which the comparison failed; it may succeed once one of them is solved.
+   */
+  private record Failure(Set<InferenceVariable> variables, ComparisonProfiler.Difference difference) {
+    boolean isValid() {
+      for (InferenceVariable variable : variables) {
+        if (variable.isSolved()) return false;
+      }
+      return true;
+    }
+  }
+
+  private void addBlockingVariable(InferenceVariable variable) {
+    if (variable != null && myCacheFailures && !myNormalCompare) {
+      addBlockingVariables(Collections.singleton(variable));
+    }
+  }
+
+  private void addBlockingVariables(Set<InferenceVariable> variables) {
+    if (myBlockingVariables.containsAll(variables)) return;
+    if (myBlockingVariables.isEmpty()) {
+      myBlockingVariables = variables;
+    } else {
+      // Sets are shared with failures, so they are never modified
+      Set<InferenceVariable> newVariables = new HashSet<>(myBlockingVariables);
+      newVariables.addAll(variables);
+      myBlockingVariables = newVariables;
+    }
+  }
+
   public Boolean compare(Expression expr1, Expression expr2, Expression type, boolean useType) {
     expr1 = expr1.getUnderlyingExpression();
     expr2 = expr2.getUnderlyingExpression();
+    if (!myCacheFailures || myNormalCompare || !(expr1 instanceof DefCallExpression || expr1 instanceof AppExpression || expr1 instanceof NewExpression)) {
+      if (myNormalCompare) {
+        myDifference = null;
+      }
+      boolean ok = doCompare(expr1, expr2, type, useType);
+      if (!ok && !myNormalCompare) {
+        setDifference(expr1, expr2, null);
+      }
+      return ok;
+    }
+
+    ExpressionPair pair = new ExpressionPair(expr1, expr2);
+    Failure failure = myFailedPairs.get(pair);
+    if (failure != null && failure.isValid()) {
+      if (myDifference == null) {
+        myDifference = failure.difference;
+      }
+      addBlockingVariables(failure.variables);
+      return false;
+    }
+
+    Set<InferenceVariable> blockingVariables = myBlockingVariables;
+    myBlockingVariables = Collections.emptySet();
+    boolean ok = doCompare(expr1, expr2, type, useType);
+    Set<InferenceVariable> newVariables = myBlockingVariables;
+    myBlockingVariables = blockingVariables;
+    if (!ok) {
+      setDifference(expr1, expr2, null);
+      myFailedPairs.put(pair, new Failure(newVariables, myDifference));
+      addBlockingVariables(newVariables);
+    }
+    return ok;
+  }
+
+  private void setDifference(Expression expr1, Expression expr2, String reason) {
+    if (myProfilerSession != null && myDifference == null) {
+      myDifference = new ComparisonProfiler.Difference(expr1, expr2, reason, null);
+    }
+  }
+
+  private Boolean doCompare(Expression expr1, Expression expr2, Expression type, boolean useType) {
     if (expr1 == expr2) {
       return true;
     }
@@ -576,6 +780,12 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     InferenceReferenceExpression infRefExpr2 = expr2.cast(InferenceReferenceExpression.class);
     if (infRefExpr1 != null && infRefExpr2 != null && infRefExpr1.getVariable() == infRefExpr2.getVariable()) {
       return true;
+    }
+    if (infRefExpr1 != null) {
+      addBlockingVariable(infRefExpr1.getVariable());
+    }
+    if (infRefExpr2 != null) {
+      addBlockingVariable(infRefExpr2.getVariable());
     }
     if (infRefExpr1 != null && infRefExpr1.getVariable() != null) {
       return myNormalCompare && myEquations.addEquation(infRefExpr1, substitute(expr2), type, myCMP, infRefExpr1.getVariable().getSourceNode(), infRefExpr1.getVariable(), expr2.getStuckInferenceVariable());
@@ -586,12 +796,32 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
 
     InferenceVariable stuckVar1 = expr1.getStuckInferenceVariable();
     InferenceVariable stuckVar2 = expr2.getStuckInferenceVariable();
+    addBlockingVariable(stuckVar1);
+    addBlockingVariable(stuckVar2);
     if (stuckVar1 != stuckVar2 && (!myNormalCompare || myEquations == DummyEquations.getInstance())) {
+      if (!myNormalCompare && !myOnlySolveVars) {
+        setDifference(expr1, expr2, "unsolved variable");
+      }
       return myOnlySolveVars;
     }
     Boolean result = compareImmediately(expr1, expr2, type);
     if (result != null) {
       return result;
+    }
+
+    // Variables defined in \let are unfolded if they are compared with something else.
+    // This does not solve anything, so expressions stuck on inference variables are left as they are.
+    if (myNormalize && stuckVar1 == null && stuckVar2 == null) {
+      Expression unfolded1 = unfoldLetVariable(expr1);
+      Expression unfolded2 = unfoldLetVariable(expr2);
+      if ((unfolded1 != expr1 || unfolded2 != expr2) && !isSameVariable(expr1, expr2)) {
+        if (!myNormalCompare) {
+          return compare(unfolded1, unfolded2, type, useType);
+        }
+        if (quickCompare(unfolded1, unfolded2, type)) {
+          return true;
+        }
+      }
     }
 
     // Without this, terms such as x.A and T, where x : R { | A => T }, would be considered different, and the expressions containing them would be normalized.
@@ -602,12 +832,21 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       if (evaluated1 != expr1 || evaluated2 != expr2) {
         return compare(evaluated1, evaluated2, type, useType);
       }
+
+      // If only one of the expressions is a field call or a projection, then it should be evaluated, so that the rest of the expressions is not normalized
+      if (myNormalize && stuckVar1 == null && stuckVar2 == null && isElimination(expr1) != isElimination(expr2)) {
+        boolean isFirst = isElimination(expr1);
+        Expression expr = isFirst ? expr1 : expr2;
+        Expression normalized = expr.normalize(NormalizationMode.WHNF).getUnderlyingExpression();
+        if (normalized != expr && !isElimination(normalized)) {
+          return compare(isFirst ? normalized : expr1, isFirst ? expr2 : normalized, type, useType);
+        }
+      }
     }
 
-    if (stuckVar1 == stuckVar2 && nonNormalizingCompare(expr1, expr2, type)) {
+    if (stuckVar1 == stuckVar2 && quickCompare(expr1, expr2, type)) {
       return true;
     }
-
     if (myOnlySolveVars && (stuckVar1 != null || stuckVar2 != null)) {
       return true;
     }
@@ -630,7 +869,12 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       return true;
     }
 
-    return normalizedCompare(expr1.normalize(NormalizationMode.WHNF), expr2.normalize(NormalizationMode.WHNF), type == null ? null : type.normalize(NormalizationMode.WHNF), useType);
+    Expression normalized1 = expr1.normalize(NormalizationMode.WHNF);
+    Expression normalized2 = expr2.normalize(NormalizationMode.WHNF);
+    if (myProfilerSession != null) {
+      myProfilerSession.addStep(expr1, normalized1, expr2, normalized2, myDifference);
+    }
+    return normalizedCompare(normalized1, normalized2, type == null ? null : type.normalize(NormalizationMode.WHNF), useType);
   }
 
   private Expression substitute(Expression expr) {
@@ -751,6 +995,9 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     }
 
     if (!expr1.getLevels().compare(expr2.getLevels(), CMP.EQ, levelEquations(), mySourceNode)) {
+      if (!myNormalCompare) {
+        setDifference(expr1, expr2, "different levels");
+      }
       initResult(expr1, expr2, expr1.getLevels(), expr2.getLevels());
       return false;
     }
@@ -2186,6 +2433,9 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
           ok = compare(list1.get(i), list2.get(i), substitution != null && link.hasNext() ? link.getType().subst(substitution) : null, true);
         }
         if (!ok) {
+          if (myDifference != null && !myNormalCompare && definition != null && link != null && link.hasNext()) {
+            myDifference = myDifference.inArgument(definition, link.getName());
+          }
           myCMP = origCMP;
           if (initResult(list1.get(i), list2.get(i))) {
             myResult.index = i;
