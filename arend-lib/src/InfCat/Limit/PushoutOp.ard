@@ -453,7 +453,7 @@
                       (inv *>-assoc
                        *> pmap (__ *> opArr-tr ab (d, comp bd idd))
                                (inv (pmap_*>-comm (~>_-> (dmap (Op.Hom __ d) (opArr ab))) _ _)
-                                *> pmap (pmap (~>_-> (dmap (Op.Hom __ d) (opArr ab)))) (hom-nat (\lam q => Straight.toStraight_fromStraight q) (opArr-tr bd (d, idd)))))
+                                *> pmap (pmap (~>_-> (dmap (Op.Hom __ d) (opArr ab)))) (hom-nat {_} {_} {\lam q => Straight.toStraight (Straight.fromStraight q)} (\lam q => Straight.toStraight_fromStraight q) (opArr-tr bd (d, idd)))))
                  *> fam-nat (\lam w => opArr-tr ab (d, w)) xi
             | suf : inv (pmap (~>_-> (dmap (Op.Hom __ d) (opArr ac))) (opArr-tr cd (d, idd)) *> opArr-tr ac (d, comp cd idd))
                     *> inv (pmap+ (\lam q => ~>_-> (dmap (Op.Hom __ d) (opArr ac)) q) (Straight.toStraight_fromStraight b.1))
@@ -464,7 +464,7 @@
                       (inv *>-assoc
                        *> pmap (__ *> opArr-tr ac (d, comp cd idd))
                                (inv (pmap_*>-comm (~>_-> (dmap (Op.Hom __ d) (opArr ac))) _ _)
-                                *> pmap (pmap (~>_-> (dmap (Op.Hom __ d) (opArr ac)))) (hom-nat (\lam q => Straight.toStraight_fromStraight q) (opArr-tr cd (d, idd)))))
+                                *> pmap (pmap (~>_-> (dmap (Op.Hom __ d) (opArr ac)))) (hom-nat {_} {_} {\lam q => Straight.toStraight (Straight.fromStraight q)} (\lam q => Straight.toStraight_fromStraight q) (opArr-tr cd (d, idd)))))
                     *> fam-nat (\lam w => opArr-tr ac (d, w)) xi')
             | mid : inv (opArr-tr (comp ab bd) (d, idd)) *> pmap (\lam h => opYoneda (opArr h)) (sqCell phi) *> opArr-tr (comp ac cd) (d, idd)
                     = pmap (\lam h => Straight.toStraight (comp h idd)) (sqCell phi)

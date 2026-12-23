@@ -71,7 +71,7 @@
   }
   | colimit => CocompletePrecat.applyEquiv catEquiv
   \where {
-    \instance theory : Theory
+    \func signature : Signature \cowith
       | Sort => \Sigma
       | Symb _ => Fin 2
       | domain => \case __ \with {
@@ -80,11 +80,18 @@
       }
       | PredSymb => Empty
       | predDomain => absurd
-      | axioms => arraySubset {Sequent {\this}} (
-          (\lam _ => \Sigma, finSet, nil, equality (apply 1 (apply 0 nil :: var () :: nil)) (var ())) ::
-          (\lam _ => \Sigma, finSet, nil, equality (apply 1 (var () :: apply 0 nil :: nil)) (var ())) ::
-          (\lam _ => Fin 3,  finSet, nil, equality (apply 1 (apply 1 (var 0 :: var 1 :: nil) :: var 2 :: nil)) (apply 1 (var 0 :: apply 1 (var 1 :: var 2 :: nil) :: nil))) ::
-          nil)
+
+    -- | The list has a name, so that it is not copied into every proof that a sequent is an axiom.
+    \func axiomList : Array (Sequent {signature})
+      =>
+        (\lam _ => \Sigma, finSet, nil, equality (apply 1 (apply 0 nil :: var () :: nil)) (var ())) ::
+        (\lam _ => \Sigma, finSet, nil, equality (apply 1 (var () :: apply 0 nil :: nil)) (var ())) ::
+        (\lam _ => Fin 3,  finSet, nil, equality (apply 1 (apply 1 (var 0 :: var 1 :: nil) :: var 2 :: nil)) (apply 1 (var 0 :: apply 1 (var 1 :: var 2 :: nil) :: nil))) ::
+        nil
+
+    \instance theory : Theory
+      | Signature => signature
+      | axioms => arraySubset axiomList
 
     \func catEquiv.{u} : CatEquiv MonoidCat.{u} (ModelCat theory) \cowith
       | LAdj => monoidToMod.functor

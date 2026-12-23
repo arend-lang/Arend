@@ -78,8 +78,12 @@
 
 -- | The representable functor `x ~> -` with values in `\Type u`.
 \func ReprFunctor.{u} {C : \Cat u} (x : C) (y :⁺ C) : \Type u
-  => Straight (hom-leftFib x) (\lam y => inP (x ~> y, idHQEquiv)) y
+  => Straight (hom-leftFib x) (hom-small x) y
   \where {
+    -- | A named lemma keeps terms small: this proof is an argument of every call of {Straight.toStraight} and {Straight.fromStraight}.
+    \lemma hom-small.{u} {C : \Cat u} (x y : C) : IsSmall.{u} (x ~> y)
+      => inP (x ~> y, idHQEquiv)
+
     \func equiv.{u} {C : \Cat u} {x y : C} : QEquiv {ReprFunctor x y} {x ~> y}
       => Straight.equiv
   }
