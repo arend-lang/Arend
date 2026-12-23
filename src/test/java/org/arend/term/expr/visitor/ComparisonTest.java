@@ -324,6 +324,29 @@ public class ComparisonTest extends TypeCheckingTestCase {
     assertFalse(visitor.nonNormalizingCompare(expr, plusZero(Suc(Suc(Ref(xy)))), Nat()));
   }
 
+  @Test
+  public void fieldsWithoutNormalization() {
+    typeCheckModule("""
+      \\record R (A : \\Type)
+      \\func D (A : \\Type) : \\Type => A
+      \\func inst : R Nat \\cowith
+      \\func const => D Nat
+      \\func variable (x : R Nat) => D x.A
+      \\func function => D (R.A {inst})
+      \\func neutral (x : R) => D x.A
+      \\func other (x : R Int) => D x.A
+      """);
+    CompareVisitor visitor = new CompareVisitor(DummyEquations.getInstance(), CMP.EQ, null);
+    assertTrue(visitor.nonNormalizingCompare(getBody("variable"), getBody("const"), null));
+    assertTrue(visitor.nonNormalizingCompare(getBody("const"), getBody("function"), null));
+    assertFalse(visitor.nonNormalizingCompare(getBody("neutral"), getBody("const"), null));
+    assertFalse(visitor.nonNormalizingCompare(getBody("other"), getBody("const"), null));
+  }
+
+  private Expression getBody(String name) {
+    return (Expression) ((FunctionDefinition) getDefinition(name)).getBody();
+  }
+
   private static Expression plusZero(Expression expr) {
     return FunCallExpression.make(Prelude.PLUS, Levels.EMPTY, new ArrayList<>(List.of(expr, Zero())));
   }

@@ -539,6 +539,32 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     else return null;
   }
 
+  /**
+   * Evaluates field calls using only the types of variables and the result types of functions. The bodies of functions are never unfolded.
+   */
+  private static Expression evaluateFieldByType(Expression expr) {
+    if (!(expr instanceof FieldCallExpression fieldCall) || fieldCall.getDefinition().isProperty()) {
+      return expr;
+    }
+
+    Expression origArg = fieldCall.getArgument().getUnderlyingExpression();
+    Expression arg = evaluateFieldByType(origArg);
+    Expression type = null;
+    if (arg instanceof ReferenceExpression refExpr && !(refExpr.getBinding() instanceof EvaluatingBinding)) {
+      type = refExpr.getBinding().getType();
+    } else if (arg instanceof FunCallExpression funCall && funCall.getDefinition().getResultType() instanceof ClassCallExpression classCall && classCall.isImplemented(fieldCall.getDefinition())) {
+      type = funCall.getType();
+    }
+
+    if (type != null && type.getUnderlyingExpression() instanceof ClassCallExpression classCall) {
+      Expression impl = classCall.getImplementation(fieldCall.getDefinition(), arg);
+      if (impl != null) {
+        return evaluateFieldByType(impl.getUnderlyingExpression());
+      }
+    }
+    return arg == origArg ? expr : FieldCallExpression.make(fieldCall.getDefinition(), arg);
+  }
+
   public Boolean compare(Expression expr1, Expression expr2, Expression type, boolean useType) {
     expr1 = expr1.getUnderlyingExpression();
     expr2 = expr2.getUnderlyingExpression();
@@ -567,6 +593,17 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     if (result != null) {
       return result;
     }
+
+    // Without this, terms such as x.A and T, where x : R { | A => T }, would be considered different, and the expressions containing them would be normalized.
+    // Fields are evaluated only if the heads are different, so that expressions are not compared twice.
+    if (!myNormalCompare && !(expr1 instanceof FieldCallExpression fieldCall1 && expr2 instanceof FieldCallExpression fieldCall2 && fieldCall1.getDefinition() == fieldCall2.getDefinition())) {
+      Expression evaluated1 = evaluateFieldByType(expr1);
+      Expression evaluated2 = evaluateFieldByType(expr2);
+      if (evaluated1 != expr1 || evaluated2 != expr2) {
+        return compare(evaluated1, evaluated2, type, useType);
+      }
+    }
+
     if (stuckVar1 == stuckVar2 && nonNormalizingCompare(expr1, expr2, type)) {
       return true;
     }
