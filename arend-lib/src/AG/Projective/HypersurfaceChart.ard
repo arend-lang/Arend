@@ -1,0 +1,92 @@
+{- | Charts of projective hypersurfaces.
+ -   If `F` is a homogeneous polynomial in `n + 1` variables, then the degree 0 part of the localization of `R[x_0, ..., x_n] / (F)` at `x_i`
+ -   is the quotient of the ring of polynomials in `n` variables by the polynomial obtained from `F` by the substitution of 1 for `x_i` ({hypersurfaceChart-equiv}).
+ -}
+
+\import AG.Projective.HypersurfaceSite
+\import AG.Projective.ProjectiveSpace
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Dehomogenize
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.FactorLocalization
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Arith.Nat
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Meta
+\import Paths
+\import Relation.Equivalence
+\open Monoid
+\open SubMonoid
+\open FactorRing (inF, fequiv0)
+
+-- | The class of a variable in the quotient ring.
+\func hypersurfaceVar.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin n) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin n) R} F d) (i : Fin n) : HypersurfaceRing {GradedMPoly (Fin n) R} Fh
+  => inF (mVar i)
+
+-- | The homomorphism that maps the variables to the fractions `x_j / x_i` for `j /= i`.
+\func hypersurfaceChartHom.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d)
+                               (i : Fin (suc n)) {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} (p : hypersurfaceVar Fh i = b)
+  : RingHom (MPoly (Fin n) R) (HomogenLocRing {HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} (powers b))
+  => factorLocMap (principalHomogenIdeal {GradedMPoly (Fin (suc n)) R} (inP (d,Fh))) (inP (1, GradedMPoly.var-homogen {Fin (suc n)} {R} i)) p RingHom.∘ chartHom i idp
+  \where {
+    \lemma surjective.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d}
+                          {i : Fin (suc n)} {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} {p : hypersurfaceVar Fh i = b} : IsSurj (hypersurfaceChartHom Fh i p)
+      => \lam y => \case factorLocMap-surj (principalHomogenIdeal {GradedMPoly (Fin (suc n)) R} (inP (d,Fh))) (inP (1, GradedMPoly.var-homogen {Fin (suc n)} {R} i)) p y \with {
+        | inP (z,q) => inP (QEquiv.ret {chart-equiv i idp} z, pmap (factorLocMap _ _ p) (QEquiv.f_sec {chart-equiv i idp} z) *> q)
+      }
+
+    \lemma kernel.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d}
+                      {i : Fin (suc n)} {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} {p : hypersurfaceVar Fh i = b} {q : MPoly (Fin n) R}
+      : hypersurfaceChartHom Fh i p q = 0 <-> Ideal.closure1 (chart-equiv.setOne i F) q
+      => \have k {z} => factorLocMap-kernel {GradedMPoly (Fin (suc n)) R} Fh (inP (1, GradedMPoly.var-homogen {Fin (suc n)} {R} i)) p {z}
+         \in (\lam e => \case k.1 e \with {
+           | inP (y,r) => Ideal.closure1-lem.2 $ inP (chart-equiv.chartRet idp y.1,
+               inv (chart-equiv.ret_f idp q) *> pmap (chart-equiv.chartRet idp) (inv r) *> RingHom.func-* {chart-equiv.chartRet idp} *> pmap (_ *) Localization.lift_inL *> *-comm)
+         }, \lam c => \case Ideal.closure1-lem.1 c \with {
+           | inP (c,r) => pmap (hypersurfaceChartHom Fh i p) r *> RingHom.func-* {hypersurfaceChartHom Fh i p} *> pmap (\lam x => x * hypersurfaceChartHom Fh i p c) (k.2 $ inP (inverse i d, eval Fh i)) *> Ring.zro_*-left {_} {hypersurfaceChartHom Fh i p c}
+         })
+
+    -- | The fraction `1 / x_i^d`.
+    \func inverse {n : Nat} {R : CRing} (i : Fin (suc n)) (d : Nat) : TwistModule {GradedMPoly (Fin (suc n)) R} (powers (mVar i)) (neg d)
+      => (inl~ (1, pow (mVar i) d, inP (d,idp)), inP ((1, pow (mVar i) d, inP (d,idp)), idp, d,
+            transport (GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} _) NatSemiring.ide-left $ GradedCRing.homogen-pow {GradedMPoly (Fin (suc n)) R} (GradedMPoly.var-homogen i) {d},
+            factorLocMap-kernel.shift-degree {GradedMPoly (Fin (suc n)) R} {1} {d} {0} {d} (GradedCRing.homogen-ide {GradedMPoly (Fin (suc n)) R}) idp))
+
+    \lemma eval {n : Nat} {R : CRing} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (i : Fin (suc n))
+      : (inverse i d).1 * locR F = (chartHom i idp (chart-equiv.setOne i F)).1
+      => (later $ ~-lequiv1 {GradedMPoly (Fin (suc n)) R} {powers (mVar i)} {1 * F, pow (mVar i) d * 1, _} {F, pow (mVar i) d, inP (d,idp)} equation.cMonoid) *> inv (pmap __.1 (chart-equiv.setOne-chartHom idp F) *> dehomogenize.on-homogen {_} {_} {_} {chartHom.constHom} {\lam j => mVar j} {GradedMPoly.var-homogen} {mVar i} {chartHom.varHomogen idp} Fh *>
+          pmap (\lam y => inl~ {GradedMPoly (Fin (suc n)) R} {powers (mVar i)} (y, pow (mVar i) d, inP (d,idp))) (chart-equiv.eval-vars F))
+  }
+
+-- | The homomorphism from the quotient of the ring of polynomials by the polynomial `G` obtained from `F` by the substitution of 1 for `x_i`.
+\func hypersurfaceChart.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d)
+                            (i : Fin (suc n)) {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} (p : hypersurfaceVar Fh i = b) {G : MPoly (Fin n) R} (q : chart-equiv.setOne i F = G)
+  : RingHom (FactorRing (Ideal.closure1 G)) (HomogenLocRing {HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} (powers b))
+  => factor-lift (hypersurfaceChartHom Fh i p) \lam {a} c => (hypersurfaceChartHom.kernel {n} {R} {F} {d} {Fh} {i} {b} {p}).2 $ transportInv (\lam G => Ideal.closure1 G a) q c
+
+\lemma hypersurfaceChart-equiv.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d}
+                                   {i : Fin (suc n)} {b : HypersurfaceRing {GradedMPoly (Fin (suc n)) R} Fh} {p : hypersurfaceVar Fh i = b} {G : MPoly (Fin n) R} {q : chart-equiv.setOne i F = G}
+  : IsEquiv (hypersurfaceChart Fh i p q)
+  => IsEquiv.fromInjSurj (AddGroupHom.injective {hypersurfaceChart Fh i p q} \lam {a} => \case \elim a \with {
+      | in~ a => \lam e => fequiv0 {Ideal.closure1 G} $ transport (\lam G => Ideal.closure1 G a) q $ (hypersurfaceChartHom.kernel {n} {R} {F} {d} {Fh} {i} {b} {p}).1 e
+    }) \lam y => \case hypersurfaceChartHom.surjective {n} {R} {F} {d} {Fh} {i} {b} {p} y \with {
+      | inP (a,r) => inP (inF a, r)
+    }

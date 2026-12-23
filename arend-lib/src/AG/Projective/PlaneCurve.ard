@@ -1,0 +1,107 @@
+{- | Plane curves over an arbitrary commutative ring `R`.
+ -   The curve is defined by a homogeneous polynomial `F` in three variables and presented by {planeCurveSite}.
+ -   It is a closed subscheme of the projective plane ({planeCurveIncl-closed}), separated ({planeCurve-separated}), and quasi-compact ({planeCurve-quasiCompact}).
+ -   If `F` is a regular element of positive degree `d`, then the cohomology of the structure sheaf is `R` in degree 0 ({planeCurveCohomology-zero}),
+ -   a free module of rank `(d - 1)(d - 2) / 2` in degree 1 ({planeCurveCohomology-one}), and it is trivial in degrees greater than 1 ({planeCurveCohomology-vanish}).
+ -}
+
+\import AG.Projective.Cohomology
+\import AG.Projective.FiniteProj
+\import AG.Projective.HypersurfaceCohomology
+\import AG.Projective.HypersurfaceSite
+\import AG.Projective.NegativeExponent
+\import AG.Projective.ProjectiveSpace
+\import AG.Projective.Separated
+\import AG.SchemeSite
+\import AG.SchemeSite.ClosedImmersion
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.Separated
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Semiring
+\import Arith.Nat
+\import Combinatorics.Binom
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\open FactorRing (inF)
+
+-- | The graded coordinate ring of the plane curve `F = 0`.
+\func PlaneCurveRing.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d) : GradedCRing.{u}
+  => HypersurfaceRing {GradedMPoly (Fin 3) R} Fh
+
+-- | The coordinates generate elements of positive degree of the graded coordinate ring.
+\lemma planeCurve-generates.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d) : GeneratesPositive {PlaneCurveRing Fh} (map inF projVars)
+  => generatesPositive-factor {GradedMPoly (Fin 3) R} (principalHomogenIdeal (inP (d,Fh))) $
+      GeneratesPositive.fromGenerators {GradedMPoly (Fin 3) R} (\lam j => inP (0, GradedMPoly.var-homogen j)) GradedMPoly.generated
+
+-- | The plane curve `F = 0`.
+\func planeCurveSite.{u} (R : CRing.{u}) {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d) : SchemeSite.{u} (FacePreorder 3)
+  => projectiveHypersurfaceSite 2 R Fh
+
+-- | The plane curve is the projective spectrum of its graded coordinate ring.
+\func planeCurve-iso.{u} (R : CRing.{u}) {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d)
+  => finiteProj-idealIso (PlaneCurveRing Fh) (map inF projVars) (hypersurfaceSite.classes-homogen {GradedMPoly (Fin 3) R} GradedMPoly.var-homogen Fh) (planeCurve-generates Fh)
+
+-- | The embedding of the plane curve into the projective plane.
+\func planeCurveIncl.{u} (R : CRing.{u}) {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d) : SchemeSiteHom (SatSite (planeCurveSite R Fh)) (projectiveSpaceSite 2 R)
+  => hypersurfaceIncl (GradedMPoly (Fin 3) R) projVars GradedMPoly.var-homogen Fh
+
+\lemma planeCurveIncl-closed.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d} : IsClosedImmersion (planeCurveIncl R Fh)
+  => hypersurfaceIncl-closed {GradedMPoly (Fin 3) R} {3} {projVars} {GradedMPoly.var-homogen} {F} {d} {Fh}
+
+\lemma planeCurve-separated.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d} : IsSeparated (SatSite (planeCurveSite R Fh))
+  => finiteProjSite-separated
+
+\lemma planeCurve-quasiCompact.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d} : IsQuasiCompact (SatSite (planeCurveSite R Fh))
+  => finiteProjSite-quasiCompact
+
+-- | The cohomology of the structure sheaf of the plane curve as a module over `R`.
+\func planeCurveCohomology.{u} (R : CRing.{u}) {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d) (p : Nat) : LModule.{u} R
+  => hypersurfaceCohomology 2 R Fh p
+
+-- | Global functions on the plane curve are constants.
+\lemma planeCurveCohomology-zero.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d} (Fr : CMonoid.IsRegularElem F) (d>0 : 0 < d)
+  : IsEquiv (\lam (r : R) => r *c {planeCurveCohomology R Fh 0} hypersurfaceUnit 2 R Fh)
+  => hypersurfaceCohomology-zero.{u} {0} {R} {F} {d} {Fh} Fr d>0
+
+-- | The arithmetic genus of a plane curve of degree `d`.
+\func planeGenus (d : Nat) : Nat
+  => binom (pred d) 2
+  \where {
+    \lemma formula {d : Nat} : 2 * planeGenus (suc (suc d)) = suc d * d \elim d
+      | 0 => idp
+      | suc d => NatSemiring.ldistr *> pmap2 (\lam (x y : Nat) => 2 * x + y) (binom.binom_1 {suc d}) (formula {d}) *> equation.cSemiring
+  }
+
+-- | The basis of the first cohomology of the plane curve.
+\func planeCurveBasis.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d) (Fr : CMonoid.IsRegularElem F) (d>0 : 0 < d) : Array (planeCurveCohomology R Fh 1) (planeGenus d)
+  => \lam j => hypersurfaceTopClass.{u} {0} Fh Fr (index d>0 j)
+  \where {
+    \func index {d : Nat} (d>0 : 0 < d) : QEquiv {Fin (planeGenus d)} {NegativeExponent 2 (neg d)} \elim d
+      | suc d => symQEquiv (negativeExponent-equiv 2 d)
+  }
+
+-- | The first cohomology of a plane curve of degree `d` is a free module of rank `(d - 1)(d - 2) / 2`.
+\lemma planeCurveCohomology-one.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d} {Fr : CMonoid.IsRegularElem F} {d>0 : 0 < d}
+  : LModule.IsBasis {planeCurveCohomology R Fh 1} (planeCurveBasis Fh Fr d>0)
+  => LModule.IsBasis<->IsBasisSet.2 $ LModule.IsBasisSet-equiv {planeCurveCohomology R Fh 1} (planeCurveBasis.index d>0) $ hypersurfaceCohomology-top.{u} {0} {R} {F} {d} {Fh} {Fr}
+
+-- | The cohomology of a plane curve in degrees greater than 1 is trivial.
+\lemma planeCurveCohomology-vanish.{u} {R : CRing.{u}} {F : MPoly (Fin 3) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} F d} (Fr : CMonoid.IsRegularElem F) {p : Nat} (p>1 : 1 < p) (x : planeCurveCohomology R Fh p) : x = 0
+  => hypersurfaceCohomology-middle.{u} {1} {R} {F} {d} {Fh} Fr (\lam q => \case transport (1 <) q p>1 \with {}) (\lam q => <-irreflexive $ rewrite q in p>1) x

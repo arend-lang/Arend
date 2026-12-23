@@ -1,0 +1,118 @@
+{- | The scheme site of a projective hypersurface.
+ -   If `F` is a homogeneous element of a graded ring `B`, then `B / (F)` is a graded ring, and
+ -   the finite projective site {hypersurfaceSite} of this ring is isomorphic to the closed subsite defined by the ideal of the hypersurface `F = 0` ({hypersurfaceSite-iso}).
+ -   In particular, it is a closed subscheme of the finite projective site of `B` ({hypersurfaceIncl-closed}).
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.GradedMap
+\import AG.Projective.Hypersurface
+\import AG.SchemeSite
+\import AG.SchemeSite.ClosedImmersion
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import AG.SchemeSite.Vanishing
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.FactorLocalization
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Category
+\import Data.Array
+\import Data.Bool
+\import Equiv
+\import Function(IsSurj)
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open SubMonoid
+\open FactorRing (inF, fequiv)
+\open hypersurface
+
+-- | The quotient of a graded ring by a homogeneous element.
+\func HypersurfaceRing.{u} {R : GradedCRing.{u}} {F : R} {d : Nat} (Fh : isHomogen F d) : GradedCRing.{u}
+  => GradedFactorRing (principalHomogenIdeal (inP (d,Fh)))
+
+-- | The finite projective site of the quotient of a graded ring by a homogeneous element.
+\func hypersurfaceSite.{u} (R : GradedCRing.{u}) {n : Nat} (x : Array R n) (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d) : SchemeSite.{u} (FacePreorder n)
+  => finiteProjSite (HypersurfaceRing Fh) (map inF x) (hypersurfaceSite.classes-homogen xh Fh)
+  \where {
+    \lemma classes-homogen.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d) (i : Fin n) : isHomogen {HypersurfaceRing Fh} (inF (x i)) 1
+      => inP (x i, xh i, idp)
+  }
+
+-- | The homomorphism from sections over a face to sections of the hypersurface over the same face.
+\func hypersurfaceRestrict.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d) (T : Fin n -> Bool)
+  : RingHom (HomogenLocRing (powers (faceProd x T))) (HomogenLocRing {HypersurfaceRing Fh} (powers (faceProd {HypersurfaceRing Fh} (map inF x) T)))
+  => factorLocMap (principalHomogenIdeal (inP (d,Fh))) (inP (_, faceProd.isHomogen xh T)) (faceProd-map {R} {HypersurfaceRing Fh} (factorHom {principalHomogenIdeal (inP (d,Fh))}) x T)
+  \where {
+    \lemma faceProd-map {R S : CRing} (f : RingHom R S) {n : Nat} (x : Array R n) (T : Fin n -> Bool) : f (faceProd x T) = faceProd (map f x) T
+      => f.func-BigProd *> S.BigProd-ext \lam i => later $ cases (T i) \with {
+        | true => idp
+        | false => f.func-ide
+      }
+
+    \lemma surjective.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {F : R} {d : Nat} {Fh : isHomogen F d} {T : Fin n -> Bool}
+      : IsSurj (hypersurfaceRestrict xh Fh T)
+      => factorLocMap-surj (principalHomogenIdeal (inP (d,Fh))) _ _
+
+    \lemma kernel.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {F : R} {d : Nat} {Fh : isHomogen F d} {T : Fin n -> Bool} {z : HomogenLocRing (powers (faceProd x T))}
+      : hypersurfaceRestrict xh Fh T z = 0 <-> imageIdeal (powers (faceProd x T)) Fh z
+      => (\lam e => \case (factorLocMap-kernel Fh _ _).1 e \with {
+            | inP (y,p) => inP (y, ext p)
+          }, \lam (inP (y,p)) => (factorLocMap-kernel Fh _ _).2 $ inP (y, pmap __.1 p))
+
+    \lemma natural.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {F : R} {d : Nat} {Fh : isHomogen F d} {T U : Face n} (UT : U <= T) {z : HomogenLocRing (powers (faceProd x T.1))}
+      : (hypersurfaceSite R x xh Fh).R.Func {T} {U} UT (hypersurfaceRestrict xh Fh T.1 z) = hypersurfaceRestrict xh Fh U.1 ((finiteProjSite R x xh).R.Func {T} {U} UT z)
+      => ext $ locMap.unique {_} {_} {_}
+          {Proj.SpecStructureSheaf.Func ((faceIncl {HypersurfaceRing Fh} (map inF x) (hypersurfaceSite.classes-homogen xh Fh)).func-<= {U} {T} UT) RingHom.∘ quotientMap xh Fh T.1} {quotientMap xh Fh U.1 RingHom.∘ Proj.SpecStructureSheaf.Func ((faceIncl x xh).func-<= {U} {T} UT)}
+          (\lam b => pmap (Proj.SpecStructureSheaf.Func _) locMap.on-locR *> gradedPrehom.func-locR _ *> inv (pmap (quotientMap xh Fh U.1) (gradedPrehom.func-locR _) *> locMap.on-locR)) z.1
+
+    -- | The underlying map of localizations.
+    \func quotientMap.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d) (T : Fin n -> Bool)
+      => locMap (factorHom {principalHomogenIdeal (inP (d,Fh))}) (factorLocMap.divides {R} {principalHomogenIdeal (inP (d,Fh))} (faceProd-map {R} {HypersurfaceRing Fh} (factorHom {principalHomogenIdeal (inP (d,Fh))}) x T))
+  }
+
+-- | Sections of the hypersurface over a face are the quotient of sections over this face by the ideal of the hypersurface.
+\func hypersurfaceSections.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d) (T : Fin n -> Bool)
+  : RingHom (FactorRing (imageIdeal (powers (faceProd x T)) Fh)) (HomogenLocRing {HypersurfaceRing Fh} (powers (faceProd {HypersurfaceRing Fh} (map inF x) T)))
+  => factor-lift {imageIdeal (powers (faceProd x T)) Fh} (hypersurfaceRestrict xh Fh T) \lam Ia => hypersurfaceRestrict.kernel.2 Ia
+
+\lemma hypersurfaceSections-equiv.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {F : R} {d : Nat} {Fh : isHomogen F d} {T : Fin n -> Bool}
+  : IsEquiv (hypersurfaceSections xh Fh T)
+  => IsEquiv.fromInjSurj (\lam {a} {b} => \case \elim a, \elim b \with {
+      | in~ a, in~ b => \lam p => fequiv {imageIdeal (powers (faceProd x T)) Fh} $ (hypersurfaceRestrict.kernel {R} {n} {x} {xh} {F} {d} {Fh} {T}).1 $ AddGroupHom.func-minus {hypersurfaceRestrict xh Fh T} *> AddGroup.toZero p
+    }) \lam b => \case hypersurfaceRestrict.surjective {_} {_} {_} {xh} {_} {_} {Fh} {T} b \with {
+      | inP (a,p) => inP (inF a, p)
+    }
+
+-- | The closed subsite defined by the ideal of a hypersurface is isomorphic to the finite projective site of the quotient ring.
+\func hypersurfaceSite-iso.{u} (R : GradedCRing.{u}) {n : Nat} (x : Array R n) (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d)
+  => orderIso-iso {VanishingSite (hypersurfaceIdeal R x xh Fh)} {hypersurfaceSite R x xh Fh} (\lam T => T) (\lam {_} {_} => <->refl) (\lam T => inP (T,idp)) (\lam T => hypersurfaceSections xh Fh T.1) (\lam T => hypersurfaceSections-equiv)
+      \lam {T} {U} UT z => \case \elim z \with {
+        | in~ z => hypersurfaceRestrict.natural {_} {_} {_} {xh} {_} {_} {Fh} {T} {U} UT {z}
+      }
+
+-- | The hypersurface `F = 0` as a morphism into the finite projective site.
+\func hypersurfaceIncl.{u} (R : GradedCRing.{u}) {n : Nat} (x : Array R n) (xh : \Pi (i : Fin n) -> isHomogen (x i) 1) {F : R} {d : Nat} (Fh : isHomogen F d)
+  : SchemeSiteHom (SatSite (hypersurfaceSite R x xh Fh)) (finiteProjSite R x xh)
+  => satVanishingIncl (hypersurfaceIdeal R x xh Fh) SchemeSiteHom.∘ satFunc (Iso.hinv {hypersurfaceSite-iso R x xh Fh})
+
+-- | The hypersurface is a closed subscheme.
+\lemma hypersurfaceIncl-closed.{u} {R : GradedCRing.{u}} {n : Nat} {x : Array R n} {xh : \Pi (i : Fin n) -> isHomogen (x i) 1} {F : R} {d : Nat} {Fh : isHomogen F d}
+  : IsClosedImmersion (hypersurfaceIncl R x xh Fh)
+  => closed-comp {SatSite (hypersurfaceSite R x xh Fh)} {SatSite (VanishingSite (hypersurfaceIdeal R x xh Fh))} {finiteProjSite R x xh} satVanishing-closed
+      (iso-closed {SatSite (hypersurfaceSite R x xh Fh)} {SatSite (VanishingSite (hypersurfaceIdeal R x xh Fh))} (SatFunctor.Func-iso (Iso.reverse {hypersurfaceSite-iso R x xh Fh})))

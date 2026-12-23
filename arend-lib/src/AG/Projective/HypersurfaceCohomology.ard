@@ -1,0 +1,286 @@
+{- | The cohomology of the structure sheaf of a hypersurface `F = 0` in the projective space over an arbitrary commutative ring `R`.
+ -   The hypersurface is presented by {projectiveHypersurfaceSite}, and `F` is a regular homogeneous polynomial of degree `d`.
+ -   The cohomology is computed using the short exact sequence `0 -> O(-d) -> O -> O_F -> 0` of presheaves ({hypersurfaceExact}).
+ -   In the projective space of dimension `n >= 2`, `H^0` is free on the unit if `d > 0` ({hypersurfaceCohomology-zero}), `H^p` vanishes if `p` is neither 0 nor `n - 1` ({hypersurfaceCohomology-middle}),
+ -   and the connecting map identifies `H^(n-1)` with the top cohomology of `O(-d)` ({hypersurfaceConnecting-equiv}), which gives its basis ({hypersurfaceCohomology-top}).
+ -}
+
+\import AG.Projective.Cohomology
+\import AG.Projective.FiniteProj
+\import AG.Projective.Hypersurface
+\import AG.Projective.HypersurfaceSite
+\import AG.Projective.LaurentPresheaf
+\import AG.Projective.ProjectiveSpace
+\import AG.Projective.Separated
+\import AG.Projective.Twist
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.Exact
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.LongExact
+\import Algebra.Module.ModuleIso
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Graded.Twist
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.Regular
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Data.Bool
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Lattice.SubsetLattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Topology.Locale.PreorderSite
+\open SubMonoid
+
+-- | The hypersurface `F = 0` in the projective space.
+\func projectiveHypersurfaceSite.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) : SchemeSite.{u} (FacePreorder (suc n))
+  => hypersurfaceSite (GradedMPoly (Fin (suc n)) R) projVars GradedMPoly.var-homogen Fh
+
+-- | The multiplication by `F` as a map from `O(-d)` to `O`.
+\func faceMultiply.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) : LinearPresheafHom (facePresheaf.{u} m R (neg d)) (facePresheaf.{u} m R 0) \cowith
+  | homOver S => \new LinearMap {
+    | func z => (z.1 * locR F, IsTwisted.ofHomogen {_} {_} {multiplyBy {GradedMPoly (Fin m) R} (powers (varProd {m} {R} S)) Fh z})
+    | func-+ => ext rdistr
+    | func-*c => ext *-assoc
+  }
+  | homOver-natural {T} {S} ST {z} => ext $ pmap (_ *) (inv $ faceRestrict.on-poly \lam i => ST {i}) *> inv (faceRestrict (\lam i => ST {i})).func-*
+
+\lemma faceMultiply-inj.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d} (Fr : CMonoid.IsRegularElem F) (S : Fin m -> Bool) : IsInj (faceMultiply.{u} Fh S)
+  => \lam {z} {z'} p => ext $ regular-localization LocRing.isLocalization Fr $ *-comm *> pmap __.1 p *> *-comm
+
+-- | The presheaf which computes the cohomology of the structure sheaf of the hypersurface.
+\func hypersurfacePresheaf.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) : LinearPresheaf.{u} R (SubsetSemilattice m)
+  => cokernelPresheaf.{u} {R} {SubsetSemilattice m} {facePresheaf.{u} m R (neg d)} {facePresheaf.{u} m R 0} (faceMultiply.{u} Fh)
+
+\lemma hypersurfaceExact.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d} (Fr : CMonoid.IsRegularElem F)
+  : ShortExactPresheaves.{u} {R} {SubsetSemilattice m} {facePresheaf.{u} m R (neg d)} {facePresheaf.{u} m R 0} {hypersurfacePresheaf.{u} Fh} (faceMultiply.{u} Fh) (cokernelMap.{u} {R} {SubsetSemilattice m} {facePresheaf.{u} m R (neg d)} {facePresheaf.{u} m R 0} (faceMultiply.{u} Fh))
+  => cokernelShortExact.{u} {R} {SubsetSemilattice m} {facePresheaf.{u} m R (neg d)} {facePresheaf.{u} m R 0} (faceMultiply.{u} Fh) (faceMultiply-inj Fr)
+
+-- | Constants determine global functions on the hypersurface.
+\func hypersurfaceScalars.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) : RingHom R (SatSite (projectiveHypersurfaceSite.{u} n R Fh)).toScheme.GlobalSections
+  => siteScalars {projectiveHypersurfaceSite.{u} n R Fh} (\lam S => scalar Fh S.1) \lam {T} {S} TS r =>
+      hypersurfaceRestrict.natural.{u} {GradedMPoly (Fin (suc n)) R} {suc n} {projVars} {GradedMPoly.var-homogen} {F} {d} {Fh} {S} {T} TS {faceConst S.1 r} *> pmap (hypersurfaceRestrict {GradedMPoly (Fin (suc n)) R} GradedMPoly.var-homogen Fh T.1) (const-natural TS r)
+  \where {
+    \lemma const-natural.{u} {n : Nat} {R : CRing.{u}} {S T : Face (suc n)} (TS : T <= S) (r : R) : (projectiveSpaceSite.{u} n R).R.Func {S} {T} TS (faceConst S.1 r) = faceConst T.1 r
+      => ext $ twistingSheaf.Func_locR.{u} {GradedMPoly (Fin (suc n)) R} {faceIncl projVars GradedMPoly.var-homogen T} {faceIncl projVars GradedMPoly.var-homogen S} ((faceIncl projVars GradedMPoly.var-homogen).func-<= {T} {S} TS)
+
+    \func scalar.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) (S : Fin m -> Bool)
+      => hypersurfaceRestrict {GradedMPoly (Fin m) R} {m} {projVars} GradedMPoly.var-homogen Fh S RingHom.∘ faceConst S
+  }
+
+-- | The structure sheaf of the hypersurface is presented by {hypersurfacePresheaf}.
+\func hypersurfacePresentation.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d)
+  : CechPresentation (structureBundle (projectiveHypersurfaceSite.{u} n R Fh)) (hypersurfaceScalars.{u} n R Fh) (hypersurfacePresheaf.{u} Fh) \cowith
+  | domain S => ∃ (i : Fin (suc n)) (S i = true)
+  | domain-down p (inP (i,Si)) => inP (i, p Si)
+  | element {S} Sd => (S,Sd)
+  | element-mono p _ _ => p
+  | element-meet {S} {T} Sd Td c {U} US UT => cover-inj {(projectiveHypersurfaceSite.{u} n R Fh).toSite} {U} {_} {\lam i => S i or T i, c} (\lam {_} => finiteProjSite-separated.union-univ {suc n} {S,Sd} {T,Td} {U} (\lam {_} => US) (\lam {_} => UT) {_}) idp
+  | scalar {S} _ => hypersurfaceScalars.scalar Fh S
+  | scalar-char _ {k} => idp
+  | value {S} _ => value Fh S
+  | value_*c {S} _ {k} {x} => (value Fh S).func-*c {k} {x}
+  | value-equiv {S} _ => value-equiv {_} {_} {_} {_} {Fh} S
+  | value-natural {T} {S} TS Td Sd {x} => \case \elim x \with {
+    | in~ x => pmap (hypersurfaceRestrict {GradedMPoly (Fin (suc n)) R} GradedMPoly.var-homogen Fh T) (fraction-natural {n} {R} {T,Td} {S,Sd} (\lam {i} => TS {i}) x) *>
+                inv (hypersurfaceRestrict.natural {GradedMPoly (Fin (suc n)) R} {suc n} {projVars} {GradedMPoly.var-homogen} {F} {d} {Fh} {S,Sd} {T,Td} TS {toFraction S x})
+  }
+  \where {
+    \func ringMap.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) (S : Fin m -> Bool)
+      => hypersurfaceRestrict {GradedMPoly (Fin m) R} {m} {projVars} GradedMPoly.var-homogen Fh S
+
+    \func target.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) (S : Fin m -> Bool) : LModule.{u} R
+      => LModule.pullback (hypersurfaceScalars.scalar Fh S) (RingLModule (RingHom.Cod {ringMap Fh S}))
+
+    -- | Elements of degree 0 are elements of the homogeneous localization.
+    \func toFraction.{u} {m : Nat} {R : CRing.{u}} (S : Fin m -> Bool) (z : faceSections.{u} R 0 S) : HomogenLocRing {GradedMPoly (Fin m) R} (powers (faceProd {GradedMPoly (Fin m) R} projVars S))
+      => (z.1, IsTwisted.toHomogen z.2)
+
+    \lemma fraction-natural.{u} {n : Nat} {R : CRing.{u}} {T S : Face (suc n)} (TS : T <= S) (x : faceSections.{u} R 0 S.1)
+      : toFraction T.1 (LinearPresheaf.restrict {facePresheaf.{u} (suc n) R 0} {T.1} {S.1} (\lam {i} => TS {i}) x) = (projectiveSpaceSite.{u} n R).R.Func {S} {T} TS (toFraction S.1 x)
+      => ext $ projectivePresentation.restrict-char {n} {R} {T} {S} (\lam {i} => TS {i}) x.1
+
+    \func sectionMap.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) (S : Fin m -> Bool) : LinearMap (faceSections.{u} R 0 S) (target.{u} Fh S) \cowith
+      | func z => ringMap Fh S (toFraction S z)
+      | func-+ {z} {z'} => (ringMap Fh S).func-+ {toFraction S z} {toFraction S z'}
+      | func-*c {r} {z} => (ringMap Fh S).func-* {faceConst S r} {toFraction S z}
+
+    \lemma sectionMap-kernel.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d} {S : Fin m -> Bool} {z : faceSections.{u} R 0 S}
+      : sectionMap.{u} Fh S z = 0 <-> ImageLModule (faceMultiply.{u} Fh S) z
+      => \have k => hypersurfaceRestrict.kernel.{u} {GradedMPoly (Fin m) R} {m} {projVars} {GradedMPoly.var-homogen} {F} {d} {Fh} {S} {toFraction S z} \in
+          (\lam p => \case k.1 p \with {
+            | inP (y,q) => inP (y, ext $ pmap __.1 q)
+          }, \lam (inP (y,q)) => k.2 $ inP (y, ext $ pmap __.1 q))
+
+    \func value.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d) (S : Fin m -> Bool) : LinearMap (LinearPresheaf.sections {hypersurfacePresheaf.{u} Fh} S) (target.{u} Fh S)
+      => quotientLift (ImageLModule (faceMultiply.{u} Fh S)) {target.{u} Fh S} (sectionMap.{u} Fh S) \lam q => sectionMap-kernel.2 q
+
+    \lemma value-equiv.{u} {m : Nat} {R : CRing.{u}} {F : MPoly (Fin m) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin m) R} F d} (S : Fin m -> Bool) : IsEquiv (value.{u} Fh S)
+      => IsEquiv.fromInjSurj
+          (AddGroupHom.injective {value.{u} Fh S} \lam {x} => \case \elim x \with {
+            | in~ x => \lam p => (quotientClass-zero {R} {faceSections.{u} R 0 S} {ImageLModule (faceMultiply.{u} Fh S)}).2 $ sectionMap-kernel.1 p
+          })
+          \lam y => \case hypersurfaceRestrict.surjective y \with {
+            | inP (z,p) => inP (quotientClass (z.1, IsTwisted.ofHomogen {_} {_} {z}), p)
+          }
+  }
+
+-- | The cohomology of the structure sheaf of the hypersurface as a module over `R`.
+\sfunc hypersurfaceCohomology.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (p : Nat) : LModule.{u} R
+  => LModule.pullback (hypersurfaceScalars.{u} n R Fh) $ cohomology {SatSite (projectiveHypersurfaceSite.{u} n R Fh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (structureBundle (projectiveHypersurfaceSite.{u} n R Fh))) p
+
+-- | The Čech cohomology which computes {hypersurfaceCohomology}.
+\func hypersurfaceCech.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (p : Nat) : LModule.{u} R
+  => cechCohomology (hypersurfacePresheaf.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n)) p
+  \where {
+    \func CechComplex.{u} (n : Nat) {R : CRing.{u}} (A : LinearPresheaf.{u} R (SubsetSemilattice (suc n))) : CochainComplex.{u} R
+      => cechComplex A emptySubset (map singleSubset (projectiveCech.vertices n))
+
+    \func inclMap.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) : CochainMap (CechComplex.{u} n (facePresheaf.{u} (suc n) R (neg d))) (CechComplex.{u} n (facePresheaf.{u} (suc n) R 0))
+      => shiftMap (cechHom {R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R (neg d)} {facePresheaf.{u} (suc n) R 0} (faceMultiply.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n)))
+
+    \func projMap.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) : CochainMap (CechComplex.{u} n (facePresheaf.{u} (suc n) R 0)) (CechComplex.{u} n (hypersurfacePresheaf.{u} Fh))
+      => shiftMap (cechHom {R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R 0} {hypersurfacePresheaf.{u} Fh} (quotientHom.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n)))
+
+    -- | The short exact sequence of Čech complexes.
+    \lemma exact.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d} (Fr : CMonoid.IsRegularElem F)
+      : ShortExactComplexes.{u} {R} {CechComplex.{u} n (facePresheaf.{u} (suc n) R (neg d))} {CechComplex.{u} n (facePresheaf.{u} (suc n) R 0)} {CechComplex.{u} n (hypersurfacePresheaf.{u} Fh)} (inclMap.{u} Fh) (projMap.{u} Fh)
+      => cechShortExact.{u} {R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R (neg d)} {facePresheaf.{u} (suc n) R 0} {hypersurfacePresheaf.{u} Fh} {faceMultiply.{u} Fh} {quotientHom.{u} Fh} (hypersurfaceExact.{u} {suc n} {R} {F} {d} {Fh} Fr) emptySubset (map singleSubset (projectiveCech.vertices n))
+
+    \func quotientHom.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) : LinearPresheafHom (facePresheaf.{u} (suc n) R 0) (hypersurfacePresheaf.{u} Fh)
+      => cokernelMap.{u} {R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R (neg d)} {facePresheaf.{u} (suc n) R 0} (faceMultiply.{u} Fh)
+
+    -- | The map from the cohomology of the projective space.
+    \func restrictMap.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (p : Nat) : LinearMap (projectiveCech.{u} n R 0 p) (hypersurfaceCech.{u} n R Fh p)
+      => cechCohomologyHom {R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R 0} {hypersurfacePresheaf.{u} Fh} (quotientHom.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n)) p
+
+    \func connecting.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (Fr : CMonoid.IsRegularElem F) (p : Nat)
+      : LinearMap (hypersurfaceCech.{u} n R Fh p) (projectiveCech.{u} n R (neg d) (suc p))
+      => ShortExactComplexes.connecting {exact.{u} {n} {R} {F} {d} {Fh} Fr} p
+
+    \lemma restrictMap-equiv.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc (suc (suc n)))) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc (suc (suc n)))) R} F d} (Fr : CMonoid.IsRegularElem F) (d>0 : 0 < d)
+      : IsEquiv (restrictMap.{u} Fh 0)
+      => ShortExactComplexes.proj-equiv {exact.{u} {suc (suc n)} {R} {F} {d} {Fh} Fr} {0} (zero-vanish d>0) (projectiveCohomology-middle.cech.{u} {suc (suc n)} {R} {neg d} {1} (\case __ \with {}) (\case __ \with {}))
+
+    \lemma zero-vanish.{u} {n : Nat} {R : CRing.{u}} {d : Nat} (d>0 : 0 < d) (x : projectiveCech.{u} (suc n) R (neg d) 0) : x = zro {projectiveCech.{u} (suc n) R (neg d) 0}
+      => equiv-trivial {R} {IModule (homogenPart.{u} (suc (suc n)) R (neg d))} {projectiveCech.{u} (suc n) R (neg d) 0} (projectiveZero.toCech.{u} (suc n) R (neg d)) projectiveZero.toCech-equiv.{u} (projectiveCohomology-zero-vanish.negative-trivial.{u} {suc (suc n)} {R} (neg_<0 d>0)) x
+
+    \lemma neg_<0 {d : Nat} (p : 0 < d) : neg d < 0 \elim d, p
+      | suc d, _ => idp
+  }
+
+-- | The canonical map from the Čech cohomology to the cohomology of the hypersurface.
+\func hypersurfaceCechMap.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (p : Nat) : LinearMap (hypersurfaceCech.{u} n R Fh p) (hypersurfaceCohomology.{u} n R Fh p)
+  => (withEquiv.{u} n R Fh p).1
+  \where {
+    \func siteMap.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (p : Nat)
+      : LinearMap (hypersurfaceCech.{u} n R Fh p) (LModule.pullback (hypersurfaceScalars.{u} n R Fh) $ cohomology {SatSite (projectiveHypersurfaceSite.{u} n R Fh)} finiteProjSite-quasiCompact finiteProjSite-separated (SatModule (structureBundle (projectiveHypersurfaceSite.{u} n R Fh))) p)
+      => siteCohomology {projectiveHypersurfaceSite.{u} n R Fh} finiteProjSite-quasiCompact finiteProjSite-separated {structureBundle (projectiveHypersurfaceSite.{u} n R Fh)} {R} {hypersurfaceScalars.{u} n R Fh} {SubsetSemilattice (suc n)} {hypersurfacePresheaf.{u} Fh} (hypersurfacePresentation.{u} n R Fh) {emptySubset {suc n}} {suc n} {map singleSubset (projectiveCech.vertices n)}
+          (\lam j => projectiveCechMap.absurdSubset) (\lam j => inP (j, singleSubset.member j)) (\lam S => cover {n} {R} {F} {d} {Fh} S) p
+
+    \lemma siteMap-equiv.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d} {p : Nat} : IsEquiv (siteMap.{u} n R Fh p)
+      => siteCohomology-equiv {projectiveHypersurfaceSite.{u} n R Fh} finiteProjSite-quasiCompact finiteProjSite-separated {structureBundle (projectiveHypersurfaceSite.{u} n R Fh)} {R} {hypersurfaceScalars.{u} n R Fh} {SubsetSemilattice (suc n)} {hypersurfacePresheaf.{u} Fh} (hypersurfacePresentation.{u} n R Fh) {emptySubset {suc n}} {suc n} {map singleSubset (projectiveCech.vertices n)}
+          (\lam j => projectiveCechMap.absurdSubset) (\lam j => inP (j, singleSubset.member j)) (\lam S => cover {n} {R} {F} {d} {Fh} S) p
+
+    -- | The map is constructed together with the proof that it is an equivalence, so that its definition is not unfolded.
+    \sfunc withEquiv.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (p : Nat) : \Sigma (f : LinearMap (hypersurfaceCech.{u} n R Fh p) (hypersurfaceCohomology.{u} n R Fh p)) (IsEquiv f)
+      => transportInv (\lam (M : LModule.{u} R) => \Sigma (f : LinearMap (hypersurfaceCech.{u} n R Fh p) M) (IsEquiv f)) (\peval hypersurfaceCohomology.{u} n R Fh p) (siteMap.{u} n R Fh p, siteMap-equiv.{u})
+
+    \lemma cover.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d} (S : Face (suc n))
+      : Cover {(projectiveHypersurfaceSite.{u} n R Fh).toSite} S (TSetIm {_} {Face (suc n)} \lam (j : Fin (suc n)) => (singleSubset j, inP (j, singleSubset.member j)))
+      => \case S.2 \with {
+        | inP (i,Si) => cover-inj (\lam {j} p => transport (\lam j => S.1 j = true) (singleSubset.equal p) Si) (TSetIm-con i)
+      }
+  }
+
+\lemma hypersurfaceCechMap-equiv.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d} {p : Nat} : IsEquiv (hypersurfaceCechMap.{u} n R Fh p)
+  => (hypersurfaceCechMap.withEquiv.{u} n R Fh p).2
+
+-- | The class of the constant function 1.
+\func hypersurfaceUnit.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) : hypersurfaceCohomology.{u} n R Fh 0
+  => hypersurfaceCechMap.{u} n R Fh 0 $ cechZero (hypersurfacePresheaf.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n)) $
+      quotientClass {R} {faceSections.{u} R 0 emptySubset} {ImageLModule (faceMultiply.{u} Fh emptySubset)} (homogenSections.{u} (suc n) R 0 $ projectiveCohomology-global.constPoly 1)
+
+-- | If the dimension of the hypersurface and the degree of `F` are positive, then the cohomology in degree 0 consists of constants.
+\lemma hypersurfaceCohomology-zero.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc (suc (suc n)))) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc (suc (suc n)))) R} F d} (Fr : CMonoid.IsRegularElem F) (d>0 : 0 < d)
+  : IsEquiv (\lam (r : R) => r *c {hypersurfaceCohomology.{u} (suc (suc n)) R Fh 0} hypersurfaceUnit.{u} (suc (suc n)) R Fh)
+  => transport IsEquiv (ext \lam r => constant-class r) $ IsEquiv.trans {R} {projectiveCech.{u} (suc (suc n)) R 0 0} {hypersurfaceCohomology.{u} (suc (suc n)) R Fh 0}
+      (IsEquiv.trans {R} {IModule (homogenPart.{u} (suc (suc (suc n))) R 0)} projectiveCohomology-global.constPoly-equiv.{u} projectiveZero.toCech-equiv.{u}) $
+      IsEquiv.trans {projectiveCech.{u} (suc (suc n)) R 0 0} {hypersurfaceCech.{u} (suc (suc n)) R Fh 0} (hypersurfaceCech.restrictMap-equiv.{u} {n} {R} {F} {d} {Fh} Fr d>0) hypersurfaceCechMap-equiv.{u}
+  \where {
+    \lemma unit-class.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d}
+      : hypersurfaceCech.restrictMap.{u} Fh 0 (projectiveZero.toCech.{u} n R 0 $ projectiveCohomology-global.constPoly 1) = cechZero (hypersurfacePresheaf.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n))
+          (quotientClass {R} {faceSections.{u} R 0 emptySubset} {ImageLModule (faceMultiply.{u} Fh emptySubset)} (homogenSections.{u} (suc n) R 0 $ projectiveCohomology-global.constPoly 1))
+      => cechZero-hom {R} {SubsetSemilattice (suc n)} {facePresheaf.{u} (suc n) R 0} {hypersurfacePresheaf.{u} Fh} (hypersurfaceCech.quotientHom.{u} Fh) emptySubset (map singleSubset (projectiveCech.vertices n)) (homogenSections.{u} (suc n) R 0 $ projectiveCohomology-global.constPoly 1)
+
+    \lemma constant-class.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d} (r : R)
+      : hypersurfaceCechMap.{u} n R Fh 0 (hypersurfaceCech.restrictMap.{u} Fh 0 (projectiveZero.toCech.{u} n R 0 (projectiveCohomology-global.constPoly.{u} r))) = r *c {hypersurfaceCohomology.{u} n R Fh 0} hypersurfaceUnit.{u} n R Fh
+      => compose-linear {R} {IModule (homogenPart.{u} (suc n) R 0)} {projectiveCech.{u} n R 0 0} {hypersurfaceCech.{u} n R Fh 0} {hypersurfaceCohomology.{u} n R Fh 0} (projectiveZero.toCech.{u} n R 0) (hypersurfaceCech.restrictMap.{u} Fh 0) (hypersurfaceCechMap.{u} n R Fh 0) {projectiveCohomology-global.constPoly.{u} r} {projectiveCohomology-global.constPoly.{u} 1} {r} (const-linear.{u} r) *>
+          pmap (\lam x => r *c {hypersurfaceCohomology.{u} n R Fh 0} hypersurfaceCechMap.{u} n R Fh 0 x) unit-class.{u}
+
+    \lemma compose-linear {R : Ring} {A B C D : LModule R} (f : LinearMap A B) (g : LinearMap B C) (h : LinearMap C D) {a a' : A} {r : R} (p : a = r *c a') : h (g (f a)) = r *c h (g (f a'))
+      => pmap (\lam x => h (g (f x))) p *> pmap (\lam x => h (g x)) f.func-*c *> pmap h g.func-*c *> h.func-*c
+
+    \lemma const-linear.{u} {m : Nat} {R : CRing.{u}} (r : R) : projectiveCohomology-global.constPoly.{u} {m} r = r *c {IModule (homogenPart.{u} m R 0)} projectiveCohomology-global.constPoly.{u} {m} 1
+      => ext $ inv $ (inv $ RingHom.func-* {mPolyHom {Fin m} {R}} {r} {1}) *> pmap mConst ide-right
+  }
+
+-- | The connecting map to the cohomology of `O(-d)` on the projective space.
+\func hypersurfaceConnecting.{u} (n : Nat) (R : CRing.{u}) {F : MPoly (Fin (suc n)) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d) (Fr : CMonoid.IsRegularElem F) (p : Nat)
+  : LinearMap (hypersurfaceCohomology.{u} n R Fh p) (projectiveCohomology.{u} n R (neg d) (suc p))
+  => LinearMap.compose {R} {hypersurfaceCohomology.{u} n R Fh p} {projectiveCech.{u} n R (neg d) (suc p)} {projectiveCohomology.{u} n R (neg d) (suc p)} (projectiveCechMap.{u} n R (neg d) (suc p)) $
+      LinearMap.compose {R} {hypersurfaceCohomology.{u} n R Fh p} {hypersurfaceCech.{u} n R Fh p} {projectiveCech.{u} n R (neg d) (suc p)} (hypersurfaceCech.connecting.{u} Fh Fr p) $ linearMap-inverse {R} {hypersurfaceCech.{u} n R Fh p} {hypersurfaceCohomology.{u} n R Fh p} (hypersurfaceCechMap.{u} n R Fh p) hypersurfaceCechMap-equiv.{u}
+
+-- | The connecting map is an isomorphism in positive degrees.
+\lemma hypersurfaceConnecting-equiv.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc n)) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc n)) R} F d} {Fr : CMonoid.IsRegularElem F} {p : Nat} (p/=0 : p /= 0) : IsEquiv (hypersurfaceConnecting.{u} n R Fh Fr p)
+  => IsEquiv.trans {hypersurfaceCohomology.{u} n R Fh p} {hypersurfaceCech.{u} n R Fh p} {projectiveCohomology.{u} n R (neg d) (suc p)} (IsEquiv.ret-equiv hypersurfaceCechMap-equiv.{u}) $
+      IsEquiv.trans {hypersurfaceCech.{u} n R Fh p} {projectiveCech.{u} n R (neg d) (suc p)} {projectiveCohomology.{u} n R (neg d) (suc p)}
+        (ShortExactComplexes.connecting-equiv {hypersurfaceCech.exact.{u} {n} {R} {F} {d} {Fh} Fr} {p} (structure-vanish.{u} {n} {R} {p} p/=0) (structure-vanish.{u} {n} {R} {suc p} \case __ \with {})) projectiveCechMap-equiv.{u}
+  \where
+    \lemma structure-vanish.{u} {n : Nat} {R : CRing.{u}} {p : Nat} (p/=0 : p /= 0) (x : projectiveCech.{u} n R 0 p) : x = zro {projectiveCech.{u} n R 0 p}
+      => IsEquiv.isInj (projectiveCechMap-equiv.{u} {n} {R} {0} {p}) $ projectiveCohomology-structure.{u} p/=0 _ *> inv (projectiveCechMap.{u} n R 0 p).func-zro
+
+-- | The cohomology in degrees different from 0 and the dimension of the hypersurface is trivial.
+\lemma hypersurfaceCohomology-middle.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc (suc n))) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc (suc n))) R} F d} (Fr : CMonoid.IsRegularElem F) {p : Nat} (p/=0 : p /= 0) (p/=n : p /= n) (x : hypersurfaceCohomology.{u} (suc n) R Fh p) : x = 0
+  => IsEquiv.isInj (hypersurfaceConnecting-equiv.{u} {suc n} {R} {F} {d} {Fh} {Fr} p/=0) $ projectiveCohomology-middle.{u} {suc n} {R} {neg d} {suc p} (\case __ \with {}) (\lam q => p/=n $ pmap pred q) (hypersurfaceConnecting.{u} (suc n) R Fh Fr p x) *> inv (hypersurfaceConnecting.{u} (suc n) R Fh Fr p).func-zro
+
+-- | The cohomology class in the top degree corresponding to a Laurent monomial of degree `-d` with negative exponents.
+\func hypersurfaceTopClass.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc (suc (suc n)))) R} {d : Nat} (Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc (suc (suc n)))) R} F d) (Fr : CMonoid.IsRegularElem F) (a : NegativeExponent (suc (suc n)) (neg d))
+  : hypersurfaceCohomology.{u} (suc (suc n)) R Fh (suc n)
+  => linearMap-inverse {R} {hypersurfaceCohomology.{u} (suc (suc n)) R Fh (suc n)} {projectiveCohomology.{u} (suc (suc n)) R (neg d) (suc (suc n))} (hypersurfaceConnecting.{u} (suc (suc n)) R Fh Fr (suc n)) (hypersurfaceConnecting-equiv.{u} {suc (suc n)} {R} {F} {d} {Fh} {Fr} {suc n} \case __ \with {}) (projectiveTopClass.{u} {suc n} R a)
+
+-- | If the dimension of the hypersurface is positive, then the cohomology in the top degree is a free module with the basis indexed by Laurent monomials of degree `-d` with negative exponents.
+\lemma hypersurfaceCohomology-top.{u} {n : Nat} {R : CRing.{u}} {F : MPoly (Fin (suc (suc (suc n)))) R} {d : Nat} {Fh : GradedCRing.isHomogen {GradedMPoly (Fin (suc (suc (suc n)))) R} F d} {Fr : CMonoid.IsRegularElem F}
+  : LModule.IsBasisSet {hypersurfaceCohomology.{u} (suc (suc n)) R Fh (suc n)} (hypersurfaceTopClass.{u} Fh Fr)
+  => equiv-basisSet {R} {projectiveCohomology.{u} (suc (suc n)) R (neg d) (suc (suc n))} {hypersurfaceCohomology.{u} (suc (suc n)) R Fh (suc n)}
+      (linearMap-inverse {R} {hypersurfaceCohomology.{u} (suc (suc n)) R Fh (suc n)} {projectiveCohomology.{u} (suc (suc n)) R (neg d) (suc (suc n))} (hypersurfaceConnecting.{u} (suc (suc n)) R Fh Fr (suc n)) (hypersurfaceConnecting-equiv.{u} {suc (suc n)} {R} {F} {d} {Fh} {Fr} {suc n} \case __ \with {}))
+      (IsEquiv.ret-equiv $ hypersurfaceConnecting-equiv.{u} {suc (suc n)} {R} {F} {d} {Fh} {Fr} {suc n} \case __ \with {}) projectiveCohomology-top.{u}

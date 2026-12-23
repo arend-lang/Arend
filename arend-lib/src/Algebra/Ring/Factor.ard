@@ -134,6 +134,10 @@
     | in~ a, in~ b => f.func-*
   }
 
+-- | Homomorphisms from the quotient ring are determined by their values on representatives.
+\lemma factor-unique {I : Ideal} {R : Ring} {f g : RingHom (FactorRing I) R} (p : \Pi (a : I.S) -> f (inF a) = g (inF a)) (x : FactorRing I) : f x = g x \elim x
+  | in~ a => p a
+
 \instance FactorField {I : Ideal} (Im : I.IsMaximal) : DiscreteField
   | CRing => FactorRing I
   | zro/=ide p => Im.1 $ unfequiv0 (inv p)

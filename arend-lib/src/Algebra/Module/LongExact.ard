@@ -1,0 +1,194 @@
+{- | The long exact sequence in cohomology of a short exact sequence of cochain complexes ({ShortExactComplexes}).
+ -   The connecting map {ShortExactComplexes.connecting} is characterized by {ShortExactComplexes.connecting-char}, and the exactness statements are
+ -   {ShortExactComplexes.exact-middle}, {ShortExactComplexes.exact-right}, {ShortExactComplexes.exact-left}, and {ShortExactComplexes.exact-zero}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+
+-- | A short exact sequence of cochain complexes.
+\record ShortExactComplexes.{u} {R : Ring} {A B C : CochainComplex.{u} R} (incl : CochainMap A B) (proj : CochainMap B C) {
+  | incl-inj (n : Nat) : IsInj (incl n)
+  | proj-surj (n : Nat) : IsSurj (proj n)
+  | proj_incl (n : Nat) (a : A.cochains n) : proj n (incl n a) = 0
+  | kernel-image (n : Nat) {b : B.cochains n} : proj n b = 0 -> ∃ (a : A.cochains n) (incl n a = b)
+
+  -- | A cochain `a` represents the image of a cochain `c` under the connecting map if there is a preimage `b` of `c` such that `d b` is the image of `a`.
+  \type IsConnecting {n : Nat} (c : C.cochains n) (a : A.cochains (suc n)) : \Prop
+    => ∃ (b : B.cochains n) (proj n b = c) (incl (suc n) a = B.diff n b)
+
+  \lemma connecting-cocycle {n : Nat} {c : C.cochains n} {a : A.cochains (suc n)} (ca : IsConnecting c a) : A.diff (suc n) a = 0
+    => \case ca \with {
+      | inP (b,p,q) => incl-inj (suc (suc n)) $ incl.hom_diff *> pmap (B.diff (suc n)) q *> B.differential_differential *> inv (incl (suc (suc n))).func-zro
+    }
+
+  \lemma connecting-exists {n : Nat} {c : C.cochains n} (dc : C.diff n c = 0) : ∃ (a : A.cochains (suc n)) (IsConnecting c a)
+    => \case proj-surj n c \with {
+      | inP (b,p) => \case kernel-image (suc n) {B.diff n b} (proj.hom_diff *> pmap (C.diff n) p *> dc) \with {
+        | inP (a,q) => inP (a, inP (b,p,q))
+      }
+    }
+
+  \lemma connecting_+ {n : Nat} {c c' : C.cochains n} {a a' : A.cochains (suc n)} (ca : IsConnecting c a) (ca' : IsConnecting c' a') : IsConnecting (c + c') (a + a')
+    => \case ca, ca' \with {
+      | inP (b,p,q), inP (b',p',q') => inP (b + b', (proj n).func-+ *> pmap2 (+) p p', (incl (suc n)).func-+ *> pmap2 (+) q q' *> inv (B.diff n).func-+)
+    }
+
+  \lemma connecting_*c {n : Nat} {r : R} {c : C.cochains n} {a : A.cochains (suc n)} (ca : IsConnecting c a) : IsConnecting (r *c c) (r *c a)
+    => \case ca \with {
+      | inP (b,p,q) => inP (r *c b, (proj n).func-*c *> pmap (r *c) p, (incl (suc n)).func-*c *> pmap (r *c) q *> inv (B.diff n).func-*c)
+    }
+
+  -- | The preimages of coboundaries are coboundaries.
+  \lemma connecting-boundary {n : Nat} {c : C.cochains n} {a : A.cochains (suc n)} (cb : C.boundaries n c) (ca : IsConnecting c a) : A.boundaries (suc n) a \elim n, cb, ca
+    | 0, c=0, inP (b,p,q) => \case kernel-image 0 (p *> c=0) \with {
+      | inP (a',r) => inP (a', incl-inj 1 $ incl.hom_diff *> pmap (B.diff 0) r *> inv q)
+    }
+    | suc n, inP (c',s), inP (b,p,q) => \case proj-surj n c' \with {
+      | inP (b',p') => \case kernel-image (suc n) {b - B.diff n b'} ((proj (suc n)).func-minus *> pmap2 (-) p (proj.hom_diff *> pmap (C.diff n) p' *> s) *> negative-right) \with {
+        | inP (a',r) => inP (a', incl-inj (suc (suc n)) $ incl.hom_diff *> pmap (B.diff (suc n)) r *> (B.diff (suc n)).func-minus *> pmap (_ -) B.differential_differential *> AddGroup.minus_zro *> inv q)
+      }
+    }
+
+  \lemma connecting-minus {n : Nat} {c c' : C.cochains n} {a a' : A.cochains (suc n)} (ca : IsConnecting c a) (ca' : IsConnecting c' a') : IsConnecting (c - c') (a - a')
+    => \case ca, ca' \with {
+      | inP (b,p,q), inP (b',p',q') => inP (b - b', (proj n).func-minus *> pmap2 (-) p p', (incl (suc n)).func-minus *> pmap2 (-) q q' *> inv (B.diff n).func-minus)
+    }
+
+  -- | A class `a` is the image of a class `c` under the connecting map if this is true for some of their representatives.
+  \type IsConnectingClass {n : Nat} (c : C.cohomology n) (a : A.cohomology (suc n)) : \Prop
+    => ∃ (c' : C.cochains n) (dc : C.diff n c' = 0) (C.cohomologyClass c' dc = c) (a' : A.cochains (suc n)) (ca : IsConnecting c' a') (A.cohomologyClass a' (connecting-cocycle ca) = a)
+
+  \lemma connectingClass-unique {n : Nat} {c : C.cohomology n} {a a' : A.cohomology (suc n)} (s : IsConnectingClass c a) (t : IsConnectingClass c a') : a = a'
+    => \case s, t \with {
+      | inP (c1,dc1,p1,a1,ca1,q1), inP (c2,dc2,p2,a2,ca2,q2) => inv q1 *> A.cohomologyClass-equal (connecting-boundary (C.cohomologyClass-char $ p1 *> inv p2) (connecting-minus ca1 ca2)) *> q2
+    }
+
+  \lemma connectingClass-isProp {n : Nat} (c : C.cohomology n) : isProp (\Sigma (a : A.cohomology (suc n)) (IsConnectingClass c a))
+    => \lam s t => ext $ connectingClass-unique s.2 t.2
+
+  \sfunc connectingData {n : Nat} (c : C.cohomology n) : \Sigma (a : A.cohomology (suc n)) (IsConnectingClass c a)
+    \level connectingClass-isProp c
+    => \case C.cohomologyClass-surj c \with {
+      | inP (c',dc,p) => \case connecting-exists dc \with {
+        | inP (a',ca) => (A.cohomologyClass a' (connecting-cocycle ca), inP (c',dc,p,a',ca,idp))
+      }
+    }
+
+  \lemma connectingData-char {n : Nat} {c : C.cochains n} {dc : C.diff n c = 0} {a : A.cochains (suc n)} (ca : IsConnecting c a) : (connectingData (C.cohomologyClass c dc)).1 = A.cohomologyClass a (connecting-cocycle ca)
+    => connectingClass-unique (connectingData (C.cohomologyClass c dc)).2 $ inP (c,dc,idp,a,ca,idp)
+
+  -- | The connecting map.
+  \func connecting (n : Nat) : LinearMap (C.cohomology n) (A.cohomology (suc n)) \cowith
+    | func c => (connectingData c).1
+    | func-+ {c} {c'} => connectingClass-unique (connectingData (c LModule.+ {C.cohomology n} c')).2 $ \case (connectingData c).2, (connectingData c').2 \with {
+      | inP (c1,dc1,p1,a1,ca1,q1), inP (c2,dc2,p2,a2,ca2,q2) =>
+          inP (c1 + c2, (C.diff n).func-+ *> pmap2 (+) dc1 dc2 *> zro-left, C.cohomologyClass_+ *> pmap2 (LModule.+ {C.cohomology n}) p1 p2, a1 + a2, connecting_+ ca1 ca2, A.cohomologyClass_+ *> pmap2 (LModule.+ {A.cohomology (suc n)}) q1 q2)
+    }
+    | func-*c {r} {c} => connectingClass-unique (connectingData (r *c {C.cohomology n} c)).2 $ \case (connectingData c).2 \with {
+      | inP (c1,dc1,p1,a1,ca1,q1) => inP (r *c c1, (C.diff n).func-*c *> pmap (r *c) dc1 *> LModule.*c_zro-right, C.cohomologyClass-*c *> pmap (r *c {C.cohomology n}) p1, r *c a1, connecting_*c ca1, A.cohomologyClass-*c *> pmap (r *c {A.cohomology (suc n)}) q1)
+    }
+
+  \lemma connecting-char {n : Nat} {c : C.cochains n} {dc : C.diff n c = 0} {a : A.cochains (suc n)} (ca : IsConnecting c a) : connecting n (C.cohomologyClass c dc) = A.cohomologyClass a (connecting-cocycle ca)
+    => connectingData-char ca
+
+  -- | Exactness at the cohomology of `B`.
+  \lemma exact-middle {n : Nat} {b : B.cohomology n} : cohomologyMap proj n b = 0 <-> ∃ (a : A.cohomology n) (cohomologyMap incl n a = b)
+    => (\case \elim b, B.cohomologyClass-surj b \with {
+          | _, inP (b,db,idp) => \lam p => \case middle db (C.cohomologyClass-zero.1 p) \with {
+            | inP (a,da,q) => inP (A.cohomologyClass a da, B.cohomologyClass-equal q)
+          }
+        },
+        \lam (inP (a,p)) => pmap (cohomologyMap proj n) (inv p) *> (\case \elim a, A.cohomologyClass-surj a \with {
+          | _, inP (a,da,idp) => C.cohomologyClass-zero.2 $ transportInv (C.boundaries n) (proj_incl n a) (C.boundaries n).contains_zro
+        }))
+    \where {
+      \lemma middle {n : Nat} {b : B.cochains n} (db : B.diff n b = 0) (pb : C.boundaries n (proj n b)) : ∃ (a : A.cochains n) (A.diff n a = 0) (B.boundaries n (incl n a - b)) \elim n, pb
+        | 0, p => \case kernel-image 0 p \with {
+          | inP (a,q) => inP (a, lift-cocycle $ pmap (B.diff 0) q *> db, AddGroup.toZero q)
+        }
+        | suc n, inP (c,p) => \case proj-surj n c \with {
+          | inP (b',q) => \case kernel-image (suc n) {b - B.diff n b'} ((proj (suc n)).func-minus *> pmap (_ -) (proj.hom_diff *> pmap (C.diff n) q *> p) *> negative-right) \with {
+            | inP (a,r) => inP (a, lift-cocycle $ pmap (B.diff (suc n)) r *> (B.diff (suc n)).func-minus *> pmap2 (-) db B.differential_differential *> AddGroup.minus_zro,
+                                inP (negative b', (B.diff n).func-negative *> inv (pmap (`- b) r *> move)))
+          }
+        }
+
+      \lemma lift-cocycle {n : Nat} {a : A.cochains n} (p : B.diff n (incl n a) = 0) : A.diff n a = 0
+        => incl-inj (suc n) $ incl.hom_diff *> p *> inv (incl (suc n)).func-zro
+
+      \lemma move {A : AbGroup} {x y : A} : (x - y) - x = negative y
+        => pmap (`- x) +-comm *> +-assoc *> pmap (_ +) negative-right *> zro-right
+    }
+
+  -- | Exactness at the cohomology of `C`.
+  \lemma exact-right {n : Nat} {c : C.cohomology n} : connecting n c = 0 <-> ∃ (b : B.cohomology n) (cohomologyMap proj n b = c)
+    => (\case \elim c, C.cohomologyClass-surj c \with {
+          | _, inP (c,dc,idp) => \lam p => \case connecting-exists dc \with {
+            | inP (a, inP (b,q,r)) => \case A.cohomologyClass-zero.1 $ inv (connecting-char $ inP (b,q,r)) *> p \with {
+              | inP (a',s) => inP (B.cohomologyClass (b - incl n a') $ (B.diff n).func-minus *> pmap2 (-) (inv r) (inv incl.hom_diff *> pmap (incl (suc n)) s) *> negative-right,
+                                   C.cohomologyClass-equal $ transportInv (C.boundaries n) (AddGroup.toZero $ (proj n).func-minus *> pmap2 (-) q (proj_incl n a') *> AddGroup.minus_zro) (C.boundaries n).contains_zro)
+            }
+          }
+        },
+        \lam (inP (b,p)) => pmap (connecting n) (inv p) *> (\case \elim b, B.cohomologyClass-surj b \with {
+          | _, inP (b,db,idp) => connecting-char {_} {_} {_} {_} {0} (inP (b, idp, (incl (suc n)).func-zro *> inv db)) *> A.cohomologyClass-zero.2 (A.boundaries (suc n)).contains_zro
+        }))
+
+  -- | Exactness at the cohomology of `A` in positive degrees.
+  \lemma exact-left {n : Nat} {a : A.cohomology (suc n)} : cohomologyMap incl (suc n) a = 0 <-> ∃ (c : C.cohomology n) (connecting n c = a)
+    => (\case \elim a, A.cohomologyClass-surj a \with {
+          | _, inP (a,da,idp) => \lam p => \case B.cohomologyClass-zero.1 p \with {
+            | inP (b,q) => inP (C.cohomologyClass (proj n b) $ inv proj.hom_diff *> pmap (proj (suc n)) q *> proj_incl (suc n) a, connecting-char (inP (b, idp, inv q)) *> A.cohomologyClass-equal {_} {_} {_} {_} {da} (transportInv (A.boundaries (suc n)) negative-right (A.boundaries (suc n)).contains_zro))
+          }
+        },
+        \lam (inP (c,p)) => pmap (cohomologyMap incl (suc n)) (inv p) *> (\case \elim c, C.cohomologyClass-surj c \with {
+          | _, inP (c,dc,idp) => \case connecting-exists dc \with {
+            | inP (a, inP (b,q,r)) => pmap (cohomologyMap incl (suc n)) (connecting-char $ inP (b,q,r)) *> B.cohomologyClass-zero.2 (inP (b, inv r) : B.boundaries (suc n) (incl (suc n) a))
+          }
+        }))
+
+  -- | Exactness at the cohomology of `A` in degree 0.
+  \lemma exact-zero : IsInj (cohomologyMap incl 0)
+    => AddGroupHom.injective {cohomologyMap incl 0} \lam {a} => \case \elim a, A.cohomologyClass-surj a \with {
+      | _, inP (a,da,idp) => \lam p => A.cohomologyClass-zero.2 $ incl-inj 0 $ B.cohomologyClass-zero.1 p *> inv (incl 0).func-zro
+    }
+
+  -- | If the cohomology of `B` is trivial in degrees `n` and `n + 1`, then the connecting map is an isomorphism.
+  \lemma connecting-equiv {n : Nat} (h : \Pi (b : B.cohomology n) -> b = zro {B.cohomology n}) (h' : \Pi (b : B.cohomology (suc n)) -> b = zro {B.cohomology (suc n)}) : IsEquiv (connecting n)
+    => IsEquiv.fromInjSurj
+        (AddGroupHom.injective {connecting n} \lam p => \case exact-right.1 p \with {
+          | inP (b,q) => inv q *> pmap (cohomologyMap proj n) (h b) *> (cohomologyMap proj n).func-zro
+        })
+        (\lam a => exact-left.1 (h' _))
+
+  -- | If the cohomology of `A` is trivial in degrees `n` and `n + 1`, then the cohomology of `B` and `C` in degree `n` are isomorphic.
+  \lemma proj-equiv {n : Nat} (h : \Pi (a : A.cohomology n) -> a = zro {A.cohomology n}) (h' : \Pi (a : A.cohomology (suc n)) -> a = zro {A.cohomology (suc n)}) : IsEquiv (cohomologyMap proj n)
+    => IsEquiv.fromInjSurj
+        (AddGroupHom.injective {cohomologyMap proj n} \lam p => \case exact-middle.1 p \with {
+          | inP (a,q) => inv q *> pmap (cohomologyMap incl n) (h a) *> (cohomologyMap incl n).func-zro
+        })
+        (\lam c => exact-right.1 (h' _))
+
+  -- | If the cohomology of `B` in degree `n` and the cohomology of `A` in degree `n + 1` are trivial, then the cohomology of `C` in degree `n` is trivial.
+  \lemma cohomology-vanish {n : Nat} (h : \Pi (b : B.cohomology n) -> b = zro {B.cohomology n}) (h' : \Pi (a : A.cohomology (suc n)) -> a = zro {A.cohomology (suc n)}) (c : C.cohomology n) : c = zro {C.cohomology n}
+    => \case exact-right.1 (h' (connecting n c)) \with {
+      | inP (b,q) => inv q *> pmap (cohomologyMap proj n) (h b) *> (cohomologyMap proj n).func-zro
+    }
+}

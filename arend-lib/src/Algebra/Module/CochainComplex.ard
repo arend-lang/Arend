@@ -80,6 +80,9 @@
   \lemma cohomologyClass-char {n : Nat} {x y : cochains n} {p : diff n x = 0} {q : diff n y = 0} (e : cohomologyClass x p = {cohomology n} cohomologyClass y q) : boundaries n (x - y)
     => quotientClass-char {R} {cocycles n} {cocycleBoundaries n} e
 
+  \lemma cohomologyClass_+ {n : Nat} {x y : cochains n} {p : diff n x = 0} {q : diff n y = 0} {r : diff n (x + y) = 0} : cohomologyClass (x + y) r = {cohomology n} cohomologyClass x p LModule.+ {cohomology n} cohomologyClass y q
+    => pmap (quotientClass {R} {cocycles n} {cocycleBoundaries n}) (ext idp)
+
   \lemma cohomologyClass-*c {n : Nat} {r : R} {x : cochains n} {p : diff n x = 0} {q : diff n (r *c x) = 0} : cohomologyClass (r *c x) q = {cohomology n} r *c {cohomology n} cohomologyClass x p
     => pmap (quotientClass {R} {cocycles n} {cocycleBoundaries n}) (ext idp)
 

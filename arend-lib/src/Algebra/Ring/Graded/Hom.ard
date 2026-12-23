@@ -1,0 +1,90 @@
+{- | Homomorphisms of graded rings which multiply degrees by a fixed number ({GradedHom}),
+ -   and the induced homomorphisms between degree 0 parts of localizations ({homogenLocMap}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.Ideal
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open Monoid
+\open SubMonoid
+\open LocRing(isLocalization \as LR)
+
+-- | A homomorphism of graded rings that maps elements of degree `n` to elements of degree `n * scale`.
+\record GradedHom (Source Target : GradedCRing) (scale : Nat) \extends RingHom {
+  | Dom => Source
+  | Cod => Target
+  | func-homogen {a : Source} {n : Nat} : Source.isHomogen a n -> Target.isHomogen (func a) (n Nat.* scale)
+
+  \lemma func-IsHomogen {a : Source} (ah : Source.IsHomogen a) : Target.IsHomogen (func a) \elim ah
+    | inP (n,ah) => inP (_, func-homogen ah)
+} \where {
+  \protected \func id {B : GradedCRing} : GradedHom B B 1 \cowith
+    | RingHom => RingHom.id
+    | func-homogen ah => ah
+
+  \protected \func compose \alias \infixl 8 ∘ {B C D : GradedCRing} {m n : Nat} (g : GradedHom C D n) (f : GradedHom B C m) : GradedHom B D (m Nat.* n) \cowith
+    | RingHom => g RingHom.∘ f
+    | func-homogen ah => transport (isHomogen _) NatSemiring.*-assoc $ g.func-homogen $ f.func-homogen ah
+
+  -- | The projection onto the quotient by a homogeneous ideal.
+  \func factor.{u} {B : GradedCRing.{u}} (I : HomogenIdeal B) : GradedHom B (GradedFactorRing I) 1 \cowith
+    | RingHom => factorHom {I}
+    | func-homogen {a} ah => inP (a, ah, idp)
+}
+
+-- | The image of `h` divides a power of `q`.
+\type DividesPower {R : Monoid} (h q : R) : \Prop
+  => ∃ (n : Nat) (LDiv h (pow q n))
+  \where {
+    \lemma inverse {R : CRing} {h q : R} (d : DividesPower h q) : Inv {LocRing (powers q)} (locR h) \elim d
+      | inP (n,d) => Inv.Inv_LDiv (LR.localization-inv (inP (n,idp))) (locR.func-LDiv d)
+
+    \lemma fromInverse {R : CRing} {h q : R} (i : Inv {LocRing (powers q)} (locR h)) : DividesPower h q
+      => \case (LR {R} {powers q}).inv-char.1 i \with {
+        | inP (c, inP (n,p)) => inP (n, LDiv.make c $ inv p)
+      }
+  }
+
+-- | The map `B[1/h] -> C[1/q]` induced by a homomorphism `f` such that `f h` divides a power of `q`.
+\func locMap {B C : CRing} (f : RingHom B C) {h : B} {q : C} (d : DividesPower (f h) q) : RingHom (LocRing (powers h)) (LocRing (powers q))
+  => RingLocalization.liftHom1 LR (locR RingHom.∘ f) (DividesPower.inverse d)
+  \where {
+    \lemma on-locR {B C : CRing} {f : RingHom B C} {h : B} {q : C} {d : DividesPower (f h) q} {b : B} : locMap f d (locR b) = locR (f b)
+      => Localization.lift_inL {LR {B} {powers h}}
+
+    \lemma unique {B D : CRing} {h : B} {g g' : RingHom (LocRing (powers h)) D} (p : \Pi (b : B) -> g (locR b) = g' (locR b)) (x : LocRing (powers h)) : g x = g' x
+      => (LR {B} {powers h}).isEpi g g' p
+  }
+
+-- | The map `B[1/h]_0 -> C[1/q]_0` induced by a graded homomorphism `f` such that `f h` divides a power of `q`.
+\func homogenLocMap.{u} {B C : GradedCRing.{u}} {e : Nat} (f : GradedHom B C e) {h : B} {q : C} (hh : B.IsHomogen h) (qh : C.IsHomogen q) (d : DividesPower (f h) q)
+  : RingHom (HomogenLocRing (powers h)) (HomogenLocRing (powers q))
+  => ICRing.corestrict {_} {HomogenLocRing.subRing {C} {powers q}} (locMap f d RingHom.∘ ICRing.embed {_} {HomogenLocRing.subRing}) \lam x => preserves f hh qh d x.2
+  \where {
+    \lemma preserves.{u} {B C : GradedCRing.{u}} {e : Nat} (f : GradedHom B C e) {h : B} {q : C} (hh : B.IsHomogen h) (qh : C.IsHomogen q) (d : DividesPower (f h) q)
+                         {x : LocRing (powers h)} (xh : HomogenLocRing.subRing x) : HomogenLocRing.subRing (locMap f d x) \elim hh, qh, d, xh
+      | inP (hn,hh), inP (qn,qh), inP (n,d), inP ((y, _, inP (k,idp)), idp, m, yh, hkh) =>
+        \case C.homogen-factor d (inP (_, C.homogen-pow qh)) (inP (_, f.func-homogen hh)) \with {
+          | inP (c,cn,ch,p) => inP ((f y * pow c k, pow (pow q n) k, inP (n Nat.* k, pow_*)),
+              Localization.lift-quot-char {LR {B} {powers h}} y (pow h k) (inP (k,idp)) (~-lequiv1 simplify)
+                (~-lequiv1 $ equation.cMonoid {pmap (pow __ k) p *> C.pow_*-comm, f.func-pow {h} {k}}),
+              m Nat.* e Nat.+ cn Nat.* k, homogen-* (f.func-homogen yh) (C.homogen-pow ch),
+              transportInv (isHomogen __ _) (pmap (pow __ k) p *> C.pow_*-comm *> pmap (* _) (inv f.func-pow)) $ homogen-* (f.func-homogen hkh) (C.homogen-pow ch))
+        }
+  }

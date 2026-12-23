@@ -1,0 +1,184 @@
+{- | The zero section and the negation of a Weierstrass curve.
+ -   Both morphisms are induced by homomorphisms of graded rings.
+ -   The zero section {weierstrassZero} corresponds to the point `(0 : 1 : 0)`, and the negation {weierstrassNegation} maps `(x : y : z)` to `(x : -y - a1 x - a3 z : z)`.
+ -   The negation is an involution ({weierstrassNegation-involutive}), and it preserves the zero section ({weierstrassNegation-zero}).
+ -}
+
+\import AG.AffineScheme
+\import AG.Projective.FiniteGradedMap
+\import AG.Projective.GradedMap
+\import AG.Projective.Point
+\import AG.Projective.Weierstrass
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Eval
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Ideal
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Semiring
+\import Category
+\import Function.Meta
+\import Logic
+\import Paths
+
+-- | Homogeneous elements of degree 1 satisfying the Weierstrass equation determine a homomorphism from the graded coordinate ring.
+\func weierstrassLift.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) {C : GradedCRing.{u}} (f : RingHom R C) (fh : \Pi (r : R) -> C.isHomogen (f r) 0)
+                          (x : Array C 3) (xh : \Pi (i : Fin 3) -> C.isHomogen (x i) 1) (p : W.form f (x 0) (x 1) (x 2) = 0) : GradedHom (WeierstrassRing W) C 1
+  => gradedFactorLift (gradedEval f fh x xh) \lam {a} c => \case Ideal.closure1-lem.1 c \with {
+    | inP (b,q) => pmap (gradedEval f fh x xh) q *> RingHom.func-* {gradedEval f fh x xh} *> pmap (\lam y => y * gradedEval f fh x xh b)
+        (W.form-natural {MPoly (Fin 3) R} {C} {mPolyHom} {f} (gradedEval f fh x xh) (mPolyMapEval-const f x) {mVar (0 : Fin 3)} {mVar (1 : Fin 3)} {mVar (2 : Fin 3)} (mPolyMapEval-var f x (0 : Fin 3)) (mPolyMapEval-var f x (1 : Fin 3)) (mPolyMapEval-var f x (2 : Fin 3)) *> p) *> C.zro_*-left
+  }
+  \where {
+    \lemma on-scalar.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {C : GradedCRing.{u}} {f : RingHom R C} {fh : \Pi (r : R) -> C.isHomogen (f r) 0}
+                         {x : Array C 3} {xh : \Pi (i : Fin 3) -> C.isHomogen (x i) 1} {p : W.form f (x 0) (x 1) (x 2) = 0} (r : R) : weierstrassLift W f fh x xh p (WeierstrassRing.scalars W r) = f r
+      => mPolyMapEval-const f x r
+
+    \lemma on-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {C : GradedCRing.{u}} {f : RingHom R C} {fh : \Pi (r : R) -> C.isHomogen (f r) 0}
+                        {x : Array C 3} {xh : \Pi (i : Fin 3) -> C.isHomogen (x i) 1} {p : W.form f (x 0) (x 1) (x 2) = 0} (i : Fin 3) : weierstrassLift W f fh x xh p (WeierstrassRing.coord W i) = x i
+      => mPolyMapEval-var f x i
+
+    -- | Homomorphisms are determined by their values on scalars and coordinates.
+    \lemma unique.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {C : CRing} {g g' : RingHom (WeierstrassRing W) C} (gs : \Pi (r : R) -> g (WeierstrassRing.scalars W r) = g' (WeierstrassRing.scalars W r))
+                      (gc : \Pi (i : Fin 3) -> g (WeierstrassRing.coord W i) = g' (WeierstrassRing.coord W i)) (b : WeierstrassRing W) : g b = g' b
+      => factor-unique {principalHomogenIdeal {GradedMPoly (Fin 3) R} (inP (3,W.poly-homogen))} {C} {g} {g'} (mPolyRingHom-unique (g RingHom.∘ WeierstrassRing.proj W) (g' RingHom.∘ WeierstrassRing.proj W) gs gc) b
+
+    -- | If the coordinates are multiplied by `u`, then the values at elements of degree `n` are multiplied by `u^n`.
+    \lemma scale.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {C : CRing} {g g' : RingHom (WeierstrassRing W) C} {u : C} (gs : \Pi (r : R) -> g' (WeierstrassRing.scalars W r) = g (WeierstrassRing.scalars W r))
+                     (gc : \Pi (i : Fin 3) -> g' (WeierstrassRing.coord W i) = u * g (WeierstrassRing.coord W i)) {b : WeierstrassRing W} {n : Nat} (bh : GradedCRing.isHomogen {WeierstrassRing W} b n) : g' b = Monoid.pow u n * g b \elim b, bh
+      | _, inP (a,ah,idp) => eval-scale {_} {_} {_} {g RingHom.∘ WeierstrassRing.proj W} {g' RingHom.∘ WeierstrassRing.proj W} gs gc ah
+  }
+
+-- | The homomorphism to `R[t]` that maps `x` and `z` to 0 and `y` to `t`.
+\func weierstrassZeroHom.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : GradedHom (WeierstrassRing W) (GradedMPoly (Fin 1) R) 1
+  => weierstrassLift W mPolyHom GradedMPoly.const-homogen values values-homogen (equation {R} {W})
+  \where {
+    \func values {R : CRing} : Array (GradedMPoly (Fin 1) R) 3
+      => 0 :: mVar (0 : Fin 1) :: 0 :: nil
+
+    \lemma equation {R : CRing} {W : WeierstrassCoefs R} : W.form mPolyHom (values {R} 0) (values {R} 1) (values {R} 2) = 0
+      => W.form-zero {_} {mPolyHom} {mVar (0 : Fin 1)}
+
+    \lemma values-homogen {R : CRing} (i : Fin 3) : GradedCRing.isHomogen {GradedMPoly (Fin 1) R} (values i) 1 \elim i
+      | 0 => GradedCRing.homogen-zro {GradedMPoly (Fin 1) R} {1}
+      | 1 => GradedMPoly.var-homogen (0 : Fin 1)
+      | 2 => GradedCRing.homogen-zro {GradedMPoly (Fin 1) R} {1}
+
+    \lemma on-scalar.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : weierstrassZeroHom W (WeierstrassRing.scalars W r) = mPolyHom r
+      => weierstrassLift.on-scalar {R} {W} {GradedMPoly (Fin 1) R} {mPolyHom} {GradedMPoly.const-homogen} {values} {values-homogen} {equation {R} {W}} r
+
+    \lemma on-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (i : Fin 3) : weierstrassZeroHom W (WeierstrassRing.coord W i) = values i
+      => weierstrassLift.on-coord {R} {W} {GradedMPoly (Fin 1) R} {mPolyHom} {GradedMPoly.const-homogen} {values} {values-homogen} {equation {R} {W}} i
+
+    \lemma isCover.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsPositiveCover (weierstrassZeroHom W)
+      => IsPositiveCover.fromGenerators (GeneratesPositive.fromGenerators {GradedMPoly (Fin 1) R} (\lam j => inP (0, GradedMPoly.var-homogen j)) GradedMPoly.generated)
+          \lam (0) => Ideal.radical-superset {positiveImageIdeal (weierstrassZeroHom W)} $ transport (positiveImageIdeal (weierstrassZeroHom W)) (on-coord {R} {W} 1) $
+            positiveImageIdeal.contains-image {_} {_} {_} {weierstrassZeroHom W} {WeierstrassRing.coord W 1} {0} (WeierstrassRing.coord-homogen {R} {W} 1)
+  }
+
+-- | The zero section of the curve.
+\func weierstrassZero.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : SchemeSiteHom (Spec.satSite R) (SatSite (weierstrassSite W))
+  => ProjectiveCoordinates.toFinite {weierstrassCoordinates W} SchemeSiteHom.∘ (gradedMap (weierstrassZeroHom W) weierstrassZeroHom.isCover SchemeSiteHom.∘ Iso.f {projectivePoint-iso R})
+
+-- | The homomorphism that maps `y` to `-y - a1 x - a3 z` and preserves `x` and `z`.
+\func weierstrassNegationHom.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : GradedHom (WeierstrassRing W) (WeierstrassRing W) 1
+  => weierstrassLift W (WeierstrassRing.scalars W) (scalars-homogen {R} {W}) (values W) (values-homogen {R} {W}) (satisfies {R} {W})
+  \where {
+    \lemma scalars-homogen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : GradedCRing.isHomogen {WeierstrassRing W} (WeierstrassRing.scalars W r) 0
+      => GradedHom.func-homogen {WeierstrassRing.proj W} {mPolyHom r} {0} (GradedMPoly.const-homogen r)
+
+    \func values.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : Array (WeierstrassRing W) 3
+      => \let | c => WeierstrassRing.scalars W
+              | x => WeierstrassRing.coord W
+         \in x 0 :: (negative (x 1) - c W.coef1 * x 0 - c W.coef3 * x 2) :: x 2 :: nil
+
+    -- | The negation of a point of the curve lies on the curve.
+    \lemma satisfies.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : W.form (WeierstrassRing.scalars W) (values W 0) (values W 1) (values W 2) = 0
+      => W.form-negation {WeierstrassRing W} {WeierstrassRing.scalars W} {WeierstrassRing.coord W 0} {WeierstrassRing.coord W 1} {WeierstrassRing.coord W 2} *> WeierstrassRing.relation {R} {W}
+
+    \lemma values-homogen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (i : Fin 3) : GradedCRing.isHomogen {WeierstrassRing W} (values W i) 1 \elim i
+      | 0 => WeierstrassRing.coord-homogen {R} {W} 0
+      | 1 => combination {WeierstrassRing W} {WeierstrassRing.scalars W W.coef1} {WeierstrassRing.scalars W W.coef3} {WeierstrassRing.coord W 0} {WeierstrassRing.coord W 1} {WeierstrassRing.coord W 2} (WeierstrassRing.coord-homogen {R} {W} 1) (scalars-homogen {R} {W} _) (WeierstrassRing.coord-homogen {R} {W} 0) (scalars-homogen {R} {W} _) (WeierstrassRing.coord-homogen {R} {W} 2)
+      | 2 => WeierstrassRing.coord-homogen {R} {W} 2
+
+    \lemma combination {B : GradedCRing} {a b x y z : B} (yh : B.isHomogen y 1) (ah : B.isHomogen a 0) (xh : B.isHomogen x 1) (bh : B.isHomogen b 0) (zh : B.isHomogen z 1) : B.isHomogen (negative y - a * x - b * z) 1
+      => B.homogen-+ (B.homogen-+ (B.homogen-negative yh) $ B.homogen-negative $ B.homogen-* ah xh) $ B.homogen-negative $ B.homogen-* bh zh
+
+    \lemma on-scalar.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : weierstrassNegationHom W (WeierstrassRing.scalars W r) = WeierstrassRing.scalars W r
+      => weierstrassLift.on-scalar {R} {W} {WeierstrassRing W} {WeierstrassRing.scalars W} {scalars-homogen {R} {W}} {values W} {values-homogen {R} {W}} {satisfies {R} {W}} r
+
+    \lemma on-coord.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (i : Fin 3) : weierstrassNegationHom W (WeierstrassRing.coord W i) = values W i
+      => weierstrassLift.on-coord {R} {W} {WeierstrassRing W} {WeierstrassRing.scalars W} {scalars-homogen {R} {W}} {values W} {values-homogen {R} {W}} {satisfies {R} {W}} i
+
+    \lemma involutive.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (b : WeierstrassRing W) : weierstrassNegationHom W (weierstrassNegationHom W b) = b
+      => \let | h => weierstrassNegationHom W
+              | c => WeierstrassRing.scalars W
+              | x => WeierstrassRing.coord W
+              | on-c (r : R) : h (c r) = c r => on-scalar {R} {W} r
+         \in weierstrassLift.unique {R} {W} {WeierstrassRing W} {h RingHom.∘ h} {RingHom.id} (\lam r => pmap h (on-c r) *> on-c r) (\case \elim __ \with {
+           | 0 => pmap h (on-coord {R} {W} 0) *> on-coord {R} {W} 0
+           | 1 => pmap h (on-coord {R} {W} 1) *> on-combination h {c W.coef1} {c W.coef3} {x 0} {x 1} {x 2} (on-c _) (on-c _) (on-coord {R} {W} 0) (on-coord {R} {W} 1) (on-coord {R} {W} 2) *> twice {WeierstrassRing W} {c W.coef1} {c W.coef3} {x 0} {x 1} {x 2}
+           | 2 => pmap h (on-coord {R} {W} 2) *> on-coord {R} {W} 2
+         }) b
+
+    \lemma twice {A : CRing} {a b x y z : A} : negative (negative y - a * x - b * z) - a * x - b * z = y
+      => equation.cRing
+
+    \lemma on-combination {B C : CRing} (h : RingHom B C) {a b x y z : B} {a' b' x' y' z' : C} (ap : h a = a') (bp : h b = b') (xp : h x = x') (yp : h y = y') (zp : h z = z')
+      : h (negative y - a * x - b * z) = negative y' - a' * x' - b' * z' \elim ap, bp, xp, yp, zp
+      | idp, idp, idp, idp, idp => h.func-minus *> pmap2 (-) (h.func-minus *> pmap2 (-) h.func-negative h.func-*) h.func-*
+
+    \lemma isCover.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsPositiveCover (weierstrassNegationHom W)
+      => IsPositiveCover.fromGenerators (ProjectiveCoordinates.coord-generates {weierstrassCoordinates W}) \lam j =>
+          Ideal.radical-superset {positiveImageIdeal (weierstrassNegationHom W)} $ transport (positiveImageIdeal (weierstrassNegationHom W)) (involutive (WeierstrassRing.coord W j)) $
+            positiveImageIdeal.contains-image {_} {_} {_} {weierstrassNegationHom W} {weierstrassNegationHom W (WeierstrassRing.coord W j)} {0} $ GradedHom.func-homogen {weierstrassNegationHom W} {WeierstrassRing.coord W j} {1} (WeierstrassRing.coord-homogen {R} {W} j)
+  }
+
+-- | The negation of points of the curve.
+\func weierstrassNegation.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : SchemeSiteHom (SatSite (weierstrassSite W)) (SatSite (weierstrassSite W))
+  => finiteGradedMap (weierstrassCoordinates W) (weierstrassCoordinates W) (weierstrassNegationHom W) weierstrassNegationHom.isCover
+
+-- | The negation is an involution.
+\lemma weierstrassNegation-involutive.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : weierstrassNegation W SchemeSiteHom.∘ weierstrassNegation W = SchemeSiteHom.id
+  => finiteGradedMap-involutive {WeierstrassRing W} {3} {weierstrassCoordinates W} {weierstrassNegationHom W} {weierstrassNegationHom.isCover} weierstrassNegationHom.involutive
+
+-- | The negation preserves the zero section.
+\lemma weierstrassNegation-zero.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : weierstrassNegation W SchemeSiteHom.∘ weierstrassZero W = weierstrassZero W
+  => finiteGradedMap-fixed {WeierstrassRing W} {GradedMPoly (Fin 1) R} {3} {weierstrassCoordinates W} {weierstrassNegationHom W} {weierstrassNegationHom.isCover} {Spec.satSite R}
+        {gradedMap (weierstrassZeroHom W) weierstrassZeroHom.isCover} {Iso.f {projectivePoint-iso R}} negated
+  \where {
+    \lemma negated.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+      : gradedMap (weierstrassNegationHom W) weierstrassNegationHom.isCover SchemeSiteHom.∘ gradedMap (weierstrassZeroHom W) weierstrassZeroHom.isCover = gradedMap (weierstrassZeroHom W) weierstrassZeroHom.isCover
+      => inv gradedMap-comp *> inv (gradedMap-unit {_} {_} {0} {weierstrassZeroHom W} {GradedHom.compose (weierstrassZeroHom W) (weierstrassNegationHom W)} {weierstrassZeroHom.isCover}
+          {IsPositiveCover.composition weierstrassNegationHom.isCover weierstrassZeroHom.isCover} {negative 1} minusOne \lam bh => scaled bh)
+
+    \lemma minusOne {A : CRing} : Monoid.Inv {A} (negative 1)
+      => Monoid.Inv.lmake (negative 1) $ equation.cRing
+
+    \lemma scaled.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {b : WeierstrassRing W} {n : Nat} (bh : GradedCRing.isHomogen {WeierstrassRing W} b n)
+      : weierstrassZeroHom W (weierstrassNegationHom W b) = Monoid.pow {GradedMPoly (Fin 1) R} (negative 1) n * weierstrassZeroHom W b
+      => \let | h => weierstrassNegationHom W
+              | o => weierstrassZeroHom W
+         \in weierstrassLift.scale {R} {W} {GradedMPoly (Fin 1) R} {o} {o RingHom.∘ h} (\lam r => pmap o (weierstrassNegationHom.on-scalar r)) (\case \elim __ \with {
+           | 0 => pmap o (weierstrassNegationHom.on-coord {R} {W} 0) *> weierstrassZeroHom.on-coord {R} {W} 0 *> inv (pmap (negative {GradedMPoly (Fin 1) R} 1 *) (weierstrassZeroHom.on-coord {R} {W} 0) *> Ring.zro_*-right {GradedMPoly (Fin 1) R} {negative {GradedMPoly (Fin 1) R} 1})
+           | 1 => pmap o (weierstrassNegationHom.on-coord {R} {W} 1) *>
+                weierstrassNegationHom.on-combination o {WeierstrassRing.scalars W W.coef1} {WeierstrassRing.scalars W W.coef3} {WeierstrassRing.coord W 0} {WeierstrassRing.coord W 1} {WeierstrassRing.coord W 2} idp idp (weierstrassZeroHom.on-coord {R} {W} 0) (weierstrassZeroHom.on-coord {R} {W} 1) (weierstrassZeroHom.on-coord {R} {W} 2) *>
+                simplify-coord {GradedMPoly (Fin 1) R} {weierstrassZeroHom W (WeierstrassRing.scalars W W.coef1)} {weierstrassZeroHom W (WeierstrassRing.scalars W W.coef3)} {mVar (0 : Fin 1)} *> inv (pmap (negative {GradedMPoly (Fin 1) R} 1 *) (weierstrassZeroHom.on-coord {R} {W} 1))
+           | 2 => pmap o (weierstrassNegationHom.on-coord {R} {W} 2) *> weierstrassZeroHom.on-coord {R} {W} 2 *> inv (pmap (negative {GradedMPoly (Fin 1) R} 1 *) (weierstrassZeroHom.on-coord {R} {W} 2) *> Ring.zro_*-right {GradedMPoly (Fin 1) R} {negative {GradedMPoly (Fin 1) R} 1})
+         }) bh
+
+    \lemma simplify-coord {A : CRing} {a b y : A} : negative y - a * 0 - b * 0 = negative 1 * y
+      => equation.cRing
+  }

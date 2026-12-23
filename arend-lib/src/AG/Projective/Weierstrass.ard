@@ -1,0 +1,170 @@
+{- | Weierstrass curves over an arbitrary commutative ring `R`.
+ -   The curve {weierstrassSite} is the plane cubic `y^2 z + a1 x y z + a3 y z^2 = x^3 + a2 x^2 z + a4 x z^2 + a6 z^3`. Its discriminant is not assumed to be invertible.
+ -   The cohomology of the structure sheaf is `R` in degree 0 ({weierstrassCohomology-zero}) and in degree 1 ({weierstrassCohomology-one}), and it is trivial in degrees greater than 1 ({weierstrassCohomology-vanish}).
+ -   The curve is covered by two affine charts: it is presented by the scheme site {weierstrassChartSite} consisting of three elements `{ y }`, `{ z }`, and `{ y, z }` ({weierstrassChartSite-iso}).
+ -   The ring of `{ z }` is the affine coordinate ring ({affineChart-equiv}), and the ring of `{ y }` is the coordinate ring of a neighborhood of the point at infinity ({infinityChart-equiv}).
+ -}
+
+\import AG.Projective.Cohomology
+\import AG.Projective.FiniteGradedMap
+\import AG.Projective.FiniteProj
+\import AG.Projective.HypersurfaceChart
+\import AG.Projective.HypersurfaceCohomology
+\import AG.Projective.PlaneCurve
+\import AG.Projective.ProjectiveSpace
+\import AG.Projective.Separated
+\import AG.SchemeSite
+\import AG.SchemeSite.ClosedImmersion
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.Separated
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.Cech.Monomial
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Ideal
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Semiring
+\import Arith.Nat
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.StrictOrder
+\import Paths
+\open FactorRing (fequiv0)
+
+-- | The graded coordinate ring of the curve.
+\func WeierstrassRing.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : GradedCRing.{u}
+  => PlaneCurveRing {R} {W.poly} {3} W.poly-homogen
+  \where {
+    -- | The projection from the ring of polynomials.
+    \func proj.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : GradedHom (GradedMPoly (Fin 3) R) (WeierstrassRing W) 1
+      => GradedHom.factor (principalHomogenIdeal {GradedMPoly (Fin 3) R} (inP (3,W.poly-homogen)))
+
+    \func scalars.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom R (WeierstrassRing W)
+      => proj W RingHom.∘ mPolyHom
+
+    -- | The coordinates `x`, `y`, and `z`.
+    \func coord.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (i : Fin 3) : WeierstrassRing W
+      => hypersurfaceVar {3} {R} {W.poly} {3} W.poly-homogen i
+
+    \lemma coord-homogen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (i : Fin 3) : GradedCRing.isHomogen {WeierstrassRing W} (coord W i) 1
+      => GradedHom.func-homogen {proj W} {mVar i} {1} (GradedMPoly.var-homogen i)
+
+    -- | The coordinates satisfy the Weierstrass equation.
+    \lemma relation.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : W.form (scalars W) (coord W 0) (coord W 1) (coord W 2) = 0
+      => inv (W.form-natural {_} {_} {mPolyHom} {scalars W} (proj W) (\lam _ => idp) {mVar (0 : Fin 3)} {mVar (1 : Fin 3)} {mVar (2 : Fin 3)} idp idp idp) *> fequiv0 {principalHomogenIdeal {GradedMPoly (Fin 3) R} (inP (3,W.poly-homogen))} (Ideal.closure1-lem.2 $ inP (1, inv $ Monoid.ide-right {MPoly (Fin 3) R}))
+  }
+
+-- | The coordinates `x`, `y`, and `z` determine the presentation {weierstrassSite}.
+\func weierstrassCoordinates.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : ProjectiveCoordinates (WeierstrassRing W) 3 \cowith
+  | coord i => WeierstrassRing.coord W i
+  | coord-homogen => WeierstrassRing.coord-homogen {R} {W}
+  | coord-generates => planeCurve-generates {R} {W.poly} {3} W.poly-homogen
+
+-- | The Weierstrass curve. It is the plane curve defined by {WeierstrassCoefs.poly}.
+\func weierstrassSite.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : SchemeSite.{u} (FacePreorder 3)
+  => ProjectiveCoordinates.finiteSite {weierstrassCoordinates W}
+
+-- | The embedding of the curve into the projective plane.
+\func weierstrassIncl.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : SchemeSiteHom (SatSite (weierstrassSite W)) (projectiveSpaceSite 2 R)
+  => planeCurveIncl R {W.poly} {3} W.poly-homogen
+
+\lemma weierstrassIncl-closed.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsClosedImmersion (weierstrassIncl W)
+  => planeCurveIncl-closed {R} {W.poly} {3} {W.poly-homogen}
+
+\lemma weierstrass-separated.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsSeparated (SatSite (weierstrassSite W))
+  => finiteProjSite-separated {WeierstrassRing W} {3} {ProjectiveCoordinates.coord {weierstrassCoordinates W}} {ProjectiveCoordinates.coord-homogen {weierstrassCoordinates W}}
+
+\lemma weierstrass-quasiCompact.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsQuasiCompact (SatSite (weierstrassSite W))
+  => finiteProjSite-quasiCompact {WeierstrassRing W} {3} {ProjectiveCoordinates.coord {weierstrassCoordinates W}} {ProjectiveCoordinates.coord-homogen {weierstrassCoordinates W}}
+
+-- | The cohomology of the structure sheaf as a module over `R`.
+\func weierstrassCohomology.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (p : Nat) : LModule.{u} R
+  => planeCurveCohomology R {W.poly} {3} W.poly-homogen p
+
+-- | Global functions on the curve are constants.
+\lemma weierstrassCohomology-zero.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : IsEquiv (\lam (r : R) => r *c {weierstrassCohomology W 0} hypersurfaceUnit 2 R {W.poly} {3} W.poly-homogen)
+  => planeCurveCohomology-zero {R} {W.poly} {3} {W.poly-homogen} W.poly-regular NatOrder.zero<suc
+
+-- | The generator of the first cohomology. It corresponds to the class of `1 / (x y z)` on the projective plane.
+\func weierstrassClass.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : weierstrassCohomology W 1
+  => hypersurfaceTopClass.{u} {0} {R} {W.poly} {3} W.poly-homogen W.poly-regular (projectiveCohomology-canonical.canonicalExponent 2)
+
+-- | The first cohomology is a free module of rank 1. That is, the curve has genus 1.
+\lemma weierstrassCohomology-one.{u} {R : CRing.{u}} {W : WeierstrassCoefs R}
+  : IsEquiv (\lam (r : R) => r *c {weierstrassCohomology W 1} weierstrassClass W)
+  => basis-one {R} {weierstrassCohomology W 1} (hypersurfaceCohomology-top.{u} {0} {R} {W.poly} {3} {W.poly-homogen} {W.poly-regular}) (projectiveCohomology-canonical.canonicalExponent 2) projectiveCohomology-canonical.unique
+
+\lemma weierstrassCohomology-vanish.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {p : Nat} (p>1 : 1 < p) (x : weierstrassCohomology W p) : x = 0
+  => planeCurveCohomology-vanish {R} {W.poly} {3} {W.poly-homogen} W.poly-regular p>1 x
+
+-- | The scheme site with three elements corresponding to two affine charts and their intersection.
+\func weierstrassChartSite.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : SchemeSite.{u} (FacePreorder 2)
+  => finiteProjSite (WeierstrassRing W) (coords W) (coords-homogen {R} {W})
+  \where {
+    \func coords.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : Array (WeierstrassRing W) 2
+      => \lam j => WeierstrassRing.coord W (suc j)
+
+    \lemma coords-homogen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (j : Fin 2) : GradedCRing.isHomogen {WeierstrassRing W} (coords W j) 1
+      => WeierstrassRing.coord-homogen {R} {W} (suc j)
+
+    -- | The coordinates `y` and `z` are enough since the cube of `x` is divisible by `z`.
+    \lemma generates.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : GeneratesPositive (coords W)
+      => GeneratesPositive.fromRadical (planeCurve-generates {R} {W.poly} {3} W.poly-homogen) \case \elim __ \with {
+        | 0 => inP (3, Ideal.ldiv {Ideal.closure (coords W)} (W.form-cube {_} {WeierstrassRing.scalars W} {WeierstrassRing.coord W 0} {WeierstrassRing.coord W 1} {WeierstrassRing.coord W 2} (WeierstrassRing.relation {R} {W}))
+            (Ideal.closure-superset {_} {_} {coords W} (1 : Fin 2)))
+        | suc j => Ideal.radical-superset {Ideal.closure (coords W)} $ Ideal.closure-superset {_} {_} {coords W} j
+      }
+  }
+
+-- | The site with three elements presents the curve.
+\func weierstrassChartSite-iso.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : Iso {SatSchemeSitePrecat.{u}} {SatSite (weierstrassSite W)} {SatSite (weierstrassChartSite W)}
+  => Iso.composite (Iso.reverse {ProjectiveCoordinates.finiteIso {weierstrassCoordinates W}}) (finiteProj-idealIso (WeierstrassRing W) (weierstrassChartSite.coords W) (weierstrassChartSite.coords-homogen {R} {W}) (weierstrassChartSite.generates {R} {W}))
+
+-- | The affine Weierstrass equation `y^2 + a1 x y + a3 y - x^3 - a2 x^2 - a4 x - a6`.
+\func affinePoly {R : CRing} (W : WeierstrassCoefs R) : MPoly (Fin 2) R
+  => \let | c => mPolyHom {Fin 2} {R}
+          | x : MPoly (Fin 2) R => mVar (0 : Fin 2)
+          | y : MPoly (Fin 2) R => mVar (1 : Fin 2)
+     \in y * y + c W.coef1 * x * y + c W.coef3 * y - x * x * x - c W.coef2 * x * x - c W.coef4 * x - c W.coef6
+  \where
+    \lemma char {R : CRing} {W : WeierstrassCoefs R} : chart-equiv.setOne {2} {R} 2 W.poly = affinePoly W
+      => W.form-natural {MPoly (Fin 3) R} {MPoly (Fin 2) R} {mPolyHom} {mPolyHom} (chart-equiv.setOne {2} {R} 2) (chart-equiv.setOne-const {2} {R} {2}) {mVar (0 : Fin 3)} {mVar (1 : Fin 3)} {mVar (2 : Fin 3)} (chart-equiv.setOne-var/= {2} {R} {2} {0} \lam q => \case q \with {}) (chart-equiv.setOne-var/= {2} {R} {2} {1} \lam q => \case q \with {}) (chart-equiv.setOne-var {2} {R} {2}) *> W.form-affine {_} {mPolyHom} {mVar (0 : Fin 2)} {mVar (1 : Fin 2)}
+
+-- | The equation `v + a1 u v + a3 v^2 - u^3 - a2 u^2 v - a4 u v^2 - a6 v^3` of the curve near the point at infinity `u = v = 0`.
+\func infinityPoly {R : CRing} (W : WeierstrassCoefs R) : MPoly (Fin 2) R
+  => \let | c => mPolyHom {Fin 2} {R}
+          | u : MPoly (Fin 2) R => mVar (0 : Fin 2)
+          | v : MPoly (Fin 2) R => mVar (1 : Fin 2)
+     \in v + c W.coef1 * u * v + c W.coef3 * v * v - u * u * u - c W.coef2 * u * u * v - c W.coef4 * u * v * v - c W.coef6 * v * v * v
+  \where
+    \lemma char {R : CRing} {W : WeierstrassCoefs R} : chart-equiv.setOne {2} {R} 1 W.poly = infinityPoly W
+      => W.form-natural {MPoly (Fin 3) R} {MPoly (Fin 2) R} {mPolyHom} {mPolyHom} (chart-equiv.setOne {2} {R} 1) (chart-equiv.setOne-const {2} {R} {1}) {mVar (0 : Fin 3)} {mVar (1 : Fin 3)} {mVar (2 : Fin 3)} (chart-equiv.setOne-var/= {2} {R} {1} {0} \lam q => \case q \with {}) (chart-equiv.setOne-var {2} {R} {1}) (chart-equiv.setOne-var/= {2} {R} {1} {2} \lam q => \case q \with {}) *> W.form-infinity {_} {mPolyHom} {mVar (0 : Fin 2)} {mVar (1 : Fin 2)}
+
+-- | The map from the affine coordinate ring to the ring of the chart `z /= 0` that maps the variables to `x / z` and `y / z`.
+\func affineChart.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (FactorRing (Ideal.closure1 (affinePoly W))) (SchemeSite.R {weierstrassChartSite W} (Face.single 1))
+  => hypersurfaceChart {2} {R} {W.poly} {3} W.poly-homogen 2 (inv $ faceProd.single {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {1}) (affinePoly.char {R} {W})
+
+\lemma affineChart-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsEquiv (affineChart W)
+  => hypersurfaceChart-equiv {2} {R} {W.poly} {3} {W.poly-homogen} {2} {_} {inv $ faceProd.single {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {1}} {_} {affinePoly.char {R} {W}}
+
+-- | The map to the ring of the chart `y /= 0` that maps the variables to `x / y` and `z / y`.
+\func infinityChart.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (FactorRing (Ideal.closure1 (infinityPoly W))) (SchemeSite.R {weierstrassChartSite W} (Face.single 0))
+  => hypersurfaceChart {2} {R} {W.poly} {3} W.poly-homogen 1 (inv $ faceProd.single {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {0}) (infinityPoly.char {R} {W})
+
+\lemma infinityChart-equiv.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : IsEquiv (infinityChart W)
+  => hypersurfaceChart-equiv {2} {R} {W.poly} {3} {W.poly-homogen} {1} {_} {inv $ faceProd.single {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {0}} {_} {infinityPoly.char {R} {W}}

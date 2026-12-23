@@ -1,0 +1,62 @@
+{- | Homomorphisms of graded rings from rings of polynomials and from quotient rings.
+ -   The evaluation of polynomials at homogeneous elements of degree 1 is a homomorphism of graded rings ({gradedEval}).
+ -   If elements are multiplied by `u`, then the value at a homogeneous polynomial of degree `n` is multiplied by `u^n` ({eval-scale}).
+ -   A homomorphism of graded rings which vanishes on a homogeneous ideal factors through the quotient ({gradedFactorLift}).
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Dehomogenize
+\import Algebra.Ring.Graded.Factor
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Function.Meta
+\import Logic
+\import Paths
+
+-- | If a predicate is closed under sums and holds for monomials, then it holds for homogeneous polynomials.
+\lemma homogenPoly-ind {J : \Set} {R : CRing} (P : MPoly J R -> Nat -> \Prop) (P0 : \Pi {n : Nat} -> P 0 n) (P+ : \Pi {n : Nat} {p q : MPoly J R} -> P p n -> P q n -> P (p + q) n)
+                       (Pm : \Pi (r : R) (l : Array J) -> P (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))) l.len) {q : MPoly J R} {n : Nat} (qh : MPolyIsHomogen q n) : P q n
+  => transport (P __ n) (pmap (polyCoef __ n) qh *> polyCoef_monomial) (homogen-ind P P0 P+ Pm q n)
+
+-- | The value of a monomial.
+\lemma eval-monomial {J : \Set} {R C : CRing} {f : RingHom R C} {x : J -> C} (r : R) (l : Array J)
+  : mPolyMapEvalRingHom f x (mConst r MonoidSemiring.* Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))) = f r * C.BigProd (\lam j => x (l j))
+  => RingHom.func-* {mPolyMapEvalRingHom f x} {mConst r} *> pmap2 (*) (mPolyMapEval-const f x r)
+      (RingHom.func-BigProd {mPolyMapEvalRingHom f x} {\lam j => mVar (l j)} *> C.BigProd-ext {l.len} {\lam j => mPolyMapEvalRingHom f x (mVar (l j))} {\lam j => x (l j)} \lam j => mPolyMapEval-var f x (l j))
+
+-- | The evaluation of polynomials at homogeneous elements of degree 1.
+\func gradedEval {J : \Set} {R : CRing} {C : GradedCRing} (f : RingHom R C) (fh : \Pi (r : R) -> C.isHomogen (f r) 0) (x : J -> C) (xh : \Pi (j : J) -> C.isHomogen (x j) 1) : GradedHom (GradedMPoly J R) C 1 \cowith
+  | RingHom => mPolyMapEvalRingHom f x
+  | func-homogen {q} {n} qh => homogenPoly-ind (\lam q n => C.isHomogen (mPolyMapEvalRingHom f x q) n) (\lam {n} => transportInv (C.isHomogen __ n) (RingHom.func-zro {mPolyMapEvalRingHom f x}) C.homogen-zro)
+      (\lam ph qh => transportInv (C.isHomogen __ _) (RingHom.func-+ {mPolyMapEvalRingHom f x}) $ C.homogen-+ ph qh)
+      (\lam r l => transportInv (C.isHomogen __ _) (eval-monomial r l) $ C.homogen-* (fh r) $ homogenLoc-generated.product {C} {\lam j => x (l j)} \lam j => xh (l j)) qh
+
+-- | The value of a homogeneous polynomial of degree `n` at `u x` is the value at `x` multiplied by `u^n`.
+\lemma eval-scale {J : \Set} {R C : CRing} {g g' : RingHom (MPoly J R) C} {u : C} (gc : \Pi (r : R) -> g' (mConst r) = g (mConst r)) (gv : \Pi (j : J) -> g' (mVar j) = u * g (mVar j))
+                  {q : MPoly J R} {n : Nat} (qh : MPolyIsHomogen q n) : g' q = Monoid.pow u n * g q
+  => homogenPoly-ind (\lam q n => g' q = Monoid.pow u n * g q) (\lam {n} => g'.func-zro *> inv (pmap (_ *) g.func-zro *> C.zro_*-right))
+      (\lam p q => g'.func-+ *> pmap2 (+) p q *> inv (pmap (_ *) g.func-+ *> C.ldistr))
+      (\lam r l => g'.func-* {mConst r} *> pmap2 (*) (gc r) (product {_} {_} {_} {g} {g'} {u} {gv} l) *> equation.cMonoid {g.func-* {mConst r} {Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))}}) qh
+  \where
+    \lemma product {J : \Set} {R C : CRing} {g g' : RingHom (MPoly J R) C} {u : C} {gv : \Pi (j : J) -> g' (mVar j) = u * g (mVar j)} (l : Array J)
+      : g' (Monoid.BigProd {MPoly J R} \lam j => mVar (l j)) = Monoid.pow u l.len * g (Monoid.BigProd {MPoly J R} \lam j => mVar (l j)) \elim l
+      | nil => g'.func-ide *> inv (pmap (1 *) g.func-ide *> C.ide-left)
+      | j :: l => g'.func-* {mVar j} *> pmap2 (*) (gv j) (product {_} {_} {_} {g} {g'} {u} {gv} l) *> equation.cMonoid {g.func-* {mVar j} {Monoid.BigProd {MPoly J R} (\lam j => mVar (l j))}}
+
+-- | A homomorphism of graded rings which vanishes on a homogeneous ideal factors through the quotient ring.
+\func gradedFactorLift.{u} {B C : GradedCRing.{u}} {e : Nat} {I : HomogenIdeal B} (g : GradedHom B C e) (p : \Pi {a : B} -> I a -> g a = 0) : GradedHom (GradedFactorRing I) C e \cowith
+  | RingHom => factor-lift g p
+  | func-homogen {a} {n} ah => \case \elim a, \elim ah \with {
+    | _, inP (a,ah,idp) => g.func-homogen ah
+  }

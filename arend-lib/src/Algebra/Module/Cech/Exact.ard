@@ -1,0 +1,153 @@
+{- | Short exact sequences of presheaves of modules and Čech complexes.
+ -   A map of presheaves over the same semilattice ({LinearPresheafHom}) induces maps of Čech complexes ({cechHom}),
+ -   and a short exact sequence of presheaves ({ShortExactPresheaves}) induces a short exact sequence of Čech complexes ({cechShortExact}).
+ -   Every injective map of presheaves is a part of a short exact sequence ({cokernelPresheaf}, {cokernelShortExact}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Module.Cech
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.CochainComplex
+\import Algebra.Module.ComplexPresheaf
+\import Algebra.Module.LinearMap
+\import Algebra.Module.LongExact
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+
+\import Order.PartialOrder
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+
+-- | A map of presheaves of modules over the same semilattice.
+\record LinearPresheafHom.{u} {R : Ring} {L : MeetSemilattice} (Dom Cod : LinearPresheaf.{u} R L) (\coerce homOver : \Pi (w : L) -> LinearMap (Dom.sections w) (Cod.sections w)) {
+  | homOver-natural {v w : L} (p : v <= w) {x : Dom.sections w} : homOver v (Dom.restrict p x) = Cod.restrict p (homOver w x)
+
+  -- | The corresponding map over the equality relation.
+  \func toMap : LinearPresheafMap RingHom.id (\lam (w w' : L) => w = w') Dom Cod \cowith
+    | linearOver {w} {w'} r => \new LinearMap {
+      | func x => Cod.restrict (=_<= $ inv r) (homOver w x)
+      | func-+ => pmap (Cod.restrict _) (homOver w).func-+ *> (Cod.restrict _).func-+
+      | func-*c => pmap (Cod.restrict _) (homOver w).func-*c *> (Cod.restrict _).func-*c
+    }
+    | linearOver-natural {w} {v} {w'} {v'} {r} {s} {p} {p'} {x} => pmap (Cod.restrict _) (homOver-natural p) *> Cod.restrict-comp {_} {_} {_} {_} {_} {=_<= (inv s) <=∘ p} *> inv Cod.restrict-comp
+}
+
+-- | The map of Čech complexes induced by a map of presheaves.
+\func cechHom.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (w : L) {n : Nat} (l : Array L n) : CochainMap (augmentedCech A w l) (augmentedCech B w l)
+  => SemilinearCochainMap.toLinear $ ComplexPresheafMap.mapOver {cechMap f.toMap l l \lam j => pmap (∧ l j)} idp
+
+-- | The map in Čech cohomology induced by a map of presheaves.
+\func cechCohomologyHom.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (w : L) {n : Nat} (l : Array L n) (k : Nat) : LinearMap (cechCohomology A w l k) (cechCohomology B w l k)
+  => cohomologyMap {R} {cechComplex A w l} {cechComplex B w l} (shiftMap (cechHom f w l)) k
+
+-- | The map in Čech cohomology commutes with the maps from `A w`.
+\lemma cechZero-hom.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (w : L) {n : Nat} (l : Array L n) (x : A.sections w) : cechCohomologyHom f w l 0 (cechZero A w l x) = cechZero B w l (f w x)
+  => CochainComplex.cohomologyClass-equal {cechComplex B w l} $ AddGroup.toZero $ CochainMap.hom_diff {cechHom f w l} *> pmap (CochainComplex.diff {augmentedCech B w l} 0) (augmentation f.toMap l _ idp x *> pmap (cechAugmentation B w l) B.restrict-id)
+  \where
+    \lemma augmentation.{u} {R : Ring} {L : MeetSemilattice} {Rel : L -> L -> \Prop} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafMap RingHom.id Rel A B) {n : Nat} (l : Array L n)
+                            (step : \Pi (j : Fin n) {w w' : L} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l j)) {w w' : L} (r : Rel w w') (x : A.sections w)
+      : ComplexPresheafMap.mapOver {cechMap f l l step} r 0 (cechAugmentation A w l x) = cechAugmentation B w' l (f.linearOver r x) \elim n, l
+      | 0, nil => idp
+      | suc n, u :: l => augmentation f l (\lam j => step (suc j)) r x
+
+-- | A short exact sequence of presheaves.
+\record ShortExactPresheaves.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} (incl : LinearPresheafHom A B) (proj : LinearPresheafHom B C) {
+  | sections-inj (w : L) : IsInj (incl w)
+  | sections-surj (w : L) : IsSurj (proj w)
+  | sections-trivial (w : L) (a : A.sections w) : proj w (incl w a) = 0
+  | sections-kernel (w : L) {b : B.sections w} : proj w b = 0 -> ∃ (a : A.sections w) (incl w a = b)
+}
+
+-- | If the composition of maps of presheaves is trivial, then this is also true for the maps of Čech complexes.
+\lemma cechMap-trivial.{u} {R : Ring} {L : MeetSemilattice} {Rel : L -> L -> \Prop} {A B C : LinearPresheaf.{u} R L}
+                           (f : LinearPresheafMap RingHom.id Rel A B) (g : LinearPresheafMap RingHom.id Rel B C)
+                           (gf : \Pi {w w' w'' : L} (r : Rel w w') (s : Rel w' w'') (a : A.sections w) -> g.linearOver s (f.linearOver r a) = 0)
+                           {n : Nat} (l : Array L n) (step : \Pi (j : Fin n) {w w' : L} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l j)) {w w' w'' : L} (r : Rel w w') (s : Rel w' w'') (k : Nat)
+                           (a : CochainComplex.cochains {augmentedCech A w l} k)
+  : ComplexPresheafMap.mapOver {cechMap g l l step} s k (ComplexPresheafMap.mapOver {cechMap f l l step} r k a) = 0 \elim n, l, k
+  | 0, nil, 0 => gf r s a
+  | 0, nil, suc k => idp
+  | suc n, u :: l, 0 => cechMap-trivial f g gf l (\lam j => step (suc j)) r s 0 a
+  | suc n, u :: l, suc k => ext (cechMap-trivial f g gf l (\lam j => step (suc j)) r s (suc k) a.1, cechMap-trivial f g gf l (\lam j => step (suc j)) (step 0 r) (step 0 s) k a.2)
+
+-- | If maps of presheaves are exact in the middle term, then this is also true for the maps of Čech complexes.
+\lemma cechMap-kernel.{u} {R : Ring} {L : MeetSemilattice} {Rel : L -> L -> \Prop} {A B C : LinearPresheaf.{u} R L}
+                          (f : LinearPresheafMap RingHom.id Rel A B) (g : LinearPresheafMap RingHom.id Rel B C)
+                          (gf : \Pi {w w' w'' : L} (r : Rel w w') (s : Rel w' w'') (b : B.sections w') -> g.linearOver s b = 0 -> ∃ (a : A.sections w) (f.linearOver r a = b))
+                          {n : Nat} (l : Array L n) (step : \Pi (j : Fin n) {w w' : L} -> Rel w w' -> Rel (w ∧ l j) (w' ∧ l j)) {w w' w'' : L} (r : Rel w w') (s : Rel w' w'') (k : Nat)
+                          (b : CochainComplex.cochains {augmentedCech B w' l} k) (p : ComplexPresheafMap.mapOver {cechMap g l l step} s k b = 0)
+  : ∃ (a : CochainComplex.cochains {augmentedCech A w l} k) (ComplexPresheafMap.mapOver {cechMap f l l step} r k a = b) \elim n, l, k
+  | 0, nil, 0 => gf r s b p
+  | 0, nil, suc k => inP ((),idp)
+  | suc n, u :: l, 0 => cechMap-kernel f g gf l (\lam j => step (suc j)) r s 0 b p
+  | suc n, u :: l, suc k => \case cechMap-kernel f g gf l (\lam j => step (suc j)) r s (suc k) b.1 (pmap __.1 p), cechMap-kernel f g gf l (\lam j => step (suc j)) (step 0 r) (step 0 s) k b.2 (pmap __.2 p) \with {
+    | inP (a,q), inP (a',q') => inP ((a,a'), ext (q,q'))
+  }
+
+-- | A short exact sequence of presheaves induces a short exact sequence of augmented Čech complexes.
+\lemma augmentedShortExact.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} {f : LinearPresheafHom A B} {g : LinearPresheafHom B C} (E : ShortExactPresheaves f g) (w : L) {n : Nat} (l : Array L n)
+  : ShortExactComplexes (cechHom f w l) (cechHom g w l) \cowith
+  | incl-inj k => cechMap-inj f.toMap (\lam {w} {w'} r => linearOver-inj f (E.sections-inj w) r) l l _ idp k
+  | proj-surj k => cechMap-surj g.toMap (\lam {w} {w'} r => linearOver-surj g (E.sections-surj w) r) l l _ idp k
+  | proj_incl k => cechMap-trivial f.toMap g.toMap (linearOver-trivial E) l _ idp idp k
+  | kernel-image k {b} => cechMap-kernel f.toMap g.toMap (linearOver-kernel E) l _ idp idp k b
+  \where {
+    \lemma linearOver-inj.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) {w w' : L} (fi : IsInj (f w)) (r : w = w') : IsInj (LinearPresheafMap.linearOver {f.toMap} r) \elim r
+      | idp => \lam p => fi $ inv B.restrict-id *> p *> B.restrict-id
+
+    \lemma linearOver-trivial.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} {f : LinearPresheafHom A B} {g : LinearPresheafHom B C} (E : ShortExactPresheaves f g) {w w' w'' : L} (r : w = w') (s : w' = w'') (a : A.sections w)
+      : LinearPresheafMap.linearOver {g.toMap} s (LinearPresheafMap.linearOver {f.toMap} r a) = 0 \elim r, s
+      | idp, idp => pmap (\lam x => C.restrict _ (g w x)) B.restrict-id *> pmap (C.restrict _) (E.sections-trivial w a) *> (C.restrict _).func-zro
+
+    \lemma linearOver-kernel.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} {f : LinearPresheafHom A B} {g : LinearPresheafHom B C} (E : ShortExactPresheaves f g) {w w' w'' : L} (r : w = w') (s : w' = w'') (b : B.sections w')
+                                 (p : LinearPresheafMap.linearOver {g.toMap} s b = 0) : ∃ (a : A.sections w) (LinearPresheafMap.linearOver {f.toMap} r a = b) \elim r, s
+      | idp, idp => \case E.sections-kernel w (inv C.restrict-id *> p) \with {
+        | inP (a,q) => inP (a, B.restrict-id *> q)
+      }
+
+    \lemma linearOver-surj.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) {w w' : L} (fs : IsSurj (f w)) (r : w = w') : IsSurj (LinearPresheafMap.linearOver {f.toMap} r) \elim r
+      | idp => \lam b => \case fs b \with {
+        | inP (a,p) => inP (a, B.restrict-id *> p)
+      }
+  }
+
+-- | A short exact sequence of presheaves induces a short exact sequence of Čech complexes.
+\lemma cechShortExact.{u} {R : Ring} {L : MeetSemilattice} {A B C : LinearPresheaf.{u} R L} {f : LinearPresheafHom A B} {g : LinearPresheafHom B C} (E : ShortExactPresheaves f g) (w : L) {n : Nat} (l : Array L n)
+  : ShortExactComplexes {R} {cechComplex A w l} {cechComplex B w l} {cechComplex C w l} (shiftMap (cechHom f w l)) (shiftMap (cechHom g w l)) \cowith
+  | incl-inj k => ShortExactComplexes.incl-inj {augmentedShortExact E w l} (suc k)
+  | proj-surj k => ShortExactComplexes.proj-surj {augmentedShortExact E w l} (suc k)
+  | proj_incl k => ShortExactComplexes.proj_incl {augmentedShortExact E w l} (suc k)
+  | kernel-image k => ShortExactComplexes.kernel-image {augmentedShortExact E w l} (suc k)
+
+-- | The cokernel of a map of presheaves.
+\func cokernelPresheaf.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) : LinearPresheaf.{u} R L \cowith
+  | sections w => QuotientLModule (B.sections w) (ImageLModule (f w))
+  | restrict {v} {w} p => quotientLift (ImageLModule (f w)) {QuotientLModule (B.sections v) (ImageLModule (f v))}
+      (LinearMap.compose {R} {B.sections w} {B.sections v} {QuotientLModule (B.sections v) (ImageLModule (f v))} (quotientMap (B.sections v) (ImageLModule (f v))) (B.restrict p))
+      \lam {b} (inP (a,q)) => (quotientClass-zero {R} {B.sections v} {ImageLModule (f v)}).2 $ inP (A.restrict p a, f.homOver-natural p *> pmap (B.restrict p) q)
+  | restrict-id {w} {p} {x} => \case \elim x \with {
+    | in~ x => pmap quotientClass B.restrict-id
+  }
+  | restrict-comp {_} {_} {_} {_} {_} {_} {x} => \case \elim x \with {
+    | in~ x => pmap quotientClass B.restrict-comp
+  }
+
+\func cokernelMap.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) : LinearPresheafHom B (cokernelPresheaf f) \cowith
+  | homOver w => quotientMap (B.sections w) (ImageLModule (f w))
+  | homOver-natural p {x} => idp
+
+-- | An injective map of presheaves and its cokernel form a short exact sequence.
+\lemma cokernelShortExact.{u} {R : Ring} {L : MeetSemilattice} {A B : LinearPresheaf.{u} R L} (f : LinearPresheafHom A B) (fi : \Pi (w : L) -> IsInj (f w)) : ShortExactPresheaves f (cokernelMap f) \cowith
+  | sections-inj => fi
+  | sections-surj w => quotientClass-surj
+  | sections-trivial w a => (quotientClass-zero {R} {B.sections w} {ImageLModule (f w)}).2 $ inP (a,idp)
+  | sections-kernel w p => (quotientClass-zero {R} {B.sections w} {ImageLModule (f w)}).1 p

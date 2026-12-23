@@ -1,0 +1,95 @@
+{- | Morphisms between finite presentations of projective spectra induced by homomorphisms of graded rings.
+ -   They are obtained from {gradedMap} by the conjugation with {finiteProj-idealIso}.
+ -   This construction preserves identities ({finiteGradedMap-id}) and compositions ({finiteGradedMap-comp}).
+ -}
+
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.GradedMap
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Hom
+\import Algebra.Ring.Graded.Ideal
+\import Category
+\import Paths
+
+-- | Homogeneous elements of degree 1 which generate the elements of positive degree up to powers.
+\record ProjectiveCoordinates.{u} (B : GradedCRing.{u}) (size : Nat) {
+  | coord : Array B size
+  | coord-homogen (i : Fin size) : isHomogen (coord i) 1
+  | coord-generates : GeneratesPositive coord
+
+  -- | The finite scheme site determined by the coordinates.
+  \func finiteSite : SchemeSite.{u} (FacePreorder size)
+    => finiteProjSite B coord coord-homogen
+
+  \func finiteIso
+    => finiteProj-idealIso B coord coord-homogen coord-generates
+
+  -- | The isomorphism from `Proj B` to its finite presentation and its inverse.
+  \func toFinite : SchemeSiteHom.{u} (Proj.site B) (SatSite finiteSite)
+    => Iso.f {finiteIso}
+
+  \func fromFinite : SchemeSiteHom.{u} (SatSite finiteSite) (Proj.site B)
+    => Iso.hinv {finiteIso}
+
+  \lemma to_from : toFinite SchemeSiteHom.∘ fromFinite = SchemeSiteHom.id
+    => Iso.f_hinv {finiteIso}
+
+  \lemma from_to : fromFinite SchemeSiteHom.∘ toFinite = SchemeSiteHom.id
+    => Iso.hinv_f {finiteIso}
+}
+
+-- | The morphism of finite presentations induced by a homomorphism of graded rings.
+\func finiteGradedMap.{u} {B C : GradedCRing.{u}} {n m : Nat} (X : ProjectiveCoordinates B n) (Y : ProjectiveCoordinates C m) {e : Nat} (f : GradedHom B C (suc e)) (fc : IsPositiveCover f)
+  : SchemeSiteHom (SatSite Y.finiteSite) (SatSite X.finiteSite)
+  => conjugate X Y (gradedMap f fc)
+  \where {
+    -- | The morphism of finite presentations corresponding to a morphism of projective spectra.
+    \func conjugate.{u} {B C : GradedCRing.{u}} {n m : Nat} (X : ProjectiveCoordinates B n) (Y : ProjectiveCoordinates C m) (h : SchemeSiteHom (Proj.site C) (Proj.site B))
+      : SchemeSiteHom (SatSite Y.finiteSite) (SatSite X.finiteSite)
+      => X.toFinite SchemeSiteHom.∘ (h SchemeSiteHom.∘ Y.fromFinite)
+
+    \lemma conjugate-id.{u} {B : GradedCRing.{u}} {n : Nat} {X : ProjectiveCoordinates B n} : conjugate X X SchemeSiteHom.id = SchemeSiteHom.id
+      => cancel-id {SatSchemeSitePrecat.{u}} {Proj.site B} {SatSite X.finiteSite} {X.toFinite} {X.fromFinite} X.to_from
+
+    \lemma cancel-id {C : Precat} {c d : C} {i : Hom c d} {j : Hom d c} (p : i ∘ j = id) : i ∘ (id ∘ j) = id
+      => pmap (i ∘) id-left *> p
+
+    -- | The composite of morphisms factoring through a finite presentation of `Proj C`.
+    \lemma compose-cancel.{u} {C : GradedCRing.{u}} {m : Nat} {Y : ProjectiveCoordinates C m} {S T U V : SatSchemeSite.{u}}
+                             {k : SchemeSiteHom T S} {f : SchemeSiteHom (Proj.site C) T} {g : SchemeSiteHom U (Proj.site C)} {h : SchemeSiteHom V U}
+      : (k SchemeSiteHom.∘ (f SchemeSiteHom.∘ Y.fromFinite)) SchemeSiteHom.∘ (Y.toFinite SchemeSiteHom.∘ (g SchemeSiteHom.∘ h)) = k SchemeSiteHom.∘ ((f SchemeSiteHom.∘ g) SchemeSiteHom.∘ h)
+      => cancel {SatSchemeSitePrecat.{u}} {S} {T} {Proj.site C} {SatSite Y.finiteSite} {U} {V} k f {Y.toFinite} {Y.fromFinite} Y.from_to g h
+
+    \lemma cancel {C : Precat} {a b c d x y : C} (k : Hom b a) (f : Hom c b) {i : Hom c d} {j : Hom d c} (p : j ∘ i = id) (g : Hom x c) (h : Hom y x)
+      : (k ∘ (f ∘ j)) ∘ (i ∘ (g ∘ h)) = k ∘ ((f ∘ g) ∘ h)
+      => o-assoc *> pmap (k ∘) (o-assoc *> pmap (f ∘) (inv o-assoc *> pmap (∘ (g ∘ h)) p *> id-left) *> inv o-assoc)
+  }
+
+\lemma finiteGradedMap-id.{u} {B : GradedCRing.{u}} {n : Nat} {X : ProjectiveCoordinates B n} : finiteGradedMap X X GradedHom.id IsPositiveCover.identity = SchemeSiteHom.id
+  => pmap (finiteGradedMap.conjugate X X) gradedMap-id *> finiteGradedMap.conjugate-id
+
+\lemma finiteGradedMap-comp.{u} {B C D : GradedCRing.{u}} {n m k : Nat} {X : ProjectiveCoordinates B n} {Y : ProjectiveCoordinates C m} {Z : ProjectiveCoordinates D k}
+                                {e e' : Nat} {f : GradedHom B C (suc e)} {g : GradedHom C D (suc e')} {fc : IsPositiveCover f} {gc : IsPositiveCover g}
+  : finiteGradedMap X Z (GradedHom.compose g f) (IsPositiveCover.composition fc gc) = finiteGradedMap X Y f fc SchemeSiteHom.∘ finiteGradedMap Y Z g gc
+  => pmap (finiteGradedMap.conjugate X Z) gradedMap-comp *>
+      inv (finiteGradedMap.compose-cancel {C} {m} {Y} {SatSite X.finiteSite} {Proj.site B} {Proj.site D} {SatSite Z.finiteSite} {X.toFinite} {gradedMap f fc} {gradedMap g gc} {Z.fromFinite})
+
+\lemma finiteGradedMap-ext.{u} {B C : GradedCRing.{u}} {n m : Nat} {X : ProjectiveCoordinates B n} {Y : ProjectiveCoordinates C m} {e : Nat} {f g : GradedHom B C (suc e)} {fc : IsPositiveCover f} {gc : IsPositiveCover g}
+                               (p : \Pi (b : B) -> f b = g b) : finiteGradedMap X Y f fc = finiteGradedMap X Y g gc
+  => pmap (finiteGradedMap.conjugate X Y) (gradedMap-ext p)
+
+-- | An involution of a graded ring induces an involution.
+\lemma finiteGradedMap-involutive.{u} {B : GradedCRing.{u}} {n : Nat} {X : ProjectiveCoordinates B n} {f : GradedHom B B 1} {fc : IsPositiveCover f} (p : \Pi (b : B) -> f (f b) = b)
+  : finiteGradedMap X X f fc SchemeSiteHom.∘ finiteGradedMap X X f fc = SchemeSiteHom.id
+  => inv finiteGradedMap-comp *> finiteGradedMap-ext {B} {B} {n} {n} {X} {X} {0} {GradedHom.compose f f} {GradedHom.id} p *> finiteGradedMap-id
+
+-- | If a morphism to `Proj B` is preserved by {gradedMap}, then the corresponding morphism to the finite presentation is preserved by {finiteGradedMap}.
+\lemma finiteGradedMap-fixed.{u} {B C : GradedCRing.{u}} {n : Nat} {X : ProjectiveCoordinates B n} {f : GradedHom B B 1} {fc : IsPositiveCover f} {S : SatSchemeSite.{u}}
+                                 {g : SchemeSiteHom (Proj.site C) (Proj.site B)} {h : SchemeSiteHom S (Proj.site C)} (p : gradedMap f fc SchemeSiteHom.∘ g = g)
+  : finiteGradedMap X X f fc SchemeSiteHom.∘ (X.toFinite SchemeSiteHom.∘ (g SchemeSiteHom.∘ h)) = X.toFinite SchemeSiteHom.∘ (g SchemeSiteHom.∘ h)
+  => finiteGradedMap.compose-cancel {B} {n} {X} {SatSite X.finiteSite} {Proj.site B} {Proj.site C} {S} {X.toFinite} {gradedMap f fc} {g} {h} *>
+      pmap (\lam g' => X.toFinite SchemeSiteHom.∘ (g' SchemeSiteHom.∘ h)) p

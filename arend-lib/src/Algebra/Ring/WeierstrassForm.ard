@@ -1,0 +1,103 @@
+{- | The Weierstrass form `y^2 z + a1 x y z + a3 y z^2 - x^3 - a2 x^2 z - a4 x z^2 - a6 z^3`.
+ -   Its coefficients are elements of a commutative ring `R` ({WeierstrassCoefs}), and it can be evaluated in every ring under `R` ({WeierstrassCoefs.form}).
+ -   The corresponding polynomial in three variables is homogeneous of degree 3 ({WeierstrassCoefs.poly-homogen}) and regular ({WeierstrassCoefs.poly-regular}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.ContentIdeal
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Equiv
+\import Function.Meta
+\import Paths
+
+-- | The coefficients of a Weierstrass equation.
+\record WeierstrassCoefs (R : CRing) {
+  | coef1 : R
+  | coef2 : R
+  | coef3 : R
+  | coef4 : R
+  | coef6 : R
+
+  -- | The value of the Weierstrass form at elements of a ring under `R`.
+  \func form {S : CRing} (f : RingHom R S) (x y z : S) : S
+    => y * y * z + f coef1 * x * y * z + f coef3 * y * z * z - x * x * x - f coef2 * x * x * z - f coef4 * x * z * z - f coef6 * z * z * z
+
+  -- | Homomorphisms preserve the Weierstrass form.
+  \lemma form-natural {S T : CRing} {f : RingHom R S} {f' : RingHom R T} (g : RingHom S T) (p : \Pi (r : R) -> g (f r) = f' r) {x y z : S} {x' y' z' : T} (xp : g x = x') (yp : g y = y') (zp : g z = z')
+    : g (form f x y z) = form f' x' y' z' \elim xp, yp, zp
+    | idp, idp, idp =>
+      \have | cubic (a b c : S) : g (a * b * c) = g a * g b * g c => g.func-* *> pmap (* _) g.func-*
+            | term (r : R) (a b c : S) : g (f r * a * b * c) = f' r * g a * g b * g c => g.func-* *> pmap (* _) (cubic (f r) a b *> pmap (\lam t => t * g a * g b) (p r))
+      \in g.func-minus *> pmap2 (-) (g.func-minus *> pmap2 (-) (g.func-minus *> pmap2 (-) (g.func-minus *> pmap2 (-)
+            (g.func-+ *> pmap2 (+) (g.func-+ *> pmap2 (+) (cubic y y z) (term coef1 x y z)) (term coef3 y z z)) (cubic x x x)) (term coef2 x x z)) (term coef4 x z z)) (term coef6 z z z)
+
+  -- | The value at homogeneous elements of degree 1 is homogeneous of degree 3.
+  \lemma form-homogen {B : GradedCRing} {f : RingHom R B} (fh : \Pi (r : R) -> B.isHomogen (f r) 0) {x y z : B} (xh : B.isHomogen x 1) (yh : B.isHomogen y 1) (zh : B.isHomogen z 1) : B.isHomogen (form f x y z) 3
+    => \have | cubic {a b c : B} (ah : B.isHomogen a 1) (bh : B.isHomogen b 1) (ch : B.isHomogen c 1) : B.isHomogen (a * b * c) 3 => B.homogen-* (B.homogen-* ah bh) ch
+             | term (r : R) {a b c : B} (ah : B.isHomogen a 1) (bh : B.isHomogen b 1) (ch : B.isHomogen c 1) : B.isHomogen (f r * a * b * c) 3 => B.homogen-* (B.homogen-* (B.homogen-* (fh r) ah) bh) ch
+             | minus {a b : B} (ah : B.isHomogen a 3) (bh : B.isHomogen b 3) : B.isHomogen (a - b) 3 => B.homogen-+ ah (B.homogen-negative bh)
+       \in minus (minus (minus (minus (B.homogen-+ (B.homogen-+ (cubic yh yh zh) (term coef1 xh yh zh)) (term coef3 yh zh zh)) (cubic xh xh xh)) (term coef2 xh xh zh)) (term coef4 xh zh zh)) (term coef6 zh zh zh)
+
+  -- | The affine form of the equation.
+  \lemma form-affine {S : CRing} {f : RingHom R S} {x y : S} : form f x y 1 = y * y + f coef1 * x * y + f coef3 * y - x * x * x - f coef2 * x * x - f coef4 * x - f coef6
+    => equation.cRing
+
+  -- | The form of the equation in a neighborhood of the point at infinity.
+  \lemma form-infinity {S : CRing} {f : RingHom R S} {x z : S} : form f x 1 z = z + f coef1 * x * z + f coef3 * z * z - x * x * x - f coef2 * x * x * z - f coef4 * x * z * z - f coef6 * z * z * z
+    => equation.cRing
+
+  -- | If the form is trivial, then the cube of `x` is divisible by `z`.
+  \func form-cube {S : CRing} {f : RingHom R S} {x y z : S} (p : form f x y z = 0) : Monoid.LDiv z (Monoid.pow x 3)
+    => Monoid.LDiv.make (y * y + f coef1 * x * y + f coef3 * y * z - f coef2 * x * x - f coef4 * x * z - f coef6 * z * z) $ equation.cRing {p}
+
+  -- | The point `(0 : y : 0)` lies on the curve.
+  \lemma form-zero {S : CRing} {f : RingHom R S} {y : S} : form f 0 y 0 = 0
+    => equation.cRing
+
+  -- | The form is invariant under the negation of points.
+  \lemma form-negation {S : CRing} {f : RingHom R S} {x y z : S} : form f x (negative y - f coef1 * x - f coef3 * z) z = form f x y z
+    => equation.cRing
+
+  -- | The Weierstrass form as a polynomial.
+  \func poly : MPoly (Fin 3) R
+    => form mPolyHom (mVar (0 : Fin 3)) (mVar (1 : Fin 3)) (mVar (2 : Fin 3))
+
+  \lemma poly-homogen : GradedCRing.isHomogen {GradedMPoly (Fin 3) R} poly 3
+    => form-homogen {\this} {GradedMPoly (Fin 3) R} {mPolyHom} (\lam r => GradedMPoly.const-homogen r) (GradedMPoly.var-homogen (0 : Fin 3)) (GradedMPoly.var-homogen (1 : Fin 3)) (GradedMPoly.var-homogen (2 : Fin 3))
+
+  -- | As a polynomial in the first variable, the Weierstrass polynomial has the leading coefficient `-1`.
+  \lemma poly-regular : CMonoid.IsRegularElem {MPoly (Fin 3) R} poly
+    => \lam {x} {y} p => QEquiv.isInj {MPoly_Fin-suc {2} {R}} $ mccoy-regular (transportInv (contentIdeal __ 1) image-char $ content {\this} {MPoly (Fin 2) R} mPolyHom (mVar (0 : Fin 2)) (mVar (1 : Fin 2))) $ inv (func-* {hom}) *> pmap hom p *> func-* {hom}
+    \where {
+      \func hom => MPoly_Fin-suc.fHom {2} {R}
+
+      -- | The Weierstrass form as a polynomial in the first variable.
+      \func image : Poly (MPoly (Fin 2) R)
+        => form (polyHom {MPoly (Fin 2) R} RingHom.∘ mPolyHom) (padd 1 0) (padd 0 (mVar (0 : Fin 2))) (padd 0 (mVar (1 : Fin 2)))
+
+      \lemma image-char : hom poly = image
+        => form-natural {\this} {_} {_} {mPolyHom} {polyHom {MPoly (Fin 2) R} RingHom.∘ mPolyHom} hom (\lam r => simplify) {mVar (0 : Fin 3)} {mVar (1 : Fin 3)} {mVar (2 : Fin 3)} on-var0 (on-suc 0) (on-suc 1)
+
+      \lemma on-var0 : hom (mVar (0 : Fin 3)) = padd 1 0
+        => zro-right {PolyAlgebra (MPoly (Fin 2) R)} *> LModule.ide_*c {PolyAlgebra (MPoly (Fin 2) R)} *> Monoid.ide-right {PolyAlgebra (MPoly (Fin 2) R)}
+
+      \lemma on-suc (j : Fin 2) : hom (mVar (suc j : Fin 3)) = padd 0 (mVar j)
+        => zro-right {PolyAlgebra (MPoly (Fin 2) R)} *> LModule.ide_*c {PolyAlgebra (MPoly (Fin 2) R)} *> Monoid.ide-right {PolyAlgebra (MPoly (Fin 2) R)}
+
+      \lemma content {A : CRing} (f : RingHom R A) (y z : A) : contentIdeal (form (polyHom RingHom.∘ f) (padd 1 0) (padd 0 y) (padd 0 z)) 1
+        => \let p => form (polyHom RingHom.∘ f) (padd 1 0) (padd 0 y) (padd 0 z)
+           \in transport (contentIdeal p) (A.negative-isInv *> A.ide-right *> A.ide-right) $ Ideal.contains_negative {contentIdeal p} $ contentIdeal-coef {_} {p} 3
+    }
+}

@@ -1,0 +1,95 @@
+{- | The number of exponents of Laurent monomials of a given degree in `n + 1` variables such that all exponents are negative.
+ -   If the degree is `-d` for a positive `d`, then this number is the binomial coefficient of `d - 1` and `n` ({negativeExponent-equiv}).
+ -}
+
+\import AG.Projective.Cohomology
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring.MPoly.Laurent
+\import Arith.Int
+\import Arith.Nat
+\import Combinatorics.Binom
+\import Data.Array
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+
+-- | An exponent with negative components is determined by its underlying exponent.
+\lemma negativeExponent-ext {n : Nat} {k : Int} {s t : NegativeExponent n k} (p : s.1 = t.1) : s = t
+  => ext p
+
+-- | The exponent of the first variable is either equal to `-1` or less than `-1`.
+\func negativeExponent-split (n e : Nat) : QEquiv {NegativeExponent (suc n) (neg (suc (suc e)))} {Or (NegativeExponent n (neg (suc e))) (NegativeExponent (suc n) (neg (suc e)))} \cowith
+  | f => split
+  | ret => join
+  | ret_f => join_split
+  | f_sec => split_join
+  \where {
+    \func split {n e : Nat} (s : NegativeExponent (suc n) (neg (suc (suc e)))) : Or (NegativeExponent n (neg (suc e))) (NegativeExponent (suc n) (neg (suc e)))
+      | (neg 1 :: a, p, q) => inl (a, inv IntRing.zro-left *> lower {0} p, \lam j => q (suc j))
+      | (neg (suc (suc m)) :: a, p, q) => inr (neg (suc m) :: a, lower {suc m} p, \case \elim __ \with {
+        | 0 => idp
+        | suc j => q (suc j)
+      })
+      | (pos m :: a, p, q) => absurd $ positive (q 0)
+
+    \func join {n e : Nat} (s : Or (NegativeExponent n (neg (suc e))) (NegativeExponent (suc n) (neg (suc e)))) : NegativeExponent (suc n) (neg (suc (suc e)))
+      | inl (a,p,q) => (neg 1 :: a, raise {0} (IntRing.zro-left *> p), \case \elim __ \with {
+        | 0 => idp
+        | suc j => q j
+      })
+      | inr (neg (suc m) :: a, p, q) => (neg (suc (suc m)) :: a, raise {suc m} p, \case \elim __ \with {
+        | 0 => idp
+        | suc j => q (suc j)
+      })
+      | inr (pos m :: a, p, q) => absurd $ positive (q 0)
+
+    \lemma join_split {n e : Nat} (s : NegativeExponent (suc n) (neg (suc (suc e)))) : join (split s) = s
+      | (neg 1 :: a, p, q) => negativeExponent-ext idp
+      | (neg (suc (suc m)) :: a, p, q) => negativeExponent-ext idp
+      | (pos m :: a, p, q) => absurd $ positive (q 0)
+
+    \lemma split_join {n e : Nat} (s : Or (NegativeExponent n (neg (suc e))) (NegativeExponent (suc n) (neg (suc e)))) : split (join s) = s
+      | inl (a,p,q) => pmap inl $ negativeExponent-ext idp
+      | inr (neg (suc m) :: a, p, q) => inr-ext {_} {_} {neg (suc m) :: a, _, _} {neg (suc m) :: a, p, q} idp
+      | inr (pos m :: a, p, q) => absurd $ positive (q 0)
+
+    \lemma inr-ext {n e : Nat} {s t : NegativeExponent (suc n) (neg (suc e))} (p : s.1 = t.1) : inr {NegativeExponent n (neg (suc e))} s = inr t
+      => pmap inr $ negativeExponent-ext p
+
+    \lemma positive {m : Nat} (p : pos m < 0) : Empty
+      => pos<=pos zero<=_ p
+
+    \lemma raise {m e : Nat} {x : Int} (p : neg m + x = neg (suc e)) : neg (suc m) + x = neg (suc (suc e))
+      => IntRing.pred-left *> pmap ipred p
+
+    \lemma lower {m e : Nat} {x : Int} (p : neg (suc m) + x = neg (suc (suc e))) : neg m + x = neg (suc e)
+      => inv (isuc_ipred _) *> pmap isuc (inv IntRing.pred-left *> p)
+  }
+
+-- | The number of negative exponents of degree `-(e + 1)` in `n + 1` variables is the binomial coefficient of `e` and `n`.
+\func negativeExponent-equiv (n e : Nat) : QEquiv {NegativeExponent n (neg (suc e))} {Fin (binom e n)} \elim n, e
+  | 0, 0 => single 0
+  | 0, suc e => single (suc e)
+  | suc n, 0 => \new QEquiv {
+    | f s => absurd $ trivial s
+    | ret => \case __ \with {}
+    | ret_f s => absurd $ trivial s
+    | f_sec => \case \elim __ \with {}
+  }
+  | suc n, suc e => transQEquiv (transQEquiv (negativeExponent-split n e) (Or.Or_QEquiv (negativeExponent-equiv n e) (negativeExponent-equiv (suc n) e))) (symQEquiv OrFin.aux)
+  \where {
+    \func single (e : Nat) : QEquiv {NegativeExponent 0 (neg (suc e))} {Fin 1} \cowith
+      | f _ => 0
+      | ret _ => (neg (suc e) :: nil, idp, \lam (0) => idp)
+      | ret_f (a,p,q) => negativeExponent-ext $ arrayExt \lam (0) => inv p *> IntRing.zro-right
+      | f_sec (0) => idp
+
+    \lemma trivial {n : Nat} (s : NegativeExponent (suc n) (neg 1)) : Empty
+      => negativeExponent-degree s.3 $ transportInv (_ <) s.2 idp
+  }

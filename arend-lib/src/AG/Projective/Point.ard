@@ -1,0 +1,41 @@
+{- | The projective space of dimension 0 over `R` is the spectrum of `R` ({projectivePoint-iso}).
+ -}
+
+\import AG.AffineScheme
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.Projective.ProjectiveSpace
+\import AG.SchemeSite
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.Graded
+\import Algebra.Ring.RingHom
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Paths
+\import Paths.Meta
+
+-- | The map from `R` to the ring of the unique chart.
+\func projectivePoint-sections.{u} (R : CRing.{u}) : RingHom R (SchemeSite.R {projectiveSpaceSite 0 R} (Face.single 0))
+  => chartHom 0 (faceProd.single {GradedMPoly (Fin 1) R} {1} {projVars} {0}) RingHom.∘ mPolyHom
+
+\lemma projectivePoint-sections-equiv.{u} {R : CRing.{u}} : IsEquiv (projectivePoint-sections R)
+  => IsEquiv.trans {R} {MPoly (Fin 0) R} {_} {mPolyHom} (inP $ symQEquiv $ MPoly_Empty {Fin 0} {R} \lam (j : Fin 0) => \case j \with {})
+      (inP $ chart-equiv 0 (faceProd.single {GradedMPoly (Fin 1) R} {1} {projVars} {0}))
+
+-- | The presentation of the projective space of dimension 0 is isomorphic to the presentation of the spectrum of `R`.
+\func projectivePointSite-iso.{u} (R : CRing.{u})
+  => orderIso-iso {Spec.site R} {projectiveSpaceSite 0 R} (\lam _ => Face.single 0) (\lam {_} {_} => (\lam _ {_} p => p, \lam _ => ()))
+      (\lam S => inP ((), unique S)) (\lam _ => projectivePoint-sections R) (\lam _ => projectivePoint-sections-equiv) \lam {_} {_} _ x => path \lam i => (projectiveSpaceSite 0 R).R.Func-id {Face.single 0} i (projectivePoint-sections R x)
+  \where
+    \lemma unique (S : Face 1) : Face.single 0 = S
+      => \case S.2 \with {
+        | inP (0,p) => ext $ ext \lam (0) => inv p
+      }
+
+\func projectivePoint-iso.{u} (R : CRing.{u}) : Iso {SatSchemeSitePrecat.{u}} {Spec.satSite R} {Proj.site (GradedMPoly (Fin 1) R)}
+  => Iso.composite (SatFunctor.Func-iso (projectivePointSite-iso R)) (Iso.reverse {projectiveSpace-iso 0 R})
