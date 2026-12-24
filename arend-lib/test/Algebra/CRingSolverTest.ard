@@ -100,3 +100,19 @@
 
 \lemma intTestAuto {n m : Nat} : pos (n + m) = pos (m + n)
   => equation.cRingAuto
+
+-- Assumptions that become trivial after normalization are ignored
+\lemma commRingTrivialAxTest1 {R : CRing} (a b c : R) (t : a + b = b + a) (p : a = c) : a * b = b * c
+  => equation.cRingAuto {t, p}
+
+\lemma commRingTrivialAxTest2 {R : CRing} (a b c : R) (p : a = c) (t : a + b = b + a) : a * b = b * c
+  => equation.cRingAuto {p, t}
+
+\lemma commRingTrivialAxTest3 {R : CRing} (a b c : R) (t : a + b = b + a) (p : a = c) : a * b = b * c
+  => equation {usingOnly (t,p)}
+
+\lemma commRingTrivialAxTest4 {R : CRing} (a b c : R) (p : a = c) (t : a + b = b + a) : a * b = b * c
+  => equation {usingOnly (p,t)}
+
+\lemma commRingTrivialAxTest5 {R : CRing} (a b : R) (t : a + b = b + a) : a * b = b * a
+  => equation {usingOnly t}

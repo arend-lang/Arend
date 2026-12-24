@@ -303,11 +303,14 @@ public class RingSolver extends BaseEqualitySolver {
 
       var p = termToPoly(term1, numVariables).subtr(termToPoly(term2, numVariables));
       var idealGen = new ArrayList<Poly<BigInteger>>();
+      // Trivial axioms are skipped, so the coefficients computed below correspond to this list and not to the list of all axioms.
+      var usedAxioms = new ArrayList<Equality>();
 
       for (Equality axiom : axioms) {
         Poly<BigInteger> poly = termToPoly(axiom.lhsTerm, numVariables).subtr(termToPoly(axiom.rhsTerm, numVariables));
         if (!poly.isZero()) {
           idealGen.add(poly);
+          usedAxioms.add(axiom);
         }
       }
 
@@ -320,8 +323,8 @@ public class RingSolver extends BaseEqualitySolver {
       var genCoeffs = new ArrayList<ConcreteExpression>();
       var axiomDiffs = new ArrayList<ConcreteExpression>();
 
-      for (int i = 0;i < axioms.size(); ++i) {
-        var axiom = axioms.get(i);
+      for (int i = 0; i < usedAxioms.size(); ++i) {
+        var axiom = usedAxioms.get(i);
         var axiomDiff = minusRingElement(axiom.lhsTerm.originalExpr, axiom.rhsTerm.originalExpr);
         var axDiffIsZero = factory.appBuilder(factory.ref(meta.toZero))
           .app(factory.core(instance), false)

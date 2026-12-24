@@ -125,11 +125,14 @@ public class CRingAlgoSolverMeta extends BaseAlgebraEquationMeta {
 
     var p = nfToPoly(left, numVars).subtr(nfToPoly(right, numVars));
     var idealGen = new ArrayList<Poly<BigInteger>>();
+    // Trivial hints are skipped, so the coefficients computed below correspond to this list and not to the list of all hints.
+    var usedHints = new ArrayList<Hint<List<Monomial>>>();
 
     for (var axiom : hints) {
       Poly<BigInteger> poly = nfToPoly(axiom.leftNF, numVars).subtr(nfToPoly(axiom.rightNF, numVars));
       if (!poly.isZero()) {
         idealGen.add(poly);
+        usedHints.add(axiom);
       }
     }
 
@@ -141,7 +144,7 @@ public class CRingAlgoSolverMeta extends BaseAlgebraEquationMeta {
 
     // intNF sum_i idealCoeffs(i) * (hints(i).left - hints(i).right) = 0
     var idealGenDecompEqZero = factory.app(factory.ref(applyAxioms), true, factory.ref(envRef.get()),
-      Utils.makeArray(IntStream.range(0, idealGen.size()).mapToObj(i -> BaseRingEquationMeta.getConcreteAxiom(nfToConcrete(polyToNF(idealCoeffs.get(i)), factory), hints.get(i), getVarTerm(), factory)).collect(Collectors.toList()), factory),
+      Utils.makeArray(IntStream.range(0, usedHints.size()).mapToObj(i -> BaseRingEquationMeta.getConcreteAxiom(nfToConcrete(polyToNF(idealCoeffs.get(i)), factory), usedHints.get(i), getVarTerm(), factory)).collect(Collectors.toList()), factory),
       nfToConcrete(new ArrayList<>(), factory));
 
     return new Pair<>(new HintResult<>(idealGenDecompEqZero, right),
