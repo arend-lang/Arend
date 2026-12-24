@@ -613,4 +613,42 @@ public class ArrayTest extends TypeCheckingTestCase {
     typeCheckModule("\\func test {n : Nat} {A B : \\Set} (e : Fin n -> A) (f : Array B -> B) => f e", 1);
     assertThatErrorsAre(Matchers.typeMismatchError());
   }
+
+  @Test
+  public void pathAppArrayTest() {
+    typeCheckModule("""
+      \\func map {A B : \\Type} (f : A -> B) (as : Array A) : Array B \\cowith
+        | len => as.len
+        | at i => f (as i)
+      \\func mapPath {A B : \\Type} (f : A -> B) {l : Array A} : map f l = map f l => idp
+      \\func test {A : \\Type} (f : A -> Array Nat 2) (l : Array A 3) (k : Fin 3) (j : Fin 2) : Nat => mapPath f {l} left k j
+      """);
+  }
+
+  @Test
+  public void lostErrorTest() {
+    typeCheckModule("""
+      \\func map {A B : \\Type} (f : A -> B) (as : Array A) : Array B \\cowith
+        | len => as.len
+        | at i => f (as i)
+      \\func mapPath {A B : \\Type} (f : A -> B) {l : Array A} : map f l = map f l => idp
+      \\sfunc g (x : Array (Array Nat 2) 2) : Nat => 0
+      \\func ext {M N : Array (Array Nat 2) 2} (p : \\Pi (k j : Fin 2) -> M k j = N k j) : M = N => path (\\lam i => \\new Array (Array Nat 2) 2 (\\lam k => \\new Array Nat 2 (\\lam j => p k j @ i)))
+      \\func pmap {A B : \\Type} (f : A -> B) {a a' : A} (p : a = a') : f a = f a' => path (\\lam i => f (p @ i))
+      \\lemma test (a b : Array (Array Nat 2) 2) (f : Nat -> Array Nat 2) (l : Array Nat 2) : g a = g b
+        => pmap g (ext \\lam k j => path \\lam t => (mapPath f {l} t k : Array Nat 2) j)
+      """, 2);
+    assertThatErrorsAre(Matchers.typecheckingError(SolveEquationError.class), Matchers.typecheckingError(SolveEquationError.class));
+  }
+
+  @Test
+  public void typedArrayAppTest() {
+    typeCheckModule("""
+      \\func map {A B : \\Type} (f : A -> B) (as : Array A) : Array B \\cowith
+        | len => as.len
+        | at i => f (as i)
+      \\func mapPath {A B : \\Type} (f : A -> B) {l : Array A} : map f l = map f l => idp
+      \\func test (f : Nat -> Array Nat 2) (l : Array Nat 3) (k : Fin 3) (j : Fin 2) : Nat => (mapPath f {l} left k : Array Nat 2) j
+      """);
+  }
 }

@@ -200,6 +200,14 @@ public class StdImplicitArgsInference implements ImplicitArgsInference {
     }
 
     DependentLink param = result.getParameter();
+    if (!param.hasNext() && result instanceof TypecheckingResult tcResult) {
+      // The type of the function may be an inference variable whose equations are not solved yet
+      InferenceVariable stuckVar = tcResult.type.getStuckInferenceVariable();
+      if (stuckVar != null) {
+        myVisitor.getEquations().solveEquationsFor(stuckVar);
+        param = result.getParameter();
+      }
+    }
     if (!param.hasNext() && result instanceof TypecheckingResult) {
       TResult coercedResult = CheckTypeVisitor.coerceFromType((TypecheckingResult) result);
       if (coercedResult != null) {

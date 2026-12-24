@@ -34,6 +34,7 @@ import org.arend.typechecking.error.local.SolveEquationsError;
 import org.arend.typechecking.error.local.SolveLevelEquationsError;
 import org.arend.typechecking.visitor.CheckTypeVisitor;
 import org.arend.typechecking.visitor.FindSubexpressionVisitor;
+import org.arend.typechecking.visitor.SearchVisitor;
 import org.arend.ext.util.Pair;
 
 import java.math.BigInteger;
@@ -1085,6 +1086,12 @@ public class TwoStageEquations implements Equations {
       return inferenceError(var, expr);
     }
 
+    // If the type of an unsolved variable of the solution depends on var, then the solution would make the type of this variable cyclic.
+    // This can happen, for example, if ?n is solved as `len ?v` and ?v as `?V t`, where `?V : Mat k ?n`.
+    if (fromEquations && hasDependentVariable(expr, var)) {
+      return trySolve2 ? SolveResult.NOT_SOLVED : inferenceError(var, expr);
+    }
+
     Expression expectedType = var.getType().normalize(NormalizationMode.WHNF).replaceInferenceVariable();
     Expression result = ElimBindingVisitor.keepBindings(expr, var.getBounds(), isLowerBound);
 
@@ -1128,7 +1135,13 @@ public class TwoStageEquations implements Equations {
       return trySolve2 ? SolveResult.NOT_SOLVED : inferenceError(var, expr);
     }
 
-    if (new CompareVisitor(this, CMP.LE, var.getSourceNode()).normalizedCompare(actualType, expectedType, UniverseExpression.OMEGA, false)) {
+    boolean typeOK = new CompareVisitor(this, CMP.LE, var.getSourceNode()).normalizedCompare(actualType, expectedType, UniverseExpression.OMEGA, false);
+    // If the solution is stuck on an unsolved variable, its type may become precise enough later.
+    // For example, if ?S : CRing and ?f : RingHom R ?S, then the equation ?S = Cod {?f} has a solution of type Ring, but ?S can be solved from other equations.
+    if (!typeOK && fromEquations && result.getStuckInferenceVariable() != null) {
+      return SolveResult.NOT_SOLVED;
+    }
+    if (typeOK) {
       if (var.isSolved()) {
         if (!new CompareVisitor(this, CMP.EQ, var.getSourceNode()).compare(var.getSolution(), result, expectedType, true)) {
           myVisitor.getErrorReporter().report(new SolveEquationError(myVisitor.getExpressionPrettifier(), var.getSolution(), result, var.getSourceNode()));
@@ -1148,6 +1161,40 @@ public class TwoStageEquations implements Equations {
         return SolveResult.ERROR;
       }
     }
+  }
+
+  /**
+   * Checks if {@code expr} contains an unsolved inference variable whose type depends on {@code var}, possibly through types of other such variables.
+   */
+  private static boolean hasDependentVariable(Expression expr, InferenceVariable var) {
+    Set<InferenceVariable> visited = new HashSet<>();
+    Deque<Expression> toCheck = new ArrayDeque<>();
+    toCheck.add(expr);
+    while (!toCheck.isEmpty()) {
+      List<InferenceVariable> found = new ArrayList<>();
+      toCheck.pop().accept(new SearchVisitor<Void>() {
+        @Override
+        public Boolean visitInferenceReference(InferenceReferenceExpression expression, Void param) {
+          if (expression.getSubstExpression() == null) {
+            InferenceVariable variable = expression.getVariable();
+            if (variable != null && variable != var && visited.add(variable)) {
+              found.add(variable);
+            }
+            return false;
+          }
+          return super.visitInferenceReference(expression, param);
+        }
+      }, null);
+      for (InferenceVariable variable : found) {
+        Expression type = variable.getType();
+        if (type == null) continue;
+        if (type.findBinding(var)) {
+          return true;
+        }
+        toCheck.add(type);
+      }
+    }
+    return false;
   }
 
   private SolveResult inferenceError(InferenceVariable var, Expression expr) {

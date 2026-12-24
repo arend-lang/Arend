@@ -302,4 +302,14 @@ public class TypeTest extends TypeCheckingTestCase {
       \\lemma test2 : foo (7, 3) = 6 => idp
       """);
   }
+
+  @Test
+  public void arrayElementInferenceTest() {
+    typeCheckModule("""
+      \\type Mat (n m : Nat) => Array (Array Nat m) n
+      \\func row {k n : Nat} {V : Mat k n} (t : Fin k) : V t = V t => idp
+      \\func scalar {n : Nat} {v : Array Nat n} (p : v = v) : (\\lam j => v j) = {Array Nat n} (\\lam j => v j) => idp
+      \\func test {k n : Nat} (V : Mat k n) (t : Fin k) : (\\lam j => V t j) = {Array Nat n} (\\lam j => V t j) => scalar (row t)
+      """);
+  }
 }

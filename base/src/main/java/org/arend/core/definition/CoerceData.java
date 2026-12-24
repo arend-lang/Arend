@@ -200,7 +200,16 @@ public class CoerceData implements CoreCoerceData {
     for (Definition def : defs) {
       if (def instanceof ClassField) {
         Expression resultExpr = FieldCallExpression.make((ClassField) def, result.expression);
-        result = new TypecheckingResult(resultExpr, resultExpr.getType());
+        Expression resultType = resultExpr.getType();
+        if (resultType.isError()) {
+          // The type of the field call is computed from the type of the argument, which may be known only from result.type,
+          // for example, if the argument is an expression with an explicitly specified type
+          ClassCallExpression classCall = result.type.normalize(NormalizationMode.WHNF).cast(ClassCallExpression.class);
+          if (classCall != null && classCall.getDefinition().isSubClassOf(((ClassField) def).getParentClass())) {
+            resultType = classCall.getFieldType((ClassField) def).subst(classCall.getThisBinding(), result.expression);
+          }
+        }
+        result = new TypecheckingResult(resultExpr, resultType);
       } else if (def instanceof FunctionDefinition || def instanceof Constructor) {
         List<Expression> arguments = new ArrayList<>();
         DependentLink link = def.getParameters();

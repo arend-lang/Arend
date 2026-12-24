@@ -432,4 +432,22 @@ public class ImplicitArgumentsTest extends TypeCheckingTestCase {
   public void tooManyExpectedImplicitParameters() {
     typeCheckModule("\\func test : \\Pi {x y z : Nat} -> x = x => idp", 1);
   }
+
+  @Test
+  public void overriddenFieldCandidateTest() {
+    typeCheckModule("""
+      \\class S0 (E : \\Set)
+      \\class A \\extends S0
+      \\class B \\extends A
+      \\record SetHom (Dom Cod : S0) | func : Dom -> Cod
+      \\record AHom \\extends SetHom {
+        \\override Dom : A
+        \\override Cod : A
+      }
+      \\record Fam.{u} (R : B.{u})
+        | Ob {S : B.{u}} (f : AHom R S) : \\Type
+        | Ch {S T : B.{u}} {f : AHom R S} (g : AHom S T) (X : Ob f) : \\Type
+      \\func test.{u} (E : Fam.{u}) {S T : B.{u}} {f : AHom E.R S} (X : E.Ob f) (g : AHom S T) => E.Ch g X
+      """);
+  }
 }
