@@ -84,7 +84,7 @@
      integral extension of `Q`, hence zero-dimensional, and a zero-dimensional impotent ring is a
      discrete field. -}
 \func AlgNumbersField : DiscreteField { | CRing => AlgNumbersRing }
-  => zeroDim->field {AlgNumbersImpotent} (integralExt-zeroDim (integralClosure-integral ratToComplex))
+  => zeroDim->field {AlgNumbersImpotent} (integralExt-zeroDim RatField.zeroDimensional (integralClosure-integral ratToComplex))
 
 {- | **Equality of algebraic numbers is decidable**, as a statement about `C` rather than about the
      abstract ring `A`. This is the form Richman uses: given two algebraic numbers we may decide

@@ -125,7 +125,7 @@
 -- | The quotient of a domain by an invertible ideal is zero-dimensional.
 \lemma effective-zeroDimensional {k : DiscreteField} {A : CRing} {c : RingHom k A} {I : FractionSubmodule A} {I1 : I ⊆ principalSubmodule 1}
                                  {n : Nat} (dd : HasCodimension c {I} {principalSubmodule 1} I1 n) : CRing.IsZeroDimensional {FactorRing (integralIdeal I)} \elim dd
-  | inP (l,lb) => integralExt-zeroDim {k} {FactorRing (integralIdeal I)} {factorHom RingHom.∘ c} $ finite-integralExt {k} {FactorRing (integralIdeal I)} {factorHom RingHom.∘ c} $
+  | inP (l,lb) => integralExt-zeroDim {k} {FactorRing (integralIdeal I)} k.zeroDimensional {factorHom RingHom.∘ c} $ finite-integralExt {k} {FactorRing (integralIdeal I)} {factorHom RingHom.∘ c} $
       inP (map (reduction c I I1) l, \lam x => \case \elim x \with {
         | in~ a => \case lb.2 (quotientClass ((fraction a, inP (a, ide-right)) : IModule (principalSubmodule 1))) \with {
           | inP (e,p) => inP (e, pmap (factorHom {integralIdeal I}) (fraction-inj $ inv (lift (fraction a, inP (a, ide-right))).2) *> pmap (reduction c I I1) p *> AddMonoidHom.func-BigSum {reduction c I I1} *> pmap (AddMonoid.BigSum {FactorRing (integralIdeal I)}) (exts \lam j => (reduction c I I1).func-*c))

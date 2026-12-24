@@ -867,6 +867,12 @@
 \lemma degree<=_pow {R : Ring} {p : Poly R} {d n : Nat} (pd : degree<= p d) : degree<= (pow p n) (d * n)
   => transport2 degree<= BigProd_replicate (Semiring.BigSum_replicate *> *-comm) (degree<=_BigProd {_} {replicate n p} (replicate n d) \lam _ => pd)
 
+\lemma isMonic_* {R : Ring} {p q : Poly R} (pm : isMonic p) (qm : isMonic q) : isMonic (p * q) \elim pm, qm
+  | inP (n,pd,pc), inP (m,qd,qc) => inP (n + m, degree<=_* pd qd, leadCoef-product pd qd *> pmap2 (*) pc qc *> ide-left)
+
+\lemma isMonic_pow {R : Ring} {p : Poly R} {n : Nat} (pm : isMonic p) : isMonic (Monoid.pow p n) \elim pm
+  | inP (d,pd,pc) => inP (d * n, degree<=_pow pd, leadCoef_pow pd *> pmap (Monoid.pow __ n) pc *> Monoid.pow_ide)
+
 \lemma *c_monomial {R : Ring} {a c : R} {n : Nat} : a PolyRing.*c monomial c n = monomial (a * c) n \elim n
   | 0 => idp
   | suc n => pmap2 padd *c_monomial zro_*-right

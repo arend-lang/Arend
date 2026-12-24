@@ -7,6 +7,7 @@
 \import Algebra.Monoid.PermSet
 \import Algebra.Pointed
 \import Algebra.Ring
+\import Algebra.Ring.Ideal
 \import Algebra.Ring.Integral
 \import Algebra.Ring.MonoidRing
 \import Algebra.Ring.MPoly
@@ -20,7 +21,7 @@
 \import Arith.Nat
 \import Data.Array
 \import Data.Array.EPerm
-\import Equiv (IsEquiv)
+\import Data.Or
 \import Function \hiding (id, o)
 \import Function.Meta
 \import Logic
@@ -33,43 +34,65 @@
 \import Paths
 \import Paths.Meta
 \import Relation.Equivalence
+\import Set
 \import Set.Fin
 \open Monoid
 \open AddMonoid
 
-{- | If `f : A -> R` is integral and every element of {A} is mapped either to 0 or to an invertible element, then {R} is 0-dimensional. -}
-\lemma integralHom-zeroDim {A R : CRing} {f : RingHom A R} (fi : isIntegralExt f) (fd : \Pi (a : A) -> (f a = 0) || Inv (f a)) : R.IsZeroDimensional
+-- | If `f : A -> R` is integral and the image of every element of {A} satisfies the condition of zero-dimensionality in {R}, then {R} is 0-dimensional.
+\lemma integral-zeroDim {A R : CRing} {f : RingHom A R} (fi : isIntegralExt f) (fd : \Pi (e : A) -> ∃ (c : R) (n : Nat) (pow (f e) n = pow (f e) (suc n) * c)) : R.IsZeroDimensional
   => \lam a => \case fi a \with {
-       | inP (p, inP pm, pe) => poly-zeroDim fd p pm.1 pm.3 a 0 (ide-right *> pe)
-     }
-  \where {
-    \lemma poly-zeroDim {A R : CRing} {f : RingHom A R} (fd : \Pi (a : A) -> (f a = 0) || Inv (f a)) (p : Poly A) (i : Nat) (pi : polyCoef p i = 1) (a : R) (k : Nat) (pe : polyMapEval f p a * pow a k = 0) : ∃ (b : R) (n : Nat) (pow a n = pow a (suc n) * b) \elim p
-      | pzero => inP (0, 0, trivial (inv f.func-zro *> pmap f pi *> f.func-ide))
-      | padd p e => \case fd e \with {
-        | byLeft e=0 => \case \elim i, \elim pi \with {
-          | 0, pi => inP (0, 0, trivial (inv e=0 *> pmap f pi *> f.func-ide))
-          | suc i, pi => poly-zeroDim fd p i pi a (suc k) (unfold polyMapEval (rewrite e=0 equation) *> pe)
-        }
-        | byRight (x,q,_) => inP (negative (x * polyMapEval f p a), k, equation)
+    | inP (p, inP pm, pe) => \case poly-nilpotent fd p pm.1 pm.3 a 1 (transportInv nilradical.contains (ide-left *> pe) nilradical.contains_zro) \with {
+      | inP (b, n, inP (m,q)) => \case pow-boundary a b m \with {
+        | inP (c,r) => inP (negative c, n * m, \have t : pow a (n * m) * (1 + a * c) = 0 => pmap2 (*) pow_* (inv r) *> inv CMonoid.pow_*-comm *> pmap (pow __ m) (inv ide-left) *> q
+                                               \in equation)
       }
-      \where
-        \lemma trivial {R : CRing} (q : 0 = {R} 1) {x y : R} : x = y
-          => inv ide-left *> pmap (`* x) (inv q) *> R.zro_*-left *> inv R.zro_*-left *> pmap (`* y) q *> ide-left
+    }
+  }
+  \where {
+    \lemma zeroDim-nilpotent {R : CRing} {e c : R} {n : Nat} (p : pow e n = pow e (suc n) * c) : nilradical (e * (1 - e * c))
+      => inP (suc n, CMonoid.pow_*-comm {_} {e} {1 - e * c} {suc n} *> equation)
+
+    \lemma pow-boundary {R : CRing} (a b : R) (m : Nat) : ∃ (c : R) (pow (1 + a * b) m = 1 + a * c) \elim m
+      | 0 => inP (0, simplify)
+      | suc m => \case pow-boundary a b m \with {
+        | inP (c,p) => inP (c + b + a * c * b, rewrite p equation)
+      }
+
+    -- | If `x * p(a)` is nilpotent, then so is the product of `x` and some element of the form `a ^ n * (1 + a * b)`.
+    \lemma poly-nilpotent {A R : CRing} {f : RingHom A R} (fd : \Pi (e : A) -> ∃ (c : R) (n : Nat) (pow (f e) n = pow (f e) (suc n) * c))
+                          (p : Poly A) (i : Nat) (pi : polyCoef p i = 1) (a x : R) (pe : nilradical (x * polyMapEval f p a))
+      : ∃ (b : R) (n : Nat) (nilradical (x * (pow a n * (1 + a * b)))) \elim p, i
+      | pzero, _ => inP (0, 0, transportInv nilradical.contains (inv ide-right *> pmap (_ *) (inv f.func-ide *> pmap f (inv pi) *> f.func-zro) *> R.zro_*-right) nilradical.contains_zro)
+      | padd p e, 0 => inP (polyMapEval f p a, 0, transport nilradical.contains (unfold polyMapEval $ rewrite (pi,f.func-ide) equation) pe)
+      | padd p e, suc i => \case fd e \with {
+        | inP (c,n,q) =>
+          \let | v => polyMapEval f p a
+               | s => 1 + a * (c * v)
+               | xes : nilradical (x * f e * s) => transport nilradical.contains (unfold polyMapEval equation) $
+                   nilradical.contains_+ (nilradical.ideal-left {x} (zeroDim-nilpotent q)) (nilradical.ideal-left {f e * c} pe)
+               | xsav : nilradical (x * s * a * v) => transport nilradical.contains (unfold polyMapEval equation) $
+                   nilradical.contains_+ (nilradical.ideal-left {s} pe) (nilradical.contains_negative xes)
+          \in \case poly-nilpotent fd p i pi a (x * s * a) xsav \with {
+            | inP (b,m,r) => inP (c * v + b + a * (c * v) * b, suc m, transport nilradical.contains equation r)
+          }
+      }
   }
 
-{- | If `f : K -> R` is integral and {K} is a field, then {R} is 0-dimensional.
- -
- -   It is actually enough to assume that {K} is 0-dimensional, but this is harder to prove.
--}
-\lemma integralExt-zeroDim {K : DiscreteField} {R : CRing} {f : RingHom K R} (fi : isIntegralExt f) : R.IsZeroDimensional
-  => integralHom-zeroDim fi \lam a => \case eitherZeroOrInv a \with {
-       | byLeft a=0 => byLeft (pmap f a=0 *> f.func-zro)
-       | byRight ai => byRight (f.func-Inv ai)
-     }
+{- | If `f : A -> R` is integral and every element of {A} is mapped either to 0 or to an invertible element, then {R} is 0-dimensional. -}
+\lemma integralHom-zeroDim {A R : CRing} {f : RingHom A R} (fi : isIntegralExt f) (fd : \Pi (a : A) -> (f a = 0) || Inv (f a)) : R.IsZeroDimensional
+  => integral-zeroDim fi \lam e => \case fd e \with {
+    | byLeft p => inP (0, 1, rewrite p simplify)
+    | byRight (u : Inv) => inP (u.inv, 0, simplify $ inv u.inv-right)
+  }
+
+-- | If `f : K -> R` is integral and {K} is 0-dimensional, then {R} is 0-dimensional.
+\lemma integralExt-zeroDim {K R : CRing} (Kd : K.IsZeroDimensional) {f : RingHom K R} (fi : isIntegralExt f) : R.IsZeroDimensional
+  => integral-zeroDim fi \lam e => TruncP.map (Kd e) \lam (c,n,p) => (f c, n, inv f.func-pow *> pmap f p *> f.func-* *> pmap (* f c) (f.func-pow {e} {suc n}))
 
 \func polyImage_field {K : DiscreteField} {E : ImpotentCRing} (f : RingHom K E) (a : E) (ai : isIntegral f a)
   : DiscreteField { | CRing => ICRing (polyImage f a) }
-  => zeroDim->field {ImpotentCRing.subring {ICRing (polyImage f a)} IRing.embed \lam p => ext p} (integralExt-zeroDim (polyImage_integralExt a ai))
+  => zeroDim->field {ImpotentCRing.subring {ICRing (polyImage f a)} IRing.embed \lam p => ext p} (integralExt-zeroDim K.zeroDimensional (polyImage_integralExt a ai))
 
 \lemma integral_dom-zeroDim {R S : CRing} (f : RingHom R S) (inj : IsInj f) (fi : isIntegralExt f) (Sd : S.IsZeroDimensional) : R.IsZeroDimensional
   => \lam x => \case Sd (f x) \with {
@@ -88,25 +111,140 @@
         \in aux pd pm c (a - e * pow x d) $ rewrite (f.func-+,f.func-negative,f.func-*) equation
   }
 
-\func mPoly_integral {K : DiscreteField} {S : CRing} (f : RingHom K S) {a : S} {l : Array S} (p : MPoly (Fin (suc l.len)) K) (p/=0 : p /= 0) (pe : mPolyMapEval f p (a :: l) = 0)
-  : \Sigma (g : RingHom K (ICRing subring)) (l' : Array (ICRing subring) l.len) (RingHom.isAlgebraGenerated g l') (h : RingHom (ICRing subring) S) (\Pi (j : Fin l.len) -> \Sigma (q : Poly (ICRing subring)) (l j = polyMapEval h q a)) (IsInj h) (isIntegral h a) (h RingHom.∘ g = f)
-  => \let | d j => pow (suc (mdegree p)) (suc j)
-          | l' => mkArray \lam j => l j - pow a (d j)
-          | t => mPolyImage-finGen f l'
-     \in (mPolyImageHom f l', t.1, t.2, IRing.embed,
-          \lam j => (padd pzero (later (l' j, mPolyImage-element f l' j)) + pow (padd 1 0) (d j),
-                     inv $ (polyMapEvalRingHom _ _).func-+ *> pmap (+ _) (pmap (+ _) S.zro_*-left *> zro-left) *> +-assoc *> pmap (l j +) (+-comm *> S.toZero ((polyMapEvalRingHom _ _).func-pow *> pmap (pow __ _) equation)) *> zro-right),
-          \lam q => ext q,
-          \case MPoly_poly-field {_} {ICRing (mPolyImage f l')} (mPolyImageHom f l') p/=0 ((zro, transport (mPolyImage f l') f.func-zro (mPolyImage-ext f l' zro)) :: \lam j => (l' j, mPolyImage-element f l' j)) \with {
-            | inP s => isIntegral.fromInv s.2 s.3 $ pmap (polyEval __ a) change-vars_map *> change-vars_eval *> pmap2 (mPolyEval __ __) (ext \case \elim __ \with {
-              | 0 => simplify
-              | suc j => simplify
-            }) (inv (mPoly-map-comp {_} {_} {ICRing (mPolyImage f l')} {_} {mPolyImageHom f l'} {IRing.embed})) *> pe
-          },
-          idp)
+{- | Noether normalization over a 0-dimensional ring {K}: if a polynomial with a coefficient equal to 1 vanishes on `a :: l`,
+ -   then {a} is integral over the subalgebra generated by elements `l j - pow a (pow d (suc j))` for some `d`.
+ -}
+\lemma mPoly_integral {K S : CRing} (Kd : K.IsZeroDimensional) (f : RingHom K S) {a : S} {l : Array S} (p : MPoly (Fin (suc l.len)) K)
+                      {m : PermSet (Fin (suc l.len))} (pm : msCoef p m = 1) (pe : mPolyMapEval f p (a :: l) = 0)
+  : ∃ (d : Nat) (isIntegral (subringHom f a l d) a)
+  => \case msCoef-split p \with {
+       | inP (ms,inj,ps) =>
+         \let | lens : Array Nat ms.len => map permSet-length ms
+              | d => suc (NatSemiring.Big_∨ (0 :: lens))
+         \in inP (d, subring-integral Kd f p pm pe ms inj ps d \lam j => <=_<_suc $ NatSemiring.Big_join-cond {_} {0 :: lens} {suc j})
+     }
     \where {
-      \func subring : SubRing S
-        => mPolyImage f $ mkArray \lam j => l j - pow a (pow (suc (mdegree p)) (suc j))
+      \func generators {S : CRing} (a : S) (l : Array S) (d : Nat) : Array S l.len
+        => \lam j => l j - pow a (pow d (suc j))
+
+      \func subring {K S : CRing} (f : RingHom K S) (a : S) (l : Array S) (d : Nat) : SubRing S
+        => mPolyImage f (generators a l d)
+
+      \func subringHom {K S : CRing} (f : RingHom K S) (a : S) (l : Array S) (d : Nat) : RingHom (ICRing (subring f a l d)) S
+        => IRing.embed
+
+      \lemma subring-integral {K S : CRing} (Kd : K.IsZeroDimensional) (f : RingHom K S) {a : S} {l : Array S} (p : MPoly (Fin (suc l.len)) K)
+                              {m : PermSet (Fin (suc l.len))} (pm : msCoef p m = 1) (pe : mPolyMapEval f p (a :: l) = 0)
+                              (ms : Array (PermSet (Fin (suc l.len)))) (inj : IsInj ms) (ps : p = BigSum (map (\lam m => msMonomial (msCoef p m) m) ms))
+                              (d : Nat) (ms<d : \Pi (j : Fin ms.len) -> permSet-length (ms j) < d) : isIntegral (subringHom f a l d) a
+        => \let | A => ICRing (subring f a l d)
+                | g : RingHom K A => mPolyImageHom f (generators a l d)
+                | h : RingHom A S => subringHom f a l d
+                | l' : Array A (suc l.len) => A.zro :: \lam j => (generators a l d j, mPolyImage-element f (generators a l d) j)
+                | l'-eval (j : Fin (suc l.len)) : h (l' j) + pow a (pow d j) = (a :: l) j => \case \elim j \with {
+                  | 0 => pmap2 (+) h.func-zro ide-left *> zro-left
+                  | suc j => +-assoc *> pmap (_ +) negative-left *> zro-right
+                }
+           \in change-vars_integral {K} {A} {S} Kd g h a p pm ms inj ps d ms<d l' $ pmap (mPolyEval __ (mPoly-map f p)) (ext l'-eval) *> pe
+
+      -- | The degree in {a} of a monomial after the change of variables.
+      \func weight {n : Nat} (d : Nat) (m : PermSet (Fin n)) : Nat
+        => permSet-univ {Fin n} {AbMonoid.toCMonoid NatSemiring} (\lam i => pow d i) m
+
+      -- | If `p` vanishes at the point with coordinates `h (l j) + pow a (pow d j)`, then the change of variables gives an equation of integrality for {a}.
+      \lemma change-vars_integral {K A S : CRing} (Kd : K.IsZeroDimensional) (g : RingHom K A) (h : RingHom A S) (a : S) {n : Nat} (p : MPoly (Fin n) K) {m : PermSet (Fin n)} (pm : msCoef p m = 1)
+                                  (ms : Array (PermSet (Fin n))) (inj : IsInj ms) (ps : p = BigSum (map (\lam m => msMonomial (msCoef p m) m) ms))
+                                  (d : Nat) (ms<d : \Pi (j : Fin ms.len) -> permSet-length (ms j) < d) (l : Array A n)
+                                  (pe : mPolyMapEval (h RingHom.∘ g) p (\lam j => h (l j) + pow a (pow d j)) = 0) : isIntegral h a
+        => \let | c : Array K ms.len => \lam j => msCoef p (ms j)
+                | q : Array (Poly A) ms.len => \lam j => change-vars (msMonomial 1 (ms j)) d l
+                | wt : Array Nat ms.len => \lam j => weight d (ms j)
+                | sum : change-vars (mPoly-map g p) d l = BigSum (\lam j => g (c j) PolyRing.*c q j)
+                    => pmap (change-vars __ d l) (pmap (mPoly-map g) ps *> (mPoly-mapHom g).func-BigSum) *> change-vars_BigSum *>
+                       pmap BigSum (exts \lam j => later $ inv $ inv (change-vars_*c {A} {n} {g (c j)} {msMonomial 1 (ms j)}) *> simplify simplify)
+                | sum0 : polyMapEval h (BigSum (\lam j => g (c j) PolyRing.*c q j)) a = 0
+                    => pmap (polyMapEval h __ a) (inv sum) *> pmap (polyEval __ a) change-vars_map *> change-vars_eval *> pmap (mPolyEval _) (inv (mPoly-map-comp {_} {_} {A} {_} {g} {h})) *> pe
+                | c1 : nilradical (1 : S) || ∃ (j : Fin ms.len) (c j = 1) => \case index-dec ms m \with {
+                  | inl s => byRight $ inP (s.1, pmap (msCoef p) s.2 *> pm)
+                  | inr r => byLeft $ transport nilradical.contains (inv (h RingHom.∘ g).func-zro *> pmap (h RingHom.∘ g) (inv (pmap (msCoef __ m) ps *> monoidSet-coefs_BigSum *>
+                      BigSum_zro \lam j => later $ rewrite (decideEq/=_reduce \lam s => r (j, inv s)) idp) *> pm) *> (h RingHom.∘ g).func-ide) nilradical.contains_zro
+                }
+           \in \case monic-nilpotent Kd g h a c q wt (\lam j => change-vars_monic $ zero<=_ <∘r ms<d j) (\lam r => inj $ weight-inj (ms<d _) (ms<d _) r)
+                      (suc $ NatSemiring.Big_∨ (0 :: wt)) 1 c1
+                      (transportInv nilradical.contains (ide-left *> sum0) nilradical.contains_zro)
+                      (\lam j r => absurd $ r $ <=_<_suc $ NatSemiring.Big_join-cond {_} {0 :: wt} {suc j}) \with {
+                 | inP (M, Mm, inP (k,e)) => inP (pow M k, isMonic_pow Mm, (polyMapEvalRingHom h a).func-pow *> pmap (pow __ k) (inv ide-left) *> e)
+               }
+
+      {- | Let `r` be a linear combination of monic polynomials of different degrees with coefficients in a 0-dimensional ring {K} such that one of the coefficients equals 1.
+       -   If `y * r(a)` is nilpotent, then so is `y * M(a)` for some monic polynomial `M`.
+       -   The proof goes by induction on {N} such that the products of {y} and the coefficients of polynomials of degree at least {N} are nilpotent.
+       -}
+      \lemma monic-nilpotent {K A S : CRing} (Kd : K.IsZeroDimensional) (g : RingHom K A) (h : RingHom A S) (a : S) {n : Nat} (c : Array K n) (q : Array (Poly A) n) (d : Array Nat n)
+                             (qm : \Pi (j : Fin n) -> \Sigma (degree<= (q j) (d j)) (polyCoef (q j) (d j) = 1)) (d-inj : IsInj d) (N : Nat) (y : S)
+                             (yc : nilradical y || ∃ (j : Fin n) (c j = 1))
+                             (yr : nilradical (y * polyMapEval h (BigSum (\lam j => g (c j) PolyRing.*c q j)) a))
+                             (yN : \Pi (j : Fin n) -> N <= d j -> nilradical (y * h (g (c j))))
+        : ∃ (M : Poly A) (isMonic M) (nilradical (y * polyMapEval h M a)) \elim N
+        | 0 => inP (1, inP (0, idp, idp), transport nilradical.contains (inv (pmap (y *) (polyMapEvalRingHom h a).func-ide *> ide-right)) \case yc \with {
+          | byLeft yn => yn
+          | byRight (inP (j,cj=1)) => transport nilradical.contains (pmap (y *) (pmap (\lam z => h (g z)) cj=1 *> pmap h g.func-ide *> h.func-ide) *> ide-right) (yN j zero<=_)
+        })
+        | suc N => \case index-dec d N \with {
+          | inr r => monic-nilpotent Kd g h a c q d qm d-inj N y yc yr \lam j N<=d => yN j $ suc_<_<= $ LinearOrder.<=_/= N<=d \lam p => r (j, inv p)
+          | inl (j,dj=N) => \case nilpotent-step Kd g h a c q d qm d-inj j y yr (\lam k r => yN k $ suc_<_<= $ rewrite dj=N in r) \with {
+            | inP (M,Mm,Mn) =>
+              \let ev => polyMapEvalRingHom h a
+              \in \case monic-nilpotent Kd g h a c q d qm d-inj N (y * ev M)
+                          (\case yc \with {
+                            | byLeft yn => byLeft $ transport nilradical.contains *-comm (nilradical.ideal-left yn)
+                            | byRight e => byRight e
+                          })
+                          (transport nilradical.contains equation $ nilradical.ideal-left {ev M} yr)
+                          (\lam k N<=d => \case LinearOrder.<=-dec N<=d \with {
+                            | inl N<d => transport nilradical.contains equation $ nilradical.ideal-left {ev M} $ yN k $ suc_<_<= N<d
+                            | inr N=d => transport (\lam k => nilradical (y * ev M * h (g (c k)))) (d-inj $ dj=N *> N=d) (transport nilradical.contains equation Mn)
+                          }) \with {
+                | inP (M',Mm',Mn') => inP (M * M', isMonic_* Mm Mm', transport nilradical.contains (*-assoc *> pmap (y *) (inv ev.func-*)) Mn')
+              }
+          }
+        }
+
+      -- | One step of {monic-nilpotent}: the coefficient `c j` of the leading term is replaced with 1.
+      \lemma nilpotent-step {K A S : CRing} (Kd : K.IsZeroDimensional) (g : RingHom K A) (h : RingHom A S) (a : S) {n : Nat} (c : Array K n) (q : Array (Poly A) n) (d : Array Nat n)
+                            (qm : \Pi (j : Fin n) -> \Sigma (degree<= (q j) (d j)) (polyCoef (q j) (d j) = 1)) (d-inj : IsInj d) (j : Fin n) (y : S)
+                            (yr : nilradical (y * polyMapEval h (BigSum (\lam j => g (c j) PolyRing.*c q j)) a))
+                            (yN : \Pi (k : Fin n) -> d j < d k -> nilradical (y * h (g (c k))))
+        : ∃ (M : Poly A) (isMonic M) (nilradical (y * h (g (c j)) * polyMapEval h M a))
+        => \case Kd (c j) \with {
+             | inP (x,k,cx) =>
+               \let | ev => polyMapEvalRingHom h a
+                    | gh => h RingHom.∘ g
+                    | C => gh (c j)
+                    | X => gh x
+                    | term k => g (c k) PolyRing.*c q k
+                    | C-nil : nilradical (C * (1 - C * X)) => integral-zeroDim.zeroDim-nilpotent {S} {C} {X} {k} $
+                        inv (gh.func-pow {c j} {k}) *> pmap gh cx *> gh.func-* *> pmap (* X) (gh.func-pow {c j} {suc k})
+                    | ev-term (k : Fin n) : ev (term k) = gh (c k) * ev (q k) => polyMapEvalRingHom.polyMapEval_*c {A} {S} {h} {g (c k)} {a} {q k}
+               \in \have | pieces (k : Fin n) : \Sigma (w : Poly A) (degree<= w (d j)) (d k = d j -> polyCoef w (d j) = 1) (d k /= d j -> polyCoef w (d j) = 0)
+                                                   (nilradical (y * C * ev w - y * C * X * ev (term k)))
+                         => \case LinearOrder.trichotomy (d k) (d j) \with {
+                              | less p => (g x PolyRing.*c term k, degree<=_*c $ degree<=_*c $ degree<=-trans (qm k).1 $ <=-less p, \lam q => absurd $ <-irreflexive $ rewrite q in p,
+                                           \lam _ => polyCoef_*c *> pmap (_ *) (polyCoef_*c *> pmap (_ *) (degree<=.toCoefs (q k) (d k) (qm k).1 p) *> A.zro_*-right) *> A.zro_*-right,
+                                           transportInv nilradical.contains (pmap (y * C * __ - _) (polyMapEvalRingHom.polyMapEval_*c {A} {S} {h} {g x} {a} {term k}) *> equation) nilradical.contains_zro)
+                              | equals p => (q k, rewrite p in (qm k).1, \lam _ => rewrite p in (qm k).2, \lam q => absurd (q p),
+                                             \have Ck : gh (c k) = C => pmap (\lam i => gh (c i)) (d-inj p)
+                                             \in transportInv nilradical.contains (pmap (y * C * ev (q k) - y * C * X * __) (ev-term k *> pmap (* _) Ck) *> equation) $ nilradical.ideal-left {y * ev (q k)} C-nil)
+                              | greater p => (pzero, (), \lam q => absurd $ <-irreflexive $ rewrite q in p, \lam _ => idp,
+                                              transport nilradical.contains (equation {usingOnly (ev-term k, ev.func-zro)}) $ nilradical.ideal-left {negative (C * X * ev (q k))} (yN k p))
+                            }
+                     | w : Array (Poly A) n => \lam k => (pieces k).1
+               \in inP (BigSum w,
+                        inP (d j, degree<=_BigSum \lam k => (pieces k).2, polyCoef_BigSum *> BigSum-unique j (\lam k j/=k => (pieces k).4 \lam p => j/=k $ inv $ d-inj p) *> (pieces j).3 idp),
+                        \have diff : BigSum (\lam k => y * C * ev (w k) - y * C * X * ev (term k)) = y * C * ev (BigSum w) - y * C * X * ev (BigSum (\lam k => term k))
+                                => S.BigSum_- {n} {\lam k => y * C * ev (w k)} {\lam k => y * C * X * ev (term k)} *> inv (pmap2 (-) (pmap (y * C *) ev.func-BigSum *> S.BigSum-ldistr) (pmap (y * C * X *) (ev.func-BigSum {\lam k => term k}) *> S.BigSum-ldistr))
+                        \in transport nilradical.contains (pmap (+ _) diff *> equation) $ nilradical.contains_+ (nilradical.bigSum _ \lam k => (pieces k).5) (nilradical.ideal-left {C * X} yr))
+           }
 
       \func change-vars {R : CRing} {n : Nat} (p : MPoly (Fin n) R) (d : Nat) (l : Array R n) : Poly R
         => mPolyMapEval polyHom p \lam j => padd pzero (l j) + pow (padd 1 0) (pow d j)
@@ -140,96 +278,66 @@
                  (polyCoef (permSet-univ ps c) (permSet-univ {_} {AbMonoid.toCMonoid NatSemiring} d c) = 1) \elim c
         | in~ l => (degree<=_BigProd {_} {map ps l} (map d l) \lam j => (p (l j)).1, leadCoef_BigProd {_} {map ps l} (map d l) (\lam j => (p (l j)).1) *> BigProd_ide \lam j => later $ (p (l j)).2)
 
-      \lemma MPoly_poly {R : CRing} {n : Nat} (pl : Array (PermSet (Fin n))) (pli : IsInj pl) (pc : Array R pl.len) (pci : \Pi (j : Fin pl.len) -> Inv (pc j))
-                        {d : Nat} (pd : \Pi (j : Fin pl.len) -> permSet-length (pl j) < d) (a : Array R n) (pl/=0 : pl.len /= 0) {p : MPoly (Fin n) R} (pp : p = BigSum \lam j => msMonomial (pc j) (pl j))
-        : ∃ (m : Nat) (degree<= (change-vars p d a) m) (Inv (polyCoef (change-vars p d a) m)) \elim pp
-        | idp =>
-          \let | pow>0 {n} : 0 < pow d n => NatSemiring.pow>0 $ zero<=_ <∘r pd (transport Fin (suc_pred pl/=0) 0)
-               | (m,rd,ri) => poly-degrees {_} {\lam j => change-vars (msMonomial 1 (pl j)) d a} pc
-                    (\lam j => permSet-univ {_} {AbMonoid.toCMonoid NatSemiring} (later \lam i => pow d i) (pl j))
-                    (\lam j => rewrite (change-vars_monomial {_} {_} {pl j}) $ permSet-univ_monic {_} {\lam j => padd pzero (a j) + pow (padd 1 0) (pow d j)} {\lam j => pow d j}
-                                                                                   \lam j => (degree<=_+ (degree<=-trans () $ suc_<_<= pow>0) $ later $ transport (degree<= _) ide-left $ degree<=_pow idp, polyCoef_+ *> pmap2 (+) (polyCoef=0 pow>0) (pmap (polyCoef _) (inv ide-left) *> leadCoef_pow idp *> pow_ide) *> zro-left))
-                    pci
-                    (\lam {i} {j} q => pli $ cases (pl i arg addPath, pl j arg addPath, q) \with {
-                                | in~ l1, l1p, in~ l2, l2p, q => PermSet.~-psequiv $ EPerm.count_EPerm \lam m => later $
-                                    base-digit-sum {\lam j => count l1 j} (\lam k => later (rewrite l1p count<=) <∘r pd i) *> pmap (base-digit __ d m) (inv (groupSum (\lam j => pow d j)) *> q *> groupSum (\lam j => pow d j)) *> inv (base-digit-sum {\lam j => count l2 j} (\lam k => later (rewrite l2p count<=) <∘r pd j))
-                              })
-                    pl/=0 idp
-               | q : BigSum (\lam j => pc j PolyRing.*c change-vars (msMonomial R.ide (pl j)) d a) = change-vars p d a
-                   => pmap BigSum (exts \lam j => later $ inv (change-vars_*c {_} {_} {_} {msMonomial 1 (pl j)}) *> simplify simplify) *> inv change-vars_BigSum
-          \in inP (m, transport (degree<= __ m) q rd, transport (\lam x => Inv (polyCoef x m)) q ri)
-          \where {
-            \func group {n : Nat} (l : Array (Fin n)) : EPerm l (Big (++) nil \lam j => replicate (count l j) j)
-              => EPerm.count_EPerm \lam j => inv $ count_Big++ {_} {\new Array _ _ _} *> BigSum-unique j (\lam k j/=k => count-none \lam _ => /=-sym j/=k) *> count-all \lam _ => idp
+      \lemma change-vars_monic {R : CRing} {n : Nat} {m : PermSet (Fin n)} {d : Nat} (d>0 : 0 < d) {a : Array R n}
+        : \Sigma (degree<= (change-vars (msMonomial 1 m) d a) (weight d m))
+                 (polyCoef (change-vars (msMonomial 1 m) d a) (weight d m) = 1)
+        => \have pow>0 {n} : 0 < pow d n => NatSemiring.pow>0 d>0
+           \in rewrite (change-vars_monomial {R} {n} {m} {d} {a}) $ permSet-univ_monic {_} {\lam j => padd pzero (a j) + pow (padd 1 0) (pow d j)} {\lam j => pow d j} {m}
+                 \lam j => (degree<=_+ (degree<=-trans () $ suc_<_<= pow>0) $ later $ transport (degree<= _) ide-left $ degree<=_pow idp, polyCoef_+ *> pmap2 (+) (polyCoef=0 pow>0) (pmap (polyCoef _) (inv ide-left) *> leadCoef_pow idp *> pow_ide) *> zro-left)
 
-            \lemma groupSum {R : CSemiring} {n : Nat} {l : Array (Fin n)} (f : Fin n -> R) : BigSum (map f l) = BigSum \lam j => natCoef (count l j) * f j
-              => R.BigSum_EPerm (EPerm.EPerm_map f (group l)) *> pmap BigSum (inv (Big++_map f {\new Array _ _ _})) *> BigSum_Big++ *> pmap BigSum (exts \lam j => R.BigSum_replicate)
+      -- | Monomials of small degree are determined by their weights.
+      \lemma weight-inj {n : Nat} {d : Nat} {m m' : PermSet (Fin n)} (md : permSet-length m < d) (md' : permSet-length m' < d)
+                        (q : weight d m = weight d m') : m = m' \elim m, m'
+        | in~ l1, in~ l2 => PermSet.~-psequiv $ EPerm.count_EPerm \lam m => later $
+            base-digit-sum {\lam j => count l1 j} (\lam k => later count<= <∘r md) *> pmap (base-digit __ d m) (inv (groupSum (\lam j => pow d j)) *> q *> groupSum (\lam j => pow d j)) *> inv (base-digit-sum {\lam j => count l2 j} (\lam k => later count<= <∘r md'))
+        \where {
+          \func group {n : Nat} (l : Array (Fin n)) : EPerm l (Big (++) nil \lam j => replicate (count l j) j)
+            => EPerm.count_EPerm \lam j => inv $ count_Big++ {_} {\new Array _ _ _} *> BigSum-unique j (\lam k j/=k => count-none \lam _ => /=-sym j/=k) *> count-all \lam _ => idp
 
-            \func leadCoef_BigSum {R : CRing} {n : Nat} {l : Array (Poly R) (suc n)} (pd : Array Nat (suc n))
-                                  (pc : \Pi (j : Fin (suc n)) -> degree<= (l j) (pd j)) (inj : IsInj pd)
-              : \Sigma (m : Nat) (degree<= (BigSum l) m) (j : Fin (suc n)) (polyCoef (BigSum l) m = polyCoef (l j) (pd j))
-              => (NatSemiring.Big_∨ pd, degree<=_BigSum \lam j => degree<=-trans (pc j) $ NatSemiring.Big_join-cond, (LinearOrder.findMax pd).1,
-                  rewrite (LinearOrder.findMax pd).2 $ polyCoef_BigSum {_} {l} *> BigSum-unique {_} {map (polyCoef __ _) l} _ \lam k j/=k =>
-                      degree<=.toCoefs (l k) (pd k) (pc k) $ LinearOrder.<=_/= (transport (_ <=) (LinearOrder.findMax pd).2 $ NatSemiring.Big_join-cond) \lam p => j/=k $ inv (inj p)
-              )
-
-            \func leadCoef_BigSum_/=0 {R : CRing} {l : Array (Poly R)} (pd : Array Nat l.len)
-                                      (pc : \Pi (j : Fin l.len) -> degree<= (l j) (pd j)) (inj : IsInj pd) (l/=0 : l.len /= 0)
-              : \Sigma (m : Nat) (degree<= (BigSum l) m) (j : Fin l.len) (polyCoef (BigSum l) m = polyCoef (l j) (pd j)) \elim l
-              | nil => absurd (l/=0 idp)
-              | a :: l => leadCoef_BigSum pd pc inj
-
-            \func poly-degrees {R : CRing} {l : Array (Poly R)} (pc : Array R l.len) (pd : Array Nat l.len)
-                               (pdp : \Pi (j : Fin l.len) -> \Sigma (degree<= (l j) (pd j)) (polyCoef (l j) (pd j) = 1))
-                               (pcp : \Pi (j : Fin l.len) -> Monoid.Inv (pc j)) (inj : IsInj pd) (l/=0 : l.len /= 0)
-                               {p : Poly R} (pp : p = AddMonoid.BigSum \lam j => pc j PolyRing.*c l j)
-              : \Sigma (m : Nat) (degree<= p m) (Monoid.Inv (polyCoef p m)) \elim pp
-              | idp => \let t => leadCoef_BigSum_/=0 {R} {\lam j => pc j PolyRing.*c l j} pd (\lam j => degree<=_*c (pdp j).1) inj l/=0
-                       \in (t.1, t.2, rewrite (t.4 *> polyCoef_*c *> pmap (_ *) (pdp t.3).2 *> ide-right) (pcp t.3))
-          }
-
-      \lemma MPoly_poly-field {K : DiscreteField} {E : CRing} (f : RingHom K E) {n : Nat} {p : MPoly (Fin n) K} (p/=0 : p /= 0) (a : Array E n)
-        : ∃ (m : Nat) (degree<= (change-vars (mPoly-map f p) (suc (mdegree p)) a) m) (Inv (polyCoef (change-vars (mPoly-map f p) (suc (mdegree p)) a) m))
-        => unfold mdegree $ cases (IsEquiv.ret monoidSetDec-equiv p arg addPath) \with {
-          | in~ s, sp =>
-            \have sp' => inv (IsEquiv.f_ret monoidSetDec-equiv) *> pmap decToMonoidSet sp
-            \in MPoly_poly (map __.2 s.1) s.2 (map (\lam t => f t.1) s.1) (\lam j => f.func-Inv $ K.nonZero-Inv $ s.3 j)
-              (\lam j => NatSemiring.Big_<=_join1 {map (\lam t => permSet-length t.2) s.1} j <∘r id<suc) a
-              (\lam q => p/=0 $ sp' *> rewrite (len=0 {_} {s.1} q) idp) $ pmap (mPoly-map f) sp' *>
-                inv (msMonomial_BigSum-split {_} {_} {map (\lam t => (f t.1, t.2)) s.1})
+          \lemma groupSum {R : CSemiring} {n : Nat} {l : Array (Fin n)} (f : Fin n -> R) : BigSum (map f l) = BigSum \lam j => natCoef (count l j) * f j
+            => R.BigSum_EPerm (EPerm.EPerm_map f (group l)) *> pmap BigSum (inv (Big++_map f {\new Array _ _ _})) *> BigSum_Big++ *> pmap BigSum (exts \lam j => R.BigSum_replicate)
         }
     }
 
-\func mPoly_integralExt {K : DiscreteField} {S : CRing} (f : RingHom K S) {n : Nat} {l : Array S (suc n)} (gen : RingHom.isAlgebraGenerated f l) (p : MPoly (Fin (suc n)) K) (p/=0 : p /= zro) (pe : mPolyMapEval f p l = 0)
-  : \Sigma (g : RingHom K (ICRing subring)) (l' : Array (ICRing subring) n) (RingHom.isAlgebraGenerated g l') (h : RingHom (ICRing subring) S) (IsInj h) (isIntegralExt h) (h RingHom.∘ g = f)
-  => \case mPoly_integral f p p/=0 pe \with {
-       | (g,l',gen',h,hg,hinj,hint,hg=f) => (g,l',gen',h,hinj, integralExt-finite-char (l 0 :: nil) (RingHom.isAlgebraGenerated-poly \lam x =>
-           TruncP.map (gen x) \lam s => (mPolyEval (\lam j => (hg j).1) $ MPoly_Fin-suc' (mPoly-map g s.1), MPoly_Fin-suc'.mapEval-comm h {_} {_} {\lam j => (hg j).1} *> pmap2 (mPolyEval __ __) (exts \case \elim __ \with {
-             | 0 => idp
-             | suc j => inv (hg j).2
-           }) (inv mPoly-map-comp *> rewrite hg=f idp) *> inv s.2)) 1 0 \lam (0) => hint, hg=f)
-     }
-  \where {
-    \func subring : SubRing S
-      => mPoly_integral.subring {K} {S} {f} {l 0} {mkArray \lam j => l (suc j)} {p}
-  }
-
-{- | If {K} is a field and `f : K -> E` is finitely generated as an algebra, then {f} is integral if and only if {E} is 0-dimensional.
-
-     It is actually enough to assume that {K} is reduced and 0-dimensional. Also, if {E} is local, then these equivalent conditions hold.
+{- | If {S} is generated by `suc n` elements over a 0-dimensional ring {K} which are annihilated by a polynomial with a coefficient equal to 1,
+ -   then {S} is integral over a subalgebra generated by {n} elements.
  -}
-\lemma finGenExt-char {K : DiscreteField} {E : CRing} {f : RingHom K E} (gen : RingHom.isFiniteAlgebra f) : isIntegralExt f <-> E.IsZeroDimensional \elim gen
-  | inP s => (integralExt-zeroDim, aux __ f s.2)
+\lemma mPoly_integralExt {K S : CRing} (Kd : K.IsZeroDimensional) (f : RingHom K S) {n : Nat} {l : Array S (suc n)} (gen : RingHom.isAlgebraGenerated f l)
+                         (p : MPoly (Fin (suc n)) K) {m : PermSet (Fin (suc n))} (pm : msCoef p m = 1) (pe : mPolyMapEval f p l = 0)
+  : ∃ (A : SubRing S) (g : RingHom K (ICRing A)) (l' : Array (ICRing A) n) (RingHom.isAlgebraGenerated g l') (h : RingHom (ICRing A) S) (IsInj h) (isIntegralExt h) (h RingHom.∘ g = f)
+  => \case mPoly_integral Kd f {l 0} {\new Array S n (\lam j => l (suc j))} p pm pe \with {
+       | inP (d,hint) =>
+         \let | a => l 0
+              | l1 : Array S n => \lam j => l (suc j)
+              | gs => mPoly_integral.generators a l1 d
+              | A => mPolyImage f gs
+              | g => mPolyImageHom f gs
+              | h : RingHom (ICRing A) S => mPoly_integral.subringHom f a l1 d
+              | t => mPolyImage-finGen f gs
+              | l2 (j : Fin n) : ICRing A => (gs j, mPolyImage-element f gs j)
+              | r (j : Fin n) : Poly (ICRing A) => padd pzero (l2 j) + pow (padd 1 0) (pow d (suc j))
+              | re (j : Fin n) : l1 j = polyMapEval h (r j) a
+                  => inv $ (polyMapEvalRingHom h a).func-+ *> pmap (+ _) (pmap (+ _) S.zro_*-left *> zro-left) *> pmap (gs j +) ((polyMapEvalRingHom h a).func-pow *> pmap (pow __ _) (pmap2 (__ * a + __) (pmap2 (+) S.zro_*-left h.func-ide *> zro-left) h.func-zro *> zro-right *> ide-left)) *> +-assoc *> pmap (l1 j +) negative-left *> zro-right
+         \in inP (A, g, t.1, t.2, h, \lam q => ext q, integralExt-finite-char (a :: nil) (RingHom.isAlgebraGenerated-poly \lam x =>
+               TruncP.map (gen x) \lam s => (mPolyEval r $ MPoly_Fin-suc' (mPoly-map g s.1), MPoly_Fin-suc'.mapEval-comm h {_} {_} {r} *> pmap2 (mPolyEval __ __) (exts \case \elim __ \with {
+                 | 0 => idp
+                 | suc j => inv (re j)
+               }) (inv (mPoly-map-comp {_} {_} {ICRing A} {_} {g} {h})) *> inv s.2)) 1 0 \lam (0) => hint, idp)
+     }
+
+-- | If {K} is 0-dimensional and `f : K -> E` is finitely generated as an algebra, then {f} is integral if and only if {E} is 0-dimensional.
+\lemma finGenExt-char {K E : CRing} (Kd : K.IsZeroDimensional) {f : RingHom K E} (gen : RingHom.isFiniteAlgebra f) : isIntegralExt f <-> E.IsZeroDimensional \elim gen
+  | inP s => (integralExt-zeroDim Kd, aux Kd __ f s.2)
   \where {
-    \private \lemma aux {K : DiscreteField} {S : CRing} (Szd : S.IsZeroDimensional) (f : RingHom K S) {n : Nat} {l : Array S n} (gen : RingHom.isAlgebraGenerated f l) : isIntegralExt f \elim n, l
+    \private \lemma aux {K S : CRing} (Kd : K.IsZeroDimensional) (Szd : S.IsZeroDimensional) (f : RingHom K S) {n : Nat} {l : Array S n} (gen : RingHom.isAlgebraGenerated f l) : isIntegralExt f \elim n, l
       | 0, nil => integralExt-finite-char nil gen 1 0 \case __
       | suc n, a :: l =>
         \let | (inP (b,m,q)) => Szd a
              | (inP (p,r)) => gen b
              | h : RingHom (MPoly (Fin (suc n)) K) S => mPolyMapEvalRingHom f (a :: l)
-             | h0 : h (mVar zro) = a => simplify $ pmap (* _) f.func-ide *> ide-left
-             | (g,l',gen',h,hinj,hint,hg=f) => mPoly_integralExt f {n} {a :: l} gen (pow (mVar zro) m - pow (mVar zro) (suc m) * p)
-                 (\lam q => K.zro/=ide $ inv $ inv K.pow_ide *> inv msCoef_monomial *> pmap (msCoef __ _) (inv msMonomial_pow *> AddGroup.fromZero q) *> msCoef_mVar=0 id<suc)
-                 (h.func-minus *> S.toZero (h.func-pow *> pmap (pow __ m) h0 *> q *> pmap (_ *) r *> inv (h.func-* *> pmap (* _) (h.func-* *> pmap2 (*) (h.func-pow *> pmap (pow __ m) h0) h0))))
-        \in rewriteI hg=f $ integralExt-comp g h (aux (integral_dom-zeroDim h hinj hint Szd) g {n} gen') hint
+             | h0 : h (mVar zro) = a => mPolyMapEval-var f (a :: l) 0
+             | (inP (A,g,l',gen',h',hinj,hint,hg=f)) => mPoly_integralExt Kd f {n} {a :: l} gen (pow (mVar zro) m + pow (mVar zro) (suc m) * negative p) {pow (PermSet.inPS {Fin (suc n)} (0 :: nil)) m}
+                 (monoidSet-coefs_+ *> pmap2 (+) (pmap (msCoef __ _) mVar_pow *> msCoef_monomial) (msCoef_mVar=0 id<suc) *> zro-right)
+                 (h.func-+ *> pmap2 (+) (h.func-pow *> pmap (pow __ m) h0 *> q) (h.func-* *> pmap2 (*) (h.func-pow {_} {suc m} *> pmap (pow __ (suc m)) h0) (h.func-negative *> pmap negative (inv r))) *> equation)
+        \in rewriteI hg=f $ integralExt-comp g h' (aux Kd (integral_dom-zeroDim h' hinj hint Szd) g {n} gen') hint
   }

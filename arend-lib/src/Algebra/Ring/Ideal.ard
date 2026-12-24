@@ -466,6 +466,10 @@
   }
   | bottom-univ p => rewrite p contains_zro
 
+-- | The ideal of nilpotent elements.
+\func nilradical {R : CRing} : Ideal R
+  => Ideal.radical {IdealLattice.bottom}
+
 \instance IdealMonoid {R : CRing} : CMonoid (Ideal R)
   | ide => IdealLattice.top
   | * => product
