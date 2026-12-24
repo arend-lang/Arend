@@ -1,0 +1,269 @@
+{- | The Riemann–Roch theorem for curves glued from two affine charts.
+ -   A divisor `D` is a family of invertible submodules of fractions, and `O(D)` is its inverse ({bundleEuler} is the Euler characteristic of `O(D)`).
+ -   The degree of a divisor ({divisorDegree}) is the unique homomorphism to integers that extends the degree of effective divisors ({degree-product}, {degree-effective}, {degree-unique}).
+ -   It vanishes on principal divisors ({degree-principal}), so it is defined on the Cartier class group ({classDegree}) and on the Picard group of the curve ({picardDegree}).
+ -   The Riemann–Roch theorem states that the Euler characteristic of `O(D)` is the sum of the degree of `D` and the Euler characteristic of `O` ({riemann-roch}, {riemann-roch-genus}).
+ -   It implies a lower bound on the dimension of the space of global sections of `O(D)` ({sections-bound}).
+ -   If `O(D)` has a non-zero global section, then the degree of `D` is not negative ({section-degree}); if it is zero, then `D` is principal ({section-principal}).
+ -}
+
+\import AG.Curve.Degree
+\import AG.Curve.Divisors
+\import AG.Curve.EulerCharacteristic
+\import AG.Curve.TwoChartCurve
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.CartierWeil
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.Integral
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.SubGroup
+\import Algebra.Linear.Dimension
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Arith.Int
+\import Arith.Nat
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | The Euler characteristic of the line bundle `O(D)`.
+\func bundleEuler.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) : Int
+  => eulerChar C (inverseFamily D)
+
+-- | The degree of a divisor.
+\func divisorDegree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) : Int
+  => bundleEuler C D - eulerChar C (unitFamily C.site)
+
+-- | The Euler characteristic of `O(D + E)` for an effective divisor `E`.
+\lemma bundleEuler-step.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {E : CartierFamily.{u} C.site} (Ee : IsEffectiveFamily E)
+  : bundleEuler C (D * E) = bundleEuler C D + pos (effectiveDegree C Ee)
+  => eulerChar-step C (inverseFamily (D * E)) Ee *> pmap (\lam J => eulerChar C J + pos (effectiveDegree C Ee)) (cancel {CartierFamilyGroup C.site})
+  \where
+    \lemma cancel {G : CGroup} {x y : G} : inverse (x * y) * y = inverse x
+      => pmap (* y) (G.inverse_* *> *-comm) *> *-assoc *> pmap (_ *) inverse-left *> ide-right
+
+\lemma degree-step.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {E : CartierFamily.{u} C.site} (Ee : IsEffectiveFamily E)
+  : divisorDegree C (D * E) = divisorDegree C D + pos (effectiveDegree C Ee)
+  => pmap (`- _) (bundleEuler-step C D Ee) *> solve
+  \where
+    \lemma solve {a b c : Int} : a + b - c = a - c + b
+      => equation.cRing
+
+\lemma degree-unit.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : divisorDegree C (unitFamily C.site) = 0
+  => pmap (\lam J => eulerChar C J - eulerChar C (unitFamily C.site)) (Group.inverse_ide {CartierFamilyGroup C.site}) *> negative-right
+
+-- | The degree extends the degree of effective divisors.
+\lemma degree-effective.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {E : CartierFamily.{u} C.site} (Ee : IsEffectiveFamily E) : divisorDegree C E = pos (effectiveDegree C Ee)
+  => pmap (divisorDegree C) (inv $ ide-left {CartierFamilyMonoid C.site} {E}) *> degree-step C (unitFamily C.site) Ee *> pmap (`+ _) (degree-unit C) *> zro-left
+
+-- | The degree is additive.
+\lemma degree-product.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D D' : CartierFamily.{u} C.site) : divisorDegree C (D * D') = divisorDegree C D + divisorDegree C D'
+  => \case divisor-difference C D' \with {
+    | inP (F,Fe,Ee) =>
+      \have | p1 : divisorDegree C (D' * F) = divisorDegree C D' + pos (effectiveDegree C Fe) => degree-step C D' Fe
+            | p2 : divisorDegree C (D' * F) = pos (effectiveDegree C Ee) => degree-effective C Ee
+            | p3 : divisorDegree C (D * D' * F) = divisorDegree C (D * D') + pos (effectiveDegree C Fe) => degree-step C (D * D') Fe
+            | p4 : divisorDegree C (D * (D' * F)) = divisorDegree C D + pos (effectiveDegree C Ee) => degree-step C D Ee
+            | p5 : divisorDegree C (D * D' * F) = divisorDegree C (D * (D' * F)) => pmap (divisorDegree C) (*-assoc {CartierFamilyMonoid C.site} {D} {D'} {F})
+      \in linarith
+  }
+
+-- | The degree as a homomorphism from the group of divisors.
+\func degreeHom.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : GroupHom (CartierFamilyGroup C.site) (AbGroup.toCGroup IntRing) \cowith
+  | func => divisorDegree C
+  | func-* => degree-product C _ _
+
+-- | The degree of a multiple of a divisor.
+\lemma degree-ipow.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) (n : Int) : divisorDegree C (Group.ipow {CartierFamilyGroup C.site} D n) = n * divisorDegree C D \elim n
+  | pos n => power C D n
+  | neg n => power C (inverseFamily D) n *> pmap (pos n *) (degreeHom C).func-inverse *> Ring.negative_*-right *> inv Ring.negative_*-left
+  \where
+    \lemma power.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) (n : Nat) : divisorDegree C (Monoid.pow {CartierFamilyGroup C.site} D n) = pos n * divisorDegree C D \elim n
+      | 0 => degree-unit C *> inv Ring.zro_*-left
+      | suc n => degree-product C (Monoid.pow {CartierFamilyGroup C.site} D n) D *> pmap (`+ _) (power C D n) *> inv (Ring.rdistr {IntRing} {pos n} {1} *> pmap (_ +) ide-left)
+
+-- | The degree is the unique homomorphism that extends the degree of effective divisors.
+\lemma degree-unique.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (phi : GroupHom (CartierFamilyGroup C.site) (AbGroup.toCGroup IntRing))
+                         (p : \Pi {E : CartierFamily.{u} C.site} (Ee : IsEffectiveFamily E) -> phi E = pos (effectiveDegree C Ee)) (D : CartierFamily.{u} C.site) : phi D = divisorDegree C D
+  => \case divisor-difference C D \with {
+    | inP (F,Fe,Ee) => cancel $ pmap (phi D +) (inv $ p Fe) *> inv phi.func-* *> p Ee *> inv (degree-effective C Ee) *> degree-step C D Fe
+  }
+  \where
+    \lemma cancel {a b c : Int} (p : a + c = b + c) : a = b
+      => linarith
+
+-- | The Riemann–Roch theorem.
+\lemma riemann-roch.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) : bundleEuler C D = divisorDegree C D + eulerChar C (unitFamily C.site)
+  => inv $ +-assoc *> pmap (_ +) negative-left *> zro-right
+
+-- | The Riemann–Roch theorem in terms of the dimensions of cohomology groups.
+\lemma riemann-roch-genus.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {a b c : Nat}
+                              (ad : HasDimension (C.divCohom (inverseFamily D) 0) a) (bd : HasDimension (C.divCohom (inverseFamily D) 1) b) (cd : HasDimension (C.divCohom (unitFamily C.site) 0) c)
+  : pos a - pos b = divisorDegree C D + pos c - pos (arithmeticGenus C).1
+  => inv (eulerChar-dimension {k} {C} {inverseFamily D} ad bd) *> riemann-roch C D *> pmap (_ +) (eulerChar-dimension {k} {C} {unitFamily C.site} cd (arithmeticGenus C).2) *> inv +-assoc
+
+-- | A lower bound on the number of global sections of `O(D)`.
+\lemma sections-bound.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {a : Nat} (ad : HasDimension (C.divCohom (inverseFamily D) 0) a) : divisorDegree C D + eulerChar C (unitFamily C.site) <= pos a
+  => \case divCohom-finite C (inverseFamily D) 1 \with {
+    | inP (b,bd) => \have p => inv (riemann-roch C D) *> eulerChar-dimension {k} {C} {inverseFamily D} ad bd
+                    \in transportInv (`<= pos a) p $ solve (pos<=pos zero<=_)
+  }
+  \where
+    \lemma solve {a b : Int} (p : 0 <= b) : a - b <= a
+      => linarith
+
+-- | The multiplication by an invertible rational function does not change the Euler characteristic.
+\lemma eulerChar-principal.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r)
+  : eulerChar C (J * principalFamily r ri) = eulerChar C J
+  => \let | P : CartierFamily C.site => J * principalFamily r ri
+          | S (L : CartierFamily C.site) => ProductLModule k (C.divSections L chart1) (C.divSections L chart2)
+          | m1 => multMap C J r ri chart1
+          | m2 => multMap C J r ri chart2
+          | j => multMap C J r ri overlap
+          | i : LinearMap (S J) (S P) => \new LinearMap {
+            | func s => (m1 s.1, m2 s.2)
+            | func-+ => ext (m1.func-+, m2.func-+)
+            | func-*c => ext (m1.func-*c, m2.func-*c)
+          }
+          | left : HasIndex {k} {S J} {C.divSections P overlap} (LinearMap.compose {k} {S J} {S P} {C.divSections P overlap} (C.sectionDiff P) i) (eulerChar C P - pos 0)
+              => index-source {k} {S J} {S P} {C.divSections P overlap} i (\lam q => ext (multMap.injective C J r ri $ pmap __.1 q, multMap.injective C J r ri $ pmap __.2 q)) (C.sectionDiff P)
+                  (trivialCokernel {k} {S J} {S P} i \lam s => \case multMap.surjective C J r ri s.1, multMap.surjective C J r ri s.2 \with {
+                    | inP (x1,p1), inP (x2,p2) => inP ((x1,x2), ext (p1,p2))
+                  }) (eulerChar-index {k} {C} {P})
+          | right : HasIndex {k} {S J} {C.divSections P overlap} (LinearMap.compose {k} {S J} {C.divSections J overlap} {C.divSections P overlap} j (C.sectionDiff J)) (eulerChar C J - pos 0)
+              => index-target {k} {S J} {C.divSections P overlap} {C.divSections J overlap} (C.sectionDiff J) j (multMap.injective C J r ri) (trivialCokernel {k} {C.divSections J overlap} {C.divSections P overlap} j (multMap.surjective C J r ri)) (eulerChar-index {k} {C} {J})
+          | same : LinearMap.compose {k} {S J} {S P} {C.divSections P overlap} (C.sectionDiff P) i = LinearMap.compose {k} {S J} {C.divSections J overlap} {C.divSections P overlap} j (C.sectionDiff J)
+              => exts \lam s => ext $ pmap2 (-) ((fractionRestrict {C.site} {overlap} {chart2} ()).func-* *> pmap (_ *) (r.2 {overlap} {chart2} ())) ((fractionRestrict {C.site} {overlap} {chart1} ()).func-* *> pmap (_ *) (r.2 {overlap} {chart1} ())) *> inv Ring.rdistr_-
+     \in zro-minus $ index-unique {k} {S J} {C.divSections P overlap} left (transportInv (\lam f => HasIndex {k} {S J} {C.divSections P overlap} f _) same right)
+  \where {
+    \lemma zro-minus {a b : Int} (p : a - pos 0 = b - pos 0) : a = b
+      => linarith
+
+    \lemma trivialCokernel {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) (fs : IsSurj f) : HasDimension (QuotientLModule V (ImageLModule f)) 0
+      => dimension-zero.2 \lam x => \case quotientClass-surj x \with {
+        | inP (v,e) => inv e *> classZero (ImageLModule f) (fs v)
+      }
+
+    \func multMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r) (a : GluePoint)
+      : LinearMap (C.divSections J a) (C.divSections (J * principalFamily r ri) a) \cowith
+      | func x => (x.1 * r.1 a, productSubmodule.superset (J a) (principalSubmodule (r.1 a)) x.2 principalSubmodule.self)
+      | func-+ => ext Ring.rdistr
+      | func-*c => ext *-assoc
+      \where {
+        \lemma valueInv.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r) (a : GluePoint) : Inv (r.1 a)
+          => (functionValue {C.site} a).func-Inv ri
+
+        \lemma injective.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r) {a : GluePoint} : IsInj (multMap C J r ri a)
+          => \lam {x} {y} p => ext $ cancel (valueInv C r ri a) $ pmap __.1 p
+
+        \lemma surjective.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r) {a : GluePoint} : IsSurj (multMap C J r ri a)
+          => \lam z =>
+              \have | gi => valueInv C r ri a
+                    | Jz : J a (z.1 * gi.inv) => productSubmodule.univ (J a) (principalSubmodule (r.1 a)) (multiplierSubmodule (J a) gi.inv) (later \lam {x} {y} Jx => \case __ \with {
+                      | inP (c,p) => transport (J a) (inv (pmap (* _) (pmap (x *) (inv p)) *> reorder gi.inv-right)) ((J a).contains_*c {c} Jx)
+                    }) z.2
+              \in inP ((_, Jz), ext $ *-assoc *> pmap (_ *) gi.inv-left *> ide-right)
+
+        \lemma cancel {R : CRing} {x y g : R} (gi : Inv g) (p : x * g = y * g) : x = y
+          => inv ide-right *> pmap (x *) (inv gi.inv-right) *> inv *-assoc *> pmap (* gi.inv) p *> *-assoc *> pmap (y *) gi.inv-right *> ide-right
+
+        \lemma reorder {R : CRing} {x c g h : R} (p : g * h = 1) : x * (c * g) * h = c * x
+          => equation.cRing {p}
+      }
+  }
+
+-- | The degree of principal divisors is zero.
+\lemma degree-principal.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {D : CartierFamily.{u} C.site} (Dp : IsPrincipalFamily D) : divisorDegree C D = 0 \elim Dp
+  | inP (r,ri,p) => AddGroup.toZero $ inv $ pmap (eulerChar C) (inv $ pmap (inverseFamily D *) (inv p) *> Group.inverse-left {CartierFamilyGroup C.site} {D}) *> eulerChar-principal C (inverseFamily D) r ri
+
+-- | The degree as a homomorphism from the Cartier class group.
+\func classDegree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : GroupHom (CartierFamilyClassGroup C.site) (AbGroup.toCGroup IntRing)
+  => NormalSubGroup.quot-univ {principalCartierFamilies C.site} (degreeHom C) \lam D => degree-principal C
+
+-- | The degree as a homomorphism from the Picard group of the curve.
+\func picardDegree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : GroupHom (PicardGroup (SatSite C.site)) (AbGroup.toCGroup IntRing)
+  => classDegree C GroupHom.∘ weilPicHom.inverseHom (cartierFamilyPicHom C.isIntegral) (cartierFamilyPicHom-equiv C.isIntegral)
+
+-- | A non-zero global section of `O(D)` determines a rational function `r` such that `D + div(r)` is effective.
+\lemma section-effective.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {s : C.divCohom (inverseFamily D) 0} (s/=0 : s /= zro {C.divCohom (inverseFamily D) 0})
+  : ∃ (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r) (IsEffectiveFamily (D * principalFamily r ri))
+  => \case IsEquiv.isSurj (sections-zeroCohom-equiv {k} {C} {inverseFamily D}) s \with {
+    | inP (((x1,x2),p),q) =>
+      \have | F1i => curveRestrict-inj C {overlap} {chart1} ()
+            | F2i => curveRestrict-inj C {overlap} {chart2} ()
+            | e : fractionRestrict {C.site} {overlap} {chart2} () x2.1 = fractionRestrict {C.site} {overlap} {chart1} () x1.1
+                => AddGroup.fromZero {_} {_} {_} $ pmap (\lam (z : C.divSections (inverseFamily D) overlap) => z.1) p
+            | x1/=0 : x1.1 /= 0 => \lam x1=0 =>
+                \have x2=0 : x2.1 = 0 => F2i $ e *> pmap (fractionRestrict {C.site} {overlap} {chart1} ()) x1=0 *> (fractionRestrict {C.site} {overlap} {chart1} ()).func-zro *> inv (fractionRestrict {C.site} {overlap} {chart2} ()).func-zro
+                \in s/=0 $ inv q *> pmap (sections-zeroCohom C (inverseFamily D)) (kernel-zero {k} {C} {inverseFamily D} {(x1,x2),p} x1=0 x2=0) *> (sections-zeroCohom C (inverseFamily D)).func-zro
+      \in \case IsEquiv.isSurj (functionField-equiv {C.site} C.isIntegral {chart1} (IsNonEmpty.larger {C.site} {overlap} {chart1} () C.nonTrivial)) x1.1 \with {
+        | inP (r,r1) => \case (functionDiscreteField C.isIntegral).eitherZeroOrInv r \with {
+          | byLeft r=0 => absurd $ x1/=0 $ inv r1 *> pmap (functionValue {C.site} chart1) r=0 *> (functionValue {C.site} chart1).func-zro
+          | byRight ri =>
+            \have r2 : r.1 chart2 = x2.1 => F2i $ r.2 {overlap} {chart2} () *> inv (r.2 {overlap} {chart1} ()) *> pmap (fractionRestrict {C.site} {overlap} {chart1} ()) r1 *> inv e
+            \in inP (r, ri, effective-charts {k} {C} {D * principalFamily r ri}
+                  (\lam c => product-effective (transportInv (colonInverse (D chart1)) r1 x1.2) c)
+                  (\lam c => product-effective (transportInv (colonInverse (D chart2)) r2 x2.2) c))
+        }
+      }
+  }
+  \where {
+    \lemma kernel-zero.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} {x : IModule (KernelLModule (C.sectionDiff J))} (p1 : x.1.1.1 = 0) (p2 : x.1.2.1 = 0) : x = zro {IModule (KernelLModule (C.sectionDiff J))}
+      => ext $ ext (ext p1, ext p2)
+
+    \lemma product-effective {A : CRing} {J : FractionSubmodule A} {g : TotalFractions A} (Jg : colonInverse J g) {r : TotalFractions A} (c : productSubmodule J (principalSubmodule g) r) : IsRingElement r
+      => unitSubmodule-char.1 $ productSubmodule.univ J (principalSubmodule g) (principalSubmodule 1) (\lam {x} {y} Jx => \case __ \with {
+        | inP (c,p) => unitSubmodule-char.2 \case Jg Jx \with {
+          | inP (d,q) => inP (c * d, fraction.func-* *> pmap (_ *) q *> equation.cRing *> pmap (x *) p)
+        }
+      }) c
+  }
+
+-- | If `O(D)` has a non-zero global section, then the degree of `D` is not negative.
+\lemma section-degree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {s : C.divCohom (inverseFamily D) 0} (s/=0 : s /= zro {C.divCohom (inverseFamily D) 0}) : 0 <= divisorDegree C D
+  => \case section-effective C D s/=0 \with {
+    | inP (r,ri,De) => transport (0 <=) (inv (degree-effective C De) *> degree-shift C D r ri) (pos<=pos zero<=_)
+  }
+  \where
+    \lemma degree-shift.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) (r : FunctionField C.site) (ri : Inv {FunctionField C.site} r)
+      : divisorDegree C (D * principalFamily r ri) = divisorDegree C D
+      => degree-product C D (principalFamily r ri) *> pmap (_ +) (degree-principal C $ inP (r,ri,idp)) *> zro-right
+
+-- | A divisor of degree 0 such that `O(D)` has a non-zero global section is principal.
+\lemma section-principal.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierFamily.{u} C.site) {s : C.divCohom (inverseFamily D) 0} (s/=0 : s /= zro {C.divCohom (inverseFamily D) 0}) (d : divisorDegree C D = 0) : IsPrincipalFamily D
+  => \case section-effective C D s/=0 \with {
+    | inP (r,ri,De) =>
+      \have | e : D * principalFamily r ri = unitFamily C.site => (degree-zero C De).1 $ transport (HasDegree C De) (pos-zero $ inv (degree-effective C De) *> section-degree.degree-shift C D r ri *> d) (effectiveDegree-char {k} {C})
+            | Pp : principalCartierFamilies C.site (principalFamily r ri) => inP (r,ri,idp)
+      \in transportInv IsPrincipalFamily (inverse-unique {CartierFamilyGroup C.site} e) $ SubGroup.contains_inverse {principalCartierFamilies C.site} Pp
+  }
+  \where {
+    \lemma pos-zero {n : Nat} (p : pos n = 0) : n = 0
+      => pmap iabs p
+
+    \lemma inverse-unique {G : CGroup} {x y : G} (p : x * y = 1) : x = inverse y
+      => inv ide-right *> pmap (x *) (inv inverse-right) *> inv *-assoc *> pmap (* inverse y) p *> ide-left
+  }

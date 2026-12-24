@@ -1,0 +1,16 @@
+\import Arith.Nat
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Order.Lattice
+
+-- | If finitely many monotone properties of natural numbers are satisfied by some numbers, then they are satisfied by a common one.
+\lemma uniform-bound {n : Nat} (P : Fin n -> Nat -> \Prop) (mono : \Pi (i : Fin n) {a b : Nat} -> a <= b -> P i a -> P i b) (h : ∀ i ∃ (a : Nat) (P i a))
+  : ∃ (a : Nat) ∀ i (P i a) \elim n
+  | 0 => inP (0, \case __ \with {})
+  | suc n => \case h 0, uniform-bound (\lam i => P (suc i)) (\lam i => mono (suc i)) (\lam i => h (suc i)) \with {
+    | inP (a,p), inP (b,q) => inP (a ∨ b, \case \elim __ \with {
+      | 0 => mono 0 join-left p
+      | suc i => mono (suc i) join-right (q i)
+    })
+  }

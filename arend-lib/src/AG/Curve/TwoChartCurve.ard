@@ -1,0 +1,182 @@
+{- | Curves over a discrete field `k` glued from two affine charts.
+ -   The rings `A1` and `A2` of the charts of {TwoChartCurve} are discrete domains that are free modules of finite rank over `k[t]` and `k[s]`,
+ -   and the ring `A12` of the intersection of the charts is their localization at `t` and `s`, where `t s = 1`.
+ -   Such a curve is an integral, quasi-compact, and separated scheme.
+ -   Its divisors are families of invertible submodules of fractions ({TwoChartCurve.Divisor}).
+ -   The cohomology of the line bundle of a divisor is computed by the map {TwoChartCurve.sectionDiff}:
+ -   {sections-zeroCohom} and {sections-oneCohom} identify the kernel and the cokernel of this map with `H^0` and `H^1`.
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.CohomologyFamily
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.GluedLineCohomology
+\import AG.SchemeSite.Integral
+\import Algebra.Field
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.Lattice
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.ModuleIso
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open SubMonoid
+\open LModule
+
+\record TwoChartCurve.{u} (k : DiscreteField.{u}) {
+  | ring1 : CRing.{u}
+  | ring2 : CRing.{u}
+  | ring12 : CRing.{u}
+  | restrict1 : RingHom ring1 ring12
+  | restrict2 : RingHom ring2 ring12
+  | poly1 : RingHom (PolyAlgebra k) ring1
+  | poly2 : RingHom (PolyAlgebra k) ring2
+  | constant-coherent (a : k) : restrict1 (poly1 (polyHom a)) = restrict2 (poly2 (polyHom a))
+  | localization1 : Localization (powers (poly1 polyVar)) ring12 restrict1
+  | localization2 : Localization (powers (poly2 polyVar)) ring12 restrict2
+  | var-inverse : restrict1 (poly1 polyVar) * restrict2 (poly2 polyVar) = 1
+  | domain1 : IsDiscreteDomain ring1
+  | domain2 : IsDiscreteDomain ring2
+  | nonTrivial : 1 /= {ring12} 0
+  | finite1 : ∃ (l : Array ring1) (LModule.IsBasis {homLModule poly1} l)
+  | finite2 : ∃ (l : Array ring2) (LModule.IsBasis {homLModule poly2} l)
+
+  \func gluing : InverseGluing.{u} restrict1 restrict2 \cowith
+    | coord1 => poly1 polyVar
+    | coord2 => poly2 polyVar
+    | coord1-loc => localization1
+    | coord2-loc => localization2
+    | coord-inverse => var-inverse
+
+  \func site : SchemeSite.{u}
+    => gluing.site
+
+  \func isIntegral : IsIntegralSite.{u} site \cowith
+    | isDomain a => \case \elim a \with {
+      | chart1 => domain1
+      | chart2 => domain2
+      | overlap => discreteDomain-localization localization1 domain1
+    }
+    | isNonEmpty => inP (overlap, nonTrivial)
+    | isIrreducible _ _ => inP (overlap, (), (), nonTrivial)
+
+  -- | The embedding of constants.
+  \func constants (a : GluePoint) : RingHom k (site.R a) \elim a
+    | chart1 => poly1 RingHom.∘ polyHom
+    | chart2 => poly2 RingHom.∘ polyHom
+    | overlap => restrict1 RingHom.∘ (poly1 RingHom.∘ polyHom)
+
+  \lemma constants-natural {b a : GluePoint} (ba : b <= a) (c : k) : site.R.Func ba (constants a c) = constants b c \elim b, a
+    | chart1, chart1 => idp
+    | chart2, chart2 => idp
+    | overlap, chart1 => idp
+    | overlap, chart2 => inv (constant-coherent c)
+    | overlap, overlap => idp
+
+  \func scalars : RingHom k (SatSite site).toScheme.GlobalSections
+    => siteScalars {site} constants constants-natural
+
+  -- | A divisor is a family of invertible submodules of fractions.
+  \func Divisor : \Type (\suc u)
+    => CartierFamily.{u} site
+
+  -- | The space of sections of a divisor over an element of the site.
+  \func divSections (J : CartierFamily.{u} site) (a : GluePoint) : LModule.{u} k
+    => pullback (constants a) (IModule (J a))
+
+  \func divRestrict (J : CartierFamily.{u} site) {b a : GluePoint} (ba : b <= a) : LinearMap (divSections J a) (divSections J b) \cowith
+    | func m => (fractionRestrict ba m.1, J.submodule-restrict ba m.2)
+    | func-+ => ext (fractionRestrict ba).func-+
+    | func-*c => ext $ (fractionRestrict ba).func-* *> pmap (* _) (fractionRestrict-fraction *> pmap fraction (constants-natural ba _))
+
+  -- | The map from pairs of sections over the charts to sections over their intersection. Its kernel is `H^0`, and its cokernel is `H^1`.
+  \func sectionDiff (J : CartierFamily.{u} site) : LinearMap (ProductLModule k (divSections J chart1) (divSections J chart2)) (divSections J overlap)
+    => differenceMap {k} {divSections J chart1} {divSections J chart2} {divSections J overlap} (divRestrict J {overlap} {chart1} ()) (divRestrict J {overlap} {chart2} ())
+
+  -- | The cohomology of the line bundle that consists of elements of the submodules of a divisor.
+  \func divCohom (J : CartierFamily.{u} site) (n : Nat) : LModule.{u} k
+    => pullback scalars (gluing.siteCohom J.toLineBundle n)
+}
+
+-- | The restriction of fractions is injective.
+\lemma curveRestrict-inj.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {b a : GluePoint} (ba : b <= a) : IsInj (fractionRestrict {C.site} ba)
+  => IsEquiv.isInj $ fractionRestrict-equiv {C.site} ba (C.isIntegral.isDomain a) \case \elim b, \elim a, ba \with {
+    | chart1, chart1, _ => IsNonEmpty.larger {C.site} {overlap} {chart1} () C.nonTrivial
+    | chart2, chart2, _ => IsNonEmpty.larger {C.site} {overlap} {chart2} () C.nonTrivial
+    | overlap, _, _ => C.nonTrivial
+  }
+
+-- | `H^0` is the kernel of {TwoChartCurve.sectionDiff}.
+\func sections-zeroCohom.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : LinearMap (IModule (KernelLModule (C.sectionDiff J))) (C.divCohom J 0)
+  => LinearMap.compose {k} {_} {IModule (KernelLModule (C.gluing.glueDiff J.toLineBundle C.scalars))} (C.gluing.glueSite-zero J.toLineBundle C.scalars) (kernelMap C J)
+  \where {
+    \func kernelMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : LinearMap (IModule (KernelLModule (C.sectionDiff J))) (IModule (KernelLModule (C.gluing.glueDiff J.toLineBundle C.scalars))) \cowith
+      | func s => (s.1, s.2)
+      | func-+ => idp
+      | func-*c {c} {s} => ext $ ext (pmap (LModule.`*c {IModule (J chart1)} s.1.1) $ inv $ siteValue.scalars {C.site} {k} {C.constants} {C.constants-natural} {chart1} {c},
+                                     pmap (LModule.`*c {IModule (J chart2)} s.1.2) $ inv $ siteValue.scalars {C.site} {k} {C.constants} {C.constants-natural} {chart2} {c})
+  }
+
+\lemma sections-zeroCohom-equiv.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} : IsEquiv (sections-zeroCohom C J)
+  => compose-isEquiv {k} {IModule (KernelLModule (C.sectionDiff J))} {IModule (KernelLModule (C.gluing.glueDiff J.toLineBundle C.scalars))} {C.divCohom J 0}
+      (C.gluing.glueSite-zero J.toLineBundle C.scalars) C.gluing.glueSite-zero-equiv (sections-zeroCohom.kernelMap C J) (inP idEquiv)
+
+-- | `H^1` is the cokernel of {TwoChartCurve.sectionDiff}.
+\func sections-oneCohom.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : LinearMap (QuotientLModule (C.divSections J overlap) (ImageLModule (C.sectionDiff J))) (C.divCohom J 1)
+  => LinearMap.compose {k} {_} {QuotientLModule _ (ImageLModule (C.gluing.glueDiff J.toLineBundle C.scalars))} (C.gluing.glueSite-one J.toLineBundle C.scalars) (cokernelMap C J)
+  \where {
+    \func overlapMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : LinearMap (C.divSections J overlap) (pullback (siteValue {C.site} overlap RingHom.∘ C.scalars) (IModule (J overlap))) \cowith
+      | func s => s
+      | func-+ => idp
+      | func-*c {c} {s} => pmap (LModule.`*c {IModule (J overlap)} s) $ inv $ siteValue.scalars {C.site} {k} {C.constants} {C.constants-natural} {overlap} {c}
+
+    \func classMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site)
+      : LinearMap (C.divSections J overlap) (QuotientLModule _ (ImageLModule (C.gluing.glueDiff J.toLineBundle C.scalars))) \cowith
+      | func s => quotientClass s
+      | func-+ => idp
+      | func-*c => pmap (quotientClass {k} {pullback (siteValue {C.site} overlap RingHom.∘ C.scalars) (IModule (J overlap))} {ImageLModule (C.gluing.glueDiff J.toLineBundle C.scalars)}) (overlapMap C J).func-*c
+
+    \func cokernelMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site)
+      : LinearMap (QuotientLModule (C.divSections J overlap) (ImageLModule (C.sectionDiff J))) (QuotientLModule _ (ImageLModule (C.gluing.glueDiff J.toLineBundle C.scalars)))
+      => quotientLift (ImageLModule (C.sectionDiff J)) (classMap C J) (isZero C J)
+
+    \lemma isZero.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) {x : C.divSections J overlap} (e : ImageLModule (C.sectionDiff J) x) : classMap C J x = 0
+      => \case \elim e \with {
+        | inP (s,p) => classZero {k} {pullback (siteValue {C.site} overlap RingHom.∘ C.scalars) (IModule (J overlap))} (ImageLModule (C.gluing.glueDiff J.toLineBundle C.scalars)) {x} (inP (s,p))
+      }
+  }
+
+\lemma sections-oneCohom-equiv.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} : IsEquiv (sections-oneCohom C J)
+  => compose-isEquiv {k} {QuotientLModule (C.divSections J overlap) (ImageLModule (C.sectionDiff J))} {QuotientLModule _ (ImageLModule (C.gluing.glueDiff J.toLineBundle C.scalars))} {C.divCohom J 1}
+      (C.gluing.glueSite-one J.toLineBundle C.scalars) C.gluing.glueSite-one-equiv (sections-oneCohom.cokernelMap C J)
+      (quotientLift-equiv (ImageLModule (C.sectionDiff J)) (sections-oneCohom.classMap C J) (sections-oneCohom.isZero C J) (\lam e => \case quotientClass-zero.1 e \with {
+        | inP (s,p) => inP (s,p)
+      }) (\lam y => \case quotientClass-surj y \with {
+        | inP (s,p) => inP (s,p)
+      }))
+
+-- | The cohomology in degrees greater than 1 vanishes.
+\lemma divCohom-vanish.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} {n : Nat} (p : 2 <= n) (c : C.divCohom J n) : c = 0
+  => C.gluing.glueSite-vanish p c

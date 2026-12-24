@@ -1,0 +1,118 @@
+{- | The Euler characteristic of divisors on curves.
+ -   The cohomology of the line bundle of a divisor is finite-dimensional ({divCohom-finite}).
+ -   The Euler characteristic {eulerChar} of a divisor `J` is the difference of the dimensions of `H^0` and `H^1` of the line bundle that consists of elements of `J` ({eulerChar-char}).
+ -   It is computed as the index of the map {TwoChartCurve.sectionDiff}.
+ -}
+
+\import AG.Curve.TwoChartCurve
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.GluedLine
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.Lattice
+\import Algebra.Module
+\import Algebra.Module.InvertibleFinite
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Arith.Int
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\open LModule
+
+-- | `n` is the index of the map {TwoChartCurve.sectionDiff}.
+\type IsSectionIndex.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) (n : Int) : \Prop
+  => HasIndex {k} {ProductLModule k (C.divSections J chart1) (C.divSections J chart2)} {C.divSections J overlap} (C.sectionDiff J) n
+
+-- | The map {TwoChartCurve.sectionDiff} has an index.
+\lemma sectionDiff-index.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : ∃ (n : Int) (IsSectionIndex C J n)
+  => \case invertible-free C.finite1 (J.isInvertible chart1), invertible-free C.finite2 (J.isInvertible chart2) \with {
+    | inP (l1,lb1), inP (l2,lb2) => \case lattice-index {k} {C.ring12} (C.constants overlap) C.var-inverse
+        {IModule (J overlap)} {pullback C.poly1 (IModule (J chart1))} {pullback C.poly2 (IModule (J chart2))} {lattice1 C J} (lattice1-isLattice C J) lb1 {lattice2 C J} (lattice2-isLattice C J) lb2 \with {
+      | inP (n,ni) => inP (n,ni)
+    }
+  }
+  \where {
+    \lemma value1.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (p : PolyAlgebra k) : C.restrict1 (C.poly1 p) = polyMapEvalRingHom (C.constants overlap) (C.restrict1 (C.poly1 polyVar)) p
+      => polyMapEval-unique (C.restrict1 RingHom.∘ C.poly1) (polyMapEvalRingHom (C.constants overlap) (C.restrict1 (C.poly1 polyVar)))
+          (\lam c => inv $ polyMapEval-const (C.constants overlap) _ c) (inv $ polyMapEval-var (C.constants overlap) _) p
+
+    \lemma value2.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (p : PolyAlgebra k) : C.restrict2 (C.poly2 p) = polyMapEvalRingHom (C.constants overlap) (C.restrict2 (C.poly2 polyVar)) p
+      => polyMapEval-unique (C.restrict2 RingHom.∘ C.poly2) (polyMapEvalRingHom (C.constants overlap) (C.restrict2 (C.poly2 polyVar)))
+          (\lam c => inv (C.constant-coherent c) *> inv (polyMapEval-const (C.constants overlap) _ c)) (inv $ polyMapEval-var (C.constants overlap) _) p
+
+    \func lattice1.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site)
+      : LinearMap (pullback C.poly1 (IModule (J chart1))) (pullback (polyMapEvalRingHom (C.constants overlap) (C.restrict1 (C.poly1 polyVar))) (IModule (J overlap))) \cowith
+      | func => C.divRestrict J {overlap} {chart1} ()
+      | func-+ => (C.divRestrict J {overlap} {chart1} ()).func-+
+      | func-*c {p} {_} => ext $ (fractionRestrict {C.site} {overlap} {chart1} ()).func-* *> pmap (* _) (fractionRestrict-fraction {C.site} {overlap} {chart1} *> pmap fraction (value1 C p))
+
+    \func lattice2.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site)
+      : LinearMap (pullback C.poly2 (IModule (J chart2))) (pullback (polyMapEvalRingHom (C.constants overlap) (C.restrict2 (C.poly2 polyVar))) (IModule (J overlap))) \cowith
+      | func => C.divRestrict J {overlap} {chart2} ()
+      | func-+ => (C.divRestrict J {overlap} {chart2} ()).func-+
+      | func-*c {p} {_} => ext $ (fractionRestrict {C.site} {overlap} {chart2} ()).func-* *> pmap (* _) (fractionRestrict-fraction {C.site} {overlap} {chart2} *> pmap fraction (value2 C p))
+
+    \lemma lattice1-isLattice.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : IsLattice (C.constants overlap) (C.restrict1 (C.poly1 polyVar)) (lattice1 C J)
+      => (\lam p => ext $ curveRestrict-inj C {overlap} {chart1} () $ pmap __.1 p, \lam v =>
+          \case (extendSubmodule-char C.localization1 (fractionRestrict {C.site} {overlap} {chart1} ()) (\lam a => fractionRestrict-fraction {C.site} {overlap} {chart1})).1 $
+                  transportInv {FractionSubmodule C.ring12} (\lam L => L v.1) (J.submodule-extension {overlap} {chart1} ()) v.2 \with {
+            | inP (n,x,Jx,p) => inP (n, (x,Jx), ext $ pmap (* _) (inv $ fractionRestrict-fraction {C.site} {overlap} {chart1} *> pmap fraction C.restrict1.func-pow) *> p)
+          })
+
+    \lemma lattice2-isLattice.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : IsLattice (C.constants overlap) (C.restrict2 (C.poly2 polyVar)) (lattice2 C J)
+      => (\lam p => ext $ curveRestrict-inj C {overlap} {chart2} () $ pmap __.1 p, \lam v =>
+          \case (extendSubmodule-char C.localization2 (fractionRestrict {C.site} {overlap} {chart2} ()) (\lam a => fractionRestrict-fraction {C.site} {overlap} {chart2})).1 $
+                  transportInv {FractionSubmodule C.ring12} (\lam L => L v.1) (J.submodule-extension {overlap} {chart2} ()) v.2 \with {
+            | inP (n,x,Jx,p) => inP (n, (x,Jx), ext $ pmap (* _) (inv $ fractionRestrict-fraction {C.site} {overlap} {chart2} *> pmap fraction C.restrict2.func-pow) *> p)
+          })
+  }
+
+-- | The Euler characteristic of the line bundle that consists of elements of a divisor.
+\sfunc eulerChar.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : Int
+  => (eulerIndex C J).1
+  \where {
+    \lemma eulerIndex.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) : \Sigma (n : Int) (IsSectionIndex C J n)
+      => TruncP.remove (\lam s t => ext $ index-unique s.2 t.2) (sectionDiff-index C J)
+  }
+
+\lemma eulerChar-index.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} : IsSectionIndex C J (eulerChar C J)
+  => transportInv (IsSectionIndex C J) (\peval eulerChar C J) (eulerChar.eulerIndex C J).2
+
+-- | The cohomology of divisors is finite-dimensional, and the Euler characteristic is the difference of the dimensions of `H^0` and `H^1`.
+\lemma eulerChar-char.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site)
+  : ∃ (a b : Nat) (HasDimension (C.divCohom J 0) a) (HasDimension (C.divCohom J 1) b) (eulerChar C J = pos a - pos b)
+  => \case eulerChar-index {k} {C} {J} \with {
+    | inP (a,b,ad,bd,p) => inP (a, b, 
+        dimension-equiv {k} {IModule (KernelLModule (C.sectionDiff J))} {C.divCohom J 0} (sections-zeroCohom C J) (sections-zeroCohom-equiv {k} {C} {J}) ad,
+        dimension-equiv {k} {QuotientLModule (C.divSections J overlap) (ImageLModule (C.sectionDiff J))} {C.divCohom J 1} (sections-oneCohom C J) (sections-oneCohom-equiv {k} {C} {J}) bd, p)
+  }
+
+\lemma eulerChar-dimension.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} {a b : Nat} (ad : HasDimension (C.divCohom J 0) a) (bd : HasDimension (C.divCohom J 1) b) : eulerChar C J = pos a - pos b
+  => \case eulerChar-char C J \with {
+    | inP (a',b',ad',bd',p) => p *> pmap2 (\lam (x y : Nat) => pos x - pos y) (dimension-unique ad' ad) (dimension-unique bd' bd)
+  }
+
+-- | The cohomology of divisors is finite-dimensional.
+\lemma divCohom-finite.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) (n : Nat) : ∃ (d : Nat) (HasDimension (C.divCohom J n) d) \elim n
+  | 0 => \case eulerChar-char C J \with { | inP (a,_,ad,_,_) => inP (a,ad) }
+  | 1 => \case eulerChar-char C J \with { | inP (_,b,_,bd,_) => inP (b,bd) }
+  | suc (suc n) => inP (0, dimension-zero.2 (divCohom-vanish (suc<=suc (suc<=suc zero<=_))))
+
+-- | The arithmetic genus is the dimension of `H^1` of the structure sheaf.
+\lemma arithmeticGenus.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : \Sigma (g : Nat) (HasDimension (C.divCohom (unitFamily C.site) 1) g)
+  => TruncP.remove (\lam s t => ext $ dimension-unique s.2 t.2) (divCohom-finite C (unitFamily C.site) 1)

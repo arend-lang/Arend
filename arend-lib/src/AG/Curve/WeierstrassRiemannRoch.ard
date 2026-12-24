@@ -1,0 +1,169 @@
+{- | The Riemann–Roch theorem for Weierstrass curves over a discrete field.
+ -   The curve {weierstrassCurve} is isomorphic to {weierstrassChartSite} ({weierstrassCurve-iso}).
+ -   The spaces `H^0(O)` and `H^1(O)` are one-dimensional ({weierstrass-functions}, {weierstrass-genus}), so the Euler characteristic of `O` is zero ({weierstrass-eulerChar}).
+ -   The zero section is a rational point ({weierstrassPoint}); its divisor is {weierstrassOrigin}, and the ideal of this divisor corresponds to {weierstrassZeroIdeal} ({weierstrassOrigin-char}).
+ -   The degree of the origin is 1, and the Euler characteristic of `O(n 0)` is `n` ({weierstrass-origin-eulerChar}).
+ -   It follows that the space of global sections of `O(n 0)` is at least `n`-dimensional ({weierstrass-origin-sections}).
+ -}
+
+\import AG.Curve.CurveDatum
+\import AG.Curve.CurvePoint
+\import AG.Curve.EulerCharacteristic
+\import AG.Curve.FiniteProjCurve
+\import AG.Curve.RiemannRoch
+\import AG.Curve.StructureCohomology
+\import AG.Curve.TwoChartCurve
+\import AG.Curve.Weierstrass
+\import AG.Projective.TwoCharts
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassZeroCohomology
+\import AG.Projective.WeierstrassZeroDivisor
+\import AG.Projective.WeierstrassZeroPoint
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.Lattice
+\import Algebra.Meta
+\import Algebra.Module.Basis1
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.Cech.TwoCover
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Localization.PointPowers
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Semiring
+\import Arith.Int
+\import Data.Maybe
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- | The curve given by the curve datum is isomorphic to the Weierstrass curve.
+\func weierstrassCurve-iso.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : Iso {SchemeSitePrecat.{u}} {TwoChartCurve.site {weierstrassCurve W}} {weierstrassChartSite W}
+  => curveDatum-iso (weierstrassDatum W) idp
+
+\lemma weierstrass-scalars.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} : IsDatumScalars (weierstrassDatum W) idp (zeroScalars W)
+  => \lam S c => pmap __.1 (zeroPresheaf-scalar {k} {W} {S} c)
+
+\lemma structure-kernel.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} : HasDimension (IModule (KernelLModule (twoChartsDiff (structureModule (weierstrassChartSite W)) (zeroScalars W)))) 1
+  => dimension-equiv-inv {k} {_} {structCohomology W 0} (twoCharts-zero (structureModule (weierstrassChartSite W)) (zeroScalars W)) twoCharts-zero-equiv $
+      dimension-equiv-inv {k} {structCohomology W 0} {zeroCohomology W 0 0} (structToZero W 0) structToZero-equiv $ \case zeroCohomology-zero-rank {k} {W} \with {
+        | inP (a,ab) => inP (a :: nil, basis1-basis.1 ab)
+      }
+
+\lemma structure-cokernel.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} : HasDimension (twoCokernel (twoPresheaf (structureModule (weierstrassChartSite W)) (zeroScalars W)) nothing (\lam j => just (twoFaces j))) 1
+  => dimension-equiv-inv {k} {_} {structCohomology W 1} (twoCharts-one (structureModule (weierstrassChartSite W)) (zeroScalars W)) twoCharts-one-equiv $
+      dimension-equiv-inv {k} {structCohomology W 1} {zeroCohomology W 0 1} (structToZero W 1) structToZero-equiv $ \case zeroCohomology-one-rank {k} {W} \with {
+        | inP (a,ab) => inP (a :: nil, basis1-basis.1 ab)
+      }
+
+-- | The space of global functions is one-dimensional.
+\lemma weierstrass-functions.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : HasDimension (TwoChartCurve.divCohom {weierstrassCurve W} (unitFamily (TwoChartCurve.site {weierstrassCurve W})) 0) 1
+  => datum-dimension-zero (weierstrassDatum W) idp (zeroScalars W) weierstrass-scalars structure-kernel
+
+\lemma weierstrass-oneCohom.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : HasDimension (TwoChartCurve.divCohom {weierstrassCurve W} (unitFamily (TwoChartCurve.site {weierstrassCurve W})) 1) 1
+  => datum-dimension-one (weierstrassDatum W) idp (zeroScalars W) weierstrass-scalars structure-cokernel
+
+-- | The arithmetic genus of a Weierstrass curve is 1.
+\lemma weierstrass-genus.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : (arithmeticGenus (weierstrassCurve W)).1 = 1
+  => dimension-unique (arithmeticGenus (weierstrassCurve W)).2 (weierstrass-oneCohom W)
+
+\lemma weierstrass-eulerChar.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : eulerChar (weierstrassCurve W) (unitFamily (TwoChartCurve.site {weierstrassCurve W})) = 0
+  => eulerChar-dimension {k} {weierstrassCurve W} (weierstrass-functions W) (weierstrass-oneCohom W)
+
+-- | The identification of the first chart of the curve with the chart `y ≠ 0`.
+\func originChart.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : RingHom (TwoChartCurve.ring1 {weierstrassCurve W}) (faceRing W faceY)
+  => datumSections.hom (weierstrassDatum W) idp chart1
+  \where {
+    \lemma isEquiv.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} : IsEquiv (originChart W)
+      => datumSections.hom-equiv {weierstrassDatum W} {idp} chart1
+
+    \lemma on-constant.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} (c : k) : originChart W (TwoChartCurve.constants {weierstrassCurve W} chart1 c) = faceScalar W faceY c
+      => ext $ datumSections.value {weierstrassDatum W} {idp} chart1 c
+
+    \lemma on-var.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} : originChart W (TwoChartCurve.poly1 {weierstrassCurve W} polyVar) = faceCoord W 2
+      => ext $ frac-unique faceY-inv
+          (datumFaceHom.on-fraction {weierstrassDatum W} {idp} {twoFaces 0} {chart1} (datumSections.face-product (weierstrassDatum W) chart1) {TwoChartCurve.poly1 {weierstrassCurve W} polyVar}
+            {weierstrassChartSite.coords W 0} {weierstrassChartSite.coords W 1} $ CurveDatum.line-var-denom {weierstrassDatum W} 0)
+          (equation-char (WeierstrassRing.coord-homogen {k} {W} 2) {faceY} {0} faceY-mem)
+  }
+
+-- | The zero section as a rational point.
+\func weierstrassPoint.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : CurvePoint (weierstrassCurve W) \cowith
+  | pointEval => zeroEval W RingHom.∘ originChart W
+  | pointEval-constant c => pmap (zeroEval W) (originChart.on-constant c) *> zeroEval-scalar c
+  | pointEval-var => pmap (zeroEval W) originChart.on-var *> zeroEval-coord 1
+  | ideal-invertible => pointIdeal-invertible (zeroPointChart W) (originChart W) originChart.isEquiv
+  \where {
+    -- | The kernel of the evaluation at the point of {PointChart} is an invertible ideal.
+    \lemma pointIdeal-invertible {R A' A D : CRing} (P : PointChart R A D) (h : RingHom A' A) (he : IsEquiv h) : IsInvertibleSubmodule (invertible-locally.idealSubmodule (RingHom.KernelC (P.eval RingHom.∘ h)))
+      => \let | g => ringHom-inverse h he
+              | hg {a : A} : h (g a) = a => IsEquiv.f_ret he
+              | gh {a : A'} : g (h a) = a => IsEquiv.ret_f he
+         \in cubicIdeal-invertible (RingHom.KernelC (P.eval RingHom.∘ h)) {g P.genU} {g P.genV} {g P.cofactor}
+              (\lam {x} {y} p => IsEquiv.isInj he $ P.restr-inj $ P.genU-regular $ inv (transfer P h hg) *> pmap (\lam z => P.restr (h z)) p *> transfer P h hg)
+              (pmap P.eval hg *> P.eval-genU) (pmap P.eval hg *> P.eval-genV)
+              (\lam {a} p => \case P.ideal-char ((ideal-kernel P).1 p) \with {
+                | inP (c,d,q) => inP (g c, g d, inv gh *> pmap g q *> g.func-+ *> pmap2 (+) g.func-* g.func-*)
+              })
+              (inv g.func-* *> pmap g P.relation *> g.func-* *> pmap (`* _) g.func-*)
+              (\case P.cofactor-cover \with {
+                | inP (a,b,q) => inP (g a, g b, inv (g.func-+ *> pmap2 (+) g.func-* g.func-*) *> pmap g q *> g.func-ide)
+              })
+
+    \lemma transfer {R A' A D : CRing} (P : PointChart R A D) (h : RingHom A' A) {u : A'} (hu : h u = P.genU) {x : A'} : P.restr (h (u * x)) = P.restr P.genU * P.restr (h x)
+      => pmap P.restr (h.func-* *> pmap (`* _) hu) *> P.restr.func-*
+
+    -- | The ideal of {PointChart} is the kernel of the evaluation.
+    \lemma ideal-kernel {R A D : CRing} (P : PointChart R A D) {a : A} : (P.eval a = 0) <-> P.ideal a
+      => (\lam p => transport P.ideal (pmap (\lam r => a - P.constMap r) p *> pmap (a -) P.constMap.func-zro *> minus_zro) (P.eval-kernel a),
+          \lam c => \case P.ideal-char c \with {
+            | inP (x,y,q) => pmap P.eval q *> P.eval.func-+ *> pmap2 (+) (P.eval.func-* *> pmap (`* _) P.eval-genU *> zro_*-left) (P.eval.func-* *> pmap (`* _) P.eval-genV *> zro_*-left) *> zro-left
+          })
+
+    \lemma minus_zro {G : AddGroup} {a : G} : a - 0 = a
+      => simplify
+  }
+
+\func weierstrassOrigin.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : CartierFamily.{u} (TwoChartCurve.site {weierstrassCurve W})
+  => pointDivisor (weierstrassPoint W)
+
+-- | The ideal of the origin on the chart `y ≠ 0` corresponds to {weierstrassZeroIdeal}.
+\lemma weierstrassOrigin-char.{u} {k : DiscreteField.{u}} {W : WeierstrassCoefs k} {a : TwoChartCurve.ring1 {weierstrassCurve W}}
+  : CartierFamily.submodule {weierstrassOrigin W} chart1 (fraction a) <-> weierstrassZeroIdeal W faceY (originChart W a)
+  => (\case __ \with {
+        | inP (b,p,q) => (weierstrassPoint.ideal-kernel (zeroPointChart W)).1 $ pmap (CurvePoint.pointEval {weierstrassPoint W}) (inv $ fraction-inj q) *> p
+      }, \lam c => inP (a, (weierstrassPoint.ideal-kernel (zeroPointChart W)).2 c, idp))
+
+-- | The degree of the zero section is 1.
+\lemma weierstrassOrigin-degree.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : divisorDegree (weierstrassCurve W) (weierstrassOrigin W) = 1
+  => point-degree {k} {weierstrassCurve W} {weierstrassPoint W}
+
+-- | The Riemann–Roch theorem for Weierstrass curves.
+\lemma weierstrass-riemann-roch.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) (D : CartierFamily.{u} (TwoChartCurve.site {weierstrassCurve W}))
+  : bundleEuler (weierstrassCurve W) D = divisorDegree (weierstrassCurve W) D
+  => riemann-roch (weierstrassCurve W) D *> pmap (_ +) (weierstrass-eulerChar W) *> zro-right
+
+-- | The Euler characteristic of `O(n 0)` is `n`.
+\lemma weierstrass-origin-eulerChar.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) (n : Int)
+  : bundleEuler (weierstrassCurve W) (Group.ipow {CartierFamilyGroup (TwoChartCurve.site {weierstrassCurve W})} (weierstrassOrigin W) n) = n
+  => weierstrass-riemann-roch W _ *> point-pow-degree {k} {weierstrassCurve W} {weierstrassPoint W} n
+
+-- | The space of global sections of `O(n 0)` is at least `n`-dimensional.
+\lemma weierstrass-origin-sections.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) (n : Int) {a : Nat}
+  (ad : HasDimension (TwoChartCurve.divCohom {weierstrassCurve W} (inverseFamily (Group.ipow {CartierFamilyGroup (TwoChartCurve.site {weierstrassCurve W})} (weierstrassOrigin W) n)) 0) a) : n <= pos a
+  => transport (`<= pos a) (pmap2 (+) (point-pow-degree {k} {weierstrassCurve W} {weierstrassPoint W} n) (weierstrass-eulerChar W) *> zro-right) (sections-bound (weierstrassCurve W) _ ad)

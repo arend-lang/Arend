@@ -1,0 +1,190 @@
+{- | Cohomology of schemes glued from two affine pieces along a common principal open.
+ -   Let `A1 -> C` and `A2 -> C` be localizations at `x1` and `x2`. If `x1 x2 = 1` in `C`, then the scheme {glueSite} is separated ({glueSite-separated}).
+ -   The cohomology of a quasi-coherent module `M` on it is computed by the map {glueDiff} from `M_1 × M_2` to `M_12`:
+ -   its kernel is `H^0` ({glueSite-zero}), its cokernel is `H^1` ({glueSite-one}), and the higher cohomology vanishes ({glueSite-vanish}).
+ -}
+
+\import AG.Projective.Separated
+\import AG.Projective.TwoCharts (twoCharts-vanish)
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyFamily
+\import AG.SchemeSite.CohomologyPresentation
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import AG.SchemeSite.QuasiCompact
+\import AG.SchemeSite.Separated
+\import Algebra.Module
+\import Algebra.Module.Cech.Cohomology
+\import Algebra.Module.Cech.ExtendTop
+\import Algebra.Module.Cech.TwoCover
+\import Algebra.Module.ComplexPresheaf (LinearPresheaf)
+\import Algebra.Module.LinearMap
+\import Algebra.Module.ModuleIso
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Pushout
+\import Algebra.Ring.RingHom
+\import Arith.Int
+\import Arith.Nat
+\import Data.Maybe
+\import Equiv
+\import Function
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Topology.Locale.PreorderSite
+\open SubMonoid
+
+-- | The elements of the site form a meet-semilattice.
+\func GlueSemilattice : MeetSemilattice GluePoint \cowith
+  | Preorder => GluePreorder
+  | <=-antisymmetric {x} {y} p q => \case \elim x, \elim y, p, q \with {
+    | chart1, chart1, _, _ => idp
+    | chart2, chart2, _, _ => idp
+    | overlap, overlap, _, _ => idp
+  }
+  | meet => glueMeet
+  | meet-left {x} {y} => \case \elim x, \elim y \with {
+    | chart1, chart1 => ()
+    | chart1, chart2 => ()
+    | chart1, overlap => ()
+    | chart2, chart1 => ()
+    | chart2, chart2 => ()
+    | chart2, overlap => ()
+    | overlap, _ => ()
+  }
+  | meet-right {x} {y} => \case \elim x, \elim y \with {
+    | chart1, chart1 => ()
+    | chart1, chart2 => ()
+    | chart1, overlap => ()
+    | chart2, chart1 => ()
+    | chart2, chart2 => ()
+    | chart2, overlap => ()
+    | overlap, _ => ()
+  }
+  | meet-univ {x} {y} {z} p q => \case \elim z, \elim x, \elim y, p, q \with {
+    | overlap, _, _, _, _ => ()
+    | chart1, chart1, chart1, _, _ => ()
+    | chart2, chart2, chart2, _, _ => ()
+  }
+  \where
+    \func glueMeet (x y : GluePoint) : GluePoint
+      | chart1, chart1 => chart1
+      | chart2, chart2 => chart2
+      | _, _ => overlap
+
+-- | The two pieces of the site.
+\func gluePieces : Array GluePoint 2
+  => chart1 :: chart2 :: nil
+
+\lemma gluePieces-cover.{u} {A1 A2 C : CRing.{u}} {f1 : RingHom A1 C} {f2 : RingHom A2 C} {x1 : A1} {l1 : Localization (powers x1) C f1} {x2 : A2} {l2 : Localization (powers x2) C f2} (x : GluePoint)
+  : Cover {(glueSite l1 l2).toSite} x (TSetIm {_} {GluePoint} gluePieces) \elim x
+  | chart1 => cover-inj {(glueSite l1 l2).toSite} {chart1} {_} {chart1} () (TSetIm-con {_} {GluePoint} {gluePieces} 0)
+  | chart2 => cover-inj {(glueSite l1 l2).toSite} {chart2} {_} {chart2} () (TSetIm-con {_} {GluePoint} {gluePieces} 1)
+  | overlap => cover-inj {(glueSite l1 l2).toSite} {overlap} {_} {chart1} () (TSetIm-con {_} {GluePoint} {gluePieces} 0)
+
+\lemma glueSite-quasiCompact.{u} {A1 A2 C : CRing.{u}} {f1 : RingHom A1 C} {f2 : RingHom A2 C} {x1 : A1} {l1 : Localization (powers x1) C f1} {x2 : A2} {l2 : Localization (powers x2) C f2}
+  : IsQuasiCompact (SatSite (glueSite l1 l2))
+  => sat-quasiCompact {glueSite l1 l2} {2} {gluePieces} (gluePieces-cover {A1} {A2} {C} {f1} {f2} {x1} {l1} {x2} {l2})
+
+-- | If `x1 x2 = 1`, then the glued scheme is separated.
+\lemma glueSite-separated.{u} {A1 A2 C : CRing.{u}} {f1 : RingHom A1 C} {f2 : RingHom A2 C} {x1 : A1} {l1 : Localization (powers x1) C f1} {x2 : A2} {l2 : Localization (powers x2) C f2} (p : f1 x1 * f2 x2 = 1)
+  : IsSeparated (SatSite (glueSite l1 l2))
+  => \let F => glueSite l1 l2
+     \in separated-meets {F} \lam b c => inP (GlueSemilattice.meet b c, GlueSemilattice.meet-left {b} {c}, GlueSemilattice.meet-right {b} {c},
+          \lam {x} xb xc => cover-inj {F.toSite} {x} {_} {GlueSemilattice.meet b c} (GlueSemilattice.meet-univ {b} {c} {x} xb xc) idp, surj {A1} {A2} {C} {f1} {f2} {x1} {l1} {x2} {l2} p b c)
+  \where {
+    \lemma left-surj.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D} {s : \Pi (a : A) -> h (f a) = k (g a)} (hs : IsSurj h) : IsSurj (ringPushoutRec h k s)
+      => \lam z => \case hs z \with {
+        | inP (b,q) => inP (ringPushoutLeft {A} {B} {C} {f} {g} b, ringPushoutRec-left {A} {B} {C} {D} {f} {g} {h} {k} {s} *> q)
+      }
+
+    \lemma right-surj.{u} {A B C D : CRing.{u}} {f : RingHom A B} {g : RingHom A C} {h : RingHom B D} {k : RingHom C D} {s : \Pi (a : A) -> h (f a) = k (g a)} (ks : IsSurj k) : IsSurj (ringPushoutRec h k s)
+      => \lam z => \case ks z \with {
+        | inP (b,q) => inP (ringPushoutRight {A} {B} {C} {f} {g} b, ringPushoutRec-right {A} {B} {C} {D} {f} {g} {h} {k} {s} *> q)
+      }
+
+    \lemma surj.{u} {A1 A2 C : CRing.{u}} {f1 : RingHom A1 C} {f2 : RingHom A2 C} {x1 : A1} {l1 : Localization (powers x1) C f1} {x2 : A2} {l2 : Localization (powers x2) C f2} (p : f1 x1 * f2 x2 = 1) (b c : GluePoint)
+      : \let | F => glueSite l1 l2
+             | d => GlueSemilattice.meet b c
+        \in IsSurj (ringPushoutRec {IntRing} {F.R b} {F.R c} {F.R d} {intMap} {intMap} (F.R.Func (GlueSemilattice.meet-left {b} {c})) (F.R.Func (GlueSemilattice.meet-right {b} {c}))
+                      (separated-meets.coherence {F} {b} {c} {d} (GlueSemilattice.meet-left {b} {c}) (GlueSemilattice.meet-right {b} {c}))) \elim b, c
+      | chart1, chart1 => left-surj {IntRing} {A1} {A1} {A1} {intMap} {intMap} {RingHom.id} {RingHom.id} \lam z => inP (z,idp)
+      | chart1, chart2 => localization-pushout-surj {IntRing} {A1} {A2} {C} {intMap} {intMap} {f1} {f2} l1 p
+      | chart1, overlap => right-surj {IntRing} {A1} {C} {C} {intMap} {intMap} {f1} {RingHom.id} \lam z => inP (z,idp)
+      | chart2, chart1 => localization-pushout-surj {IntRing} {A2} {A1} {C} {intMap} {intMap} {f2} {f1} l2 (*-comm *> p)
+      | chart2, chart2 => left-surj {IntRing} {A2} {A2} {A2} {intMap} {intMap} {RingHom.id} {RingHom.id} \lam z => inP (z,idp)
+      | chart2, overlap => right-surj {IntRing} {A2} {C} {C} {intMap} {intMap} {f2} {RingHom.id} \lam z => inP (z,idp)
+      | overlap, chart1 => left-surj {IntRing} {C} {A1} {C} {intMap} {intMap} {RingHom.id} {f1} \lam z => inP (z,idp)
+      | overlap, chart2 => left-surj {IntRing} {C} {A2} {C} {intMap} {intMap} {RingHom.id} {f2} \lam z => inP (z,idp)
+      | overlap, overlap => left-surj {IntRing} {C} {C} {C} {intMap} {intMap} {RingHom.id} {RingHom.id} \lam z => inP (z,idp)
+  }
+
+-- | A site glued from two pieces such that the functions that define their intersection are inverse to each other.
+\record InverseGluing.{u} {A1 A2 C : CRing.{u}} (f1 : RingHom A1 C) (f2 : RingHom A2 C) {
+  | coord1 : A1
+  | coord2 : A2
+  | coord1-loc : Localization (powers coord1) C f1
+  | coord2-loc : Localization (powers coord2) C f2
+  | coord-inverse : f1 coord1 * f2 coord2 = 1
+
+  \func site : SchemeSite.{u}
+    => glueSite coord1-loc coord2-loc
+
+  \lemma isQuasiCompact : IsQuasiCompact (SatSite site)
+    => glueSite-quasiCompact {A1} {A2} {C} {f1} {f2} {coord1} {coord1-loc} {coord2} {coord2-loc}
+
+  \lemma isSeparated : IsSeparated (SatSite site)
+    => glueSite-separated {A1} {A2} {C} {f1} {f2} {coord1} {coord1-loc} {coord2} {coord2-loc} coord-inverse
+
+  -- | The cohomology of a module on the glued scheme.
+  \func siteCohom (M : QuasiCoherentModule.{u} site) (n : Nat) : LModule.{u} (SatSite site).toScheme.GlobalSections
+    => cohomology {SatSite site} isQuasiCompact isSeparated (SatModule M) n
+
+  \func modulePresheaf (M : QuasiCoherentModule.{u} site) {K : Ring} (phi : RingHom K (SatSite site).toScheme.GlobalSections) : LinearPresheaf.{u} K (TopSemilattice GlueSemilattice)
+    => extendTop (familyPresheaf M phi {GlueSemilattice} (\lam x => x) (\lam p => p))
+
+  -- | The map from `M_1 × M_2` to `M_12`.
+  \func glueDiff (M : QuasiCoherentModule.{u} site) {K : Ring} (phi : RingHom K (SatSite site).toScheme.GlobalSections)
+    => twoDiff (modulePresheaf M phi) nothing (\lam j => just (gluePieces j))
+
+  \func compareMap (M : QuasiCoherentModule.{u} site) {K : Ring} (phi : RingHom K (SatSite site).toScheme.GlobalSections) (n : Nat)
+    : LinearMap (familyCohomology M phi {GlueSemilattice} (\lam x => x) (\lam p => p) gluePieces n) (LModule.pullback phi (siteCohom M n))
+    => familyCohomologyMap isQuasiCompact isSeparated M phi {GlueSemilattice} (\lam x => x) (\lam p => p) compareMeets gluePieces (gluePieces-cover {A1} {A2} {C} {f1} {f2} {coord1} {coord1-loc} {coord2} {coord2-loc}) n
+
+  \lemma compareMeets {a b x : GluePoint} (xa : x <= a) (xb : x <= b) : Cover1 {site.toSite} x (GlueSemilattice.meet a b)
+    => cover-inj {site.toSite} {x} {_} {GlueSemilattice.meet a b} (GlueSemilattice.meet-univ {a} {b} {x} xa xb) idp
+
+  \lemma compareMap-equiv {M : QuasiCoherentModule.{u} site} {K : Ring} {phi : RingHom K (SatSite site).toScheme.GlobalSections} {n : Nat} : IsEquiv (compareMap M phi n)
+    => familyCohomology-equiv isQuasiCompact isSeparated M phi {GlueSemilattice} (\lam x => x) (\lam p => p) compareMeets gluePieces (gluePieces-cover {A1} {A2} {C} {f1} {f2} {coord1} {coord1-loc} {coord2} {coord2-loc}) n
+
+  -- | `H^0` is the kernel of {glueDiff}.
+  \func glueSite-zero (M : QuasiCoherentModule.{u} site) {K : Ring} (phi : RingHom K (SatSite site).toScheme.GlobalSections)
+    : LinearMap (IModule (KernelLModule (glueDiff M phi))) (LModule.pullback phi (siteCohom M 0))
+    => LinearMap.compose {K} {_} {familyCohomology M phi {GlueSemilattice} (\lam x => x) (\lam p => p) gluePieces 0} (compareMap M phi 0) (twoZero (modulePresheaf M phi) nothing (\lam j => just (gluePieces j)))
+
+  \lemma glueSite-zero-equiv {M : QuasiCoherentModule.{u} site} {K : Ring} {phi : RingHom K (SatSite site).toScheme.GlobalSections} : IsEquiv (glueSite-zero M phi)
+    => compose-isEquiv {K} {IModule (KernelLModule (glueDiff M phi))} {familyCohomology M phi {GlueSemilattice} (\lam x => x) (\lam p => p) gluePieces 0} {LModule.pullback phi (siteCohom M 0)}
+        (compareMap M phi 0) (compareMap-equiv {\this} {M} {K} {phi} {0}) (twoZero (modulePresheaf M phi) nothing (\lam j => just (gluePieces j))) (twoZero-equiv {K} {_} {modulePresheaf M phi} {nothing} {\lam j => just (gluePieces j)})
+
+  -- | `H^1` is the cokernel of {glueDiff}.
+  \func glueSite-one (M : QuasiCoherentModule.{u} site) {K : Ring} (phi : RingHom K (SatSite site).toScheme.GlobalSections)
+    : LinearMap (twoCokernel (modulePresheaf M phi) nothing (\lam j => just (gluePieces j))) (LModule.pullback phi (siteCohom M 1))
+    => LinearMap.compose {K} {_} {familyCohomology M phi {GlueSemilattice} (\lam x => x) (\lam p => p) gluePieces 1} (compareMap M phi 1) (twoOne (modulePresheaf M phi) nothing (\lam j => just (gluePieces j)))
+
+  \lemma glueSite-one-equiv {M : QuasiCoherentModule.{u} site} {K : Ring} {phi : RingHom K (SatSite site).toScheme.GlobalSections} : IsEquiv (glueSite-one M phi)
+    => compose-isEquiv {K} {twoCokernel (modulePresheaf M phi) nothing (\lam j => just (gluePieces j))} {familyCohomology M phi {GlueSemilattice} (\lam x => x) (\lam p => p) gluePieces 1} {LModule.pullback phi (siteCohom M 1)}
+        (compareMap M phi 1) (compareMap-equiv {\this} {M} {K} {phi} {1}) (twoOne (modulePresheaf M phi) nothing (\lam j => just (gluePieces j))) (twoOne-equiv {K} {_} {modulePresheaf M phi} {nothing} {\lam j => just (gluePieces j)})
+
+  -- | The cohomology in degrees greater than 1 vanishes.
+  \lemma glueSite-vanish {M : QuasiCoherentModule.{u} site} {n : Nat} (p : 2 <= n) (c : siteCohom M n) : c = 0
+    => twoCharts-vanish.pullback-trivial RingHom.id (compareMap M RingHom.id n) (compareMap-equiv {\this} {M} {_} {RingHom.id} {n})
+        (\lam a => cechCohomology-vanish (modulePresheaf M RingHom.id) nothing (\new Array _ 2 \lam j => just (gluePieces j)) p a) c
+}

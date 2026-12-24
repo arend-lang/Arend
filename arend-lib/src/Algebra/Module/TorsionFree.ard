@@ -1,0 +1,94 @@
+{- | Finitely presented torsion-free modules over Smith domains are free of finite rank ({torsionFree-free}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Smith
+\import Algebra.Linear.VectorSpace
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.ExactBasis
+\import Algebra.Module.FinModule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Presentation
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\open Monoid
+
+-- | A module is torsion-free if only trivial multiples of its elements are zero.
+\type IsTorsionFree {R : CRing} (M : LModule R) : \Prop
+  => \Pi {r : R} {x : M} -> r *c x = 0 -> (r = 0) || (x = 0)
+
+-- | A finitely presented torsion-free module over a Smith domain is free of finite rank.
+\lemma torsionFree-free.{u} {R : SmithDomain.{u}} {M : LModule.{u} R} {n m : Nat} {x : Array M n} {A : Matrix R m n} (P : IsPresentation x A) (tf : IsTorsionFree M) : ∃ (l : Array M) (M.IsBasis l)
+  => \case structure-theorem P \with {
+    | inP (y,d,_,yg,yr) => \case FinSet.finiteAC (weight tf yr) \with {
+      | inP w =>
+        \let | F => ArrayFinModule {R} n
+             | e : LinearMap F F => \new LinearMap {
+               | func a => \lam j => a j * (w j).1
+               | func-+ => exts \lam j => rdistr
+               | func-*c => exts \lam j => *-assoc
+             }
+             | N => IModule (KernelLModule e)
+             | f : LinearMap N M => \new LinearMap {
+               | func a => M.BigSum \lam j => a.1 j *c y j
+               | func-+ {a} {b} => pmap M.BigSum {\new Array M n \lam j => (a.1 j + b.1 j) *c y j} {\new Array M n \lam j => a.1 j *c y j + b.1 j *c y j} (exts \lam j => *c-rdistr) *> M.BigSum_+ {n}
+               | func-*c => pmap M.BigSum (exts \lam j => *c-assoc) *> inv M.*c_BigSum-ldistr
+             }
+        \in \case FinModule.isFinModule {kernel-fin {R} {F} {F} e} \with {
+          | inP (l,lb) => inP (_, equiv-basis {R} {N} {M} f (IsEquiv.fromInjSurj (f.injective \lam {a} p => ext $ exts \lam j => \case (w j).2 \with {
+              | byLeft (d=0,_) => \case (yr a.1).1 p j \with {
+                | inP s => inv s.inv-right *> pmap (* _) d=0 *> R.zro_*-left
+              }
+              | byRight (w=1,_) => inv ide-right *> pmap (_ *) (inv w=1) *> path (\lam i => a.2 i j)
+            }) \lam z => \case yg z \with {
+              | inP (c,p) => inP ((\new Array R n \lam j => c j * (1 - (w j).1), exts \lam j => \case (w j).2 \with {
+                  | byLeft (_,w=0) => pmap (_ *) w=0 *> R.zro_*-right
+                  | byRight (w=1,_) => pmap (\lam v => c j * (1 - v) * v) w=1 *> equation.cRing
+                }), pmap M.BigSum (exts \lam j => \case (w j).2 \with {
+                  | byLeft (_,w=0) => pmap (*c _) $ pmap (\lam v => c j * (1 - v)) w=0 *> equation.cRing
+                  | byRight (_,y=0) => pmap (_ *c) y=0 *> M.*c_zro-right *> inv (pmap (_ *c) y=0 *> M.*c_zro-right)
+                }) *> inv p)
+            }) lb)
+        }
+    }
+  }
+  \where {
+    -- | Every generator is either free or trivial.
+    \lemma weight.{u} {R : SmithDomain.{u}} {M : LModule.{u} R} {n : Nat} {y : Array M n} {d : Array R n} (tf : IsTorsionFree M)
+                      (yr : \Pi (r : Array R n) -> (M.BigSum (\lam j => r j *c y j) = 0) <-> (\Pi (j : Fin n) -> TruncP (LDiv (d j) (r j)))) (j : Fin n)
+      : TruncP (\Sigma (w : R) ((\Sigma (d j = 0) (w = 0)) || (\Sigma (w = 1) (y j = 0))))
+      => \have dy=0 : d j *c y j = 0 => inv (M.BigSum-unique j (\lam i j/=i => pmap (*c _) (delta-other j/=i) *> M.*c_zro-left) *> pmap (*c _) delta-same) *>
+                (yr (delta j (d j))).2 (\lam i => \case decideEq j i \with {
+                  | yes j=i => inP $ LDiv.make 1 $ ide-right *> pmap d (inv j=i) *> inv (pmap (delta j (d j)) (inv j=i) *> delta-same) 
+                  | no j/=i => inP $ LDiv.make 0 $ R.zro_*-right *> inv (delta-other j/=i)
+                })
+         \in \case tf dy=0 \with {
+           | byLeft p => inP (0, byLeft (p,idp))
+           | byRight p => inP (1, byRight (idp,p))
+         }
+
+    \func delta {R : AddPointed} {n : Nat} (j : Fin n) (a : R) : Array R n
+      => \lam i => \case decideEq j i \with {
+        | yes _ => a
+        | no _ => 0
+      }
+
+    \lemma delta-same {R : AddPointed} {n : Nat} {j : Fin n} {a : R} : delta j a j = a
+      => rewrite (decideEq=_reduce {_} {j} {j} idp) idp
+
+    \lemma delta-other {R : AddPointed} {n : Nat} {j i : Fin n} {a : R} (j/=i : j /= i) : delta j a i = 0
+      => rewrite (decideEq/=_reduce j/=i) idp
+  }

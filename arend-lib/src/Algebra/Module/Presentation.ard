@@ -62,6 +62,12 @@
 \type IsPresentation {R : Ring} {M : LModule R} {n m : Nat} (x : Array M n) (A : Matrix R m n) : \Prop
   => \Sigma (M.IsGenerated x) (\Pi (r : Array R n) -> (M.BigSum (\lam j => r j *c x j) = 0) <-> ∃ (s : Array R m) (r = rowComb s A))
 
+-- | A basis satisfies no relations.
+\lemma basis-presentation {R : Ring} {M : LModule R} {n : Nat} {x : Array M n} (xb : M.IsBasis x) : IsPresentation {R} {M} {n} {0} x nil
+  => (xb.2, \lam r => (\lam p => inP (nil, exts ((xb : \Sigma _ _).1 r p)), \case __ \with {
+    | inP (s,q) => M.BigSum_zro \lam j => pmap (\lam (a : Array R n) => a j *c x j) q *> M.*c_zro-left
+  }))
+
 {- | **Theorem V.2.1.** If `x` is presented by `A` and `E` is invertible, then the generators $E x$ are
      presented by $A E⁻¹$. -}
 \lemma presentation-change {R : Ring} {M : LModule R} {n m : Nat} {x : Array M n} {A : Matrix R m n}

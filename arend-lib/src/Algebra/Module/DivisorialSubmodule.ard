@@ -26,6 +26,7 @@
 \import Meta
 \import Paths
 \import Set.Fin
+\import Set.Set (⊆)
 \open SubMonoid
 
 -- | The operation `(A : J)` reverses inclusions.
@@ -87,8 +88,8 @@
 \type IsFiniteSubmodule {A : CRing} (J : FractionSubmodule A) : \Prop
   => ∃ (l : Array (TotalFractions A)) (J = finiteSubmodule l)
   \where {
-    \lemma univ {A : CRing} (l : Array (TotalFractions A)) (K : FractionSubmodule A) (h : \Pi (j : Fin l.len) -> K (l j)) {r : TotalFractions A} (c : finiteSubmodule l r) : K r
-      => spanSubmodule.univ (finiteSubmodule.IsGenerator l) K (later \lam (inP (j,p)) => transport K p (h j)) c
+    \lemma univ {A : CRing} (l : Array (TotalFractions A)) (K : FractionSubmodule A) (h : \Pi (j : Fin l.len) -> K (l j)) : finiteSubmodule l ⊆ K
+      => spanSubmodule.univ (finiteSubmodule.IsGenerator l) K (later \lam (inP (j,p)) => transport K p (h j))
 
     \lemma fromArray {A : CRing} (l : Array (TotalFractions A)) : IsFiniteSubmodule (finiteSubmodule l)
       => inP (l,idp)
@@ -102,8 +103,8 @@
     \lemma flat-generator {A : CRing} (ls : Array (Array (TotalFractions A))) (i : Fin ls.len) (j : Fin (DArray.len {ls i})) : finiteSubmodule (Big (++) nil ls) (ls i j)
       => transport (finiteSubmodule (Big (++) nil ls)) ++.Big++-index $ finiteSubmodule.generator {A} {Big (++) nil ls} (++.index-big i j)
 
-    \lemma flat-univ {A : CRing} (ls : Array (Array (TotalFractions A))) (K : FractionSubmodule A) (h : \Pi (i : Fin ls.len) (j : Fin (DArray.len {ls i})) -> K (ls i j)) {r : TotalFractions A} (c : finiteSubmodule (Big (++) nil ls) r) : K r
-      => univ (Big (++) nil ls) K (++.Big++-all {_} {\lam r => K r} {ls} h) c
+    \lemma flat-univ {A : CRing} (ls : Array (Array (TotalFractions A))) (K : FractionSubmodule A) (h : \Pi (i : Fin ls.len) (j : Fin (DArray.len {ls i})) -> K (ls i j)) : finiteSubmodule (Big (++) nil ls) ⊆ K
+      => univ (Big (++) nil ls) K (++.Big++-all {_} {\lam r => K r} {ls} h)
 
     \lemma product {A : CRing} {J K : FractionSubmodule A} (Jf : IsFiniteSubmodule J) (Kf : IsFiniteSubmodule K) : IsFiniteSubmodule (productSubmodule J K) \elim Jf, Kf
       | inP (l,p), inP (l',q) =>

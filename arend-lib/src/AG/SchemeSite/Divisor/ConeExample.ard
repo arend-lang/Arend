@@ -27,6 +27,7 @@
 \import Logic.Meta
 \import Paths
 \import Relation.Equivalence
+\import Set.Set
 \open Monoid
 
 \func fractionX.{u} {k : DiscreteField.{u}} : TotalFractions (coneRing k)
@@ -106,7 +107,7 @@
       => pmap (_ *) *-comm *> inv *-assoc *> pmap (* _) fractionX-inv.inv-right *> ide-left
 
     -- | The product of {lineIdeal} and {inverseGenerators} is contained in `A`.
-    \lemma integral.{u} {k : DiscreteField.{u}} {y : TotalFractions (coneRing k)} (c : lineIdeal k y) : colonInverse (inverseGenerators k) y
+    \lemma integral.{u} {k : DiscreteField.{u}} : lineIdeal k ⊆ colonInverse (inverseGenerators k)
       => IsFiniteSubmodule.univ (fractionX :: fractionZ :: nil) (colonInverse (inverseGenerators k)) (\case \elim __ \with {
           | 0 => finiteSubmodule.multiplier {_} {1 :: fractionZ * fractionX-inv.inv :: nil} \case \elim __ \with {
             | 0 => inP (coneX, inv ide-right)
@@ -116,7 +117,7 @@
             | 0 => inP (coneZ, inv ide-right)
             | 1 => inP (coneY, inv square-fraction)
           }
-        }) c
+        })
   }
 
 -- | The ideal of the line is not invertible: all elements of `J (A : J)` belong to the ideal of the vertex.

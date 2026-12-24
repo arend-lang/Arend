@@ -1,0 +1,164 @@
+{- | The cohomology of the structure sheaf of a curve glued from two charts.
+ -   Its dimensions can be computed from the difference of the restriction maps on the rings of the charts ({structure-dimension-zero}, {structure-dimension-one}).
+ -   If the curve is given by a curve datum of degree 1, then they coincide with the dimensions of the cohomology of the structure sheaf
+ -   of the finite presentation of the projective scheme ({datum-dimension-zero}, {datum-dimension-one}).
+ -}
+
+\import AG.Curve.CurveDatum
+\import AG.Curve.FiniteProjCurve
+\import AG.Curve.TwoChartCurve
+\import AG.Projective.FiniteProj
+\import AG.Projective.TwoCharts
+\import AG.SchemeSite
+\import AG.SchemeSite.CohomologyFamily
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.Lattice
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Cech.TwoCover
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Data.Maybe
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open LModule
+
+-- | The functions over an element of the site as a vector space over the base field.
+\func chartSections.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (a : GluePoint) : LModule.{u} k
+  => pullback (C.constants a) (RingLModule (C.site.R a))
+
+\func functionRestrict.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {b a : GluePoint} (ba : b <= a) : LinearMap (chartSections C a) (chartSections C b) \cowith
+  | func => C.site.R.Func ba
+  | func-+ => (C.site.R.Func ba).func-+
+  | func-*c => (C.site.R.Func ba).func-* *> pmap (* _) (C.constants-natural ba _)
+
+-- | The map from pairs of functions on the charts to functions on their intersection.
+\func chartDiff.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : LinearMap (ProductLModule k (chartSections C chart1) (chartSections C chart2)) (chartSections C overlap)
+  => differenceMap {k} {chartSections C chart1} {chartSections C chart2} {chartSections C overlap} (functionRestrict C {overlap} {chart1} ()) (functionRestrict C {overlap} {chart2} ())
+
+-- | Functions are sections of the trivial divisor.
+\func unitSections.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (a : GluePoint) : LinearMap (chartSections C a) (C.divSections (unitFamily C.site) a) \cowith
+  | func x => (fraction x, unitSubmodule-char.2 $ inP (x,idp))
+  | func-+ => ext fraction.func-+
+  | func-*c => ext fraction.func-*
+
+\lemma unitSections-equiv.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {a : GluePoint} : IsEquiv (unitSections C a)
+  => IsEquiv.fromInjSurj (\lam p => fraction-inj $ pmap __.1 p) \lam y => \case unitSubmodule-char.1 y.2 \with {
+    | inP (x,p) => inP (x, ext p)
+  }
+
+-- | The map {unitSections} for pairs of functions on the charts.
+\func unitPair.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k)
+  : LinearMap (ProductLModule k (chartSections C chart1) (chartSections C chart2)) (ProductLModule k (C.divSections (unitFamily C.site) chart1) (C.divSections (unitFamily C.site) chart2))
+  => productMap {k} {chartSections C chart1} {chartSections C chart2} {C.divSections (unitFamily C.site) chart1} {C.divSections (unitFamily C.site) chart2} (unitSections C chart1) (unitSections C chart2)
+
+\lemma unitPair-equiv.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} : IsEquiv (unitPair C)
+  => productMap-equiv {k} {chartSections C chart1} {chartSections C chart2} {C.divSections (unitFamily C.site) chart1} {C.divSections (unitFamily C.site) chart2} (unitSections-equiv {k} {C} {chart1}) (unitSections-equiv {k} {C} {chart2})
+
+\lemma unitPair-diff.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} (x : ProductLModule k (chartSections C chart1) (chartSections C chart2))
+  : unitSections C overlap (chartDiff C x) = C.sectionDiff (unitFamily C.site) (unitPair C x)
+  => (unitSections C overlap).func-minus {C.site.R.Func {chart2} {overlap} () x.2} {C.site.R.Func {chart1} {overlap} () x.1} *>
+      ext (pmap2 (\lam (a b : TotalFractions C.ring12) => a - b) (inv $ fractionRestrict-fraction {C.site} {overlap} {chart2} {()}) (inv $ fractionRestrict-fraction {C.site} {overlap} {chart1} {()}))
+
+\lemma structure-dimension-zero.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {n : Nat} (d : HasDimension (IModule (KernelLModule (chartDiff C))) n) : HasDimension (C.divCohom (unitFamily C.site) 0) n
+  => dimension-equiv {k} {IModule (KernelLModule (C.sectionDiff (unitFamily C.site)))} {C.divCohom (unitFamily C.site) 0} (sections-zeroCohom C (unitFamily C.site)) (sections-zeroCohom-equiv {k} {C} {unitFamily C.site}) $
+      (dimension-kernel-equiv {k} {ProductLModule k (chartSections C chart1) (chartSections C chart2)} {chartSections C overlap} {ProductLModule k (C.divSections (unitFamily C.site) chart1) (C.divSections (unitFamily C.site) chart2)} {C.divSections (unitFamily C.site) overlap}
+        (chartDiff C) (C.sectionDiff (unitFamily C.site)) (unitPair C) (unitPair-equiv {k} {C}) (unitSections C overlap) (unitSections-equiv {k} {C} {overlap}) (unitPair-diff {k} {C})).1 d
+
+\lemma structure-dimension-one.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {n : Nat} (d : HasDimension (QuotientLModule (chartSections C overlap) (ImageLModule (chartDiff C))) n) : HasDimension (C.divCohom (unitFamily C.site) 1) n
+  => dimension-equiv {k} {QuotientLModule (C.divSections (unitFamily C.site) overlap) (ImageLModule (C.sectionDiff (unitFamily C.site)))} {C.divCohom (unitFamily C.site) 1} (sections-oneCohom C (unitFamily C.site)) (sections-oneCohom-equiv {k} {C} {unitFamily C.site}) $
+      (dimension-cokernel-equiv {k} {ProductLModule k (chartSections C chart1) (chartSections C chart2)} {chartSections C overlap} {ProductLModule k (C.divSections (unitFamily C.site) chart1) (C.divSections (unitFamily C.site) chart2)} {C.divSections (unitFamily C.site) overlap}
+        (chartDiff C) (C.sectionDiff (unitFamily C.site)) (unitPair C) (unitPair-equiv {k} {C}) (unitSections C overlap) (unitSections-equiv {k} {C} {overlap}) (unitPair-diff {k} {C})).1 d
+
+{- | The conditions on constants for the finite presentation of the scheme of a curve datum.
+ -   A homomorphism from the base field to the ring of global functions is compatible with constants if its values over faces are the fractions `c / 1`.
+ -}
+\type IsDatumScalars.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections) : \Prop
+  => \Pi (S : Face 2) (c : D.k) -> (siteValue {datumSite D w} S (phi c)).1 = locR (D.baseHom c)
+
+-- | The isomorphism between functions on the curve and functions on the finite presentation of the projective scheme.
+\func datumSections.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections) (ph : IsDatumScalars D w phi) (a : GluePoint)
+  : LinearMap (chartSections D.curve a) (faceSections D w phi (pointFace a)) \cowith
+  | func x => hom D w a x
+  | func-+ => (hom D w a).func-+
+  | func-*c {c} {x} => (hom D w a).func-* {D.curve.constants a c} {x} *> pmap (\lam r => r * {SchemeSite.R {datumSite D w} (pointFace a)} hom D w a x) (hom-constant ph a c)
+  \where {
+    \func pointFace (a : GluePoint) : Face 2
+      | chart1 => twoFaces 0
+      | chart2 => twoFaces 1
+      | overlap => Face.union (twoFaces 0) (twoFaces 1)
+
+    \func faceSections.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections) (S : Face 2) : LModule.{u} D.k
+      => (twoPresheaf (structureModule (datumSite D w)) phi).sections (just S)
+
+    \lemma face-product.{u} (D : CurveDatum.{u}) (a : GluePoint) : faceProd (\new Array D.B 2 D.coord) (pointFace a).1 = (datumRingIso.carrier {D} a).1 \elim a
+      | chart1 => equation.cMonoid
+      | chart2 => equation.cMonoid
+      | overlap => equation.cMonoid
+
+    \func hom.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (a : GluePoint) : RingHom (D.curve.site.R a) (SchemeSite.R {datumSite D w} (pointFace a)) \elim a
+      | chart1 => datumFaceHom D w {twoFaces 0} {chart1} (face-product D chart1)
+      | chart2 => datumFaceHom D w {twoFaces 1} {chart2} (face-product D chart2)
+      | overlap => datumFaceHom D w {Face.union (twoFaces 0) (twoFaces 1)} {overlap} (face-product D overlap)
+
+    \lemma hom-equiv.{u} {D : CurveDatum.{u}} {w : D.weight = 1} (a : GluePoint) : IsEquiv (hom D w a) \elim a
+      | chart1 => datumFaceHom.isEquiv {D} {w} {twoFaces 0} {chart1} (face-product D chart1)
+      | chart2 => datumFaceHom.isEquiv {D} {w} {twoFaces 1} {chart2} (face-product D chart2)
+      | overlap => datumFaceHom.isEquiv {D} {w} {Face.union (twoFaces 0) (twoFaces 1)} {overlap} (face-product D overlap)
+
+    \lemma hom-constant.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections} (ph : IsDatumScalars D w phi) (a : GluePoint) (c : D.k)
+      : hom D w a (D.curve.constants a c) = siteValue {datumSite D w} (pointFace a) (phi c)
+      => ext $ value a c *> inv (ph (pointFace a) c)
+
+    \lemma value.{u} {D : CurveDatum.{u}} {w : D.weight = 1} (a : GluePoint) (c : D.k) : (hom D w a (D.curve.constants a c)).1 = locR (D.baseHom c) \elim a
+      | chart1 => datumFaceHom.on-element {D} {w} {twoFaces 0} {chart1} (face-product D chart1) {D.curve.constants chart1 c} $ pmap __.1 (D.line-const 0 c)
+      | chart2 => datumFaceHom.on-element {D} {w} {twoFaces 1} {chart2} (face-product D chart2) {D.curve.constants chart2 c} $ pmap __.1 (D.line-const 1 c)
+      | overlap => datumFaceHom.on-element {D} {w} {Face.union (twoFaces 0) (twoFaces 1)} {overlap} (face-product D overlap) {D.curve.constants overlap c} $ pmap (\lam x => (D.chartRestrict 0 x).1) (D.line-const 0 c) *> D.restrict-value 0 (D.baseHom-homogen c)
+  }
+
+\func datumPair.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections) (ph : IsDatumScalars D w phi)
+  : LinearMap (ProductLModule D.k (chartSections D.curve chart1) (chartSections D.curve chart2)) (ProductLModule D.k (datumSections.faceSections D w phi (twoFaces 0)) (datumSections.faceSections D w phi (twoFaces 1)))
+  => productMap {D.k} {chartSections D.curve chart1} {chartSections D.curve chart2} {datumSections.faceSections D w phi (twoFaces 0)} {datumSections.faceSections D w phi (twoFaces 1)} (datumSections D w phi ph chart1) (datumSections D w phi ph chart2)
+  \where {
+    \open datumSections
+
+    \lemma isEquiv.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections} {ph : IsDatumScalars D w phi} : IsEquiv (datumPair D w phi ph)
+      => productMap-equiv {D.k} {chartSections D.curve chart1} {chartSections D.curve chart2} {faceSections D w phi (twoFaces 0)} {faceSections D w phi (twoFaces 1)} {datumSections D w phi ph chart1} (hom-equiv {D} {w} chart1) {datumSections D w phi ph chart2} (hom-equiv {D} {w} chart2)
+
+    \lemma diff.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections} {ph : IsDatumScalars D w phi} (x : ProductLModule D.k (chartSections D.curve chart1) (chartSections D.curve chart2))
+      : datumSections D w phi ph overlap (chartDiff D.curve x) = twoChartsDiff (structureModule (datumSite D w)) phi (datumPair D w phi ph x)
+      => (hom D w overlap).func-minus {D.curve.site.R.Func {chart2} {overlap} () x.2} {D.curve.site.R.Func {chart1} {overlap} () x.1} *> pmap2 (\lam r s => r - {SchemeSite.R {datumSite D w} (pointFace overlap)} s)
+          (inv $ datumFaceHom.natural {D} {w} {twoFaces 1} {Face.union (twoFaces 0) (twoFaces 1)} {chart2} {overlap} (face-product D chart2) (face-product D overlap) (D.overlap-below 1) (MeetSemilattice.meet-right {FaceSemilattice 2} {twoFaces 0} {twoFaces 1}) x.2)
+          (inv $ datumFaceHom.natural {D} {w} {twoFaces 0} {Face.union (twoFaces 0) (twoFaces 1)} {chart1} {overlap} (face-product D chart1) (face-product D overlap) (D.overlap-below 0) (MeetSemilattice.meet-left {FaceSemilattice 2} {twoFaces 0} {twoFaces 1}) x.1)
+  }
+
+-- | The dimension of `H^0` of the structure sheaf can be computed on the finite presentation of the projective scheme.
+\lemma datum-dimension-zero.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections) (ph : IsDatumScalars D w phi) {n : Nat}
+                                (d : HasDimension (IModule (KernelLModule (twoChartsDiff (structureModule (datumSite D w)) phi))) n) : HasDimension (D.curve.divCohom (unitFamily D.curve.site) 0) n
+  => structure-dimension-zero D.curve $ (dimension-kernel-equiv {D.k} {ProductLModule D.k (chartSections D.curve chart1) (chartSections D.curve chart2)} {chartSections D.curve overlap}
+      (chartDiff D.curve) (twoChartsDiff (structureModule (datumSite D w)) phi) (datumPair D w phi ph) (datumPair.isEquiv {D} {w} {phi} {ph}) (datumSections D w phi ph overlap) (datumSections.hom-equiv {D} {w} overlap) (datumPair.diff {D} {w} {phi} {ph})).2 d
+
+-- | The dimension of `H^1` of the structure sheaf can be computed on the finite presentation of the projective scheme.
+\lemma datum-dimension-one.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (phi : RingHom D.k (SatSite (datumSite D w)).toScheme.GlobalSections) (ph : IsDatumScalars D w phi) {n : Nat}
+                               (d : HasDimension (twoCokernel (twoPresheaf (structureModule (datumSite D w)) phi) nothing (\lam j => just (twoFaces j))) n) : HasDimension (D.curve.divCohom (unitFamily D.curve.site) 1) n
+  => structure-dimension-one D.curve $ (dimension-cokernel-equiv {D.k} {ProductLModule D.k (chartSections D.curve chart1) (chartSections D.curve chart2)} {chartSections D.curve overlap}
+      (chartDiff D.curve) (twoChartsDiff (structureModule (datumSite D w)) phi) (datumPair D w phi ph) (datumPair.isEquiv {D} {w} {phi} {ph}) (datumSections D w phi ph overlap) (datumSections.hom-equiv {D} {w} overlap) (datumPair.diff {D} {w} {phi} {ph})).2 d

@@ -1,0 +1,150 @@
+{- | Invertible submodules of fractions of a domain which is a free module of finite rank over the ring of polynomials over a discrete field.
+ -   * {invertible-free}: such a submodule is a free module of finite rank over the ring of polynomials.
+ -   * {effective-codimension}: the quotient of the domain by an invertible ideal is finite-dimensional.
+ -   * {effective-zeroDimensional}: such a quotient is a zero-dimensional ring.
+ -}
+
+\import Algebra.Field
+\import Algebra.Field.Algebraic
+\import Algebra.Group
+\import Algebra.Linear.TorsionModule
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.FinModule
+\import Algebra.Module.InvertibleQuotient
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Module.Tower
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Euclidean
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set
+\import Set.Set (⊆)
+\open LModule
+
+-- | An invertible submodule is a free module over the ring of polynomials.
+\lemma invertible-free.{u} {k : DiscreteField.{u}} {A : CRing.{u}} {h : RingHom (PolyAlgebra k) A} (ab : ∃ (l : Array A) (LModule.IsBasis {homLModule h} l)) {J : FractionSubmodule A} (Ji : IsInvertibleSubmodule J)
+  : ∃ (l : Array (IModule J)) (LModule.IsBasis {pullback h (IModule J)} l) \elim ab
+  | inP (a,ab) => \case invertible-retract Ji \with {
+    | inP (n,r,s,rs) => \case tower-basis-array {PolyAlgebra k} {A} h {ArrayLModule n (RingLModule A)} ab (ArrayFinModule.basis {A} {n}) \with {
+      | inP (l,lb) => retract-free {PolyEuclideanDomain k} {pullback h (ArrayLModule n (RingLModule A))} {pullback h (IModule J)} lb (scalarLinear h r) (scalarLinear h s) rs
+    }
+  }
+
+-- | A nonzero element of a domain which is integral over a discrete ring divides a nonzero element of this ring.
+\lemma integral-divides {R : CRing} (dec : DecSet R) {A : CRing} (h : RingHom R A) {r : A} (rr : A.IsRegularElem r) (p : Poly R) (p/=0 : p /= pzero) (pr : polyMapEvalRingHom h r p = 0)
+  : ∃ (q : R) (q /= 0) (b : A) (h q = r * b) \elim p
+  | pzero => absurd (p/=0 idp)
+  | padd p a => \case dec.decideEq a 0 \with {
+    | yes a=0 => integral-divides dec h rr p (\lam p=0 => p/=0 $ pmap2 padd p=0 a=0 *> peq) $ rr $ *-comm *> inv zro-right *> pmap (_ +) (inv h.func-zro *> pmap h (inv a=0)) *> pr *> inv zro_*-right
+    | no a/=0 => inP (a, a/=0, negative (polyMapEvalRingHom h r p), inv zro-left *> pmap (`+ _) (inv negative-left) *> +-assoc *> pmap (_ +) pr *> zro-right *> negative-comm)
+  }
+
+  \where
+    \lemma negative-comm {A : CRing} {v r : A} : negative (v * r) = r * negative v
+      => equation.cRing
+
+\lemma poly-trivial {k : DiscreteField} {p : Poly (PolyAlgebra k)} {n : Nat} (p=0 : p = pzero) (pm : polyCoef p n = 1) : Empty
+  => k.zro/=ide $ pmap (polyCoef __ 0) $ later $ inv (pmap (polyCoef __ n) p=0) *> pm
+
+\lemma unit-invertible {A : CRing} : IsInvertibleSubmodule {A} (principalSubmodule 1)
+  => IsInvertibleSubmodule.principal Monoid.Inv.ide-isInv
+
+-- | A nonzero invertible ideal contains an element of the ring of polynomials.
+\lemma effective-annihilator {k : DiscreteField} {A : CRing} (d : IsDiscreteDomain A) (A/=0 : 0 /= {A} 1) {h : RingHom (PolyAlgebra k) A} (ab : ∃ (l : Array A) (LModule.IsBasis {homLModule h} l))
+                             {I : FractionSubmodule A} (Ii : IsInvertibleSubmodule I)
+  : ∃ (q : Poly k) (q /= pzero) (I (fraction (h q)))
+  => \case invertible-nonzero d A/=0 Ii, ab \with {
+    | inP (a,ar,Ia), inP (l,lb) => \case finite-integralExt {PolyAlgebra k} {A} {h} (inP (l,lb.2)) a \with {
+      | inP (p,inP (n,_,pm),pr) => \case integral-divides (PolyEuclideanDomain k) h ar p (\lam p=0 => absurd $ poly-trivial p=0 pm) pr \with {
+        | inP (q,q/=0,b,e) => inP (q, q/=0, transport I (inv fraction.func-* *> pmap fraction (*-comm *> inv e)) (I.contains_*c {b} Ia))
+      }
+    }
+  }
+
+-- | An invertible submodule of a non-zero discrete domain contains a regular element of the domain.
+\lemma invertible-nonzero {A : CRing} (d : IsDiscreteDomain A) (A/=0 : 0 /= {A} 1) {J : FractionSubmodule A} (Ji : IsInvertibleSubmodule J)
+  : ∃ (a : A) (A.IsRegularElem a) (J (fraction a))
+  => \case Ideal.sclosure-univ {A} {invertible-locally.IsProductElement J} {zeroOr J} (later \lam {u} => \case __ \with {
+      | inP (x,y,Jx,_,p) => \case fraction-zeroOrInv d x \with {
+        | byLeft x=0 => byLeft $ fraction-inj $ p *> pmap (* y) x=0 *> Ring.zro_*-left *> inv fraction.func-zro
+        | byRight (_,xi) => \case fraction-isLocalization.localization-surj x \with {
+          | inP (a,t,tr,q) => byRight $ inP (a, fraction-inv.1 $ transport Monoid.Inv q $ Monoid.Inv.product xi (fraction-inv.2 tr), transport J (*-comm *> q) $ J.contains_*c {t} Jx)
+        }
+      }
+    }) (invertible-locally Ji) \with {
+    | byLeft p => absurd $ A/=0 $ inv p
+    | byRight r => r
+  }
+  \where
+    \func zeroOr {A : CRing} (J : FractionSubmodule A) : Ideal A \cowith
+      | contains a => (a = 0) || ∃ (b : A) (A.IsRegularElem b) (J (fraction b))
+      | contains_zro => byLeft idp
+      | contains_+ p q => \case \elim p, \elim q \with {
+        | byLeft p, byLeft q => byLeft $ pmap2 (+) p q *> zro-left
+        | byRight r, _ => byRight r
+        | _, byRight r => byRight r
+      }
+      | ideal-left p => \case \elim p \with {
+        | byLeft p => byLeft $ pmap (_ *) p *> A.zro_*-right
+        | byRight r => byRight r
+      }
+
+-- | The quotient of a domain by an invertible ideal is finite-dimensional.
+\lemma effective-codimension.{u} {k : DiscreteField.{u}} {A : CRing.{u}} (d : IsDiscreteDomain A) (A/=0 : 0 /= {A} 1) {h : RingHom (PolyAlgebra k) A} (ab : ∃ (l : Array A) (LModule.IsBasis {homLModule h} l))
+                             {I : FractionSubmodule A} (Ii : IsInvertibleSubmodule I) (I1 : I ⊆ principalSubmodule 1)
+  : ∃ (n : Nat) (HasCodimension (h RingHom.∘ polyHom) {I} {principalSubmodule 1} I1 n)
+  => \case invertible-free ab Ii, invertible-free ab (unit-invertible {A}), effective-annihilator d A/=0 ab Ii \with {
+    | inP (g,gb), inP (l,lb), inP (q,q/=0,Iq) => \case cokernel-dimension {k} {pullback h (IModule I)} {pullback h (IModule (principalSubmodule 1))} (scalarLinear h (submoduleInclusion {A} {I} {principalSubmodule 1} I1)) gb.2 lb q/=0
+        (\lam x => inP ((fraction (h q) * x.1, transport I *-comm $ codimension-product.scale x.2 Iq), ext idp)) \with {
+        | inP (n,nd) => inP (n,nd)
+      }
+  }
+
+-- | The quotient of a domain by an invertible ideal is zero-dimensional.
+\lemma effective-zeroDimensional {k : DiscreteField} {A : CRing} {c : RingHom k A} {I : FractionSubmodule A} {I1 : I ⊆ principalSubmodule 1}
+                                 {n : Nat} (dd : HasCodimension c {I} {principalSubmodule 1} I1 n) : CRing.IsZeroDimensional {FactorRing (integralIdeal I)} \elim dd
+  | inP (l,lb) => integralExt-zeroDim {k} {FactorRing (integralIdeal I)} {factorHom RingHom.∘ c} $ finite-integralExt {k} {FactorRing (integralIdeal I)} {factorHom RingHom.∘ c} $
+      inP (map (reduction c I I1) l, \lam x => \case \elim x \with {
+        | in~ a => \case lb.2 (quotientClass ((fraction a, inP (a, ide-right)) : IModule (principalSubmodule 1))) \with {
+          | inP (e,p) => inP (e, pmap (factorHom {integralIdeal I}) (fraction-inj $ inv (lift (fraction a, inP (a, ide-right))).2) *> pmap (reduction c I I1) p *> AddMonoidHom.func-BigSum {reduction c I I1} *> pmap (AddMonoid.BigSum {FactorRing (integralIdeal I)}) (exts \lam j => (reduction c I I1).func-*c))
+        }
+      })
+  \where {
+    \sfunc lift {A : CRing} (z : IModule (principalSubmodule {A} 1)) : \Sigma (a : A) (fraction a = z.1)
+      => \have t : ∃ (a : A) (fraction a = z.1) => \case z.2 \with { | inP (a,p) => inP (a, inv ide-right *> p) }
+         \in TruncP.remove (\lam s t => ext $ fraction-inj $ s.2 *> inv t.2) t
+
+    \func residue {k A : CRing} (c : RingHom k A) (I : FractionSubmodule A)
+      : LinearMap (pullback c (IModule (principalSubmodule {A} 1))) (homLModule (factorHom {integralIdeal I} RingHom.∘ c)) \cowith
+      | func z => factorHom {integralIdeal I} (lift z).1
+      | func-+ => pmap (factorHom {integralIdeal I}) $ fraction-inj $ (lift _).2 *> inv (fraction.func-+ *> pmap2 (+) (lift _).2 (lift _).2)
+      | func-*c => pmap (factorHom {integralIdeal I}) $ fraction-inj $ (lift _).2 *> inv (fraction.func-* *> pmap (_ *) (lift _).2)
+
+    \func reduction {k A : CRing} (c : RingHom k A) (I : FractionSubmodule A) (I1 : I ⊆ principalSubmodule 1)
+      : LinearMap (QuotientLModule (pullback c (IModule (principalSubmodule 1))) (ImageLModule (scalarLinear c (submoduleInclusion {A} {I} {principalSubmodule 1} I1)))) (homLModule (factorHom {integralIdeal I} RingHom.∘ c))
+      => quotientLift (ImageLModule (scalarLinear c (submoduleInclusion {A} {I} {principalSubmodule 1} I1))) (residue c I) \lam {x} e => \case \elim e \with {
+        | inP (w,q) => FactorRing.fequiv0 {integralIdeal I} $ transport I (pmap __.1 q *> inv (lift x).2) w.2
+      }
+  }

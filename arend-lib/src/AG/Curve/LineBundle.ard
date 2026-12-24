@@ -1,0 +1,78 @@
+{- | The Riemann–Roch theorem for line bundles and Cartier divisors on the saturation of the site of a curve, that is, on the curve itself.
+ -   The Euler characteristic of a line bundle is the sum of its degree and the Euler characteristic of the structure sheaf ({riemann-roch-bundle}).
+ -   The degree of Cartier divisors on the saturation is {cartierDegree}. It extends the degree of families of submodules ({cartierDegree-char}).
+ -   It is also a homomorphism, it vanishes on principal divisors ({cartierDegree-principal}), and it satisfies the Riemann–Roch theorem ({riemann-roch-cartier}).
+ -}
+
+\import AG.Curve.EulerCharacteristic
+\import AG.Curve.RiemannRoch
+\import AG.Curve.TwoChartCurve
+\import AG.SchemeSite
+\import AG.SchemeSite.Cohomology
+\import AG.SchemeSite.CohomologyFunctor
+\import AG.SchemeSite.Divisor.Cartier
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.CartierLine
+\import AG.SchemeSite.Divisor.CartierWeil
+\import AG.SchemeSite.Divisor.SatBundle
+\import AG.SchemeSite.QuasiCoherent.LineBundle (LineBundle)
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Linear.Dimension
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Int
+\import Category
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open LModule
+
+-- | The cohomology of a quasi-coherent module on a curve as a vector space over the base field.
+\func curveCohom.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (M : QuasiCoherentModule.{u} (SatSite C.site)) (n : Nat) : LModule.{u} k
+  => pullback C.scalars (cohomology {SatSite C.site} C.gluing.isQuasiCompact C.gluing.isSeparated M n)
+
+-- | Isomorphic modules have isomorphic cohomology.
+\func curveCohomMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {M N : QuasiCoherentModule.{u} (SatSite C.site)} (e : Iso {QMod.{u} (SatSite C.site)} {M} {N}) (n : Nat) : LinearMap (curveCohom C M n) (curveCohom C N n)
+  => pullback-linear C.scalars (cohomologyHom {SatSite C.site} C.gluing.isQuasiCompact C.gluing.isSeparated e.f n)
+
+\lemma curveCohomMap-equiv.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {M N : QuasiCoherentModule.{u} (SatSite C.site)} {e : Iso {QMod.{u} (SatSite C.site)} {M} {N}} {n : Nat} : IsEquiv (curveCohomMap C e n)
+  => cohomologyHom-equiv {SatSite C.site} C.gluing.isQuasiCompact C.gluing.isSeparated e n
+
+\lemma picardDegree-char.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {J : CartierFamily.{u} C.site} {x : PicardGroup (SatSite C.site)}
+                             (p : cartierFamilyPicHom C.isIntegral ((principalCartierFamilies C.site).quotHom J) = x) : picardDegree C x = divisorDegree C J
+  => pmap (classDegree C) $ pmap (IsEquiv.ret (cartierFamilyPicHom-equiv C.isIntegral)) (inv p) *> IsEquiv.ret_f (cartierFamilyPicHom-equiv C.isIntegral) {(principalCartierFamilies C.site).quotHom J}
+
+-- | The Riemann–Roch theorem for line bundles.
+\lemma riemann-roch-bundle.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (L : LineBundle.{u} (SatSite C.site))
+  : ∃ (a b : Nat) (HasDimension (curveCohom C L 0) a) (HasDimension (curveCohom C L 1) b) (pos a - pos b = picardDegree C (linePic L) + eulerChar C (unitFamily C.site))
+  => \case lineBundle-family C.isIntegral L \with {
+    | inP (J,p,e) => \case eulerChar-char C (inverseFamily J) \with {
+      | inP (a,b,ad,bd,q) => inP (a, b,
+          dimension-equiv {k} {C.divCohom (inverseFamily J) 0} {curveCohom C L 0} (curveCohomMap C e 0) (curveCohomMap-equiv {k} {C} {_} {_} {e}) ad,
+          dimension-equiv {k} {C.divCohom (inverseFamily J) 1} {curveCohom C L 1} (curveCohomMap C e 1) (curveCohomMap-equiv {k} {C} {_} {_} {e}) bd,
+          inv q *> riemann-roch C J *> pmap (`+ _) (inv $ picardDegree-char C p))
+    }
+  }
+
+-- | The degree of a Cartier divisor on a curve.
+\func cartierDegree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) : GroupHom (CartierDivisorGroup (SatSite C.site)) (AbGroup.toCGroup IntRing)
+  => picardDegree C GroupHom.∘ divisorPicHom (SatSite C.site)
+
+\lemma cartierDegree-char.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {J : CartierFamily.{u} C.site} : cartierDegree C (cartierFamilyHom (SatSite C.site) (satFamily J)) = divisorDegree C J
+  => picardDegree-char C idp
+
+\lemma cartierDegree-principal.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {D : CartierDivisor.{u} (SatSite C.site)} (Dp : IsPrincipalDivisor D) : cartierDegree C D = 0
+  => pmap (picardDegree C) (divisorBundle-principal.2 Dp) *> (picardDegree C).func-ide
+
+-- | The Riemann–Roch theorem for Cartier divisors.
+\lemma riemann-roch-cartier.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (D : CartierDatum.{u} (SatSite C.site))
+  : ∃ (a b : Nat) (HasDimension (curveCohom C (divisorBundle D) 0) a) (HasDimension (curveCohom C (divisorBundle D) 1) b) (pos a - pos b = cartierDegree C (divisorClass D) + eulerChar C (unitFamily C.site))
+  => riemann-roch-bundle C (divisorBundle D)

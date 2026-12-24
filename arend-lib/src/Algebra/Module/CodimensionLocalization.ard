@@ -1,0 +1,116 @@
+{- | Localizations of finite-dimensional quotients of submodules of fractions.
+ -   Let `B` be the localization of a `k`-algebra `A` at `u`, let `K ⊆ J` be submodules of fractions of `A`, and let `K' ⊆ J'` be their extensions to `B`.
+ -   If `J / K` is finite-dimensional, then `J' / K'` is also finite-dimensional, and the map `J / K -> J' / K'` is surjective ({codimension-localization}).
+ -}
+
+\import Algebra.Field
+\import Algebra.Group.GroupHom
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.FittingDecomposition
+\import Algebra.Linear.FittingLocalization
+\import Algebra.Linear.TorsionModule
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.InvertibleQuotient
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\open Monoid
+\open SubMonoid
+\open LModule
+
+-- | The quotient of submodules of fractions as a module over the ring of constants.
+\func fractionQuotient {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) : LModule k
+  => QuotientLModule (pullback c (IModule J)) (ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ)))
+
+\func fractionClass {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) : LinearMap (pullback c (IModule J)) (fractionQuotient c KJ) \cowith
+  | func x => quotientClass {k} {pullback c (IModule J)} {ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ))} x
+  | func-+ => idp
+  | func-*c => idp
+
+\lemma fractionClass-zero {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) (x : IModule J) : (fractionClass c KJ x = 0) <-> K x.1
+  => (\lam p => \case (quotientClass-zero {k} {pullback c (IModule J)} {ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ))}).1 p \with {
+        | inP (w,q) => transport K (pmap __.1 q) w.2
+      }, \lam Kx => classZero {k} {pullback c (IModule J)} (ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ))) {x} $ inP ((x.1,Kx), ext idp))
+
+\lemma fractionClass-surj {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) : IsSurj (fractionClass c KJ)
+  => quotientClass-surj {k} {pullback c (IModule J)} {ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ))}
+
+-- | A map from the quotient induced by a map which vanishes on the smaller submodule.
+\func fractionLift {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) {M : LModule k} (f : LinearMap (pullback c (IModule J)) M) (h : \Pi {x : IModule J} -> K x.1 -> f x = 0) : LinearMap (fractionQuotient c KJ) M
+  => quotientLift {k} {pullback c (IModule J)} (ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ))) {M} f \lam {x} e => h $ (fractionClass-zero c KJ x).1 $ classZero {k} {pullback c (IModule J)} (ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ))) e
+
+-- | The multiplication by an element of the ring.
+\func fractionMult {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) (u : A) : LinearMap (fractionQuotient c KJ) (fractionQuotient c KJ)
+  => fractionLift c KJ {fractionQuotient c KJ} (LinearMap.compose {k} {pullback c (IModule J)} {pullback c (IModule J)} {fractionQuotient c KJ} (fractionClass c KJ) (scalar c J u)) \lam Kx => (fractionClass-zero c KJ _).2 $ K.contains_*c Kx
+  \where {
+    \func scalar {k A : CRing} (c : RingHom k A) (J : FractionSubmodule A) (u : A) : LinearMap (pullback c (IModule J)) (pullback c (IModule J)) \cowith
+      | func x => u *c {IModule J} x
+      | func-+ => LModule.*c-ldistr {IModule J}
+      | func-*c => ext equation.cRing
+
+    \lemma iterate {k A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) (u : A) (m : Nat) (x : IModule J) : iterateMap (fractionMult c KJ u) m (fractionClass c KJ x) = fractionClass c KJ (pow u m *c {IModule J} x) \elim m
+      | 0 => pmap (fractionClass c KJ) $ inv $ LModule.ide_*c {IModule J} {x}
+      | suc m => pmap (fractionMult c KJ u) (iterate c KJ u m x) *> pmap (fractionClass c KJ) (inv (LModule.*c-assoc {IModule J} {u} {pow u m} {x}) *> pmap (LModule.`*c {IModule J} x) (*-comm {A} {u} {pow u m}))
+  }
+
+-- | The map between quotients of submodules induced by a homomorphism of rings.
+\func fractionQuotientMap {k A B : CRing} (c : RingHom k A) (c' : RingHom k B) (F : RingHom (TotalFractions A) (TotalFractions B)) (Fc : \Pi (a : k) -> F (fraction (c a)) = fraction (c' a))
+                          {K J : FractionSubmodule A} (KJ : K ⊆ J) {K' J' : FractionSubmodule B} (KJ' : K' ⊆ J')
+                          (FJ : \Pi {r : TotalFractions A} -> J r -> J' (F r)) (FK : \Pi {r : TotalFractions A} -> K r -> K' (F r))
+  : LinearMap (fractionQuotient c KJ) (fractionQuotient c' KJ')
+  => fractionLift c KJ {fractionQuotient c' KJ'} (LinearMap.compose {k} {pullback c (IModule J)} {pullback c' (IModule J')} {fractionQuotient c' KJ'} (fractionClass c' KJ') (submoduleMap c c' F Fc FJ)) \lam Kx => (fractionClass-zero c' KJ' _).2 $ FK Kx
+  \where
+    \func submoduleMap {k A B : CRing} (c : RingHom k A) (c' : RingHom k B) (F : RingHom (TotalFractions A) (TotalFractions B)) (Fc : \Pi (a : k) -> F (fraction (c a)) = fraction (c' a))
+                       {J : FractionSubmodule A} {J' : FractionSubmodule B} (FJ : \Pi {r : TotalFractions A} -> J r -> J' (F r)) : LinearMap (pullback c (IModule J)) (pullback c' (IModule J')) \cowith
+      | func x => (F x.1, FJ x.2)
+      | func-+ => ext F.func-+
+      | func-*c => ext $ F.func-* *> pmap (* _) (Fc _)
+
+\lemma codimension-localization {k : DiscreteField} {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f)
+                                (c : RingHom k A) (c' : RingHom k B) (F : RingHom (TotalFractions A) (TotalFractions B)) (Fi : IsInj F) (Ff : \Pi (a : A) -> F (fraction a) = fraction (f a)) (Fc : \Pi (a : k) -> F (fraction (c a)) = fraction (c' a))
+                                {K J : FractionSubmodule A} (KJ : K ⊆ J) {K' J' : FractionSubmodule B} (KJ' : K' ⊆ J')
+                                (FJ : \Pi {r : TotalFractions A} -> J r -> J' (F r)) (FK : \Pi {r : TotalFractions A} -> K r -> K' (F r))
+                                (eJ : extendSubmodule F J = J') (eK : extendSubmodule F K = K') {n : Nat} (d : HasDimension (fractionQuotient c KJ) n)
+  : \Sigma (IsSurj (fractionQuotientMap c c' F Fc KJ KJ' FJ FK)) (∃ (m : Nat) (HasDimension (fractionQuotient c' KJ') m))
+  => \let | p => fractionQuotientMap c c' F Fc KJ KJ' FJ FK
+          | t => fractionMult c KJ u
+          | t' => fractionMult c' KJ' (f u)
+          | ui : Inv (f u) => L.localization-inv powers-id
+          | powF (m : Nat) : F (fraction (pow u m)) = fraction (pow (f u) m) => Ff _ *> pmap fraction f.func-pow
+     \in finite-localization {k} {fractionQuotient c KJ} {fractionQuotient c' KJ'} d t t'
+          (AddGroupHom.injective {t'} \lam {x} e => \case fractionClass-surj c' KJ' x \with {
+            | inP (y,q) => inv q *> (fractionClass-zero c' KJ' y).2 (transport K' (cancel (inv fraction.func-* *> pmap fraction ui.inv-left *> fraction.func-ide)) $ K'.contains_*c {ui.inv} $ (fractionClass-zero c' KJ' _).1 $ pmap t' q *> e)
+          }) p
+          (\lam x => \case fractionClass-surj c KJ x \with {
+            | inP (y,q) => pmap (\lam z => p (t z)) (inv q) *> pmap (fractionClass c' KJ') (ext $ F.func-* *> pmap (* _) (Ff u)) *> pmap (\lam z => t' (p z)) q
+          })
+          (\lam {x} e => \case fractionClass-surj c KJ x \with {
+            | inP (y,q) => \case (extendSubmodule-char L F Ff).1 $ transportInv {FractionSubmodule B} (\lam M => M (F y.1)) eK $ (fractionClass-zero c' KJ' _).1 $ pmap p q *> e \with {
+              | inP (m,z,Kz,h) => inP (m, pmap (iterateMap t m) (inv q) *> fractionMult.iterate c KJ u m y *> (fractionClass-zero c KJ _).2 (transport K (inv $ Fi $ F.func-* *> h) Kz))
+            }
+          })
+          (\lam x => \case fractionClass-surj c' KJ' x \with {
+            | inP (y,q) => \case (extendSubmodule-char L F Ff).1 $ transportInv {FractionSubmodule B} (\lam M => M y.1) eJ y.2 \with {
+              | inP (m,z,Jz,h) => inP (m, fractionClass c KJ (z,Jz), pmap (iterateMap t' m) (inv q) *> fractionMult.iterate c' KJ' (f u) m y *> pmap (fractionClass c' KJ') (ext $ pmap (* _) (inv (powF m)) *> h))
+            }
+          })
+  \where
+    \lemma cancel {R : CRing} {a b x : R} (p : a * b = 1) : a * (b * x) = x
+      => inv *-assoc *> pmap (* x) p *> ide-left

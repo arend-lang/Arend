@@ -38,6 +38,7 @@
 \import Order.PartialOrder
 \import Paths
 \import Paths.Meta
+\import Set.Set
 \import Topology.Locale.PreorderSite
 \open Monoid
 \open Cover
@@ -166,8 +167,8 @@
     \lemma unit-inj.{u} {X : SchemeSite.{u}} {a : X} {J K : FractionSubmodule (X.R a)} (p : extendSubmodule (satFraction {X} (satPoint a)) J = extendSubmodule (satFraction {X} (satPoint a)) K) : J = K
       => FractionSubmodule.equals J K (contained p) (contained (inv p))
 
-    \lemma contained.{u} {X : SchemeSite.{u}} {a : X} {J K : FractionSubmodule (X.R a)} (p : extendSubmodule (satFraction {X} (satPoint a)) J = extendSubmodule (satFraction {X} (satPoint a)) K) {r : Fraction X a} (Jr : J r) : K r
-      => \case (extendSubmodule-char (satUnit-loc {X} (satPoint a)) (satFraction {X} (satPoint a)) (\lam a => satFraction-fraction)).1 $ transport {FractionSubmodule ((SatSite X).R (satPoint a))} (\lam L => L (satFraction {X} (satPoint a) r)) p $ extendSubmodule.superset (satFraction {X} (satPoint a)) J Jr \with {
+    \lemma contained.{u} {X : SchemeSite.{u}} {a : X} {J K : FractionSubmodule (X.R a)} (p : extendSubmodule (satFraction {X} (satPoint a)) J = extendSubmodule (satFraction {X} (satPoint a)) K) : J ⊆ K
+      => \lam {r} Jr => \case (extendSubmodule-char (satUnit-loc {X} (satPoint a)) (satFraction {X} (satPoint a)) (\lam a => satFraction-fraction)).1 $ transport {FractionSubmodule ((SatSite X).R (satPoint a))} (\lam L => L (satFraction {X} (satPoint a) r)) p $ extendSubmodule.superset (satFraction {X} (satPoint a)) J Jr \with {
         | inP (n,x,Kx,q) => transportInv K (IsEquiv.isInj (functionField-sat.unit-equiv {X} a) $ inv ide-left *> pmap (* _) (inv $ pmap (satFraction {X} (satPoint a)) (pmap fraction pow_ide *> fraction.func-ide) *> (satFraction {X} (satPoint a)).func-ide) *> q) Kx
       }
 

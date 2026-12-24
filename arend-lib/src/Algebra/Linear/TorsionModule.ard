@@ -1,0 +1,216 @@
+{- | Finitely generated modules over the ring of polynomials over a discrete field.
+ -   * {retract-free}: a retract of a free module of finite rank is free of finite rank. This holds over all Smith domains.
+ -   * {torsion-dimension}: a finitely presented module annihilated by a non-zero polynomial is finite-dimensional.
+ -   * {quotient-dimension}: the quotient of a free module of finite rank by a finitely generated submodule containing its multiple by a non-zero polynomial is finite-dimensional.
+ -}
+
+\import Algebra.Algebra
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Smith
+\import Algebra.Linear.VectorSpace
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.ExactBasis
+\import Algebra.Module.FinModule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Presentation
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.Euclidean
+\import Algebra.Ring.Poly.MonicQuotient
+\import Algebra.Ring.RingHom
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\import Set.Fin
+
+-- | A module with a finite basis.
+\func basisModule.{u} {R : Ring.{u}} (F : LModule.{u} R) {l : Array F} (lb : F.IsBasis l) : FinModule.{u} R \cowith
+  | LModule => F
+  | isFinModule => inP (l,lb)
+
+-- | A retract of a free module of finite rank over a Smith domain is free of finite rank.
+\lemma retract-free.{u} {R : SmithDomain.{u}} {F M : LModule.{u} R} {lf : Array F} (fb : F.IsBasis lf) (r : LinearMap F M) (s : LinearMap M F) (rs : \Pi (x : M) -> r (s x) = x) : ∃ (l : Array M) (M.IsBasis l)
+  => \let | F' => basisModule F fb
+          | e : LinearMap F' F' => complement {R} {F} (LinearMap.compose {R} {F} {M} {F} s r)
+     \in \case FinModule.isFinModule {kernel-fin {R} {F'} {F'} e} \with {
+       | inP (l,lb) => inP (_, equiv-basis {R} {IModule (KernelLModule e)} {M} (LinearMap.compose {R} {IModule (KernelLModule e)} {F} {M} r (IModule.embed {KernelLModule e}))
+           (IsEquiv.fromInjSurj (\lam {x} {y} p => ext $ AddGroup.fromZero x.2 *> pmap s p *> inv (AddGroup.fromZero y.2))
+              \lam m => inP ((s m, AddGroup.toZero $ inv $ pmap s (rs m)), rs m)) lb)
+     }
+  \where {
+    -- | The difference of the identity map and an endomorphism.
+    \func complement {R : Ring} {F : LModule R} (h : LinearMap F F) : LinearMap F F \cowith
+      | func x => x - h x
+      | func-+ => pmap (_ -) h.func-+ *> minus-sum
+      | func-*c => pmap (_ -) h.func-*c *> inv F.*c-ldistr_-
+
+    \lemma minus-sum {A : AbGroup} {a b c d : A} : a + b - (c + d) = (a - c) + (b - d)
+      => equation.abGroup
+  }
+
+-- | The dimension of the space of arrays.
+\lemma dimension-array {k : DiscreteField} {V : LModule k} {n : Nat} (Vn : HasDimension V n) (m : Nat) : HasDimension (ArrayLModule m V) (n Nat.* m) \elim m
+  | 0 => (dimension-zero {k} {ArrayLModule 0 V}).2 \lam (x : Array V 0) => \case \elim x \with { | nil => idp }
+  | suc m => dimension-equiv {k} {ProductLModule k (ArrayLModule m V) V} {ArrayLModule (suc m) V}
+      (\new LinearMap {
+        | func s => s.2 :: s.1
+        | func-+ => idp
+        | func-*c => idp
+      }) (IsEquiv.fromInjSurj (\lam {s} {t} p => ext (pmap (\lam (l : Array V (suc m)) => \new Array V m \lam j => l (suc j)) p, pmap (\lam (l : Array V (suc m)) => l 0) p))
+          \lam (x : Array V (suc m)) => \case \elim x \with { | a :: l => inP ((l,a), idp) })
+      (dimension-product {k} {ArrayLModule m V} {V} (dimension-array Vn m) Vn)
+
+-- | The submodule of multiples of an element of a commutative ring.
+\func principalSub {R : CRing} (q : R) : SubLModule R (RingLModule R) \cowith
+  | contains a => ∃ (c : R) (a = q * c)
+  | contains_zro => inP (0, inv zro_*-right)
+  | contains_+ (inP (c,p)) (inP (d,p')) => inP (c + d, pmap2 (+) p p' *> inv ldistr)
+  | contains_negative (inP (c,p)) => inP (negative c, pmap negative p *> inv Ring.negative_*-right)
+  | contains_*c {r} (inP (c,p)) => inP (r * c, pmap (r *) p *> *-comm *> *-assoc *> pmap (q *) *-comm)
+
+\func principalQuotient {R : CRing} (q : R) : LModule R (QuotientModule (RingLModule R) (principalSub q))
+  => QuotientLModule (RingLModule R) (principalSub q)
+
+-- | A finitely presented module over an algebra `R` which is annihilated by `q` is finite-dimensional if `R/(q)` is.
+\lemma annihilated-dimension {k : DiscreteField} {R : CRing} (s : RingHom k R) {q : R} {d : Nat} (dd : HasDimension (LModule.pullback s (principalQuotient q)) d)
+                             {M : LModule R} {n m : Nat} {x : Array M n} {A : Matrix R m n} (P : IsPresentation x A) (qM : \Pi (a : M) -> q *c a = 0)
+  : ∃ (d : Nat) (HasDimension (LModule.pullback s M) d)
+  => \let | Q => principalQuotient q
+          | N => principalSub q
+          | phi (j : Fin n) : LinearMap Q M => quotientLift N (scalarMap (x j)) (vanish qM (x j))
+          | p : LinearMap (ArrayLModule n Q) M => \new LinearMap {
+            | func c => M.BigSum \lam j => phi j (c j)
+            | func-+ => pmap M.BigSum (exts \lam j => (phi j).func-+) *> M.BigSum_+
+            | func-*c => pmap M.BigSum (exts \lam j => (phi j).func-*c) *> inv M.*c_BigSum-ldistr
+          }
+          | g : LinearMap (ArrayLModule m Q) (ArrayLModule n Q) => \new LinearMap {
+            | func s j => Q.BigSum \lam i => A i j *c s i
+            | func-+ => exts \lam j => pmap Q.BigSum (exts \lam i => Q.*c-ldistr) *> Q.BigSum_+
+            | func-*c {r} {s} => exts \lam j => pmap Q.BigSum (exts \lam i => inv Q.*c-assoc *> pmap (`*c s i) *-comm *> Q.*c-assoc) *> inv Q.*c_BigSum-ldistr
+          }
+          | cls {l : Nat} (r : Array R l) : Array Q l => \lam j => quotientClass (r j)
+          | cls-surj {l : Nat} (c : Array Q l) : ∃ (r : Array R l) (cls r = c) => \case FinSet.finiteAC (\lam j => quotientClass-surj (c j)) \with {
+            | inP r => inP (\lam j => (r j).1, exts \lam j => (r j).2)
+          }
+          | g-cls (s : Array R m) : g (cls s) = cls (rowComb s A)
+            => exts \lam j => pmap Q.BigSum (exts \lam i => pmap quotientClass (*-comm {R} {A i j} {s i})) *> inv (AddMonoidHom.func-BigSum {quotientMap (RingLModule R) N})
+          | g' : LinearMap (ArrayLModule m (LModule.pullback s Q)) (ArrayLModule n (LModule.pullback s Q)) => \new LinearMap { | func => g | func-+ => g.func-+ | func-*c => g.func-*c }
+          | p' : LinearMap (ArrayLModule n (LModule.pullback s Q)) (LModule.pullback s M) => \new LinearMap { | func => p | func-+ => p.func-+ | func-*c => p.func-*c }
+     \in dimension-cokernel {k} {ArrayLModule m (LModule.pullback s Q)} {ArrayLModule n (LModule.pullback s Q)} {LModule.pullback s M} g' p'
+            (\lam a => \case P.1 a \with { | inP (c,e) => inP (cls c, inv e) })
+            (\lam s => \case cls-surj s \with { | inP (r,e) => pmap (\lam s => p (g s)) (inv e) *> pmap p (g-cls r) *> (P.2 _).2 (inP (r,idp)) })
+            (\lam {c} e => \case cls-surj c \with {
+              | inP (r,f) => \case (P.2 r).1 $ pmap p f *> e \with {
+                | inP (s,h) => inP (cls s, g-cls s *> pmap cls (inv h) *> f)
+              }
+            })
+            (dimension-array dd m) (dimension-array dd n)
+  \where {
+    \func scalarMap {R : CRing} {M : LModule R} (x : M) : LinearMap (RingLModule R) M \cowith
+      | func r => r *c x
+      | func-+ => M.*c-rdistr
+      | func-*c => M.*c-assoc
+
+    \lemma vanish {R : CRing} {M : LModule R} {q : R} (qM : \Pi (a : M) -> q *c a = 0) (x : M) {r : R} (c : principalSub q r) : r *c x = 0 \elim c
+      | inP (c,p) => pmap (`*c x) p *> M.*c-assoc *> qM _
+  }
+
+-- | The quotient of the ring of polynomials by a non-zero polynomial is finite-dimensional.
+\lemma factor-dimension {k : DiscreteField} {q : Poly k} (q/=0 : q /= 0)
+  : ∃ (n : Nat) (HasDimension (LModule.pullback polyHom (principalQuotient {PolyAlgebra k} q)) n)
+  => \case field-toMonic q/=0 \with {
+    | inP (n,d,c) =>
+      \let | R => PolyAlgebra k
+           | c0 => leadCoef q
+           | c0/=0 (e : c0 = 0) : Empty => q/=0 (leadCoef=0-lem e)
+      \in inP (n, dimension-equiv-inv {k} {LModule.pullback polyHom (principalQuotient {R} q)} {homLModule (factorHom {Ideal.closure1 {R} q} RingHom.∘ polyHom)} (factorIso polyHom {q}) (factorIso-equiv polyHom) $ inP (_, monicQuotient-basis (factorHom {Ideal.closure1 {R} q}) factorHom-surj d c
+            (FactorRing.fequiv0 $ Ideal.closure1-lem.2 $ inP (padd 0 (finv c0), PolyRing.*c_* *> *-comm {R}))
+            (\lam {r} e => \case Ideal.closure1-lem.1 $ FactorRing.unfequiv0 e \with {
+              | inP (r',h) => Ideal.closure1-lem.2 $ inP (c0 *c r', h *> scalar-cancel {k} {R} (k.finv-left c0/=0))
+            })))
+  }
+  \where {
+    \lemma scalar-cancel {k : CRing} {R : CAlgebra k} {a b : k} (p : a * b = 1) {x y : R} : x * y = (a *c x) * (b *c y)
+      => inv $ inv *c-comm-left *> pmap (a *c) (inv *c-comm-right) *> inv *c-assoc *> pmap (`*c _) p *> ide_*c
+
+    \lemma factorHom-surj {R : CRing} {I : Ideal R} : IsSurj (factorHom {I})
+      => \lam x => \case \elim x \with { | in~ a => inP (a,idp) }
+
+    \func factorLinear {R : CRing} (q : R) : LinearMap (RingLModule R) (homLModule (factorHom {Ideal.closure1 q})) \cowith
+      | func => factorHom
+      | func-+ => idp
+      | func-*c => idp
+
+    \lemma factorLinear-zero {R : CRing} {q : R} {x : R} (c : principalSub q x) : factorLinear q x = 0
+      => FactorRing.fequiv0 (Ideal.closure1-lem.2 c)
+
+    \func factorIso {K R : CRing} (s : RingHom K R) {q : R} : LinearMap (LModule.pullback s (principalQuotient q)) (homLModule (factorHom {Ideal.closure1 q} RingHom.∘ s)) \cowith
+      | func => quotientLift (principalSub q) (factorLinear q) factorLinear-zero
+      | func-+ => LinearMap.func-+ {quotientLift (principalSub q) (factorLinear q) factorLinear-zero}
+      | func-*c => LinearMap.func-*c {quotientLift (principalSub q) (factorLinear q) factorLinear-zero}
+
+    \lemma factorIso-equiv {K R : CRing} (s : RingHom K R) {q : R} : IsEquiv (factorIso s {q})
+      => quotientLift-equiv (principalSub q) (factorLinear q) factorLinear-zero (\lam c => Ideal.closure1-lem.1 $ FactorRing.unfequiv0 c) factorHom-surj
+  }
+
+-- | A finitely presented module over the ring of polynomials annihilated by a non-zero polynomial is finite-dimensional.
+\lemma torsion-dimension {k : DiscreteField} {M : LModule (PolyAlgebra k)} {n m : Nat} {x : Array M n} {A : Matrix (PolyAlgebra k) m n} (P : IsPresentation x A)
+                         {q : Poly k} (q/=0 : q /= 0) (qM : \Pi (a : M) -> q *c a = 0) : ∃ (d : Nat) (HasDimension (LModule.pullback polyHom M) d)
+  => \case factor-dimension q/=0 \with {
+    | inP (_,dd) => annihilated-dimension polyHom dd P qM
+  }
+
+-- | A presentation of the cokernel of a map from a finitely generated module to a free module of finite rank.
+\lemma cokernel-presentation {R : CRing} {M F : LModule R} (f : LinearMap M F) {g : Array M} (Mg : M.IsGenerated g) {l : Array F} (lb : F.IsBasis l)
+  : IsPresentation {R} {QuotientLModule F (ImageLModule f)} (\lam (j : Fin l.len) => quotientClass (l j)) (mkMatrix \lam i => F.basis-split lb (f (g i)))
+  => \let | A => mkMatrix \lam i => F.basis-split lb (f (g i))
+          | value (r : Array R g.len) : f (M.BigSum \lam i => r i *c g i) = F.BigSum (\lam j => rowComb r A j *c l j)
+            => f.linearComb {r} {\lam (i : Fin g.len) => g i} *> pmap F.BigSum (exts \lam i => pmap (r i *c) $ F.basis-split-char {l} {lb} {f (g i)}) *> rowComb.comb r A (\lam (j : Fin l.len) => l j)
+          | class (r : Array R l.len) : BigSum {QuotientLModule F (ImageLModule f)} (\lam j => r j *c quotientClass (l j)) = quotientClass (F.BigSum \lam j => r j *c l j)
+            => inv $ (quotientMap F (ImageLModule f)).linearComb {r} {\lam (j : Fin l.len) => l j}
+     \in (\lam x => \case quotientClass-surj x \with {
+            | inP (y,p) => \case lb.2 y \with {
+              | inP (c,q) => inP (c, inv p *> pmap quotientClass q *> inv (class c))
+            }
+          },
+          \lam r => (\lam p => \case quotientClass-zero.1 $ inv (class r) *> p \with {
+              | inP (m,q) => \case Mg m \with {
+                | inP (c,e) => inP (c, exts $ F.independent-split-unique lb.1 {r} {rowComb c A} $ inv q *> pmap f e *> value c)
+              }
+            },
+            \lam (inP (c,p)) => class r *> classZero (ImageLModule f) (inP (M.BigSum \lam i => c i *c g i, value c *> inv (pmap (\lam (r : Array R l.len) => F.BigSum \lam j => r j *c l j) p)))))
+  \where \open AddMonoid(BigSum)
+
+-- | The restriction of scalars of a linear map.
+\func scalarLinear (h : RingHom) {M N : LModule h.Cod} (f : LinearMap M N) : LinearMap (LModule.pullback h M) (LModule.pullback h N) \cowith
+  | func => f
+  | func-+ => f.func-+
+  | func-*c => f.func-*c
+
+-- | The cokernel of a map from a finitely generated module to a free module of finite rank is finite-dimensional if it is annihilated by a non-zero polynomial.
+\lemma cokernel-dimension {k : DiscreteField} {M F : LModule (PolyAlgebra k)} (f : LinearMap M F) {g : Array M} (Mg : M.IsGenerated g) {l : Array F} (lb : F.IsBasis l)
+                          {q : Poly k} (q/=0 : q /= 0) (qF : \Pi (x : F) -> ∃ (m : M) (f m = q *c x))
+  : ∃ (d : Nat) (HasDimension (QuotientLModule (LModule.pullback polyHom F) (ImageLModule (scalarLinear polyHom f))) d)
+  => TruncP.map (torsion-dimension {k} {QuotientLModule F (ImageLModule f)} {l.len} {g.len} {\lam (j : Fin l.len) => quotientClass (l j)} {mkMatrix \lam i => F.basis-split lb (f (g i))} (cokernel-presentation f Mg lb) q/=0
+      \lam x => \case quotientClass-surj x \with {
+        | inP (y,p) => pmap (q *c) (inv p) *> classZero (ImageLModule f) (qF y)
+      }) \lam (d,dd) => (d, dimension-equiv-inv {k} {QuotientLModule (LModule.pullback polyHom F) (ImageLModule (scalarLinear polyHom f))} {LModule.pullback polyHom (QuotientLModule F (ImageLModule f))}
+        (quotientLift (ImageLModule (scalarLinear polyHom f)) (scalarLinear polyHom (quotientMap F (ImageLModule f))) (classZero (ImageLModule f)))
+        (quotientLift-equiv (ImageLModule (scalarLinear polyHom f)) (scalarLinear polyHom (quotientMap F (ImageLModule f))) (classZero (ImageLModule f)) (\lam e => quotientClass-zero.1 e) quotientClass-surj) dd)

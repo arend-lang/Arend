@@ -51,6 +51,22 @@
   }
   \where \open CMonoid(regulars)
 
+-- | Rings with an injective homomorphism to a discrete domain are discrete domains.
+\lemma discreteDomain-embed {A B : CRing} (f : RingHom A B) (fi : \Pi {a : A} -> f a = 0 -> a = 0) (d : IsDiscreteDomain B) : IsDiscreteDomain A
+  => \lam x => \case d (f x) \with {
+    | byLeft p => byLeft $ fi p
+    | byRight (n,r) => byRight (\lam p => n $ pmap f p *> f.func-zro, \lam {a} {b} p => A.fromZero $ fi $ f.func-minus *> B.toZero (r $ inv f.func-* *> pmap f p *> f.func-*))
+  }
+
+-- | Rings isomorphic to discrete domains are discrete domains.
+\lemma discreteDomain-equiv {A B : CRing} (f : RingHom A B) (fe : IsEquiv f) (d : IsDiscreteDomain A) : IsDiscreteDomain B
+  => \lam b => \case fe \with {
+    | inP e => \case d (e.ret b) \with {
+      | byLeft p => byLeft $ inv (e.f_sec b) *> pmap f p *> f.func-zro
+      | byRight (n,r) => byRight (\lam p => n $ pmap e.ret (p *> inv f.func-zro) *> e.ret_f 0, \lam {x} {y} p => inv (e.f_sec x) *> pmap f (r $ e.isInj $ f.func-* *> pmap2 (*) (e.f_sec b) (e.f_sec x) *> p *> inv (f.func-* *> pmap2 (*) (e.f_sec b) (e.f_sec y))) *> e.f_sec y)
+    }
+  }
+
 -- | A localization of a discrete domain at an element is a discrete domain.
 \lemma discreteDomain-localization {A B : CRing} {f : RingHom A B} {u : A} (L : Localization (powers u) B f) (d : IsDiscreteDomain A) : IsDiscreteDomain B
   => \lam y => \case d u \with {

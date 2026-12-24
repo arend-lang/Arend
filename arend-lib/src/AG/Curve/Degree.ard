@@ -1,0 +1,246 @@
+{- | The degree of effective divisors on curves.
+ -   Let `K ⊆ J` be divisors. Then the restriction maps of the presheaf `J / K` are computed by {divisorQuotientMap}.
+ -   If `K = I`, where `I` is effective, and `J` is the structure sheaf, then the space of global sections of `J / K` is finite-dimensional.
+ -   Its dimension is the degree of `I` ({HasDegree}, {effectiveDegree}).
+ -   If `K = J I` for an arbitrary divisor `J`, then the space of global sections of `J / K` has the same dimension, and `H^1` vanishes ({divisorQuotient-cohom}).
+ -   The degree of an effective divisor is zero if and only if the divisor is trivial ({degree-zero}).
+ -   The Euler characteristic of `J` is the sum of the Euler characteristic of `J I` and the degree of `I` ({eulerChar-step}).
+ -}
+
+\import AG.Curve.EulerCharacteristic
+\import AG.Curve.TwoChartCurve
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.Integral
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.Lattice
+\import Algebra.Linear.TorsionModule
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.CodimensionLocalization
+\import Algebra.Module.InvertibleFinite
+\import Algebra.Module.InvertibleQuotient
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring.Localization.TotalFractions
+\import Arith.Int
+\import Arith.Nat
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+
+-- | A divisor is contained in another one if this holds for their submodules.
+\func IsSubfamily.{u} {X : SchemeSite.{u}} (K J : FractionFamily.{u} X) : \Prop
+  => \Pi (a : X) -> K a ⊆ J a
+
+-- | Effective divisors are contained in the structure sheaf.
+\lemma effective-subfamily.{u} {X : SchemeSite.{u}} {I : CartierFamily.{u} X} (Ie : IsEffectiveFamily I) : IsSubfamily I (unitFamily X)
+  => \lam a {r} Ir => unitSubmodule-char.2 (Ie Ir)
+
+-- | The product with an effective divisor is contained in the original divisor.
+\lemma product-subfamily.{u} {X : SchemeSite.{u}} (J : CartierFamily.{u} X) {I : CartierFamily.{u} X} (Ie : IsEffectiveFamily I) : IsSubfamily (J * I) J
+  => \lam a => idealProduct (J a) (effective-subfamily Ie a)
+
+-- | The space of sections of the quotient `J / K` over an element of the site.
+\func divisorQuotient.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) (a : GluePoint) : LModule.{u} k
+  => fractionQuotient (C.constants a) (KJ a)
+
+\func divisorQuotientMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) {b a : GluePoint} (ba : b <= a) : LinearMap (divisorQuotient C KJ a) (divisorQuotient C KJ b)
+  => fractionQuotientMap (C.constants a) (C.constants b) (fractionRestrict ba) (\lam c => fractionRestrict-fraction *> pmap fraction (C.constants-natural ba c)) (KJ a) (KJ b) (J.submodule-restrict ba) (K.submodule-restrict ba)
+
+-- | The map from pairs of sections of `J / K` over the charts to sections over their intersection.
+\func quotientDiff.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J)
+  : LinearMap (ProductLModule k (divisorQuotient C KJ chart1) (divisorQuotient C KJ chart2)) (divisorQuotient C KJ overlap)
+  => differenceMap {k} {divisorQuotient C KJ chart1} {divisorQuotient C KJ chart2} {divisorQuotient C KJ overlap} (divisorQuotientMap C KJ {overlap} {chart1} ()) (divisorQuotientMap C KJ {overlap} {chart2} ())
+
+-- | The space of global sections of `J / K` has dimension `d`.
+\func HasQuotientDimension.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) (d : Nat) : \Prop
+  => HasDimension (IModule (KernelLModule (quotientDiff C KJ))) d
+
+-- | If the sections of `J / K` over the charts are finite-dimensional, then their restrictions to the intersection of the charts are surjective.
+\lemma divisorQuotient-surj1.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) {n : Nat} (d : HasDimension (divisorQuotient C KJ chart1) n)
+  : \Sigma (IsSurj (divisorQuotientMap C KJ {overlap} {chart1} ())) (∃ (m : Nat) (HasDimension (divisorQuotient C KJ overlap) m))
+  => codimension-localization C.localization1 (C.constants chart1) (C.constants overlap) (fractionRestrict {C.site} {overlap} {chart1} ()) (curveRestrict-inj C {overlap} {chart1} ())
+      (\lam a => fractionRestrict-fraction {C.site} {overlap} {chart1}) (\lam c => fractionRestrict-fraction {C.site} {overlap} {chart1} *> pmap fraction (C.constants-natural {overlap} {chart1} () c)) (KJ chart1) (KJ overlap)
+      (J.submodule-restrict {overlap} {chart1} ()) (K.submodule-restrict {overlap} {chart1} ()) (J.submodule-extension {overlap} {chart1} ()) (K.submodule-extension {overlap} {chart1} ()) d
+
+\lemma divisorQuotient-surj2.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) {n : Nat} (d : HasDimension (divisorQuotient C KJ chart2) n)
+  : \Sigma (IsSurj (divisorQuotientMap C KJ {overlap} {chart2} ())) (∃ (m : Nat) (HasDimension (divisorQuotient C KJ overlap) m))
+  => codimension-localization C.localization2 (C.constants chart2) (C.constants overlap) (fractionRestrict {C.site} {overlap} {chart2} ()) (curveRestrict-inj C {overlap} {chart2} ())
+      (\lam a => fractionRestrict-fraction {C.site} {overlap} {chart2}) (\lam c => fractionRestrict-fraction {C.site} {overlap} {chart2} *> pmap fraction (C.constants-natural {overlap} {chart2} () c)) (KJ chart2) (KJ overlap)
+      (J.submodule-restrict {overlap} {chart2} ()) (K.submodule-restrict {overlap} {chart2} ()) (J.submodule-extension {overlap} {chart2} ()) (K.submodule-extension {overlap} {chart2} ()) d
+
+-- | The dimensions of spaces of sections of `J / K` over the elements of the site.
+\type HasDimensions.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) (a b c : Nat) : \Prop
+  => \Sigma (HasDimension (divisorQuotient C KJ chart1) a) (HasDimension (divisorQuotient C KJ chart2) b) (HasDimension (divisorQuotient C KJ overlap) c)
+
+\lemma quotientDiff-surj.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {K J : CartierFamily.{u} C.site} {KJ : IsSubfamily K J} {a b c : Nat} (d : HasDimensions C KJ a b c) : IsSurj (quotientDiff C KJ)
+  => \lam z => \case (divisorQuotient-surj2 C KJ d.2).1 z \with {
+    | inP (y,p) => inP ((0,y), pmap2 (-) p (divisorQuotientMap C KJ {overlap} {chart1} ()).func-zro *> pmap (z +) (AddGroup.negative_zro) *> zro-right)
+  }
+
+-- | The number of global sections of `J / K` is determined by the dimensions of the spaces of sections over the elements of the site.
+\lemma quotientDimension-char.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {K J : CartierFamily.{u} C.site} {KJ : IsSubfamily K J} {a b c : Nat} (d : HasDimensions C KJ a b c)
+  : ∃ (n : Nat) (HasQuotientDimension C KJ n) (n Nat.+ c = a Nat.+ b)
+  => \let | P => ProductLModule k (divisorQuotient C KJ chart1) (divisorQuotient C KJ chart2)
+          | N => IModule (KernelLModule (quotientDiff C KJ))
+          | Pd : HasDimension P (a Nat.+ b) => dimension-product {k} {divisorQuotient C KJ chart1} {divisorQuotient C KJ chart2} d.1 d.2
+     \in \case dimension-rank {k} {P} {divisorQuotient C KJ overlap} (quotientDiff C KJ) Pd d.3 \with {
+       | inP (_,n,_,_,_,nd,_,_) => inP (n, nd, dimension-sum {k} {N} {P} {divisorQuotient C KJ overlap} (IModule.embed {KernelLModule (quotientDiff C KJ)}) (\lam p => ext p) (quotientDiff C KJ) (quotientDiff-surj d) (\lam u => u.2) (\lam {v} e => inP ((v,e),idp)) nd Pd d.3)
+     }
+
+\lemma chart1-nonTrivial.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} : 0 /= {C.ring1} 1
+  => \lam p => IsNonEmpty.larger {C.site} {overlap} {chart1} () C.nonTrivial (inv p)
+
+\lemma chart2-nonTrivial.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} : 0 /= {C.ring2} 1
+  => \lam p => IsNonEmpty.larger {C.site} {overlap} {chart2} () C.nonTrivial (inv p)
+
+-- | The dimensions of the spaces of sections of the structure sheaf of an effective divisor. The quotients `J / J I` have the same dimensions.
+\lemma effective-dimensions.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I)
+  : ∃ (a b c : Nat) (HasDimensions C {I} {unitFamily C.site} (effective-subfamily Ie) a b c) (\Pi (J : CartierFamily.{u} C.site) -> HasDimensions C {J * I} {J} (product-subfamily J Ie) a b c)
+  => \case effective-codimension C.domain1 (chart1-nonTrivial {k} {C}) C.finite1 (I.isInvertible chart1) (effective-subfamily Ie chart1),
+           effective-codimension C.domain2 (chart2-nonTrivial {k} {C}) C.finite2 (I.isInvertible chart2) (effective-subfamily Ie chart2) \with {
+    | inP (a,ad), inP (b,bd) => \case (divisorQuotient-surj1 C (effective-subfamily Ie) ad).2 \with {
+      | inP (c,cd) => inP (a, b, c, (ad,bd,cd), \lam J => (twist J chart1 ad, twist J chart2 bd, twist J overlap cd))
+    }
+  }
+  \where
+    \lemma twist.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {I : CartierFamily.{u} C.site} {Ie : IsEffectiveFamily I} (J : CartierFamily.{u} C.site) (x : GluePoint) {n : Nat}
+                     (d : HasDimension (divisorQuotient C {I} {unitFamily C.site} (effective-subfamily Ie) x) n) : HasDimension (divisorQuotient C {J * I} {J} (product-subfamily J Ie) x) n
+      => codimension-product (C.constants x) (effective-subfamily Ie x) (invertible-principalModulo (J.isInvertible x) (effective-zeroDimensional {k} {C.site.R x} {C.constants x} {I x} {effective-subfamily Ie x} d)) d
+
+-- | The degree of an effective divisor is the dimension of the space of global functions on it.
+\func HasDegree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I) (d : Nat) : \Prop
+  => HasQuotientDimension C {I} {unitFamily C.site} (effective-subfamily Ie) d
+
+\lemma hasDegree-exists.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I) : ∃ (d : Nat) (HasDegree C Ie d)
+  => \case effective-dimensions C Ie \with {
+    | inP (a,b,c,d,_) => \case quotientDimension-char d \with {
+      | inP (n,nd,_) => inP (n,nd)
+    }
+  }
+
+\lemma hasDegree-unique.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {I : CartierFamily.{u} C.site} {Ie : IsEffectiveFamily I} {n m : Nat} (p : HasDegree C Ie n) (q : HasDegree C Ie m) : n = m
+  => dimension-unique p q
+
+\sfunc effectiveDegree.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I) : Nat
+  => (degreePair C Ie).1
+  \where
+    \lemma degreePair.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I) : \Sigma (d : Nat) (HasDegree C Ie d)
+      => TruncP.remove (\lam s t => ext $ hasDegree-unique {k} {C} {I} {Ie} s.2 t.2) (hasDegree-exists C Ie)
+
+\lemma effectiveDegree-char.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {I : CartierFamily.{u} C.site} {Ie : IsEffectiveFamily I} : HasDegree C Ie (effectiveDegree C Ie)
+  => transportInv (HasDegree C Ie) (\peval effectiveDegree C Ie) (effectiveDegree.degreePair C Ie).2
+
+-- | The first cohomology of `J / J I` vanishes, and the dimension of the space of its global sections is the degree of `I`.
+\lemma divisorQuotient-cohom.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I)
+  : \Sigma (IsSurj (quotientDiff C {J * I} {J} (product-subfamily J Ie))) (HasQuotientDimension C {J * I} {J} (product-subfamily J Ie) (effectiveDegree C Ie))
+  => \case effective-dimensions C Ie \with {
+    | inP (a,b,c,d,e) => \case quotientDimension-char d, quotientDimension-char (e J) \with {
+      | inP (n,nd,p), inP (m,md,q) => (quotientDiff-surj (e J), transport (HasQuotientDimension C {J * I} {J} (product-subfamily J Ie))
+          (NatSemiring.cancel-right c (q *> inv p) *> hasDegree-unique {k} {C} {I} {Ie} nd (effectiveDegree-char {k} {C})) md)
+    }
+  }
+
+-- | If the sections of `J / K` over an element are trivial, then `J` and `K` coincide over this element.
+\lemma divisorQuotient-trivial.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) {x : GluePoint} (d : HasDimension (divisorQuotient C KJ x) 0) : K x = J x
+  => FractionSubmodule.equals (K x) (J x) (KJ x) \lam {r} Jr => (fractionClass-zero (C.constants x) (KJ x) (r,Jr)).1 $ dimension-zero.1 d _
+
+-- | The degree of an effective divisor is zero if and only if the divisor is trivial.
+\lemma degree-zero.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I) : HasDegree C Ie 0 <-> (I = unitFamily C.site)
+  => (\lam d0 => \case effective-dimensions C Ie \with {
+        | inP (a,b,c,d,_) => \case quotientDimension-char d \with {
+          | inP (n,nd,p) =>
+            \have | n=0 : n = 0 => hasDegree-unique {k} {C} {I} {Ie} nd d0
+                  | c<=a : c <= a => dimension-surjective {k} {divisorQuotient C {I} {unitFamily C.site} (effective-subfamily Ie) chart1} {divisorQuotient C {I} {unitFamily C.site} (effective-subfamily Ie) overlap}
+                              (divisorQuotientMap C (effective-subfamily Ie) {overlap} {chart1} ()) (divisorQuotient-surj1 C (effective-subfamily Ie) d.1).1 d.1 d.3
+                  | c<=b : c <= b => dimension-surjective {k} {divisorQuotient C {I} {unitFamily C.site} (effective-subfamily Ie) chart2} {divisorQuotient C {I} {unitFamily C.site} (effective-subfamily Ie) overlap}
+                              (divisorQuotientMap C (effective-subfamily Ie) {overlap} {chart2} ()) (divisorQuotient-surj2 C (effective-subfamily Ie) d.2).1 d.2 d.3
+                  | a=0 : a = 0 => <=-antisymmetric linarith zero<=_
+                  | b=0 : b = 0 => <=-antisymmetric linarith zero<=_
+                  | p1 : I chart1 = unitFamily C.site chart1 => divisorQuotient-trivial C {I} {unitFamily C.site} (effective-subfamily Ie) {chart1} $ transport (HasDimension _) a=0 d.1
+                  | p2 : I chart2 = unitFamily C.site chart2 => divisorQuotient-trivial C {I} {unitFamily C.site} (effective-subfamily Ie) {chart2} $ transport (HasDimension _) b=0 d.2
+            \in CartierFamily.equals {C.site} {I} {unitFamily C.site} \case \elim __ \with {
+              | chart1 => p1
+              | chart2 => p2
+              | overlap => inv (I.submodule-extension {overlap} {chart1} ()) *> pmap (extendSubmodule _) p1 *> FractionFamily.submodule-extension {unitFamily C.site} {overlap} {chart1} ()
+            }
+        }
+      }, \lam p => dimension-zero.2 \lam s => ext $ ext (vanish p {chart1} s.1.1, vanish p {chart2} s.1.2))
+  \where
+    \lemma vanish.{u} {k : DiscreteField.{u}} {C : TwoChartCurve.{u} k} {I : CartierFamily.{u} C.site} {Ie : IsEffectiveFamily I} (p : I = unitFamily C.site) {x : GluePoint} (s : divisorQuotient C {I} {unitFamily C.site} (effective-subfamily Ie) x) : s = 0
+      => \case fractionClass-surj (C.constants x) (effective-subfamily Ie x) s \with {
+        | inP (r,q) => inv q *> (fractionClass-zero (C.constants x) (effective-subfamily Ie x) r).2 (transportInv (\lam (J : CartierFamily C.site) => J x r.1) p r.2)
+      }
+
+-- | If the Euler characteristic of `J I` is known, then the Euler characteristic of `J` is obtained by adding the degree of `I`.
+\lemma eulerChar-step.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) (J : CartierFamily.{u} C.site) {I : CartierFamily.{u} C.site} (Ie : IsEffectiveFamily I) : eulerChar C J = eulerChar C (J * I) + pos (effectiveDegree C Ie)
+  => \case effective-dimensions C Ie \with {
+    | inP (a,b,c,d,e) => \case quotientDimension-char d \with {
+      | inP (n,nd,p) =>
+        \let | JI : CartierFamily C.site => J * I
+             | JIJ : IsSubfamily JI J => product-subfamily J Ie
+             | S (L : CartierFamily C.site) => ProductLModule k (C.divSections L chart1) (C.divSections L chart2)
+             | i : LinearMap (S JI) (S J) => sourceMap C {JI} {J} JIJ
+             | j : LinearMap (C.divSections JI overlap) (C.divSections J overlap) => scalarLinear (C.constants overlap) (submoduleInclusion (JIJ overlap))
+             | left : HasIndex {k} {S JI} {C.divSections J overlap} (LinearMap.compose {k} {S JI} {S J} {C.divSections J overlap} (C.sectionDiff J) i) (eulerChar C J - pos (a Nat.+ b))
+                 => index-source {k} {S JI} {S J} {C.divSections J overlap} i (\lam q => ext (ext $ pmap __.1.1 q, ext $ pmap __.2.1 q)) (C.sectionDiff J) (sourceMap.cokernel C {JI} {J} JIJ (e J).1 (e J).2) (eulerChar-index {k} {C} {J})
+             | right : HasIndex {k} {S JI} {C.divSections J overlap} (LinearMap.compose {k} {S JI} {C.divSections JI overlap} {C.divSections J overlap} j (C.sectionDiff JI)) (eulerChar C JI - pos c)
+                 => index-target {k} {S JI} {C.divSections J overlap} {C.divSections JI overlap} (C.sectionDiff JI) j (\lam q => ext $ pmap __.1 q) (e J).3 (eulerChar-index {k} {C} {JI})
+             | same : LinearMap.compose {k} {S JI} {S J} {C.divSections J overlap} (C.sectionDiff J) i = LinearMap.compose {k} {S JI} {C.divSections JI overlap} {C.divSections J overlap} j (C.sectionDiff JI)
+                 => exts \lam s => ext idp
+             | q : eulerChar C J - pos (a Nat.+ b) = eulerChar C JI - pos c => index-unique {k} {S JI} {C.divSections J overlap} left (transportInv (\lam f => HasIndex {k} {S JI} {C.divSections J overlap} f _) same right)
+             | n=d : n = effectiveDegree C Ie => hasDegree-unique {k} {C} {I} {Ie} nd (effectiveDegree-char {k} {C})
+        \in eulerChar-step.solve {_} {_} {pos (a Nat.+ b)} {pos c} q (pmap pos p) *> pmap (\lam (x : Nat) => _ + pos x) n=d
+    }
+  }
+  \where {
+    \lemma solve {x y p c n : Int} (q : x - p = y - c) (r : n + c = p) : x = y + n
+      => linarith
+
+    \func sourceMap.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J)
+      : LinearMap (ProductLModule k (C.divSections K chart1) (C.divSections K chart2)) (ProductLModule k (C.divSections J chart1) (C.divSections J chart2)) \cowith
+      | func s => ((s.1.1, KJ chart1 s.1.2), (s.2.1, KJ chart2 s.2.2))
+      | func-+ => ext (ext idp, ext idp)
+      | func-*c => ext (ext idp, ext idp)
+      \where {
+        \lemma cokernel.{u} {k : DiscreteField.{u}} (C : TwoChartCurve.{u} k) {K J : CartierFamily.{u} C.site} (KJ : IsSubfamily K J) {a b : Nat} (ad : HasDimension (divisorQuotient C KJ chart1) a) (bd : HasDimension (divisorQuotient C KJ chart2) b)
+          : HasDimension (QuotientLModule (ProductLModule k (C.divSections J chart1) (C.divSections J chart2)) (ImageLModule (sourceMap C KJ))) (a Nat.+ b)
+          => \let | P => ProductLModule k (C.divSections J chart1) (C.divSections J chart2)
+                  | Q => ProductLModule k (divisorQuotient C KJ chart1) (divisorQuotient C KJ chart2)
+                  | c1 => fractionClass (C.constants chart1) (KJ chart1)
+                  | c2 => fractionClass (C.constants chart2) (KJ chart2)
+                  | z1 (x : C.divSections J chart1) => fractionClass-zero (C.constants chart1) (KJ chart1) x
+                  | z2 (x : C.divSections J chart2) => fractionClass-zero (C.constants chart2) (KJ chart2) x
+                  | f : LinearMap P Q => \new LinearMap {
+                    | func s => (c1 s.1, c2 s.2)
+                    | func-+ => idp
+                    | func-*c => idp
+                  }
+                  | fz {x : P} (e : ImageLModule (sourceMap C KJ) x) : f x = 0 => \case \elim e \with {
+                    | inP (w,q) => ext ((z1 x.1).2 (transport (K chart1) (pmap __.1.1 q) w.1.2), (z2 x.2).2 (transport (K chart2) (pmap __.2.1 q) w.2.2))
+                  }
+             \in dimension-equiv-inv {k} {QuotientLModule P (ImageLModule (sourceMap C KJ))} {Q} (quotientLift {k} {P} (ImageLModule (sourceMap C KJ)) {Q} f fz)
+                  (quotientLift-equiv {k} {P} (ImageLModule (sourceMap C KJ)) {Q} f fz
+                    (\lam {x} e => inP (((x.1.1, (z1 x.1).1 (pmap __.1 e)), (x.2.1, (z2 x.2).1 (pmap __.2 e))), ext (ext idp, ext idp)))
+                    (later \lam y => \case fractionClass-surj (C.constants chart1) (KJ chart1) y.1, fractionClass-surj (C.constants chart2) (KJ chart2) y.2 \with {
+                      | inP (x1,q1), inP (x2,q2) => inP ((x1,x2), ext (q1,q2))
+                    }))
+                  (dimension-product {k} {divisorQuotient C KJ chart1} {divisorQuotient C KJ chart2} ad bd)
+      }
+  }

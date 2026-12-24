@@ -1,0 +1,351 @@
+{- | Dimensions of vector spaces over discrete fields and indices of linear maps.
+ -   * {HasDimension}: a vector space has dimension `n` if it has a basis with `n` elements. This number is unique ({dimension-unique}).
+ -   * {dimension-rank}: the rank-nullity theorem together with the existence of bases of the kernel, the image, and the cokernel.
+ -   * {dimension-extension}: the dimension of an extension is the sum of dimensions.
+ -   * {HasIndex}: a linear map has index `n` if its kernel and cokernel are finite-dimensional and `n` is the difference of their dimensions.
+ -   * {index-source}, {index-target}: the index changes by the dimension of the cokernel when a map is composed with an injective map with a finite-dimensional cokernel.
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Linear.Matrix.Block
+\import Algebra.Linear.Matrix.DecidedRank
+\import Algebra.Linear.SplitRank
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.ExactBasis
+\import Algebra.Module.FinModule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SnakeBasis
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Int
+\import Arith.Nat
+\import Data.Array
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+
+-- | A vector space has dimension `n` if it has a basis with `n` elements.
+\type HasDimension {k : DiscreteField} (V : LModule k) (n : Nat) : \Prop
+  => ∃ (l : Array V n) (V.IsBasis l)
+
+\lemma dimension-unique {k : DiscreteField} {V : LModule k} {n m : Nat} (Vn : HasDimension V n) (Vm : HasDimension V m) : n = m \elim Vn, Vm
+  | inP (l,lb), inP (l',lb') => <=-antisymmetric (FinModule.basis<=generating l l' lb lb'.2) (FinModule.basis<=generating l' l lb' lb.2)
+
+-- | Isomorphic spaces have the same dimension.
+\lemma dimension-equiv {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) (fe : IsEquiv f) {n : Nat} (Un : HasDimension U n) : HasDimension V n
+  => equiv-basis-exists f fe Un
+
+\lemma equiv-inverse-equiv {R : Ring} {M N : LModule R} (f : LinearMap M N) (fe : IsEquiv f) : IsEquiv (equiv-inverse f fe)
+  => IsEquiv.fromInjSurj (\lam {x} {y} p => inv (IsEquiv.f_ret fe) *> pmap f p *> IsEquiv.f_ret fe) \lam m => inP (f m, IsEquiv.ret_f fe)
+
+\lemma dimension-equiv-inv {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) (fe : IsEquiv f) {n : Nat} (Vn : HasDimension V n) : HasDimension U n
+  => dimension-equiv (equiv-inverse f fe) (equiv-inverse-equiv f fe) Vn
+
+-- | A vector space has dimension 0 if and only if it is trivial.
+\lemma dimension-zero {k : DiscreteField} {V : LModule k} : HasDimension V 0 <-> V.IsZero
+  => (\lam (inP (l,lb)) v => \case lb.2 v \with {
+        | inP (c,p) => p
+      }, \lam z => inP (nil, (\lam c _ => \case __ \with {}, \lam v => inP (nil, z v))))
+
+-- | The kernel, the image, and the cokernel of a map between finite-dimensional spaces are finite-dimensional.
+\lemma dimension-rank {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) {n m : Nat} (Un : HasDimension U n) (Vm : HasDimension V m)
+  : ∃ (r s t : Nat) (r Nat.+ s = n) (r Nat.+ t = m) (HasDimension (IModule (KernelLModule f)) s) (HasDimension (ImLModule f) r) (HasDimension (QuotientLModule V (ImageLModule f)) t) \elim Un, Vm
+  | inP (lu,bu), inP (lv,bv) => \case HasRank-exists k.eitherZeroOrInv (LinearMap.toMatrix lu bv f) \with {
+    | inP (r,Ar) =>
+      \have S => HasRank-split bu bv f Ar
+      \in \case HasSplitRank.kernel-basis S, HasSplitRank.cokernel-basis S \with {
+        | inP (s,p,l,lb), inP (t,q,l',lb') => inP (r, s, t, p, q, inP (l,lb), HasSplitRank.image-basis S, inP (l',lb'))
+      }
+  }
+
+-- | If `0 → A → B → C → 0` is exact and `A` and `C` are finite-dimensional, then so is `B`, and its dimension is the sum of the dimensions of `A` and `C`.
+\lemma dimension-extension {k : DiscreteField} {A B C : LModule k} (i : LinearMap A B) (ii : IsInj i) (p : LinearMap B C) (ps : IsSurj p)
+                           (pi : \Pi (a : A) -> p (i a) = 0) (pk : \Pi {b : B} -> p b = 0 -> ∃ (a : A) (i a = b))
+                           {n m : Nat} (An : HasDimension A n) (Cm : HasDimension C m) : HasDimension B (n Nat.+ m) \elim An, Cm
+  | inP (l,lb), inP (l',lb') => \case FinSet.finiteAC (\lam j => ps (l' j)) \with {
+    | inP s =>
+      \let | a : Array B n => \lam j => i (l j)
+           | b : Array B m => \lam j => (s j).1
+           | value (c : Array k n) (d : Array k m) : p (B.BigSum (\lam j => c j *c a j) + B.BigSum (\lam j => d j *c b j)) = C.BigSum (\lam j => d j *c l' j)
+             => HasSplitRank.map-split-right p {_} {_} {a} {b} (\lam j => pi (l j)) (\lam j => (s j).2) c d
+      \in inP (a ++' b,
+        (\lam e q =>
+           \let | c : Array k n => \lam j => e (fin-inc j)
+                | d : Array k m => \lam j => e (fin-raise j)
+           \in \have | split : e = c ++' d => ++'-split
+                     | sum : B.BigSum (\lam j => c j *c a j) + B.BigSum (\lam j => d j *c b j) = 0
+                       => inv (comb_++' c d a b) *> pmap (\lam (e : Array k (n Nat.+ m)) => B.BigSum \lam j => e j *c (++') a b j) (inv split) *> q
+                     | d=0 : \Pi (j : Fin m) -> d j = 0 => lb'.1 d (inv (value c d) *> pmap p sum *> p.func-zro)
+                     | c=0 : \Pi (j : Fin n) -> c j = 0 => lb.1 c $ ii $ i.linearComb {c} {l} *> inv zro-right *> pmap (_ +) (inv $ B.BigSum_zro {\new Array B m \lam j => d j *c b j} \lam j => pmap (`*c _) (d=0 j) *> B.*c_zro-left) *> sum *> inv i.func-zro
+           \in \lam j => pmap (\lam (e : Array k (n Nat.+ m)) => e j) (split *> path (\lam i => (\new Array k n \lam j => c=0 j @ i) ++' (\new Array k m \lam j => d=0 j @ i))) *> zeros j,
+         \lam x => \case lb'.2 (p x) \with {
+           | inP (d,q) => \case pk {x - B.BigSum (\lam j => d j *c b j)} (p.func-minus *> pmap2 (-) q (p.linearComb {d} {b} *> pmap C.BigSum (exts \lam j => pmap (d j *c) (s j).2)) *> negative-right) \with {
+             | inP (y,e) => \case lb.2 y \with {
+               | inP (c,r) => inP (c ++' d, inv (minus-cancel {B}) *> pmap (+ _) (inv e *> pmap i r *> i.linearComb {c} {l}) *> inv (comb_++' c d a b))
+             }
+           }
+         }))
+  }
+  \where {
+    \lemma zeros {k : Ring} {n m : Nat} (j : Fin (n Nat.+ m)) : (++') (\new Array k n \lam _ => 0) (\new Array k m \lam _ => 0) j = 0 \elim n, j
+      | 0, j => idp
+      | suc n, 0 => idp
+      | suc n, suc j => zeros j
+  }
+
+-- | The dimension of the direct sum.
+\lemma dimension-product {k : DiscreteField} {U V : LModule k} {n m : Nat} (Un : HasDimension U n) (Vm : HasDimension V m) : HasDimension (ProductLModule k U V) (n Nat.+ m)
+  => dimension-extension {k} {U} {ProductLModule k U V} {V} (ProductLModule.in1 U V) (\lam p => pmap __.1 p) (ProductLModule.proj2 U V) (\lam v => inP ((0,v), idp)) (\lam _ => idp)
+      (\lam {s} p => inP (s.1, pmap (s.1, __) (inv p))) Un Vm
+
+-- | The dimension of a subspace plus the dimension of the quotient is the dimension of the space.
+\lemma dimension-sum {k : DiscreteField} {A B C : LModule k} (i : LinearMap A B) (ii : IsInj i) (p : LinearMap B C) (ps : IsSurj p)
+                     (pi : \Pi (a : A) -> p (i a) = 0) (pk : \Pi {b : B} -> p b = 0 -> ∃ (a : A) (i a = b))
+                     {a b c : Nat} (Aa : HasDimension A a) (Bb : HasDimension B b) (Cc : HasDimension C c) : a Nat.+ c = b
+  => dimension-unique (dimension-extension i ii p ps pi pk Aa Cc) Bb
+
+-- | Elements of a submodule are zero in the quotient.
+\lemma classZero {R : Ring} {M : LModule R} (N : SubLModule R M) {x : M} (Nx : N x) : quotientClass x = {QuotientLModule M N} 0
+  => quotientClass-zero.2 Nx
+
+-- | The dimension of the target of a surjective map is not greater than the dimension of its source.
+\lemma dimension-surjective {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) (fs : IsSurj f) {n m : Nat} (Un : HasDimension U n) (Vm : HasDimension V m) : m <= n
+  => \case dimension-rank f Un Vm \with {
+    | inP (r,s,t,p,q,_,_,td) =>
+      \have t=0 : t = 0 => dimension-unique td $ dimension-zero.2 \lam x => \case quotientClass-surj x \with {
+        | inP (v,e) => inv e *> classZero (ImageLModule f) (fs v)
+      }
+      \in linarith
+  }
+
+-- | A surjective map with kernel `N` identifies its codomain with the quotient by `N`.
+\lemma quotientLift-equiv {R : Ring} {M : LModule R} (N : SubLModule R M) {K : LModule R} (f : LinearMap M K) (fN : \Pi {x : M} -> N x -> f x = 0)
+                          (fk : \Pi {x : M} -> f x = 0 -> N x) (fs : IsSurj f) : IsEquiv (quotientLift N f fN)
+  => IsEquiv.fromInjSurj (AddGroupHom.injective {quotientLift N f fN} \lam {c} p => \case quotientClass-surj c \with {
+        | inP (x,q) => inv q *> quotientClass-zero.2 (fk $ pmap (quotientLift N f fN) q *> p)
+      }) \lam y => \case fs y \with {
+        | inP (x,p) => inP (quotientClass x, p)
+      }
+
+-- | The target of a surjection from a finite-dimensional space is finite-dimensional if the kernel is the image of a finite-dimensional space.
+\lemma dimension-cokernel {k : DiscreteField} {U V W : LModule k} (g : LinearMap U V) (p : LinearMap V W) (ps : IsSurj p)
+                          (pg : \Pi (u : U) -> p (g u) = 0) (pk : \Pi {v : V} -> p v = 0 -> ∃ (u : U) (g u = v))
+                          {n m : Nat} (Un : HasDimension U n) (Vm : HasDimension V m) : ∃ (t : Nat) (HasDimension W t)
+  => \case dimension-rank g Un Vm \with {
+    | inP (_,_,t,_,_,_,_,d) => inP (t, dimension-equiv (quotientLift (ImageLModule g) p \lam {_} (inP (u,q)) => pmap p (inv q) *> pg u)
+        (quotientLift-equiv (ImageLModule g) p (\lam {_} (inP (u,q)) => pmap p (inv q) *> pg u) (\lam {v} e => pk e) ps) d)
+  }
+
+-- | Kernels of isomorphic maps have the same dimension.
+\lemma dimension-kernel-equiv {k : DiscreteField} {U V U' V' : LModule k} (f : LinearMap U V) (g : LinearMap U' V') (u : LinearMap U U') (ue : IsEquiv u) (v : LinearMap V V') (ve : IsEquiv v)
+                              (p : \Pi (x : U) -> v (f x) = g (u x)) {n : Nat} : HasDimension (IModule (KernelLModule f)) n <-> HasDimension (IModule (KernelLModule g)) n
+  => \have he => IsEquiv.fromInjSurj {_} {_} {kernelMap} (\lam q => ext $ IsEquiv.isInj ue $ pmap __.1 q) \lam y => \case IsEquiv.isSurj ue y.1 \with {
+       | inP (x,q) => inP ((x, IsEquiv.isInj ve $ p x *> pmap g q *> y.2 *> inv v.func-zro), ext q)
+     }
+     \in (dimension-equiv {k} {IModule (KernelLModule f)} {IModule (KernelLModule g)} kernelMap he, dimension-equiv-inv {k} {IModule (KernelLModule f)} {IModule (KernelLModule g)} kernelMap he)
+  \where
+    \func kernelMap : LinearMap (IModule (KernelLModule f)) (IModule (KernelLModule g)) \cowith
+      | func x => (u x.1, inv (p x.1) *> pmap v x.2 *> v.func-zro)
+      | func-+ => ext u.func-+
+      | func-*c => ext u.func-*c
+
+-- | Cokernels of isomorphic maps have the same dimension.
+\lemma dimension-cokernel-equiv {k : DiscreteField} {U V U' V' : LModule k} (f : LinearMap U V) (g : LinearMap U' V') (u : LinearMap U U') (ue : IsEquiv u) (v : LinearMap V V') (ve : IsEquiv v)
+                                (p : \Pi (x : U) -> v (f x) = g (u x)) {n : Nat} : HasDimension (QuotientLModule V (ImageLModule f)) n <-> HasDimension (QuotientLModule V' (ImageLModule g)) n
+  => \let | Q => QuotientLModule V' (ImageLModule g)
+          | h : LinearMap V Q => LinearMap.compose {k} {V} {V'} {Q} (quotientMap V' (ImageLModule g)) v
+          | hz {y : V} (c : ImageLModule f y) : h y = 0 => \case \elim c \with {
+            | inP (x,q) => classZero (ImageLModule g) $ inP (u x, inv (p x) *> pmap v q)
+          }
+          | he => quotientLift-equiv (ImageLModule f) h hz (\lam {y} e => \case quotientClass-zero.1 e \with {
+            | inP (x',q) => \case IsEquiv.isSurj ue x' \with {
+              | inP (x,r) => inP (x, IsEquiv.isInj ve $ p x *> pmap g r *> q)
+            }
+          }) \lam z => \case quotientClass-surj z \with {
+            | inP (y',q) => \case IsEquiv.isSurj ve y' \with {
+              | inP (y,r) => inP (y, pmap quotientClass r *> q)
+            }
+          }
+     \in (dimension-equiv {k} {QuotientLModule V (ImageLModule f)} {Q} (quotientLift (ImageLModule f) h hz) he, dimension-equiv-inv {k} {QuotientLModule V (ImageLModule f)} {Q} (quotientLift (ImageLModule f) h hz) he)
+
+-- | A linear map has index `n` if its kernel and cokernel are finite-dimensional and `n` is the difference of their dimensions.
+\type HasIndex {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) (n : Int) : \Prop
+  => ∃ (a b : Nat) (HasDimension (IModule (KernelLModule f)) a) (HasDimension (QuotientLModule V (ImageLModule f)) b) (n = pos a - pos b)
+
+\lemma index-unique {k : DiscreteField} {U V : LModule k} {f : LinearMap U V} {n m : Int} (fn : HasIndex f n) (fm : HasIndex f m) : n = m \elim fn, fm
+  | inP (a,b,ad,bd,p), inP (a',b',ad',bd',p') => p *> pmap2 (\lam (x y : Nat) => pos x - pos y) (dimension-unique ad ad') (dimension-unique bd bd') *> inv p'
+
+-- | The index of a composition with an injective map `i` with a finite-dimensional cokernel.
+\lemma index-source {k : DiscreteField} {U' U V : LModule k} (i : LinearMap U' U) (ii : IsInj i) (f : LinearMap U V)
+                    {c : Nat} (ic : HasDimension (QuotientLModule U (ImageLModule i)) c) {n : Int} (fn : HasIndex f n) : HasIndex (f LinearMap.∘ i) (n - pos c) \elim fn
+  | inP (a,b,ad,bd,p) =>
+    \let | K => IModule (KernelLModule f)
+         | N => QuotientLModule U (ImageLModule i)
+         | fi => f LinearMap.∘ i
+         | Q => QuotientLModule V (ImageLModule fi)
+         | phi : LinearMap K N => LinearMap.compose {k} {K} {U} {N} (quotientMap U (ImageLModule i)) (IModule.embed {KernelLModule f})
+         | psi : LinearMap N Q => quotientLift (ImageLModule i) (LinearMap.compose {k} {U} {V} {Q} (quotientMap V (ImageLModule fi)) f) \lam {_} (inP (u,q)) => classZero (ImageLModule fi) $ inP (u, pmap f q)
+         | kernelMap : LinearMap (IModule (KernelLModule fi)) (IModule (KernelLModule phi)) => \new LinearMap {
+           | func x => ((i x.1, x.2), classZero (ImageLModule i) $ inP (x.1,idp))
+           | func-+ => ext $ ext i.func-+
+           | func-*c => ext $ ext i.func-*c
+         }
+         | cokernelMap : LinearMap Q (QuotientLModule V (ImageLModule f)) => quotientLift (ImageLModule fi) (quotientMap V (ImageLModule f)) \lam {_} (inP (u,q)) => classZero (ImageLModule f) $ inP (i u, q)
+    \in \case dimension-rank phi ad ic \with {
+      | inP (r,s,t,rs,rt,sd,rd,td) =>
+        \have | kd : HasDimension (IModule (KernelLModule fi)) s => dimension-equiv-inv {k} {IModule (KernelLModule fi)} {IModule (KernelLModule phi)} kernelMap (IsEquiv.fromInjSurj
+                  (\lam {x} {y} e => ext $ ii $ pmap (\lam z => z.1.1) e)
+                  \lam ((x,fx),e) => \case quotientClass-zero.1 e \with {
+                    | inP (u,q) => inP ((u, pmap f q *> fx), ext $ ext q)
+                  }) sd
+              | cd : HasDimension Q (t Nat.+ b) => dimension-extension {k} {QuotientLModule N (ImageLModule phi)} {Q} {QuotientLModule V (ImageLModule f)}
+                  (quotientLift (ImageLModule phi) psi \lam {_} (inP (x,q)) => pmap psi (inv q) *> classZero (ImageLModule fi) (inP (0, fi.func-zro *> inv x.2)))
+                  (AddGroupHom.injective {quotientLift (ImageLModule phi) psi _} \lam {x} e => \case quotientClass-surj x \with {
+                    | inP (y,q) => \case quotientClass-surj y \with {
+                      | inP (u,q') => \case quotientClass-zero.1 $ pmap psi q' *> pmap (quotientLift (ImageLModule phi) psi _) q *> e \with {
+                        | inP (u',e') => inv (pmap quotientClass q' *> q) *> classZero (ImageLModule phi) (inP ((u - i u', f.func-minus *> pmap (_ -) e' *> negative-right),
+                            quotientClass-equal {k} {U} {ImageLModule i} $ inP (negative u', i.func-negative *> cancel-lem)))
+                      }
+                    }
+                  })
+                  cokernelMap
+                  (\lam y => \case quotientClass-surj y \with {
+                    | inP (v,q) => inP (quotientClass v, q)
+                  })
+                  (\lam x => \case quotientClass-surj x \with {
+                    | inP (y,q) => \case quotientClass-surj y \with {
+                      | inP (u,q') => pmap (\lam x => cokernelMap (quotientLift (ImageLModule phi) psi _ x)) (inv $ pmap quotientClass q' *> q) *> classZero (ImageLModule f) (inP (u,idp))
+                    }
+                  })
+                  (\lam {x} e => \case quotientClass-surj x \with {
+                    | inP (v,q) => \case quotientClass-zero.1 $ pmap cokernelMap q *> e \with {
+                      | inP (u,q') => inP (quotientClass (quotientClass u), pmap quotientClass q' *> q)
+                    }
+                  }) td bd
+        \in inP (s, t Nat.+ b, kd, cd, pmap (\lam x => x - pos c) p *> arith rs rt)
+    }
+  \where {
+    \lemma cancel-lem {A : AbGroup} {a b : A} : negative b = (a - b) - a
+      => inv $ +-comm *> inv +-assoc *> pmap (+ _) negative-left *> zro-left
+
+    \lemma arith {a b c r s t : Nat} (p : r Nat.+ s = a) (q : r Nat.+ t = c) : pos a - pos b - pos c = pos s - pos (t Nat.+ b) \elim a, c, p, q
+      | _, _, idp, idp => ring-lem {IntRing} {pos b} {pos r} {pos s} {pos t}
+
+    \lemma ring-lem {R : CRing} {b r s t : R} : r + s - b - (r + t) = s - (t + b)
+      => equation.cRing
+  }
+
+-- | The index of a composition with an injective map `j` with a finite-dimensional cokernel.
+\lemma index-target {k : DiscreteField} {U V V' : LModule k} (f : LinearMap U V') (j : LinearMap V' V) (ji : IsInj j)
+                    {c : Nat} (jc : HasDimension (QuotientLModule V (ImageLModule j)) c) {n : Int} (fn : HasIndex f n) : HasIndex (j LinearMap.∘ f) (n - pos c) \elim fn
+  | inP (a,b,ad,bd,p) =>
+    \let | jf => j LinearMap.∘ f
+         | Q' => QuotientLModule V' (ImageLModule f)
+         | Q => QuotientLModule V (ImageLModule jf)
+         | kernelMap : LinearMap (IModule (KernelLModule f)) (IModule (KernelLModule jf)) => \new LinearMap {
+           | func x => (x.1, pmap j x.2 *> j.func-zro)
+           | func-+ => ext idp
+           | func-*c => ext idp
+         }
+         | incl : LinearMap Q' Q => quotientLift (ImageLModule f) (LinearMap.compose {k} {V'} {V} {Q} (quotientMap V (ImageLModule jf)) j) \lam {_} (inP (u,q)) => classZero (ImageLModule jf) $ inP (u, pmap j q)
+         | proj : LinearMap Q (QuotientLModule V (ImageLModule j)) => quotientLift (ImageLModule jf) (quotientMap V (ImageLModule j)) \lam {_} (inP (u,q)) => classZero (ImageLModule j) $ inP (f u, q)
+    \in inP (a, b Nat.+ c, dimension-equiv {k} {IModule (KernelLModule f)} {IModule (KernelLModule jf)} kernelMap (IsEquiv.fromInjSurj (\lam {x} {y} e => ext $ pmap __.1 e) \lam (x,e) => inP ((x, ji $ e *> inv j.func-zro), ext idp)) ad,
+        dimension-extension {k} {Q'} {Q} {QuotientLModule V (ImageLModule j)} incl
+          (AddGroupHom.injective {incl} \lam {x} e => \case quotientClass-surj x \with {
+            | inP (v,q) => \case quotientClass-zero.1 $ pmap incl q *> e \with {
+              | inP (u,q') => inv q *> classZero (ImageLModule f) (inP (u, ji q'))
+            }
+          }) proj
+          (\lam y => \case quotientClass-surj y \with {
+            | inP (v,q) => inP (quotientClass v, q)
+          })
+          (\lam x => \case quotientClass-surj x \with {
+            | inP (v,q) => pmap (\lam x => proj (incl x)) (inv q) *> classZero (ImageLModule j) (inP (v,idp))
+          })
+          (\lam {x} e => \case quotientClass-surj x \with {
+            | inP (v,q) => \case quotientClass-zero.1 $ pmap proj q *> e \with {
+              | inP (u,q') => inP (quotientClass u, pmap quotientClass q' *> q)
+            }
+          }) bd jc, pmap (\lam x => x - pos c) p *> index-target.ring-lem {IntRing} {pos a} {pos b} {pos c})
+  \where
+    \lemma ring-lem {R : CRing} {a b c : R} : a - b - c = a - (b + c)
+      => equation.cRing
+
+-- | A surjective map with a finite-dimensional kernel has an index equal to the dimension of the kernel.
+\lemma index-surjective {k : DiscreteField} {U V : LModule k} (f : LinearMap U V) (fs : IsSurj f) {n : Nat} (d : HasDimension (IModule (KernelLModule f)) n) : HasIndex f n
+  => inP (n, 0, d, dimension-zero.2 \lam x => \case quotientClass-surj x \with {
+    | inP (v,q) => inv q *> classZero (ImageLModule f) (fs v)
+  }, idp)
+
+-- | If the composition of `f` with an injective map with a finite-dimensional cokernel has an index, then so does `f`.
+\lemma index-extend {k : DiscreteField} {U' U V : LModule k} (i : LinearMap U' U) (ii : IsInj i) (f : LinearMap U V)
+                    {c : Nat} (ic : HasDimension (QuotientLModule U (ImageLModule i)) c) {n : Int} (fn : HasIndex (f LinearMap.∘ i) n) : HasIndex f (n + pos c) \elim fn
+  | inP (a,b,ad,bd,p) =>
+    \let | fi => f LinearMap.∘ i
+         | N => QuotientLModule U (ImageLModule i)
+         | Q => QuotientLModule V (ImageLModule fi)
+         | psi : LinearMap N Q => quotientLift (ImageLModule i) (LinearMap.compose {k} {U} {V} {Q} (quotientMap V (ImageLModule fi)) f) \lam {_} (inP (u,q)) => classZero (ImageLModule fi) $ inP (u, pmap f q)
+         | incl : LinearMap (IModule (KernelLModule fi)) (IModule (KernelLModule f)) => \new LinearMap {
+           | func x => (i x.1, x.2)
+           | func-+ => ext i.func-+
+           | func-*c => ext i.func-*c
+         }
+         | proj : LinearMap (IModule (KernelLModule f)) (IModule (KernelLModule psi)) => \new LinearMap {
+           | func x => (quotientClass x.1, classZero (ImageLModule fi) $ transportInv (ImageLModule fi) x.2 (SubLModule.contains_zro {ImageLModule fi}))
+           | func-+ => ext idp
+           | func-*c => ext idp
+         }
+         | cproj : LinearMap Q (QuotientLModule V (ImageLModule f)) => quotientLift (ImageLModule fi) (quotientMap V (ImageLModule f)) \lam {_} (inP (u,q)) => classZero (ImageLModule f) $ inP (i u, q)
+    \in \case dimension-rank {k} {N} {Q} psi ic bd \with {
+      | inP (r,s,t,rs,rt,sd,rd,td) => inP (a Nat.+ s, t,
+          dimension-extension {k} {IModule (KernelLModule fi)} {IModule (KernelLModule f)} {IModule (KernelLModule psi)} incl
+            (\lam {x} {y} e => ext $ ii $ pmap __.1 e) proj
+            (\lam ((x : N),e) => \case quotientClass-surj x \with {
+              | inP (u,q) => \case quotientClass-zero.1 $ pmap psi q *> e \with {
+                | inP (u',q') => inP ((u - i u', f.func-minus *> pmap (_ -) q' *> negative-right), ext $ quotientClass-equal {k} {U} {ImageLModule i} (inP (negative u', i.func-negative *> index-source.cancel-lem)) *> q)
+              }
+            })
+            (\lam x => ext $ classZero (ImageLModule i) $ inP (x.1,idp))
+            (\lam {x} e => \case quotientClass-zero.1 $ pmap __.1 e \with {
+              | inP (u,q) => inP ((u, pmap f q *> x.2), ext q)
+            }) ad sd,
+          dimension-equiv {k} {QuotientLModule Q (ImageLModule psi)} {QuotientLModule V (ImageLModule f)}
+            (quotientLift (ImageLModule psi) cproj (vanish i f))
+            (quotientLift-equiv (ImageLModule psi) cproj (vanish i f)
+              (\lam {x} e => \case quotientClass-surj x \with {
+                | inP (v,q) => \case quotientClass-zero.1 $ pmap cproj q *> e \with {
+                  | inP (u,q') => inP (quotientClass u, pmap quotientClass q' *> q)
+                }
+              })
+              (\lam y => \case quotientClass-surj y \with {
+                | inP (v,q) => inP (quotientClass v, q)
+              })) td,
+          pmap (\lam x => x + pos c) p *> arith rs rt)
+    }
+  \where {
+    \lemma vanish {k : DiscreteField} {U' U V : LModule k} (i : LinearMap U' U) (f : LinearMap U V) {x : QuotientLModule V (ImageLModule (f LinearMap.∘ i))}
+                  (c : ImageLModule (quotientLift (ImageLModule i) (LinearMap.compose {k} {U} {V} {QuotientLModule V (ImageLModule (f LinearMap.∘ i))} (quotientMap V (ImageLModule (f LinearMap.∘ i))) f)
+                        \lam {_} (inP (u,q)) => classZero (ImageLModule (f LinearMap.∘ i)) $ inP (u, pmap f q)) x)
+      : quotientLift (ImageLModule (f LinearMap.∘ i)) (quotientMap V (ImageLModule f)) (\lam {_} (inP (u,q)) => classZero (ImageLModule f) $ inP (i u, q)) x = 0 \elim c
+      | inP (y,q) => \case quotientClass-surj y \with {
+        | inP (u,q') => rewriteI (q,q') $ classZero (ImageLModule f) $ inP (u,idp)
+      }
+
+    \lemma arith {a b c r s t : Nat} (p : r Nat.+ s = c) (q : r Nat.+ t = b) : pos a - pos b + pos c = pos (a Nat.+ s) - pos t \elim b, c, p, q
+      | _, _, idp, idp => ring-lem {IntRing} {pos a} {pos r} {pos s} {pos t}
+
+    \lemma ring-lem {R : CRing} {a r s t : R} : a - (r + t) + (r + s) = a + s - t
+      => equation.cRing
+  }

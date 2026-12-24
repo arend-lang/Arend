@@ -1,0 +1,107 @@
+{- | Weierstrass curves over a discrete field as curves given by curve data.
+ -   The coordinate ring of the affine chart `z ≠ 0` is a discrete domain since the norm of a non-zero element is non-zero ({affineWeierstrass-domain}).
+ -   It follows that the homogeneous coordinate ring is a discrete domain ({weierstrassRing-domain}).
+ -   Together with the coordinates `y` and `z`, it is a curve datum ({weierstrassDatum}), and {weierstrassCurve} is the curve of this datum.
+ -}
+
+\import AG.Curve.CurveDatum
+\import AG.Curve.TwoChartCurve
+\import AG.Elliptic.NormNil
+\import AG.Projective.FiniteProj
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassChart
+\import AG.Projective.WeierstrassCover
+\import Algebra.Domain
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.Presentation
+\import Algebra.Monoid
+\import Algebra.Monoid.PermSet
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Domain
+\import Algebra.Ring.Graded.FiniteChart
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.MonoidRing
+\import Algebra.Ring.Poly
+\import Algebra.Ring.WeierstrassForm
+\import Algebra.Semiring
+\import Arith.Nat
+\import Function
+\import Function.Meta
+\import Logic
+\import Paths
+\import Set
+\import Set.Fin
+\open Monoid
+\open SubMonoid
+
+\lemma affineNorm-zero {k : DiscreteField} {W : WeierstrassCoefs k} {t : AffineWeierstrassRing W} (e : affineNorm W t = 0) : t = 0
+  => \case affineNorm.split t \with {
+    | inP (p,q,s) => \case degree<-exists p, degree<-exists q \with {
+      | inP (n,dn), inP (m,dm) =>
+        \have r => polyValue-reduced (\lam {a} p => k.isReduced p) W n m dn dm $ inv (affineNorm-value p q) *> pmap (affineNorm W) (inv s) *> e
+        \in s *> pmap2 (\lam p q => AffineWeierstrassRing.line W p + AffineWeierstrassRing.line W q * AffineWeierstrassRing.coordY W) r.1 r.2 *>
+              pmap2 (\lam x y => x + y * AffineWeierstrassRing.coordY W) (AffineWeierstrassRing.line W).func-zro (AffineWeierstrassRing.line W).func-zro *> sum-zero {AffineWeierstrassRing W} {AffineWeierstrassRing.coordY W}
+    }
+  }
+  \where
+    \lemma sum-zero {R : CRing} {y : R} : 0 + 0 * y = 0
+      => equation.cRing
+
+-- | The coordinate ring of the affine chart is a discrete domain.
+\lemma affineWeierstrass-domain {k : DiscreteField} (W : WeierstrassCoefs k) : IsDiscreteDomain (AffineWeierstrassRing W)
+  => \lam t => \case (PolyDecIntegralDomain k).decideEq (affineNorm W t) 0 \with {
+    | yes p => byLeft $ affineNorm-zero p
+    | no n => byRight (\lam p => n $ pmap (affineNorm W) p *> norm-zro, \lam {a} {b} p => AddGroup.fromZero $ affineNorm-zero $
+        Domain.nonZero-left {PolyDecIntegralDomain k} n $ inv (affineNorm-* {_} {W} {t} {a - b}) *> pmap (affineNorm W) (Ring.ldistr_- *> AddGroup.toZero p) *> norm-zro)
+  }
+  \where
+    \lemma norm-zro : affineNorm W 0 = 0
+      => affineNorm-unique $ (AffineWeierstrassRing.line W).func-zro *> inv (Ring.zro_*-left {AffineWeierstrassRing W} {affineInvolution W 0})
+
+-- | The coordinate ring of a Weierstrass curve together with the coordinates `y` and `z`.
+\func weierstrassPair.{u} {k : CRing.{u}} (W : WeierstrassCoefs k) : GradedPair.{u} k (WeierstrassRing W) \cowith
+  | baseHom => WeierstrassRing.scalars W
+  | baseHom-homogen => weierstrassCover.scalars-homogen {k} {W}
+  | weight => 1
+  | weight>0 => NatSemiring.zro<ide
+  | coord => weierstrassChartSite.coords W
+  | coord-homogen => weierstrassChartSite.coords-homogen {k} {W}
+
+\lemma weierstrassCover-inj.{u} {k : CRing.{u}} {W : WeierstrassCoefs k} : IsInj (weierstrassCover W)
+  => \lam {p} {q} e => AddGroup.fromZero $ (weierstrassSum-zero {k} {W} {p - q} {0} {0} $ sum-zero {_} {weierstrassCover W (p - q)} {weierstrassCover W 0} {WeierstrassRing.coord W 0} ((weierstrassCover W).func-minus *> AddGroup.toZero e) (weierstrassCover W).func-zro).1
+  \where
+    \lemma sum-zero {R : CRing} {a b x : R} (p : a = 0) (q : b = 0) : a + b * x + b * (x * x) = 0
+      => equation.cRing {p,q}
+
+\lemma weierstrassRing-domain.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : IsDiscreteDomain (WeierstrassRing W)
+  => graded-discreteDomain (weierstrassPair W) idp 1 (weierstrassCoords-regular 1) chart-domain chart-nonTrivial
+  \where {
+    \lemma face-coord : faceProd (weierstrassChartSite.coords W) ((1 : Fin 2) ==) = weierstrassChartSite.coords W 1
+      => faceProd.single {_} {2} {weierstrassChartSite.coords W} {1}
+
+    \lemma chart-domain : IsDiscreteDomain (GradedPair.chart {weierstrassPair W} 1)
+      => transport (\lam b => IsDiscreteDomain (HomogenLocRing {WeierstrassRing W} (powers b))) face-coord $ discreteDomain-equiv (affineChart W) affineChart-equiv (affineWeierstrass-domain W)
+
+    \lemma chart-nonTrivial : AddPointed.zro {GradedPair.chart {weierstrassPair W} 1} /= Pointed.ide {GradedPair.chart {weierstrassPair W} 1}
+      => \lam p => NonZeroCRing.zro/=ide {k} $ inv (CurveDatum.evaluation {k} 0).func-zro *> pmap (CurveDatum.evaluation {k} 0) (weierstrassCover-inj {k} {W} {0} {1} $
+          (weierstrassCover W).func-zro *> localization-regular-inj (LocRing.isLocalization {_} {powers (weierstrassChartSite.coords W 1)}) (weierstrassCoords-regular 1) (pmap __.1 p) *> inv (weierstrassCover W).func-ide) *> CurveDatum.mPolyMapEval-one {k} 0
+  }
+
+\func weierstrassDatum.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : CurveDatum.{u} \cowith
+  | k => k
+  | GradedPair => weierstrassPair W
+  | isDomain => weierstrassRing-domain W
+  | cover-inj e => weierstrassCover-inj {k} {W} e
+  | isFinite => inP (3, 0, \lam j => pow (WeierstrassRing.coord W 0) j, \lam j => inP (j, transport (\lam n => GradedCRing.isHomogen {WeierstrassRing W} (pow (WeierstrassRing.coord W 0) j) n) NatSemiring.ide-left $ GradedCRing.homogen-pow {WeierstrassRing W} (WeierstrassRing.coord-homogen {k} {W} 0)), nil, basis-presentation (weierstrassCover-basis {k} {W}))
+
+\func weierstrassCurve.{u} {k : DiscreteField.{u}} (W : WeierstrassCoefs k) : TwoChartCurve.{u} k
+  => (weierstrassDatum W).curve

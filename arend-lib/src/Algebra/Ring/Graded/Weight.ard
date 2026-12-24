@@ -1,0 +1,89 @@
+{- | Weighted sums of homogeneous components of elements of a graded ring.
+ -   {weightedSum} maps an element with homogeneous components `b_n` to the sum of `f b_n * w n`, where `f` is an additive homomorphism to a ring and `w` is a sequence of its elements.
+ -   It is additive ({weightedSumHom}), and its value at a homogeneous element of degree `n` is `f b * w n` ({weightedSum-homogen}).
+ -   Additive properties of elements of a graded ring can be proved for homogeneous elements only ({graded-ind}).
+ -}
+
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\open GradedCRing
+
+-- | A property of elements of a graded ring which is closed under addition holds if it holds for homogeneous elements.
+\lemma graded-ind {B : GradedCRing} (P : B -> \Prop) (P+ : \Pi {a b : B} -> P a -> P b -> P (a + b)) (Ph : \Pi {n : Nat} {b : B} -> isHomogen b n -> P b) (b : B) : P b
+  => \case homogen-decomp b \with {
+    | inP (l,lh,p) => transport P p $ sum {B} {P} {P+} {Ph} l \lam j => Ph (lh j)
+  }
+  \where
+    \lemma sum {B : GradedCRing} {P : B -> \Prop} {P+ : \Pi {a b : B} -> P a -> P b -> P (a + b)} {Ph : \Pi {n : Nat} {b : B} -> isHomogen b n -> P b} (l : Array B) (h : \Pi (j : Fin l.len) -> P (l j)) : P (B.BigSum l) \elim l
+      | nil => Ph (B.homogen-zro {0})
+      | a :: l => P+ (h 0) $ sum {_} {_} {P+} {Ph} l \lam j => h (suc j)
+
+-- | The sum of `f b_n * w n`, where `b_n` are homogeneous components of `b`.
+\sfunc weightedSum {B : GradedCRing} {L : Ring} (f : AddGroupHom B L) (w : Nat -> L) (b : B) : L
+  => (unique f w b).1
+  \where {
+    \func value {B : AddPointed} {L : Ring} (f : B -> L) (w : Nat -> L) (l : Array B) : L
+      => L.BigSum \lam j => f (l j) * w j
+
+    \lemma value-similar {B : GradedCRing} {L : Ring} (f : AddGroupHom B L) (w : Nat -> L) {l l' : Array B} (s : Similar l l') : value f w l = value f w l' \elim l, l', s
+      | nil, nil, _ => idp
+      | nil, a :: l, nil-::-similar p s => inv $ pmap2 (+) (pmap (\lam x => f x * w 0) p *> pmap (* _) f.func-zro *> L.zro_*-left) (inv $ value-similar f (\lam n => w (suc n)) s) *> zro-left
+      | a :: l, nil, ::-nil-similar p s => pmap2 (+) (pmap (\lam x => f x * w 0) p *> pmap (* _) f.func-zro *> L.zro_*-left) (value-similar f (\lam n => w (suc n)) s) *> zro-left
+      | a :: l, a' :: l', ::-::-similar p s => pmap2 (+) (pmap (\lam x => f x * w 0) p) (value-similar f (\lam n => w (suc n)) s)
+
+    \lemma unique {B : GradedCRing} {L : Ring} (f : AddGroupHom B L) (w : Nat -> L) (b : B) : \Sigma (x : L) (∃ (l : Array B) (isHomogenArray l) (B.BigSum l = b) (x = value f w l))
+      \level \lam s t => ext \case s.2, t.2 \with {
+        | inP (l,lh,p,q), inP (l',lh',p',q') => q *> value-similar f w (homogen-similar lh lh' $ p *> inv p') *> inv q'
+      }
+      => \case homogen-decomp b \with {
+        | inP (l,lh,p) => (value f w l, inP (l,lh,p,idp))
+      }
+
+    \lemma char {B : GradedCRing} {L : Ring} {f : AddGroupHom B L} {w : Nat -> L} {l : Array B} (lh : isHomogenArray l) : weightedSum f w (B.BigSum l) = value f w l
+      => (\peval weightedSum f w (B.BigSum l)) *> \case (unique f w (B.BigSum l)).2 \with {
+        | inP (l',lh',p,q) => q *> value-similar f w (homogen-similar lh' lh p)
+      }
+
+    \lemma value-sum {B : GradedCRing} {L : Ring} (f : AddGroupHom B L) (w : Nat -> L) {l l' : Array B} : value f w (homogen-factor2.sum l l') = value f w l + value f w l' \elim l, l'
+      | nil, _ => inv zro-left
+      | a :: l, nil => inv zro-right
+      | a :: l, a' :: l' => pmap2 (+) (pmap (* _) f.func-+ *> rdistr) (value-sum f (\lam n => w (suc n))) *> equation.abGroup
+  }
+
+\func weightedSumHom {B : GradedCRing} {L : Ring} (f : AddGroupHom B L) (w : Nat -> L) : AddGroupHom B L \cowith
+  | func => weightedSum f w
+  | func-+ {a} {b} => \case homogen-decomp a, homogen-decomp b \with {
+    | inP (l,lh,p), inP (l',lh',p') => pmap (weightedSum f w) (pmap2 (+) (inv p) (inv p') *> inv homogen-factor2.BigSum_sum) *> weightedSum.char (homogen-factor2.homogen-sum 0 lh lh') *>
+        weightedSum.value-sum f w *> inv (pmap2 (+) (pmap (weightedSum f w) (inv p) *> weightedSum.char lh) (pmap (weightedSum f w) (inv p') *> weightedSum.char lh'))
+  }
+
+\lemma weightedSum-homogen {B : GradedCRing} {L : Ring} {f : AddGroupHom B L} {w : Nat -> L} {b : B} {n : Nat} (bh : isHomogen b n) : weightedSum f w b = f b * w n
+  => pmap (weightedSum f w) (inv $ single-sum n) *> weightedSum.char (\lam j => single-homogen n 0 bh j) *> single-value f w n
+  \where {
+    \func single {B : AddPointed} (b : B) (n : Nat) : Array B \elim n
+      | 0 => b :: nil
+      | suc n => 0 :: single b n
+
+    \lemma single-sum {B : AddMonoid} {b : B} (n : Nat) : B.BigSum (single b n) = b \elim n
+      | 0 => zro-right
+      | suc n => zro-left *> single-sum n
+
+    \lemma single-homogen {B : GradedCRing} {b : B} (n k : Nat) (bh : isHomogen b (k Nat.+ n)) (j : Fin (DArray.len {single b n})) : isHomogen (single b n j) (k Nat.+ j) \elim n, j
+      | 0, 0 => bh
+      | suc n, 0 => homogen-zro
+      | suc n, suc j => single-homogen n (suc k) bh j
+
+    \lemma single-value {B : GradedCRing} {L : Ring} (f : AddGroupHom B L) (w : Nat -> L) {b : B} (n : Nat) : weightedSum.value f w (single b n) = f b * w n \elim n
+      | 0 => zro-right
+      | suc n => pmap2 (+) (pmap (* _) f.func-zro *> L.zro_*-left) (single-value f (\lam n => w (suc n)) n) *> zro-left
+  }

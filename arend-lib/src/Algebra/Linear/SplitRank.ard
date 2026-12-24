@@ -71,6 +71,12 @@
       => f.func-+ *> pmap2 (+) (f.linearComb {c} {a} *> pmap V.BigSum (exts \lam j => pmap (c j *c) (fa j)))
           (f.linearComb {d} {a'} *> V.BigSum_zro (\lam j => pmap (d j *c) (fa' j) *> V.*c_zro-right)) *> zro-right
 
+    -- | The value of `f` on a combination of `a` and `a'` if `f` maps `a` to 0.
+    \lemma map-split-right {R : Ring} {U V : LModule R} (f : LinearMap U V) {r n : Nat} {a : Array U r} {a' : Array U n} {b : Array V n}
+                           (fa : \Pi (i : Fin r) -> f (a i) = 0) (fa' : \Pi (i : Fin n) -> f (a' i) = b i) (c : Array R r) (d : Array R n)
+      : f (U.BigSum (\lam j => c j *c a j) + U.BigSum (\lam j => d j *c a' j)) = V.BigSum (\lam j => d j *c b j)
+      => pmap f +-comm *> map-split f fa' fa d c
+
     -- | The kernel is a free module of rank `n - r`.
     \lemma kernel-basis {R : Ring} {U V : LModule R} {f : LinearMap U V} {n m r : Nat} (fr : HasSplitRank f n m r)
       : ∃ (k : Nat) (r Nat.+ k = n) (l : Array (IModule (KernelLModule f)) k) (LModule.IsBasis {IModule (KernelLModule f)} l) \elim fr

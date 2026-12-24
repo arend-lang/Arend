@@ -1,0 +1,67 @@
+{- | The line bundle of a family of invertible submodules and its extension to the saturation of a scheme site.
+ -   The saturation of the line bundle of a family is the line bundle of the extension of this family ({satFamily-bundle}).
+ -   It follows that every line bundle on the saturation of an integral scheme site is the saturation of the line bundle of a family,
+ -   and the homomorphism {cartierFamilyPicHom} maps the class of `J` to the class of the line bundle of its inverse ({cartierFamilyPicHom-char}, {lineBundle-family}).
+ -}
+
+\import AG.SchemeSite
+\import AG.SchemeSite.Divisor.CartierFamily
+\import AG.SchemeSite.Divisor.CartierWeil
+\import AG.SchemeSite.Divisor.Fractions
+\import AG.SchemeSite.Integral
+\import AG.SchemeSite.QuasiCoherent.LineBundle (LineBundle)
+\import AG.SchemeSite.QuasiCoherent.ModulePresheaf
+\import AG.SchemeSite.QuasiCoherent.Picard
+\import AG.SchemeSite.QuasiCoherent.QMod
+\import AG.SchemeSite.QuasiCoherent.SatModule
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Ring.Localization.TotalFractions
+\import Category
+\import Category.Adjoint
+\import Category.Functor
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+
+-- | The map from the line bundle of a family to the restriction of the line bundle of its extension to the saturation.
+\func familyUnsat.{u} {X : SchemeSite.{u}} (J : CartierFamily.{u} X) : ModulePresheafHom J.toLineBundle (UnsatModule (CartierFamily.toLineBundle {satFamily J})) \cowith
+  | hom a => \new LinearMap {
+    | func m => (satFraction {X} (satPoint a) m.1, extendSubmodule.superset (satFraction {X} (satPoint a)) (J a) m.2)
+    | func-+ => ext (satFraction {X} (satPoint a)).func-+
+    | func-*c {r} {m} => ext $ (satFraction {X} (satPoint a)).func-* {fraction r} {m.1} *> pmap (\lam t => t * {TotalFractions ((SatSite X).R (satPoint a))} satFraction {X} (satPoint a) m.1) (satFraction-fraction {X} {satPoint a} {r})
+  }
+  | hom-natural {b} {a} ba {m} => ext $ inv $ satFraction-natural {X} {satPoint b} {satPoint a} (UnsatModule.one-mono ba)
+  \where {
+    \lemma isEquiv.{u} {X : SchemeSite.{u}} {J : CartierFamily.{u} X} (a : X) : IsEquiv (familyUnsat J a)
+      => IsEquiv.fromInjSurj (\lam p => ext $ IsEquiv.isInj (functionField-sat.unit-equiv {X} a) $ pmap __.1 p) \lam y => \case IsEquiv.isSurj (functionField-sat.unit-equiv {X} a) y.1 \with {
+        | inP (r,p) => inP ((r, member J (transportInv (satFamily J (satPoint a)) p y.2)), ext p)
+      }
+
+    -- | A fraction belongs to a submodule if its image belongs to the extension of this submodule.
+    \lemma member.{u} {X : SchemeSite.{u}} (J : CartierFamily.{u} X) {a : X} {r : Fraction X a} (c : satFamily J (satPoint a) (satFraction {X} (satPoint a) r)) : J a r
+      => transport {FractionSubmodule (X.R a)} (\lam L => L r) (satFractionFamily-equiv.unit-inj $ satFractionFamily-equiv.extend-preimage (satFractionFamily J) a) c
+  }
+
+-- | The saturation of the line bundle of a family is the line bundle of the extension of this family.
+\func satFamily-bundle.{u} {X : SchemeSite.{u}} (J : CartierFamily.{u} X) : Iso {QMod.{u} (SatSite X)} {SatModule J.toLineBundle} {CartierFamily.toLineBundle {satFamily J}}
+  => Iso.composite (Functor.Func-iso {SatModuleFunctor X} (quasiCoherent-iso {X} {J.toLineBundle} {UnsatModule (CartierFamily.toLineBundle {satFamily J})} (familyUnsat J) (familyUnsat.isEquiv {X} {J}))) (CatEquiv.epsilon-iso {SatModule-equiv X} {CartierFamily.toLineBundle {satFamily J}})
+
+-- | The Picard class of the divisor of a family is the class of the line bundle of its inverse.
+\lemma cartierFamilyPicHom-char.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) (J : CartierFamily.{u} X)
+  : cartierFamilyPicHom I ((principalCartierFamilies X).quotHom J) = linePic (CartierFamily.toLineBundle {satFamily (inverseFamily J)})
+  => linePic.char.2 (familyDatum-bundle (satFamily J)) *> pmap (\lam (K : CartierFamily (SatSite X)) => linePic K.toLineBundle) (inv (satFamilyHom X).func-inverse)
+
+-- | Every line bundle on the saturation is isomorphic to the saturation of the line bundle of a family.
+\lemma lineBundle-family.{u} {X : SchemeSite.{u}} (I : IsIntegralSite X) (L : LineBundle.{u} (SatSite X))
+  : ∃ (J : CartierFamily.{u} X) (cartierFamilyPicHom I ((principalCartierFamilies X).quotHom J) = linePic L) (Iso {QMod.{u} (SatSite X)} {SatModule (CartierFamily.toLineBundle {inverseFamily J})} {L})
+  => \case IsEquiv.isSurj (cartierFamilyPicHom-equiv I) (linePic L) \with {
+    | inP (in~ J, p) => \case linePic.char.1 (inv (cartierFamilyPicHom-char I J) *> p) \with {
+      | inP e => inP (J, p, Iso.composite (satFamily-bundle (inverseFamily J)) e)
+    }
+  }

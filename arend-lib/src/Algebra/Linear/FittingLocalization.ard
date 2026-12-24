@@ -1,0 +1,57 @@
+{- | Localizations of finite-dimensional vector spaces.
+ -   If `p : Q -> Q'` inverts an endomorphism `f` of a finite-dimensional space `Q` in the universal way,
+ -   then `p` is surjective, and `Q'` is finite-dimensional ({finite-localization}).
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.FittingDecomposition
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Equiv
+\import Function
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+
+\lemma iterate-natural {R : Ring} {Q Q' : LModule R} {f : LinearMap Q Q} {f' : LinearMap Q' Q'} {p : LinearMap Q Q'} (pf : \Pi (x : Q) -> p (f x) = f' (p x)) (m : Nat) (x : Q)
+  : p (iterateMap f m x) = iterateMap f' m (p x) \elim m
+  | 0 => idp
+  | suc m => pf _ *> pmap f' (iterate-natural pf m x)
+
+\lemma iterate-injective {R : Ring} {Q : LModule R} {f : LinearMap Q Q} (fi : IsInj f) (m : Nat) {x : Q} (p : iterateMap f m x = 0) : x = 0 \elim m
+  | 0 => p
+  | suc m => iterate-injective fi m $ fi $ p *> inv f.func-zro
+
+-- | The localization of a finite-dimensional space is its finite-dimensional quotient.
+\lemma finite-localization {k : DiscreteField} {Q Q' : LModule k} {n : Nat} (Qn : HasDimension Q n) (f : LinearMap Q Q) (f' : LinearMap Q' Q') (f'i : IsInj f') (p : LinearMap Q Q')
+                           (pf : \Pi (x : Q) -> p (f x) = f' (p x)) (pk : \Pi {x : Q} -> p x = 0 -> ∃ (m : Nat) (iterateMap f m x = 0))
+                           (ps : \Pi (y : Q') -> ∃ (m : Nat) (x : Q) (iterateMap f' m y = p x)) : \Sigma (IsSurj p) (∃ (m : Nat) (HasDimension Q' m)) \elim Qn
+  | inP (l,lb) => \case fitting-decomposition-field k.eitherZeroOrInv lb f \with {
+    | inP (i,_,(split,bij)) =>
+      \have | kernel {x : Q} (e : iterateMap f i x = 0) : p x = 0 => iterate-injective f'i i $ inv (iterate-natural {_} {_} {_} {f} {f'} {p} pf i x) *> pmap p e *> p.func-zro
+            | surj : IsSurj p => \lam y => \case ps y \with {
+              | inP (m,x,e) => \case IsEquiv.isSurj split x \with {
+                | inP (s,q) => \case fittingIndex-fromImage.power-surj bij s.2.2 {m} \with {
+                  | inP (w,_,h) => inP (w, inv $ AddGroup.fromZero $ iterate-injective f'i m $ (iterateMap f' m).func-minus *> pmap2 (-)
+                      (e *> pmap p (inv q) *> p.func-+ *> pmap (`+ _) (kernel s.1.2) *> zro-left) (inv (iterate-natural {_} {_} {_} {f} {f'} {p} pf m w) *> pmap p h) *> negative-right)
+                }
+              }
+            }
+            | reverse {x : Q} (e : p x = 0) : iterateMap f i x = 0 => \case IsEquiv.isSurj split x \with {
+              | inP (s,q) => \have ps2 : p s.2.1 = 0 => inv zro-left *> pmap (`+ _) (inv (kernel s.1.2)) *> inv p.func-+ *> pmap p q *> e
+                             \in \case pk ps2 \with {
+                               | inP (m,h) => pmap (iterateMap f i) (inv q *> pmap (_ +) (fittingIndex-fromImage.power-inj bij s.2.2 h) *> zro-right) *> s.1.2
+                             }
+            }
+      \in \case dimension-rank (iterateMap f i) (inP (l,lb)) (inP (l,lb)) \with {
+        | inP (_,_,_,_,_,kd,_,_) => (surj, dimension-cokernel {k} {IModule (KernelLModule (iterateMap f i))} {Q} {Q'} (IModule.embed {KernelLModule (iterateMap f i)}) p surj
+            (\lam u => kernel u.2) (\lam {v} e => inP ((v, reverse e), idp)) kd (inP (l,lb)))
+      }
+  }

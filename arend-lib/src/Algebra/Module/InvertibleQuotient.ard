@@ -1,0 +1,243 @@
+{- | Quotients of invertible submodules of fractions.
+ -   Let `J` be an invertible submodule of fractions of `A`, and let `I` be an ideal such that `A/I` is zero-dimensional.
+ -   Then `J` is principal modulo `I`: there are `x` in `J` and `y` in `J⁻¹` such that `x y` belongs to `1 + I` ({invertible-principalModulo}).
+ -   It follows that `J / I J` is isomorphic to `A / I`: the isomorphism is the multiplication by `x`, and its inverse is the multiplication by `y`.
+ -}
+
+\import Algebra.Field
+\import Algebra.Group
+\import Algebra.Linear.Dimension
+\import Algebra.Linear.TorsionModule
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.InvertibleSubmodule
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Quotient
+\import Algebra.Module.SubLModule
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.TotalFractions
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.ZeroDimensional
+\import Algebra.Semiring
+\import Function
+\import Relation.Equivalence
+\import Set.Fin
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set (⊆)
+\open Monoid
+
+-- | A bilinear map with values in a quotient of the ring of scalars.
+\record RingPairing {A L : CRing} (h : RingHom A L) (M N : LModule A) (\coerce pairing : M -> N -> L)
+  | pairing-+-left {x x' : M} {y : N} : pairing (x + x') y = pairing x y + pairing x' y
+  | pairing-+-right {x : M} {y y' : N} : pairing x (y + y') = pairing x y + pairing x y'
+  | pairing-*c-left {a : A} {x : M} {y : N} : pairing (a *c x) y = h a * pairing x y
+  | pairing-*c-right {a : A} {x : M} {y : N} : pairing x (a *c y) = h a * pairing x y
+
+-- | If the values of a pairing generate the unit ideal of a zero-dimensional ring, then 1 is a value.
+\lemma pairing-unit {A L : CRing} {h : RingHom A L} (hs : IsSurj h) (zd : L.IsZeroDimensional) {M N : LModule A} (B : RingPairing h M N) (l : Array (\Sigma M N))
+                    (l1 : Ideal.closure {L} {Fin l.len} (\lam j => B (l j).1 (l j).2) 1) : ∃ (x : M) (y : N) (B x y = 1)
+  => \case partial l \with {
+    | inP (x,y,ee,r) =>
+      \let e => B x y
+      \in \case Ideal.closure-univ {L} {Fin l.len} {\lam j => B (l j).1 (l j).2} {Ideal.radical {annihilator (1 - e)}} r l1 \with {
+        | inP (n,p) => inP (x, y, inv $ AddGroup.fromZero $ inv ide-left *> pmap (`* _) (inv pow_ide) *> p)
+      }
+  }
+  \where {
+    \func annihilator {L : CRing} (e : L) : Ideal L \cowith
+      | contains a => a * e = 0
+      | contains_zro => zro_*-left
+      | contains_+ p q => rdistr *> pmap2 (+) p q *> zro-left
+      | ideal-left p => *-assoc *> pmap (_ *) p *> zro_*-right
+
+    \lemma expand {A L : CRing} {h : RingHom A L} {M N : LModule A} {B : RingPairing h M N} {a b a' b' : A} {x x' : M} {y y' : N}
+      : B (a *c x + b *c x') (a' *c y + b' *c y') = h a * (h a' * B x y) + h a * (h b' * B x y') + (h b * (h a' * B x' y) + h b * (h b' * B x' y'))
+      => B.pairing-+-left *> pmap2 (+) (B.pairing-*c-left *> pmap (_ *) (B.pairing-+-right *> pmap2 (+) B.pairing-*c-right B.pairing-*c-right) *> ldistr)
+                                       (B.pairing-*c-left *> pmap (_ *) (B.pairing-+-right *> pmap2 (+) B.pairing-*c-right B.pairing-*c-right) *> ldistr)
+
+    \lemma combine {L : CRing} {e d c u p r : L} (ee : e * e = e) (dd : d * d = d) (cu : c * u = d)
+      : e * (e * e) + e * ((1 - e) * d * c * p) + ((1 - e) * d * (e * r) + (1 - e) * d * ((1 - e) * d * c * u)) = e + (1 - e) * d
+      => \have | z : e * (1 - e) = 0 => equation.cRing {ee}
+               | i : (1 - e) * (1 - e) = 1 - e => equation.cRing {ee}
+         \in pmap2 (+) (pmap2 (+) (pmap (e *) ee *> ee) (equation.cRing *> pmap (`* (d * c * p)) z *> zro_*-left) *> zro-right)
+              (pmap2 (+) (equation.cRing *> pmap (`* (d * r)) z *> zro_*-left) (equation.cRing *> pmap2 (*) i (pmap2 (*) dd cu *> dd)) *> zro-left)
+
+    \lemma pairing-zero {A L : CRing} {h : RingHom A L} {M N : LModule A} {B : RingPairing h M N} {y : N} : B 0 y = 0
+      => pmap (B __ y) (inv M.*c_zro-left) *> B.pairing-*c-left *> pmap (`* _) h.func-zro *> zro_*-left {_} {B 0 y}
+
+    \lemma partial (l : Array (\Sigma M N)) : ∃ (x : M) (y : N) (B x y * B x y = B x y) (\Pi (j : Fin l.len) -> ∃ (m : Nat) (pow (B (l j).1 (l j).2) m * (1 - B x y) = 0)) \elim l
+      | nil => inP (0, 0, pmap (`* _) pairing-zero *> zro_*-left *> inv pairing-zero, \case __ \with {})
+      | (x,y) :: l => \case partial l, zeroDimensional-char 0 2 zd (B x y) \with {
+        | _, inP (_,0,k/=0,_,_,_) => absurd (k/=0 idp)
+        | inP (f,g,ee,r), inP (d,suc k,_,dd,div1,div2) => \case hs (B f g), hs d, hs (pow (B x y) k * div1.inv) \with {
+          | inP (e',he), inP (d',hd), inP (c',hc) =>
+            \let | e => B f g
+                 | u => B x y
+                 | c => pow u k * div1.inv
+                 | cu : c * u = d => equation.cRing {div1.inv-right}
+                 | h1 (a : L) (a' : A) (p : h a' = a) : h (1 - a') = 1 - a => h.func-minus *> pmap2 (-) h.func-ide p
+                 | hed : h ((1 - e') * d') = (1 - e) * d => h.func-* *> pmap2 (*) (h1 e e' he) hd
+                 | hedc : h ((1 - e') * d' * c') = (1 - e) * d * c => h.func-* *> pmap2 (*) hed hc
+                 | value : B (e' *c f + ((1 - e') * d') *c x) (e' *c g + ((1 - e') * d' * c') *c y) = e + (1 - e) * d
+                   => expand *> pmap2 (+) (pmap2 (+) (pmap2 (*) he (pmap (`* _) he)) (pmap2 (*) he (pmap (`* _) hedc))) (pmap2 (+) (pmap2 (*) hed (pmap (`* _) he)) (pmap2 (*) hed (pmap (`* _) hedc))) *> combine ee dd cu
+            \in inP (_, _, pmap2 (*) value value *> idem ee dd *> inv value, \case \elim __ \with {
+              | 0 => inP (suc k, pmap (\lam z => _ * (1 - z)) value *> kill0 dd (inv div2.inv-right))
+              | suc j => \case r j \with {
+                | inP (m,q) => inP (m, pmap (\lam z => _ * (1 - z)) value *> kill q)
+              }
+            })
+        }
+      }
+
+    \lemma idem {L : CRing} {e d : L} (ee : e * e = e) (dd : d * d = d) : (e + (1 - e) * d) * (e + (1 - e) * d) = e + (1 - e) * d
+      => equation.cRing {ee, dd}
+
+    \lemma kill {L : CRing} {e d u : L} (p : u * (1 - e) = 0) : u * (1 - (e + (1 - e) * d)) = 0
+      => equation.cRing {p}
+
+    \lemma kill0 {L : CRing} {e d u w : L} (dd : d * d = d) (p : u = d * w) : u * (1 - (e + (1 - e) * d)) = 0
+      => rewrite p (equation.cRing {dd})
+  }
+
+-- | The ideal of elements of a ring which belong to a submodule of fractions.
+\func integralIdeal {A : CRing} (I : FractionSubmodule A) : Ideal A \cowith
+  | contains a => I (fraction a)
+  | contains_zro => transportInv I fraction.func-zro I.contains_zro
+  | contains_+ p q => transportInv I fraction.func-+ (I.contains_+ p q)
+  | ideal-left p => transportInv I fraction.func-* (I.contains_*c p)
+
+-- | A submodule is principal modulo an ideal if it is generated by an element `x` modulo the ideal.
+\type IsPrincipalModulo {A : CRing} (J I : FractionSubmodule A) : \Prop
+  => ∃ (x y : TotalFractions A) (J x) (colonInverse J y) (a : A) (fraction a = y * {TotalFractions A} x) (I (fraction (1 - a)))
+
+-- | An invertible submodule is principal modulo an ideal with a zero-dimensional quotient.
+\lemma invertible-principalModulo {A : CRing} {J I : FractionSubmodule A} (Ji : IsInvertibleSubmodule J) (zd : CRing.IsZeroDimensional {FactorRing (integralIdeal I)}) : IsPrincipalModulo J I
+  => \case invertible-locally Ji \with {
+    | inP (l,p) => \case FinSet.finiteAC (\lam (j : Fin l.len) => (l j).2.2) \with {
+      | inP w => \case pairing-unit {A} {FactorRing (integralIdeal I)} {factorHom} (\lam x => \case \elim x \with { | in~ a => inP (a,idp) }) zd (evaluation J I) (\new Array (\Sigma (IModule J) (IModule (colonInverse J))) l.len \lam j => (((w j).1, (w j).3), ((w j).2, (w j).4)))
+          (inP (\new Array (\Sigma (FactorRing (integralIdeal I)) (Fin l.len)) l.len \lam j => (factorHom (l j).1, j),
+            pmap (factorHom {integralIdeal I}) p *> AddMonoidHom.func-BigSum {factorHom {integralIdeal I}} *> pmap (AddMonoid.BigSum {FactorRing (integralIdeal I)}) (exts \lam j => (factorHom {integralIdeal I}).func-* *>
+              pmap (factorHom (l j).1 *) (pmap factorHom $ fraction-inj $ (w j).5 *> *-comm *> inv (evaluation.product {A} {J} ((w j).1, (w j).3) ((w j).2, (w j).4)).2)))) \with {
+        | inP (x,y,e) => inP (x.1, y.1, x.2, y.2, (evaluation.product x y).1, (evaluation.product x y).2, FactorRing.unfequiv {integralIdeal I} {1} (inv e))
+      }
+    }
+  }
+
+-- | The multiplication map from `J` and `J⁻¹` to `A / I`.
+\func evaluation {A : CRing} (J I : FractionSubmodule A) : RingPairing (factorHom {integralIdeal I}) (IModule J) (IModule (colonInverse J)) \cowith
+  | pairing x y => factorHom (product x y).1
+  | pairing-+-left => pmap factorHom $ fraction-inj $ (product _ _).2 *> ldistr *> inv (fraction.func-+ *> pmap2 (+) (product _ _).2 (product _ _).2)
+  | pairing-+-right => pmap factorHom $ fraction-inj $ (product _ _).2 *> rdistr *> inv (fraction.func-+ *> pmap2 (+) (product _ _).2 (product _ _).2)
+  | pairing-*c-left => pmap factorHom $ fraction-inj $ (product _ _).2 *> comm-left *> inv (fraction.func-* *> pmap (_ *) (product _ _).2)
+  | pairing-*c-right => pmap factorHom $ fraction-inj $ (product _ _).2 *> *-assoc *> inv (fraction.func-* *> pmap (_ *) (product _ _).2)
+  \where {
+    \lemma rearrange1 {R : CRing} {u v y : R} : y * u * v = u * v * y
+      => equation.cRing
+
+    \lemma comm-left {R : CRing} {a x y : R} : y * (a * x) = a * (y * x)
+      => equation.cRing
+
+    \lemma product {A : CRing} {J : FractionSubmodule A} (x : IModule J) (y : IModule (colonInverse J)) : \Sigma (a : A) (fraction a = y.1 * x.1)
+      => TruncP.remove (\lam s t => ext $ fraction-inj $ s.2 *> inv t.2) (y.2 x.2)
+  }
+
+-- | An invertible submodule is a retract of a free module of finite rank.
+\lemma invertible-retract {A : CRing} {J : FractionSubmodule A} (Ji : IsInvertibleSubmodule J)
+  : ∃ (n : Nat) (r : LinearMap (ArrayLModule n (RingLModule A)) (IModule J)) (s : LinearMap (IModule J) (ArrayLModule n (RingLModule A))) (\Pi (x : IModule J) -> r (s x) = x)
+  => \case invertible-locally Ji \with {
+    | inP (l,p) => \case FinSet.finiteAC (\lam (j : Fin l.len) => (l j).2.2) \with {
+      | inP w =>
+        \let | xs (j : Fin l.len) : IModule J => ((w j).1, (w j).3)
+             | ys (j : Fin l.len) : IModule (colonInverse J) => ((w j).2, (w j).4)
+             | r : LinearMap (ArrayLModule l.len (RingLModule A)) (IModule J) => \new LinearMap {
+               | func a => AddMonoid.BigSum {IModule J} (\lam j => a j *c xs j)
+               | func-+ {a} {b} => pmap (AddMonoid.BigSum {IModule J}) (exts \lam j => LModule.*c-rdistr {IModule J} {a j} {b j} {xs j}) *> AbMonoid.BigSum_+ {IModule J} {l.len} {\lam j => a j *c xs j} {\lam j => b j *c xs j}
+               | func-*c {a} {b} => pmap (AddMonoid.BigSum {IModule J}) (exts \lam j => LModule.*c-assoc {IModule J} {a} {b j} {xs j}) *> inv (LModule.*c_BigSum-ldistr {IModule J})
+             }
+             | s : LinearMap (IModule J) (ArrayLModule l.len (RingLModule A)) => \new LinearMap {
+               | func x j => (l j).1 * (evaluation.product x (ys j)).1
+               | func-+ => exts \lam j => pmap (_ *) (fraction-inj $ (evaluation.product _ _).2 *> ldistr *> inv (fraction.func-+ *> pmap2 (+) (evaluation.product _ _).2 (evaluation.product _ _).2)) *> ldistr
+               | func-*c => exts \lam j => pmap (_ *) (fraction-inj $ (evaluation.product _ _).2 *> evaluation.comm-left *> inv (fraction.func-* *> pmap (_ *) (evaluation.product _ _).2)) *> evaluation.comm-left
+             }
+        \in inP (l.len, r, s, \lam x => ext $ AddMonoidHom.func-BigSum {IModule.embed {J}} *>
+              pmap (AddMonoid.BigSum {TotalFractions A}) (exts \lam j => pmap (`* _) (fraction.func-* *> pmap (_ *) (evaluation.product x (ys j)).2) *> rearrange *> pmap (`* x.1) (pmap (_ *) (inv (w j).5) *> inv fraction.func-*)) *>
+              inv (Semiring.BigSum-rdistr {TotalFractions A}) *> pmap (`* x.1) (inv (AddMonoidHom.func-BigSum {fraction {A}}) *> pmap fraction (inv p) *> fraction.func-ide) *> ide-left)
+    }
+  }
+  \where
+    \lemma rearrange {R : CRing} {a x y z : R} : a * (y * x) * z = a * (z * y) * x
+      => equation.cRing
+
+-- | The inclusion of submodules.
+\func submoduleInclusion {A : CRing} {K J : FractionSubmodule A} (KJ : K ⊆ J) : LinearMap (IModule K) (IModule J) \cowith
+  | func x => (x.1, KJ x.2)
+  | func-+ => ext idp
+  | func-*c => ext idp
+
+-- | The dimension of the quotient of a submodule over a field of constants.
+\type HasCodimension {k : DiscreteField} {A : CRing} (c : RingHom k A) {K J : FractionSubmodule A} (KJ : K ⊆ J) (n : Nat) : \Prop
+  => HasDimension (QuotientLModule (LModule.pullback c (IModule J)) (ImageLModule (scalarLinear c (submoduleInclusion {A} {K} {J} KJ)))) n
+
+-- | The product with an ideal is a submodule.
+\lemma idealProduct {A : CRing} (J : FractionSubmodule A) {I : FractionSubmodule A} (I1 : I ⊆ principalSubmodule 1) : productSubmodule J I ⊆ J
+  => \lam c => productSubmodule.univ J I J (\lam Jx Iy => \case I1 Iy \with {
+      | inP (a,p) => transport J (pmap (`* _) (inv ide-right *> p) *> *-comm) (J.contains_*c {a} Jx)
+    }) c
+
+-- | If `J` is principal modulo `I`, then `J / J I` and `A / I` have the same dimension.
+\lemma codimension-product {k : DiscreteField} {A : CRing} (c : RingHom k A) {J I : FractionSubmodule A} (I1 : I ⊆ principalSubmodule 1) (P : IsPrincipalModulo J I)
+                           {n : Nat} (d : HasCodimension c {I} {principalSubmodule 1} I1 n) : HasCodimension c {productSubmodule J I} {J} (idealProduct J I1) n \elim P
+  | inP (x,y,Jx,Jy,a,p,Ia) =>
+    \let | P : codimension-product.IsGenerator J I x y a => (Jx,Jy,p,Ia)
+         | O => LModule.pullback c (IModule (principalSubmodule {A} 1))
+         | JI => ImageLModule (scalarLinear c (submoduleInclusion {A} {productSubmodule J I} {J} (idealProduct J I1)))
+         | Q => QuotientLModule (LModule.pullback c (IModule J)) JI
+         | f : LinearMap O Q => \new LinearMap {
+           | func z => quotientClass (z.1 * x, scale z.2 Jx)
+           | func-+ => pmap quotientClass $ ext rdistr
+           | func-*c => pmap quotientClass $ ext *-assoc
+         }
+         | fz {z : O} (e : ImageLModule (scalarLinear c (submoduleInclusion {A} {I} {principalSubmodule 1} I1)) z) : f z = 0 => \case \elim e \with {
+           | inP (w,q) => classZero {k} {LModule.pullback c (IModule J)} JI {z.1 * x, scale z.2 Jx} $ inP ((z.1 * x, transport (productSubmodule J I) *-comm $ productSubmodule.superset J I Jx $ transport I (pmap __.1 q) w.2), ext idp)
+         }
+    \in dimension-equiv {k} {QuotientLModule O (ImageLModule (scalarLinear c (submoduleInclusion {A} {I} {principalSubmodule 1} I1)))} {Q} (quotientLift _ f fz)
+          (quotientLift-equiv _ f fz (\lam {z} e => \case quotientClass-zero.1 e \with {
+            | inP (w,q) => inP ((z.1, back P z.2 $ transport (productSubmodule J I) (pmap __.1 q) w.2), ext idp)
+          }) \lam v => \case quotientClass-surj v \with {
+            | inP (w,q) => inP ((y * w.1, unitSubmodule-char.2 (Jy w.2)), quotientClass-equal {k} {LModule.pullback c (IModule J)} {JI} (inP (((y * w.1) * x - w.1, difference P w.2), ext idp)) *> q)
+          }) d
+  \where {
+    \lemma scale {A : CRing} {J : FractionSubmodule A} {z x : TotalFractions A} (Oz : principalSubmodule 1 z) (Jx : J x) : J (z * x) \elim Oz
+      | inP (a,p) => transport J (pmap (`* x) $ inv ide-right *> p) (J.contains_*c {a} Jx)
+
+    \type IsGenerator {A : CRing} (J I : FractionSubmodule A) (x y : TotalFractions A) (a : A) : \Prop
+      => \Sigma (J x) (colonInverse J y) (fraction a = y * x) (I (fraction (1 - a)))
+
+    \lemma absorb {A : CRing} {J I : FractionSubmodule A} {y : TotalFractions A} (Jy : colonInverse J y) {z : TotalFractions A} (c : productSubmodule J I z) : I (z * y)
+      => productSubmodule.univ J I (multiplierSubmodule I y) (\lam {u} {v} Ju Iv => \case Jy Ju \with {
+        | inP (b,q) => transport I (pmap (`* v) q *> evaluation.rearrange1) (I.contains_*c {b} Iv)
+      }) c
+
+    \lemma back {A : CRing} {J I : FractionSubmodule A} {x y : TotalFractions A} {a : A} (P : IsGenerator J I x y a) {z : TotalFractions A} (Oz : principalSubmodule 1 z) (c : productSubmodule J I (z * x)) : I z
+      => transport I (pmap (_ +) (pmap (z *) (fraction.func-minus *> pmap (`- _) fraction.func-ide)) *> sum-lem P.3) $ I.contains_+ (absorb P.2 c) (scale Oz P.4)
+
+    \lemma sum-lem {R : CRing} {z x y a : R} (p : a = y * x) : z * x * y + z * (1 - a) = z
+      => equation.cRing {p}
+
+    \lemma difference {A : CRing} {J I : FractionSubmodule A} {x y : TotalFractions A} {a : A} (P : IsGenerator J I x y a) {w : TotalFractions A} (Jw : J w) : productSubmodule J I ((y * w) * x - w)
+      => transport (productSubmodule J I) (pmap negative (pmap (w *) (fraction.func-minus *> pmap (`- _) fraction.func-ide)) *> diff-lem P.3) $
+          SubLModule.contains_negative {productSubmodule J I} $ productSubmodule.superset J I Jw P.4
+
+    \lemma diff-lem {R : CRing} {w x y a : R} (p : a = y * x) : negative (w * (1 - a)) = (y * w) * x - w
+      => equation.cRing {p}
+  }

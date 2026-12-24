@@ -1,0 +1,111 @@
+{- | Graded rings which are discrete domains.
+ -   Let `B` be a graded ring with a regular element `y_i` of degree 1.
+ -   If the ring of fractions of degree 0 with powers of `y_i` in the denominators is a discrete domain, then so is `B` ({graded-discreteDomain}).
+ -   Indeed, the homomorphism {gradedTwist} to the ring of polynomials over this ring which maps a homogeneous element `b` of degree `n` to `(b / y_i^n) t^n` is injective,
+ -   and the ring of polynomials over a non-trivial discrete domain is a discrete domain ({poly-discreteDomain}).
+ -}
+
+\import Algebra.Domain
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.FiniteChart
+\import Algebra.Ring.Graded.Weight
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.DiscreteDomain
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Set
+\import Paths
+\import Paths.Meta
+\open Monoid
+\open SubMonoid
+
+-- | A non-trivial discrete domain has decidable equality and no zero divisors.
+\func discreteDomainRing (A : CRing) (d : IsDiscreteDomain A) (n : 0 /= {A} 1) : IntegralDomain.Dec \cowith
+  | CRing => A
+  | zro/=ide => n
+  | decideEq x y => \case d (x - y) \with {
+    | byLeft p => yes $ A.fromZero p
+    | byRight (q,_) => no \lam p => q $ A.toZero p
+  }
+  | zeroProduct {x} {y} p => \case d x \with {
+    | byLeft q => byLeft q
+    | byRight (_,r) => byRight $ r $ p *> inv A.zro_*-right
+  }
+
+\lemma poly-discreteDomain {A : CRing} (d : IsDiscreteDomain A) (n : 0 /= {A} 1) : IsDiscreteDomain (PolyAlgebra A)
+  => IsDiscreteDomain.fromDomain $ PolyDecIntegralDomain $ discreteDomainRing A d n
+
+{- | An additive map `f` from `B` to a ring `A` which is multiplicative on homogeneous elements determines a homomorphism to polynomials over `A`.
+ -   It maps a homogeneous element `b` of degree `n` to `f(b) t^n`.
+ -}
+\func gradedTwist {B : GradedCRing} {A : CRing} (f : AddGroupHom B A) (f1 : f 1 = 1) (f* : \Pi {n m : Nat} {a b : B} -> isHomogen a n -> isHomogen b m -> f (a * b) = f a * f b) : RingHom B (PolyAlgebra A) \cowith
+  | func => twist f
+  | func-+ => (twist f).func-+
+  | func-ide => on-homogen f B.homogen-ide *> pmap (padd 0) f1
+  | func-* {a} {b} => graded-ind (\lam a => twist f (a * b) = twist f a * twist f b)
+      (\lam {a} {a'} p q => pmap (twist f) rdistr *> (twist f).func-+ *> pmap2 (+) p q *> inv rdistr *> pmap (* twist f b) (inv (twist f).func-+))
+      (\lam {n} {a} ah => graded-ind (\lam b => twist f (a * b) = twist f a * twist f b)
+        (\lam {b} {b'} p q => pmap (twist f) ldistr *> (twist f).func-+ *> pmap2 (+) p q *> inv ldistr *> pmap (twist f a *) (inv (twist f).func-+))
+        (\lam {m} {b} bh => on-homogen f (homogen-* ah bh) *> pmap (monomial __ (n Nat.+ m)) (f* ah bh) *> inv (pmap2 (*) (on-homogen f ah) (on-homogen f bh) *> monomial-*)) b) a
+  \where {
+    \func twist {B : GradedCRing} {A : CRing} (f : AddGroupHom B A) : AddGroupHom B (PolyAlgebra A)
+      => weightedSumHom {B} {PolyAlgebra A} (polyHom AddGroupHom.∘ f) (monomial 1)
+
+    \lemma on-homogen {B : GradedCRing} {A : CRing} (f : AddGroupHom B A) {b : B} {n : Nat} (bh : isHomogen b n) : twist f b = monomial (f b) n
+      => weightedSum-homogen {B} {PolyAlgebra A} {polyHom AddGroupHom.∘ f} {monomial 1} bh *> constant-monomial
+
+    \lemma constant-monomial {R : CRing} {a : R} {n : Nat} : polyHom a * monomial 1 n = monomial a n
+      => monomial-* {R} {a} {1} {0} {n} *> pmap2 monomial ide-right zro-left
+
+    \lemma monomial-* {R : CRing} {a b : R} {n m : Nat} : monomial a n * monomial b m = monomial (a * b) (n Nat.+ m) \elim n
+      | 0 => inv PolyRing.*c_* *> *c_monomial
+      | suc n => pmap2 (\lam (x y : Poly R) => padd x 0 + y) monomial-* PolyRing.zro_*c *> zro-right
+  }
+
+\lemma gradedTwist-inj {B : GradedCRing} {A : CRing} {f : AddGroupHom B A} (fi : \Pi {n : Nat} {b : B} -> isHomogen b n -> f b = 0 -> b = 0) {b : B} (e : gradedTwist.twist f b = 0) : b = 0
+  => \case homogen-decomp b \with {
+    | inP (l,lh,p) => inv p *> B.BigSum_zro \lam j =>
+        fi (lh j) $ inv (coef f l j) *> pmap (polyCoef __ j) (inv (weightedSum.char {B} {PolyAlgebra A} {polyHom AddGroupHom.∘ f} {monomial 1} lh) *> pmap (gradedTwist.twist f) p *> e)
+  }
+  \where
+    \lemma coef {B : AddPointed} {A : CRing} (f : B -> A) (l : Array B) (j : Fin l.len) : polyCoef (weightedSum.value {B} {PolyAlgebra A} (\lam b => polyHom (f b)) (monomial 1) l) j = f (l j)
+      => polyCoef_BigSum *> A.BigSum-unique {map (polyCoef __ j) (\lam (j : Fin l.len) => polyHom (f (l j)) * monomial 1 j)} j (\lam i j/=i => pmap (polyCoef __ j) gradedTwist.constant-monomial *> polyCoef_monomial/= \lam p => j/=i $ fin_nat-inj $ inv p) *>
+          pmap (polyCoef __ j) gradedTwist.constant-monomial *> polyCoef_monomial
+
+\lemma gradedTwist-domain {B : GradedCRing} {A : CRing} (f : AddGroupHom B A) (f1 : f 1 = 1) (f* : \Pi {n m : Nat} {a b : B} -> isHomogen a n -> isHomogen b m -> f (a * b) = f a * f b)
+                          (fi : \Pi {n : Nat} {b : B} -> isHomogen b n -> f b = 0 -> b = 0) (d : IsDiscreteDomain A) (n : 0 /= {A} 1) : IsDiscreteDomain B
+  => discreteDomain-embed (gradedTwist f f1 f*) (gradedTwist-inj fi) (poly-discreteDomain d n)
+
+\lemma graded-discreteDomain.{u} {k : CRing.{u}} {B : GradedCRing.{u}} (C : GradedPair k B) (w : C.weight = 1) (i : Fin 2) (yr : B.IsRegularElem (C.coord i))
+                                 (d : IsDiscreteDomain (C.chart i)) (n : AddPointed.zro {C.chart i} /= Pointed.ide {C.chart i}) : IsDiscreteDomain B
+  => gradedTwist-domain {B} {C.chart i} (project C i) project-ide (project-* w)
+      (\lam {n} {b} bh e => localization-regular-inj LocRing.isLocalization yr $ cancel-power {C.ambient i} {locR (C.coord i)} {C.coordInverse i} {locR b} (C.coordInverse-right i) n (inv (project-value w bh) *> pmap __.1 e) *> inv (RingHom.func-zro {locR {B} {powers (C.coord i)}})) d n
+  \where {
+    \lemma project-value (w : C.weight = 1) {b : B} {n : Nat} (bh : isHomogen b n) : (project C i b).1 = locR {B} {powers (C.coord i)} b * pow (C.coordInverse i) n
+      => project.on-multiple {k} {B} {C} {i} {b} {n} $ transport (isHomogen b) (inv $ pmap (Nat.* n) w *> NatSemiring.ide-left) bh
+
+    \lemma project-ide : project C i 1 = Pointed.ide {C.chart i}
+      => ext $ project.on-multiple {k} {B} {C} {i} {1} {0} B.homogen-ide *> ide-right
+
+    \lemma project-* (w : C.weight = 1) {n m : Nat} {a b : B} (ah : isHomogen a n) (bh : isHomogen b m) : project C i (a * b) = project C i a * {C.chart i} project C i b
+      => ext $ project-value w (homogen-* ah bh) *> pmap2 (*) (RingHom.func-* {locR {B} {powers (C.coord i)}} {a} {b}) (pow_+ {C.ambient i} {C.coordInverse i} {n} {m}) *>
+          *-swap {C.ambient i} {locR a} {locR b} {pow (C.coordInverse i) n} {pow (C.coordInverse i) m} *> inv (pmap2 (*) (project-value w ah) (project-value w bh))
+
+    \lemma *-swap {R : CRing} {a b c d : R} : (a * b) * (c * d) = (a * c) * (b * d)
+      => equation.cMonoid
+
+    \lemma cancel-power {R : CRing} {y z a : R} (yz : y * z = 1) (n : Nat) (p : a * pow z n = 0) : a = 0
+      => inv ide-right *> pmap (a *) (inv $ inv (CMonoid.pow_*-comm {R} {z} {y} {n}) *> pmap (pow __ n) (*-comm *> yz) *> pow_ide {_} {n}) *> inv *-assoc *> pmap (* _) p *> R.zro_*-left
+  }

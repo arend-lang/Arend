@@ -1,0 +1,123 @@
+{- | The curve of a curve datum of degree 1 is isomorphic to the finite presentation of the projective scheme of its graded ring ({curveDatum-iso}).
+ -   The elements `chart1`, `chart2`, and `overlap` correspond to the subsets `{ 0 }`, `{ 1 }`, and `{ 0, 1 }`.
+ -}
+
+\import AG.Curve.CurveDatum
+\import AG.Projective
+\import AG.Projective.FiniteProj
+\import AG.SchemeSite
+\import AG.SchemeSite.GluedLine
+\import AG.SchemeSite.SchemeSiteHom
+\import AG.SchemeSite.SchemeSitePrecat
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring.Graded
+\import Algebra.Ring.Graded.Localization
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Category
+\import Category.Functor
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\open Monoid
+\open SubMonoid
+\open projectiveLine-iso
+
+-- | The finite presentation of the projective scheme of the ring of a datum of degree 1.
+\func datumSite.{u} (D : CurveDatum.{u}) (w : D.weight = 1) : SchemeSite.{u}
+  => finiteProjSite D.B (\new Array D.B 2 D.coord) (\lam i => transport (isHomogen (D.coord i)) w (D.coord-homogen i))
+
+\func datumRingIso.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (a : GluePoint) : RingHom (D.curve.site.R a) (SchemeSite.R {datumSite D w} (face a)) \elim a
+  | chart1 => change {_} {faceCarrier w chart1} {carrier chart1} (below w chart1)
+  | chart2 => change {_} {faceCarrier w chart2} {carrier chart2} (below w chart2)
+  | overlap => change {_} {faceCarrier w overlap} {carrier overlap} (below w overlap)
+  \where {
+    \func carrier (a : GluePoint) : ProjCarrier D.B
+      | chart1 => D.chartCarrier 0
+      | chart2 => D.chartCarrier 1
+      | overlap => D.overlapCarrier
+
+    \func faceCarrier (w : D.weight = 1) (a : GluePoint) : ProjCarrier D.B
+      => faceIncl {D.B} (\new Array D.B 2 D.coord) (\lam i => transport (isHomogen (D.coord i)) w (D.coord-homogen i)) (face a)
+
+    \lemma carrier-path (w : D.weight = 1) (a : GluePoint) : (faceCarrier w a).1 = (carrier a).1 \elim a
+      | chart1 => faceProd.single {D.B} {2} {\new Array D.B 2 D.coord} {0}
+      | chart2 => faceProd.single {D.B} {2} {\new Array D.B 2 D.coord} {1}
+      | overlap => pmap (D.coord 0 *) ide-right
+
+    \lemma below (w : D.weight = 1) (a : GluePoint) : faceCarrier w a <= {ProjPreorder D.B} carrier a
+      => inP $ LDiv.make 1 $ ide-right *> inv (carrier-path w a)
+
+    \lemma above (w : D.weight = 1) (a : GluePoint) : carrier a <= {ProjPreorder D.B} faceCarrier w a
+      => inP $ LDiv.make 1 $ ide-right *> carrier-path w a
+
+    \func change {b a : ProjCarrier D.B} (ba : b <= a) : RingHom (HomogenLocRing (powers a.1)) (HomogenLocRing (powers b.1))
+      => Proj.StructureSheaf.Func {a} {b} ba
+
+    \lemma change-comp {c b a : ProjCarrier D.B} {cb : c <= b} {ba : b <= a} (ca : c <= a) {x : HomogenLocRing (powers a.1)} : change cb (change ba x) = change ca x
+      => path (\lam i => inv (Proj.StructureSheaf.Func-o {a} {b} {c} {cb} {ba}) i x) *> pmap (Proj.StructureSheaf.Func {a} {c} __ x) prop-pi
+
+    \lemma change-refl {a : ProjCarrier D.B} (aa : a <= a) {x : HomogenLocRing (powers a.1)} : change aa x = x
+      => pmap (Proj.StructureSheaf.Func {a} {a} __ x) prop-pi *> path (\lam i => Proj.StructureSheaf.Func-id {a} i x)
+
+    \lemma change-equiv {b a : ProjCarrier D.B} (ba : b <= a) (ab : a <= b) : IsEquiv (change ba)
+      => inP \new QEquiv {
+        | ret => change ab
+        | ret_f x => change-comp (<=-refl {ProjPreorder D.B} {a}) *> change-refl _
+        | f_sec x => change-comp (<=-refl {ProjPreorder D.B} {b}) *> change-refl _
+      }
+
+    \lemma isEquiv (w : D.weight = 1) (a : GluePoint) : IsEquiv (datumRingIso D w a) \elim a
+      | chart1 => change-equiv _ (above w chart1)
+      | chart2 => change-equiv _ (above w chart2)
+      | overlap => change-equiv _ (above w overlap)
+
+    \lemma natural (w : D.weight = 1) {a b : GluePoint} (ba : b <= a) (x : D.curve.site.R a)
+      : Functor.Func {SchemeSite.R {datumSite D w}} {face a} {face b} (face-char.1 ba) (datumRingIso D w a x) = datumRingIso D w b (D.curve.site.R.Func ba x) \elim a, b
+      | chart1, chart1 => change-refl _
+      | chart2, chart2 => change-refl _
+      | overlap, overlap => change-refl _
+      | chart1, overlap => change-comp (<=-transitive {ProjPreorder D.B} {faceCarrier w overlap} {carrier overlap} {carrier chart1} (below w overlap) (D.overlap-below 0)) *> inv (change-comp _)
+      | chart2, overlap => change-comp (<=-transitive {ProjPreorder D.B} {faceCarrier w overlap} {carrier overlap} {carrier chart2} (below w overlap) (D.overlap-below 1)) *> inv (change-comp _)
+  }
+
+-- | The identification of the ring of the curve over `a` with the ring over a face with the same product of coordinates.
+\func datumFaceHom.{u} (D : CurveDatum.{u}) (w : D.weight = 1) {S : Face 2} {a : GluePoint} (p : faceProd (\new Array D.B 2 D.coord) S.1 = (datumRingIso.carrier {D} a).1)
+  : RingHom (HomogenLocRing (powers (datumRingIso.carrier {D} a).1)) (SchemeSite.R {datumSite D w} S)
+  => datumRingIso.change {D} {faceCarrier D w S} {datumRingIso.carrier a} (inP $ LDiv.make 1 $ ide-right *> inv p)
+  \where {
+    \func faceCarrier.{u} (D : CurveDatum.{u}) (w : D.weight = 1) (S : Face 2) : ProjCarrier D.B
+      => faceIncl {D.B} (\new Array D.B 2 D.coord) (\lam i => transport (isHomogen (D.coord i)) w (D.coord-homogen i)) S
+
+    \lemma isEquiv.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {S : Face 2} {a : GluePoint} (p : faceProd (\new Array D.B 2 D.coord) S.1 = (datumRingIso.carrier {D} a).1) : IsEquiv (datumFaceHom D w {S} {a} p)
+      => datumRingIso.change-equiv _ $ inP $ LDiv.make 1 $ ide-right *> p
+
+    \lemma natural.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {S T : Face 2} {a b : GluePoint} (p : faceProd (\new Array D.B 2 D.coord) S.1 = (datumRingIso.carrier {D} a).1) (q : faceProd (\new Array D.B 2 D.coord) T.1 = (datumRingIso.carrier {D} b).1)
+                       (ba : datumRingIso.carrier {D} b <= {ProjPreorder D.B} datumRingIso.carrier a) (TS : T <= {FacePreorder 2} S) (x : HomogenLocRing (powers (datumRingIso.carrier {D} a).1))
+      : Functor.Func {SchemeSite.R {datumSite D w}} {S} {T} TS (datumFaceHom D w {S} {a} p x) = datumFaceHom D w {T} {b} q (Proj.StructureSheaf.Func {datumRingIso.carrier a} {datumRingIso.carrier b} ba x)
+      => datumRingIso.change-comp {D} {faceCarrier D w T} {faceCarrier D w S} {datumRingIso.carrier a} (<=-transitive {ProjPreorder D.B} {faceCarrier D w T} {datumRingIso.carrier b} {datumRingIso.carrier a} (inP $ LDiv.make 1 $ ide-right *> inv q) ba) *> inv (datumRingIso.change-comp _)
+
+    -- | The homomorphism preserves fractions with denominator 1.
+    \lemma on-element.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {S : Face 2} {a : GluePoint} (p : faceProd (\new Array D.B 2 D.coord) S.1 = (datumRingIso.carrier {D} a).1)
+                          {x : HomogenLocRing (powers (datumRingIso.carrier {D} a).1)} {b : D.B} (q : x.1 = locR b) : (datumFaceHom D w {S} {a} p x).1 = locR b
+      => pmap (Proj.SpecStructureSheaf.Func _) q *> Localization.lift_inL {LocRing.isLocalization {D.B} {powers (datumRingIso.carrier {D} a).1}}
+
+    -- | The homomorphism preserves equations of the form `x s = b`.
+    \lemma on-fraction.{u} {D : CurveDatum.{u}} {w : D.weight = 1} {S : Face 2} {a : GluePoint} (p : faceProd (\new Array D.B 2 D.coord) S.1 = (datumRingIso.carrier {D} a).1)
+                           {x : HomogenLocRing (powers (datumRingIso.carrier {D} a).1)} {s b : D.B} (q : x.1 * locR s = locR b) : (datumFaceHom D w {S} {a} p x).1 * locR s = locR b
+      => \let | L => LocRing.isLocalization {D.B} {powers (datumRingIso.carrier {D} a).1}
+              | h => Proj.SpecStructureSheaf.Func {datumRingIso.carrier {D} a} {faceCarrier D w S} (inP $ LDiv.make 1 $ ide-right *> inv p)
+         \in pmap (_ *) (inv (Localization.lift_inL {L})) *> inv (RingHom.func-* {h}) *> pmap h q *> Localization.lift_inL {L}
+  }
+
+{- | The curve of a curve datum of degree 1 is isomorphic to the finite presentation of the projective scheme of its ring.
+ -   This presentation consists of the subsets of the set of coordinates.
+ -}
+\func curveDatum-iso.{u} (D : CurveDatum.{u}) (w : D.weight = 1)
+  : Iso {SchemeSitePrecat.{u}} {D.curve.site} {datumSite D w} (satPrehom (orderIso-iso.toPrehom {D.curve.site} {datumSite D w} face face-char face-surj (datumRingIso D w) (datumRingIso.isEquiv w) (datumRingIso.natural w)))
+  => orderIso-iso {D.curve.site} {datumSite D w} face face-char face-surj (datumRingIso D w) (datumRingIso.isEquiv w) (datumRingIso.natural w)
