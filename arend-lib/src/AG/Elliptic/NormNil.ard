@@ -1,0 +1,144 @@
+{- | The norm `N(p + q y) = p^2 - h p q - g q^2` of the affine coordinate ring of a Weierstrass curve detects nilpotence.
+ -   * {polyValue-reduced}: over a reduced ring, `N(p + q y) = 0` implies `p = q = 0`.
+ -     If `p` has degree `f` and `q` has degree `e`, then the coefficient of `x^{2f}` in the norm is the square of the leading coefficient of `p` when `f ≥ e + 2` ({polyValue-topP}),
+ -     and the coefficient of `x^{2e+3}` is minus the square of the leading coefficient of `q` otherwise ({polyValue-topQ}).
+ -   * {norm-nil}: every coefficient of `p` and `q` lies in the radical of the content ideal of `N(p + q y)`.
+ -   * {affineNorm-map}: the norm commutes with base change.
+ -}
+
+\import AG.Elliptic.Charts
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.ContentIdeal
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Relation.Equivalence
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\open affineNorm
+
+-- | A ring is reduced if its only element with a vanishing square is zero.
+\type IsReducedRing (S : CRing) : \Prop
+  => \Pi {a : S} -> a * a = 0 -> a = 0
+
+\lemma polyCoef-minus3 {S : Ring} {U V T : Poly S} {k : Nat} : polyCoef (U - V - T) k = polyCoef U k - polyCoef V k - polyCoef T k
+  => polyCoef_+ *> pmap2 (+) (polyCoef_+ *> pmap (_ +) polyCoef_negative) polyCoef_negative
+
+\func polyX {S : Ring} : Poly S => padd 1 0
+
+-- | The polynomial `h = a1 x + a3`.
+\func polyH {S : CRing} (W : WeierstrassCoefs S) : Poly S
+  => polyHom W.coef1 * polyX + polyHom W.coef3
+
+-- | The polynomial `g = x^3 + a2 x^2 + a4 x + a6`.
+\func polyG {S : CRing} (W : WeierstrassCoefs S) : Poly S
+  => polyX * polyX * polyX + polyHom W.coef2 * polyX * polyX + polyHom W.coef4 * polyX + polyHom W.coef6
+
+\lemma polyValue-split {S : CRing} {W : WeierstrassCoefs S} {p q : Poly S} : polyValue W p q = p * p - polyH W * p * q - polyG W * q * q
+  => idp
+
+\lemma polyH-degree {S : CRing} {W : WeierstrassCoefs S} : degree<= (polyH W) 1
+  => degree<=_+ {S} {polyHom W.coef1 * polyX} {polyHom W.coef3} {1} (degree<=_* {S} {polyHom W.coef1} {polyX} {0} {1} idp idp) ()
+
+\lemma polyG-degree {S : CRing} {W : WeierstrassCoefs S} : degree<= (polyG W) 3
+  => \let | X : Poly S => polyX
+          | d1 : degree<= (X * X * X) 3 => degree<=_* {S} {X * X} {X} {2} {1} (degree<=_* {S} {X} {X} {1} {1} idp idp) idp
+          | d2 : degree<= (polyHom W.coef2 * X * X) 3 => degree<=-trans {S} {polyHom W.coef2 * X * X} {2} {3} (degree<=_* {S} {polyHom W.coef2 * X} {X} {1} {1} (degree<=_* {S} {polyHom W.coef2} {X} {0} {1} idp idp) idp) linarith
+          | d3 : degree<= (polyHom W.coef4 * X) 3 => degree<=-trans {S} {polyHom W.coef4 * X} {1} {3} (degree<=_* {S} {polyHom W.coef4} {X} {0} {1} idp idp) linarith
+          | d4 : degree<= (polyHom W.coef6) 3 => ()
+     \in degree<=_+ {S} {X * X * X + polyHom W.coef2 * X * X + polyHom W.coef4 * X} {polyHom W.coef6} {3}
+          (degree<=_+ {S} {X * X * X + polyHom W.coef2 * X * X} {polyHom W.coef4 * X} {3} (degree<=_+ {S} {X * X * X} {polyHom W.coef2 * X * X} {3} d1 d2) d3) d4
+
+\lemma polyG-lead {S : CRing} {W : WeierstrassCoefs S} : polyCoef (polyG W) 3 = 1
+  => \let | X : Poly S => polyX
+          | c1 : polyCoef {S} (X * X * X) 3 = 1 => leadCoef-product {S} {X * X} {X} {2} {1} (degree<=_* {S} {X} {X} {1} {1} idp idp) idp *>
+                pmap (`* _) (leadCoef-product {S} {X} {X} {1} {1} idp idp) *> simplify
+          | c2 : polyCoef (polyHom W.coef2 * X * X) 3 = 0 => degree<=.toCoefs (polyHom W.coef2 * X * X) 2 (degree<=_* {S} {polyHom W.coef2 * X} {X} {1} {1} (degree<=_* {S} {polyHom W.coef2} {X} {0} {1} idp idp) idp) {3} linarith
+          | c3 : polyCoef (polyHom W.coef4 * X) 3 = 0 => degree<=.toCoefs (polyHom W.coef4 * X) 1 (degree<=_* {S} {polyHom W.coef4} {X} {0} {1} idp idp) {3} linarith
+     \in polyCoef_+ {S} {X * X * X + polyHom W.coef2 * X * X + polyHom W.coef4 * X} {polyHom W.coef6} {3} *>
+          pmap (`+ 0) (polyCoef_+ {S} {X * X * X + polyHom W.coef2 * X * X} {polyHom W.coef4 * X} {3} *> pmap2 (+) (polyCoef_+ {S} {X * X * X} {polyHom W.coef2 * X * X} {3} *> pmap2 (+) c1 c2) c3) *> simplify
+
+-- | If `f ≥ e + 2`, then the coefficient of `x^{2f}` in `N(p + q y)` is the square of the leading coefficient of `p`.
+\lemma polyValue-topP {S : CRing} {W : WeierstrassCoefs S} {p q : Poly S} {f e : Nat} (dp : degree<= p f) (dq : degree<= q e) (fe : e + 2 <= f)
+  : polyCoef (polyValue W p q) (f + f) = polyCoef p f * polyCoef p f
+  => polyCoef-minus3 *> pmap2 (\lam a b => polyCoef (p * p) (f + f) - a - b)
+      (degree<=.toCoefs _ (1 + f + e) (degree<=_* {S} {polyH W * p} {q} (degree<=_* {S} {polyH W} {p} {1} {f} (polyH-degree {S} {W}) dp) dq) linarith)
+      (degree<=.toCoefs _ (3 + e + e) (degree<=_* {S} {polyG W * q} {q} (degree<=_* {S} {polyG W} {q} {3} {e} (polyG-degree {S} {W}) dq) dq) linarith) *>
+     simplify (leadCoef-product dp dp)
+
+-- | If `f ≤ e + 1`, then the coefficient of `x^{2e+3}` in `N(p + q y)` is minus the square of the leading coefficient of `q`.
+\lemma polyValue-topQ {S : CRing} {W : WeierstrassCoefs S} {p q : Poly S} {f e : Nat} (dp : degree<= p f) (dq : degree<= q e) (fe : f <= suc e)
+  : polyCoef (polyValue W p q) (3 + e + e) = negative (polyCoef q e * polyCoef q e)
+  => polyCoef-minus3 *> pmap2 (\lam a b => a - b - polyCoef (polyG W * q * q) (3 + e + e))
+      (degree<=.toCoefs _ (f + f) (degree<=_* dp dp) linarith)
+      (degree<=.toCoefs _ (1 + f + e) (degree<=_* {S} {polyH W * p} {q} (degree<=_* {S} {polyH W} {p} {1} {f} (polyH-degree {S} {W}) dp) dq) linarith) *>
+     pmap (\lam a => 0 - 0 - a) (leadCoef-product {S} {polyG W * q} {q} {3 + e} {e} (degree<=_* {S} {polyG W} {q} {3} {e} (polyG-degree {S} {W}) dq) dq *> pmap (`* _) (leadCoef-product {S} {polyG W} {q} {3} {e} (polyG-degree {S} {W}) dq *> pmap (`* _) (polyG-lead {S} {W}) *> ide-left)) *> simplify
+
+-- | Over a reduced ring, the norm of a non-zero element is non-zero.
+\lemma polyValue-reduced {S : CRing} (red : IsReducedRing S) (W : WeierstrassCoefs S) (F E : Nat) {p q : Poly S} (dp : degree< p F) (dq : degree< q E) (N : polyValue W p q = 0)
+  : \Sigma (p = 0) (q = 0) \elim F, E
+  | 0, 0 => (degree<0 dp, degree<0 dq)
+  | suc f, 0 => \have | q=0 : q = 0 => degree<0 dq
+                      | pp : polyCoef p f * polyCoef p f = 0 => inv (leadCoef-product (degree<_degree<= dp) (degree<_degree<= dp)) *> pmap (polyCoef __ (f + f)) (squareOf q=0 N)
+                \in polyValue-reduced red W f 0 (degree<-reduce dp (red pp)) dq N
+  | 0, suc e => \have qq : polyCoef q e * polyCoef q e = 0 => negative=0 $ inv (polyValue-topQ {S} {W} {p} {q} {0} {e} (rewrite (degree<0 dp) ()) (degree<_degree<= dq) zero<=_) *> pmap (polyCoef __ _) N
+                \in polyValue-reduced red W 0 e dp (degree<-reduce dq (red qq)) N
+  | suc f, suc e => \case LinearOrder.dec<_<= f (e + 2) \with {
+    | inl f<e2 => \have qq : polyCoef q e * polyCoef q e = 0 => negative=0 $ inv (polyValue-topQ {S} {W} {p} {q} {f} {e} (degree<_degree<= dp) (degree<_degree<= dq) (<_suc_<= f<e2)) *> pmap (polyCoef __ _) N
+                  \in polyValue-reduced red W (suc f) e dp (degree<-reduce dq (red qq)) N
+    | inr e2<=f => \have pp : polyCoef p f * polyCoef p f = 0 => inv (polyValue-topP {S} {W} {p} {q} {f} {e} (degree<_degree<= dp) (degree<_degree<= dq) e2<=f) *> pmap (polyCoef __ _) N
+                   \in polyValue-reduced red W f (suc e) (degree<-reduce dp (red pp)) dq N
+  }
+  \where
+    \lemma squareOf {S : CRing} {W : WeierstrassCoefs S} {p q : Poly S} (q=0 : q = 0) (N : polyValue W p q = 0) : p * p = 0 \elim q=0
+      | idp => inv (pmap2 (\lam a b => p * p - a - b) (Ring.zro_*-right {PolyAlgebra S} {polyH W * p}) (Ring.zro_*-right {PolyAlgebra S} {polyG W * 0}) *> simplify) *> N
+
+    \lemma negative=0 {S : AddGroup} {a : S} (e : negative a = 0) : a = 0
+      => inv AddGroup.negative-isInv *> pmap negative e *> AddGroup.negative_zro
+
+-- | A polynomial whose coefficients are mapped to zero is mapped to zero.
+\lemma polyMap-zero {R S : Ring} {f : RingHom R S} {p : Poly R} (c : \Pi (n : Nat) -> f (polyCoef p n) = 0) : polyMap f p = 0
+  => degree<=.trivialPoly \lam k _ => polyCoef_polyMap *> c k
+
+-- | The norm commutes with base change.
+\lemma polyValue-map {R S : CRing} (f : RingHom R S) {W : WeierstrassCoefs R} {p q : Poly R}
+  : polyMap f (polyValue W p q) = polyValue (mapCoefs f W) (polyMap f p) (polyMap f q)
+  => affineNorm.value-natural (polyMapRingHom f) {polyHom W.coef1} {polyHom W.coef2} {polyHom W.coef3} {polyHom W.coef4} {polyHom W.coef6} {padd 1 0} {p} {q}
+      idp idp idp idp idp (affineMap.polyMap-var f)
+
+-- | Every coefficient of `p` and `q` is nilpotent modulo the coefficients of the norm `N(p + q y)`.
+\lemma norm-nil {R : CRing} (W : WeierstrassCoefs R) (p q : Poly R) (n : Nat)
+  : \Sigma (Ideal.radical {contentIdeal (polyValue W p q)} (polyCoef p n)) (Ideal.radical {contentIdeal (polyValue W p q)} (polyCoef q n))
+  => \let | I => contentIdeal (polyValue W p q)
+          | J => I.radical
+          | f : RingHom R (FactorRing J) => factorHom
+          | red : IsReducedRing (FactorRing J) => \lam {a} => \case \elim a \with {
+            | in~ x => \lam e => FactorRing.fequiv0 $ I.radical_square $ FactorRing.unfequiv0 e
+          }
+          | zero (t : Poly R) (c : \Pi (k : Nat) -> J (polyCoef t k)) : polyMap f t = 0 => polyMap-zero \lam k => FactorRing.fequiv0 (c k)
+          | N' => inv (polyValue-map f) *> zero (polyValue W p q) (\lam k => Ideal.radical-superset {I} (contentIdeal-coef k))
+     \in \case degree<-exists p, degree<-exists q \with {
+       | inP (F,dp), inP (E,dq) => \have r => polyValue-reduced red (mapCoefs f W) F E (degree<_polyMap {f} dp) (degree<_polyMap {f} dq) N'
+                                 \in (FactorRing.unfequiv0 $ inv polyCoef_polyMap *> pmap (polyCoef __ n) r.1, FactorRing.unfequiv0 $ inv polyCoef_polyMap *> pmap (polyCoef __ n) r.2)
+     }
+
+-- | The norm commutes with base change.
+\lemma affineNorm-map {R S : CRing} (f : RingHom R S) {W : WeierstrassCoefs R} (a : AffineWeierstrassRing W)
+  : affineNorm (mapCoefs f W) (affineMap f W a) = polyMap f (affineNorm W a)
+  => \case affineNorm.split a \with {
+    | inP (p,q,e) => rewrite e $ pmap (affineNorm (mapCoefs f W)) (RingHom.func-+ {affineMap f W} *> pmap2 (+) (affineMap.on-line p) (RingHom.func-* {affineMap f W} *> pmap2 (*) (affineMap.on-line q) affineMap.on-coordY)) *>
+        affineNorm-value (polyMap f p) (polyMap f q) *> inv (polyValue-map f) *> pmap (polyMap f) (inv (affineNorm-value p q))
+  }

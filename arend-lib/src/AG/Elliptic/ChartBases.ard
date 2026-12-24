@@ -1,0 +1,36 @@
+{- | Bases of the fibres of the charts of a Weierstrass curve over the base ring.
+ -   * {affine-modBasis}: `1, x, x^2` form a basis of `A_Z / y`;
+ -   * {infinity-modBasis}: `1, x', x'^2` form a basis of `A_Y / z'`.
+ -}
+
+\import AG.Elliptic.Charts
+\import AG.Projective.WeierstrassChart
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly.PlaneQuotient
+\import Algebra.Ring.QuotientMinors
+\import Algebra.Ring.WeierstrassForm
+\import Function.Meta
+\open Monoid(pow)
+
+-- | The powers `1, x, x^2` form a basis of `A_Z / y` over the base ring.
+\lemma affine-modBasis {R : CRing} (W : WeierstrassCoefs R)
+  : \Sigma (IsModSpan (AffineWeierstrassRing.scalars W) (affineMonomials W) (AffineWeierstrassRing.coordY W))
+           (IsModIndep (AffineWeierstrassRing.scalars W) (affineMonomials W) (AffineWeierstrassRing.coordY W))
+  => quotient-modBasis {R} {AffineWeierstrassRing W} {FactorRing (Ideal.closure1 {AffineWeierstrassRing W} (AffineWeierstrassRing.coordY W))} {AffineWeierstrassRing.scalars W} {3} {affineMonomials W} {AffineWeierstrassRing.coordY W} IsQuotientBy.factor $
+      affineFiber-basis {R} {_} {FactorRing (Ideal.closure1 {AffineWeierstrassRing W} (AffineWeierstrassRing.coordY W))} {W} {AffineWeierstrassRing.proj W} IsQuotientBy.factor IsQuotientBy.factor
+  \where
+    \func affineMonomials {R : CRing} (W : WeierstrassCoefs R) : Array (AffineWeierstrassRing W) 3
+      => \lam j => pow (AffineWeierstrassRing.coordX W) j
+
+-- | The powers `1, x', x'^2` form a basis of `A_Y / z'` over the base ring.
+\lemma infinity-modBasis {R : CRing} (W : WeierstrassCoefs R)
+  : \Sigma (IsModSpan (InfinityWeierstrassRing.scalars W) (infinityMonomials W) (InfinityWeierstrassRing.coordZ W))
+           (IsModIndep (InfinityWeierstrassRing.scalars W) (infinityMonomials W) (InfinityWeierstrassRing.coordZ W))
+  => quotient-modBasis {R} {InfinityWeierstrassRing W} {FactorRing (Ideal.closure1 {InfinityWeierstrassRing W} (InfinityWeierstrassRing.coordZ W))} {InfinityWeierstrassRing.scalars W} {3} {infinityMonomials W} {InfinityWeierstrassRing.coordZ W} IsQuotientBy.factor $
+      infinityFiber-basis {R} {_} {FactorRing (Ideal.closure1 {InfinityWeierstrassRing W} (InfinityWeierstrassRing.coordZ W))} {W} {InfinityWeierstrassRing.proj W} IsQuotientBy.factor IsQuotientBy.factor
+  \where
+    \func infinityMonomials {R : CRing} (W : WeierstrassCoefs R) : Array (InfinityWeierstrassRing W) 3
+      => \lam j => pow (InfinityWeierstrassRing.coordX W) j

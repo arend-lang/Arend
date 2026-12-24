@@ -76,6 +76,13 @@
 \lemma lineHom-const {R B : CRing} {g : RingHom (MPoly (Fin 2) R) B} {i : Fin 2} (r : R) : lineHom g i (polyHom r) = g (mPolyHom r)
   => polyMapEval-const (g RingHom.∘ mPolyHom) (g (mVar i)) r
 
+-- | The image of {lineHom} under a homomorphism.
+\lemma lineHom-map {R B C : CRing} {g : RingHom (MPoly (Fin 2) R) B} {i : Fin 2} (h : RingHom B C) (p : Poly R)
+  : h (lineHom g i p) = polyMapEvalRingHom (h RingHom.∘ (g RingHom.∘ mPolyHom)) (h (g (mVar i))) p
+  => polyMapEval-unique (h RingHom.∘ lineHom g i) (polyMapEvalRingHom (h RingHom.∘ (g RingHom.∘ mPolyHom)) (h (g (mVar i))))
+      (\lam r => pmap h (lineHom-const r) *> inv (polyMapEval-const (h RingHom.∘ (g RingHom.∘ mPolyHom)) (h (g (mVar i))) r))
+      (pmap h lineHom-var *> inv (polyMapEval-var (h RingHom.∘ (g RingHom.∘ mPolyHom)) (h (g (mVar i))))) p
+
 -- | The fibre of a basis over the ring of polynomials in the variable `i`.
 \lemma lineFiber-basis {R B C : CRing} {g : RingHom (MPoly (Fin 2) R) B} {i : Fin 2} {l : Array B} (lb : LModule.IsBasis {homLModule (lineHom g i)} l)
                        (h : RingHom B C) (e : IsQuotientBy (g (mVar i)) h) : LModule.IsBasis {homLModule (h RingHom.∘ (g RingHom.∘ mPolyHom))} (map h l)

@@ -1,0 +1,83 @@
+{- | The zero locus of a free generator of `Γ(L)` is a section (Claim ZL on the explicit charts).
+ -   * {zero-locus-section}: if `(s,t)` freely generates `Γ(L)` after every base change and `H^1(L) = 0`,
+ -     then there are `a_1 + a_2 = 1` such that after every base change inverting `a_1` (resp. `a_2`) the zero ideal of `s` (resp. `t`) is the ideal of a point ({PointZAt}, {PointYAt}).
+ -     In particular, `D ≅ Spec R` on both opens.
+ -   * {zl-section}: the same under the hypotheses of {AG.Elliptic.ZeroLocusChart.zl-chart}; it combines zl-chart with the point lemmas
+ -     {AG.Elliptic.ZeroLocusPoint.zl-point-ideal} and {AG.Elliptic.ZeroLocusPoint.zl-pointY-ideal}.
+ -   * {zero-locus-cartier}: after every base change, the section is injective on both charts and `L^∨ ≅ I_c` (Step zl-end).
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.Charts
+\import AG.Elliptic.Regularity
+\import AG.Elliptic.ZeroLocus
+\import AG.Elliptic.ZeroLocusChart
+\import AG.Elliptic.ZeroLocusPoint
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.ZeroIdeal
+\import Equiv
+\import Function
+\import Function.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.MPoly.PlanePoint
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Logic
+\import Logic.Meta
+\import Paths
+\open Monoid(Inv)
+
+-- | After every base change inverting `a`, the zero ideal of `s` is the ideal of a point of the affine chart.
+\type PointZAt.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (a : R) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) -> Inv (f a) -> \Pi (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') ->
+       ∃ (x0 y0 : S) (\Pi (d : AffineWeierstrassRing (mapCoefs f W)) -> zeroIdeal (b.changeZ s) d <-> extIdeal (AffineWeierstrassRing.proj (mapCoefs f W)) (pointIdeal x0 y0) d)
+
+-- | After every base change inverting `a`, the zero ideal of `t` is the ideal of a point of the chart at infinity.
+\type PointYAt.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (t : L.bundleY) (a : R) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) -> Inv (f a) -> \Pi (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') ->
+       ∃ (x0 z0 : S) (\Pi (d : InfinityWeierstrassRing (mapCoefs f W)) -> zeroIdeal (b.changeY t) d <-> extIdeal (InfinityWeierstrassRing.proj (mapCoefs f W)) (pointIdeal x0 z0) d)
+
+-- | The zero locus of `(s,t)` is a section on the opens `a_1 ≠ 0` and `a_2 ≠ 0`, where `a_1 + a_2 = 1`.
+\lemma zl-section.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                      (st : IsGlobalSection L s t) (F : IsUniversallyFreeGamma L s t g g') (c : affineCoefIdeal (zeroIdeal s) 1)
+  : ∃ (a1 a2 : R) (a1 + a2 = 1) (PointZAt L s a1) (PointYAt L t a2)
+  => \case zl-chart F c \with {
+    | inP (a1, a2, p, cy, cz) => inP (a1, a2, p,
+        \lam f i L' b => \case cy f i L' b \with {
+          | inP (w, zw) => zl-point-ideal (BundleBaseChange.change-global b st) (F f L' b) (zeroIdeal-multIdeal L'.bundleY-rankOne zw)
+        },
+        \lam f i L' b => \case cz f i L' b \with {
+          | inP (w, zw) => zl-pointY-ideal (BundleBaseChange.change-global b st) (F f L' b) (zeroIdeal-multIdeal L'.bundleZ-rankOne zw)
+        })
+  }
+
+{- | Claim ZL for the explicit charts: if `(s,t)` freely generates `Γ(L)` after every base change and `H^1(L) = 0`, then the zero locus of `(s,t)` is a section.
+ -   By Claim RR, these hypotheses hold if `L` is perfect of degree 1 and `s` generates `H^0(L)` after every base change.
+ -}
+\lemma zero-locus-section.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY}
+                              (st : IsGlobalSection L s t) (gen : IsUniversallyFreeGenerator L s t) (h1 : H1Vanishes L)
+  : ∃ (a1 a2 : R) (a1 + a2 = 1) (PointZAt L s a1) (PointYAt L t a2)
+  => \case gamma-universal st gen h1 \with {
+    | inP (g, g', F) => zl-section st F (strong-coefs L st \lam f L' b => (gen f L' b).2)
+  }
+
+{- | The zero locus is a relative effective Cartier divisor and `L^∨ ≅ I_D` (Step zl-end):
+ -   after every base change, multiplication by the section is injective on both charts, and `λ ↦ λ(s)` is an isomorphism from the dual onto the zero ideal.
+ -}
+\lemma zero-locus-cartier.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY}
+                             (st : IsGlobalSection L s t) (inj : IsUniversallyInjective L s t)
+                             {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L')
+  : \Sigma (IsInj (\lam (a : AffineWeierstrassRing (mapCoefs f W)) => a *c b.changeZ s)) (IsInj (\lam (a : InfinityWeierstrassRing (mapCoefs f W)) => a *c b.changeY t))
+           (IsEquiv (dualToZeroIdeal (b.changeZ s))) (IsEquiv (dualToZeroIdeal (b.changeY t)))
+  => \have | c => coefs-baseChange b (strong-coefs L st inj)
+           | st' => BundleBaseChange.change-global b st
+           | injZ : IsInj (\lam (a : AffineWeierstrassRing (mapCoefs f W)) => a *c b.changeZ s)
+               => \lam p => AddGroup.fromZero $ regularZ L'.bundleZ-rankOne c $ LModule.*c-rdistr_- *> AddGroup.toZero p
+           | injY : IsInj (\lam (a : InfinityWeierstrassRing (mapCoefs f W)) => a *c b.changeY t)
+               => \lam p => AddGroup.fromZero $ regularY L' st' c $ LModule.*c-rdistr_- *> AddGroup.toZero p
+     \in (injZ, injY, zeroIdeal-dual L'.bundleZ-rankOne injZ, zeroIdeal-dual L'.bundleY-rankOne injY)

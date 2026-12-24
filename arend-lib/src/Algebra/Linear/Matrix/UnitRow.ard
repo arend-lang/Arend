@@ -1,0 +1,89 @@
+{- | Unit rows and the rows of {Algebra.Linear.Matrix.DecidedRank.rankMatrix}.
+ -   * {unitRow}: the row `e_i`; {unitRow-comb} and {rowComb-unitRow}: combinations with coefficients `e_i` pick the `i`-th element (row).
+ -   * {comb-scale}, {comb-minus}, {comb-+}, {rowComb-scale}, {rowComb-minus}, {rowComb-+}: combinations are linear in the coefficients.
+ -   * {rankMatrix-map}, {rankMatrix-row}, {rowComb-rank-high}, {rowComb-rank-low}: the rows of `rankMatrix r` with index at least `r` vanish,
+ -     and the combination `x · rankMatrix r` is `x` in the columns `j < r` and `0` in the others.
+ -}
+
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.DecidedRank
+\import Algebra.Module
+\import Algebra.Module.Presentation (rowComb)
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Arith.Nat
+\import Logic
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+
+-- | The row with `1` at the index `i` and `0` elsewhere.
+\func unitRow {R : Ring} {n : Nat} (i : Fin n) : Array R n
+  => \lam k => \case decideEq i k \with {
+    | yes _ => 1
+    | no _ => 0
+  }
+
+\lemma unitRow-self {R : Ring} {n : Nat} (i : Fin n) : unitRow {R} i i = 1
+  => rewrite (decideEq=_reduce idp) idp
+
+\lemma unitRow-other {R : Ring} {n : Nat} {i k : Fin n} (p : i /= k) : unitRow {R} i k = 0
+  => rewrite (decideEq/=_reduce p) idp
+
+\lemma unitRow-comb {R : Ring} {M : LModule R} {n : Nat} (i : Fin n) (z : Array M n) : M.BigSum (\lam k => unitRow i k *c z k) = z i
+  => M.BigSum-unique {\lam k => unitRow i k *c z k} i (\lam k q => pmap (`*c z k) (unitRow-other q) *> M.*c_zro-left) *> pmap (`*c z i) (unitRow-self i) *> M.ide_*c
+
+\lemma rowComb-unitRow {R : Ring} {n m : Nat} (i : Fin n) (A : Matrix R n m) (j : Fin m) : rowComb (unitRow i) A j = A i j
+  => R.BigSum-unique {\lam k => unitRow i k * A k j} i (\lam k q => pmap (`* A k j) (unitRow-other q) *> R.zro_*-left) *> pmap (`* A i j) (unitRow-self i) *> ide-left
+
+-- | Combinations are linear in the coefficients.
+\lemma comb-scale {R : CRing} {M : LModule R} {n : Nat} (a : R) (x : Array R n) (z : Array M n)
+  : M.BigSum (\lam k => (a * x k) *c z k) = a *c M.BigSum (\lam k => x k *c z k)
+  => pmap M.BigSum (exts \lam k => M.*c-assoc) *> inv M.*c_BigSum-ldistr
+
+\lemma comb-+ {R : Ring} {M : LModule R} {n : Nat} (x x' : Array R n) (z : Array M n)
+  : M.BigSum (\lam k => (x k + x' k) *c z k) = M.BigSum (\lam k => x k *c z k) + M.BigSum (\lam k => x' k *c z k)
+  => pmap M.BigSum (exts \lam k => M.*c-rdistr) *> M.BigSum_+
+
+\lemma comb-minus {R : Ring} {M : LModule R} {n : Nat} (x x' : Array R n) (z : Array M n)
+  : M.BigSum (\lam k => (x k - x' k) *c z k) = M.BigSum (\lam k => x k *c z k) - M.BigSum (\lam k => x' k *c z k)
+  => pmap M.BigSum (exts \lam k => LModule.*c-rdistr_-) *> M.BigSum_-
+
+\lemma rowComb-scale {R : CRing} {n m : Nat} (a : R) (x : Array R n) (A : Matrix R n m) (j : Fin m) : rowComb (\lam k => a * x k) A j = a * rowComb x A j
+  => pmap R.BigSum (exts \lam k => *-assoc) *> inv R.BigSum-ldistr
+
+\lemma rowComb-+ {R : Ring} {n m : Nat} (x x' : Array R n) (A : Matrix R n m) (j : Fin m) : rowComb (\lam k => x k + x' k) A j = rowComb x A j + rowComb x' A j
+  => pmap R.BigSum (exts \lam k => rdistr) *> R.BigSum_+
+
+\lemma rowComb-minus {R : Ring} {n m : Nat} (x x' : Array R n) (A : Matrix R n m) (j : Fin m) : rowComb (\lam k => x k - x' k) A j = rowComb x A j - rowComb x' A j
+  => pmap R.BigSum (exts \lam k => R.rdistr_-) *> R.BigSum_-
+
+-- | `rankMatrix r` does not depend on the ring.
+\lemma rankMatrix-map {R S : CRing} (f : RingHom R S) {n m r : Nat} : matrix-map f (rankMatrix {R} {n} {m} r) = rankMatrix r
+  => matrixExt \lam i j => HasRank-map.elem-map f
+
+\lemma rankMatrix-col {R : Ring} {r i j : Nat} (p : r <= j) : rankMatrix.elem {R} r i j = 0 \elim r, i, j
+  | 0, _, _ => idp
+  | suc r, _, 0 => absurd (p NatOrder.zero<suc)
+  | suc r, 0, suc j => idp
+  | suc r, suc i, suc j => rankMatrix-col (suc<=suc.conv p)
+
+-- | The rows of `rankMatrix r` with index at least `r` vanish.
+\lemma rankMatrix-row {R : Ring} {n m r : Nat} {i : Fin n} (p : r <= i) (j : Fin m) : rankMatrix {R} {n} {m} r i j = 0
+  => rankMatrix.elem-large p
+
+-- | The columns of `x · rankMatrix r` with index at least `r` vanish.
+\lemma rowComb-rank-high {R : Ring} {n m r : Nat} (x : Array R n) {j : Fin m} (p : r <= j) : rowComb x (rankMatrix r) j = 0
+  => R.BigSum_zro \lam l => pmap (x l *) (rankMatrix-col p) *> R.zro_*-right
+
+-- | The columns of `x · rankMatrix r` with index `j < r` are the entries of `x`.
+\lemma rowComb-rank-low {R : Ring} {n m r : Nat} (x : Array R n) {j : Fin m} (p : j < r) (l : Fin n) (lj : l = {Nat} j) : rowComb x (rankMatrix r) j = x l
+  => R.BigSum-unique {\lam k => x k * rankMatrix.elem r k j} l (\lam k q => pmap (x k *) (rankMatrix.elem-offDiagonal \lam t => q (fin_nat-inj (lj *> inv t))) *> R.zro_*-right) *>
+      pmap (x l *) (transport (\lam (t : Nat) => rankMatrix.elem {R} r l t = 1) lj (rankMatrix.elem-diagonal (transportInv (`< r) lj p))) *> ide-right

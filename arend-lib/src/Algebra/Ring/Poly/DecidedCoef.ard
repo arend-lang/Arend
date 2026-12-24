@@ -1,0 +1,91 @@
+{- | Leading and lowest coefficients of polynomials whose coefficients are decided, that is, each of them is zero or invertible.
+ -   * {decided-leading}: such a polynomial is zero or has an invertible leading coefficient;
+ -   * {decided-lowest}: if one of its coefficients is invertible, then it is of the form `x^k (x q + u)` with `u` invertible.
+ -   * {dynamically-coefs}, {dynamically-leading}, {dynamically-lowest}: the same after deciding finitely many elements dynamically ({Algebra.Ring.CaseTree});
+ -     the property of being decided is stable under base change ({decidedPoly-stable}).
+ -}
+
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.CaseTree
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Arith.Nat
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | All coefficients of `p` are zero or invertible.
+\type IsDecidedPoly {S : Ring} (p : Poly S) : \Prop
+  => \Pi (j : Nat) -> (polyCoef p j = 0) || Inv (polyCoef p j)
+
+-- | A polynomial whose coefficients are decided is zero or has an invertible leading coefficient.
+\lemma decided-leading {S : Ring} {p : Poly S} (dec : IsDecidedPoly p) : (p = 0) || ∃ (n : Nat) (degree<= p n) (Inv (polyCoef p n))
+  => \case degree<-exists p \with {
+    | inP (D,dp) => aux {S} {p} {dec} D dp
+  }
+  \where
+    \private \lemma aux {S : Ring} {p : Poly S} {dec : IsDecidedPoly p} (D : Nat) (dp : degree< p D) : (p = 0) || ∃ (n : Nat) (degree<= p n) (Inv (polyCoef p n)) \elim D
+      | 0 => byLeft (degree<0 dp)
+      | suc D => \case dec D \with {
+        | byLeft z => aux {S} {p} {dec} D (degree<-reduce dp z)
+        | byRight i => byRight $ inP (D, degree<_degree<= dp, i)
+      }
+
+-- | A polynomial whose coefficients are decided and one of whose coefficients is invertible is of the form `x^k (x q + u)` with `u` invertible.
+\lemma decided-lowest {S : CRing} {p : Poly S} (dec : IsDecidedPoly p) (ex : ∃ (j : Nat) (Inv (polyCoef p j)))
+  : ∃ (k : Nat) (u : S) (Inv u) (q : Poly S) (p = monomial 1 k * padd q u) \elim p
+  | pzero => \case \elim ex \with {
+    | inP (_,i) => inP (0, 0, i, pzero, inv $ pmap (monomial 1 0 *) peq *> Ring.zro_*-right {PolyRing S} {monomial 1 0})
+  }
+  | padd p a => \case dec 0 \with {
+    | byRight i => inP (0, a, i, p, inv $ ide-left {PolyRing S})
+    | byLeft a=0 => \case \elim ex \with {
+      | inP (0, i) => inP (0, a, i, p, inv $ ide-left {PolyRing S})
+      | inP (suc j, i) => \case decided-lowest {S} {p} (\lam j => dec (suc j)) (inP (j,i)) \with {
+        | inP (k,u,ui,q,e) => \have padd0 {r : Poly S} : padd r 0 = r * padd 1 0 => padd-expand *> pmap (_ +) peq *> zro-right
+                             \in inP (suc k, u, ui, q, rewrite (a=0, e) $ padd0 *> *-assoc {PolyAlgebra S} *> pmap (monomial 1 k *) (*-comm {PolyAlgebra S}) *> inv (*-assoc {PolyAlgebra S}) *> pmap (`* padd q u) (inv padd0))
+      }
+    }
+  }
+
+\lemma decidedPoly-char.{u} {A B : CRing.{u}} {g : RingHom A B} {p : Poly A} : IsDecidedPoly (polyMap g p) <-> (\Pi (j : Nat) -> IsDecided (polyCoef p j) g)
+  => (\lam d j => transport (\lam c => (c = 0) || Inv c) polyCoef_polyMap (d j), \lam d j => transportInv (\lam c => (c = 0) || Inv c) polyCoef_polyMap (d j))
+
+-- | The property that all coefficients are decided is stable under base change.
+\lemma decidedPoly-stable.{u} {A : CRing.{u}} (p : Poly A) : IsStableProperty \lam g => IsDecidedPoly (polyMap g p)
+  => \lam f g d => decidedPoly-char.2 \lam j => isDecided-stable f g (decidedPoly-char.1 d j)
+
+-- | Over a trivial ring, every polynomial is zero.
+\lemma trivial-poly {S : Ring} (t : 0 = {S} 1) (p : Poly S) : p = 0
+  => degree<=.trivialPoly \lam k _ => inv ide-right *> pmap (_ *) (inv t) *> Ring.zro_*-right
+
+-- | Dynamically, all coefficients of a polynomial are decided.
+\lemma dynamically-coefs.{u} {A : CRing.{u}} (p : Poly A) : Dynamically A \lam g => IsDecidedPoly (polyMap g p)
+  => \case degree<-exists p \with {
+    | inP (D,dp) => dynamically-map {A} {\lam g => \Pi (j : Fin D) -> IsDecided (polyCoef p j) g} {\lam g => IsDecidedPoly (polyMap g p)}
+        (dynamically-all {A} {D} {\lam j => IsDecided (polyCoef p j)} (\lam j => isDecided-stable) \lam j => dynamically-decide (polyCoef p j))
+        \lam g d j => \case LinearOrder.dec<_<= j D \with {
+          | inl j<D => rewrite (polyCoef_polyMap {g} {p} {j}, inv (toFin=id {j} {D} {j<D})) (d (toFin j j<D))
+          | inr D<=j => byLeft $ polyCoef_polyMap *> pmap g (dp D<=j) *> g.func-zro
+        }
+  }
+
+-- | Dynamically, a polynomial is zero or has an invertible leading coefficient.
+\lemma dynamically-leading.{u} {A : CRing.{u}} (p : Poly A)
+  : Dynamically A \lam g => (polyMap g p = 0) || ∃ (n : Nat) (degree<= (polyMap g p) n) (Inv (polyCoef (polyMap g p) n))
+  => dynamically-map (dynamically-coefs p) \lam g => decided-leading
+
+-- | Dynamically, a polynomial with an invertible coefficient is of the form `x^k (x q + u)` with `u` invertible.
+\lemma dynamically-lowest.{u} {A : CRing.{u}} (p : Poly A) (ex : ∃ (j : Nat) (Inv (polyCoef p j)))
+  : Dynamically A \lam g => ∃ (k : Nat) (u : g.Cod) (Inv u) (q : Poly g.Cod) (polyMap g p = monomial 1 k * padd q u)
+  => dynamically-map (dynamically-coefs p) \lam g d => decided-lowest d \case \elim ex \with {
+    | inP (j,i) => inP (j, transportInv Inv polyCoef_polyMap (g.func-Inv i))
+  }

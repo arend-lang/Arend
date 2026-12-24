@@ -1,0 +1,177 @@
+{- | Base change of modules as a property.
+ -   A map `u : M -> N` which is linear over a ring homomorphism `h : A -> B` exhibits `N` as the base change of `M` if the induced map `B ⊗ M -> N` is an equivalence ({IsBaseChange}).
+ -   * {baseChangeUnit-isBaseChange}: the canonical map to {BaseChangeModule} has this property;
+ -   * {baseChangeExtend}, {baseChange-ext}: linear maps from `N` correspond to linear maps from `M`;
+ -   * {baseChange-compose}: base changes can be composed;
+ -   * {baseChange-localization}: base change preserves localizations;
+ -   * {baseChange-rankOne}: base change preserves modules of rank 1;
+ -   * {baseChange-id}: the identity is a base change along a homomorphism which is the identity.
+ -}
+
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Module
+\import Algebra.Module.BaseChange
+\import Algebra.Module.Invertible
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.Localization.Tensor
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Ring
+\import Algebra.Ring.Localization
+\import Algebra.Ring.RingHom
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Paths
+\import Paths.Meta
+\open LModule
+
+\type IsBaseChange {A B : CRing} (h : RingHom A B) {M : LModule A} {N : LModule B} (u : LinearMap M (pullback h N)) : \Prop
+  => IsEquiv (baseChangeLift {A} {B} {h} {M} {N} u)
+
+-- | The linear map from the base change corresponding to a map from the original module.
+\sfunc baseChangeExtend {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback h N)} (e : IsBaseChange h {M} {N} u)
+                        {K : LModule B} (g : LinearMap M (pullback h K)) : LinearMap N K
+  => LinearMap.compose {B} {N} {BaseChangeModule h M} {K} (baseChangeLift {A} {B} {h} {M} {K} g) (linear-inverse {B} {BaseChangeModule h M} {N} (baseChangeLift {A} {B} {h} {M} {N} u) e)
+  \where
+    \func linear-inverse {R : Ring} {U V : LModule R} (f : LinearMap U V) (e : IsEquiv f) : LinearMap V U \cowith
+      | func => IsEquiv.ret e
+      | func-+ => IsEquiv.isInj e $ IsEquiv.f_ret e *> inv (f.func-+ *> pmap2 (+) (IsEquiv.f_ret e) (IsEquiv.f_ret e))
+      | func-*c {r} {x} => IsEquiv.isInj e {IsEquiv.ret e (r *c x)} {r *c IsEquiv.ret e x} $ IsEquiv.f_ret e *> inv (f.func-*c *> pmap (r *c) (IsEquiv.f_ret e))
+
+\lemma baseChangeExtend-char {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback h N)} {e : IsBaseChange h {M} {N} u}
+                             {K : LModule B} {g : LinearMap M (pullback h K)} {m : M} : baseChangeExtend {A} {B} {h} {M} {N} {u} e {K} g (u m) = g m
+  => rewrite (\peval baseChangeExtend {A} {B} {h} {M} {N} {u} e {K} g) $ pmap (baseChangeLift {A} {B} {h} {M} {K} g) (inv $ IsEquiv.adjoint {_} {_} {baseChangeLift {A} {B} {h} {M} {N} u} e {baseChangeUnit h M m} {u m} (baseChangeLift_unit {A} {B} {h} {M} {N} {u})) *> baseChangeLift_unit {A} {B} {h} {M} {K} {g}
+
+-- | Linear maps from the base change are determined by their values on the original module.
+\lemma baseChange-ext {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback h N)} (e : IsBaseChange h {M} {N} u)
+                      {K : LModule B} (f g : LinearMap N K) (p : \Pi (m : M) -> f (u m) = g (u m)) (x : N) : f x = g x
+  => \let c => baseChangeLift {A} {B} {h} {M} {N} u
+     \in pmap f (inv (IsEquiv.f_ret {_} {_} {c} e)) *>
+         baseChangeLift-unique {A} {B} {h} {M} {K} (LinearMap.compose {B} {BaseChangeModule h M} {N} {K} f c) (LinearMap.compose {B} {BaseChangeModule h M} {N} {K} g c)
+          (\lam m => pmap f (baseChangeLift_unit {A} {B} {h} {M} {N} {u}) *> p m *> inv (pmap g (baseChangeLift_unit {A} {B} {h} {M} {N} {u}))) *> pmap g (IsEquiv.f_ret {_} {_} {c} e)
+
+-- | Base changes are determined by the universal property.
+\lemma baseChange-fromInverse {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback h N)}
+                              (r : LinearMap N (BaseChangeModule h M)) (ru : \Pi (m : M) -> r (u m) = baseChangeUnit h M m)
+                              (ext : \Pi (f : LinearMap N N) -> (\Pi (m : M) -> f (u m) = u m) -> \Pi (x : N) -> f x = x) : IsBaseChange h {M} {N} u
+  => \let c => baseChangeLift {A} {B} {h} {M} {N} u
+     \in inP (\new QEquiv {
+       | ret => r
+       | ret_f x => baseChangeLift-unique {A} {B} {h} {M} {BaseChangeModule h M} (LinearMap.compose {B} {BaseChangeModule h M} {N} {BaseChangeModule h M} r c) (LinearMap.id {B} {BaseChangeModule h M})
+                      (\lam m => pmap r (baseChangeLift_unit {A} {B} {h} {M} {N} {u}) *> ru m)
+       | f_sec => ext (LinearMap.compose {B} {N} {BaseChangeModule h M} {N} c r) \lam m => pmap c (ru m) *> baseChangeLift_unit {A} {B} {h} {M} {N} {u}
+     })
+
+\lemma baseChangeUnit-isBaseChange {A B : CRing} {h : RingHom A B} {M : LModule A} : IsBaseChange h {M} {BaseChangeModule h M} (baseChangeUnit h M)
+  => baseChange-fromInverse {A} {B} {h} {M} {BaseChangeModule h M} (LinearMap.id {B} {BaseChangeModule h M}) (\lam _ => idp)
+      (\lam f p x => baseChangeLift-unique {A} {B} {h} {M} {BaseChangeModule h M} f (LinearMap.id {B} {BaseChangeModule h M}) p {x})
+
+-- | Base changes can be composed.
+\lemma baseChange-compose {A B C : CRing} {h : RingHom A B} {g : RingHom B C} {k : RingHom A C} (kc : \Pi (a : A) -> k a = g (h a))
+                          {M : LModule A} {N : LModule B} {P : LModule C} {u : LinearMap M (pullback h N)} {v : LinearMap N (pullback g P)} {w : LinearMap M (pullback k P)}
+                          (wc : \Pi (m : M) -> w m = v (u m)) (ue : IsBaseChange h {M} {N} u) (ve : IsBaseChange g {N} {P} v) : IsBaseChange k {M} {P} w
+  => \let | T => BaseChangeModule k M
+          | t : LinearMap M (pullback h (pullback g T)) => \new LinearMap {
+              | func => baseChangeUnit k M
+              | func-+ => (baseChangeUnit k M).func-+
+              | func-*c {a} {m} => (baseChangeUnit k M).func-*c *> pmap (\lam c => c *c {T} baseChangeUnit k M m) (kc a)
+            }
+          | r => baseChangeExtend {B} {C} {g} {N} {P} {v} ve {T} (baseChangeExtend {A} {B} {h} {M} {N} {u} ue {pullback g T} t)
+     \in baseChange-fromInverse {A} {C} {k} {M} {P} {w} r
+          (\lam m => pmap r (wc m) *> baseChangeExtend-char {B} {C} {g} {N} {P} {v} {ve} {T} {baseChangeExtend {A} {B} {h} {M} {N} {u} ue {pullback g T} t} *>
+                     baseChangeExtend-char {A} {B} {h} {M} {N} {u} {ue} {pullback g T} {t})
+          (\lam f p => baseChange-ext {B} {C} {g} {N} {P} {v} ve f LinearMap.id
+              (baseChange-ext {A} {B} {h} {M} {N} {u} ue {pullback g P} (LinearMap.compose {B} {N} {pullback g P} {pullback g P} (pullback-linear g {P} {P} f) v) v
+                \lam m => pmap f (inv (wc m)) *> p m *> wc m))
+
+-- | A localization is a base change.
+\lemma localization-baseChange {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+  : ModuleLocalization S f {M} {N} g <-> IsBaseChange f {M} {N} g
+  => (\lam U => (baseChange-char L).1 U, \lam e => (baseChange-char L).2 e)
+
+-- | If `u` and `v ∘ u` are base changes, then so is `v`.
+\lemma baseChange-cancel {A B C : CRing} {h : RingHom A B} {g : RingHom B C} {k : RingHom A C} (kc : \Pi (a : A) -> k a = g (h a))
+                         {M : LModule A} {N : LModule B} {P : LModule C} {u : LinearMap M (pullback h N)} {v : LinearMap N (pullback g P)} {w : LinearMap M (pullback k P)}
+                         (wc : \Pi (m : M) -> w m = v (u m)) (ue : IsBaseChange h {M} {N} u) (we : IsBaseChange k {M} {P} w) : IsBaseChange g {N} {P} v
+  => \let | T => BaseChangeModule g N
+          | t : LinearMap M (pullback k T) => \new LinearMap {
+              | func m => baseChangeUnit g N (u m)
+              | func-+ => pmap (baseChangeUnit g N) u.func-+ *> (baseChangeUnit g N).func-+
+              | func-*c {a} {m} => pmap (baseChangeUnit g N) u.func-*c *> (baseChangeUnit g N).func-*c *> pmap (\lam c => c *c {T} baseChangeUnit g N (u m)) (inv (kc a))
+            }
+          | r => baseChangeExtend {A} {C} {k} {M} {P} {w} we {T} t
+     \in baseChange-fromInverse {B} {C} {g} {N} {P} {v} r
+          (baseChange-ext {A} {B} {h} {M} {N} {u} ue {pullback g T} (LinearMap.compose {B} {N} {pullback g P} {pullback g T} (pullback-linear g {P} {T} r) v) (baseChangeUnit g N)
+            \lam m => pmap r (inv (wc m)) *> baseChangeExtend-char {A} {C} {k} {M} {P} {w} {we} {T} {t})
+          (\lam f p => baseChange-ext {A} {C} {k} {M} {P} {w} we f LinearMap.id \lam m => pmap f (wc m) *> p (u m) *> inv (wc m))
+
+-- | Base change preserves localizations.
+\lemma baseChange-localization {A B A' B' : CRing} {S : SubMonoid A} {f : RingHom A B} (L : RingLocalization S B f) {S' : SubMonoid A'} {f' : RingHom A' B'} (L' : RingLocalization S' B' f')
+                               {h : RingHom A A'} {h' : RingHom B B'} (c : \Pi (a : A) -> f' (h a) = h' (f a))
+                               {M : LModule A} {N : LModule B} {M' : LModule A'} {N' : LModule B'} {g : LinearMap M (pullback f N)} (U : ModuleLocalization S f {M} {N} g)
+                               {u : LinearMap M (pullback h M')} (ue : IsBaseChange h {M} {M'} u) {v : LinearMap N (pullback h' N')} (ve : IsBaseChange h' {N} {N'} v)
+                               {g' : LinearMap M' (pullback f' N')} (gc : \Pi (m : M) -> g' (u m) = v (g m)) : ModuleLocalization S' f' {M'} {N'} g'
+  => \let w : LinearMap M (pullback (h' RingHom.∘ f) N') => \new LinearMap {
+              | func m => v (g m)
+              | func-+ => pmap v g.func-+ *> v.func-+
+              | func-*c => pmap v g.func-*c *> v.func-*c
+            }
+     \in (localization-baseChange L' {M'} {N'} {g'}).2 $ baseChange-cancel {A} {A'} {B'} {h} {f'} {h' RingHom.∘ f} (\lam a => inv (c a)) {M} {M'} {N'} {u} {g'} {w} (\lam m => inv (gc m)) ue $
+          baseChange-compose {A} {B} {B'} {f} {h'} {h' RingHom.∘ f} (\lam _ => idp) {M} {N} {N'} {g} {v} {w} (\lam _ => idp) ((localization-baseChange L).1 U) ve
+
+-- | A module of rank 1 has rank 1 after a base change.
+\lemma baseChange-rankOne {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (pullback h N)} (e : IsBaseChange h {M} {N} u) (r : IsRankOne M) : IsRankOne N \elim r
+  | inP (l,p,q) =>
+    \let | dual (g : DualModule M) : LinearMap M (pullback h (RingLModule B)) => dualMap h g
+         | dual' (g : DualModule M) : DualModule N => baseChangeExtend {A} {B} {h} {M} {N} {u} e {RingLModule B} (dual g)
+         | dual-char {g : DualModule M} {m : M} : dual' g (u m) = h (g m) => baseChangeExtend-char {A} {B} {h} {M} {N} {u} {e} {RingLModule B} {dual g} {m}
+    \in inP (\new Array (\Sigma N (DualModule N)) l.len \lam j => (u (l j).1, dual' (l j).2),
+          pmap B.BigSum (exts \lam j => dual-char) *> inv h.func-BigSum *> pmap h p *> h.func-ide,
+          \lam j => baseChange-ext {A} {B} {h} {M} {N} {u} e {N} (linearMap-times (dual' (l j).2) (u (l j).1)) (linearMap_*c {B} {N} {N} {dual' (l j).2 (u (l j).1)} LinearMap.id)
+            \lam m => pmap (*c {N} _) dual-char *> inv u.func-*c *> pmap u (q j m) *> u.func-*c *> inv (pmap (*c {N} _) dual-char))
+  \where {
+    \func dualMap {A B : CRing} (h : RingHom A B) {M : LModule A} (g : DualModule M) : LinearMap M (pullback h (RingLModule B)) \cowith
+      | func m => h (g m)
+      | func-+ => pmap h g.func-+ *> h.func-+
+      | func-*c => pmap h g.func-*c *> h.func-*
+
+    \func linearMap-times {A : CRing} {N : LModule A} (g : DualModule N) (n : N) : LinearMap N N \cowith
+      | func m => g m *c n
+      | func-+ => pmap (*c n) g.func-+ *> *c-rdistr
+      | func-*c => pmap (*c n) g.func-*c *> *c-assoc
+  }
+
+-- | The identity map is a base change along a homomorphism which is the identity.
+\lemma baseChange-id {A : CRing} {h : RingHom A A} (hid : \Pi (a : A) -> h a = a) {M : LModule A} : IsBaseChange h {M} {M} (idLinear hid)
+  => baseChange-fromInverse {A} {A} {h} {M} {M} {idLinear hid} (\new LinearMap {
+        | func m => baseChangeUnit h M m
+        | func-+ => (baseChangeUnit h M).func-+
+        | func-*c {a} {m} => (baseChangeUnit h M).func-*c *> pmap (\lam b => b *c {BaseChangeModule h M} baseChangeUnit h M m) (hid a)
+      }) (\lam m => idp) (\lam f p x => p x)
+  \where {
+    \func idLinear {A : CRing} {h : RingHom A A} (hid : \Pi (a : A) -> h a = a) {M : LModule A} : LinearMap M (pullback h M) \cowith
+      | func m => m
+      | func-+ => idp
+      | func-*c {a} {m} => pmap (`*c m) (inv (hid a))
+  }
+
+-- | Rank one modules stay of rank one after pulling back along a ring isomorphism.
+\lemma rankOne-pullback-equiv {A' A : CRing} (e : RingHom A' A) (ee : IsEquiv e) {M : LModule A} (r : IsRankOne M) : IsRankOne (pullback e M) \elim r
+  | inP (l, p, q) => \case ee \with {
+    | inP E => inP (map (\lam s => (s.1, dual e E.ret E.ret_f E.f_sec s.2)) l,
+               inj e E.ret E.ret_f $ AddMonoidHom.func-BigSum {e} *> pmap A.BigSum (exts \lam j => E.f_sec _) *> p *> inv e.func-ide,
+               \lam j m => pmap (`*c _) (E.f_sec _) *> q j m *> pmap (`*c m) (inv (E.f_sec _)))
+  }
+  \where {
+    \lemma inj {A' A : CRing} (e : RingHom A' A) (ret : A -> A') (ret_f : \Pi (a : A') -> ret (e a) = a) {a b : A'} (h : e a = e b) : a = b
+      => inv (ret_f a) *> pmap ret h *> ret_f b
+
+    \func dual {A' A : CRing} (e : RingHom A' A) (ret : A -> A') (ret_f : \Pi (a : A') -> ret (e a) = a) (f_sec : \Pi (a : A) -> e (ret a) = a)
+                {M : LModule A} (g : LinearMap M (RingLModule A)) : LinearMap (pullback e M) (RingLModule A') \cowith
+      | func m => ret (g m)
+      | func-+ => inj e ret ret_f $ f_sec _ *> g.func-+ *> inv (e.func-+ *> pmap2 (+) (f_sec _) (f_sec _))
+      | func-*c => inj e ret ret_f $ f_sec _ *> g.func-*c *> inv (e.func-* *> pmap (_ *) (f_sec _))
+  }

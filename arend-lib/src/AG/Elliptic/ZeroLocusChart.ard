@@ -1,0 +1,156 @@
+{- | The zero locus of a free generator `(s,t)` of `Γ(L)` does not meet both fibres `z = 0` and `y = 0` (Step zl-chart).
+ -   * {ChartYAt}, {ChartZAt}: after every base change inverting `a`, the zero ideal of `t` (resp. `s`) contains `1 - z w` (resp. `1 - y w`).
+ -   * {zl-chart}: there are `a_1 + a_2 = 1` such that {ChartYAt} holds for `a_1` and {ChartZAt} holds for `a_2`.
+ -     These are the open statements `I_1 + I_2 = A`, where `I_c` are the ideals of maximal minors of coordinate matrices of the zero ideals modulo `z` and `y`
+ -     ({Algebra.Ring.QuotientMinors}); they are proved by a case tree ({zl-dynamic}), written in the internal style ({Algebra.Ring.CaseTree.Internal}):
+ -     by the fibre lemma ({AG.Elliptic.Fibre.lowest-dyn}), `y^k (1 - y r)` annihilates `M_Z`; by {AG.Elliptic.Fibre.gamma-cases}, there is `e` such that
+ -     `e = 0 ⇒ M_Y = 0` and `e invertible ⇒ 1 - y w ∈ Ann(M_Z)`; we decide `e`. The case tree works at any stage `f : R → S`.
+ -}
+
+\import AG.Elliptic.ChartBases
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.ChartFamily
+\import AG.Elliptic.Charts
+\import AG.Elliptic.Fibre
+\import AG.Elliptic.Regularity
+\import AG.Elliptic.ZeroLocus
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Minor
+\import Algebra.Meta
+\import Algebra.Module.ZeroIdeal
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.CaseTree
+\import Algebra.Ring.CaseTree.Internal
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.QuotientMinors
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\open Monoid
+
+-- | After every base change inverting `a`, the zero ideal of `t` contains `1 - z w` for some `w`.
+\type ChartYAt.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (t : L.bundleY) (a : R) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) -> Inv (f a) -> \Pi (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') ->
+       ∃ (w : InfinityWeierstrassRing (mapCoefs f W)) (zeroIdeal {InfinityWeierstrassRing (mapCoefs f W)} {L'.bundleY} (b.changeY t) (Monoid.ide {InfinityWeierstrassRing (mapCoefs f W)} - {InfinityWeierstrassRing (mapCoefs f W)} InfinityWeierstrassRing.coordZ (mapCoefs f W) * {InfinityWeierstrassRing (mapCoefs f W)} w))
+
+-- | After every base change inverting `a`, the zero ideal of `s` contains `1 - y w` for some `w`.
+\type ChartZAt.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (a : R) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) -> Inv (f a) -> \Pi (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') ->
+       ∃ (w : AffineWeierstrassRing (mapCoefs f W)) (zeroIdeal {AffineWeierstrassRing (mapCoefs f W)} {L'.bundleZ} (b.changeZ s) (Monoid.ide {AffineWeierstrassRing (mapCoefs f W)} - {AffineWeierstrassRing (mapCoefs f W)} AffineWeierstrassRing.coordY (mapCoefs f W) * {AffineWeierstrassRing (mapCoefs f W)} w))
+
+-- | The coordinate matrices are compatible with base change.
+\lemma infinity-coordMatrix-map {R S : CRing} (f : RingHom R S) {W : WeierstrassCoefs R} {m : Nat} {l : Array (InfinityWeierstrassRing W) m} {V : Matrix R (3 Nat.* m) 3}
+                                (C : IsCoordMatrix (InfinityWeierstrassRing.scalars W) (infinity-modBasis.infinityMonomials W) (InfinityWeierstrassRing.coordZ W) l V)
+  : IsCoordMatrix (InfinityWeierstrassRing.scalars (mapCoefs f W)) (infinity-modBasis.infinityMonomials (mapCoefs f W)) (InfinityWeierstrassRing.coordZ (mapCoefs f W)) (\lam j => infinityMap f W (l j)) (matrix-map f V)
+  => transport2 {Array (InfinityWeierstrassRing (mapCoefs f W)) 3} {InfinityWeierstrassRing (mapCoefs f W)} (\lam b a => IsCoordMatrix (InfinityWeierstrassRing.scalars (mapCoefs f W)) b a (\lam j => infinityMap f W (l j)) (matrix-map f V))
+      {\lam k => infinityMap f W (pow (InfinityWeierstrassRing.coordX W) k)} {infinity-modBasis.infinityMonomials (mapCoefs f W)} {infinityMap f W (InfinityWeierstrassRing.coordZ W)} {InfinityWeierstrassRing.coordZ (mapCoefs f W)}
+      (exts \lam k => MonoidHom.func-pow {infinityMap f W} {InfinityWeierstrassRing.coordX W} {k} *> pmap (pow __ k) infinityMap.on-coordX) infinityMap.on-coordZ $
+      coordMatrix-map {R} {S} {InfinityWeierstrassRing W} {InfinityWeierstrassRing (mapCoefs f W)} {InfinityWeierstrassRing.scalars W} {InfinityWeierstrassRing.scalars (mapCoefs f W)} {f} (infinityMap f W) (\lam r => infinityMap.on-scalar r) {3} {m} {infinity-modBasis.infinityMonomials W} {InfinityWeierstrassRing.coordZ W} {l} {V} C
+
+\lemma affine-coordMatrix-map {R S : CRing} (f : RingHom R S) {W : WeierstrassCoefs R} {m : Nat} {l : Array (AffineWeierstrassRing W) m} {V : Matrix R (3 Nat.* m) 3}
+                              (C : IsCoordMatrix (AffineWeierstrassRing.scalars W) (affine-modBasis.affineMonomials W) (AffineWeierstrassRing.coordY W) l V)
+  : IsCoordMatrix (AffineWeierstrassRing.scalars (mapCoefs f W)) (affine-modBasis.affineMonomials (mapCoefs f W)) (AffineWeierstrassRing.coordY (mapCoefs f W)) (\lam j => affineMap f W (l j)) (matrix-map f V)
+  => transport2 {Array (AffineWeierstrassRing (mapCoefs f W)) 3} {AffineWeierstrassRing (mapCoefs f W)} (\lam b a => IsCoordMatrix (AffineWeierstrassRing.scalars (mapCoefs f W)) b a (\lam j => affineMap f W (l j)) (matrix-map f V))
+      {\lam k => affineMap f W (pow (AffineWeierstrassRing.coordX W) k)} {affine-modBasis.affineMonomials (mapCoefs f W)} {affineMap f W (AffineWeierstrassRing.coordY W)} {AffineWeierstrassRing.coordY (mapCoefs f W)}
+      (exts \lam k => MonoidHom.func-pow {affineMap f W} {AffineWeierstrassRing.coordX W} {k} *> pmap (pow __ k) affineMap.on-coordX) affineMap.on-coordY $
+      coordMatrix-map {R} {S} {AffineWeierstrassRing W} {AffineWeierstrassRing (mapCoefs f W)} {AffineWeierstrassRing.scalars W} {AffineWeierstrassRing.scalars (mapCoefs f W)} {f} (affineMap f W) (\lam r => affineMap.on-scalar r) {3} {m} {affine-modBasis.affineMonomials W} {AffineWeierstrassRing.coordY W} {l} {V} C
+
+-- | The ideal of maximal minors of the coordinate matrices of the zero ideals modulo `z` and `y`.
+\func chartIdeal {R : CRing} {mY mZ : Nat} (VY : Matrix R (3 Nat.* mY) 3) (VZ : Matrix R (3 Nat.* mZ) 3) : Ideal R
+  => IdealLattice.join (maximalMinorIdeal VY) (maximalMinorIdeal VZ)
+
+-- | A minor of the coordinate matrix modulo `z` gives {ChartYAt}.
+\lemma chartY-at.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {t : L.bundleY} {m : Nat} {l : Array (InfinityWeierstrassRing W) m}
+                     (gl : \Pi (j : Fin m) -> zeroIdeal t (l j)) {V : Matrix R (3 Nat.* m) 3}
+                     (C : IsCoordMatrix (InfinityWeierstrassRing.scalars W) (infinity-modBasis.infinityMonomials W) (InfinityWeierstrassRing.coordZ W) l V)
+                     {a : R} (ma : maximalMinorIdeal V a) : ChartYAt L t a
+  => \lam {S} f fa L' b =>
+      \have u : maximalMinorIdeal (matrix-map f V) 1 => transport (maximalMinorIdeal (matrix-map f V)) (Inv.inv-left {fa}) $ Ideal.ideal-left $
+                  transportInv (\lam (I : Ideal S) => I (f a)) (maximalMinorIdeal-map f) (extIdeal.superset ma)
+      \in \case minors-unit {S} {InfinityWeierstrassRing (mapCoefs f W)} {InfinityWeierstrassRing.scalars (mapCoefs f W)} {3} {m} {infinity-modBasis.infinityMonomials (mapCoefs f W)} {InfinityWeierstrassRing.coordZ (mapCoefs f W)} (infinity-modBasis (mapCoefs f W)).1 {\lam j => infinityMap f W (l j)} {matrix-map f V} (infinity-coordMatrix-map f C) u \with {
+        | inP (x, Ix, y, q) => inP (y, transport (zeroIdeal (b.changeY t)) (sub-eq {InfinityWeierstrassRing (mapCoefs f W)} q) $
+                                         Ideal.closure-univ {_} {_} {\lam j => infinityMap f W (l j)} {zeroIdeal (b.changeY t)} (\lam j => zeroIdeal-baseChange b.changeY-base (gl j)) Ix)
+      }
+
+-- | A minor of the coordinate matrix modulo `y` gives {ChartZAt}.
+\lemma chartZ-at.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {m : Nat} {l : Array (AffineWeierstrassRing W) m}
+                     (gl : \Pi (j : Fin m) -> zeroIdeal s (l j)) {V : Matrix R (3 Nat.* m) 3}
+                     (C : IsCoordMatrix (AffineWeierstrassRing.scalars W) (affine-modBasis.affineMonomials W) (AffineWeierstrassRing.coordY W) l V)
+                     {a : R} (ma : maximalMinorIdeal V a) : ChartZAt L s a
+  => \lam {S} f fa L' b =>
+      \have u : maximalMinorIdeal (matrix-map f V) 1 => transport (maximalMinorIdeal (matrix-map f V)) (Inv.inv-left {fa}) $ Ideal.ideal-left $
+                  transportInv (\lam (I : Ideal S) => I (f a)) (maximalMinorIdeal-map f) (extIdeal.superset ma)
+      \in \case minors-unit {S} {AffineWeierstrassRing (mapCoefs f W)} {AffineWeierstrassRing.scalars (mapCoefs f W)} {3} {m} {affine-modBasis.affineMonomials (mapCoefs f W)} {AffineWeierstrassRing.coordY (mapCoefs f W)} (affine-modBasis (mapCoefs f W)).1 {\lam j => affineMap f W (l j)} {matrix-map f V} (affine-coordMatrix-map f C) u \with {
+        | inP (x, Ix, y, q) => inP (y, transport (zeroIdeal (b.changeZ s)) (sub-eq {AffineWeierstrassRing (mapCoefs f W)} q) $
+                                         Ideal.closure-univ {_} {_} {\lam j => affineMap f W (l j)} {zeroIdeal (b.changeZ s)} (\lam j => zeroIdeal-baseChange b.changeZ-base (gl j)) Ix)
+      }
+
+\lemma sub-eq {T : CRing} {x a y : T} (q : 1 = x + a * y) : x = 1 - a * y
+  => inv $ pmap (`- a * y) q *> simplify
+
+-- | If, after a base change, the zero ideal of `t` contains `1 - z w` or the zero ideal of `s` contains `1 - y w`, then the base change makes {chartIdeal} the unit ideal.
+\lemma leaf-minors.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY}
+                       {mY : Nat} {lY : Array (InfinityWeierstrassRing W) mY} (hY : \Pi {a : InfinityWeierstrassRing W} -> zeroIdeal t a -> Ideal.closure {InfinityWeierstrassRing W} lY a) {VY : Matrix R (3 Nat.* mY) 3}
+                       (CY : IsCoordMatrix (InfinityWeierstrassRing.scalars W) (infinity-modBasis.infinityMonomials W) (InfinityWeierstrassRing.coordZ W) lY VY)
+                       {mZ : Nat} {lZ : Array (AffineWeierstrassRing W) mZ} (hZ : \Pi {a : AffineWeierstrassRing W} -> zeroIdeal s a -> Ideal.closure {AffineWeierstrassRing W} lZ a) {VZ : Matrix R (3 Nat.* mZ) 3}
+                       (CZ : IsCoordMatrix (AffineWeierstrassRing.scalars W) (affine-modBasis.affineMonomials W) (AffineWeierstrassRing.coordY W) lZ VZ)
+                       {S : CRing.{u}} {f : RingHom R S} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                       (o : ∃ (w : InfinityWeierstrassRing (mapCoefs f W)) (zeroIdeal {InfinityWeierstrassRing (mapCoefs f W)} {L'.bundleY} (b.changeY t) (Monoid.ide {InfinityWeierstrassRing (mapCoefs f W)} - {InfinityWeierstrassRing (mapCoefs f W)} InfinityWeierstrassRing.coordZ (mapCoefs f W) * {InfinityWeierstrassRing (mapCoefs f W)} w))
+                         || ∃ (w : AffineWeierstrassRing (mapCoefs f W)) (zeroIdeal {AffineWeierstrassRing (mapCoefs f W)} {L'.bundleZ} (b.changeZ s) (Monoid.ide {AffineWeierstrassRing (mapCoefs f W)} - {AffineWeierstrassRing (mapCoefs f W)} AffineWeierstrassRing.coordY (mapCoefs f W) * {AffineWeierstrassRing (mapCoefs f W)} w)))
+  : extIdeal f (chartIdeal VY VZ) 1 \elim o
+  | byLeft (inP (w, zw)) =>
+    \have | Ix => extIdeal-closure-sub {_} {_} {infinityMap f W} {lY} (extIdeal.mono {_} {_} {infinityMap f W} {zeroIdeal t} {Ideal.closure lY} hY $ zeroIdeal-baseChange-sub L.bundleY-rankOne b.changeY zw)
+          | mm => unit-minors {S} {InfinityWeierstrassRing (mapCoefs f W)} {InfinityWeierstrassRing.scalars (mapCoefs f W)} {3} {mY} {infinity-modBasis.infinityMonomials (mapCoefs f W)} {InfinityWeierstrassRing.coordZ (mapCoefs f W)}
+                    (infinity-modBasis (mapCoefs f W)).1 (infinity-modBasis (mapCoefs f W)).2 {\lam j => infinityMap f W (lY j)} {matrix-map f VY} (infinity-coordMatrix-map f CY) Ix {w} (inv $ add-eq {InfinityWeierstrassRing (mapCoefs f W)})
+    \in extIdeal.mono {R} {S} {f} {maximalMinorIdeal VY} {chartIdeal VY VZ} (IdealLattice.join-left {maximalMinorIdeal VY} {maximalMinorIdeal VZ}) $ transport (\lam (I : Ideal S) => I 1) (maximalMinorIdeal-map f) mm
+  | byRight (inP (w, zw)) =>
+    \have | Ix => extIdeal-closure-sub {_} {_} {affineMap f W} {lZ} (extIdeal.mono {_} {_} {affineMap f W} {zeroIdeal s} {Ideal.closure lZ} hZ $ zeroIdeal-baseChange-sub L.bundleZ-rankOne b.changeZ zw)
+          | mm => unit-minors {S} {AffineWeierstrassRing (mapCoefs f W)} {AffineWeierstrassRing.scalars (mapCoefs f W)} {3} {mZ} {affine-modBasis.affineMonomials (mapCoefs f W)} {AffineWeierstrassRing.coordY (mapCoefs f W)}
+                    (affine-modBasis (mapCoefs f W)).1 (affine-modBasis (mapCoefs f W)).2 {\lam j => affineMap f W (lZ j)} {matrix-map f VZ} (affine-coordMatrix-map f CZ) Ix {w} (inv $ add-eq {AffineWeierstrassRing (mapCoefs f W)})
+    \in extIdeal.mono {R} {S} {f} {maximalMinorIdeal VZ} {chartIdeal VY VZ} (IdealLattice.join-right {maximalMinorIdeal VY} {maximalMinorIdeal VZ}) $ transport (\lam (I : Ideal S) => I 1) (maximalMinorIdeal-map f) mm
+
+\lemma add-eq {T : CRing} {a w : T} : 1 - a * w + a * w = 1
+  => simplify
+
+\lemma minus-zero {T : CRing} {a : T} : 1 = 1 - a * 0
+  => inv $ pmap (1 -) Ring.zro_*-right *> AddGroup.minus_zro
+
+-- | The case tree of Step zl-chart at a stage `f : R → S`: at its leaves, {chartIdeal} becomes the unit ideal.
+\lemma zl-dynamic.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                      (F : Holds (FreeGammaF s t g g')) (c : affineCoefIdeal (zeroIdeal s) 1)
+                      {mY : Nat} {lY : Array (InfinityWeierstrassRing (mapCoefs f W)) mY} (hY : \Pi {a : InfinityWeierstrassRing (mapCoefs f W)} -> zeroIdeal t a -> Ideal.closure {InfinityWeierstrassRing (mapCoefs f W)} lY a) {VY : Matrix S (3 Nat.* mY) 3}
+                      (CY : IsCoordMatrix (InfinityWeierstrassRing.scalars (mapCoefs f W)) (infinity-modBasis.infinityMonomials (mapCoefs f W)) (InfinityWeierstrassRing.coordZ (mapCoefs f W)) lY VY)
+                      {mZ : Nat} {lZ : Array (AffineWeierstrassRing (mapCoefs f W)) mZ} (hZ : \Pi {a : AffineWeierstrassRing (mapCoefs f W)} -> zeroIdeal s a -> Ideal.closure {AffineWeierstrassRing (mapCoefs f W)} lZ a) {VZ : Matrix S (3 Nat.* mZ) 3}
+                      (CZ : IsCoordMatrix (AffineWeierstrassRing.scalars (mapCoefs f W)) (affine-modBasis.affineMonomials (mapCoefs f W)) (AffineWeierstrassRing.coordY (mapCoefs f W)) lZ VZ)
+  : Dynamically S \lam h => extIdeal h (chartIdeal VY VZ) 1
+  => chart-bind {R} {W} {S} {f} {L} {LowestF s} {\lam h => extIdeal h (chartIdeal VY VZ) 1} (lowest-dyn c) \lam {T} {h} {L1} b1 M => \case gamma-cases (holds-restrict b1 F) M \with {
+    | inP (e, Y0, Zi) => chart-decide L1 e \lam {U} {k} {L2} b2 d => dynamically-return $ leaf-minors hY CY hZ CZ (BundleBaseChange.compose b1 b2) $ \case \elim d \with {
+      | byLeft he => byLeft $ inP (0, transport (zeroIdeal _) (minus-zero {_} {InfinityWeierstrassRing.coordZ (mapCoefs k (mapCoefs h (mapCoefs f W)))}) $ multIdeal-zeroIdeal L2.bundleY-rankOne (Y0 k L2 b2 he))
+      | byRight u => byRight $ TruncP.map (Zi k L2 b2 u) \lam p => (p.1, multIdeal-zeroIdeal L2.bundleZ-rankOne p.2)
+    }
+  }
+
+-- | Step zl-chart.
+\lemma zl-chart.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                    (F : IsUniversallyFreeGamma L s t g g') (c : affineCoefIdeal (zeroIdeal s) 1)
+  : ∃ (a1 a2 : R) (a1 + a2 = 1) (ChartYAt L t a1) (ChartZAt L s a2)
+  => \case zeroIdeal-fg L.bundleY-rankOne t, zeroIdeal-fg L.bundleZ-rankOne s \with {
+    | inP (lY, gY), inP (lZ, gZ) => \case coordMatrix-exists {R} {InfinityWeierstrassRing W} {InfinityWeierstrassRing.scalars W} {3} {lY.len} {infinity-modBasis.infinityMonomials W} {InfinityWeierstrassRing.coordZ W} (infinity-modBasis W).1 (\lam j => lY j), coordMatrix-exists {R} {AffineWeierstrassRing W} {AffineWeierstrassRing.scalars W} {3} {lZ.len} {affine-modBasis.affineMonomials W} {AffineWeierstrassRing.coordY W} (affine-modBasis W).1 (\lam j => lZ j) \with {
+      | inP (VY, CY), inP (VZ, CZ) =>
+        \case join-char {R} {maximalMinorIdeal VY} {maximalMinorIdeal VZ} (dynamically-ideal {R} {chartIdeal VY VZ} $ zl-dynamic {R} {W} {R} {RingHom.id} {L} (\lam h L' b => F h L' b) c (\lam za => (Ideal.closureN-lem {InfinityWeierstrassRing W}).2 (gY.2 za)) CY
+                                                                              (\lam za => (Ideal.closureN-lem {AffineWeierstrassRing W}).2 (gZ.2 za)) CZ) \with {
+          | inP (a1, a2, m1, m2, p) => inP (a1, a2, inv p, chartY-at gY.1 CY m1, chartZ-at gZ.1 CZ m2)
+        }
+    }
+  }

@@ -1,0 +1,284 @@
+{- | Changes of bases in the hypothesis (Perf).
+ -   * {linComb-map}: linear maps over ring homomorphisms commute with linear combinations.
+ -   * {isPerfAt-change}: if `C` and `D` are invertible, then the complex with the matrix `C d D` and the bases `C z`, `C y`, `D^{ -1} w` is again a quasi-isomorphism.
+ -   * {freePerf-change}: the same for (Perf) after every base change.
+ -   * {perf-global}, {perf-pair-indep}, {perf-pair-gen}: for the matrix `rankMatrix r`, the rows with indices at least `r` give independent global sections, and they generate if `m = r + 1`.
+ -   * {perf-coker}: if `H^1` is cyclic, then `m ≤ r + 1` unless the ring is trivial.
+ -   * {perf-generator}, {perf-h1}: if the maximal minors of the matrix generate the unit ideal, then the signed minors give a free generator of `H^0` and `H^1 = 0`.
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.Charts
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.CorankOne
+\import Algebra.Linear.Matrix.DecidedRank
+\import Algebra.Linear.Matrix.FieldExtension
+\import Algebra.Linear.Matrix.Minor
+\import Algebra.Linear.Matrix.UnitRow
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.FittingIdeal
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Presentation
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\open ChartBundle
+\open MatrixRing
+\open Monoid
+
+-- | A linear map over `h` with `h ∘ i = j ∘ f` maps a combination with coefficients `c` to the combination with coefficients `f c`.
+\lemma linComb-map {R S A B : CRing} (f : RingHom R S) {i : RingHom R A} {j : RingHom S B} {h : RingHom A B} (comm : \Pi (r : R) -> h (i r) = j (f r))
+                   {M : LModule A} {N : LModule B} (u : LinearMap M (LModule.pullback h N)) {n : Nat} (c : Array R n) (z : Array M n)
+  : u (linComb {R} {LModule.pullback i M} c z) = linComb {S} {LModule.pullback j N} (\lam k => f (c k)) (\lam k => u (z k))
+  => AddMonoidHom.func-BigSum {u} *> pmap (AddMonoid.BigSum {N}) (exts \lam k => u.func-*c *> pmap (\lam a => a *c {N} u (z k)) (comm (c k)))
+
+\lemma linComb-minus {R : Ring} {M : LModule R} {n : Nat} (c : Array R n) (a b : Array M n)
+  : linComb c a - linComb c b = linComb c (\lam k => a k - b k)
+  => inv (M.BigSum_- {n} {\lam k => c k *c a k} {\lam k => c k *c b k}) *> pmap M.BigSum (exts \lam k => inv LModule.*c-ldistr_-)
+
+-- | Combinations with zero coefficients vanish.
+\lemma rowComb-zro {R : Ring} {n m : Nat} (A : Matrix R n m) (j : Fin m) : rowComb (\lam _ => 0) A j = 0
+  => R.BigSum_zro \lam l => R.zro_*-left
+
+\lemma rowComb-cancel {R : Ring} {n : Nat} (D : Inv {MatrixRing R n}) (x : Array R n) : rowComb (rowComb x D.val) D.inv = x
+  => rowComb.assoc *> pmap (rowComb x) D.inv-right *> rowComb.ide
+
+\lemma rowComb-cancel' {R : Ring} {n : Nat} (D : Inv {MatrixRing R n}) (x : Array R n) : rowComb (rowComb x D.inv) D.val = x
+  => rowComb.assoc *> pmap (rowComb x) D.inv-left *> rowComb.ide
+
+\lemma rowComb-triple {R : Ring} {n m k l : Nat} (C : Matrix R n m) (d : Matrix R m k) (D : Matrix R k l) (x : Array R n)
+  : rowComb x (C product d product D) = rowComb (rowComb (rowComb x C) d) D
+  => inv (rowComb.assoc {R} {n} {k} {l} {x} {C product d} {D}) *> pmap (rowComb __ D) (inv (rowComb.assoc {R} {n} {m} {k} {x} {C} {d}))
+
+-- | The rows of a product are combinations of the rows of the second factor.
+\lemma row-product {R : Ring} {n m k : Nat} (A : Matrix R n m) (B : Matrix R m k) (i : Fin n) : (A product B) i = rowComb (A i) B
+  => exts \lam j => idp
+
+\func arr-at {A : \Type} {n : Nat} {x y : Array A n} (p : x = y) (j : Fin n) : x j = y j
+  => pmap (\lam (a : Array A n) => a j) p
+
+\lemma isPerfAt-transport.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m : Nat}
+                          {z z' : Array (modZ L) (suc m)} {y y' : Array (modY L) (suc m)} {w w' : Array (modYZ L) m} {d d' : Matrix R (suc m) m}
+                          (pz : z = z') (py : y = y') (pw : w = w') (pd : d = d') (P : IsPerfAt L z y w d) : IsPerfAt L z' y' w' d' \elim pz, py, pw, pd
+  | idp, idp, idp, idp => P
+
+-- | A change of bases of a quasi-isomorphism `R^{m+1} → R^m` to the Čech complex.
+\lemma isPerfAt-change.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m : Nat}
+                       {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m} {d : Matrix R (suc m) m}
+                       (P : IsPerfAt L z y w d) (C : Inv {MatrixRing R (suc m)}) (D : Inv {MatrixRing R m})
+  : IsPerfAt L (\lam i => linComb (C.val i) z) (\lam i => linComb (C.val i) y) (\lam j => linComb (D.inv j) w) (C.val product d product D.val)
+  => \let | rY (c : Array R (suc m)) => linComb-map RingHom.id {InfinityWeierstrassRing.scalars W} {overlapScalars W} {overlapInfinity W} overlap-scalars L.restrY c y
+          | rZ (c : Array R (suc m)) => linComb-map RingHom.id {AffineWeierstrassRing.scalars W} {overlapScalars W} {overlapAffine W} (\lam _ => idp) L.restrZ c z
+          | kill {c : Array R (suc m)} (cA : \Pi (j : Fin m) -> rowComb c (C.val product d product D.val) j = 0) : rowComb (rowComb c C.val) d = {Array R m} (\lam _ => 0)
+              => inv (rowComb-cancel D (rowComb (rowComb c C.val) d)) *> pmap (rowComb __ D.inv) (inv (rowComb-triple C.val d D.val c) *> arrayExt {R} {m} {rowComb c (C.val product d product D.val)} {\lam _ => 0} cA) *> arrayExt {R} {m} {rowComb (\lam _ => 0) D.inv} {\lam _ => 0} (rowComb-zro D.inv)
+     \in (\lam i => pmap2 (-) (rY (C.val i)) (rZ (C.val i)) *> linComb-minus {R} {modYZ L} (C.val i) (\lam k => L.restrY (y k)) (\lam k => L.restrZ (z k)) *> pmap (linComb {R} {modYZ L} (C.val i)) (arrayExt {modYZ L} {suc m} {\lam k => L.restrY (y k) - L.restrZ (z k)} {\lam k => linComb {R} {modYZ L} (d k) w} P.1) *>
+                    rowComb.comb (C.val i) d w *> pmap (linComb __ w) (inv (pmap (rowComb __ D.inv) (row-product (C.val product d) D.val i *> pmap (rowComb __ D.val) (row-product C.val d i)) *> rowComb-cancel D (rowComb (C.val i) d))) *>
+                    inv (rowComb.comb ((C.val product d product D.val) i) D.inv w),
+         \lam c cA zc yc =>
+           \have c0 => P.2 (rowComb c C.val) (\lam j => pmap (\lam (x : Array R m) => x j) (kill cA)) (inv (rowComb.comb c C.val z) *> zc) (inv (rowComb.comb c C.val y) *> yc)
+           \in \lam k => inv (arr-at (rowComb-cancel C c) k) *> arr-at (pmap (rowComb __ C.inv) (arrayExt {R} {suc m} {rowComb c C.val} {\lam _ => 0} c0)) k *> rowComb-zro C.inv k,
+         \lam s t st => \case P.3 s t st \with {
+           | inP (c, cd, sc, tc) => inP (rowComb c C.inv,
+               \lam j => arr-at (rowComb-triple C.val d D.val (rowComb c C.inv) *> pmap (\lam x => rowComb (rowComb x d) D.val) (rowComb-cancel' C c) *> pmap (rowComb __ D.val) (arrayExt {R} {m} {rowComb c d} {\lam _ => 0} cd)) j *> rowComb-zro D.val j,
+               sc *> pmap (linComb __ z) (inv (rowComb-cancel' C c)) *> inv (rowComb.comb (rowComb c C.inv) C.val z),
+               tc *> pmap (linComb __ y) (inv (rowComb-cancel' C c)) *> inv (rowComb.comb (rowComb c C.inv) C.val y))
+         },
+         \lam e s t p => \case P.4 (rowComb e D.inv) s t (p *> rowComb.comb e D.inv w) \with {
+           | inP (c, cd) => inP (rowComb c C.inv, \lam j => arr-at (rowComb-triple C.val d D.val (rowComb c C.inv) *> pmap (\lam x => rowComb (rowComb x d) D.val) (rowComb-cancel' C c) *>
+                                                                              pmap (rowComb __ D.val) (arrayExt {R} {m} {rowComb c d} {rowComb e D.inv} cd) *> rowComb-cancel' D e) j)
+         },
+         \lam v => \case P.5 v \with {
+           | inP (e, s, t, p) => inP (rowComb e D.val, s, t, p *> pmap (`+ _) (pmap (linComb __ w) (inv (rowComb-cancel D e)) *> inv (rowComb.comb (rowComb e D.val) D.inv w)))
+         })
+
+-- | A change of bases in (Perf).
+\func freePerf-change.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m : Nat} (P : FreePerf L m) (C : Inv {MatrixRing R (suc m)}) (D : Inv {MatrixRing R m}) : FreePerf L m \cowith
+  | perfZ i => linComb (C.val i) P.perfZ
+  | perfY i => linComb (C.val i) P.perfY
+  | perfYZ j => linComb (D.inv j) P.perfYZ
+  | perfMatrix => C.val product P.perfMatrix product D.val
+  | perf-quasi {S} f L' b =>
+    \have | pz : (\lam (i : Fin (suc m)) => linComb {S} {modZ L'} (\lam k => f (C.val i k)) (\lam k => b.changeZ (P.perfZ k))) = {Array (modZ L') (suc m)} (\lam i => b.changeZ (linComb (C.val i) P.perfZ))
+               => exts \lam i => inv (linComb-map f {AffineWeierstrassRing.scalars W} {AffineWeierstrassRing.scalars (mapCoefs f W)} {affineMap f W} affineMap.on-scalar b.changeZ (C.val i) P.perfZ)
+           | py : (\lam (i : Fin (suc m)) => linComb {S} {modY L'} (\lam k => f (C.val i k)) (\lam k => b.changeY (P.perfY k))) = {Array (modY L') (suc m)} (\lam i => b.changeY (linComb (C.val i) P.perfY))
+               => exts \lam i => inv (linComb-map f {InfinityWeierstrassRing.scalars W} {InfinityWeierstrassRing.scalars (mapCoefs f W)} {infinityMap f W} infinityMap.on-scalar b.changeY (C.val i) P.perfY)
+           | pw : (\lam (j : Fin m) => linComb {S} {modYZ L'} (\lam k => f (D.inv j k)) (\lam k => b.changeYZ (P.perfYZ k))) = {Array (modYZ L') m} (\lam j => b.changeYZ (linComb (D.inv j) P.perfYZ))
+               => exts \lam j => inv (linComb-map f {overlapScalars W} {overlapScalars (mapCoefs f W)} {overlapMap f W} (\lam r => overlapMap.on-affine _ *> pmap (overlapAffine (mapCoefs f W)) (affineMap.on-scalar r)) b.changeYZ (D.inv j) P.perfYZ)
+           | pd : matrix-map f C.val product matrix-map f P.perfMatrix product matrix-map f D.val = matrix-map f (C.val product P.perfMatrix product D.val)
+               => inv (matrix-map_product f {suc m} {m} {m} {C.val product P.perfMatrix} {D.val} *> pmap (`product matrix-map f D.val) (matrix-map_product f {suc m} {suc m} {m} {C.val} {P.perfMatrix}))
+    \in isPerfAt-transport pz py pw pd (isPerfAt-change (P.perf-quasi f L' b) (matrix-map_Inv f C) (matrix-map_Inv f D))
+
+-- | `d(s,t) = t - s` is additive and commutes with scalars of the base ring.
+\lemma cech-lin.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s s0 : L.bundleZ) (t t0 : L.bundleY) (k : R)
+  : L.restrY (t + k *c {modY L} t0) - L.restrZ (s + k *c {modZ L} s0) = (L.restrY t - L.restrZ s) + k *c {modYZ L} (L.restrY t0 - L.restrZ s0)
+  => pmap2 (-) (L.restrY.func-+ *> pmap (_ +) (L.restrY.func-*c *> pmap (`*c _) (overlap-scalars k))) (L.restrZ.func-+ *> pmap (_ +) L.restrZ.func-*c) *>
+      cech-lin-ab *> inv (pmap (_ +) (LModule.*c-ldistr_- {modYZ L}))
+  \where
+    \lemma cech-lin-ab {G : AbGroup} {a b c d : G} : (a + b) - (c + d) = (a - c) + (b - d)
+      => equation.abGroup
+
+\func toFinR {r m : Nat} (p : r < m) : Fin m => toFin r p
+
+-- | The image of a row of `rankMatrix r` with index at least `r` is a global section.
+\lemma perf-global.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m r : Nat}
+                       {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m}
+                       (P : IsPerfAt L z y w (rankMatrix r)) {i : Fin (suc m)} (ri : r <= i) : IsGlobalSection L (z i) (y i)
+  => inv $ AddGroup.fromZero $ P.1 i *> AddMonoid.BigSum_zro {modYZ L} (\lam j => pmap (`*c {modYZ L} w j) (rankMatrix-row ri j) *> LModule.*c_zro-left {modYZ L})
+
+\lemma comb-two {R : CRing} {M : LModule R} {n : Nat} (a b : R) (i j : Fin n) (u : Array M n)
+  : linComb (\lam k => a * unitRow i k + b * unitRow j k) u = a *c u i + b *c u j
+  => comb-+ {R} {M} (\lam k => a * unitRow i k) (\lam k => b * unitRow j k) u *> pmap2 (+) (comb-scale a (unitRow i) u *> pmap (a *c) (unitRow-comb i u)) (comb-scale b (unitRow j) u *> pmap (b *c) (unitRow-comb j u))
+
+-- | The images of two rows of `rankMatrix r` with indices at least `r` are independent over `R`.
+\lemma perf-pair-indep.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m r : Nat}
+                           {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m}
+                           (P : IsPerfAt L z y w (rankMatrix r)) {i j : Fin (suc m)} (ri : r <= i) (rj : r <= j) (ij : i /= j) {a b : R}
+                           (ez : a *c {modZ L} z i + b *c {modZ L} z j = 0) (ey : a *c {modY L} y i + b *c {modY L} y j = 0) : \Sigma (a = 0) (b = 0)
+  => \let | x => \lam (k : Fin (suc m)) => a * unitRow i k + b * unitRow j k
+          | x0 => P.2 x (\lam l => rowComb-+ (\lam k => a * unitRow i k) (\lam k => b * unitRow j k) (rankMatrix r) l *>
+                                   pmap2 (+) (rowComb-scale a (unitRow i) (rankMatrix r) l *> pmap (a *) (rowComb-unitRow i (rankMatrix r) l *> rankMatrix-row ri l) *> Ring.zro_*-right)
+                                             (rowComb-scale b (unitRow j) (rankMatrix r) l *> pmap (b *) (rowComb-unitRow j (rankMatrix r) l *> rankMatrix-row rj l) *> Ring.zro_*-right) *> zro-left)
+                        (comb-two {R} {modZ L} a b i j z *> ez) (comb-two {R} {modY L} a b i j y *> ey)
+     \in (inv (pmap2 (+) (pmap (a *) (unitRow-self i) *> ide-right) (pmap (b *) (unitRow-other (\lam p => ij (inv p))) *> Ring.zro_*-right) *> zro-right) *> x0 i,
+          inv (pmap2 (+) (pmap (a *) (unitRow-other ij) *> Ring.zro_*-right) (pmap (b *) (unitRow-self j) *> ide-right) *> zro-left) *> x0 j)
+
+-- | An index below `suc (suc r)` is less than `r`, `r`, or `suc r`.
+\lemma below-two {r k : Nat} (p : k < suc (suc r)) : (k < r) || ((k = r) || (k = suc r))
+  => \case LinearOrder.trichotomy k r \with {
+    | less q => byLeft q
+    | equals q => byRight (byLeft q)
+    | greater q => byRight (byRight (two-eq q p))
+  }
+  \where
+    \lemma two-eq {r k : Nat} (q : r < k) (p : k < suc (suc r)) : k = suc r \elim r, k, q, p
+      | 0, 1, _, _ => idp
+      | 0, suc (suc k), _, NatOrder.suc<suc (NatOrder.suc<suc ())
+      | suc r, suc k, NatOrder.suc<suc q, NatOrder.suc<suc p => pmap suc (two-eq q p)
+
+-- | If `m = r + 1`, then every global section is a combination of the images of the last two rows.
+\lemma perf-pair-gen.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {r : Nat}
+                         {z : Array (modZ L) (suc (suc r))} {y : Array (modY L) (suc (suc r))} {w : Array (modYZ L) (suc r)}
+                         (P : IsPerfAt L z y w (rankMatrix r)) {s : L.bundleZ} {t : L.bundleY} (st : IsGlobalSection L s t)
+  : ∃ (a b : R) (s = a *c {modZ L} z (toFinR r<suc2) + b *c {modZ L} z (toFinR id<suc)) (t = a *c {modY L} y (toFinR r<suc2) + b *c {modY L} y (toFinR id<suc))
+  => \case P.3 s t st \with {
+    | inP (c, cd, sc, tc) =>
+      \let | i0 : Fin (suc (suc r)) => toFinR r<suc2
+           | i1 : Fin (suc (suc r)) => toFinR id<suc
+           | x => \lam (k : Fin (suc (suc r))) => c i0 * unitRow i0 k + c i1 * unitRow i1 k
+           | i01 : i0 /= i1 => \lam p => <-irreflexive (transportInv (r <) (inv (toFin=id {r} {suc (suc r)} {r<suc2}) *> pmap (\lam (q : Fin (suc (suc r))) => (q : Nat)) p *> toFin=id {suc r} {suc (suc r)} {id<suc}) id<suc)
+           | cx (k : Fin (suc (suc r))) : c k = x k => \case below-two (fin_< k) \with {
+             | byLeft kr => inv (rowComb-rank-low c {toFinR (kr <∘ id<suc)} (transportInv (`< r) (toFin=id {k} {suc r} {kr <∘ id<suc}) kr) k (inv (toFin=id {k} {suc r} {kr <∘ id<suc}))) *> cd _ *>
+                 inv (pmap2 (+) (pmap (_ *) (unitRow-other \lam q => <-irreflexive (transport (`< r) (pmap (\lam (q' : Fin (suc (suc r))) => (q' : Nat)) (inv q) *> toFin=id) kr)) *> Ring.zro_*-right)
+                                (pmap (_ *) (unitRow-other \lam q => <-irreflexive (id<suc <∘ transport (`< r) (pmap (\lam (q' : Fin (suc (suc r))) => (q' : Nat)) (inv q) *> toFin=id) kr)) *> Ring.zro_*-right) *> zro-left)
+             | byRight (byLeft kr) => \have ki : i0 = k => fin_nat-inj (toFin=id {r} {suc (suc r)} {r<suc2} *> inv kr)
+                                      \in inv (pmap2 (+) (pmap2 (*) (pmap c ki) (pmap (unitRow i0) (inv ki) *> unitRow-self i0) *> ide-right) (pmap (_ *) (unitRow-other (\lam q => i01 (ki *> inv q))) *> Ring.zro_*-right) *> zro-right)
+             | byRight (byRight kr) => \have ki : i1 = k => fin_nat-inj (toFin=id {suc r} {suc (suc r)} {id<suc} *> inv kr)
+                             \in inv (pmap2 (+) (pmap (_ *) (unitRow-other (\lam q => i01 (q *> inv ki))) *> Ring.zro_*-right) (pmap2 (*) (pmap c ki) (pmap (unitRow i1) (inv ki) *> unitRow-self i1) *> ide-right) *> zro-left)
+           }
+           | cx' => arrayExt {R} {suc (suc r)} {c} {x} cx
+      \in inP (c i0, c i1, sc *> pmap (linComb __ z) cx' *> comb-two {R} {modZ L} (c i0) (c i1) i0 i1 z, tc *> pmap (linComb __ y) cx' *> comb-two {R} {modY L} (c i0) (c i1) i0 i1 y)
+  }
+  \where
+    \lemma r<suc2 {r : Nat} : r < suc (suc r) => id<suc <∘ id<suc
+
+-- | If `H^1` is generated by `g`, then `m ≤ r + 1` (unless `R` is trivial), and `a ↦ [a g]` is injective.
+\lemma perf-coker.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m r : Nat}
+                      {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m}
+                      (P : IsPerfAt L z y w (rankMatrix r)) (rm : r < m) {g : L.bundleYZ}
+                      (cyc : \Pi (v : L.bundleYZ) -> ∃ (k : R) (s : L.bundleZ) (t : L.bundleY) (v = k *c {modYZ L} g + (L.restrY t - L.restrZ s)))
+  : \Sigma (suc r < m -> 0 = {R} 1) (\Pi (a : R) (s : L.bundleZ) (t : L.bundleY) -> a *c {modYZ L} g = L.restrY t - L.restrZ s -> a = 0)
+  => \case P.5 g \with {
+    | inP (e0, s0, t0, pg) =>
+      \let | col {x : Array R m} {s : L.bundleZ} {t : L.bundleY} (p : L.restrY t - L.restrZ s = linComb x w) {l : Fin m} (rl : r <= l) : x l = 0
+               => \case P.4 x s t p \with { | inP (c, cx) => inv (cx l) *> rowComb-rank-high c rl }
+           | key (j : Fin m) : ∃ (kj : R) (\Pi {l : Fin m} -> r <= l -> unitRow j l = kj * e0 l)
+               => \case cyc (w j) \with {
+                 | inP (k, s, t, pw) => inP (k, \lam rl => AddGroup.fromZero $ col {\lam l => unitRow j l - k * e0 l} {s + k *c {modZ L} s0} {t + k *c {modY L} t0}
+                     (cech-lin L s s0 t t0 k *> key-ab pw pg *> inv (comb-minus {R} {modYZ L} (unitRow j) (\lam l => k * e0 l) w *> pmap2 (-) (unitRow-comb j w) (comb-scale k e0 w))) rl)
+               }
+           | rc => toFinR rm
+           | rrc : r <= rc => =_<= (inv toFin=id)
+           | inj (a : R) (s : L.bundleZ) (t : L.bundleY) (p : a *c {modYZ L} g = L.restrY t - L.restrZ s) : a * e0 rc = 0
+               => col {\lam l => a * e0 l} {s + negative a *c {modZ L} s0} {t + negative a *c {modY L} t0} (cech-lin L s s0 t t0 (negative a) *> inj-ab {R} {modYZ L} p pg *> inv (comb-scale a e0 w)) rrc
+     \in \case key rc \with {
+       | inP (k, pk) => \have ke : 1 = k * e0 rc => inv (unitRow-self rc) *> pk rrc
+                        \in (\lam h => \case key (toFinR h) \with {
+                               | inP (k', pk') =>
+                                 \have | rc1/=rc : toFinR h /= rc => \lam q => <-irreflexive (transport (r <) (inv (toFin=id {suc r} {m} {h}) *> pmap (\lam (q' : Fin m) => (q' : Nat)) q *> toFin=id {r} {m} {rm}) id<suc)
+                                        | k'0 : k' = 0 => inv ide-right *> pmap (k' *) ke *> swap3 *> pmap (k *) (inv (pk' rrc) *> unitRow-other rc1/=rc) *> Ring.zro_*-right
+                                 \in inv (pmap (\lam x => x * e0 (toFinR h)) k'0 *> Ring.zro_*-left) *> inv (pk' (transportInv (r <=) (toFin=id {suc r} {m} {h}) (LinearOrder.<_<= id<suc))) *> unitRow-self (toFinR h)
+                             },
+                            \lam a s t p => inv ide-right *> pmap (a *) ke *> swap3 *> pmap (k *) (inj a s t p) *> Ring.zro_*-right)
+     }
+  }
+  \where {
+    \lemma key-ab {R : Ring} {M : LModule R} {wj g E D0 D : M} {k : R} (pw : wj = k *c g + D) (pg : g = E + D0) : D + k *c D0 = wj - k *c E
+      => inv $ pmap (`- k *c E) (pw *> pmap (\lam x => k *c x + D) pg *> pmap (`+ D) M.*c-ldistr) *> equation.abGroup
+
+    \lemma inj-ab {R : Ring} {M : LModule R} {g E D0 D : M} {a : R} (p : a *c g = D) (pg : g = E + D0) : D + negative a *c D0 = a *c E
+      => pmap2 (+) (inv p *> pmap (a *c) pg *> M.*c-ldistr) M.*c_negative-left *> equation.abGroup
+
+    \lemma swap3 {T : CRing} {a k e : T} : a * (k * e) = k * (a * e)
+      => equation.cRing
+  }
+
+-- | The Čech differential of `Σ c_i (z_i, y_i)` is `Σ (c d)_j w_j`.
+\lemma perf-cech.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m : Nat}
+                     {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m} {d : Matrix R (suc m) m}
+                     (P : IsPerfAt L z y w d) (c : Array R (suc m))
+  : L.restrY (linComb {R} {modY L} c y) - L.restrZ (linComb {R} {modZ L} c z) = linComb {R} {modYZ L} (rowComb c d) w
+  => pmap2 (-) (linComb-map RingHom.id {InfinityWeierstrassRing.scalars W} {overlapScalars W} {overlapInfinity W} overlap-scalars L.restrY c y)
+               (linComb-map RingHom.id {AffineWeierstrassRing.scalars W} {overlapScalars W} {overlapAffine W} (\lam _ => idp) L.restrZ c z) *>
+     linComb-minus {R} {modYZ L} c (\lam k => L.restrY (y k)) (\lam k => L.restrZ (z k)) *>
+     pmap (linComb {R} {modYZ L} c) (arrayExt {modYZ L} {suc m} {\lam k => L.restrY (y k) - L.restrZ (z k)} {\lam k => linComb {R} {modYZ L} (d k) w} P.1) *>
+     rowComb.comb c d w
+
+{- | If the maximal minors of `d` generate the unit ideal, then `σ = Σ_i D_i (z_i, y_i)` freely generates the global sections,
+ -   where `D` is the vector of signed maximal minors of `d` ({Algebra.Linear.Matrix.CorankOne.signedMinors}).
+ -}
+\lemma perf-generator.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m : Nat}
+                          {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m} {d : Matrix R (suc m) m}
+                          (P : IsPerfAt L z y w d) (h : maximalMinorIdeal d 1)
+  : \Sigma (IsGlobalSection L (linComb {R} {modZ L} (signedMinors d) z) (linComb {R} {modY L} (signedMinors d) y))
+           (IsFreeGenerator L (linComb {R} {modZ L} (signedMinors d) z) (linComb {R} {modY L} (signedMinors d) y))
+  => \have K => corankOne-kernel h
+     \in (inv $ AddGroup.fromZero $ perf-cech P (signedMinors d) *> pmap (linComb {R} {modYZ L} __ w) (arrayExt {R} {m} {rowComb (signedMinors d) d} {\lam _ => 0} (signedMinors-kernel d)) *>
+            AddMonoid.BigSum_zro {modYZ L} (\lam j => LModule.*c_zro-left {modYZ L}),
+          (\lam s' t' st' => \case P.3 s' t' st' \with {
+             | inP (c, cd, ps, pt) => \case K.1 cd \with {
+               | inP (b, pc) => inP (b, ps *> pmap (linComb {R} {modZ L} __ z) (arrayExt {R} {suc m} {c} {\lam k => b * signedMinors d k} pc) *> comb-scale b (signedMinors d) z,
+                                        pt *> pmap (linComb {R} {modY L} __ y) (arrayExt {R} {suc m} {c} {\lam k => b * signedMinors d k} pc) *> comb-scale b (signedMinors d) y)
+             }
+           },
+           \lam b bz bt => K.2 $ P.2 (\lam k => b * signedMinors d k) (\lam j => rowComb-scale b (signedMinors d) d j *> pmap (b *) (signedMinors-kernel d j) *> R.zro_*-right)
+                                     (comb-scale b (signedMinors d) z *> bz) (comb-scale b (signedMinors d) y *> bt)))
+
+-- | If the maximal minors of `d` generate the unit ideal, then `H^1(L) = 0`.
+\lemma perf-h1.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {m : Nat}
+                   {z : Array (modZ L) (suc m)} {y : Array (modY L) (suc m)} {w : Array (modYZ L) m} {d : Matrix R (suc m) m}
+                   (P : IsPerfAt L z y w d) (h : maximalMinorIdeal d 1) : H1Vanishes L
+  => \lam v => \case P.5 v, matrix-surj.2 h \with {
+    | inP (e, s, t, pv), surj => \case surj e \with {
+      | inP (c, pc) => inP (s + linComb {R} {modZ L} c z, t + linComb {R} {modY L} c y,
+          pv *> pmap (`+ _) (pmap (linComb {R} {modYZ L} __ w) pc *> inv (perf-cech P c)) *> h1-ab L.restrY.func-+ L.restrZ.func-+)
+    }
+  }
+  \where
+    \lemma h1-ab {G : AbGroup} {a b ry rz rt rs : G} (py : ry = rt + a) (pz : rz = rs + b) : (a - b) + (rt - rs) = ry - rz
+      => inv (pmap2 (-) py pz *> equation.abGroup)

@@ -1,0 +1,233 @@
+{- | The zero locus of a global section `(s,t)` of a chart bundle and the cokernel `M = L / s O`.
+ -   * {IsPresection}: a pair of elements of `L_Z` and `L_Y` whose difference on the intersection is a multiple of `s`; these represent the elements of `Γ(M)`.
+ -   * {IsFreeGamma}: `Γ(M)` is free over the base ring with a given generator.
+ -   * {restrZ-mod-surj}, {restrY-mod-surj}: if `y^k (1 - y r)` annihilates `M_Z` (resp. `z^k (1 - z r)` annihilates `M_Y`), then `M_Z → M_{YZ}` (resp. `M_Y → M_{YZ}`) is surjective.
+
+ -   * {gamma-idempotent}, {gamma-split-Y}, {gamma-split-Z}: if `y^k (1 - y r)` annihilates `M_Z` and `Γ(M)` is free, then an idempotent of the base splits it into the two cases.
+ -   * {IsEtaLift}, {gamma-free}, {gamma-universal}: if `(s,t)` freely generates `Γ(L)` (after every base change) and `(g,g')` lifts `η s`,
+ -     then `Γ(M)` is free with the generator `(g,g')` (after every base change); such a lift exists if `H^1(L) = 0` (Step zl-exact).
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.Charts
+\import AG.Elliptic.Regularity
+\import AG.Elliptic.StructureCohomology
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.ZeroIdeal
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open ChartBundle
+\open Monoid
+
+-- | `(l,l')` represents an element of `Γ(M)`.
+\type IsPresection.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (l : L.bundleZ) (l' : L.bundleY) : \Prop
+  => ∃ (v : OverlapRing W) (L.restrY l' - L.restrZ l = v *c L.restrZ s)
+
+-- | `Γ(M)` is free over the base ring with the generator `(g,g')`.
+\type IsFreeGamma.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) (g : L.bundleZ) (g' : L.bundleY) : \Prop
+  => \Sigma (IsPresection L s g g')
+            (\Pi (l : L.bundleZ) (l' : L.bundleY) -> IsPresection L s l l' -> ∃ (c : R) (∃ (a : AffineWeierstrassRing W) (l - c *c {modZ L} g = a *c s)) (∃ (b : InfinityWeierstrassRing W) (l' - c *c {modY L} g' = b *c t)))
+            (\Pi (c : R) -> colonIdeal s g (AffineWeierstrassRing.scalars W c) -> colonIdeal t g' (InfinityWeierstrassRing.scalars W c) -> c = 0)
+
+-- | If `y^k (1 - y r)` annihilates `M_Z`, then `M_Z → M_{YZ}` is surjective.
+\lemma restrZ-mod-surj.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) {s : L.bundleZ} {k : Nat} {r : AffineWeierstrassRing W}
+                          (e : multIdeal s (pow (AffineWeierstrassRing.coordY W) k * (1 - AffineWeierstrassRing.coordY W * r))) (v : L.bundleYZ)
+  : ∃ (l : L.bundleZ) (c : OverlapRing W) (v = L.restrZ l + c *c L.restrZ s)
+  => moduleLoc-mod-surj L.restrZ-loc e v
+
+-- | If `z^k (1 - z r)` annihilates `M_Y`, then `M_Y → M_{YZ}` is surjective.
+\lemma restrY-mod-surj.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) {t : L.bundleY} {k : Nat} {r : InfinityWeierstrassRing W}
+                          (e : multIdeal t (pow (InfinityWeierstrassRing.coordZ W) k * (1 - InfinityWeierstrassRing.coordZ W * r))) (v : L.bundleYZ)
+  : ∃ (l : L.bundleY) (c : OverlapRing W) (v = L.restrY l + c *c L.restrY t)
+  => moduleLoc-mod-surj L.restrY-loc e v
+
+-- | Presections are preserved by base change.
+\lemma presection-change.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                            {s l : L.bundleZ} {l' : L.bundleY} (p : IsPresection L s l l') : IsPresection L' (b.changeZ s) (b.changeZ l) (b.changeY l') \elim p
+  | inP (v,e) => inP (overlapMap f W v, pmap2 (-) (b.changeY-restr l') (b.changeZ-restr l) *> inv b.changeYZ.func-minus *> pmap b.changeYZ e *> b.changeYZ.func-*c *> pmap (_ *c) (inv (b.changeZ-restr s)))
+
+-- | The annihilator of `M_Z / s A_Z` is preserved by base change.
+\lemma multIdeal-changeZ.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                         {s : L.bundleZ} {a : AffineWeierstrassRing W} (M : multIdeal s a) : multIdeal (b.changeZ s) (affineMap f W a)
+  => zeroIdeal-multIdeal L'.bundleZ-rankOne (zeroIdeal-baseChange b.changeZ-base (multIdeal-zeroIdeal L.bundleZ-rankOne M))
+
+-- | The annihilator of `M_Y / t A_Y` is preserved by base change.
+\lemma multIdeal-changeY.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                         {t : L.bundleY} {a : InfinityWeierstrassRing W} (M : multIdeal t a) : multIdeal (b.changeY t) (infinityMap f W a)
+  => zeroIdeal-multIdeal L'.bundleY-rankOne (zeroIdeal-baseChange b.changeY-base (multIdeal-zeroIdeal L.bundleY-rankOne M))
+
+-- | If `y^k (1 - y r)` annihilates `M_Z`, then the same holds after base change.
+\lemma lowest-change.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                     {s : L.bundleZ} {k : Nat} {r : AffineWeierstrassRing W} (e : multIdeal s (pow (AffineWeierstrassRing.coordY W) k * (1 - AffineWeierstrassRing.coordY W * r)))
+  : multIdeal (b.changeZ s) (pow (AffineWeierstrassRing.coordY (mapCoefs f W)) k * (1 - AffineWeierstrassRing.coordY (mapCoefs f W) * affineMap f W r))
+  => transport (multIdeal (b.changeZ s)) (lowest-map (affineMap f W) affineMap.on-coordY) (multIdeal-changeZ b e)
+  \where
+    \lemma lowest-map {A B : CRing} (h : RingHom A B) {y r : A} {y' : B} (p : h y = y') {k : Nat}
+      : h (pow y k * (1 - y * r)) = pow y' k * (1 - y' * h r)
+      => h.func-* *> pmap2 (*) (MonoidHom.func-pow {h} {y} {k} *> pmap (pow __ k) p) (h.func-minus *> pmap2 (-) h.func-ide (h.func-* *> pmap (`* h r) p))
+
+-- | `Γ(M)` is free with the generator `(g,g')` after every base change.
+\func IsUniversallyFreeGamma.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) (g : L.bundleZ) (g' : L.bundleY) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') -> IsFreeGamma L' (b.changeZ s) (b.changeY t) (b.changeZ g) (b.changeY g')
+
+-- | The element `ε = (y r)^{k+1}`; if `y^k (1 - y r)` annihilates `M_Z`, then `ε` is an idempotent of `End(M_Z)` and `1 - ε` annihilates `M_{YZ}` ({zeroEps-props}).
+\func zeroEps.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (k : Nat) (r : AffineWeierstrassRing W) : AffineWeierstrassRing W
+  => pow (AffineWeierstrassRing.coordY W) (suc k) * pow r (suc k)
+
+\lemma zeroEps-props.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) {s : L.bundleZ} {k : Nat} {r : AffineWeierstrassRing W}
+                     (e : multIdeal s (pow (AffineWeierstrassRing.coordY W) k * (1 - AffineWeierstrassRing.coordY W * r)))
+  : \Sigma (multIdeal s (zeroEps k r * (1 - zeroEps k r))) (\Pi (l : L.bundleZ) -> IsPresection L s ((1 - zeroEps k r) *c l) 0)
+  => \let e' => multIdeal-powers {_} {_} {s} {AffineWeierstrassRing.coordY W} {suc k} {r}
+                  (transport (multIdeal s) (eq1 (AffineWeierstrassRing.coordY W) r k) ((multIdeal s).ideal-left e)) (suc k)
+     \in (transport (multIdeal s) (eq2 (AffineWeierstrassRing.coordY W) r k) ((multIdeal s).ideal-left e'),
+          \lam l => \case e' l \with {
+            | inP (a,q) => \case moduleLoc-colon L.restrZ-loc {s} {(1 - zeroEps k r) *c l} {suc k} {a} (inv *c-assoc *> pmap (`*c l) (inv (eq3 (AffineWeierstrassRing.coordY W) r k)) *> q) \with {
+              | inP (v,p) => inP (negative v, pmap2 (-) L.restrY.func-zro p *> zro-left *> inv LModule.*c_negative-left)
+            }
+          })
+  \where {
+    \lemma eq1 {T : CRing} (Y r : T) (k : Nat) : Y * (pow Y k * (1 - Y * r)) = pow Y k * Y * (1 - Y * r)
+      => equation.cRing
+
+    \lemma eq2 {T : CRing} (Y r : T) (k : Nat) : pow r (suc k) * (pow Y (suc k) - pow Y (suc k + suc k) * pow r (suc k)) = pow Y (suc k) * pow r (suc k) * (1 - pow Y (suc k) * pow r (suc k))
+      => pmap (\lam x => pow r (suc k) * (pow Y (suc k) - x * pow r (suc k))) (Monoid.pow_+ {T} {Y} {suc k} {suc k}) *> equation.cRing
+
+    \lemma eq3 {T : CRing} (Y r : T) (k : Nat) : pow Y (suc k) - pow Y (suc k + suc k) * pow r (suc k) = pow Y (suc k) * (1 - pow Y (suc k) * pow r (suc k))
+      => pmap (\lam x => pow Y (suc k) - x * pow r (suc k)) (Monoid.pow_+ {T} {Y} {suc k} {suc k}) *> equation.cRing
+  }
+
+-- | The projection `Γ(M) → M_Y` is multiplication by an idempotent `e` of the base ring.
+\lemma gamma-idempotent.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                        (F : IsFreeGamma L s t g g') {eps : AffineWeierstrassRing W} (h1 : multIdeal s (eps * (1 - eps))) (h2 : \Pi (l : L.bundleZ) -> IsPresection L s ((1 - eps) *c l) 0)
+  : ∃ (e : R) (e * e = e) (colonIdeal s g (eps - AffineWeierstrassRing.scalars W e)) (colonIdeal t g' (1 - InfinityWeierstrassRing.scalars W e))
+  => \case F.1, h2 g \with {
+    | inP (v,p), inP (v',p') => \case F.2 (eps *c g) g' (inP (v - v', pmap (_ -) (pmap L.restrZ (inv (eps-split g)) *> L.restrZ.func-minus) *> lem1 *>
+                                                          pmap2 (+) p (pmap negative (pmap (`- _) (inv L.restrY.func-zro) *> p')) *> inv LModule.*c-rdistr_-)) \with {
+      | inP (e, inP (a,q), inP (b,q')) =>
+        \have | cz : colonIdeal s g (eps - AffineWeierstrassRing.scalars W e) => inP (a, LModule.*c-rdistr_- *> q)
+              | cy : colonIdeal t g' (1 - InfinityWeierstrassRing.scalars W e) => inP (b, LModule.*c-rdistr_- {L.bundleY} {1} {InfinityWeierstrassRing.scalars W e} {g'} *> pmap (`- _) ide_*c *> q')
+        \in inP (e, inv (AddGroup.fromZero $ F.3 (e - e * e)
+              (transportInv (colonIdeal s g) (eq-z (AffineWeierstrassRing.scalars W) eps e) $ (colonIdeal s g).contains_+ (h1 g) ((colonIdeal s g).ideal-left cz))
+              (transportInv (colonIdeal t g') (eq-y (InfinityWeierstrassRing.scalars W) e) $ (colonIdeal t g').ideal-left {InfinityWeierstrassRing.scalars W e} cy)), cz, cy)
+    }
+  }
+  \where {
+    \lemma eps-split {A : CRing} {M : LModule A} {eps : A} (m : M) : m - (1 - eps) *c m = eps *c m
+      => pmap (m -) (LModule.*c-rdistr_- *> pmap (`- _) ide_*c) *> equation.abGroup
+
+    \lemma lem1 {G : AbGroup} {x y z : G} : x - (y - z) = (x - y) - (zro - z)
+      => equation.abGroup
+
+    \lemma eq-z {T : CRing} {S : CRing} (h : RingHom T S) (eps : S) (e : T) : h (e - e * e) = eps * (1 - eps) + (h e + eps - 1) * (eps - h e)
+      => h.func-minus *> pmap (_ -) h.func-* *> equation.cRing
+
+    \lemma eq-y {T : CRing} {S : CRing} (h : RingHom T S) (e : T) : h (e - e * e) = h e * (1 - h e)
+      => h.func-minus *> pmap (_ -) h.func-* *> equation.cRing
+  }
+
+-- | If the projection `Γ(M) → M_Y` vanishes, then `M_Y = 0`.
+\lemma gamma-split-Y.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                     (F : IsFreeGamma L s t g g') {k : Nat} {r : AffineWeierstrassRing W}
+                     (e : multIdeal s (pow (AffineWeierstrassRing.coordY W) k * (1 - AffineWeierstrassRing.coordY W * r))) (g'0 : colonIdeal t g' 1) : multIdeal t 1
+  => \lam m => \case restrZ-mod-surj L e (L.restrY m), g'0 \with {
+    | inP (l,c,p), inP (b',q') => \case F.2 l m (inP (c, pmap (`- _) p *> equation.abGroup)) \with {
+      | inP (c', _, inP (b,q)) => inP (b + InfinityWeierstrassRing.scalars W c' * b', ide_*c *> equation.abGroup *>
+          pmap2 (+) q (pmap (InfinityWeierstrassRing.scalars W c' *c) (inv ide_*c *> q') *> inv *c-assoc) *> inv *c-rdistr)
+    }
+  }
+
+-- | If the projection `Γ(M) → M_Y` is the identity, then `1 - ε` annihilates `M_Z`.
+\lemma gamma-split-Z.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                     (F : IsFreeGamma L s t g g') {k : Nat} {r : AffineWeierstrassRing W}
+                     (e : multIdeal s (pow (AffineWeierstrassRing.coordY W) k * (1 - AffineWeierstrassRing.coordY W * r))) (g0 : colonIdeal s g (1 - zeroEps k r))
+  : multIdeal s (1 - zeroEps k r)
+  => \lam l => \case F.2 ((1 - zeroEps k r) *c l) 0 ((zeroEps-props L e).2 l) \with {
+    | inP (c, inP (a,q), inP (b,q')) => \case (zeroEps-props L e).1 l \with {
+     | inP (a1,q1) =>
+      \have | sc => AffineWeierstrassRing.scalars W
+            | cz : c = 0 => F.3 c (transportInv (colonIdeal s g) (eq-c (sc c) (zeroEps k r)) $ (colonIdeal s g).contains_+
+                      (inP (a1 - zeroEps k r * a, *c-assoc *> pmap (zeroEps k r *c) (equation.abGroup *> pmap (_ -) q) *> LModule.*c-ldistr_- *>
+                                                  pmap2 (-) (inv *c-assoc *> q1) (inv *c-assoc) *> inv LModule.*c-rdistr_-))
+                      ((colonIdeal s g).ideal-left {sc c} g0))
+                    (inP (negative b, equation.abGroup *> pmap negative q' *> inv LModule.*c_negative-left))
+      \in inP (a, inv (pmap (_ -) (pmap (`*c g) (pmap sc cz *> sc.func-zro) *> LModule.*c_zro-left) *> AddGroup.minus_zro) *> q)
+    }
+  }
+  \where
+    \lemma eq-c {T : CRing} (c eps : T) : c = eps * c + c * (1 - eps)
+      => equation.cRing
+
+-- | `(g,g')` lifts the class of `η s` in `H^1(L)`, where `η = x'^2 y` ({AG.Elliptic.StructureCohomology.overlapEta}).
+\func IsEtaLift.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (g : L.bundleZ) (g' : L.bundleY) : \Prop
+  => L.restrY g' - L.restrZ g = overlapEta W *c L.restrZ s
+
+{- | If `(s,t)` freely generates `Γ(L)` and `(g,g')` lifts `η s`, then `Γ(M)` is free with the generator `(g,g')` (Step zl-exact).
+ -   The connecting map `Γ(M) → H^1(O) = R η` ({AG.Elliptic.StructureCohomology.h1-span}, {AG.Elliptic.StructureCohomology.h1-indep}) is an isomorphism,
+ -   since `H^0(O) → H^0(L)` is.
+ -}
+\lemma gamma-free.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                     (st : IsGlobalSection L s t) (gen : IsFreeGenerator L s t) (c : affineCoefIdeal (zeroIdeal s) 1) (pg : IsEtaLift L s g g')
+  : IsFreeGamma L s t g g'
+  => (inP (overlapEta W, pg),
+      \lam l l' (inP (v, pv)) => \case h1-span v \with {
+        | inP (k, b, a, pv') => \case gen.1 (l - k *c {modZ L} g - a *c s) (l' - k *c {modY L} g' - b *c t)
+            (L.restrZ.func-minus *> pmap (`- _) L.restrZ.func-minus *> pmap2 (\lam x y => L.restrZ l - x - y) L.restrZ.func-*c L.restrZ.func-*c *>
+             glob-eq pv pg st pv' *> inv (L.restrY.func-minus *> pmap (`- _) L.restrY.func-minus *> pmap2 (\lam x y => L.restrY l' - x - y) (L.restrY.func-*c *> pmap (`*c _) (overlap-scalars k)) L.restrY.func-*c)) \with {
+          | inP (d, p1, p2) => inP (k, inP (a + AffineWeierstrassRing.scalars W d, solve p1), inP (b + InfinityWeierstrassRing.scalars W d, solve p2))
+        }
+      },
+      \lam k (inP (a, pa)) (inP (b, pb)) => h1-indep {R} {W} {k} {b} {a} $ AddGroup.fromZero $ regularYZ L c $
+        indep-eq pg (pmap (`*c _) (inv (overlap-scalars k)) *> inv L.restrY.func-*c *> pmap L.restrY pb *> L.restrY.func-*c *> pmap (_ *c) (inv st))
+                    (inv L.restrZ.func-*c *> pmap L.restrZ pa *> L.restrZ.func-*c))
+  \where {
+    \lemma glob-eq {T : CRing} {M : LModule T} {rl rl' rg rg' rs rt : M} {v C eta B A : T}
+                   (pv : rl' - rl = v *c rs) (pg : rg' - rg = eta *c rs) (st : rs = rt) (pvv : v = C * eta + (B - A))
+      : rl - C *c rg - A *c rs = rl' - C *c rg' - B *c rt
+      => inv $ pmap2 (-) (pmap2 (-) (solve-pv pv *> pmap (rl +) (pmap (`*c rs) pvv *> LModule.*c-rdistr *> pmap (_ +) LModule.*c-rdistr_-))
+                                    (pmap (C *c) (solve-pv pg) *> LModule.*c-ldistr *> pmap (_ +) (inv LModule.*c-assoc)))
+                         (pmap (B *c) (inv st)) *> ab-eq
+      \where {
+        \lemma solve-pv {G : AbGroup} {x y z : G} (p : x - y = z) : x = y + z
+          => equation.abGroup *> pmap (y +) p
+        \lemma ab-eq {G : AbGroup} {rl Crg CE BS AS : G} : rl + (CE + (BS - AS)) - (Crg + CE) - BS = rl - Crg - AS
+          => equation.abGroup
+      }
+
+    \lemma solve {T : Ring} {M : LModule T} {l g s : M} {a c : T} (p : l - g - a *c s = c *c s) : l - g = (a + c) *c s
+      => solve-eq *> pmap (`+ _) p *> +-comm *> inv LModule.*c-rdistr
+      \where
+        \lemma solve-eq {G : AbGroup} {l g x : G} : l - g = (l - g - x) + x
+          => equation.abGroup
+
+    \lemma indep-eq {T : CRing} {M : LModule T} {rg rg' rs : M} {C eta B A : T} (pg : rg' - rg = eta *c rs) (e1 : C *c rg' = B *c rs) (e2 : C *c rg = A *c rs)
+      : (C * eta - (B - A)) *c rs = 0
+      => LModule.*c-rdistr_- *> pmap (`- _) (LModule.*c-assoc *> pmap (C *c) (inv pg) *> LModule.*c-ldistr_- *> pmap2 (-) e1 e2 *> inv LModule.*c-rdistr_-) *> AddGroup.negative-right
+  }
+
+-- | Lifts of `η s` are preserved by base change.
+\lemma etaLift-change.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                         {s g : L.bundleZ} {g' : L.bundleY} (p : IsEtaLift L s g g') : IsEtaLift L' (b.changeZ s) (b.changeZ g) (b.changeY g')
+  => pmap2 (-) (b.changeY-restr g') (b.changeZ-restr g) *> inv b.changeYZ.func-minus *> pmap b.changeYZ p *> b.changeYZ.func-*c *>
+      pmap2 (*c) (overlapEta-map f W) (inv (b.changeZ-restr s))
+
+-- | If `(s,t)` freely generates `Γ(L)` after every base change and `H^1(L) = 0`, then `Γ(M)` is free after every base change with a fixed generator (Step zl-exact).
+\lemma gamma-universal.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY}
+                          (st : IsGlobalSection L s t) (gen : IsUniversallyFreeGenerator L s t) (h1 : H1Vanishes L)
+  : ∃ (g : L.bundleZ) (g' : L.bundleY) (IsUniversallyFreeGamma L s t g g')
+  => \case h1 (overlapEta W *c L.restrZ s) \with {
+    | inP (g, g', p) => inP (g, g', \lam f L' b => gamma-free (BundleBaseChange.change-global b st) (gen f L' b)
+                                      (coefs-baseChange b $ strong-coefs L st \lam f' L'' b' => (gen f' L'' b').2) (etaLift-change b (inv p)))
+  }

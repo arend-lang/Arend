@@ -1,0 +1,68 @@
+{- | Chart bundles of a Weierstrass curve as a family of objects for internal reasoning ({Algebra.Ring.CaseTree.Internal}).
+ -   * {chartFamily}: the chart bundles of `W` over the `R`-algebras with their base changes.
+ -   * {infinityStage}: the rings of the chart `Y` over the `R`-algebras; {yCoordZ}, {yCoordX}: its coordinates as terms.
+ -   * {chart-bind}, {chart-decide}: {Algebra.Ring.CaseTree.Internal.bind-at} and {Algebra.Ring.CaseTree.Internal.decide-at} for chart bundles, with the types of the leaves spelled out.
+ -   * {MultYF}, {holds-multY}: annihilators of `M_Y / t A_Y` given by terms are true after every base change.
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.Charts
+\import AG.Elliptic.ZeroLocus
+\import Algebra.Module.ZeroIdeal
+\import Algebra.Ring
+\import Algebra.Ring.CaseTree
+\import Algebra.Ring.CaseTree.Internal
+\import Algebra.Ring.Factor
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Paths
+
+-- | Chart bundles of `W` over the `R`-algebras.
+\func chartFamily.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : BaseChangeFamily R \cowith
+  | Obj f => ChartBundle (mapCoefs f W)
+  | Change g X Y => BundleBaseChange g X Y
+  | change-compose b b' => BundleBaseChange.compose b b'
+  | change-id X => bundleBaseChange-id X
+  | baseChange g X => baseChangeBundle g X
+  | baseChange-change g X => baseChangeBundle-change g X
+
+-- | {bind-at} for chart bundles.
+\lemma chart-bind.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {P : Formula (chartFamily W) L} {G : AlgebraProperty S} (p : DynHolds P)
+                     (k : \Pi {T : CRing.{u}} {g : RingHom S T} {L' : ChartBundle (mapCoefs (g RingHom.∘ f) W)} (b : BundleBaseChange g L L') -> Holds (restrictF {R} {chartFamily W} b P) -> Dynamically T \lam {U} h => G {U} (h RingHom.∘ g))
+  : Dynamically S G
+  => bind-at {R} {chartFamily W} {S} {f} {L} {P} {G} p k
+
+-- | {decide-at} for chart bundles.
+\lemma chart-decide.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} (L : ChartBundle (mapCoefs f W)) {G : AlgebraProperty S} (e : S)
+                       (k : \Pi {T : CRing.{u}} {g : RingHom S T} {L' : ChartBundle (mapCoefs (g RingHom.∘ f) W)} (b : BundleBaseChange g L L') -> IsDecided e g -> Dynamically T \lam {U} h => G {U} (h RingHom.∘ g))
+  : Dynamically S G
+  => decide-at {R} {chartFamily W} {S} {f} L e k
+
+-- | The rings of the chart `Y` of `W` over the `R`-algebras.
+\func infinityStage.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : StageRing R \cowith
+  | At f => InfinityWeierstrassRing (mapCoefs f W)
+  | atMap {S} {T} {f} g => infinityMap g (mapCoefs f W)
+  | atScalars f => InfinityWeierstrassRing.scalars (mapCoefs f W)
+  | atMap-scalar {S} {T} {f} g c => infinityMap.on-scalar {S} {T} {g} {mapCoefs f W} c
+
+\func yCoordZ.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} : NatTerm (infinityStage W) f \cowith
+  | atStage g => InfinityWeierstrassRing.coordZ (mapCoefs (g RingHom.∘ f) W)
+  | atStage-natural {T} {U} g h => infinityMap.on-coordZ {T} {U} {h} {mapCoefs (g RingHom.∘ f) W}
+
+\func yCoordX.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} : NatTerm (infinityStage W) f \cowith
+  | atStage g => InfinityWeierstrassRing.coordX (mapCoefs (g RingHom.∘ f) W)
+  | atStage-natural {T} {U} g h => infinityMap.on-coordX {T} {U} {h} {mapCoefs (g RingHom.∘ f) W}
+
+-- | The term `a` annihilates `M_Y / t A_Y`.
+\func MultYF.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} (t : L.bundleY) (a : NatTerm (infinityStage W) f)
+  : Formula (chartFamily W) L
+  => \lam {T} g L' b => multIdeal (BundleBaseChange.changeY {b} t) (a.atStage g)
+
+\lemma multY-stable.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {t : L.bundleY} {a : NatTerm (infinityStage W) f}
+  : IsStableF (MultYF t a)
+  => \lam {T} {U} {g} {h} b b' m => transport (multIdeal _) (a.atStage-natural g h) (multIdeal-changeY b' m)
+
+-- | An annihilator given by a term stays an annihilator after every base change.
+\lemma holds-multY.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {t : L.bundleY}
+                      (a : NatTerm (infinityStage W) f) (m : multIdeal t (a.atStage RingHom.id)) : Holds (MultYF t a)
+  => holds-stable {R} {chartFamily W} {S} {S} {f} {RingHom.id} (bundleBaseChange-id L) multY-stable m

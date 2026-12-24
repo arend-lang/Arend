@@ -1,0 +1,303 @@
+{- | The rings of the two charts of a Weierstrass curve, the ring of their intersection, and their base change.
+ -   * {AffineWeierstrassRing}: the ring `A_Z = R[x,y]/(W)` of the chart `z ≠ 0`;
+ -   * {InfinityWeierstrassRing}: the ring `A_Y = R[x',z']/(z' w' - x'^3)` of the chart `y ≠ 0`;
+ -   * {ChartOverlap}: the data of the ring `A_YZ` of the intersection of the charts, which is a localization of both rings.
+ -     Such data exists for every curve ({weierstrassOverlap}); it is given by the scheme site {weierstrassChartSite}. It is opaque, only its properties are used.
+ -   * {affineMap}, {infinityMap}, {overlapMap}: the maps between these rings induced by a homomorphism of the base rings.
+ -}
+
+\import AG.Projective.FiniteProj
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassChart
+\import AG.Projective.WeierstrassZeroDivisor
+\import AG.Projective.WeierstrassZeroPoint
+\import AG.SchemeSite
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Monoid.Localization
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.PlaneQuotient
+\import Algebra.Ring.MPoly.Symmetric
+\import Algebra.Ring.Poly
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Category.Functor
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Relation.Equivalence
+\open SubMonoid
+
+-- | The coordinate ring of the chart containing the point at infinity.
+\func InfinityWeierstrassRing {R : CRing} (W : WeierstrassCoefs R) : CRing
+  => FactorRing (Ideal.closure1 {MPoly (Fin 2) R} (infinityPoly W))
+  \where {
+    \func proj {R : CRing} (W : WeierstrassCoefs R) : RingHom (MPoly (Fin 2) R) (InfinityWeierstrassRing W)
+      => factorHom
+
+    \func coordX {R : CRing} (W : WeierstrassCoefs R) : InfinityWeierstrassRing W
+      => proj W (mVar {Fin 2} {R} 0)
+
+    \func coordZ {R : CRing} (W : WeierstrassCoefs R) : InfinityWeierstrassRing W
+      => proj W (mVar {Fin 2} {R} 1)
+
+    \func scalars {R : CRing} (W : WeierstrassCoefs R) : RingHom R (InfinityWeierstrassRing W)
+      => proj W RingHom.∘ mPolyHom
+
+    -- | Polynomials in `z'`.
+    \func line {R : CRing} (W : WeierstrassCoefs R) : RingHom (PolyAlgebra R) (InfinityWeierstrassRing W)
+      => lineHom (proj W) 1
+
+    \lemma relation {R : CRing} {W : WeierstrassCoefs R} : W.form (scalars W) (coordX W) 1 (coordZ W) = 0
+      => inv (W.form-natural {_} {_} {mPolyHom {Fin 2} {R}} {scalars W} (proj W) (\lam _ => idp) {mVar {Fin 2} {R} 0} {ide {MPoly (Fin 2) R}} {mVar {Fin 2} {R} 1} idp idp idp) *>
+          pmap (proj W) (W.form-infinity {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1}) *> IsQuotientBy.generator {MPoly (Fin 2) R} {_} {infinityPoly W} IsQuotientBy.factor
+
+    -- | The factor `w'`.
+    \func factor {R : CRing} (W : WeierstrassCoefs R) : InfinityWeierstrassRing W
+      => ZeroChart.factor W (scalars W) (coordX W) (coordZ W)
+
+    -- | The equation `z' w' = x'^3`.
+    \lemma cube {R : CRing} {W : WeierstrassCoefs R} : coordZ W * factor W = coordX W * coordX W * coordX W
+      => AddGroup.fromZero $ inv (infinityPoly-split.generic {R} {W} (scalars W) (coordX W) (coordZ W)) *> inv (W.form-infinity {_} {scalars W} {coordX W} {coordZ W}) *> relation
+  }
+
+-- | The ring of the intersection of the two charts.
+\record ChartOverlap.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) (overlapRing : CRing.{u}) {
+  | fromAffine : RingHom (AffineWeierstrassRing W) overlapRing
+  | fromInfinity : RingHom (InfinityWeierstrassRing W) overlapRing
+  | fromAffine-loc : RingLocalization (powers (AffineWeierstrassRing.coordY W)) overlapRing fromAffine
+  | fromInfinity-loc : RingLocalization (powers (InfinityWeierstrassRing.coordZ W)) overlapRing fromInfinity
+  | from-unit : fromInfinity (InfinityWeierstrassRing.coordZ W) * fromAffine (AffineWeierstrassRing.coordY W) = 1
+  | from-coordX : fromInfinity (InfinityWeierstrassRing.coordX W) * fromAffine (AffineWeierstrassRing.coordY W) = fromAffine (AffineWeierstrassRing.coordX W)
+  | from-scalars (r : R) : fromInfinity (InfinityWeierstrassRing.scalars W r) = fromAffine (AffineWeierstrassRing.scalars W r)
+}
+
+\sfunc weierstrassOverlap.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : \Sigma (S : CRing.{u}) (ChartOverlap W S)
+  => (faceRing W faceYZ, siteOverlap W)
+  \where {
+    -- | The rings of {weierstrassChartSite}.
+    \func siteOverlap.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : ChartOverlap W (faceRing W faceYZ) \cowith
+      | fromAffine => restrictZ W RingHom.∘ affineChart W
+      | fromInfinity => restrictY W RingHom.∘ infinityChart W
+      | fromAffine-loc => localization-equiv (affineChart W) affineChart-equiv (affineChart-coord {R} {W} 1) (restrictZ W) restrictZ-loc
+      | fromInfinity-loc => localization-equiv (infinityChart W) infinityChart-equiv (infinityChart-coord {R} {W} 1) (restrictY W) restrictY-loc
+      | from-unit => pmap2 (\lam s t => restrictY W s * {faceRing W faceYZ} restrictZ W t) (infinityChart-coord 1) (affineChart-coord 1) *> restrict-relationZ
+      | from-coordX => pmap2 (\lam s t => restrictY W s * {faceRing W faceYZ} restrictZ W t) (infinityChart-coord 0) (affineChart-coord 1) *> restrict-relation *> pmap (restrictZ W) (inv (affineChart-coord 0))
+      | from-scalars r => pmap (restrictY W) (infinityChart-const r) *> restrict-scalar faceYZ-Y r *> inv (pmap (restrictZ W) (affineChart-const r) *> restrict-scalar faceYZ-Z r)
+
+    \lemma localization-equiv {A B C : CRing} (e : RingHom A B) (ee : IsEquiv e) {a : A} {b : B} (p : e a = b) (f : RingHom B C) (L : Localization (powers b) C f)
+      : RingLocalization (powers a) C (f RingHom.∘ e) \elim p
+      | idp => \new RingLocalization {
+        | localization-inv {_} (inP (n,idp)) => transportInv Inv (pmap f e.func-pow) $ L.localization-inv $ inP (n,idp)
+        | localization-inj p => \case L.localization-inj p \with {
+          | inP (_, inP (n,idp), q) => inP (Monoid.pow a n, inP (n,idp), IsEquiv.isInj ee $ e.func-* *> pmap (_ *) e.func-pow *> q *> inv (e.func-* *> pmap (_ *) e.func-pow))
+        }
+        | localization-surj c => \case L.localization-surj c \with {
+          | inP (y, _, inP (n,idp), q) => \case IsEquiv.isSurj ee y \with {
+            | inP (x,ex) => inP (x, Monoid.pow a n, inP (n,idp), pmap (c *) (pmap f e.func-pow) *> q *> pmap f (inv ex))
+          }
+        }
+      }
+      \where \open Monoid(Inv)
+
+    \lemma affineChart-const.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : affineChart W (FactorRing.inF (mConst r)) = faceScalar W faceZZ r
+      => ext $ hypersurfaceChart-const {2} {R} {W.poly} {3} {W.poly-homogen} 2 _ (affinePoly.char {R} {W}) r
+
+    \lemma restrict-scalar.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {T : Face 2} (UT : faceYZ <= T) (r : R)
+      : Functor.Func {SchemeSite.R {weierstrassChartSite W}} {T} {faceYZ} UT (faceScalar W T r) = faceScalar W faceYZ r
+      => ext $ inv Monoid.ide-right *> restrict-frac {WeierstrassRing W} {2} {weierstrassChartSite.coords W} {weierstrassChartSite.coords-homogen {R} {W}} {T} {faceYZ} UT
+                {faceScalar W T r} {1} {WeierstrassRing.scalars W r} Monoid.ide-right
+  }
+
+-- | The ring of the intersection of the charts.
+\func OverlapRing.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : CRing.{u}
+  => (weierstrassOverlap W).1
+
+\func chartOverlap.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : ChartOverlap W (OverlapRing W)
+  => (weierstrassOverlap W).2
+
+\func overlapAffine.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (AffineWeierstrassRing W) (OverlapRing W)
+  => ChartOverlap.fromAffine {chartOverlap W}
+
+\func overlapInfinity.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom (InfinityWeierstrassRing W) (OverlapRing W)
+  => ChartOverlap.fromInfinity {chartOverlap W}
+
+\lemma overlapAffine-loc.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : RingLocalization (powers (AffineWeierstrassRing.coordY W)) (OverlapRing W) (overlapAffine W)
+  => ChartOverlap.fromAffine-loc {chartOverlap W}
+
+\lemma overlapInfinity-loc.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : RingLocalization (powers (InfinityWeierstrassRing.coordZ W)) (OverlapRing W) (overlapInfinity W)
+  => ChartOverlap.fromInfinity-loc {chartOverlap W}
+
+-- | `(z/y)(y/z) = 1` on the intersection.
+\lemma overlap-unit.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : overlapInfinity W (InfinityWeierstrassRing.coordZ W) * overlapAffine W (AffineWeierstrassRing.coordY W) = 1
+  => ChartOverlap.from-unit {chartOverlap W}
+
+-- | `(x/y) y = x` on the intersection.
+\lemma overlap-coordX.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} : overlapInfinity W (InfinityWeierstrassRing.coordX W) * overlapAffine W (AffineWeierstrassRing.coordY W) = overlapAffine W (AffineWeierstrassRing.coordX W)
+  => ChartOverlap.from-coordX {chartOverlap W}
+
+\lemma overlap-scalars.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (r : R) : overlapInfinity W (InfinityWeierstrassRing.scalars W r) = overlapAffine W (AffineWeierstrassRing.scalars W r)
+  => ChartOverlap.from-scalars {chartOverlap W} r
+
+-- | The image of a Weierstrass equation under a ring homomorphism.
+\func mapCoefs {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : WeierstrassCoefs S \cowith
+  | coef1 => f W.coef1
+  | coef2 => f W.coef2
+  | coef3 => f W.coef3
+  | coef4 => f W.coef4
+  | coef6 => f W.coef6
+
+-- | The map of the affine coordinate rings induced by a homomorphism of the base rings.
+\func affineMap {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : RingHom (AffineWeierstrassRing W) (AffineWeierstrassRing (mapCoefs f W))
+  => factor-lift {Ideal.closure1 {MPoly (Fin 2) R} (affinePoly W)} (evalHom f W) \lam c => quotient-zero (affinePoly W) (evalHom f W) (equation-zero f W) c
+  \where {
+    \open AffineWeierstrassRing
+
+    \func evalHom {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : RingHom (MPoly (Fin 2) R) (AffineWeierstrassRing (mapCoefs f W))
+      => mPolyMapEvalRingHom (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordY (mapCoefs f W) :: nil)
+
+    \lemma quotient-zero {A B : CRing} (F : A) (h : RingHom A B) (p : h F = 0) {a : A} (c : Ideal.closure1 F a) : h a = 0
+      => \case Ideal.closure1-lem.1 c \with {
+        | inP (d,q) => pmap h q *> h.func-* *> pmap (* _) p *> Ring.zro_*-left
+      }
+
+    \lemma equation-zero {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : evalHom f W (affinePoly W) = 0
+      => \let W' => mapCoefs f W
+         \in pmap (evalHom f W) (inv (W.form-affine {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1})) *>
+             W.form-natural {MPoly (Fin 2) R} {AffineWeierstrassRing W'} {mPolyHom {Fin 2} {R}} {scalars W' RingHom.∘ f} (evalHom f W)
+              (\lam r => mPolyMapEval-const (scalars W' RingHom.∘ f) (coordX W' :: coordY W' :: nil) r) {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1} {ide {MPoly (Fin 2) R}}
+              (mPolyMapEval-var (scalars W' RingHom.∘ f) (coordX W' :: coordY W' :: nil) (0 : Fin 2)) (mPolyMapEval-var (scalars W' RingHom.∘ f) (coordX W' :: coordY W' :: nil) (1 : Fin 2)) (evalHom f W).func-ide *>
+             relation {S} {W'}
+
+    \lemma on-scalar {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} (r : R) : affineMap f W (scalars W r) = scalars (mapCoefs f W) (f r)
+      => mPolyMapEval-const (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordY (mapCoefs f W) :: nil) r
+
+    \lemma on-coordX {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} : affineMap f W (coordX W) = coordX (mapCoefs f W)
+      => mPolyMapEval-var (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordY (mapCoefs f W) :: nil) (0 : Fin 2)
+
+    \lemma on-coordY {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} : affineMap f W (coordY W) = coordY (mapCoefs f W)
+      => mPolyMapEval-var (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordY (mapCoefs f W) :: nil) (1 : Fin 2)
+
+    \lemma on-line {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} (p : Poly R) : affineMap f W (line W p) = line (mapCoefs f W) (polyMap f p)
+      => polyMapEval-unique (affineMap f W RingHom.∘ line W) (line (mapCoefs f W) RingHom.∘ polyMapRingHom f)
+          (\lam r => pmap (affineMap f W) (lineHom-const {_} {_} {proj W} {0} r) *> on-scalar r *> inv (pmap (line (mapCoefs f W)) (polyMap-const f r) *> lineHom-const {_} {_} {proj (mapCoefs f W)} {0} (f r)))
+          (pmap (affineMap f W) (lineHom-var {_} {_} {proj W} {0}) *> on-coordX *> inv (pmap (line (mapCoefs f W)) (polyMap-var f) *> lineHom-var {_} {_} {proj (mapCoefs f W)} {0})) p
+
+    \lemma polyMap-const {R S : CRing} (f : RingHom R S) (r : R) : polyMap f (polyHom r) = polyHom (f r)
+      => idp
+
+    \lemma polyMap-var {R S : CRing} (f : RingHom R S) : polyMap f (padd 1 0) = padd 1 0
+      => pmap2 (\lam a b => padd (padd pzero a) b) f.func-ide f.func-zro
+
+    -- | Homomorphisms from the affine coordinate ring are determined by their values on constants and coordinates.
+    \lemma hom-unique {R : CRing} {W : WeierstrassCoefs R} {B : CRing} (g h : RingHom (AffineWeierstrassRing W) B)
+                      (c : \Pi (r : R) -> g (scalars W r) = h (scalars W r)) (px : g (coordX W) = h (coordX W)) (py : g (coordY W) = h (coordY W)) (a : AffineWeierstrassRing W) : g a = h a
+      => \case \elim a \with {
+        | in~ q => mPolyRingHom-unique (g RingHom.∘ proj W) (h RingHom.∘ proj W) c (\case \elim __ \with { | 0 => px | 1 => py }) q
+      }
+
+    \lemma comp {R S T : CRing} (f : RingHom R S) (g : RingHom S T) {W : WeierstrassCoefs R} (a : AffineWeierstrassRing W)
+      : affineMap (g RingHom.∘ f) W a = affineMap g (mapCoefs f W) (affineMap f W a)
+      => hom-unique (affineMap (g RingHom.∘ f) W) (affineMap g (mapCoefs f W) RingHom.∘ affineMap f W)
+          (\lam r => on-scalar {R} {T} {g RingHom.∘ f} {W} r *> inv (pmap (affineMap g (mapCoefs f W)) (on-scalar {R} {S} {f} {W} r) *> on-scalar {S} {T} {g} {mapCoefs f W} (f r)))
+          (on-coordX {R} {T} {g RingHom.∘ f} {W} *> inv (pmap (affineMap g (mapCoefs f W)) (on-coordX {R} {S} {f} {W}) *> on-coordX {S} {T} {g} {mapCoefs f W}))
+          (on-coordY {R} {T} {g RingHom.∘ f} {W} *> inv (pmap (affineMap g (mapCoefs f W)) (on-coordY {R} {S} {f} {W}) *> on-coordY {S} {T} {g} {mapCoefs f W})) a
+
+    \lemma on-id {R : CRing} {W : WeierstrassCoefs R} (a : AffineWeierstrassRing W) : affineMap RingHom.id W a = a
+      => hom-unique (affineMap RingHom.id W) RingHom.id on-scalar on-coordX on-coordY a
+  }
+
+-- | The map of the coordinate rings of the charts at infinity induced by a homomorphism of the base rings.
+\func infinityMap {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : RingHom (InfinityWeierstrassRing W) (InfinityWeierstrassRing (mapCoefs f W))
+  => factor-lift {Ideal.closure1 {MPoly (Fin 2) R} (infinityPoly W)} (evalHom f W) \lam c => affineMap.quotient-zero (infinityPoly W) (evalHom f W) (equation-zero f W) c
+  \where {
+    \open InfinityWeierstrassRing
+
+    \func evalHom {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : RingHom (MPoly (Fin 2) R) (InfinityWeierstrassRing (mapCoefs f W))
+      => mPolyMapEvalRingHom (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordZ (mapCoefs f W) :: nil)
+
+    \lemma equation-zero {R S : CRing} (f : RingHom R S) (W : WeierstrassCoefs R) : evalHom f W (infinityPoly W) = 0
+      => \let W' => mapCoefs f W
+         \in pmap (evalHom f W) (inv (W.form-infinity {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1})) *>
+             W.form-natural {MPoly (Fin 2) R} {InfinityWeierstrassRing W'} {mPolyHom {Fin 2} {R}} {scalars W' RingHom.∘ f} (evalHom f W)
+              (\lam r => mPolyMapEval-const (scalars W' RingHom.∘ f) (coordX W' :: coordZ W' :: nil) r) {mVar {Fin 2} {R} 0} {ide {MPoly (Fin 2) R}} {mVar {Fin 2} {R} 1}
+              (mPolyMapEval-var (scalars W' RingHom.∘ f) (coordX W' :: coordZ W' :: nil) (0 : Fin 2)) (evalHom f W).func-ide (mPolyMapEval-var (scalars W' RingHom.∘ f) (coordX W' :: coordZ W' :: nil) (1 : Fin 2)) *>
+             relation {S} {W'}
+
+    \lemma on-scalar {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} (r : R) : infinityMap f W (scalars W r) = scalars (mapCoefs f W) (f r)
+      => mPolyMapEval-const (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordZ (mapCoefs f W) :: nil) r
+
+    \lemma on-coordX {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} : infinityMap f W (coordX W) = coordX (mapCoefs f W)
+      => mPolyMapEval-var (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordZ (mapCoefs f W) :: nil) (0 : Fin 2)
+
+    \lemma on-coordZ {R S : CRing} {f : RingHom R S} {W : WeierstrassCoefs R} : infinityMap f W (coordZ W) = coordZ (mapCoefs f W)
+      => mPolyMapEval-var (scalars (mapCoefs f W) RingHom.∘ f) (coordX (mapCoefs f W) :: coordZ (mapCoefs f W) :: nil) (1 : Fin 2)
+
+    -- | Homomorphisms from the ring of the chart are determined by their values on constants and coordinates.
+    \lemma hom-unique {R : CRing} {W : WeierstrassCoefs R} {B : CRing} (g h : RingHom (InfinityWeierstrassRing W) B)
+                      (c : \Pi (r : R) -> g (scalars W r) = h (scalars W r)) (px : g (coordX W) = h (coordX W)) (pz : g (coordZ W) = h (coordZ W)) (a : InfinityWeierstrassRing W) : g a = h a
+      => \case \elim a \with {
+        | in~ q => mPolyRingHom-unique (g RingHom.∘ proj W) (h RingHom.∘ proj W) c (\case \elim __ \with { | 0 => px | 1 => pz }) q
+      }
+
+    \lemma comp {R S T : CRing} (f : RingHom R S) (g : RingHom S T) {W : WeierstrassCoefs R} (a : InfinityWeierstrassRing W)
+      : infinityMap (g RingHom.∘ f) W a = infinityMap g (mapCoefs f W) (infinityMap f W a)
+      => hom-unique (infinityMap (g RingHom.∘ f) W) (infinityMap g (mapCoefs f W) RingHom.∘ infinityMap f W)
+          (\lam r => on-scalar {R} {T} {g RingHom.∘ f} {W} r *> inv (pmap (infinityMap g (mapCoefs f W)) (on-scalar {R} {S} {f} {W} r) *> on-scalar {S} {T} {g} {mapCoefs f W} (f r)))
+          (on-coordX {R} {T} {g RingHom.∘ f} {W} *> inv (pmap (infinityMap g (mapCoefs f W)) (on-coordX {R} {S} {f} {W}) *> on-coordX {S} {T} {g} {mapCoefs f W}))
+          (on-coordZ {R} {T} {g RingHom.∘ f} {W} *> inv (pmap (infinityMap g (mapCoefs f W)) (on-coordZ {R} {S} {f} {W}) *> on-coordZ {S} {T} {g} {mapCoefs f W})) a
+
+    \lemma on-id {R : CRing} {W : WeierstrassCoefs R} (a : InfinityWeierstrassRing W) : infinityMap RingHom.id W a = a
+      => hom-unique (infinityMap RingHom.id W) RingHom.id on-scalar on-coordX on-coordZ a
+  }
+
+-- | The map of the rings of the intersections of the charts induced by a homomorphism of the base rings.
+\func overlapMap.{u} {R S : CRing.{u}} (f : RingHom R S) (W : WeierstrassCoefs R) : RingHom (OverlapRing W) (OverlapRing (mapCoefs f W))
+  => RingLocalization.liftHom {ChartOverlap.fromAffine-loc {chartOverlap W}} (overlapAffine (mapCoefs f W) RingHom.∘ affineMap f W) (invertible f W)
+  \where {
+    \lemma invertible.{u} {R S : CRing.{u}} (f : RingHom R S) (W : WeierstrassCoefs R) {a : AffineWeierstrassRing W} (Sa : powers (AffineWeierstrassRing.coordY W) a)
+      : Monoid.Inv (overlapAffine (mapCoefs f W) (affineMap f W a)) \elim Sa
+      | inP (n,idp) => transportInv (\lam t => Monoid.Inv (overlapAffine (mapCoefs f W) t)) (RingHom.func-pow {affineMap f W} *> pmap (Monoid.pow __ n) affineMap.on-coordY) $
+          Localization.localization-inv {ChartOverlap.fromAffine-loc {chartOverlap (mapCoefs f W)}} $ inP (n,idp)
+
+    \lemma on-affine.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} (a : AffineWeierstrassRing W)
+      : overlapMap f W (overlapAffine W a) = overlapAffine (mapCoefs f W) (affineMap f W a)
+      => Localization.lift_inL {ChartOverlap.fromAffine-loc {chartOverlap W}}
+
+    -- | Homomorphisms from the ring of the intersection are determined by their values on the affine chart.
+    \lemma hom-unique.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {B : CRing} (g h : RingHom (OverlapRing W) B)
+                          (p : \Pi (a : AffineWeierstrassRing W) -> g (overlapAffine W a) = h (overlapAffine W a)) (b : OverlapRing W) : g b = h b
+      => Localization.isEpi {ChartOverlap.fromAffine-loc {chartOverlap W}} g h p
+
+    \lemma on-infinity.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} (a : InfinityWeierstrassRing W)
+      : overlapMap f W (overlapInfinity W a) = overlapInfinity (mapCoefs f W) (infinityMap f W a)
+      => \let | W' => mapCoefs f W
+              | unit' => ChartOverlap.from-unit {chartOverlap W'}
+              | y'i : Monoid.Inv (overlapAffine W' (AffineWeierstrassRing.coordY W')) => Monoid.Inv.lmake _ unit'
+              | cancel {s t : OverlapRing W'} (p : s * overlapAffine W' (AffineWeierstrassRing.coordY W') = t * overlapAffine W' (AffineWeierstrassRing.coordY W')) : s = t => y'i.inv-cancel-right p
+              | on-y : overlapMap f W (overlapAffine W (AffineWeierstrassRing.coordY W)) = overlapAffine W' (AffineWeierstrassRing.coordY W') => on-affine _ *> pmap (overlapAffine W') affineMap.on-coordY
+         \in infinityMap.hom-unique (overlapMap f W RingHom.∘ overlapInfinity W) (overlapInfinity W' RingHom.∘ infinityMap f W)
+              (\lam r => pmap (overlapMap f W) (ChartOverlap.from-scalars {chartOverlap W} r) *> on-affine _ *> pmap (overlapAffine W') (affineMap.on-scalar r) *>
+                        inv (ChartOverlap.from-scalars {chartOverlap W'} (f r)) *> pmap (overlapInfinity W') (inv (infinityMap.on-scalar r)))
+              (cancel $ pmap (_ *) (inv on-y) *> inv (RingHom.func-* {overlapMap f W}) *> pmap (overlapMap f W) (ChartOverlap.from-coordX {chartOverlap W}) *> on-affine _ *>
+                pmap (overlapAffine W') affineMap.on-coordX *> inv (pmap (\lam t => overlapInfinity W' t * _) infinityMap.on-coordX *> ChartOverlap.from-coordX {chartOverlap W'}))
+              (cancel $ pmap (_ *) (inv on-y) *> inv (RingHom.func-* {overlapMap f W}) *> pmap (overlapMap f W) (ChartOverlap.from-unit {chartOverlap W}) *> RingHom.func-ide {overlapMap f W} *>
+                inv (pmap (\lam t => overlapInfinity W' t * _) infinityMap.on-coordZ *> unit')) a
+
+    \lemma comp.{u} {R S T : CRing.{u}} (f : RingHom R S) (g : RingHom S T) {W : WeierstrassCoefs R} (a : OverlapRing W)
+      : overlapMap (g RingHom.∘ f) W a = overlapMap g (mapCoefs f W) (overlapMap f W a)
+      => hom-unique (overlapMap (g RingHom.∘ f) W) (overlapMap g (mapCoefs f W) RingHom.∘ overlapMap f W)
+          (\lam a => on-affine a *> pmap (overlapAffine (mapCoefs (g RingHom.∘ f) W)) (affineMap.comp f g a) *> inv (pmap (overlapMap g (mapCoefs f W)) (on-affine {R} {S} {f} {W} a) *> on-affine {S} {T} {g} {mapCoefs f W} (affineMap f W a))) a
+
+    \lemma on-id.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (a : OverlapRing W) : overlapMap RingHom.id W a = a
+      => hom-unique (overlapMap RingHom.id W) RingHom.id (\lam a => on-affine a *> pmap (overlapAffine W) (affineMap.on-id a)) a
+  }

@@ -275,6 +275,12 @@
 \lemma degree<_degree<= {R : AddPointed} {p : Poly R} {n : Nat} (d : degree< p (suc n)) : degree<= p n
   => degree<=.fromCoefs p n \lam q => d (suc_<_<= q)
 
+\lemma degree<-reduce {R : AddPointed} {p : Poly R} {n : Nat} (d : degree< p (suc n)) (c : polyCoef p n = 0) : degree< p n
+  => \lam {k} nk => \case LinearOrder.dec<_<= n k \with {
+    | inl n<k => d (suc_<_<= n<k)
+    | inr k<=n => rewriteI (<=-antisymmetric nk k<=n) c
+  }
+
 \lemma degree<=_polyMap {f : AddPointedHom} {p : Poly f.Dom} {n : Nat} (d : degree<= p n) : degree<= (polyMap f p) n
   => degree<_degree<= $ degree<_polyMap (degree<=_degree< d)
 
@@ -1365,3 +1371,16 @@
     | byLeft lead=0 => absurd (degree-lead/=0 p/=0 dp lead=0)
     | byRight i => i
   }
+
+-- | The reversal of a polynomial: if `u v = 1` and `deg p ≤ n`, then `u^n p(v) = q(u)` for some `q` with `deg q ≤ n`.
+\lemma poly-reverse {R : Ring} {T : CRing} (f : RingHom R T) {u v : T} (uv : u * v = 1) (p : Poly R) (n : Nat) (d : degree<= p n)
+  : ∃ (q : Poly R) (degree<= q n) (pow u n * polyMapEvalRingHom f v p = polyMapEvalRingHom f u q) \elim p, n
+  | pzero, n => inP (pzero, (), T.zro_*-right)
+  | padd p a, 0 => inP (padd pzero a, idp, rewrite d $ ide-left *> pmap (+ _) (T.zro_*-left *> inv T.zro_*-left))
+  | padd p a, suc n => \case poly-reverse f uv p n d \with {
+    | inP (q, dq, e) => inP (q + monomial a (suc n), degree<=_+ (degree<=-trans dq (id<=suc {n})) degree<=_monomial,
+        step *> pmap2 (+) (pmap2 (*) e uv *> ide-right) (inv (polyMapEval_monomial-coef {f} {a} {u} {suc n})) *> inv (RingHom.func-+ {polyMapEvalRingHom f u}))
+  }
+  \where
+    \lemma step {T : CRing} {u v P c : T} {n : Nat} : pow u n * u * (P * v + c) = (pow u n * P) * (u * v) + c * (pow u n * u)
+      => equation.cRing

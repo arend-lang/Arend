@@ -1,0 +1,219 @@
+{- | The first half of the fibre lemma: if the coefficients of the zero ideal `I_Z` of a section generate the unit ideal,
+ -   then dynamically `y^k (1 - y r) ∈ I_Z` ({fibre-lowest}, {HasLowestY}).
+ -   * {coordX-integral}: if `I_Z` contains an element whose norm has an invertible leading coefficient, then `x` is integral over the base ring modulo `I_Z`;
+ -     then so is `y` ({coordY-integral}), since `y^2 + h y - g = 0` ({affine-relation}).
+ -   * {norm-leading}: dynamically, `I_Z` contains an element whose norm has an invertible leading coefficient ({AG.Elliptic.NormNil.norm-nil}).
+ -   * {integral-lowest}: if `χ(y) ∈ I_Z` for a monic `χ`, then dynamically `y^k (1 - y r) ∈ I_Z`, by deciding the lowest invertible coefficient of `χ`
+ -     ({affineMap-polyY}: base change of polynomials in `y`).
+ -
+ -   The second half, in the internal style ({Algebra.Ring.CaseTree.Internal}): formulas over a chart bundle `L` at a stage `f : R → S` ({AG.Elliptic.ChartFamily.chartFamily}).
+ -   * {lowest-dyn}: dynamically, {LowestF} holds; {LowestF}: `y^k (1 - y r)` annihilates `M_Z = L_Z / s A_Z`, which is preserved by base change ({lowest-stable}).
+ -   * {gamma-cases}: if `Γ(L/sO)` is free ({FreeGammaF}) and {LowestF} holds, then there is an element `e` of the ring of the stage such that
+ -     `e = 0 ⇒ M_Y = 0` ({ZeroCaseF}) and `e invertible ⇒ 1 - y w` annihilates `M_Z` ({InvCaseF}).
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.ChartFamily
+\import AG.Elliptic.Charts
+\import AG.Elliptic.NormNil
+\import AG.Elliptic.Regularity
+\import AG.Elliptic.ZeroLocus
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.ZeroIdeal
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Pointed.PointedHom
+\import Algebra.Ring
+\import Algebra.Ring.CaseTree
+\import Algebra.Ring.CaseTree.Internal
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.Integral
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.DecidedCoef
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.SubRing
+\import Algebra.Ring.WeierstrassForm
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\open Monoid
+\open AffineWeierstrassRing
+
+-- | The value of a polynomial in `x` under a homomorphism.
+\lemma line-map {B Q : CRing} {W : WeierstrassCoefs B} (k : RingHom (AffineWeierstrassRing W) Q) (p : Poly B)
+  : polyEval (polyMap (k RingHom.∘ scalars W) p) (k (coordX W)) = k (line W p)
+  => pmap (polyEval __ _) (inv (polyMap-comp (scalars W) k) *> polyMap-ext (\lam _ => idp)) *> polyEval_polyMap {k}
+
+-- | The images of `h` and `g` under a homomorphism.
+\lemma hom-polyH {B T : CRing} {W : WeierstrassCoefs B} (l : RingHom (PolyAlgebra B) T) (sc : RingHom B T) (c : \Pi (r : B) -> l (polyHom r) = sc r) {t : T} (v : l polyX = t)
+  : l (polyH W) = sc W.coef1 * t + sc W.coef3
+  => l.func-+ *> pmap2 (+) (l.func-* *> pmap2 (*) (c _) v) (c _)
+
+\lemma hom-polyG {B T : CRing} {W : WeierstrassCoefs B} (l : RingHom (PolyAlgebra B) T) (sc : RingHom B T) (c : \Pi (r : B) -> l (polyHom r) = sc r) {t : T} (v : l polyX = t)
+  : l (polyG W) = t * t * t + sc W.coef2 * t * t + sc W.coef4 * t + sc W.coef6
+  => l.func-+ *> pmap2 (+) (l.func-+ *> pmap2 (+) (l.func-+ *> pmap2 (+) (l.func-* *> pmap2 (*) (l.func-* *> pmap2 (*) v v) v)
+       (l.func-* *> pmap2 (*) (l.func-* *> pmap2 (*) (c _) v) v)) (l.func-* *> pmap2 (*) (c _) v)) (c _)
+
+-- | The equation `y^2 + h y - g = 0`.
+\lemma affine-relation {B : CRing} {W : WeierstrassCoefs B} : coordY W * coordY W + line W (polyH W) * coordY W - line W (polyG W) = 0
+  => \have | c (r : B) : line W (polyHom r) = scalars W r => lineHom-const {_} {_} {AffineWeierstrassRing.proj W} {0} r
+           | v : line W polyX = coordX W => lineHom-var {_} {_} {AffineWeierstrassRing.proj W} {0}
+     \in pmap2 (\lam a b => coordY W * coordY W + a * coordY W - b) (hom-polyH (line W) (scalars W) c v) (hom-polyG (line W) (scalars W) c v) *>
+        equation.cRing {inv (W.form-affine {_} {scalars W} {coordX W} {coordY W}) *> AffineWeierstrassRing.relation}
+
+-- | If an ideal contains an element whose norm has an invertible leading coefficient, then `x` is integral modulo the ideal.
+\lemma coordX-integral {B : CRing} {W : WeierstrassCoefs B} {K : Ideal (AffineWeierstrassRing W)} {a : AffineWeierstrassRing W} (Ka : K a)
+                       {n : Nat} (d : degree<= (affineNorm W a) n) (i : Inv (polyCoef (affineNorm W a) n))
+  : isIntegral (factorHom {K} RingHom.∘ scalars W) (factorHom {K} (coordX W))
+  => isIntegral.fromInv d i $ line-map factorHom (affineNorm W a) *> pmap factorHom (affineNorm-char a) *> FactorRing.fequiv0 (Ideal.ideal-right Ka)
+
+-- | Then `y` is integral modulo the ideal.
+\lemma coordY-integral {B Q : CRing} {W : WeierstrassCoefs B} (k : RingHom (AffineWeierstrassRing W) Q) (xi : isIntegral (k RingHom.∘ scalars W) (k (coordX W)))
+  : isIntegral (k RingHom.∘ scalars W) (k (coordY W))
+  => \let | phi => k RingHom.∘ scalars W
+          | P => polyImageHomPoly phi (k (coordX W))
+          | e (p : Poly B) : IRing.embed (P p) = k (line W p) => line-map k p
+          | chi : Poly (PolyAlgebra B) => padd (padd (padd pzero 1) (polyH W)) (negative (polyG W))
+          | eval : polyEval (polyMap (IRing.embed RingHom.∘ P) chi) (k (coordY W)) = 0 =>
+            \have | E1 : IRing.embed (P 1) = 1 => e 1 *> pmap k (line W).func-ide *> k.func-ide
+                   | Eh : IRing.embed (P (polyH W)) = k (line W (polyH W)) => e (polyH W)
+                   | Eg : IRing.embed (P (negative (polyG W))) = negative (k (line W (polyG W))) => e (negative (polyG W)) *> pmap k (RingHom.func-negative {line W} {polyG W}) *> k.func-negative
+                   | rel : k (coordY W) * k (coordY W) + k (line W (polyH W)) * k (coordY W) - k (line W (polyG W)) = 0
+                     => inv (k.func-minus *> pmap (`- _) (k.func-+ *> pmap2 (+) k.func-* k.func-*)) *> pmap k affine-relation *> k.func-zro
+            \in pmap2 (\lam a b => ((0 * k (coordY W) + a) * k (coordY W) + b) * k (coordY W) + IRing.embed (P (negative (polyG W)))) E1 Eh *>
+                 pmap (((0 * k (coordY W) + 1) * k (coordY W) + k (line W (polyH W))) * k (coordY W) +) Eg *>
+                 equation.cRing {rel}
+          | yi : isIntegral (IRing.embed RingHom.∘ P) (k (coordY W)) => inP (chi, inP (2, idp, idp), eval)
+     \in TruncP.map (integral-comp {B} {ICRing (polyImage phi (k (coordX W)))} {Q} {polyImageHom phi (k (coordX W))} {IRing.embed} (polyImage_integralExt (k (coordX W)) xi) (integral-right P IRing.embed (k (coordY W)) yi))
+          \lam s => (s.1, s.2, pmap (polyEval __ _) (polyMap-ext \lam _ => idp) *> s.3)
+
+-- | Dynamically, an ideal whose norms have coefficients generating the unit ideal contains an element whose norm has an invertible leading coefficient.
+\lemma norm-leading.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {I : Ideal (AffineWeierstrassRing W)} (c : normCoefs I 1)
+  : Dynamically R \lam g => ∃ (a : AffineWeierstrassRing W) (I a) (n : Nat) (degree<= (polyMap g (affineNorm W a)) n) (Inv (polyCoef (polyMap g (affineNorm W a)) n))
+  => \case c \with {
+    | inP (l,e) => \let N (i : Fin l.len) => affineNorm W (l i).2.1.1
+                   \in dynamically-map {R} {\lam g => \Pi (i : Fin l.len) -> IsDecidedPoly (polyMap g (N i))}
+                        (dynamically-all (\lam i => decidedPoly-stable (N i)) \lam i => dynamically-coefs (N i)) \lam {S} g d =>
+        \case FinSet.searchFin-or (\lam i => decided-leading (d i)) \with {
+          | byLeft z => \have t : 0 = {S} 1 => inv $ inv g.func-ide *> pmap g e *> AddMonoidHom.func-BigSum {g} *> S.BigSum_zro {\lam j => g ((l j).1 * polyCoef (N j) (l j).2.2)} \lam i =>
+                                     g.func-* *> pmap (_ *) (inv polyCoef_polyMap *> pmap (polyCoef __ _) (z i)) *> Ring.zro_*-right
+                        \in inP (0, I.contains_zro, 0, rewrite (trivial-poly t (polyMap g (affineNorm W 0))) (), Inv.lmake 0 (Ring.zro_*-left *> t))
+          | byRight (inP (i, inP (n,dn,ui))) => inP ((l i).2.1.1, (l i).2.1.2, n, dn, ui)
+        }
+  }
+
+-- | Base change of a polynomial in `y`.
+\lemma affineMap-polyY {R S : CRing} (g : RingHom R S) {W : WeierstrassCoefs R} (p : Poly R)
+  : affineMap g W (polyEval (polyMap (scalars W) p) (coordY W)) = polyEval (polyMap (scalars (mapCoefs g W)) (polyMap g p)) (coordY (mapCoefs g W))
+  => inv (polyEval_polyMap {affineMap g W} {polyMap (scalars W) p} {coordY W}) *>
+      pmap2 polyEval (polyMap-comp (scalars W) (affineMap g W) *> polyMap-ext {R} {AffineWeierstrassRing (mapCoefs g W)} {affineMap g W AddPointedHom.∘ scalars W} {scalars (mapCoefs g W) AddPointedHom.∘ g} (\lam r => affineMap.on-scalar {R} {S} {g} {W} r) {p} *> inv (polyMap-comp g (scalars (mapCoefs g W))))
+        (affineMap.on-coordY {R} {S} {g} {W})
+
+-- | If `χ(y) ∈ K` for a monic `χ`, then dynamically `y^k (1 - y r) ∈ K`.
+\lemma integral-lowest.{u} {B : CRing.{u}} {W : WeierstrassCoefs B} {K : Ideal (AffineWeierstrassRing W)} {chi : Poly B} (m : isMonic chi)
+                          (e : K (polyEval (polyMap (scalars W) chi) (coordY W)))
+  : Dynamically B \lam g => ∃ (k : Nat) (r : AffineWeierstrassRing (mapCoefs g W)) (extIdeal (affineMap g W) K (pow (coordY (mapCoefs g W)) k * (1 - coordY (mapCoefs g W) * r)))
+  => dynamically-map (dynamically-lowest chi \case \elim m \with {
+       | inP (n,_,c) => inP (n, transportInv Inv c Inv.ide-isInv)
+     }) \lam {S} g (inP (k,u,ui,q,ch)) =>
+       \let | W' => mapCoefs g W
+            | sc => scalars W'
+            | Y => coordY W'
+            | Q => polyEval (polyMap sc q) Y
+            | t : extIdeal (affineMap g W) K (pow Y k * (Q * Y + sc u)) => transport (extIdeal (affineMap g W) K)
+                  (affineMap-polyY g chi *> pmap (\lam p => polyEval (polyMap sc p) Y) ch *> RingHom.func-* {polyMapEvalRingHom sc Y} *> pmap (`* _) (polyMapEval_monomial {sc} {Y} {k})) (extIdeal.superset e)
+            | hu : sc ui.inv * sc u = 1 => inv sc.func-* *> pmap sc ui.inv-left *> sc.func-ide
+       \in inP (k, negative (sc ui.inv * Q), transport (extIdeal (affineMap g W) K) (lowest-alg {AffineWeierstrassRing W'} {sc ui.inv} {sc u} {Y} {Q} {k} hu) (Ideal.ideal-left {_} {sc ui.inv} t))
+  \where
+    \lemma lowest-alg {T : CRing} {a b y q : T} {k : Nat} (h : a * b = 1) : a * (pow y k * (q * y + b)) = pow y k * (1 - y * negative (a * q))
+      => equation.cRing {h}
+
+-- | The property `y^k (1 - y r) ∈ I` after base change along `g`.
+\type HasLowestY.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (I : Ideal (AffineWeierstrassRing W)) {S : CRing.{u}} (g : RingHom R S) : \Prop
+  => ∃ (k : Nat) (r : AffineWeierstrassRing (mapCoefs g W)) (extIdeal (affineMap g W) I (pow (coordY (mapCoefs g W)) k * (1 - coordY (mapCoefs g W) * r)))
+
+-- | If the coefficients of the elements of `I` generate the unit ideal, then dynamically `y^k (1 - y r) ∈ I`.
+\lemma fibre-lowest.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {I : Ideal (AffineWeierstrassRing W)} (c : affineCoefIdeal I 1) : Dynamically R (HasLowestY I)
+  => dynamically-bind (norm-leading (norm-generates c)) \lam {S} g (inP (a, Ia, n, dn, ui)) =>
+      \let | W' => mapCoefs g W
+           | K => extIdeal (affineMap g W) I
+           | k : RingHom (AffineWeierstrassRing W') (FactorRing K) => factorHom
+           | Ka : K (affineMap g W a) => extIdeal.superset Ia
+           | xi => coordX-integral {S} {W'} {K} Ka {n} (rewrite affineNorm-map dn) (rewrite affineNorm-map ui)
+      \in \case coordY-integral k xi \with {
+        | inP (chi, m, e) => dynamically-map (integral-lowest {S} {W'} {K} {chi} m $ FactorRing.unfequiv0 {K} $ inv (polyEval_polyMap {k} {polyMap (scalars W') chi} {coordY W'}) *> pmap (polyEval __ (k (coordY W'))) (polyMap-comp (scalars W') k *> polyMap-ext (\lam _ => idp)) *> e)
+            \lam {T} h (inP (j,r,t)) => inP (j, r, transport (\lam (J : Ideal _) => J _) (extIdeal-comp {_} {_} {_} {affineMap g W} {affineMap h W'} {affineMap (h RingHom.∘ g) W} \lam b => inv (affineMap.comp g h b)) t)
+      }
+
+-- | `Γ(L/sO)` is freely generated by `(g,g')`.
+\func FreeGammaF.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} (s : L.bundleZ) (t : L.bundleY) (g : L.bundleZ) (g' : L.bundleY) : Formula (chartFamily W) L
+  => \lam {T} h L' b => IsFreeGamma L' (b.changeZ s) (b.changeY t) (b.changeZ g) (b.changeY g')
+
+-- | `y^k (1 - y r)` annihilates `M_Z` for some `k` and `r`.
+\func LowestF.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} (s : L.bundleZ) : Formula (chartFamily W) L
+  => \lam {T} h L' b => ∃ (k : Nat) (r : AffineWeierstrassRing (mapCoefs (h RingHom.∘ f) W)) (multIdeal (b.changeZ s) (pow (coordY (mapCoefs (h RingHom.∘ f) W)) k * (1 - coordY (mapCoefs (h RingHom.∘ f) W) * r)))
+
+-- | `e = 0 ⇒ M_Y = 0`.
+\func ZeroCaseF.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} (t : L.bundleY) (e : S) : Formula (chartFamily W) L
+  => \lam {T} h L' b => h e = 0 -> multIdeal (b.changeY t) 1
+
+-- | `1 - y w ∈ Ann(M_Z)` for some `w`: the zero locus of `s` lies in the chart `Y`.
+\func EyF.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} (s : L.bundleZ) : Formula (chartFamily W) L
+  => \lam {T} h L' b => ∃ (w : AffineWeierstrassRing (mapCoefs (h RingHom.∘ f) W)) (multIdeal (b.changeZ s) (1 - coordY (mapCoefs (h RingHom.∘ f) W) * w))
+
+-- | `e invertible ⇒ 1 - y w ∈ Ann(M_Z)` for some `w`.
+\func InvCaseF.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} (s : L.bundleZ) (e : S) : Formula (chartFamily W) L
+  => \lam {T} h L' b => Inv (h e) -> EyF s h L' b
+
+\lemma lowest-stable.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {s : L.bundleZ} : IsStableF (LowestF s)
+  => \lam b b' (inP (k, r, M)) => inP (k, _, lowest-change b' M)
+
+-- | The fibre lemma: dynamically, `y^k (1 - y r)` annihilates `M_Z`.
+\lemma lowest-dyn.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {s : L.bundleZ} (c : affineCoefIdeal (zeroIdeal s) 1) : DynHolds (LowestF s)
+  => dynamically-map (fibre-lowest c) \lam {T} h (inP (k, r, E)) => inP (baseChangeBundle h L, baseChangeBundle-change h L, holds-stable {R} {chartFamily W} (baseChangeBundle-change h L) lowest-stable $
+      inP (k, r, zeroIdeal-multIdeal (baseChangeBundle h L).bundleZ-rankOne (extIdeal-zeroIdeal (baseChangeBundle-change h L).changeZ-base E)))
+
+-- | The cases of the fibre lemma: there is `e` such that `e = 0 ⇒ M_Y = 0` and `e invertible ⇒ 1 - y w ∈ Ann(M_Z)`.
+\lemma gamma-cases.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {S : CRing.{u}} {f : RingHom R S} {L : ChartBundle (mapCoefs f W)} {s : L.bundleZ} {t : L.bundleY} {g : L.bundleZ} {g' : L.bundleY}
+                      (F : Holds (FreeGammaF s t g g')) (M : Holds (LowestF s))
+  : ∃ (e : S) (Holds (ZeroCaseF t e)) (Holds (InvCaseF s e))
+  => \case holds-here M \with {
+    | inP (k, r, Mk) => \case gamma-idempotent (holds-here F) (zeroEps-props L Mk).1 (zeroEps-props L Mk).2 \with {
+      | inP (e, ee, cz, cy) => inP (e,
+          \lam h L' b he => \case M h L' b \with {
+            | inP (k', r', M') => gamma-split-Y (F h L' b) M' $ transport (colonIdeal (b.changeY t) (b.changeY g'))
+                (scalarY-map (infinityMap h (mapCoefs f W)) {InfinityWeierstrassRing.scalars (mapCoefs f W) e} (infinityMap.on-scalar e) *> scalar-zero (InfinityWeierstrassRing.scalars (mapCoefs (h RingHom.∘ f) W)) he)
+                (colonIdeal-map b.changeY cy)
+          },
+          \lam h L' b u => inP (_, transport (multIdeal (b.changeZ s)) (eps-split {AffineWeierstrassRing (mapCoefs (h RingHom.∘ f) W)}) $ gamma-split-Z (F h L' b) (lowest-change b Mk) $
+              transport (colonIdeal (b.changeZ s) (b.changeZ g)) (scalarZ-map (affineMap h (mapCoefs f W)) {_} {_} {scalars (mapCoefs f W) e} affineMap.on-coordY (affineMap.on-scalar e *> pmap (scalars _) (idem-inv (inv h.func-* *> pmap h ee) u) *> RingHom.func-ide) *> negate-one) $ colonIdeal-map b.changeZ $ Ideal.contains_negative cz))
+      }
+    }
+  \where {
+    \lemma idem-inv {T : CRing} {e : T} (ee : e * e = e) (u : Inv e) : e = 1
+      => inv ide-left *> pmap (`* e) (inv u.inv-left) *> *-assoc *> pmap (u.inv *) ee *> u.inv-left
+
+    \lemma eps-split {T : CRing} {y r : T} {k : Nat} : 1 - pow y (suc k) * pow r (suc k) = 1 - y * (pow y k * pow r (suc k))
+      => equation.cRing
+
+    \lemma scalarY-map {A B : CRing} (h : RingHom A B) {e : A} {e' : B} (p : h e = e') : h (1 - e) = 1 - e'
+      => h.func-minus *> pmap2 (-) h.func-ide p
+
+    \lemma scalarZ-map {A B : CRing} (h : RingHom A B) {y r e : A} {y' e' : B} (p : h y = y') (q : h e = e') {k : Nat}
+      : h (negative (pow y (suc k) * pow r (suc k) - e)) = negative (pow y' (suc k) * pow (h r) (suc k) - e')
+      => h.func-negative *> pmap negative (h.func-minus *> pmap2 (-) (h.func-* *> pmap2 (*) (MonoidHom.func-pow {h} {y} {suc k} *> pmap (pow __ (suc k)) p) (MonoidHom.func-pow {h} {r} {suc k})) q)
+
+    \lemma scalar-zero {A B : CRing} (h : RingHom A B) {e : A} (p : e = 0) : 1 - h e = 1
+      => pmap (1 -) (pmap h p *> h.func-zro) *> AddGroup.minus_zro
+
+    \lemma negate-one {T : CRing} {x : T} : negative (x - 1) = 1 - x
+      => equation.abGroup
+  }

@@ -1,0 +1,242 @@
+{- | Points of a Weierstrass curve in the affine chart and global sections of `O(Q)`.
+ -   * {affineEval}: the evaluation `A_Z → R` at a point `Q = (x_0, y_0)` of the curve; {conjPoint}: the point `Q' = (x_0, -y_0 - a_1 x_0 - a_3)`.
+ -   * {residual}: if the discriminant is invertible, then `x - x_0 = (x - x_0) q_1 + (y - y_0) q_2` with `q_1, q_2` vanishing at `Q'`, that is, `I_Q I_{Q'} = (x - x_0)`.
+ -     The proof uses `(y - y_0)(y - y_0') = (x - x_0) c` and the Jacobian identity at `Q` ({Algebra.Ring.WeierstrassDiscriminant.jacobian-affine}).
+ -   * {coordX-shift-regular}: `x - x_0` is a regular element of `A_Z`, since `A_Z` is free over `R[x]`.
+ -   * {point-form-mem}: if `x - x_0` and `y - y_0` lie in an ideal, then so does the value of the form at `(x_0, y_0)`.
+ -   * {oq-Z}, {oq-Y}: Lemma oq; if the zero locus of `(s,t)` is a point in the chart `Z`, or the point at infinity, then every global section is a multiple of `(s,t)`.
+ -     Case (Z) uses {residual}, the sections of `O(2e)` ({AG.Elliptic.StructureCohomology.h0-twoE}) and {loc-descend}; case (Y) uses the sections of `O(e)`.
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.Charts
+\import AG.Elliptic.Regularity
+\import AG.Elliptic.StructureCohomology
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Semiring
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.ExactBasis
+\import Algebra.Module.ZeroIdeal
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Factor
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly
+\import Algebra.Ring.MPoly.PlanePoint
+\import Algebra.Ring.MPoly.PlaneQuotient
+\import Algebra.Ring.MPoly.Symmetric (mPolyMapEval-const)
+\import Algebra.Ring.Poly
+\import Algebra.Ring.Poly.ContentIdeal
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassDiscriminant
+\import Algebra.Ring.WeierstrassForm
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\open Monoid
+\open ChartBundle
+\open AffineWeierstrassRing (scalars \as scZ, coordX \as cX, coordY \as cY)
+\open InfinityWeierstrassRing (scalars \as scY, coordX \as cX', coordZ \as cZ, factor \as cW)
+
+-- | The evaluation of the affine coordinate ring at a point of the curve.
+\func affineEval {R : CRing} (W : WeierstrassCoefs R) (x0 y0 : R) (pt : W.form RingHom.id x0 y0 1 = 0) : RingHom (AffineWeierstrassRing W) R
+  => factor-lift {Ideal.closure1 {MPoly (Fin 2) R} (affinePoly W)} (mPolyMapEvalRingHom RingHom.id (planePoint x0 y0)) \lam c => \case (Ideal.closure1-lem {MPoly (Fin 2) R}).1 c \with {
+    | inP (d,p) => pmap (mPolyMapEvalRingHom RingHom.id (planePoint x0 y0)) p *> RingHom.func-* {mPolyMapEvalRingHom RingHom.id (planePoint x0 y0)} *>
+        pmap (`* _) (inv (pmap (mPolyMapEvalRingHom RingHom.id (planePoint x0 y0)) (W.form-affine {MPoly (Fin 2) R} {mPolyHom {Fin 2} {R}} {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1})) *>
+          W.form-natural {MPoly (Fin 2) R} {R} {mPolyHom {Fin 2} {R}} {RingHom.id} (mPolyMapEvalRingHom RingHom.id (planePoint x0 y0)) (\lam r => mPolyMapEval-const RingHom.id (planePoint x0 y0) r) {mVar {Fin 2} {R} 0} {mVar {Fin 2} {R} 1} {ide {MPoly (Fin 2) R}}
+            (mPolyMapEval-var RingHom.id (planePoint x0 y0) (0 : Fin 2)) (mPolyMapEval-var RingHom.id (planePoint x0 y0) (1 : Fin 2)) (RingHom.func-ide {mPolyMapEvalRingHom RingHom.id (planePoint x0 y0)}) *> pt) *> Ring.zro_*-left
+  }
+  \where {
+    \lemma on-scalar {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} {pt : W.form RingHom.id x0 y0 1 = 0} (r : R) : affineEval W x0 y0 pt (scZ W r) = r
+      => mPolyMapEval-const RingHom.id (planePoint x0 y0) r
+
+    \lemma on-coordX {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} {pt : W.form RingHom.id x0 y0 1 = 0} : affineEval W x0 y0 pt (cX W) = x0
+      => mPolyMapEval-var RingHom.id (planePoint x0 y0) (0 : Fin 2)
+
+    \lemma on-coordY {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} {pt : W.form RingHom.id x0 y0 1 = 0} : affineEval W x0 y0 pt (cY W) = y0
+      => mPolyMapEval-var RingHom.id (planePoint x0 y0) (1 : Fin 2)
+
+    -- | The evaluation vanishes on `x - x_0`.
+    \lemma on-shiftX {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} {pt : W.form RingHom.id x0 y0 1 = 0} : affineEval W x0 y0 pt (cX W - scZ W x0) = 0
+      => RingHom.func-minus {affineEval W x0 y0 pt} {cX W} {scZ W x0} *> pmap2 (-) (on-coordX {R} {W} {x0} {y0} {pt}) (on-scalar {R} {W} {x0} {y0} {pt} x0) *> AddGroup.negative-right
+
+    -- | The evaluation vanishes on `y - y_0`.
+    \lemma on-shiftY {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} {pt : W.form RingHom.id x0 y0 1 = 0} : affineEval W x0 y0 pt (cY W - scZ W y0) = 0
+      => RingHom.func-minus {affineEval W x0 y0 pt} {cY W} {scZ W y0} *> pmap2 (-) (on-coordY {R} {W} {x0} {y0} {pt}) (on-scalar {R} {W} {x0} {y0} {pt} y0) *> AddGroup.negative-right
+  }
+
+-- | The second coordinate of the point `Q' = -Q`.
+\func conjY {R : CRing} (W : WeierstrassCoefs R) (x0 y0 : R) : R
+  => negative y0 - W.coef1 * x0 - W.coef3
+
+-- | `Q' = (x_0, -y_0 - a_1 x_0 - a_3)` is a point of the curve.
+\lemma conjPoint {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} (pt : W.form RingHom.id x0 y0 1 = 0) : W.form RingHom.id x0 (conjY W x0 y0) 1 = 0
+  => conj-eq *> pt
+  \where
+    \lemma conj-eq {R : CRing} {a1 a2 a3 a4 a6 x0 y0 : R}
+      : (negative y0 - a1 * x0 - a3) * (negative y0 - a1 * x0 - a3) * 1 + a1 * x0 * (negative y0 - a1 * x0 - a3) * 1 + a3 * (negative y0 - a1 * x0 - a3) * 1 * 1 - x0 * x0 * x0 - a2 * x0 * x0 * 1 - a4 * x0 * 1 * 1 - a6 * 1 * 1 * 1
+        = y0 * y0 * 1 + a1 * x0 * y0 * 1 + a3 * y0 * 1 * 1 - x0 * x0 * x0 - a2 * x0 * x0 * 1 - a4 * x0 * 1 * 1 - a6 * 1 * 1 * 1
+      => equation.cRing
+
+{- | The residual point: `x - x_0 = (x - x_0) q_1 + (y - y_0) q_2`, where `q_1, q_2` vanish at `Q'`.
+ -   Hence `I_Q I_{Q'} = (x - x_0)`.
+ -}
+\lemma residual {R : CRing} {W : WeierstrassCoefs R} {x0 y0 : R} (pt : W.form RingHom.id x0 y0 1 = 0) (dI : Inv (discriminant W))
+  : ∃ (q1 q2 : AffineWeierstrassRing W) (affineEval W x0 (conjY W x0 y0) (conjPoint pt) q1 = 0) (affineEval W x0 (conjY W x0 y0) (conjPoint pt) q2 = 0)
+      (cX W - scZ W x0 = (cX W - scZ W x0) * q1 + (cY W - scZ W y0) * q2)
+  => \case (Ideal.closureN-lem {AffineWeierstrassRing W}).1 (jacobian-affine {R} {W} {AffineWeierstrassRing W} {scZ W} {scZ W x0} {scZ W y0}) \with {
+    | inP (c, p) =>
+      \let | s => scZ W
+           | D' => s dI.inv
+           | B => c 1
+           | C => c 2
+           | ev => affineEval W x0 (conjY W x0 y0) (conjPoint pt)
+           | ev2 (a b : AffineWeierstrassRing W) : ev (a * (cX W - s x0) + b * (cY W - s (conjY W x0 y0))) = 0
+               => RingHom.func-+ {ev} *> pmap2 (+) (RingHom.func-* {ev} *> pmap (_ *) (affineEval.on-shiftX {R} {W} {x0} {conjY W x0 y0} {conjPoint pt}) *> Ring.zro_*-right)
+                                                  (RingHom.func-* {ev} *> pmap (_ *) (affineEval.on-shiftY {R} {W} {x0} {conjY W x0 y0} {conjPoint pt}) *> Ring.zro_*-right) *> zro-left
+           | pt' : W.form s (s x0) (s y0) 1 = 0 => inv (W.form-natural {R} {AffineWeierstrassRing W} {RingHom.id} {s} s (\lam _ => idp) idp idp s.func-ide) *> pmap s pt *> s.func-zro
+           | inv' : D' * s (discriminant W) = 1 => inv s.func-* *> pmap s dI.inv-left *> s.func-ide
+           | jac : s (discriminant W) = c 0 * W.form s (s x0) (s y0) 1 + (B * partialX W s (s x0) (s y0) 1 + (C * partialY W s (s x0) (s y0) 1 + 0)) => p
+           | hy : s (conjY W x0 y0) = negative (s y0) - s W.coef1 * s x0 - s W.coef3
+               => s.func-minus {negative y0 - W.coef1 * x0} {W.coef3} *> pmap (`- s W.coef3) (s.func-minus {negative y0} {W.coef1 * x0} *> pmap2 (-) (s.func-negative {y0}) (s.func-* {W.coef1} {x0}))
+     \in inP (_, _, ev2 (D' * B * (cX W + s x0 + s x0 + s W.coef2)) (D' * C), ev2 (negative (D' * B * s W.coef1) - D' * C) (negative (D' * B)),
+              inv $ res-identity {AffineWeierstrassRing W} {cX W} {cY W} {s x0} {s y0} {s W.coef1} {s W.coef2} {s W.coef3} {s W.coef4} {s W.coef6} {c 0} {B} {C} {s (discriminant W)} {D'} idp idp idp idp hy *>
+                pmap2 (\lam e r => (cX W - s x0) + (cX W - s x0) * e + negative (D' * B) * r) (res-zero inv' jac pt')
+                  (pmap2 (-) AffineWeierstrassRing.relation pt' *> AddGroup.negative-right {AffineWeierstrassRing W} {0}) *> res-final)
+  }
+  \where {
+    \lemma res-zero {T : CRing} {D' D A F B P C Q : T} (inv' : D' * D = 1) (jac : D = A * F + (B * P + (C * Q + 0))) (pt' : F = 0)
+      : (D' * D - 1) + D' * (A * F + B * P + C * Q - D) - D' * A * F = 0
+      => pmap2 (\lam u v => u + D' * v - D' * A * F) (AddGroup.toZero inv') (pmap (\lam t => A * F + B * P + C * Q - t) jac *> equation.cRing) *>
+          pmap (\lam f => 0 + D' * 0 - D' * A * f) pt' *> equation.cRing
+
+    \lemma res-final {T : CRing} {dx e : T} : dx + dx * 0 + e * 0 = dx
+      => equation.cRing
+
+    \lemma res-identity {T : CRing} {X Y x0 y0 A1 A2 A3 A4 A6 Ac Bc Cc D D' PT REL PX PY y0' : T}
+                        (hPT : PT = y0 * y0 * 1 + A1 * x0 * y0 * 1 + A3 * y0 * 1 * 1 - x0 * x0 * x0 - A2 * x0 * x0 * 1 - A4 * x0 * 1 * 1 - A6 * 1 * 1 * 1)
+                        (hREL : REL = Y * Y * 1 + A1 * X * Y * 1 + A3 * Y * 1 * 1 - X * X * X - A2 * X * X * 1 - A4 * X * 1 * 1 - A6 * 1 * 1 * 1)
+                        (hPX : PX = A1 * y0 * 1 - 3 * x0 * x0 - 2 * A2 * x0 * 1 - A4 * 1 * 1)
+                        (hPY : PY = 2 * y0 * 1 + A1 * x0 * 1 + A3 * 1 * 1)
+                        (hy : y0' = negative y0 - A1 * x0 - A3)
+      : (X - x0) * (D' * Bc * (X + x0 + x0 + A2) * (X - x0) + D' * Cc * (Y - y0')) + (Y - y0) * ((negative (D' * Bc * A1) - D' * Cc) * (X - x0) + negative (D' * Bc) * (Y - y0'))
+        = (X - x0) + (X - x0) * ((D' * D - 1) + D' * (Ac * PT + Bc * PX + Cc * PY - D) - D' * Ac * PT) + negative (D' * Bc) * (REL - PT) \elim hPT, hREL, hPX, hPY, hy
+      | idp, idp, idp, idp, idp => equation.cRing
+  }
+
+-- | `x - x_0` is a regular element of the affine coordinate ring.
+\lemma coordX-shift-regular {R : CRing} {W : WeierstrassCoefs R} (x0 : R) : CMonoid.IsRegularElem {AffineWeierstrassRing W} (cX W - scZ W x0)
+  => (CRing.regulars-zro-char {AffineWeierstrassRing W} {cX W - scZ W x0}).2 \lam {m} p =>
+      basis-regular {PolyAlgebra R} {homLModule (lineHom (AffineWeierstrassRing.proj W) 0)} (affineRing-basis {R} {AffineWeierstrassRing W} {W} {AffineWeierstrassRing.proj W} IsQuotientBy.factor)
+        {padd (padd pzero 1) (negative x0)} (mccoy-regular {R} {padd (padd pzero 1) (negative x0)} (contentIdeal-coef {R} {padd (padd pzero 1) (negative x0)} 1)) {m} (pmap (`* m) line-eq *> p)
+  \where
+    \lemma line-eq {R : CRing} {W : WeierstrassCoefs R} {x0 : R} : lineHom (AffineWeierstrassRing.proj W) 0 (padd (padd pzero 1) (negative x0)) = cX W - scZ W x0
+      => pmap2 (\lam u v => (0 * cX W + u) * cX W + v) (RingHom.func-ide {scZ W}) (RingHom.func-negative {scZ W} {x0}) *> line-eq' {AffineWeierstrassRing W} {cX W} {scZ W x0}
+
+    \lemma line-eq' {T : CRing} {x c : T} : (0 * x + 1) * x + negative c = x - c
+      => equation.cRing
+
+{- | If `z^k a ∈ A_Y` and `(1 - z w) a ∈ A_Y` for some `w ∈ A_Y`, then `a ∈ A_Y`. -}
+\lemma loc-descend {A T : CRing} (i : RingHom A T) {z w : A} {a : T} {v : A} (e : i (1 - z * w) * a = i v) (k : Nat) {b : A} (p : a * i (pow z k) = i b) : ∃ (b' : A) (a = i b') \elim k
+  | 0 => inP (b, inv ide-right *> pmap (a *) (inv i.func-ide) *> p)
+  | suc k => loc-descend i e k {pow z k * v + w * b} $ descend-eq (pmap (_ +) (inv i.func-*) *> inv i.func-+ *> pmap i (equation.cRing : 1 - z * w + z * w = {A} 1) *> i.func-ide) e
+                (pmap (a *) (inv i.func-*) *> p) *> inv (i.func-+ *> pmap2 (+) i.func-* i.func-*)
+  \where
+    \lemma descend-eq {T : CRing} {A' P Z' Wv V B Ph : T} (hPh : Ph + Z' * Wv = 1) (e : Ph * A' = V) (p : A' * (P * Z') = B) : A' * P = P * V + Wv * B
+      => inv (pmap (A' * P *) hPh *> ide-right) *> equation.cRing *> pmap2 (\lam x y => P * x + Wv * y) e p
+
+-- | If `x - x_0` and `y - y_0` lie in an ideal and `(x,y)` is on the curve, then so does the value of the form at `(x_0, y_0)`.
+\lemma point-form-mem {R T : CRing} {W : WeierstrassCoefs R} {h : RingHom R T} {I : Ideal T} {X Y : T} (rel : W.form h X Y 1 = 0) {x0 y0 : R}
+                      (hx : I (X - h x0)) (hy : I (Y - h y0)) : I (h (W.form RingHom.id x0 y0 1))
+  => transportInv I (W.form-natural h (\lam _ => idp) idp idp h.func-ide *> inv (pmap (_ -) rel *> AddGroup.minus_zro) *> W.form-diff *> neg-eq) $
+       I.contains_negative (I.contains_+ (I.ideal-right hx) (I.ideal-right hy))
+  \where
+    \lemma neg-eq {T : CRing} {a b c d P Q : T} : (a - b) * P + (c - d) * Q = negative ((b - a) * P + (d - c) * Q)
+      => equation.cRing
+
+{- | Case (Z) of Lemma oq: if the zero ideal of `s` contains `x - x_0` and `y - y_0` for a point `(x_0, y_0)` and `1 - z w` annihilates `M_Y`,
+ -   then every global section is a multiple of `(s,t)`.
+ -   We have `(x - x_0) s' = u s` with `u ∈ I_{Q'}` ({residual}), and `x'^2 u ∈ A_Y`, so `u = b (x - x_0)` ({AG.Elliptic.StructureCohomology.h0-twoE}).
+ -}
+\lemma oq-Z.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} (st : IsGlobalSection L s t)
+               (c : affineCoefIdeal (zeroIdeal s) 1) {x0 y0 : R} (pt : W.form RingHom.id x0 y0 1 = 0) (dI : Inv (discriminant W))
+               (hx : zeroIdeal s (cX W - scZ W x0)) (hy : zeroIdeal s (cY W - scZ W y0))
+               {w : InfinityWeierstrassRing W} (ez : multIdeal t (Monoid.ide {InfinityWeierstrassRing W} - {InfinityWeierstrassRing W} cZ W * {InfinityWeierstrassRing W} w))
+               {s' : L.bundleZ} {t' : L.bundleY} (st' : IsGlobalSection L s' t') : ∃ (b : R) (s' = b *c {modZ L} s) (t' = b *c {modY L} t)
+  => \case residual pt dI, zeroIdeal-multIdeal L.bundleZ-rankOne hx s', zeroIdeal-multIdeal L.bundleZ-rankOne hy s', ez t' \with {
+    | inP (q1, q2, e1, e2, rq), inP (a1, pa1), inP (a2, pa2), inP (v, pv) =>
+      \let | dx => cX W - scZ W x0
+           | u => q1 * a1 + q2 * a2
+           | us : dx *c s' = u *c s => mult-comb rq pa1 pa2
+           | yz : overlapInfinity W (1 - cZ W * w) * overlapAffine W u = overlapAffine W dx * overlapInfinity W v
+               => AddGroup.fromZero $ regularYZ L c $ swap-eq (inv L.restrZ.func-*c *> pmap L.restrZ (inv us) *> L.restrZ.func-*c)
+                    (pmap (_ *c) st' *> inv L.restrY.func-*c *> pmap L.restrY pv *> L.restrY.func-*c *> pmap (_ *c) (inv st))
+           | a => overlapInfinity W (cX' W * cX' W) * overlapAffine W u
+           | ea : overlapInfinity W (1 - cZ W * w) * a = overlapInfinity W ((cW W - cX' W * cX' W * scY W x0) * v)
+               => pmap (\lam t => overlapInfinity W (1 - cZ W * w) * (t * overlapAffine W u)) (RingHom.func-* {overlapInfinity W} {cX' W} {cX' W}) *>
+                  ea-gen overlap-unit (inv (RingHom.func-* {overlapInfinity W} {cZ W} {cW W}) *> pmap (overlapInfinity W) (InfinityWeierstrassRing.cube {R} {W}) *> RingHom.func-* {overlapInfinity W} {cX' W * cX' W} {cX' W} *> pmap (`* _) (RingHom.func-* {overlapInfinity W} {cX' W} {cX' W})) yz
+                    (RingHom.func-minus {overlapAffine W} *> pmap2 (-) (inv overlap-coordX) (inv (overlap-scalars x0))) *>
+                  inv (RingHom.func-* {overlapInfinity W} {cW W - cX' W * cX' W * scY W x0} {v} *> pmap (`* _) (RingHom.func-minus {overlapInfinity W} {cW W} {cX' W * cX' W * scY W x0} *> pmap (_ -) (RingHom.func-* {overlapInfinity W} {cX' W * cX' W} {scY W x0} *> pmap (`* _) (RingHom.func-* {overlapInfinity W} {cX' W} {cX' W}))))
+     \in \case overlapInfinity-loc.localization-surj a \with {
+       | inP (b, _, inP (n, idp), pb) => \case loc-descend (overlapInfinity W) ea n pb \with {
+         | inP (b', pb') => \case h0-twoE {R} {W} {u} {b'} pb' \with {
+           | inP (b0, b1, ue) =>
+             \let | ev => affineEval W x0 (conjY W x0 y0) (conjPoint pt)
+                  | hb : b0 + b1 * x0 = 0 => inv (RingHom.func-+ {ev} {scZ W b0} {scZ W b1 * cX W} *> pmap2 (+) (affineEval.on-scalar {R} {W} {x0} {conjY W x0 y0} {conjPoint pt} b0) (RingHom.func-* {ev} {scZ W b1} {cX W} *> pmap2 (*) (affineEval.on-scalar {R} {W} {x0} {conjY W x0 y0} {conjPoint pt} b1) (affineEval.on-coordX {R} {W} {x0} {conjY W x0 y0} {conjPoint pt}))) *>
+                                             pmap ev (inv ue) *> RingHom.func-+ {ev} {q1 * a1} {q2 * a2} *> pmap2 (+) (RingHom.func-* {ev} {q1} {a1} *> pmap (`* _) e1 *> Ring.zro_*-left) (RingHom.func-* {ev} {q2} {a2} *> pmap (`* _) e2 *> Ring.zro_*-left) *> zro-left
+                  | ud : u = scZ W b1 * dx => ue *> shift-eq {AffineWeierstrassRing W} {scZ W b0} {scZ W b1} {cX W} {scZ W x0} *> pmap (`+ scZ W b1 * (cX W - scZ W x0)) (inv (RingHom.func-+ {scZ W} {b0} {b1 * x0} *> pmap (scZ W b0 +) (RingHom.func-* {scZ W} {b1} {x0})) *> pmap (scZ W) hb *> RingHom.func-zro {scZ W}) *> zro-left {AffineWeierstrassRing W} {scZ W b1 * (cX W - scZ W x0)}
+                  | sZ : s' = scZ W b1 *c s => AddGroup.fromZero $ rankOne-regular L.bundleZ-rankOne (coordX-shift-regular x0) $
+                           LModule.*c-ldistr_- *> pmap2 (-) us (inv LModule.*c-assoc *> pmap (`*c s) (*-comm *> inv ud)) *> AddGroup.negative-right
+             \in inP (b1, sZ, AddGroup.fromZero $ restrY-inj L $ L.restrY.func-minus *> pmap2 (-) (inv st') (L.restrY.func-*c *> pmap2 (*c) (overlap-scalars b1) (inv st) *> inv L.restrZ.func-*c) *>
+                                                     pmap (`- _) (pmap L.restrZ sZ) *> AddGroup.negative-right)
+         }
+       }
+     }
+  }
+  \where {
+    \lemma mult-comb {T : CRing} {M : LModule T} {dx dy q1 q2 a1 a2 : T} {s' s : M} (rq : dx = dx * q1 + dy * q2) (p1 : dx *c s' = a1 *c s) (p2 : dy *c s' = a2 *c s)
+      : dx *c s' = (q1 * a1 + q2 * a2) *c s
+      => pmap (`*c s') rq *> LModule.*c-rdistr *> pmap2 (+) (pmap (`*c s') *-comm *> LModule.*c-assoc *> pmap (q1 *c) p1 *> inv LModule.*c-assoc)
+                                                              (pmap (`*c s') *-comm *> LModule.*c-assoc *> pmap (q2 *c) p2 *> inv LModule.*c-assoc) *> inv LModule.*c-rdistr
+
+    \lemma ea-gen {T : CRing} {P Yo S0 V Z' F' Ph U D : T} (ZY : Z' * Yo = 1) (cube : Z' * F' = P * P * P) (yz : Ph * U = D * V) (hD : D = P * Yo - S0)
+      : Ph * (P * P * U) = (F' - P * P * S0) * V \elim hD
+      | idp => ea1 *> pmap (P * P *) yz *> ea2 *> pmap (\lam t => (t * Yo - P * P * S0) * V) (inv cube) *> ea3 *> pmap (\lam t => (F' * t - P * P * S0) * V) ZY *> pmap (\lam t => (t - P * P * S0) * V) ide-right
+      \where {
+        \lemma ea1 {T : CRing} {P Ph U : T} : Ph * (P * P * U) = P * P * (Ph * U) => equation.cRing
+        \lemma ea2 {T : CRing} {P Yo S0 V : T} : P * P * ((P * Yo - S0) * V) = (P * P * P * Yo - P * P * S0) * V => equation.cRing
+        \lemma ea3 {T : CRing} {P Yo S0 V Z' F' : T} : (Z' * F' * Yo - P * P * S0) * V = (F' * (Z' * Yo) - P * P * S0) * V => equation.cRing
+      }
+
+    \lemma shift-eq {T : CRing} {S0 S1 X X0 : T} : S0 + S1 * X = (S0 + S1 * X0) + S1 * (X - X0)
+      => equation.cRing
+
+    \lemma swap-eq {T : CRing} {M : LModule T} {P U X V : T} {S S' : M} (h1 : U *c S = X *c S') (h2 : P *c S' = V *c S) : (P * U - X * V) *c S = 0
+      => LModule.*c-rdistr_- *> pmap2 (-) (LModule.*c-assoc *> pmap (P *c) h1 *> inv LModule.*c-assoc *> pmap (`*c S') *-comm *> LModule.*c-assoc *> pmap (X *c) h2 *> inv LModule.*c-assoc) idp *> AddGroup.negative-right
+  }
+
+{- | Case (Y) of Lemma oq: if `M_Z = 0` and `x'` lies in the zero ideal of `t`, then every global section is a multiple of `(s,t)`.
+ -   We have `s' = u s` and `x' t' = v t`, so `x' u = v ∈ A_Y`, and `u` is a constant ({AG.Elliptic.StructureCohomology.h0-oneE}).
+ -}
+\lemma oq-Y.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {L : ChartBundle W} {s : L.bundleZ} {t : L.bundleY} (st : IsGlobalSection L s t)
+               (c : affineCoefIdeal (zeroIdeal s) 1) (ms : multIdeal s 1) (hx : zeroIdeal t (cX' W))
+               {s' : L.bundleZ} {t' : L.bundleY} (st' : IsGlobalSection L s' t') : ∃ (b : R) (s' = b *c {modZ L} s) (t' = b *c {modY L} t)
+  => \case ms s', zeroIdeal-multIdeal L.bundleY-rankOne hx t' \with {
+    | inP (u, pu), inP (v, pv) =>
+      \have e : overlapInfinity W (cX' W) * overlapAffine W u = overlapInfinity W v
+            => AddGroup.fromZero $ regularYZ L c $ LModule.*c-rdistr_- *> pmap2 (-) (LModule.*c-assoc *> pmap (_ *c) (inv L.restrZ.func-*c *> pmap L.restrZ (inv pu *> LModule.ide_*c) *> st') *>
+                                                                            inv L.restrY.func-*c *> pmap L.restrY pv *> L.restrY.func-*c *> pmap (_ *c) (inv st)) idp *> AddGroup.negative-right
+      \in \case h0-oneE {R} {W} {u} {v} e \with {
+        | inP (b, ub) =>
+          \have sZ : s' = scZ W b *c s => inv LModule.ide_*c *> pu *> pmap (`*c s) ub
+          \in inP (b, sZ, AddGroup.fromZero $ restrY-inj L $ L.restrY.func-minus *> pmap2 (-) (inv st') (L.restrY.func-*c *> pmap2 (*c) (overlap-scalars b) (inv st) *> inv L.restrZ.func-*c) *>
+                                                  pmap (`- _) (pmap L.restrZ sZ) *> AddGroup.negative-right)
+      }
+  }

@@ -5,23 +5,38 @@
  -     hence multiplication by `s` is injective if and only if the annihilator of the zero ideal is trivial ({zeroIdeal-injective});
  -   * {zeroIdeal-dual}: in this case, the dual module is isomorphic to the zero ideal;
  -   * {zeroIdealQuotient}: the module `L / s A` over the factor ring by the zero ideal. It has rank 1 ({zeroIdealQuotient-rankOne}) and is faithful ({zeroIdealQuotient-faithful}).
+ -   * {rankOne-regular}: a regular element acts injectively on a module of rank 1;
+ -   * {zeroIdeal-kill}: a linear map along a ring homomorphism that kills the zero ideal of `s` kills `s`;
+ -   * {zeroIdeal-baseChange}: base change maps the zero ideal of `s` into the zero ideal of the image of `s`.
+ -   * {colonIdeal}: the elements `a` such that `a m ∈ s A`.
+ -   * {multIdeal}: the annihilator of `L / s A`; it is equal to the zero ideal if `L` has rank 1 ({zeroIdeal-multIdeal}, {multIdeal-zeroIdeal}).
+ -   * {zeroIdeal-baseChange-sub}: the zero ideal of the image of `s` along a linear map over `h` is contained in the extension of the zero ideal of `s`.
+ -   * {moduleLoc-mod-surj}: if `y^k (1 - y r)` annihilates `M / s A`, then `M / s A → N / g(s) B` is surjective for a localization `g : M → N` at the powers of `y`.
  -}
 
 \import Algebra.Monoid.MonoidHom
+\import Algebra.Group
 \import Algebra.Meta
 \import Algebra.Module
 \import Algebra.Module.FactorModule
 \import Algebra.Module.Instances
 \import Algebra.Module.Invertible
+\import Algebra.Module.IsBaseChange
 \import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
 \import Algebra.Module.LocalGlobal
 \import Algebra.Module.Quotient
 \import Algebra.Module.SubLModule
 \import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
 \import Algebra.Pointed
 \import Algebra.Ring
 \import Algebra.Ring.Factor
 \import Algebra.Ring.Ideal
+\import Algebra.Ring.Localization
+\import Algebra.Ring.Localization.Ideal
+\import Algebra.Ring.RingHom
+\import Arith.Nat
 \import Data.Array
 \import Equiv
 \import Function
@@ -146,3 +161,122 @@
 
 \lemma zeroIdealQuotient-faithful {A : CRing} {L : LModule A} (r : IsRankOne L) (s : L) : LModule.IsFaithful {zeroIdealQuotient r s}
   => rankOne-faithful (zeroIdealQuotient-rankOne r s)
+
+-- | A regular element acts injectively on a module of rank 1.
+\lemma rankOne-regular {A : CRing} {L : LModule A} (r : IsRankOne L) {a : A} (ar : A.IsRegularElem a) {l : L} (al : a *c l = 0) : l = 0 \elim r
+  | inP (b,p,q) => IsRankOne.dualBasis p q *> L.BigSum_zro {map (\lam t => t.2 l *c t.1) b} \lam j =>
+      pmap (`*c _) (A.regulars-zro-char.1 ar (inv (LinearMap.func-*c {(b j).2}) *> pmap (b j).2 al *> LinearMap.func-zro {(b j).2})) *> L.*c_zro-left
+
+-- | A linear map along a ring homomorphism that kills the zero ideal of `s` kills `s`.
+\lemma zeroIdeal-kill {A B : CRing} {phi : RingHom A B} {L : LModule A} (r : IsRankOne L) {N : LModule B} (h : LinearMap L (LModule.pullback phi N)) {s : L}
+                      (k : \Pi {a : A} -> zeroIdeal s a -> phi a = 0) : h s = 0 \elim r
+  | inP (b,p,q) => pmap h (IsRankOne.dualBasis p q) *> AddMonoidHom.func-BigSum {h} *> N.BigSum_zro {\lam j => h ((b j).2 s *c (b j).1)} \lam j =>
+      h.func-*c *> pmap (`*c _) (k (zeroIdeal-value (b j).2)) *> N.*c_zro-left
+
+-- | Base change maps the zero ideal of `s` into the zero ideal of the image of `s`.
+\lemma zeroIdeal-baseChange {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (LModule.pullback h N)} (e : IsBaseChange h u)
+                            {s : M} {a : A} (Ia : zeroIdeal s a) : zeroIdeal (u s) (h a) \elim Ia
+  | inP (f,idp) => inP (baseChangeExtend e {RingLModule B} (mapDual f), baseChangeExtend-char)
+  \where
+    \func mapDual {A B : CRing} {h : RingHom A B} {M : LModule A} (f : DualModule M) : LinearMap M (LModule.pullback h (RingLModule B)) \cowith
+      | func m => h (f m)
+      | func-+ => pmap h f.func-+ *> h.func-+
+      | func-*c => pmap h f.func-*c *> h.func-*
+
+-- | The ideal of elements `a` such that `a m ∈ s A`.
+\func colonIdeal {A : CRing} {L : LModule A} (s m : L) : Ideal A \cowith
+  | contains a => ∃ (b : A) (a *c m = b *c s)
+  | contains_zro => inP (0, L.*c_zro-left *> inv L.*c_zro-left)
+  | contains_+ (inP (b,e)) (inP (b',e')) => inP (b + b', L.*c-rdistr *> pmap2 (+) e e' *> inv L.*c-rdistr)
+  | ideal-left (inP (b,e)) => inP (_ * b, L.*c-assoc *> pmap (_ *c) e *> inv L.*c-assoc)
+
+-- | Linear maps along ring homomorphisms preserve colon ideals.
+\lemma colonIdeal-map {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} (u : LinearMap M (LModule.pullback h N)) {s m : M} {a : A}
+                      (c : colonIdeal s m a) : colonIdeal (u s) (u m) (h a) \elim c
+  | inP (b,e) => inP (h b, inv u.func-*c *> pmap u e *> u.func-*c)
+
+-- | If `u` is a base change, then the extension of the zero ideal of `s` is contained in the zero ideal of `u s`.
+\lemma extIdeal-zeroIdeal {A B : CRing} {h : RingHom A B} {M : LModule A} {N : LModule B} {u : LinearMap M (LModule.pullback h N)} (e : IsBaseChange h u)
+                          {s : M} {b : B} (E : extIdeal h (zeroIdeal s) b) : zeroIdeal (u s) b
+  => extIdeal.univ {A} {B} {h} {zeroIdeal s} {zeroIdeal (u s)} (zeroIdeal-baseChange e) E
+
+-- | The ideal of elements `a` such that `a L ⊆ s A`, that is, the annihilator of `L / s A`.
+\func multIdeal {A : CRing} {L : LModule A} (s : L) : Ideal A \cowith
+  | contains a => \Pi (m : L) -> ∃ (b : A) (a *c m = b *c s)
+  | contains_zro m => inP (0, L.*c_zro-left *> inv L.*c_zro-left)
+  | contains_+ p q m => \case p m, q m \with {
+    | inP (b,e), inP (b',e') => inP (b + b', L.*c-rdistr *> pmap2 (+) e e' *> inv L.*c-rdistr)
+  }
+  | ideal-left p m => \case p m \with {
+    | inP (b,e) => inP (_ * b, L.*c-assoc *> pmap (_ *c) e *> inv L.*c-assoc)
+  }
+
+\lemma zeroIdeal-multIdeal {A : CRing} {L : LModule A} (r : IsRankOne L) {s : L} {a : A} (Ia : zeroIdeal s a) : multIdeal s a
+  => \lam m => \case zeroIdeal-multiple r Ia m \with {
+    | inP (b,e) => inP (b, inv e)
+  }
+
+\lemma multIdeal-powers {A : CRing} {L : LModule A} {s : L} {y : A} {k : Nat} {r : A} (e : multIdeal s (Monoid.pow y k * (1 - y * r))) (j : Nat)
+  : multIdeal s (Monoid.pow y k - Monoid.pow y (k + j) * Monoid.pow r j) \elim j
+  | 0 => transportInv (multIdeal s) (pmap (_ -) ide-right *> negative-right) (multIdeal s).contains_zro
+  | suc j => transport (multIdeal s) (equation.cRing {Monoid.pow_+ {A} {y} {k} {j}}) ((multIdeal s).contains_+ (multIdeal-powers e j) ((multIdeal s).ideal-left {Monoid.pow y j * Monoid.pow r j} e))
+
+\lemma inv-cancel-*c {B : CRing} {N : LModule B} {u : B} (i : Monoid.Inv u) {a b : N} (p : u *c a = u *c b) : a = b
+  => inv N.ide_*c *> pmap (`*c a) (inv i.inv-left) *> N.*c-assoc *> pmap (i.inv *c) p *> inv N.*c-assoc *> pmap (`*c b) i.inv-left *> N.ide_*c
+
+-- | If `y^k m ∈ s A`, then `g(m) ∈ g(s) B` for a localization `g : M → N` at the powers of `y`.
+\lemma moduleLoc-colon {A B : CRing} {f : RingHom A B} {y : A} {M : LModule A} {N : LModule B} {g : LinearMap M (LModule.pullback f N)}
+                       (Lg : ModuleLocalization (SubMonoid.powers y) f g) {s m : M} {k : Nat} {a : A} (e : Monoid.pow y k *c m = a *c s)
+  : ∃ (v : B) (g m = v *c g s)
+  => \have u : Monoid.Inv (f (Monoid.pow y k)) => Lg.moduleLoc-inv (inP (k, idp))
+     \in inP (u.inv * f a, inv-cancel-*c u $ inv g.func-*c *> pmap g e *> g.func-*c *>
+                inv (inv N.*c-assoc *> pmap (`*c g s) (inv *-assoc *> pmap (`* f a) u.inv-right *> ide-left)))
+
+-- | If `1 - y w` annihilates `M / s A` and `g(m) ∈ g(s) B` for a localization `g : M → N` at the powers of `y`, then `m ∈ s A`.
+\lemma moduleLoc-colon-inv {A B : CRing} {f : RingHom A B} {y : A} {M : LModule A} {N : LModule B} {g : LinearMap M (LModule.pullback f N)}
+                           (Lg : ModuleLocalization (SubMonoid.powers y) f g) (Lr : RingLocalization (SubMonoid.powers y) B f)
+                           {s : M} {w : A} (e : multIdeal s (1 - y * w)) {m : M} {v : B} (p : g m = v *c g s) : ∃ (b : A) (m = b *c s)
+  => \case Lr.localization-surj v \with {
+    | inP (u, _, inP (j,idp), q) => \case Lg.moduleLoc-inj2 {Monoid.pow y j *c m} {u *c s} (g.func-*c *> pmap (_ *c) p *> inv N.*c-assoc *> pmap (`*c g s) (*-comm *> q) *> inv g.func-*c) \with {
+      | inP (_, inP (i,idp), q2) => \case multIdeal-powers {A} {M} {s} {y} {0} {w} (transportInv (multIdeal s) ide-left e) (i + j) m \with {
+        | inP (b, eb) => inP (b + Monoid.pow w (i + j) * (Monoid.pow y i * u),
+            inv (split-eq {A} {M} {Monoid.pow y (i + j)} {Monoid.pow w (i + j)} {m}) *>
+            pmap2 (+) eb (pmap (_ *c) (pmap (`*c m) (Monoid.pow_+ {A} {y} {i} {j}) *> M.*c-assoc *> q2 *> inv M.*c-assoc) *> inv M.*c-assoc) *> inv M.*c-rdistr)
+      }
+    }
+  }
+  \where
+    \lemma split-eq {A : CRing} {M : LModule A} {Y V : A} {m : M} : (1 - Y * V) *c m + V *c (Y *c m) = m
+      => pmap2 (+) (LModule.*c-rdistr_- {M} {1} {Y * V} {m} *> pmap (`- _) M.ide_*c) (inv M.*c-assoc *> pmap (`*c m) *-comm) *> equation.abGroup
+
+-- | If `y^k (1 - y r)` annihilates `M / s A`, then the localization `M / s A → N / g(s) B` at the powers of `y` is surjective.
+\lemma moduleLoc-mod-surj {A B : CRing} {f : RingHom A B} {y : A} {M : LModule A} {N : LModule B} {g : LinearMap M (LModule.pullback f N)}
+                          (Lg : ModuleLocalization (SubMonoid.powers y) f g) {s : M} {k : Nat} {r : A} (e : multIdeal s (Monoid.pow y k * (1 - y * r))) (n : N)
+  : ∃ (m : M) (c : B) (n = g m + c *c g s)
+  => \case Lg.moduleLoc-surj n \with {
+    | inP (m0, _, inP (j,idp), q) => \case multIdeal-powers e j m0 \with {
+      | inP (b,eb) =>
+        \let | Y => Monoid.pow y (k + j)
+              | m => Monoid.pow r j *c m0
+        \in \have | u : Monoid.Inv (f Y) => Lg.moduleLoc-inv (inP (k + j, idp))
+               | t : f Y *c (n - g m) = f Y *c ((u.inv * f b) *c g s)
+                 => N.*c-ldistr_- *> pmap2 (-) (pmap (`*c n) (pmap f (Monoid.pow_+ {A} {y} {k} {j}) *> f.func-*) *> N.*c-assoc *> pmap (_ *c) q *> inv g.func-*c) (inv (g.func-*c {Y} {m})) *>
+                    inv g.func-minus *> pmap g (pmap (_ -) (inv M.*c-assoc) *> inv M.*c-rdistr_- *> eb) *> g.func-*c *>
+                    inv (inv N.*c-assoc *> pmap (`*c g s) (inv *-assoc *> pmap (`* f b) u.inv-right *> ide-left))
+        \in inP (m, u.inv * f b, inv $ pmap (g m +) (inv (inv-cancel-*c u t)) *> +-comm *> simplify)
+      }
+    }
+
+-- | If `a` annihilates `L / s A`, then `a` belongs to the zero ideal.
+\lemma multIdeal-zeroIdeal {A : CRing} {L : LModule A} (r : IsRankOne L) {s : L} {a : A} (Ma : multIdeal s a) : zeroIdeal s a \elim r
+  | inP (l,p,q) => transport (zeroIdeal s) (A.BigSum-ext {l.len} {\lam j => (l j).2 (a *c (l j).1)} {\lam j => a * (l j).2 (l j).1} (\lam j => LinearMap.func-*c {(l j).2}) *>
+                          inv (A.BigSum-ldistr {a} {map (\lam t => t.2 t.1) l}) *> pmap (a *) p *> ide-right) $
+      (zeroIdeal s).bigSum (\new Array A l.len \lam j => (l j).2 (a *c (l j).1)) \lam j => \case Ma (l j).1 \with {
+        | inP (b,e) => transport (zeroIdeal s) (inv (pmap (l j).2 e *> LinearMap.func-*c {(l j).2})) $ (zeroIdeal s).ideal-left (zeroIdeal-value (l j).2)
+      }
+
+-- | The zero ideal of the image of `s` is contained in the extension of the zero ideal of `s`.
+\lemma zeroIdeal-baseChange-sub {A B : CRing} {h : RingHom A B} {M : LModule A} (r : IsRankOne M) {N : LModule B} (u : LinearMap M (LModule.pullback h N))
+                                {s : M} {b : B} (Ib : zeroIdeal (u s) b) : extIdeal h (zeroIdeal s) b \elim r, Ib
+  | inP (l,p,q), inP (f,idp) => transportInv (extIdeal h (zeroIdeal s)) (pmap (\lam m => f (u m)) (IsRankOne.dualBasis p q) *> pmap f (AddMonoidHom.func-BigSum {u} {map (\lam t => t.2 s *c t.1) l}) *> AddMonoidHom.func-BigSum {f}) $
+      (extIdeal h (zeroIdeal s)).bigSum (\new Array B l.len \lam j => f (u ((l j).2 s *c (l j).1))) \lam j => transportInv (extIdeal h (zeroIdeal s)) (pmap f u.func-*c *> f.func-*c) $ (extIdeal h (zeroIdeal s)).ideal-right (extIdeal.superset (zeroIdeal-value (l j).2))

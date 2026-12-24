@@ -1,0 +1,173 @@
+{- | Minors detecting the quotients `A / (I + aA)` of an `R`-algebra `A` such that `A / aA` is free over `R` with a basis `b`.
+ -   * {ModCoord}: `c` are coordinates of `α` modulo `a` with respect to `b`; {IsModSpan}, {IsModIndep}: the elements `b` span `A / aA`, or are independent in it.
+ -   * {IsCoordMatrix}: the rows of `V` are coordinates of the products `b_i l_j`, where `l` generates `I`.
+ -     It exists ({coordMatrix-exists}) and commutes with base change ({coordMatrix-map}).
+ -   * {minors-unit}, {unit-minors}: the maximal minors of `V` generate `R` if and only if `I + aA = A`.
+ -     Since the minors commute with base change, `I + aA = A` holds if it holds at every leaf of a case tree.
+ -}
+
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Linear.Matrix.Minor
+\import Algebra.Meta
+\import Algebra.Module.FittingIdeal
+\import Algebra.Module.Presentation
+\import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Ideal
+\import Algebra.Ring.MPoly.PlaneQuotient (IsQuotientBy)
+\import Algebra.Module
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Fin.Instances
+
+-- | `c` are coordinates of `α` modulo `a` with respect to `b`.
+\type ModCoord {R A : CRing} (i : RingHom R A) {n : Nat} (b : Array A n) (a x : A) (c : Array R n) : \Prop
+  => ∃ (y : A) (x = A.BigSum (\lam k => i (c k) * b k) + a * y)
+
+-- | The elements `b` span `A / aA` over `R`.
+\type IsModSpan {R A : CRing} (i : RingHom R A) {n : Nat} (b : Array A n) (a : A) : \Prop
+  => \Pi (x : A) -> ∃ (c : Array R n) (ModCoord i b a x c)
+
+-- | The elements `b` are linearly independent in `A / aA` over `R`.
+\type IsModIndep {R A : CRing} (i : RingHom R A) {n : Nat} (b : Array A n) (a : A) : \Prop
+  => \Pi {c : Array R n} -> ModCoord i b a 0 c -> \Pi (k : Fin n) -> c k = 0
+
+-- | The index of a pair in `Fin (n * m)`.
+\func pairIndex {n m : Nat} (i : Fin n) (j : Fin m) : Fin (n Nat.* m)
+  => ProdFin.prod_equiv.ret (i,j)
+
+-- | The rows of `V` are coordinates of the products `b_i l_j`.
+\type IsCoordMatrix {R A : CRing} (i : RingHom R A) {n m : Nat} (b : Array A n) (a : A) (l : Array A m) (V : Matrix R (n Nat.* m) n) : \Prop
+  => \Pi (i' : Fin n) (j : Fin m) -> ModCoord i b a (b i' * l j) (V (pairIndex i' j))
+
+-- | The vector `v` is a combination of the rows of `V`.
+\type RowSpan {R : CRing} {k n : Nat} (V : Matrix R k n) (v : Array R n) : \Prop
+  => ∃ (d : Array R k) (v = rowComb d V)
+
+\lemma coordMatrix-exists {R A : CRing} {i : RingHom R A} {n m : Nat} {b : Array A n} {a : A} (span : IsModSpan i b a) (l : Array A m)
+  : ∃ (V : Matrix R (n Nat.* m) n) (IsCoordMatrix i b a l V)
+  => \case FinSet.finiteAC (\lam (I : Fin (n Nat.* m)) => span (b (ProdFin.prod_equiv I).1 * l (ProdFin.prod_equiv I).2)) \with {
+    | inP g => inP (mkMatrix \lam I => (g I).1, \lam i' j => transport (\lam (s : \Sigma (Fin n) (Fin m)) => ModCoord i b a (b s.1 * l s.2) (g (pairIndex i' j)).1)
+                                                          (ProdFin.prod_equiv.f_sec (i',j)) (g (pairIndex i' j)).2)
+  }
+
+\lemma coordMatrix-map {R S A A' : CRing} {i : RingHom R A} {i' : RingHom S A'} {f : RingHom R S} (h : RingHom A A') (comm : \Pi (r : R) -> h (i r) = i' (f r))
+                       {n m : Nat} {b : Array A n} {a : A} {l : Array A m} {V : Matrix R (n Nat.* m) n} (C : IsCoordMatrix i b a l V)
+  : IsCoordMatrix i' (\lam k => h (b k)) (h a) (\lam j => h (l j)) (matrix-map f V)
+  => \lam i'' j => transport (\lam x => ModCoord i' (\lam k => h (b k)) (h a) x (\lam k => f (V (pairIndex i'' j) k))) h.func-* (modCoord-map h comm (C i'' j))
+
+-- | If the maximal minors of a coordinate matrix generate `R`, then `I + aA = A`.
+\lemma minors-unit {R A : CRing} {i : RingHom R A} {n m : Nat} {b : Array A n} {a : A} (span : IsModSpan i b a) {l : Array A m} {V : Matrix R (n Nat.* m) n}
+                   (C : IsCoordMatrix i b a l V) (u : maximalMinorIdeal V 1) : ∃ (x : A) (Ideal.closure l x) (y : A) (1 = x + a * y)
+  => \case span 1 \with {
+    | inP (c, inP (y1,p1)) => \case (matrix-surj {R} {n Nat.* m} {n} {V}).2 u c \with {
+      | inP (d,q) => \case modCoord-BigSum {R} {A} {i} {n} {b} {a} {n Nat.* m} {\lam I => i (d I) * (b (ProdFin.prod_equiv I).1 * l (ProdFin.prod_equiv I).2)} {\lam I t => d I * V I t}
+                             (\lam I => modCoord-scalar (d I) $ transport (\lam J => ModCoord i b a (b (ProdFin.prod_equiv I).1 * l (ProdFin.prod_equiv I).2) (V J)) (ProdFin.prod_equiv.ret_f I) $
+                                          C (ProdFin.prod_equiv I).1 (ProdFin.prod_equiv I).2) \with {
+        | inP (y2,p2) => inP (_, (Ideal.closure l).bigSum _ (\lam I => Ideal.ideal-left $ Ideal.ideal-left $ Ideal.closure-superset {A} {Fin m} {l} (ProdFin.prod_equiv I).2), y1 - y2,
+                              p1 *> pmap (\lam (c' : Array R n) => A.BigSum (\lam k => i (c' k) * b k) + a * y1) q *> inv (pmap (`+ _) p2 *> equation.cRing))
+      }
+    }
+  }
+
+-- | If `I + aA = A`, then the maximal minors of a coordinate matrix generate `R`.
+\lemma unit-minors {R A : CRing} {i : RingHom R A} {n m : Nat} {b : Array A n} {a : A} (span : IsModSpan i b a) (indep : IsModIndep i b a)
+                   {l : Array A m} {V : Matrix R (n Nat.* m) n} (C : IsCoordMatrix i b a l V) {x : A} (Ix : Ideal.closure l x) {y : A} (u : 1 = x + a * y)
+  : maximalMinorIdeal V 1
+  => (matrix-surj {R} {n Nat.* m} {n} {V}).1 \lam v =>
+      \case modCoord-closure span C ((Ideal.closure l).ideal-left {A.BigSum (\lam k => i (v k) * b k)} Ix) \with {
+        | inP (c, mc, inP (d,q)) => inP (d, exts (\lam k => modCoord-unique indep (inP (0, inv $ pmap (_ +) zro_*-right *> zro-right))
+            (transportInv (\lam z => ModCoord i b a z c) (inv ide-right *> pmap (_ *) u *> ldistr *> pmap (_ +) equation.cRing) $ modCoord-a {R} {A} {i} {n} {b} {a} {_} {c} {A.BigSum (\lam k => i (v k) * b k) * y} mc) k) *> q)
+      }
+
+-- | If `b` is a basis of `A / aA` over `R`, then it spans `A / aA` and is independent in it.
+\lemma quotient-modBasis {R A C : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a : A} {h : RingHom A C} (e : IsQuotientBy a h)
+                         (lb : LModule.IsBasis {homLModule (h RingHom.∘ i)} (\new Array C n \lam k => h (b k)))
+  : \Sigma (IsModSpan i b a) (IsModIndep i b a)
+  => \have | hs (c : Array R n) : h (A.BigSum (\lam k => i (c k) * b k)) = C.BigSum (\lam k => h (i (c k)) * h (b k))
+              => h.func-BigSum *> C.BigSum-ext {n} {\lam k => h (i (c k) * b k)} {\lam k => h (i (c k)) * h (b k)} (\lam k => h.func-*)
+     \in (\lam x => \case (lb : \Sigma _ _).2 (h x) \with {
+            | inP (c,p) => \case (Ideal.closure1-lem {A}).1 ((IsQuotientBy.kernel e {x - A.BigSum (\lam k => i (c k) * b k)}).1 $ h.func-minus *> pmap (_ -) (hs c) *> AddGroup.toZero p) \with {
+              | inP (y,q) => inP (c, inP (y, inv $ pmap (A.BigSum (\lam k => i (c k) * b k) +) (inv q) *> equation.abGroup))
+            }
+          }, \lam {c} m k => \case \elim m \with {
+            | inP (y,q) => (lb : \Sigma _ _).1 c (inv (hs c) *> inv C.zro-right *> pmap (_ +) (inv (pmap (`* h y) (IsQuotientBy.generator e) *> C.zro_*-left) *> inv h.func-*) *> inv h.func-+ *> inv (pmap h q) *> h.func-zro) k
+          })
+
+\lemma modCoord-zro {R A : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a : A} : ModCoord i b a 0 (\lam _ => 0)
+  => inP (0, inv $ pmap2 (+) (A.BigSum_zro \lam k => pmap (`* b k) i.func-zro *> zro_*-left) zro_*-right *> zro-left)
+
+\lemma modCoord-+ {R A : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a x x' : A} {c c' : Array R n} (p : ModCoord i b a x c) (p' : ModCoord i b a x' c')
+  : ModCoord i b a (x + x') (\lam k => c k + c' k) \elim p, p'
+  | inP (y,p), inP (y',p') => inP (y + y', pmap2 (+) p p' *> inv (pmap2 (+) (A.BigSum-ext {n} {\lam k => i (c k + c' k) * b k} {\lam k => i (c k) * b k + i (c' k) * b k} (\lam k => pmap (`* b k) i.func-+ *> rdistr) *> A.BigSum_+ {n} {\lam k => i (c k) * b k} {\lam k => i (c' k) * b k}) ldistr *> equation.abMonoid))
+
+\lemma modCoord-scalar {R A : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a x : A} {c : Array R n} (r : R) (p : ModCoord i b a x c)
+  : ModCoord i b a (i r * x) (\lam k => r * c k) \elim p
+  | inP (y,p) => inP (i r * y, pmap (i r *) p *> ldistr *> inv (pmap2 (+) (A.BigSum-ext {n} {\lam k => i (r * c k) * b k} {\lam k => i r * (i (c k) * b k)} (\lam k => pmap (`* b k) (i.func-* {r} {c k}) *> *-assoc) *> inv (A.BigSum-ldistr {i r} {\lam k => i (c k) * b k})) equation.cRing))
+
+\lemma modCoord-a {R A : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a x : A} {c : Array R n} {z : A} (p : ModCoord i b a x c)
+  : ModCoord i b a (x + a * z) c \elim p
+  | inP (y,p) => inP (y + z, pmap (`+ _) p *> +-assoc *> pmap (_ +) (inv ldistr))
+
+\lemma modCoord-BigSum {R A : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a : A} {k : Nat} {x : Array A k} {c : Fin k -> Array R n}
+                       (h : \Pi (j : Fin k) -> ModCoord i b a (x j) (c j)) : ModCoord i b a (A.BigSum x) (\lam t => R.BigSum (\lam j => c j t)) \elim k, x
+  | 0, nil => modCoord-zro
+  | suc k, x0 :: x => modCoord-+ {R} {A} {i} {n} {b} {a} {x0} {A.BigSum x} {c 0} {\lam t => R.BigSum (\lam (j : Fin k) => c (suc j) t)} (h 0) (modCoord-BigSum {R} {A} {i} {n} {b} {a} {k} {x} {\lam j => c (suc j)} \lam j => h (suc j))
+
+\lemma modCoord-unique {R A : CRing} {i : RingHom R A} {n : Nat} {b : Array A n} {a x : A} {c c' : Array R n} (indep : IsModIndep i b a)
+                       (p : ModCoord i b a x c) (p' : ModCoord i b a x c') (k : Fin n) : c k = c' k
+  => AddGroup.fromZero $ pmap (c k +) (inv neg_ide_*-left) *> indep {\lam t => c t + -1 * c' t} (transport (\lam z => ModCoord i b a z (\lam t => c t + -1 * c' t)) (pmap (x +) (pmap (`* x) i.func-negative *> pmap (`* x) (pmap negative i.func-ide) *> neg_ide_*-left) *> negative-right) $ modCoord-+ {R} {A} {i} {n} {b} {a} {x} {i -1 * x} {c} {\lam t => -1 * c' t} p (modCoord-scalar -1 p')) k
+  \where
+    \lemma neg_ide_*-left {T : Ring} {x : T} : -1 * x = negative x
+      => Ring.negative_*-left *> pmap negative ide-left
+
+\lemma modCoord-map {R S A A' : CRing} {i : RingHom R A} {i' : RingHom S A'} {f : RingHom R S} (h : RingHom A A') (comm : \Pi (r : R) -> h (i r) = i' (f r))
+                    {n : Nat} {b : Array A n} {a x : A} {c : Array R n} (p : ModCoord i b a x c) : ModCoord i' (\lam k => h (b k)) (h a) (h x) (\lam k => f (c k)) \elim p
+  | inP (y,p) => inP (h y, pmap h p *> h.func-+ *> pmap2 (+) (AddMonoidHom.func-BigSum {h} *> A'.BigSum-ext (\lam k => h.func-* *> pmap (`* _) (comm _))) h.func-*)
+
+\lemma rowSpan-zro {R : CRing} {k n : Nat} {V : Matrix R k n} : RowSpan V (\lam _ => 0)
+  => inP (\lam _ => 0, exts \lam j => inv $ R.BigSum_zro \lam _ => zro_*-left)
+
+\lemma rowSpan-+ {R : CRing} {k n : Nat} {V : Matrix R k n} {v v' : Array R n} (p : RowSpan V v) (p' : RowSpan V v') : RowSpan V (\lam j => v j + v' j) \elim p, p'
+  | inP (d,p), inP (d',p') => inP (\lam t => d t + d' t, exts \lam j => pmap2 (+) (pmap (\lam (w : Array R n) => w j) p) (pmap (\lam (w : Array R n) => w j) p') *>
+                                inv (R.BigSum-ext {k} {\lam t => (d t + d' t) * V t j} {\lam t => d t * V t j + d' t * V t j} (\lam t => rdistr) *> R.BigSum_+))
+
+\lemma rowSpan-scalar {R : CRing} {k n : Nat} {V : Matrix R k n} {v : Array R n} (r : R) (p : RowSpan V v) : RowSpan V (\lam j => r * v j) \elim p
+  | inP (d,p) => inP (\lam t => r * d t, exts \lam j => pmap (r *) (pmap (\lam (w : Array R n) => w j) p) *> R.BigSum-ldistr *> R.BigSum-ext {k} {\lam t => r * (d t * V t j)} {\lam t => r * d t * V t j} (\lam t => inv *-assoc))
+
+\lemma rowSpan-row {R : CRing} {k n : Nat} {V : Matrix R k n} (t : Fin k) : RowSpan V (V t)
+  => inP (ide {MatrixRing R k} t, exts \lam j => inv $ path \lam i' => MatrixRing.product_ide-left {R} {k} {n} {V} i' t j)
+
+\lemma rowSpan-BigSum {R : CRing} {k n : Nat} {V : Matrix R k n} {p : Nat} {v : Fin p -> Array R n} (h : \Pi (j : Fin p) -> RowSpan V (v j))
+  : RowSpan V (\lam t => R.BigSum (\lam j => v j t)) \elim p
+  | 0 => rowSpan-zro
+  | suc p => rowSpan-+ (h 0) (rowSpan-BigSum {R} {k} {n} {V} {p} {\lam j => v (suc j)} \lam j => h (suc j))
+
+-- | Coordinates of `x l_j` are combinations of the rows of a coordinate matrix.
+\lemma modCoord-mul {R A : CRing} {i : RingHom R A} {n m : Nat} {b : Array A n} {a : A} {l : Array A m} {V : Matrix R (n Nat.* m) n}
+                    (C : IsCoordMatrix i b a l V) {x : A} {c : Array R n} (j : Fin m) (p : ModCoord i b a x c)
+  : ModCoord i b a (x * l j) (\lam t => R.BigSum (\lam i' => c i' * V (pairIndex i' j) t)) \elim p
+  | inP (y,p) => transportInv (\lam z => ModCoord i b a z (\lam t => R.BigSum (\lam i' => c i' * V (pairIndex i' j) t)))
+                   (pmap (`* l j) p *> rdistr *> pmap2 (+) (A.BigSum-rdistr *> A.BigSum-ext {n} {\lam k => i (c k) * b k * l j} {\lam k => i (c k) * (b k * l j)} (\lam k => *-assoc)) *-assoc) $
+                   modCoord-a {R} {A} {i} {n} {b} {a} {_} {\lam t => R.BigSum (\lam i' => c i' * V (pairIndex i' j) t)} $
+                   modCoord-BigSum {R} {A} {i} {n} {b} {a} {n} {\lam i' => i (c i') * (b i' * l j)} {\lam i' t => c i' * V (pairIndex i' j) t} (\lam i' => modCoord-scalar (c i') (C i' j))
+
+-- | Elements of the ideal generated by `l` have coordinates which are combinations of the rows of a coordinate matrix.
+\lemma modCoord-closure {R A : CRing} {i : RingHom R A} {n m : Nat} {b : Array A n} {a : A} (span : IsModSpan i b a) {l : Array A m} {V : Matrix R (n Nat.* m) n}
+                        (C : IsCoordMatrix i b a l V) {x : A} (Ix : Ideal.closure l x) : ∃ (c : Array R n) (ModCoord i b a x c) (RowSpan V c) \elim Ix
+  | inP (s,p) => \case FinSet.finiteAC (\lam q => span (s q).1) \with {
+    | inP g =>
+      \let c (q : Fin s.len) : Array R n => \lam t => R.BigSum (\lam i' => (g q).1 i' * V (pairIndex i' (s q).2) t)
+      \in inP (\lam t => R.BigSum (\lam q => c q t),
+               transportInv (\lam z => ModCoord i b a z (\lam t => R.BigSum (\lam q => c q t))) p $ modCoord-BigSum {R} {A} {i} {n} {b} {a} {s.len} {\lam q => (s q).1 * l (s q).2} {c} (\lam q => modCoord-mul C (s q).2 (g q).2),
+               rowSpan-BigSum {R} {_} {n} {V} {s.len} {c} \lam q => rowSpan-BigSum {R} {_} {n} {V} {n} {\lam i' t => (g q).1 i' * V (pairIndex i' (s q).2) t} \lam i' => rowSpan-scalar ((g q).1 i') (rowSpan-row {R} {n Nat.* m} {n} {V} (pairIndex i' (s q).2)))
+  }

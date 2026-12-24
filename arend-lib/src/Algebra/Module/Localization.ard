@@ -4,6 +4,7 @@
 \import Algebra.Module.LinearMap
 \import Algebra.Monoid
 \import Algebra.Monoid.Localization
+\import Algebra.Monoid.MonoidHom
 \import Algebra.Monoid.SubMonoid
 \import Algebra.Pointed
 \import Algebra.Ring
@@ -390,3 +391,34 @@
 -- | The map from the localization of `M` to another localization is an equivalence.
 \lemma locModuleLift-equiv {A : CRing} (S : SubMonoid A) (M : LModule A) (K : LModule (LocRing S)) (w : LinearMap M (pullback locR K)) (W : ModuleLocalization S locR {M} {K} w) : IsEquiv (locModuleLift S M RingHom.id K w)
   => ModuleLocalization.lift-equiv {A} {LocRing S} {S} {locR} LocRing.isLocalization {M} {LocModule S M} {locModuleMap} LocModule-isLocalization {K} {w} W
+
+-- | If `a ↦ a m` is injective on `A`, then `b ↦ b g(m)` is injective on `B`.
+\lemma moduleLoc-regular {A B : CRing} {S : SubMonoid A} {f : RingHom A B} (Lf : RingLocalization S B f) {M : LModule A} {N : LModule B} {g : LinearMap M (pullback f N)}
+                         (Lg : ModuleLocalization S f g) {m : M} (r : \Pi {a : A} -> a *c m = 0 -> a = 0) {b : B} (bm : b *c g m = 0) : b = 0
+  => \have inv-zro {x y : B} (i : Inv x) (p : x * y = 0) : y = 0 => inv ide-left *> pmap (`* y) (inv i.inv-left) *> *-assoc *> pmap (i.inv *) p *> Ring.zro_*-right
+     \in \case Lf.localization-surj b \with {
+       | inP (a, c, Sc, e) => \case Lg.moduleLoc-inj {a *c m} (g.func-*c *> pmap (`*c g m) (inv e *> *-comm) *> N.*c-assoc *> pmap (f c *c) bm *> N.*c_zro-right) \with {
+         | inP (s, Ss, q) => inv-zro (Lf.localization-inv Sc) $ *-comm *> e *> inv-zro (Lg.moduleLoc-inv Ss) (inv f.func-* *> pmap f (r {s * a} (M.*c-assoc *> q)) *> f.func-zro)
+       }
+     }
+
+-- | A map of modules which is linear over `ρ : A → B` is linear over `f' : A' → B'` after pulling back along `e : A' → A` and `φ : B' → B` with `φ f' = ρ e`.
+\func pullbackLinear {A' A B B' : CRing} (e : RingHom A' A) {rho : RingHom A B} (phi : RingHom B' B) {f' : RingHom A' B'} (c : \Pi (a : A') -> phi (f' a) = rho (e a))
+                     {M : LModule A} {N : LModule B} (g : LinearMap M (pullback rho N)) : LinearMap (pullback e M) (pullback f' (pullback phi N)) \cowith
+  | func m => g m
+  | func-+ => g.func-+
+  | func-*c {a} {m} => g.func-*c *> pmap (`*c g m) (inv (c a))
+
+-- | Localizations at the powers of an element are preserved by {pullbackLinear}, if `f'` is a localization at the powers of a preimage of the element.
+\lemma pullbackLinear-loc {A' A B B' : CRing} (e : RingHom A' A) {rho : RingHom A B} (phi : RingHom B' B) {f' : RingHom A' B'} (c : \Pi (a : A') -> phi (f' a) = rho (e a))
+                          {M : LModule A} {N : LModule B} {g : LinearMap M (pullback rho N)} {x : A} {x' : A'} (ex : e x' = x)
+                          (Lg : ModuleLocalization (powers x) rho g) (Lf : RingLocalization (powers x') B' f')
+  : ModuleLocalization {A'} {B'} (powers x') f' {pullback e M} {pullback phi N} (pullbackLinear e phi c g) \cowith
+  | moduleLoc-inv s => Lf.localization-inv s
+  | moduleLoc-inj p => \case Lg.moduleLoc-inj p \with {
+    | inP (_, inP (n, idp), q) => inP (pow x' n, inP (n, idp), pmap (`*c _) (MonoidHom.func-pow {e} *> pmap (pow __ n) ex) *> q)
+  }
+  | moduleLoc-surj n => \case Lg.moduleLoc-surj n \with {
+    | inP (m, _, inP (k, idp), q) => inP (m, pow x' k, inP (k, idp), pmap (`*c n) (c _ *> pmap rho (MonoidHom.func-pow {e} *> pmap (pow __ k) ex)) *> q)
+  }
+  \where \open Monoid(pow)

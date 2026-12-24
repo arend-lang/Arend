@@ -1,0 +1,211 @@
+{- | Line bundles on the two charts of a Weierstrass curve, given by modules over the explicit rings of {AG.Elliptic.Charts}.
+ -   * {ChartBundle}: modules `L_Z`, `L_Y`, `L_{YZ}` of rank 1 with restriction maps which are localizations.
+ -   * {IsGlobalSection}, {IsInjectiveSection}, {IsFreeGenerator}, {H1Vanishes}: global sections and the first cohomology of the Čech complex `L_Z ⊕ L_Y → L_{YZ}`.
+ -   * {BundleBaseChange}: base change along a homomorphism of base rings; it exists ({baseChangeBundle}), it can be composed ({BundleBaseChange.compose}), and the identity is a base change ({bundleBaseChange-id}).
+ -   * {IsUniversallyInjective}, {IsUniversallyFreeGenerator}: `c ↦ c (s,t)` is injective (resp. an isomorphism onto `Γ(L)`) after every base change.
+ -   * {IsPerfAt}, {FreePerf}: a free complex of `R`-modules `R^{m+1} → R^m` which is quasi-isomorphic to the Čech complex after every base change.
+ -}
+
+\import AG.Elliptic.Charts
+\import AG.Projective.WeierstrassChart
+\import Algebra.Group
+\import Algebra.Linear.Matrix
+\import Algebra.Module
+\import Algebra.Module.BaseChange
+\import Algebra.Module.Invertible
+\import Algebra.Module.IsBaseChange
+\import Algebra.Module.LinearMap
+\import Algebra.Module.Localization
+\import Algebra.Module.Presentation
+\import Algebra.Monoid
+\import Algebra.Monoid.SubMonoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassForm
+\import Logic.Meta
+\import Paths
+\open LModule
+\open SubMonoid
+
+-- | The constants as elements of the ring of the intersection.
+\func overlapScalars.{u} {R : CRing.{u}} (W : WeierstrassCoefs R) : RingHom R (OverlapRing W)
+  => overlapAffine W RingHom.∘ AffineWeierstrassRing.scalars W
+
+\record ChartBundle.{u} {R : CRing.{u}} (W : WeierstrassCoefs R)
+  | bundleZ : LModule.{u} (AffineWeierstrassRing W)
+  | bundleY : LModule.{u} (InfinityWeierstrassRing W)
+  | bundleYZ : LModule.{u} (OverlapRing W)
+  | restrZ : LinearMap bundleZ (pullback (overlapAffine W) bundleYZ)
+  | restrY : LinearMap bundleY (pullback (overlapInfinity W) bundleYZ)
+  | restrZ-loc : ModuleLocalization (powers (AffineWeierstrassRing.coordY W)) (overlapAffine W) restrZ
+  | restrY-loc : ModuleLocalization (powers (InfinityWeierstrassRing.coordZ W)) (overlapInfinity W) restrY
+  | bundleZ-rankOne : IsRankOne bundleZ
+  | bundleY-rankOne : IsRankOne bundleY
+  \where {
+    -- | The modules of the charts as modules over the base ring.
+    \func modZ.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) : LModule R
+      => pullback (AffineWeierstrassRing.scalars W) L.bundleZ
+
+    \func modY.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) : LModule R
+      => pullback (InfinityWeierstrassRing.scalars W) L.bundleY
+
+    \func modYZ.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) : LModule R
+      => pullback (overlapScalars W) L.bundleYZ
+  }
+
+\open ChartBundle(modZ,modY,modYZ)
+
+-- | A pair of sections of the charts which agree on the intersection.
+\func IsGlobalSection.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) : \Prop
+  => L.restrZ s = L.restrY t
+
+-- | The map `c ↦ c (s,t)` from the base ring to global sections is injective.
+\func IsInjectiveSection.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) : \Prop
+  => \Pi (c : R) -> c *c {modZ L} s = 0 -> c *c {modY L} t = 0 -> c = 0
+
+-- | The global section `(s,t)` freely generates the module of global sections over the base ring.
+\type IsFreeGenerator.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) : \Prop
+  => \Sigma (\Pi (s' : L.bundleZ) (t' : L.bundleY) -> IsGlobalSection L s' t' -> ∃ (c : R) (s' = c *c {modZ L} s) (t' = c *c {modY L} t))
+            (IsInjectiveSection L s t)
+
+-- | The first cohomology of the Čech complex vanishes.
+\func H1Vanishes.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) : \Prop
+  => \Pi (v : L.bundleYZ) -> ∃ (s : L.bundleZ) (t : L.bundleY) (v = L.restrY t - L.restrZ s)
+
+-- | `L'` is the base change of `L` along `f`.
+\record BundleBaseChange.{u} {R S : CRing.{u}} (f : RingHom R S) {W : WeierstrassCoefs R} (L : ChartBundle W) (L' : ChartBundle (mapCoefs f W))
+  | changeZ : LinearMap L.bundleZ (pullback (affineMap f W) L'.bundleZ)
+  | changeY : LinearMap L.bundleY (pullback (infinityMap f W) L'.bundleY)
+  | changeYZ : LinearMap L.bundleYZ (pullback (overlapMap f W) L'.bundleYZ)
+  | changeZ-restr (l : L.bundleZ) : L'.restrZ (changeZ l) = changeYZ (L.restrZ l)
+  | changeY-restr (l : L.bundleY) : L'.restrY (changeY l) = changeYZ (L.restrY l)
+  | changeZ-base : IsBaseChange (affineMap f W) changeZ
+  | changeY-base : IsBaseChange (infinityMap f W) changeY
+  \where {
+    -- | Scalars are mapped to their images.
+    \lemma changeZ-scalar.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L') (c : R) (l : L.bundleZ)
+      : b.changeZ (c *c {modZ L} l) = f c *c {modZ L'} b.changeZ l
+      => b.changeZ.func-*c *> pmap (\lam d => d *c {L'.bundleZ} b.changeZ l) (affineMap.on-scalar {R} {S} {f} {W} c)
+
+    \lemma changeY-scalar.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L') (c : R) (l : L.bundleY)
+      : b.changeY (c *c {modY L} l) = f c *c {modY L'} b.changeY l
+      => b.changeY.func-*c *> pmap (\lam d => d *c {L'.bundleY} b.changeY l) (infinityMap.on-scalar {R} {S} {f} {W} c)
+
+    \lemma changeYZ-scalar.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L') (c : R) (l : L.bundleYZ)
+      : b.changeYZ (c *c {modYZ L} l) = f c *c {modYZ L'} b.changeYZ l
+      => b.changeYZ.func-*c *> pmap (\lam d => d *c {L'.bundleYZ} b.changeYZ l) (overlapMap.on-affine {R} {S} {f} {W} _ *> pmap (overlapAffine (mapCoefs f W)) (affineMap.on-scalar {R} {S} {f} {W} c))
+
+    -- | Global sections are mapped to global sections.
+    \lemma change-global.{u} {R S : CRing.{u}} {f : RingHom R S} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)} (b : BundleBaseChange f L L')
+                         {s : L.bundleZ} {t : L.bundleY} (g : IsGlobalSection L s t) : IsGlobalSection L' (b.changeZ s) (b.changeY t)
+      => b.changeZ-restr s *> pmap b.changeYZ g *> inv (b.changeY-restr t)
+
+    -- | Base changes can be composed.
+    \func compose.{u} {R S T : CRing.{u}} {f : RingHom R S} {g : RingHom S T} {W : WeierstrassCoefs R} {L : ChartBundle W} {L' : ChartBundle (mapCoefs f W)}
+                      {L'' : ChartBundle (mapCoefs (g RingHom.∘ f) W)} (b : BundleBaseChange f L L') (b' : BundleBaseChange g L' L'') : BundleBaseChange (g RingHom.∘ f) L L'' \cowith
+      | changeZ => composeLinear {AffineWeierstrassRing W} {AffineWeierstrassRing (mapCoefs f W)} {AffineWeierstrassRing (mapCoefs (g RingHom.∘ f) W)} {affineMap f W} {affineMap g (mapCoefs f W)} {affineMap (g RingHom.∘ f) W} b.changeZ b'.changeZ (\lam a => affineMap.comp f g a)
+      | changeY => composeLinear {InfinityWeierstrassRing W} {InfinityWeierstrassRing (mapCoefs f W)} {InfinityWeierstrassRing (mapCoefs (g RingHom.∘ f) W)} {infinityMap f W} {infinityMap g (mapCoefs f W)} {infinityMap (g RingHom.∘ f) W} b.changeY b'.changeY (\lam a => infinityMap.comp f g a)
+      | changeYZ => composeLinear {OverlapRing W} {OverlapRing (mapCoefs f W)} {OverlapRing (mapCoefs (g RingHom.∘ f) W)} {overlapMap f W} {overlapMap g (mapCoefs f W)} {overlapMap (g RingHom.∘ f) W} b.changeYZ b'.changeYZ (\lam a => overlapMap.comp f g a)
+      | changeZ-restr l => b'.changeZ-restr _ *> pmap b'.changeYZ (b.changeZ-restr l)
+      | changeY-restr l => b'.changeY-restr _ *> pmap b'.changeYZ (b.changeY-restr l)
+      | changeZ-base => baseChange-compose {AffineWeierstrassRing W} {AffineWeierstrassRing (mapCoefs f W)} {AffineWeierstrassRing (mapCoefs (g RingHom.∘ f) W)}
+                          {affineMap f W} {affineMap g (mapCoefs f W)} {affineMap (g RingHom.∘ f) W} (\lam a => affineMap.comp f g a) {L.bundleZ} {L'.bundleZ} {L''.bundleZ}
+                          {b.changeZ} {b'.changeZ} {composeLinear {AffineWeierstrassRing W} {AffineWeierstrassRing (mapCoefs f W)} {AffineWeierstrassRing (mapCoefs (g RingHom.∘ f) W)} {affineMap f W} {affineMap g (mapCoefs f W)} {affineMap (g RingHom.∘ f) W} b.changeZ b'.changeZ (\lam a => affineMap.comp f g a)} (\lam _ => idp) b.changeZ-base b'.changeZ-base
+      | changeY-base => baseChange-compose {InfinityWeierstrassRing W} {InfinityWeierstrassRing (mapCoefs f W)} {InfinityWeierstrassRing (mapCoefs (g RingHom.∘ f) W)}
+                          {infinityMap f W} {infinityMap g (mapCoefs f W)} {infinityMap (g RingHom.∘ f) W} (\lam a => infinityMap.comp f g a) {L.bundleY} {L'.bundleY} {L''.bundleY}
+                          {b.changeY} {b'.changeY} {composeLinear {InfinityWeierstrassRing W} {InfinityWeierstrassRing (mapCoefs f W)} {InfinityWeierstrassRing (mapCoefs (g RingHom.∘ f) W)} {infinityMap f W} {infinityMap g (mapCoefs f W)} {infinityMap (g RingHom.∘ f) W} b.changeY b'.changeY (\lam a => infinityMap.comp f g a)} (\lam _ => idp) b.changeY-base b'.changeY-base
+
+    -- | The composite of maps which are linear over ring homomorphisms.
+    \func composeLinear {A B C : CRing} {h : RingHom A B} {g : RingHom B C} {k : RingHom A C} {M : LModule A} {N : LModule B} {P : LModule C}
+                        (u : LinearMap M (pullback h N)) (v : LinearMap N (pullback g P)) (kc : \Pi (a : A) -> k a = g (h a)) : LinearMap M (pullback k P) \cowith
+      | func m => v (u m)
+      | func-+ => pmap v u.func-+ *> v.func-+
+      | func-*c {a} {m} => pmap v u.func-*c *> v.func-*c *> pmap (\lam c => c *c {P} v (u m)) (inv (kc a))
+  }
+
+-- | `c ↦ c (s,t)` is injective after every base change.
+\type IsUniversallyInjective.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') -> IsInjectiveSection L' (b.changeZ s) (b.changeY t)
+
+-- | `(s,t)` freely generates the module of global sections after every base change.
+\type IsUniversallyFreeGenerator.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (s : L.bundleZ) (t : L.bundleY) : \Prop
+  => \Pi {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L') -> IsFreeGenerator L' (b.changeZ s) (b.changeY t)
+
+-- | The base change of a bundle.
+\func baseChangeBundle.{u} {R S : CRing.{u}} (f : RingHom R S) {W : WeierstrassCoefs R} (L : ChartBundle W) : ChartBundle (mapCoefs f W) \cowith
+  | bundleZ => BaseChangeModule (affineMap f W) L.bundleZ
+  | bundleY => BaseChangeModule (infinityMap f W) L.bundleY
+  | bundleYZ => BaseChangeModule (overlapMap f W) L.bundleYZ
+  | restrZ => baseChangeLift {_} {_} {affineMap f W} (liftZ f L)
+  | restrY => baseChangeLift {_} {_} {infinityMap f W} (liftY f L)
+  | restrZ-loc => baseChange-localization {AffineWeierstrassRing W} {OverlapRing W} {AffineWeierstrassRing (mapCoefs f W)} {OverlapRing (mapCoefs f W)} {_} {overlapAffine W} (overlapAffine-loc {R} {W})
+                    {_} {overlapAffine (mapCoefs f W)} (overlapAffine-loc {S} {mapCoefs f W}) {affineMap f W} {overlapMap f W} (\lam a => inv (overlapMap.on-affine a))
+                    {L.bundleZ} {L.bundleYZ} {BaseChangeModule (affineMap f W) L.bundleZ} {BaseChangeModule (overlapMap f W) L.bundleYZ} {L.restrZ} L.restrZ-loc
+                    {baseChangeUnit (affineMap f W) L.bundleZ} baseChangeUnit-isBaseChange {baseChangeUnit (overlapMap f W) L.bundleYZ} baseChangeUnit-isBaseChange
+                    {baseChangeLift {_} {_} {affineMap f W} (liftZ f L)} (\lam m => baseChangeLift_unit {_} {_} {affineMap f W} {L.bundleZ} {_} {liftZ f L} {m})
+  | restrY-loc => baseChange-localization {InfinityWeierstrassRing W} {OverlapRing W} {InfinityWeierstrassRing (mapCoefs f W)} {OverlapRing (mapCoefs f W)} {_} {overlapInfinity W} (overlapInfinity-loc {R} {W})
+                    {_} {overlapInfinity (mapCoefs f W)} (overlapInfinity-loc {S} {mapCoefs f W}) {infinityMap f W} {overlapMap f W} (\lam a => inv (overlapMap.on-infinity a))
+                    {L.bundleY} {L.bundleYZ} {BaseChangeModule (infinityMap f W) L.bundleY} {BaseChangeModule (overlapMap f W) L.bundleYZ} {L.restrY} L.restrY-loc
+                    {baseChangeUnit (infinityMap f W) L.bundleY} baseChangeUnit-isBaseChange {baseChangeUnit (overlapMap f W) L.bundleYZ} baseChangeUnit-isBaseChange
+                    {baseChangeLift {_} {_} {infinityMap f W} (liftY f L)} (\lam m => baseChangeLift_unit {_} {_} {infinityMap f W} {L.bundleY} {_} {liftY f L} {m})
+  | bundleZ-rankOne => baseChange-rankOne (baseChangeUnit-isBaseChange {_} {_} {affineMap f W} {L.bundleZ}) L.bundleZ-rankOne
+  | bundleY-rankOne => baseChange-rankOne (baseChangeUnit-isBaseChange {_} {_} {infinityMap f W} {L.bundleY}) L.bundleY-rankOne
+  \where {
+    \func restrLift {A A' B B' : CRing} (h : RingHom A A') (k : RingHom B B') (e : RingHom A B) (e' : RingHom A' B')
+                    {M : LModule A} {N : LModule B} (r : LinearMap M (pullback e N)) (c : \Pi (a : A) -> k (e a) = e' (h a))
+      : LinearMap M (pullback h (pullback e' (BaseChangeModule k N))) \cowith
+      | func m => baseChangeUnit k N (r m)
+      | func-+ => pmap (baseChangeUnit k N) r.func-+ *> (baseChangeUnit k N).func-+
+      | func-*c {a} {m} => pmap (baseChangeUnit k N) r.func-*c *> (baseChangeUnit k N).func-*c *> pmap (\lam d => d *c {BaseChangeModule k N} baseChangeUnit k N (r m)) (c a)
+
+    \func liftZ.{u} {R S : CRing.{u}} (f : RingHom R S) {W : WeierstrassCoefs R} (L : ChartBundle W)
+      => restrLift (affineMap f W) (overlapMap f W) (overlapAffine W) (overlapAffine (mapCoefs f W)) L.restrZ (\lam a => overlapMap.on-affine a)
+
+    \func liftY.{u} {R S : CRing.{u}} (f : RingHom R S) {W : WeierstrassCoefs R} (L : ChartBundle W)
+      => restrLift (infinityMap f W) (overlapMap f W) (overlapInfinity W) (overlapInfinity (mapCoefs f W)) L.restrY (\lam a => overlapMap.on-infinity a)
+  }
+
+-- | The canonical base change.
+\func baseChangeBundle-change.{u} {R S : CRing.{u}} (f : RingHom R S) {W : WeierstrassCoefs R} (L : ChartBundle W) : BundleBaseChange f L (baseChangeBundle f L) \cowith
+  | changeZ => baseChangeUnit (affineMap f W) L.bundleZ
+  | changeY => baseChangeUnit (infinityMap f W) L.bundleY
+  | changeYZ => baseChangeUnit (overlapMap f W) L.bundleYZ
+  | changeZ-restr l => baseChangeLift_unit {_} {_} {affineMap f W} {L.bundleZ} {_} {baseChangeBundle.liftZ f L} {l}
+  | changeY-restr l => baseChangeLift_unit {_} {_} {infinityMap f W} {L.bundleY} {_} {baseChangeBundle.liftY f L} {l}
+  | changeZ-base => baseChangeUnit-isBaseChange
+  | changeY-base => baseChangeUnit-isBaseChange
+
+-- | The identity base change.
+\func bundleBaseChange-id.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) : BundleBaseChange RingHom.id L L \cowith
+  | changeZ => baseChange-id.idLinear (affineMap.on-id {R} {W})
+  | changeY => baseChange-id.idLinear (infinityMap.on-id {R} {W})
+  | changeYZ => baseChange-id.idLinear (overlapMap.on-id {R} {W})
+  | changeZ-restr l => idp
+  | changeY-restr l => idp
+  | changeZ-base => baseChange-id (affineMap.on-id {R} {W})
+  | changeY-base => baseChange-id (infinityMap.on-id {R} {W})
+
+-- | The combination `Σ c_i z_i` in a module.
+\func linComb {R : Ring} {M : LModule R} {n : Nat} (c : Array R n) (z : Array M n) : M
+  => M.BigSum (\lam i => c i *c z i)
+
+{- | The conditions on a map from the complex `R^{m+1} → R^m` given by the matrix `d` to the Čech complex of `L` which say that it is a map of complexes and a quasi-isomorphism.
+ -   The map sends the basis of `R^{m+1}` to the pairs `(z_i, y_i)` and the basis of `R^m` to the elements `w_j`.
+ -}
+\type IsPerfAt.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) {m : Nat}
+               (z : Array (modZ L) (suc m)) (y : Array (modY L) (suc m)) (w : Array (modYZ L) m) (d : Matrix R (suc m) m) : \Prop
+  => \Sigma (\Pi (i : Fin (suc m)) -> L.restrY (y i) - L.restrZ (z i) = linComb {R} {modYZ L} (d i) w)
+            (\Pi (c : Array R (suc m)) -> (\Pi (j : Fin m) -> rowComb c d j = 0) -> linComb {R} {modZ L} c z = 0 -> linComb {R} {modY L} c y = 0 -> \Pi (i : Fin (suc m)) -> c i = 0)
+            (\Pi (s : L.bundleZ) (t : L.bundleY) -> IsGlobalSection L s t -> ∃ (c : Array R (suc m)) (\Pi (j : Fin m) -> rowComb c d j = 0) (s = linComb {R} {modZ L} c z) (t = linComb {R} {modY L} c y))
+            (\Pi (e : Array R m) (s : L.bundleZ) (t : L.bundleY) -> L.restrY t - L.restrZ s = linComb {R} {modYZ L} e w -> ∃ (c : Array R (suc m)) (\Pi (j : Fin m) -> rowComb c d j = e j))
+            (\Pi (v : L.bundleYZ) -> ∃ (e : Array R m) (s : L.bundleZ) (t : L.bundleY) (v = linComb {R} {modYZ L} e w + (L.restrY t - L.restrZ s)))
+
+-- | The hypothesis (Perf) of degree 1 with free modules: a map from a complex `R^{m+1} → R^m` to the Čech complex which is a quasi-isomorphism after every base change.
+\record FreePerf.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (L : ChartBundle W) (m : Nat)
+  | perfZ : Array (modZ L) (suc m)
+  | perfY : Array (modY L) (suc m)
+  | perfYZ : Array (modYZ L) m
+  | perfMatrix : Matrix R (suc m) m
+  | perf-quasi {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f L L')
+    : IsPerfAt L' (\lam i => b.changeZ (perfZ i)) (\lam i => b.changeY (perfY i)) (\lam j => b.changeYZ (perfYZ j)) (matrix-map f perfMatrix)

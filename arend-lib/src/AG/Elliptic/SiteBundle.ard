@@ -1,0 +1,76 @@
+{- | Line bundles on the Weierstrass chart site as chart bundles.
+ -   * {overlapToFace}: the ring {AG.Elliptic.Charts.OverlapRing} maps to the ring of sections of the intersection of the charts compatibly with the restrictions.
+ -   * {siteBundle}: a line bundle on {AG.Projective.Weierstrass.weierstrassChartSite} gives a chart bundle: its modules over the charts and their intersection,
+ -     viewed as modules over the explicit chart rings via {AG.Projective.Weierstrass.affineChart} and {AG.Projective.Weierstrass.infinityChart}.
+ -   So Claims RR and ZL ({AG.Elliptic.RiemannRoch}) apply to line bundles on the scheme site ({siteBundle-rr}, {siteBundle-zl}, {siteBundle-cartier}).
+ -}
+
+\import AG.Elliptic.ChartBundle
+\import AG.Elliptic.Charts
+\import AG.Elliptic.RiemannRoch
+\import AG.Elliptic.ZeroLocusSection
+\import AG.Projective.Weierstrass
+\import AG.Projective.WeierstrassChart
+\import AG.Projective.WeierstrassZeroDivisor
+\import AG.Projective.WeierstrassZeroPoint
+\import AG.SchemeSite.QuasiCoherent.LineBundle
+\import Algebra.Linear.Matrix.Minor
+\import Algebra.Module
+\import Algebra.Module.IsBaseChange
+\import Algebra.Module.Localization
+\import Algebra.Module.ZeroIdeal
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Ring.WeierstrassDiscriminant
+\import Algebra.Ring.WeierstrassForm
+\import Equiv
+\import Function
+\import Logic.Meta
+\open Monoid
+\open LModule
+
+-- | The map from {OverlapRing} to the ring of sections of the intersection of the charts.
+\func overlapToFace.{u} {R : CRing.{u}} (W : WeierstrassCoefs R)
+  : \Sigma (phi : RingHom (OverlapRing W) (faceRing W faceYZ))
+           (\Pi (a : AffineWeierstrassRing W) -> phi (overlapAffine W a) = restrictZ W (affineChart W a))
+           (\Pi (a : InfinityWeierstrassRing W) -> phi (overlapInfinity W a) = restrictY W (infinityChart W a))
+  => transfer (\peval weierstrassOverlap W)
+  \where
+    \func transfer.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {X : \Sigma (S : CRing.{u}) (ChartOverlap W S)} {S : CRing.{u}} {O : ChartOverlap W S} (p : X = (S,O))
+      : \Sigma (phi : RingHom X.1 S) (\Pi (a : AffineWeierstrassRing W) -> phi (ChartOverlap.fromAffine {X.2} a) = O.fromAffine a)
+               (\Pi (a : InfinityWeierstrassRing W) -> phi (ChartOverlap.fromInfinity {X.2} a) = O.fromInfinity a) \elim p
+      | idp => (RingHom.id, \lam _ => idp, \lam _ => idp)
+
+-- | The chart bundle of a line bundle on the Weierstrass chart site.
+\func siteBundle.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} (M : LineBundle.{u} (weierstrassChartSite W)) : ChartBundle W \cowith
+  | bundleZ => pullback (affineChart W) (M.mod-sections faceZZ)
+  | bundleY => pullback (infinityChart W) (M.mod-sections faceY)
+  | bundleYZ => pullback (overlapToFace W).1 (M.mod-sections faceYZ)
+  | restrZ => pullbackLinear {AffineWeierstrassRing W} {faceRing W faceZZ} {faceRing W faceYZ} {OverlapRing W} (affineChart W) {restrictZ W} (overlapToFace W).1 (overlapToFace W).2 (M.mod-restrict faceYZ-Z)
+  | restrY => pullbackLinear {InfinityWeierstrassRing W} {faceRing W faceY} {faceRing W faceYZ} {OverlapRing W} (infinityChart W) {restrictY W} (overlapToFace W).1 (overlapToFace W).3 (M.mod-restrict faceYZ-Y)
+  | restrZ-loc => pullbackLinear-loc {AffineWeierstrassRing W} {faceRing W faceZZ} {faceRing W faceYZ} {OverlapRing W} (affineChart W) {restrictZ W} (overlapToFace W).1 (overlapToFace W).2 (affineChart-coord {R} {W} 1)
+                    (M.isQuasiCoherent faceYZ-Z restrictZ-loc) overlapAffine-loc
+  | restrY-loc => pullbackLinear-loc {InfinityWeierstrassRing W} {faceRing W faceY} {faceRing W faceYZ} {OverlapRing W} (infinityChart W) {restrictY W} (overlapToFace W).1 (overlapToFace W).3 (infinityChart-coord {R} {W} 1)
+                    (M.isQuasiCoherent faceYZ-Y restrictY-loc) overlapInfinity-loc
+  | bundleZ-rankOne => rankOne-pullback-equiv (affineChart W) affineChart-equiv (M.isRankOne faceZZ)
+  | bundleY-rankOne => rankOne-pullback-equiv (infinityChart W) infinityChart-equiv (M.isRankOne faceY)
+
+-- | Claim RR for line bundles on the Weierstrass chart site.
+\lemma siteBundle-rr.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {M : LineBundle.{u} (weierstrassChartSite W)} {m : Nat} (P : FreePerf (siteBundle M) m) (dI : Inv (discriminant W))
+  : \Sigma (maximalMinorIdeal P.perfMatrix 1) (IsGlobalSection (siteBundle M) (rrSectionZ P) (rrSectionY P)) (IsUniversallyFreeGenerator (siteBundle M) (rrSectionZ P) (rrSectionY P))
+           (\Pi {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f (siteBundle M) L') -> H1Vanishes L')
+  => (rr-minors P dI, rr-global P dI, rr-generator P dI, \lam f L' b => rr-h1 P dI f L' b)
+
+-- | Claim ZL for line bundles on the Weierstrass chart site.
+\lemma siteBundle-zl.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {M : LineBundle.{u} (weierstrassChartSite W)} {m : Nat} (P : FreePerf (siteBundle M) m) (dI : Inv (discriminant W))
+  : ∃ (a1 a2 : R) (a1 + a2 = 1) (PointZAt (siteBundle M) (rrSectionZ P) a1) (PointYAt (siteBundle M) (rrSectionY P) a2)
+  => rr-zero-locus P dI
+
+-- | The zero locus of the section of Claim RR is a relative effective Cartier divisor, and `L^∨ ≅ I_D`, after every base change.
+\lemma siteBundle-cartier.{u} {R : CRing.{u}} {W : WeierstrassCoefs R} {M : LineBundle.{u} (weierstrassChartSite W)} {m : Nat} (P : FreePerf (siteBundle M) m) (dI : Inv (discriminant W))
+                          {S : CRing.{u}} (f : RingHom R S) (L' : ChartBundle (mapCoefs f W)) (b : BundleBaseChange f (siteBundle M) L')
+  : \Sigma (IsInj (\lam (a : AffineWeierstrassRing (mapCoefs f W)) => a *c b.changeZ (rrSectionZ P))) (IsInj (\lam (a : InfinityWeierstrassRing (mapCoefs f W)) => a *c b.changeY (rrSectionY P)))
+           (IsEquiv (dualToZeroIdeal (b.changeZ (rrSectionZ P)))) (IsEquiv (dualToZeroIdeal (b.changeY (rrSectionY P))))
+  => rr-cartier P dI f L' b

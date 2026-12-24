@@ -1,0 +1,115 @@
+{- | Internal reasoning about objects over a commutative ring in the Kripke-Joyal style, on top of the case trees of {Algebra.Ring.CaseTree}.
+ -   A {BaseChangeFamily} over `R` consists of objects over the `R`-algebras `f : R → S` (the stages) and base changes between them.
+ -   Objects are indexed by the structure map `f`, so restriction along `g` and then `h` is restriction along `h ∘ g` definitionally.
+ -   * {Formula}: a property of the base changes of an object `X` at a stage; it is true ({Holds}) if it holds after every base change.
+ -     Implications, like `e = 0 ⇒ φ`, are interpreted in this way: `φ` holds after every base change which kills `e`.
+ -   * {restrictF}, {holds-restrict}: true formulas stay true after a base change without any work; {holds-here}: they hold at the object itself.
+ -   * {IsStableF}, {holds-stable}: a formula which is preserved by base change is true after every base change if it holds once.
+ -   * {DynHolds}: a formula is true at every leaf of some case tree; {bind-at} continues a case analysis at its leaves.
+ -   * {of-at}, {decide-at}: a case analysis on a property of the ring of the stage, continued with the base change of the object.
+ -   * {StageRing}, {NatTerm}: rings attached to the stages, and natural families of their elements: the terms of the internal language.
+ -     Terms are closed under the ring operations ({tScalar}, {tAdd}, {tSub}, {tMul}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Algebra.Ring.CaseTree
+\import Algebra.Ring.RingHom
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | Objects over the `R`-algebras and base changes between them.
+\record BaseChangeFamily.{u} (R : CRing.{u})
+  -- | Objects over the stage `f`.
+  | Obj {S : CRing.{u}} (f : RingHom R S) : \Type (\suc u)
+  -- | `Y` is a base change of `X` along `g`.
+  | Change {S T : CRing.{u}} {f : RingHom R S} (g : RingHom S T) (X : Obj f) (Y : Obj {_} {T} (g RingHom.∘ f)) : \Type (\suc u)
+  | change-compose {S T U : CRing.{u}} {f : RingHom R S} {g : RingHom S T} {h : RingHom T U} {X : Obj f} {Y : Obj {_} {T} (g RingHom.∘ f)} {Z : Obj {_} {U} (h RingHom.∘ g RingHom.∘ f)}
+                   (b : Change g X Y) (b' : Change h Y Z) : Change {_} {S} {U} {f} (h RingHom.∘ g) X Z
+  | change-id {S : CRing.{u}} {f : RingHom R S} (X : Obj f) : Change {_} {S} {S} {f} RingHom.id X X
+  -- | Base changes exist.
+  | baseChange {S T : CRing.{u}} {f : RingHom R S} (g : RingHom S T) (X : Obj f) : Obj {_} {T} (g RingHom.∘ f)
+  | baseChange-change {S T : CRing.{u}} {f : RingHom R S} (g : RingHom S T) (X : Obj f) : Change g X (baseChange g X)
+
+-- | A property of base changes of `X`.
+\func Formula.{u} {R : CRing.{u}} (E : BaseChangeFamily R) {S : CRing.{u}} {f : RingHom R S} (X : E.Obj f) : \Set (\suc u)
+  => \Pi {T : CRing.{u}} (g : RingHom S T) (Y : E.Obj {T} (g RingHom.∘ f)) -> E.Change g X Y -> \Prop
+
+-- | `Q` holds after every base change of `X`.
+\type Holds.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} {X : E.Obj f} (Q : Formula E X) : \Prop
+  => \Pi {T : CRing.{u}} (g : RingHom S T) (Y : E.Obj {T} (g RingHom.∘ f)) (b : E.Change g X Y) -> Q g Y b
+
+-- | A true formula holds at the object itself.
+\lemma holds-here.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} {X : E.Obj f} {Q : Formula E X} (h : Holds Q) : Q {S} RingHom.id X (E.change-id X)
+  => h {S} RingHom.id X (E.change-id X)
+
+-- | The restriction of a formula to base changes of `Y`.
+\func restrictF.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S T : CRing.{u}} {f : RingHom R S} {g : RingHom S T} {X : E.Obj f} {Y : E.Obj {T} (g RingHom.∘ f)}
+                    (b : E.Change g X Y) (Q : Formula E X) : Formula E Y
+  => \lam {U} h Z b' => Q {U} (h RingHom.∘ g) Z (E.change-compose b b')
+
+\lemma holds-restrict.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S T : CRing.{u}} {f : RingHom R S} {g : RingHom S T} {X : E.Obj f} {Y : E.Obj {T} (g RingHom.∘ f)}
+                         (b : E.Change g X Y) {Q : Formula E X} (h : Holds Q) : Holds (restrictF b Q)
+  => \lam {U} k Z b' => h {U} (k RingHom.∘ g) Z (E.change-compose b b')
+
+-- | The formula is preserved by base change.
+\func IsStableF.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} {X : E.Obj f} (Q : Formula E X) : \Prop
+  => \Pi {T U : CRing.{u}} {g : RingHom S T} {h : RingHom T U} {Y : E.Obj {T} (g RingHom.∘ f)} {Z : E.Obj {U} (h RingHom.∘ g RingHom.∘ f)}
+         (b : E.Change g X Y) (b' : E.Change h Y Z) -> Q g Y b -> Q {U} (h RingHom.∘ g) Z (E.change-compose b b')
+
+\lemma holds-stable.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S T : CRing.{u}} {f : RingHom R S} {g : RingHom S T} {X : E.Obj f} {Y : E.Obj {T} (g RingHom.∘ f)}
+                       (b : E.Change g X Y) {Q : Formula E X} (Qs : IsStableF Q) (q : Q {T} g Y b) : Holds (restrictF b Q)
+  => \lam {U} h Z b' => Qs {T} {U} b b' q
+
+-- | After a case tree, `Q` holds after every base change of some base change of `X`.
+\func DynHolds.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} {X : E.Obj f} (Q : Formula E X) : \Prop
+  => Dynamically S \lam {T} g => ∃ (Y : E.Obj {T} (g RingHom.∘ f)) (b : E.Change g X Y) (Holds (restrictF {R} {E} {S} {T} b Q))
+
+-- | A case analysis can be continued at the leaves, where the formulas established so far are true.
+\lemma bind-at.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} {X : E.Obj f} {P : Formula E X} {G : AlgebraProperty S} (p : DynHolds P)
+                  (k : \Pi {T : CRing.{u}} {g : RingHom S T} {Y : E.Obj {T} (g RingHom.∘ f)} (b : E.Change g X Y) -> Holds (restrictF b P) -> Dynamically T \lam {U} h => G {U} (h RingHom.∘ g))
+  : Dynamically S G
+  => dynamically-bind {S} {_} {G} p \lam {T} g (inP (Y, b, H)) => k {T} {g} b H
+
+-- | A property of the ring of the stage established by a case tree, at the leaves of which we continue with the base change of `X`.
+\lemma of-at.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} (X : E.Obj f) {P G : AlgebraProperty S} (p : Dynamically S P)
+                (k : \Pi {T : CRing.{u}} {g : RingHom S T} {Y : E.Obj {T} (g RingHom.∘ f)} (b : E.Change g X Y) -> P g -> Dynamically T \lam {U} h => G {U} (h RingHom.∘ g))
+  : Dynamically S G
+  => dynamically-bind {S} {P} {G} p \lam {T} g Pg => k {T} {g} (E.baseChange-change g X) Pg
+
+-- | A decision on an element of the ring of the stage.
+\lemma decide-at.{u} {R : CRing.{u}} {E : BaseChangeFamily R} {S : CRing.{u}} {f : RingHom R S} (X : E.Obj f) {G : AlgebraProperty S} (e : S)
+                    (k : \Pi {T : CRing.{u}} {g : RingHom S T} {Y : E.Obj {T} (g RingHom.∘ f)} (b : E.Change g X Y) -> IsDecided e g -> Dynamically T \lam {U} h => G {U} (h RingHom.∘ g))
+  : Dynamically S G
+  => of-at {R} {E} {S} {f} X {IsDecided e} (dynamically-decide e) k
+
+-- | Commutative algebras attached to the stages, functorially.
+\record StageRing.{u} (R : CRing.{u})
+  | At {S : CRing.{u}} (f : RingHom R S) : CRing.{u}
+  | atMap {S T : CRing.{u}} {f : RingHom R S} (g : RingHom S T) : RingHom (At f) (At (g RingHom.∘ f))
+  | atScalars {S : CRing.{u}} (f : RingHom R S) : RingHom S (At f)
+  | atMap-scalar {S T : CRing.{u}} {f : RingHom R S} (g : RingHom S T) (c : S) : atMap g (atScalars f c) = atScalars (g RingHom.∘ f) (g c)
+
+-- | A natural family of elements of `A` over the stages under `f`: a term of the internal language at the stage `f`.
+\record NatTerm.{u} {R : CRing.{u}} (A : StageRing R) {S : CRing.{u}} (f : RingHom R S)
+  | atStage {T : CRing.{u}} (g : RingHom S T) : A.At (g RingHom.∘ f)
+  | atStage-natural {T U : CRing.{u}} (g : RingHom S T) (h : RingHom T U) : A.atMap h (atStage g) = atStage (h RingHom.∘ g)
+
+-- | The term given by an element of the ring of the stage.
+\func tScalar.{u} {R : CRing.{u}} {A : StageRing R} {S : CRing.{u}} {f : RingHom R S} (c : S) : NatTerm A f \cowith
+  | atStage g => A.atScalars (g RingHom.∘ f) (g c)
+  | atStage-natural g h => A.atMap-scalar h (g c)
+
+\func tAdd.{u} {R : CRing.{u}} {A : StageRing R} {S : CRing.{u}} {f : RingHom R S} (a b : NatTerm A f) : NatTerm A f \cowith
+  | atStage g => a.atStage g + b.atStage g
+  | atStage-natural g h => RingHom.func-+ *> pmap2 (+) (a.atStage-natural g h) (b.atStage-natural g h)
+
+\func tSub.{u} {R : CRing.{u}} {A : StageRing R} {S : CRing.{u}} {f : RingHom R S} (a b : NatTerm A f) : NatTerm A f \cowith
+  | atStage g => a.atStage g - b.atStage g
+  | atStage-natural g h => RingHom.func-minus *> pmap2 (-) (a.atStage-natural g h) (b.atStage-natural g h)
+
+\func tMul.{u} {R : CRing.{u}} {A : StageRing R} {S : CRing.{u}} {f : RingHom R S} (a b : NatTerm A f) : NatTerm A f \cowith
+  | atStage g => a.atStage g * b.atStage g
+  | atStage-natural g h => RingHom.func-* *> pmap2 (*) (a.atStage-natural g h) (b.atStage-natural g h)

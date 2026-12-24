@@ -54,6 +54,11 @@
   \lemma form-affine {S : CRing} {f : RingHom R S} {x y : S} : form f x y 1 = y * y + f coef1 * x * y + f coef3 * y - x * x * x - f coef2 * x * x - f coef4 * x - f coef6
     => equation.cRing
 
+  -- | The difference of the affine forms at two points.
+  \lemma form-diff {S : CRing} {f : RingHom R S} {x0 y0 x y : S}
+    : form f x0 y0 1 - form f x y 1 = (x0 - x) * (f coef1 * y0 - (x0 * x0 + x0 * x + x * x) - f coef2 * (x0 + x) - f coef4) + (y0 - y) * (y0 + y + f coef1 * x + f coef3)
+    => equation.cRing
+
   -- | The form is homogeneous of degree 3.
   \lemma form-scale {S : CRing} {f : RingHom R S} {c x y z : S} : form f (c * x) (c * y) (c * z) = c * c * c * form f x y z
     => equation.cRing
