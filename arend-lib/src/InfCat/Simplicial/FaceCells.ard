@@ -1,0 +1,315 @@
+{- | A cell structure on the category of faces of simplices.
+ -
+ -   Let `pi : E ->⁺ InjDeltaCat` be a right fibration over the category of injective simplicial operators, and let `J` be the opposite of {E}.
+ -   So arrows of `J` go from a simplex to its faces. Then the product of `J` with the interval {DI} is a cell category ({faceCells}):
+ -   the base is `J` embedded at the right end, and `n`-dimensional cells are `n`-simplices at the left end.
+ -
+ -   The cosieve {FaceCosieve} `t k` consists of arrows to the right end and of arrows which factor through the face opposite to a vertex smaller than {k}.
+ -   An arrow from a simplex factors through the face opposite to a vertex if and only if this vertex is not in the image of the underlying map ({Misses.char}).
+ -   This implies that every arrow to a simplex of a smaller dimension belongs to one of the cosieves,
+ -   and the restriction of `t k` to the face opposite to the vertex {k} is the corresponding cosieve of this face.
+ -}
+
+\import Arith.Nat
+\import Category
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.CellStructure
+\import InfCat.Functor.CommaPrecomp
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Interval
+\import InfCat.Nerve.Nerve
+\import InfCat.Objects
+\import InfCat.Opposite
+\import InfCat.Opposite.Square
+\import InfCat.Simplicial.Faces
+\import InfCat.Simplicial.InjSimplex
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- # Products with the interval
+
+-- | The product of {J} with the interval.
+\func Cyl.{u} (J : \Cat u) : \Cat u
+  => \Sigma⁺ (y : J) DI
+  \where {
+    -- | An arrow of the product given by its components.
+    \func arr.{u} {J : \Cat u} {x y : Cyl J} (f :⁺ x.1 ~> y.1) (r :⁺ x.2 ~> y.2) : x ~> y
+      => dpath \lam i => (f i, r i)
+
+    \func fst.{u} {J : \Cat u} {x y : Cyl J} (g :⁺ x ~> y) : x.1 ~> y.1
+      => dpath \lam i => (g i).1
+
+    \func snd.{u} {J : \Cat u} {x y : Cyl J} (g :⁺ x ~> y) : x.2 ~> y.2
+      => dpath \lam i => (g i).2
+
+    -- | Arrows are determined by the first component.
+    \sfunc arr-ext.{u} {J : \Cat u} {x y : Cyl J} {g h : x ~> y} (p : fst g = fst h) : g = h
+      => pmap2 (\lam (f : x.1 ~> y.1) (r : x.2 ~> y.2) => arr {J} {x} {y} f r) p (DI-hom-prop (snd g) (snd h))
+
+    \lemma fst-embedding.{u} {J : \Cat u} {x y : Cyl J} : Embedding {x ~> y} {x.1 ~> y.1} fst
+      => transEmbedding {x ~> y} {\Sigma (x.1 ~> y.1) (x.2 ~> y.2)} {x.1 ~> y.1}
+           (Embedding.fromIsEquiv {x ~> y} {\Sigma (x.1 ~> y.1) (x.2 ~> y.2)} {\lam g => (fst g, snd g)} $ inP \new QEquiv {
+             | ret s => arr s.1 s.2
+             | ret_f _ => idp
+             | f_sec _ => idp
+           }) (Embedding.sigma-prop-embedding {x.1 ~> y.1} {\lam _ => x.2 ~> y.2} \lam _ => DI-hom-prop)
+
+    \sfunc fst-comp.{u} {J : \Cat u} {x y z : Cyl J} (g : x ~> y) (h : y ~> z) : fst (comp g h) = comp (fst g) (fst h)
+      => dmap_comp (\lam (w :⁺ Cyl J) => w.1)
+
+    \lemma arr-epi.{u} {J : \Cat u} {x y : Cyl J} {d : x ~> y} (de : IsEpiArrow (fst d)) : IsEpiArrow d
+      => \lam z => leftEmbedding fst-embedding $ transportInv (\lam f => Embedding {y ~> z} {x.1 ~> z.1} f) (ext \lam g => fst-comp d g) (transEmbedding fst-embedding (de z.1))
+
+    -- | There is an arrow from the left end to every object.
+    \func fromLeft (e : DI) : dleft ~> e \elim e
+      | dleft => idd
+      | dright => dpath \lam i => i
+
+    -- | Objects with an arrow from the right end are at the right end.
+    \func fromRight {e : DI} (r : dright ~> e) : e = dright \elim e
+      | dleft => absurd (DI-hom-rl-empty r)
+      | dright => idp
+
+    \func toLeft {e : DI} (r : e ~> dleft) : e = dleft \elim e
+      | dleft => idp
+      | dright => absurd (DI-hom-rl-empty r)
+
+    -- | The embedding at the right end is fully faithful.
+    \lemma right-ff.{u} {J : \Cat u} : IsFFMap {J} {Cyl J} (\lam y => (y,dright))
+      => \lam x y => inP \new QEquiv {
+           | ret => fst
+           | ret_f f => idp
+           | f_sec g => arr-ext idp
+         }
+  }
+
+-- # Faces in the opposite category
+
+-- | A simplex as an object of the opposite category.
+\func faceOb.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) : Op E
+  => Op.toOp t.1
+
+-- | Every object is a simplex.
+\lemma faceOb-surj.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (y : Op E) : ∃ (n : Nat) (t : InjFiber pi n) (faceOb {E} {pi} t = y)
+  => \case IsEquiv.isSurj Op.toOp-equiv y \with {
+       | inP (z,p) => \case nerveOb-surj (pi z) \with {
+         | inP (n,q) => inP (n, (z, inv q), p)
+       }
+     }
+
+-- | The inclusions of faces are epimorphisms in the opposite category.
+\lemma opArr-epi.{u} {X : \Cat u} {x y : X} {d : x ~> y} (dm : \Pi (z : X) -> Embedding {z ~> x} {z ~> y} (\lam v => comp v d)) : IsEpiArrow (opArr d)
+  => \lam z => \case \elim z, IsEquiv.isSurj Op.toOp-equiv z \with {
+       | _, inP (z,idp) =>
+         \have | e => opArr-equiv {X} {z} {x}
+               | s : Embedding {Op.toOp x ~> Op.toOp z} {Op.toOp y ~> Op.toOp z} (\lam f => opArr (comp (IsEquiv.ret e f) d))
+                   => transEmbedding (Embedding.fromIsEquiv (IsEquiv.ret-equiv e)) (transEmbedding (dm z) (Embedding.fromIsEquiv (opArr-equiv {X} {z} {y})))
+         \in transport (\lam g => Embedding {Op.toOp x ~> Op.toOp z} {Op.toOp y ~> Op.toOp z} g) (ext \lam f => opArr-comp *> pmap (comp (opArr d)) (IsEquiv.f_ret e)) s
+     }
+
+-- | An arrow from `t` factors through a face which does not contain the vertex {i}.
+\type Misses.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) (i : Fin (suc n)) {y : Op E} (g : faceOb {E} {pi} t ~> y) : \Prop
+  => ∃ (m : Nat) (s : InjFiber pi m) (d : s.1 ~> t.1) (\Pi (x : Fin (suc m)) -> (under {E} {pi} s t d).1 x /= i) (f : faceOb {E} {pi} s ~> y) (comp (opArr d) f = g)
+  \where {
+    \lemma char.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {l n : Nat} {t : InjFiber pi n} {i : Fin (suc n)} (r : InjFiber pi l) (h : r.1 ~> t.1)
+      : Misses {E} {pi} t i (opArr h) <-> (\Pi (x : Fin (suc l)) -> (under {E} {pi} r t h).1 x /= i)
+      => (\lam (inP (m,s,d,dm,f,p)) => \case IsEquiv.isSurj opArr-equiv f \with {
+           | inP (v,q) => \let | c : comp v d = h => IsEquiv.isInj opArr-equiv (opArr-comp *> pmap (comp _) q *> p)
+                          \in \lam x xi => dm ((under {E} {pi} r s v).1 x) $ pmap (\lam (w : Hom {InjSimplex} l n) => w.1 x) (inv (under.func-comp {E} {pi} r s t v d) *> pmap (under {E} {pi} r t) c) *> xi
+         }, \lam hm => inP (l, r, h, hm, idd, comp_idd-right))
+
+    \lemma func-comp.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} {t : InjFiber pi n} {i : Fin (suc n)} {y y' : Op E} {g : faceOb {E} {pi} t ~> y} (gm : Misses {E} {pi} t i g) (f : y ~> y') : Misses {E} {pi} t i (comp g f) \elim gm
+      | inP (m,s,d,dm,f',p) => inP (m, s, d, dm, comp f' f, comp-assoc *> pmap (comp __ f) p)
+
+    -- | An arrow misses {k} if and only if it factors through the face opposite to {k}.
+    \lemma face-char.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) {n : Nat} {t : InjFiber pi (suc n)} {k : Fin (suc (suc n))} {s : InjFiber pi n}
+                          (d : s.1 ~> t.1) (dk : under {E} {pi} s t d = injFace k) {y : Op E} (g : faceOb {E} {pi} t ~> y)
+      : Misses {E} {pi} t k g <-> ∃ (f : faceOb {E} {pi} s ~> y) (comp (opArr d) f = g)
+      => (\lam (inP (m,s',d',dm,f,p)) => \let | (g,q) => injFace.factor (under {E} {pi} s' t d') dm \in \case face-factor pf s' s t d d' g (pmap (InjSimplex.`∘ g) dk *> q) \with {
+             | inP (v,c) => inP (comp (opArr v) f, comp-assoc *> pmap (comp __ f) (inv opArr-comp *> pmap opArr c) *> p)
+           },
+          \lam (inP (f,p)) => inP (n, s, d, \lam x q => injFace.misses x $ pmap (\lam (w : Hom {InjSimplex} n (suc n)) => w.1 x) (inv dk) *> q, f, p))
+
+    -- | For vertices smaller than {k}, missing is compatible with the restriction to the face opposite to {k}.
+    \lemma restrict.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} {t : InjFiber pi (suc n)} {k : Fin (suc (suc n))} {s : InjFiber pi n}
+                         (d : s.1 ~> t.1) (dk : under {E} {pi} s t d = injFace k) {i : Fin (suc n)} (p : i NatSemiring.< k) {y : Op E} (f : faceOb {E} {pi} s ~> y)
+      : Misses {E} {pi} {n} s i f <-> Misses {E} {pi} {suc n} t i (comp (opArr d) f)
+      => \case \elim y, faceOb-surj {E} {pi} y, \elim f \with {
+           | _, inP (l,r,idp), f => \case \elim f, IsEquiv.isSurj opArr-equiv f \with {
+             | _, inP (h,idp) =>
+               \have | e (x : Fin (suc l)) : (under {E} {pi} r t (comp h d)).1 x = (injFace k).1 ((under {E} {pi} r s h).1 x)
+                         => pmap (\lam (w : Hom {InjSimplex} l (suc n)) => w.1 x) $ under.func-comp {E} {pi} r s t h d *> pmap (InjSimplex.`∘ under {E} {pi} r s h) dk
+                     | c : Misses {E} {pi} {suc n} t i (opArr (comp h d)) <-> (\Pi (x : Fin (suc l)) -> (under {E} {pi} r t (comp h d)).1 x /= i) => char r (comp h d)
+               \in (\lam m => transport (Misses {E} {pi} {suc n} t i) opArr-comp $ c.2 \lam x q => (char r h).1 m x $ (injFace k).2 $ inv (e x) *> q *> inv (injFace.low p),
+                   \lam m => (char r h).2 \lam x q => c.1 (transportInv (Misses {E} {pi} {suc n} t i) opArr-comp m) x $ e x *> pmap (injFace k).1 q *> injFace.low p)
+           }
+         }
+  }
+
+-- # The cell structure
+
+-- | The cosieve of arrows to the right end and of arrows which miss a vertex smaller than {k}.
+\type FaceCosieve.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) (k : Nat) {y : Cyl (Op E)} (g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} y) : \Prop
+  => (y.2 = dright) || ∃ (i : Fin (suc n)) (i NatSemiring.< k) (Misses {E} {pi} t i (Cyl.fst g))
+  \where {
+    \lemma func-comp.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} {t : InjFiber pi n} {k : Nat} {y y' : Cyl (Op E)} {g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} y}
+                          (f : y ~> y') (gc : FaceCosieve {E} {pi} t k g) : FaceCosieve {E} {pi} t k (comp g f) \elim gc
+      | byLeft p => byLeft $ Cyl.fromRight (transport (`~> y'.2) p (Cyl.snd f))
+      | byRight (inP (i,p,m)) => byRight $ inP (i, p, transportInv (Misses {E} {pi} t i) (Cyl.fst-comp g f) (Misses.func-comp m (Cyl.fst f)))
+
+    -- | The only face of a simplex of the same dimension does not miss any vertices.
+    \lemma same-dim.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} {t t' : InjFiber pi n} {k : Nat} (g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} (faceOb {E} {pi} t', dleft))
+      : Not (FaceCosieve {E} {pi} t k g)
+      => \case __ \with {
+           | byLeft p => DI-hom-rl-empty (transport (`~> dleft) p idd)
+           | byRight (inP (i,p,m)) => \case IsEquiv.isSurj opArr-equiv (Cyl.fst g) \with {
+             | inP (h,q) => (Misses.char t' h).1 (transportInv (Misses {E} {pi} t i) q m) i $ pmap (\lam (w : Hom {InjSimplex} n n) => w.1 i) (injSimplex-endo (under {E} {pi} t' t h))
+           }
+         }
+
+    -- | The arrow from a cell to the right end.
+    \func toBase.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} (faceOb {E} {pi} t, dright)
+      => Cyl.arr idd (Cyl.fromLeft dright)
+
+    \lemma toBase-epi.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) : IsEpiArrow (toBase {E} {pi} t)
+      => Cyl.arr-epi \lam y => transportInv (\lam (f : faceOb {E} {pi} t ~> y -> faceOb {E} {pi} t ~> y) => Embedding f) {\lam g => comp idd g} {\lam g => g} (ext \lam g => comp_idd-left) (Embedding.fromIsEquiv (inP idEquiv))
+
+    \lemma zero-char.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) {y : Cyl (Op E)} (g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} y)
+      : FaceCosieve {E} {pi} t 0 g <-> ∃ (f : (faceOb {E} {pi} t, dright) ~> {Cyl (Op E)} y) (comp (toBase {E} {pi} t) f = g)
+      => (\case __ \with {
+            | byLeft p => inP (Cyl.arr (Cyl.fst g) (=_~> (inv p)), Cyl.arr-ext (Cyl.fst-comp (toBase {E} {pi} t) _ *> comp_idd-left))
+            | byRight (inP (i,p,_)) => absurd (\case p)
+          }, \lam (inP (f,_)) => byLeft (Cyl.fromRight (Cyl.snd f)))
+
+    -- | The arrow from a cell to its face.
+    \func toFace.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {m n : Nat} {s : InjFiber pi m} {t : InjFiber pi n} (d : s.1 ~> t.1)
+      : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} (faceOb {E} {pi} s, dleft)
+      => Cyl.arr (opArr d) idd
+
+    \lemma suc-char.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) {n : Nat} {t : InjFiber pi (suc n)} {k : Fin (suc (suc n))} {s : InjFiber pi n}
+                         (d : s.1 ~> t.1) (dk : under {E} {pi} s t d = injFace k) {y : Cyl (Op E)} (g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} y)
+      : FaceCosieve {E} {pi} t (suc k) g <-> FaceCosieve {E} {pi} t k g || ∃ (f : (faceOb {E} {pi} s, dleft) ~> {Cyl (Op E)} y) (comp (toFace {E} {pi} {n} {suc n} {s} {t} d) f = g)
+      => (\case __ \with {
+            | byLeft p => byLeft (byLeft p)
+            | byRight (inP (i,p,m)) => \case LinearOrder.dec<_<= i k \with {
+              | inl q => byLeft $ byRight $ inP (i,q,m)
+              | inr q => \have ik : i = k => fin_nat-inj $ <=-antisymmetric (<_suc_<= p) q
+                         \in \case (Misses.face-char pf d dk (Cyl.fst g)).1 (transport (\lam i => Misses {E} {pi} {suc n} t i (Cyl.fst g)) ik m) \with {
+                              | inP (f,c) => byRight $ inP (Cyl.arr f (Cyl.fromLeft y.2), Cyl.arr-ext $ Cyl.fst-comp (toFace {E} {pi} {n} {suc n} {s} {t} d) _ *> c)
+                            }
+            }
+          }, \case __ \with {
+            | byLeft (byLeft p) => byLeft p
+            | byLeft (byRight (inP (i,p,m))) => byRight $ inP (i, p NatSemiring.<∘ id<suc, m)
+            | byRight (inP (f,c)) => byRight $ inP (k, id<suc, (Misses.face-char pf d dk (Cyl.fst g)).2 $ inP (Cyl.fst f, inv (Cyl.fst-comp (toFace {E} {pi} {n} {suc n} {s} {t} d) f) *> pmap Cyl.fst c))
+          })
+
+    \lemma restrict.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} {t : InjFiber pi (suc n)} {k : Fin (suc (suc n))} {s : InjFiber pi n}
+                         (d : s.1 ~> t.1) (dk : under {E} {pi} s t d = injFace k) {y : Cyl (Op E)} (f : (faceOb {E} {pi} s, dleft) ~> {Cyl (Op E)} y)
+      : FaceCosieve {E} {pi} s k f <-> FaceCosieve {E} {pi} t k (comp (toFace {E} {pi} {n} {suc n} {s} {t} d) f)
+      => (\case __ \with {
+            | byLeft p => byLeft p
+            | byRight (inP (i,p,m)) => byRight $ inP (i, p, transportInv (Misses {E} {pi} {suc n} t i) (Cyl.fst-comp (toFace {E} {pi} {n} {suc n} {s} {t} d) f) $ (Misses.restrict d dk p (Cyl.fst f)).1 m)
+          }, \case __ \with {
+            | byLeft p => byLeft p
+            | byRight (inP (i,p,m)) => \let | i' : Fin (suc n) => toFin i (p NatSemiring.<∘l <_suc_<= (fin_< k))
+                                            | e : i' = {Nat} i => toFin=id
+                                       \in byRight $ inP (i', transportInv (NatSemiring.`< k) e p, (Misses.restrict d dk (transportInv (NatSemiring.`< k) e p) (Cyl.fst f)).2 $
+                                            transport2 (\lam (i : Fin (suc (suc n))) (g : faceOb {E} {pi} t ~> y.1) => Misses {E} {pi} {suc n} t i g) (fin_nat-inj {suc (suc n)} (inv e)) (Cyl.fst-comp (toFace {E} {pi} {n} {suc n} {s} {t} d) f) m)
+          })
+
+    -- | The statement of {cosieve-suc}.
+    \type SucCase.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} (t : InjFiber pi n) (k : Nat) : \Prop
+      => (\Pi {y : Cyl (Op E)} (g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} y) -> FaceCosieve {E} {pi} t (suc k) g -> FaceCosieve {E} {pi} t k g)
+         || ∃ (m : Nat) (suc m = n) (s : Ob (InjFiber pi m)) (d : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} (faceOb {E} {pi} (unob s), dleft)) (IsEpiArrow d)
+              (\Pi {y : Cyl (Op E)} (g : (faceOb {E} {pi} t, dleft) ~> {Cyl (Op E)} y)
+                -> FaceCosieve {E} {pi} t (suc k) g <-> FaceCosieve {E} {pi} t k g || ∃ (f : (faceOb {E} {pi} (unob s), dleft) ~> {Cyl (Op E)} y) (comp d f = g))
+              (\Pi {y : Cyl (Op E)} (f : (faceOb {E} {pi} (unob s), dleft) ~> {Cyl (Op E)} y) -> FaceCosieve {E} {pi} (unob s) k f <-> FaceCosieve {E} {pi} t k (comp d f))
+
+    \lemma suc-face.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) {n : Nat} (t : InjFiber pi (suc n)) (k : Fin (suc (suc n))) : SucCase {E} {pi} {suc n} t k
+      => \case face-lift pf t (injFace k) \with {
+           | inP (s,d,dk) => byRight $ inP (n, idp, ob s, toFace {E} {pi} {n} {suc n} {s} {t} d, Cyl.arr-epi (opArr-epi (face-mono pf s t d)), \lam g => suc-char pf d dk g, \lam f => restrict d dk f)
+         }
+
+    \lemma suc-case.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) {n : Nat} (t : InjFiber pi n) (k : Nat) : SucCase {E} {pi} t k
+      => \case LinearOrder.dec<_<= k (suc n) \with {
+           | inr q => byLeft \lam g => \case __ \with {
+             | byLeft p => byLeft p
+             | byRight (inP (i,p,m)) => byRight $ inP (i, fin_< i NatSemiring.<∘l q, m)
+           }
+           | inl p => low pf t p
+         }
+      \where {
+        \lemma low.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) {n : Nat} (t : InjFiber pi n) {k : Nat} (p : k NatSemiring.< suc n) : SucCase {E} {pi} t k \elim n
+          | 0 => byLeft \lam g => \case __ \with {
+            | byLeft q => byLeft q
+            | byRight (inP (i,q,inP (m,s,d,dm,_,_))) => absurd $ dm 0 $ fin1-unique _ _
+          }
+          | suc n => transport (SucCase {E} {pi} {suc n} t) toFin=id (suc-face pf {n} t (toFin k p))
+
+        \lemma fin1-unique (x y : Fin 1) : x = y
+          | 0, 0 => idp
+      }
+
+    -- | Arrows between cells of the same dimension are identities.
+    \lemma cell-equiv.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) {n : Nat} (t t' : Ob (InjFiber pi n))
+      : IsEquiv {t = t'} {(faceOb {E} {pi} (unob t), dleft) ~> {Cyl (Op E)} (faceOb {E} {pi} (unob t'), dleft)}
+                (\lam p => =_~> (pmap {Ob (InjFiber pi n)} {Cyl (Op E)} (\lam t => (faceOb {E} {pi} (unob t), dleft)) p))
+      => transportInv IsEquiv (ext \lam p => square {E} {pi} {n} {t} {t'} p) $ IsEquiv.trans unob-equiv $ IsEquiv.trans (inP inv-equiv) $ IsEquiv.trans (face-endo pf (unob t) (unob t')) $ IsEquiv.trans (opArr-equiv {E} {(unob t').1} {(unob t).1}) $ inP \new QEquiv {
+           | f h => Cyl.arr {Op E} {faceOb {E} {pi} (unob t), dleft} {faceOb {E} {pi} (unob t'), dleft} h idd
+           | ret => Cyl.fst
+           | ret_f h => idp
+           | f_sec g => Cyl.arr-ext idp
+         }
+      \where {
+        \sfunc square.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} {n : Nat} {t t' : Ob (InjFiber pi n)} (p : t = t')
+          : =_~> (pmap {Ob (InjFiber pi n)} {Cyl (Op E)} (\lam t => (faceOb {E} {pi} (unob t), dleft)) p)
+            = Cyl.arr {Op E} {faceOb {E} {pi} (unob t), dleft} {faceOb {E} {pi} (unob t'), dleft} (opArr (=_~> (pmap {InjFiber pi n} {E} (\lam z => z.1) (inv (pmap unob p))))) idd \elim p
+          | idp => pmap (\lam h => Cyl.arr {Op E} {faceOb {E} {pi} (unob t), dleft} {faceOb {E} {pi} (unob t), dleft} h idd) (inv opArr-idd)
+
+        \lemma unob-equiv {C : \Cat} {x y : Ob C} : IsEquiv {x = y} {unob x = unob y} (pmap unob) \elim x, y
+          | ob x, ob y => inP unob_=
+      }
+  }
+
+-- | The product of the category of simplices and their faces with the interval is a cell category.
+\func faceCells.{u} {E : \Cat u} {pi : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers pi)) : CellStructure.{u} (Cyl (Op E)) \cowith
+  | Base => Op E
+  | base y => (y, dright)
+  | base-ff => Cyl.right-ff
+  | Cell n => Ob (InjFiber pi n)
+  | cell t => (faceOb {E} {pi} (unob t), dleft)
+  | ob-surj => \case \elim __ \with {
+    | (y,dleft) => \case faceOb-surj {E} {pi} y \with {
+      | inP (n,t,p) => byRight $ inP (n, ob t, pmap {Op E} {Cyl (Op E)} (\lam z => (z,dleft)) p)
+    }
+    | (y,dright) => byLeft $ inP (y,idp)
+  }
+  | base-cell g => DI-hom-rl-empty (Cyl.snd g)
+  | cell-cell p g => \case IsEquiv.isSurj opArr-equiv (Cyl.fst g) \with {
+    | inP (h,_) => face-dim {E} {pi} _ _ h p
+  }
+  | cell-equiv t t' => FaceCosieve.cell-equiv pf t t'
+  | cosieve t k g => FaceCosieve {E} {pi} (unob t) k g
+  | cosieve-comp f c => FaceCosieve.func-comp f c
+  | cosieve-dim g c => FaceCosieve.same-dim g c
+  | cosieve-mono => \case __ \with {
+    | byLeft p => byLeft p
+    | byRight (inP (i,p,m)) => byRight $ inP (i, p NatSemiring.<∘ id<suc, m)
+  }
+  | cosieve-top {n} t => inP (suc n, \lam g => byLeft idp, \lam p g => \case IsEquiv.isSurj opArr-equiv (Cyl.fst g) \with {
+    | inP (h,q) => \case injSimplex-miss (under {E} {pi} (unob _) (unob t) h) p \with {
+      | inP (i,m) => byRight $ inP (i, fin_< i, transport (Misses {E} {pi} (unob t) i) q $ (Misses.char _ h).2 m)
+    }
+  })
+  | cosieve-zero t => inP (faceOb {E} {pi} (unob t), FaceCosieve.toBase (unob t), FaceCosieve.toBase-epi (unob t), FaceCosieve.zero-char (unob t))
+  | cosieve-suc t k => FaceCosieve.suc-case pf (unob t) k

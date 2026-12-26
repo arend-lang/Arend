@@ -1,0 +1,91 @@
+{- | The category of simplices of an ∞-category and their faces.
+ -
+ -   Objects of {FaceCat} `A` are chains `a_0 ~> ... ~> a_n` in {A}, and arrows are faces: a chain has an arrow to each of its subchains.
+ -   It is defined as the opposite of the category {InjElements} of simplices of the nerve of `Op A` and injective simplicial operators.
+ -   The functor {FaceCat.vertex} sends a chain to its first object `a_0`.
+ -
+ -   The functor {FaceCat.vertex} induces an equivalence of geometric realizations ({vertex-realization}).
+ -   So {A} is weakly contractible if this functor becomes constant after realization ({vertex-weaklyContractible}).
+ -
+ -   Proof. The functor {InjElements.lastOb} from {InjElements} `X` to {X} factors through the category of all simplices. The first functor is a base change of the inclusion
+ -   of injective maps into the simplex category, so it is initial ({injSimplex-initial}, {initialFunctor-baseChange}). The second one is a localization
+ -   ({realization-lastVertex}, {realization-counit-equiv}), so it is also initial. Initial functors induce equivalences of realizations.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Fibration.Categorical
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
+\import InfCat.Functor.InitialBaseChange
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Opposite
+\import InfCat.Localization.Realization
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Nerve.Simplicial.Counit
+\import InfCat.Nerve.Simplicial.Realization \hiding (Realization, realization-map)
+\import InfCat.Nerve.Simplicial.SimplicialNerve
+\import InfCat.Opposite
+\import InfCat.Opposite.Transpose
+\import InfCat.Paths
+\import InfCat.Simplicial.InjSimplex
+\import InfCat.Yoneda.YonedaLemma
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The category of simplices of the nerve of {X} and injective simplicial operators.
+\func InjElements.{u} (X : \Cat u) : \Cat u
+  => BaseChange.{u} injDeltaInc (SNerve.proj X)
+  \where
+    -- | The value of a simplex at its last vertex.
+    \func lastOb.{u} {X : \Cat u} (t :⁺ InjElements.{u} X) : X
+      => realization-counit.{u} X (real.{u} (SNerve.proj.{u} X) (lastVertex.{u} (SNerve.proj.{u} X) t.2.1))
+
+-- | The last vertex functor is initial.
+\lemma lastVertex-initial.{u} {X : \Cat u} : IsInitialFunctor {InjElements.{u} X} {X} InjElements.lastOb.{u}
+  => \let | i : IsInitialFunctor {InjElements.{u} X} {SNerve.{u} X} (\lam t => t.2.1) => initialFunctor-baseChange.{u} injSimplex-initial {SNerve.proj.{u} X} SNerveFib.isRightFib.{u}
+          | l => localization-initialFunctor (realization-lastVertex.{u} {SNerve.{u} X} {SNerve.proj.{u} X} SNerveFib.isRightFib.{u})
+     \in initialFunctor-comp i (initialFunctor-comp l (hequiv-initialFunctor (realization-counit-equiv.{u} {X})))
+
+-- | If a functor induces an equivalence of realizations, then so does the opposite functor.
+\lemma op-realization-equiv.{u} {C D : \Cat u} {f : C ->⁺ D} (fe : IsHEquiv (realization-map f)) : IsHEquiv (realization-map (OpFunc f))
+  => \case comparison {C}, comparison {D} \with {
+       | inP (kC,pC,eC), inP (kD,pD,eD) => IsHEquiv.leftFactor eD $ transport IsHEquiv
+           (funExt+ \lam y => realization-ext {Op C} {Op (Realization D)} {\lam y => OpFunc (realization-map f) (kC y)} {\lam y => kD (realization-map (OpFunc f) y)}
+              \lam x => pmap+ (OpFunc (realization-map f)) (pC x) *> inv OpFunc-comp *> OpFunc-comp *> inv (pD (OpFunc f x)))
+           (IsHEquiv.trans eC (OpFunc-hequiv.1 fe))
+     }
+  \where {
+    \lemma op-localization.{u} {C : \Cat u} : IsLocalization {MaxCatWeakEq (Op C)} {Op (Realization C)} (OpFunc realize)
+      => isLocalization-transfer (OpFunc-isLocalization {MaxCatWeakEq C} localize-isLocalization) idHEquiv idHEquiv (\lam _ => idp)
+           \lam a => (\lam _ => TruncP.map (IsEquiv.isSurj (opArrow-equiv.{u} {C}) a) (\lam s => (s.1, (), s.2)), \lam _ => ())
+
+    -- | The realization of the opposite category is the opposite of the realization.
+    \lemma comparison.{u} {C : \Cat u} : ∃ (k : Realization (Op C) ->⁺ Op (Realization C)) (\Pi (x :⁺ Op C) -> k (realize x) = OpFunc realize x) (IsHEquiv k)
+      => \let u => IsLocalization.unique (localize-isLocalization {MaxCatWeakEq (Op C)}) op-localization \in inP (u.1, u.2, u.3)
+  }
+
+-- | The category of simplices of {A} and their faces.
+\func FaceCat.{u} (A : \Cat u) : \Cat u
+  => Op (InjElements (Op A))
+  \where
+    -- | The first object of a chain.
+    \func vertex.{u} {A : \Cat u} (s :⁺ FaceCat A) : A
+      => IsHEquiv.ret (toOpOp.isEquiv.{u} {A}) (OpFunc.{u} {InjElements.{u} (Op.{u} A)} {Op.{u} A} InjElements.lastOb.{u} s)
+
+-- | The first vertex functor induces an equivalence of realizations.
+\lemma vertex-realization.{u} {A : \Cat u} : IsHEquiv (realization-map {FaceCat.{u} A} {A} FaceCat.vertex.{u})
+  => \let | e1 => op-realization-equiv.{u} (initialFunctor-realization (lastVertex-initial.{u} {Op.{u} A}))
+          | e2 => initialFunctor-realization (hequiv-initialFunctor (IsHEquiv.ret-equiv (toOpOp.isEquiv.{u} {A})))
+     \in transport IsHEquiv (funExt+ \lam y => realization-ext {FaceCat.{u} A} {Realization A}
+          {\lam y => realization-map (IsHEquiv.ret (toOpOp.isEquiv.{u} {A})) (realization-map (OpFunc.{u} {InjElements.{u} (Op.{u} A)} {Op.{u} A} InjElements.lastOb.{u}) y)}
+          {\lam y => realization-map {FaceCat.{u} A} {A} FaceCat.vertex.{u} y} (\lam _ => idp)) (IsHEquiv.trans e1 e2)
+
+-- | If the first vertex functor becomes constant after realization, then {A} is weakly contractible.
+\lemma vertex-weaklyContractible.{u} {A : \Cat u} (a : A) (p : \Pi (s :⁺ FaceCat.{u} A) -> realize (FaceCat.vertex.{u} s) = realize a) : IsWeaklyContractible A
+  => \let | v (y :⁺ Realization (FaceCat.{u} A)) : Realization A => realization-map {FaceCat.{u} A} {A} FaceCat.vertex.{u} y
+          | q (y :⁺ Realization (FaceCat.{u} A)) : v y = realize a => realization-ext {FaceCat.{u} A} {Realization A} {v} {\lam _ => realize a} p {y}
+     \in realize-const-weaklyContractible a \lam x =>
+          inv (IsHEquiv.f_ret (vertex-realization.{u} {A}) {realize x}) *> q (IsHEquiv.ret (vertex-realization.{u} {A}) (realize x))

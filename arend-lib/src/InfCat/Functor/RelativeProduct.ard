@@ -5,7 +5,8 @@
  -   of the category of triples `(w, E w ~> d, w ~> v)` ({relativeProduct-terminal}): arrows into it from `w` are pairs of arrows
  -   `w ~> v` and `E w ~> d` ({relativeProduct-terminal.pair-equiv}).
  -   Equivalently, `(r, p2)` is couniversal among the objects over {v} ({relativeProduct-univ}).
- -   If this holds for every {v}, then the projection of `Σ (w : S) (E w ~> d)` to {S} is initial by Theorem A ({relativeProduct-initial}).
+ -   If this holds for every {v}, then the projection of `Σ (w : S) (E w ~> d)` to {S} is initial by Theorem A ({relativeProduct-initial})
+ -   and has a right adjoint ({relativeProduct-adjoint}).
  -}
 
 \import Equiv
@@ -16,6 +17,7 @@
 \import InfCat.Basics
 \import InfCat.Fibration.Contravariant.CartesianMap
 \import InfCat.Fibration.TestObject
+\import InfCat.Functor.Adjunction
 \import InfCat.Functor.Initial
 \import InfCat.Functor.TheoremA
 \import InfCat.Limit.Product
@@ -96,4 +98,15 @@
   : IsInitialFunctor (\lam (t :⁺ \Sigma⁺ (w : S) (E w ~> d)) => t.1)
   => theoremA _ \lam v => \case h v \with {
        | inP t => terminal-weaklyContractible (relativeProduct-terminal t)
+     }
+
+-- | If products with {d} lift along {E}, then the projection of the category of objects of {S} with an arrow `E w ~> d` has a right adjoint which sends `v` to its product with {d}.
+\lemma relativeProduct-adjoint {S D : \Cat} {E : S ->⁺ D} {d : D} (h : \Pi (v : S) -> TruncP (RelativeProduct E d v))
+  : LeftAdjoint {\Sigma⁺ (w : S) (E w ~> d)} {S} (\lam t => t.1)
+  => LeftAdjoint.fromCounivArrow {\Sigma⁺ (w : S) (E w ~> d)} {S} {\lam (t :⁺ \Sigma⁺ (w : S) (E w ~> d)) => t.1} \lam v => \case h v \with {
+       | inP t => \new CounivArrow {
+         | R0y => (t.1, t.3)
+         | eps0y => t.2
+         | eps0y-univ {z} => relativeProduct-univ t z
+       }
      }

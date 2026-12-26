@@ -1,0 +1,160 @@
+{- | Faces of simplices of a right fibration `p : E ->⁺ InjDeltaCat` over the category of injective simplicial operators.
+ -
+ -   Objects over `nerveOb n` are called `n`-simplices ({InjFiber}). An arrow between simplices has an underlying injective map {under}.
+ -   Every injective map to `[n]` lifts to an arrow to a given `n`-simplex ({face-lift}). An arrow factors through another one if and only if this holds for their
+ -   underlying maps ({face-factor}), and such a factorization is unique ({face-mono}). An arrow between simplices of the same dimension is an identity ({face-endo}).
+ -
+ -   Proof. All statements follow from the corresponding statements for injective maps since every arrow of a right fibration is cartesian ({cartesian-factor}).
+ -}
+
+\import Arith.Nat
+\import Category
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.CartesianArrow
+\import InfCat.Fibration.Contravariant.CartesianMap
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Nerve.Nerve
+\import InfCat.Nerve.NerveHom
+\import InfCat.Simplicial.InjSimplex
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+
+-- # Arrows between equal objects
+
+-- | The transport of an arrow along paths between its ends.
+\func conjArr {C : \Cat} {a a' b b' : C} (q : a = a') (r : b = b') (h : a ~> b) : a' ~> b' \elim q, r
+  | idp, idp => h
+  \where {
+    \sfunc func-comp {C : \Cat} {a a' b b' c c' : C} (q : a = a') (r : b = b') (s : c = c') (h : a ~> b) (g : b ~> c)
+      : conjArr q s (comp h g) = comp (conjArr q r h) (conjArr r s g) \elim q, r, s
+      | idp, idp, idp => idp
+
+    \func arr-equiv {C : \Cat} {a a' b b' : C} (q : a = a') (r : b = b') : QEquiv {a ~> b} {a' ~> b'} (conjArr q r) \elim q, r
+      | idp, idp => idEquiv
+
+    -- | Transport of factorizations of an arrow.
+    \func factor-equiv {C : \Cat} {a a' b b' c c' : C} (q : a = a') (r : b = b') (s : c = c') (d : b ~> c) (w : a ~> c)
+      : QEquiv {\Sigma (k : a ~> b) (comp k d = w)} {\Sigma (k : a' ~> b') (comp k (conjArr r s d) = conjArr q s w)} \elim q, r, s
+      | idp, idp, idp => idEquiv
+
+    -- | An arrow is the transport of another one if they define the same object of the slice.
+    \sfunc slice-path {C : \Cat} {b c c' : C} (r : c = c') (f : b ~> c') {z : \Sigma (a : C) (a ~> c)} (P : z = (b, conjArr idp (inv r) f))
+      : conjArr (pmap __.1 P) r z.2 = f \elim r, P
+      | idp, idp => idp
+  }
+
+-- # Simplices
+
+-- | The category of simplices of {p} of dimension {n}.
+\func InjFiber.{u} {E : \Cat u} (p : E ->⁺ InjDeltaCat) (n : Nat) : \Cat u
+  => \Sigma⁺ (e : E) (p e = nerveOb {InjSimplex} n)
+
+-- | The injective map underlying an arrow between simplices.
+\func under.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} {m n : Nat} (s : InjFiber p m) (t : InjFiber p n) (h : s.1 ~> t.1) : Hom {InjSimplex} m n
+  => IsEquiv.ret (nerveHom-equiv {InjSimplex} {m} {n}) (conjArr s.2 t.2 (dmap p h))
+  \where {
+    \sfunc char.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} {m n : Nat} (s : InjFiber p m) (t : InjFiber p n) (h : s.1 ~> t.1)
+      : nerveHom {InjSimplex} {m} {n} (under {E} {p} s t h) = conjArr s.2 t.2 (dmap p h)
+      => IsEquiv.f_ret (nerveHom-equiv {InjSimplex} {m} {n})
+
+    \lemma func-comp.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} {l m n : Nat} (r : InjFiber p l) (s : InjFiber p m) (t : InjFiber p n) (g : r.1 ~> s.1) (h : s.1 ~> t.1)
+      : under {E} {p} r t (comp g h) = under {E} {p} s t h InjSimplex.∘ under {E} {p} r s g
+      => IsEquiv.isInj (nerveHom-equiv {InjSimplex} {l} {n}) $ char {E} {p} r t (comp g h) *> pmap (conjArr r.2 t.2) (dmap_comp p) *> conjArr.func-comp r.2 s.2 t.2 _ _
+          *> inv (pmap2 comp (char {E} {p} r s g) (char {E} {p} s t h)) *> nerveHom-comp {InjSimplex} {l} {m} {n} {under {E} {p} r s g} {under {E} {p} s t h}
+  }
+
+-- | Arrows between simplices do not decrease the dimension.
+\lemma face-dim.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} {m n : Nat} (s : InjFiber p m) (t : InjFiber p n) (h : s.1 ~> t.1) : m <= n
+  => injSimplex-dim (under {E} {p} s t h)
+
+-- | Injective maps lift to arrows of simplices.
+\lemma face-lift.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers p)) {m n : Nat} (t : InjFiber p n) (f : Hom {InjSimplex} m n)
+  : ∃ (s : InjFiber p m) (d : s.1 ~> t.1) (under {E} {p} s t d = f)
+  => \case IsEquiv.isSurj (rightFib-slice-char.1 pf t.1) (nerveOb m, conjArr idp (inv t.2) (nerveHom {InjSimplex} {m} {n} f)) \with {
+       | inP (z,P) => inP ((z.1, pmap __.1 P), z.2, pmap (IsEquiv.ret (nerveHom-equiv {InjSimplex} {m} {n})) (conjArr.slice-path t.2 (nerveHom f) P) *> IsEquiv.ret_f (nerveHom-equiv {InjSimplex} {m} {n}))
+     }
+
+-- | Every arrow is cartesian for a right fibration.
+\lemma rightFib-cartesian {E A : \Cat} {p : E ->⁺ A} (pf : IsRightFib (Fibers p)) {x y : E} (d : x ~> y) : IsCartesianArrow p d
+  => \let | i (e :⁺ E) : \Sigma⁺ (a : A) (Fibers p a) => (p e, (e, idp))
+          | ff : IsFFMap i => (ff-surj-equiv.2 (fibers-sigma-hequiv p)).1
+     \in cartesianArrow-funComp {E} {\Sigma⁺ (a : A) (Fibers p a)} {A} {i} {\lam s => s.1} (ffMap-cartesianArrow ff d) (rightFib-cartesianArrow pf (dmap i d))
+
+-- | Factorizations of arrows between simplices are factorizations of their underlying maps.
+\lemma cartesian-factor.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers p)) {l m n : Nat} (r : InjFiber p l) (s : InjFiber p m) (t : InjFiber p n) (d : s.1 ~> t.1) (w : r.1 ~> t.1)
+  : TruncP (QEquiv {\Sigma (v : r.1 ~> s.1) (comp v d = w)}
+                   {\Sigma (k : nerveOb {InjSimplex} l ~> nerveOb m) (comp k (conjArr s.2 t.2 (dmap p d)) = conjArr r.2 t.2 (dmap p w))})
+  => TruncP.map (rightFib-cartesian pf d r.1 w) \lam e => symQEquiv (sigma-right \lam v => comp-equiv {_} {_} {_} {_} {v} {d} {w}) `transQEquiv` later e
+       `transQEquiv` sigma-right (\lam k => comp-equiv {InjDeltaCat} {_} {_} {_} {k} {dmap p d}) `transQEquiv` conjArr.factor-equiv r.2 s.2 t.2 (dmap p d) (dmap p w)
+
+-- | An arrow factors through {d} if its underlying map does.
+\lemma face-factor.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers p)) {l m n : Nat} (r : InjFiber p l) (s : InjFiber p m) (t : InjFiber p n) (d : s.1 ~> t.1) (w : r.1 ~> t.1)
+                       (g : Hom {InjSimplex} l m) (q : under {E} {p} s t d InjSimplex.∘ g = under {E} {p} r t w)
+  : ∃ (v : r.1 ~> s.1) (comp v d = w)
+  => \case cartesian-factor {E} {p} pf r s t d w \with {
+       | inP e => inP $ e.ret (nerveHom {InjSimplex} {l} {m} g, pmap (comp _) (inv (under.char {E} {p} s t d)) *> nerveHom-comp {InjSimplex} {l} {m} {n} *> pmap (nerveHom {InjSimplex} {l} {n}) q *> under.char {E} {p} r t w)
+     }
+
+-- | Factorizations through {d} are unique.
+\lemma face-mono.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers p)) {m n : Nat} (s : InjFiber p m) (t : InjFiber p n) (d : s.1 ~> t.1) (x : E)
+  : Embedding {x ~> s.1} {x ~> t.1} (\lam v => comp v d)
+  => \case nerveOb-surj (p x) \with {
+       | inP (l,q) => Embedding.fibers _ \lam w => \scase cartesian-factor {E} {p} pf (x, inv q) s t d w \with {
+           | inP e => \have | hp : isProp (\Sigma (k : nerveOb {InjSimplex} l ~> nerveOb m) (comp k (conjArr s.2 t.2 (dmap p d)) = conjArr (inv q) t.2 (dmap p w)))
+                               => \lam (k,a) (k',a') => ext (image-mono (under {E} {p} s t d) k k' $ pmap (comp k) (under.char {E} {p} s t d) *> a *> inv a' *> inv (pmap (comp k') (under.char {E} {p} s t d)), nerve-hom-isSet _ _ _ _)
+                      \in \lam s t => e.isInj (hp (e s) (e t))
+         }
+     }
+  \where {
+    -- | Injective maps are monomorphisms in {InjDeltaCat}.
+    \lemma image-mono {l m n : Nat} (f : Hom {InjSimplex} m n) (k k' : nerveOb {InjSimplex} l ~> nerveOb m) (p : comp k (nerveHom f) = comp k' (nerveHom f)) : k = k'
+      \level nerve-hom-isSet k k'
+      => \let | e => nerveHom-equiv {InjSimplex} {l} {m}
+              | g : Hom {InjSimplex} l m => IsEquiv.ret e k
+              | g' : Hom {InjSimplex} l m => IsEquiv.ret e k'
+              | q : f InjSimplex.∘ g = f InjSimplex.∘ g' => IsEquiv.isInj (nerveHom-equiv {InjSimplex} {l} {n}) $
+                  inv nerveHom-comp *> pmap (comp __ (nerveHom f)) (IsEquiv.f_ret e) *> p *> inv (pmap (comp __ (nerveHom f)) (IsEquiv.f_ret e)) *> nerveHom-comp
+              | r : g = g' => ext $ ext $ ext \lam j => f.2 $ pmap (\lam (h : Hom {InjSimplex} l n) => h.1 j) q
+         \in inv (IsEquiv.f_ret e) *> pmap nerveHom r *> IsEquiv.f_ret e
+  }
+
+-- | Arrows between simplices of the same dimension are identities.
+\lemma face-endo.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} (pf : IsRightFib (Fibers p)) {n : Nat} (t t' : InjFiber p n)
+  : IsEquiv {t' = t} {t'.1 ~> t.1} (\lam q => =_~> (pmap {InjFiber p n} {E} (\lam z => z.1) q))
+  => (totalEquiv {_} {\lam t' => t' = t} {\lam t' => t'.1 ~> t.1} (\lam t' q => =_~> (pmap {InjFiber p n} {E} (\lam z => z.1) q))).2
+       (contr-equiv (rsigma t) (\case rightFib-slice-char.1 pf t.1 \with {
+          | inP e => Contr.Contr_QEquiv (symQEquiv (total e)) (Contr.Contr_QEquiv (symQEquiv (conjArr.arr-equiv idp t.2)) (endo-contr n))
+        })) t'
+  \where {
+    -- | Arrows to {t} from simplices of the same dimension are endomorphisms of its image.
+    \func total.{u} {E : \Cat u} {p : E ->⁺ InjDeltaCat} {n : Nat} {t : InjFiber p n} (e : QEquiv {\Sigma (y : E) (y ~> t.1)} {\Sigma (a : InjDeltaCat) (a ~> p t.1)} (sliceMap p t.1))
+      : QEquiv {\Sigma (t' : InjFiber p n) (t'.1 ~> t.1)} {nerveOb {InjSimplex} n ~> p t.1}
+      => later (\new QEquiv {\Sigma (t' : InjFiber p n) (t'.1 ~> t.1)} {\Sigma (z : \Sigma (y : E) (y ~> t.1)) ((sliceMap p t.1 z).1 = nerveOb {InjSimplex} n)} {
+           | f s => ((s.1.1, s.2), s.1.2)
+           | ret s => ((s.1.1, s.2), s.1.2)
+           | ret_f _ => idp
+           | f_sec _ => idp
+         }) `transQEquiv` qsigma-left {_} {_} {\lam (z : \Sigma (a : InjDeltaCat) (a ~> p t.1)) => z.1 = nerveOb {InjSimplex} n} e `transQEquiv`
+         later (\new QEquiv {\Sigma (z : \Sigma (a : InjDeltaCat) (a ~> p t.1)) (z.1 = nerveOb {InjSimplex} n)} {nerveOb {InjSimplex} n ~> p t.1} {
+           | f s => conjArr s.2 idp s.1.2
+           | ret h => ((nerveOb n, h), idp)
+           | ret_f => \case \elim __ \with { | ((_,h),idp) => idp }
+           | f_sec _ => idp
+         })
+
+    -- | The object `nerveOb n` has no nontrivial endomorphisms.
+    \lemma endo-contr (n : Nat) : Contr (nerveOb {InjSimplex} n ~> nerveOb n)
+      => \case nerveHom-equiv {InjSimplex} {n} {n} \with {
+           | inP e => Contr.Contr_QEquiv e $ Contr.make (id {InjSimplex} {n}) \lam f => inv (injSimplex-endo f)
+         }
+  }

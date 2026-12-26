@@ -1,0 +1,193 @@
+{- | Extending a category by a type of objects.
+ -
+ -   Let {J} be a category, let {T} be a type, and let `g t : E t ->⁺ J` be a family of functors indexed by `t : T`.
+ -   The category {ExtCat} `g` is obtained from {J} by adding an object {ept} `t` for every `t : T` and a cone from it to `g t`.
+ -   So functors out of {ExtCat} are functors out of {J} together with cones from chosen objects to their restrictions along `g t` ({ExtCat.rec}).
+ -
+ -   Let `f : J ->⁺ I` be a fully faithful functor, and let `ob : T -> I` be a family of objects of {I} such that
+ -   there are no arrows from objects of {J} to objects of {T} and all arrows between objects of {T} are identities.
+ -   If `E t` is the comma category of {f} under `ob t`, then the comparison functor {extMap} is fully faithful ({extMap-ff}).
+ -
+ -   Proof. We use the encode-decode method at every object `a` of {ExtCat}, where the code of `y` is the type of arrows from the image of `a` to the image of `y`.
+ -   The decoding is a natural transformation into the representable functor of `a`. Such a transformation is given by its restrictions to {J} and {T}
+ -   which are compatible with the arrows of the cones ({ext-transf}).
+ -   If `a` is an object of {J}, then the restriction to {J} is given by the full faithfulness of {f}, and the restriction to {T} is trivial since there are no arrows.
+ -   If `a` is an object of {T}, then the restriction to {J} is given by the arrows of the cone, and the restriction to {T} is defined by path induction.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.RightComma
+\import InfCat.Groupoid
+\import InfCat.Paths
+\import InfCat.Square
+\import InfCat.Yoneda.CovariantYoneda
+\import InfCat.Yoneda.EncodeDecode
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The category {J} with an object and a cone from it to `g t` added for every `t : T`.
+\data ExtCat {T : \Type} {J : \Cat} {E : T -> \Cat} (g : \Pi (t : T) -> E t ->⁺ J)
+  | ebase (j :⁺ J)
+  | ept (t : T)
+  | eleg (t : T) (e :⁺ E t) : ept t ~> ebase (g t e)
+  \where {
+    \protected \func rec {Z : \Cat} (F : J ->⁺ Z) (c : T -> Z) (l : \Pi (t : T) (e :⁺ E t) -> c t ~> F (g t e)) (w :⁺ ExtCat g) : Z \elim w
+      | ebase j => F j
+      | ept t => c t
+      | eleg t e => l t e
+
+    \lemma ob-surj (w : ExtCat g) : ∃ (j : J) (ebase j = w) || ∃ (t : T) (ept t = w)
+      | ebase j => byLeft (inP (j, idp))
+      | ept t => byRight (inP (t, idp))
+  }
+
+-- | A natural transformation between functors out of {ExtCat} is given by its restrictions to {J} and {T} that are compatible with the arrows of the cones.
+\func ext-transf.{u} {T : \Type u} {J : \Cat u} {E : T -> \Cat u} {g : \Pi (t : T) -> E t ->⁺ J} (L M : ExtCat g ->⁺ \Type u)
+                     (u : (\lam (j :⁺ J) => L (ebase j)) ~> (\lam j => M (ebase j)))
+                     (v : \Pi (t : T) -> L (ept t) -> M (ept t))
+                     (c : \Pi (t : T) (l : L (ept t)) (e :⁺ E t) -> ~>_-> (dpath \lam k => M (eleg t e k)) (v t l)
+                            = ~>_-> (dpath \lam k => u k (g t e)) (~>_-> (dpath \lam k => L (eleg t e k)) l))
+                     (w :⁺ ExtCat g) : L w ~> M w \elim w
+  | ebase j => dpath \lam k => u k j
+  | ept t => ->_~> (v t)
+  | eleg t e k => dpath \lam m => square L M u v c t k m e
+  \where
+    \sfunc square.{u} {T : \Type u} {J : \Cat u} {E : T -> \Cat u} {g : \Pi (t : T) -> E t ->⁺ J} (L M : ExtCat g ->⁺ \Type u)
+                      (u : (\lam (j :⁺ J) => L (ebase j)) ~> (\lam j => M (ebase j)))
+                      (v : \Pi (t : T) -> L (ept t) -> M (ept t))
+                      (c : \Pi (t : T) (l : L (ept t)) (e :⁺ E t) -> ~>_-> (dpath \lam k => M (eleg t e k)) (v t l)
+                             = ~>_-> (dpath \lam k => u k (g t e)) (~>_-> (dpath \lam k => L (eleg t e k)) l)) (t : T)
+      : DPath (\lam k => (\lam (e :⁺ E t) => L (eleg t e k)) ~> (\lam e => M (eleg t e k)))
+              (dpath \lam m e => ->_~> (v t) m) (dpath \lam m e => u m (g t e))
+      => (square-equiv {E t ->⁺ \Type u} (dpath \lam k e => L (eleg t e k)) (dpath \lam k e => M (eleg t e k))
+            {dpath \lam m e => u m (g t e)} {dpath \lam m e => ->_~> (v t) m}).ret $
+           IsEquiv.isInj (inP depUnivalence) $ funExt+ \lam s =>
+             IsEquiv.ret (cov-pi-type-equiv {L (ept t)} \lam l => \Pi (e :⁺ E t) ->
+                 ~>_-> (dpath \lam i => comp {E t ->⁺ \Type u} (dpath \lam k e => L (eleg t e k)) (dpath \lam m e => u m (g t e)) i e) l
+                   = ~>_-> (dpath \lam i => comp {E t ->⁺ \Type u} (dpath \lam m e => ->_~> (v t) m) (dpath \lam k e => M (eleg t e k)) i e) l)
+               (\lam l e => ~>_->_comp-fam {E t} (dpath \lam k e => L (eleg t e k)) (dpath \lam m e => u m (g t e)) e l
+                              *> inv (c t l e)
+                              *> path (\lam i => ~>_-> (dpath \lam k => M (eleg t e k)) ((inv (->_~>_-> {_} {_} {v t} {l}) : v t l = _) i))
+                              *> inv (~>_->_comp-fam {E t} (dpath \lam m e => ->_~> (v t) m) (dpath \lam k e => M (eleg t e k)) e l))
+               s.2 s.1
+
+-- | The functor out of {ExtCat} given by {f} and {ob}, where the cones consist of the arrows of the comma categories.
+\func extMap.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (w :⁺ ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1)) : I \elim w
+  | ebase j => f j
+  | ept t => ob t
+  | eleg t e => e.2
+
+-- | Transport of the identity in the representable functor along an arrow gives this arrow, naturally in the arrow.
+\sfunc reprFunctor-transport-cov.{u} {C : \Cat u} {x : C} (w :⁺ C) (r :⁺ x ~> w)
+  : ~>_-> (dpath \lam k => ReprFunctor x (r k)) (Straight.toStraight idd) = Straight.toStraight r
+  => path \lam i => (yonedaCov.Sec-equiv x (ReprFunctor x)).ret_f (\lam k => k.2) i (w, Straight.toStraight r)
+
+{- | If {f} is fully faithful, there are no arrows from objects of {J} to objects of {T}, and all arrows between objects of {T} are identities,
+ -   then the comparison functor is fully faithful.
+ -}
+\lemma extMap-ff.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (ff : IsFFMap f) (ne : \Pi (j : J) (t : T) -> Not (f j ~> ob t))
+                     (Te : \Pi (t t' : T) -> IsEquiv {t = t'} {ob t ~> ob t'} (\lam p => =_~> (pmap ob p))) : IsFFMap (extMap f ob)
+  => \lam a r => \case \elim a, ExtCat.ob-surj a, \elim r, ExtCat.ob-surj r \with {
+       | _, byLeft (inP (j,idp)), _, byLeft (inP (x,idp)) =>
+         encode-ff (\lam w => extMap f ob w) (\lam w => base-sect f ob ff ne j w) (base-value f ob ff ne j) (base-section f ob ff ne)
+       | _, byLeft (inP (j,idp)), _, byRight (inP (t,idp)) =>
+         encode-ff (\lam w => extMap f ob w) (\lam w => base-sect f ob ff ne j w) (base-value f ob ff ne j) (\lam l => absurd $ ne j t l)
+       | _, byRight (inP (t,idp)), _, byLeft (inP (x,idp)) =>
+         encode-ff (\lam w => extMap f ob w) (\lam w => point-sect f ob Te t w) (point-value f ob Te t) {ebase x} (\lam l => idp)
+       | _, byRight (inP (t,idp)), _, byRight (inP (t',idp)) =>
+         encode-ff (\lam w => extMap f ob w) (\lam w => point-sect f ob Te t w) (point-value f ob Te t) (point-section f ob Te)
+     }
+  \where {
+    -- | A functor {h} is fully faithful at {a} if there is a natural section of its action on arrows out of {a}.
+    \lemma encode-ff.{u} {Q I : \Cat u} (h : Q ->⁺ I) {a : Q} (s : \Pi (w :⁺ Q) -> ReprFunctor (h a) (h w) ~> ReprFunctor a w)
+                        (sb : ~>_-> (s a) (Straight.toStraight idd) = Straight.toStraight idd)
+                        {r : Q} (se : \Pi (l : h a ~> h r) -> dmap h (Straight.fromStraight (~>_-> (s r) (Straight.toStraight l))) = l)
+      : IsEquiv {a ~> r} {h a ~> h r} (dmap h)
+      => \let D : EncodeDecode.{u} a => \new EncodeDecode {
+              | code w => ReprFunctor (h a) (h w)
+              | ce => Straight.toStraight idd
+              | decode x => Straight.fromStraight (~>_-> (s x.1) x.2)
+              | decode_base => pmap Straight.fromStraight sb
+            }
+         \in \have enc {w : Q} (p : a ~> w) : D.encode p = Straight.toStraight (dmap h p) => ReprFunctor-transport-idd (dmap h p)
+         \in inP \new QEquiv {
+              | ret l => Straight.fromStraight (~>_-> (s r) (Straight.toStraight l))
+              | ret_f p => pmap (\lam c => D.decode (r,c)) (inv (enc p)) *> D.decode_encode p
+              | f_sec l => se l
+            }
+
+    -- | The decoding at an object of {J}.
+    \func base-sect.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (ff : IsFFMap f) (ne : \Pi (j : J) (t : T) -> Not (f j ~> ob t))
+                         (j : J) (w :⁺ ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1))
+      : ReprFunctor (f j) (extMap f ob w) ~> ReprFunctor (ebase j) w
+      => ext-transf (\lam w => ReprFunctor (f j) (extMap f ob w)) (\lam w => ReprFunctor (ebase j) w) (transf f ob ff j)
+            (\lam t l => absurd $ ne j t (Straight.fromStraight l)) (\lam t l => absurd $ ne j t (Straight.fromStraight l)) w
+      \where
+        \sfunc transf.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (ff : IsFFMap f) (j : J)
+          : (\lam (x :⁺ J) => ReprFunctor (f j) (f x))
+              ~> (\lam x => ReprFunctor {ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1)} (ebase j) (ebase x))
+          => IsEquiv.ret (ff-univElem f (ff j) (\lam x => ReprFunctor (ebase j) (ebase x))) (Straight.toStraight idd)
+
+    \sfunc base-value.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (ff : IsFFMap f) (ne : \Pi (j : J) (t : T) -> Not (f j ~> ob t)) (j : J)
+      : ~>_-> (base-sect f ob ff ne j (ebase j)) (Straight.toStraight idd) = Straight.toStraight idd
+      => pmap (\lam (q : (\lam (x :⁺ J) => ReprFunctor (f j) (f x)) ~> _) => ~>_-> (dpath \lam k => q k j) (Straight.toStraight idd)) (\peval base-sect.transf f ob ff j)
+          *> IsEquiv.f_ret (ff-univElem f (ff j) (\lam x => ReprFunctor (ebase j) (ebase x)))
+
+    \sfunc base-section.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (ff : IsFFMap f) (ne : \Pi (j : J) (t : T) -> Not (f j ~> ob t)) {j x : J} (l : f j ~> f x)
+      : dmap (\lam w => extMap f ob w) (Straight.fromStraight (~>_-> (base-sect f ob ff ne j (ebase x)) (Straight.toStraight l))) = l
+      => \let g => IsEquiv.ret (ff j x) l \in
+           pmap (\lam c => dmap (\lam w => extMap f ob w) (Straight.fromStraight c))
+             (pmap (\lam l => ~>_-> (base-sect f ob ff ne j (ebase x)) (Straight.toStraight l)) (inv (IsEquiv.f_ret (ff j x) {l}))
+               *> pmap (~>_-> (base-sect f ob ff ne j (ebase x))) (inv (ReprFunctor-transport-idd (dmap f g)))
+               *> inv (~>_->-natural {J} {\lam x => ReprFunctor (f j) (f x)} {\lam x => ReprFunctor (ebase j) (ebase x)}
+                        (\lam x c => ~>_-> (dpath \lam k => base-sect.transf f ob ff j k x) c) g)
+               *> pmap (~>_-> (dmap (\lam x => ReprFunctor (ebase j) (ebase x)) g)) (base-value f ob ff ne j)
+               *> ReprFunctor-transport-idd (dmap (\lam x => ebase x) g))
+           *> IsEquiv.f_ret (ff j x)
+
+    -- | The decoding at an object of {T}.
+    \func point-sect.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I)
+                          (Te : \Pi (t t' : T) -> IsEquiv {t = t'} {ob t ~> ob t'} (\lam p => =_~> (pmap ob p)))
+                          (t : T) (w :⁺ ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1))
+      : ReprFunctor (ob t) (extMap f ob w) ~> ReprFunctor (ept t) w
+      => ext-transf (\lam w => ReprFunctor (ob t) (extMap f ob w)) (\lam w => ReprFunctor (ept t) w)
+            ((depUnivalence.{u} {J} {\lam x => ReprFunctor (ob t) (f x)} {\lam x => ReprFunctor (ept t) (ebase x)}).ret (leg-map f ob t)) (path-map f ob Te t)
+            (\lam t' l e => coherence f ob (IsEquiv.ret (Te t t') (Straight.fromStraight l)) e *> path (\lam i => leg-map f ob t (e.1, ~>_-> (dpath \lam k => ReprFunctor (ob t) (e.2 k)) ((pmap Straight.toStraight (IsEquiv.f_ret (Te t t') {Straight.fromStraight l}) *> Straight.toStraight_fromStraight l) i)))) w
+      \where {
+        \func leg-map.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) (t : T) (s :⁺ \Sigma⁺ (x : J) (ReprFunctor (ob t) (f x)))
+          : ReprFunctor {ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1)} (ept t) (ebase s.1)
+          => Straight.toStraight (dpath \lam k => eleg t (s.1, Straight.fromStraight s.2) k)
+
+        \func path-map.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I)
+                           (Te : \Pi (t t' : T) -> IsEquiv {t = t'} {ob t ~> ob t'} (\lam p => =_~> (pmap ob p))) (t t' : T) (l : ReprFunctor (ob t) (ob t'))
+          : ReprFunctor {ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1)} (ept t) (ept t')
+          => Straight.toStraight $ =_~> $ pmap (\lam t => ept t) $ IsEquiv.ret (Te t t') (Straight.fromStraight l)
+
+        \sfunc coherence.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) {t t' : T} (p : t = t') (e :⁺ RightComma f (ob t'))
+          : ~>_-> (dpath \lam k => ReprFunctor {ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1)} (ept t) (eleg t' e k)) (Straight.toStraight (=_~> (pmap (\lam t => ept t) p)))
+            = leg-map f ob t (e.1, ~>_-> (dpath \lam k => ReprFunctor (ob t) (e.2 k)) (Straight.toStraight (=_~> (pmap ob p)))) \elim p
+          | idp => reprFunctor-transport-cov (ebase e.1) (dpath \lam k => eleg t e k)
+                    *> path (\lam i => leg-map f ob t (e.1, inv (reprFunctor-transport-cov (f e.1) e.2) i))
+      }
+
+    \sfunc point-value.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I)
+                           (Te : \Pi (t t' : T) -> IsEquiv {t = t'} {ob t ~> ob t'} (\lam p => =_~> (pmap ob p))) (t : T)
+      : ~>_-> (point-sect f ob Te t (ept t)) (Straight.toStraight idd) = Straight.toStraight idd
+      => ->_~>_-> *> pmap (\lam p => Straight.toStraight $ =_~> $ pmap (\lam t => ept t) p) (IsEquiv.ret_f (Te t t) {idp})
+
+    \sfunc point-section.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I)
+                             (Te : \Pi (t t' : T) -> IsEquiv {t = t'} {ob t ~> ob t'} (\lam p => =_~> (pmap ob p))) {t t' : T} (l : ob t ~> ob t')
+      : dmap (\lam w => extMap f ob w) (Straight.fromStraight (~>_-> (point-sect f ob Te t (ept t')) (Straight.toStraight l))) = l
+      => pmap (\lam c => dmap (\lam w => extMap f ob w) (Straight.fromStraight c)) ->_~>_->
+          *> aux f ob (IsEquiv.ret (Te t t') l) *> IsEquiv.f_ret (Te t t')
+      \where
+        \private \func aux.{u} {T : \Type u} {J I : \Cat u} (f : J ->⁺ I) (ob : T -> I) {t t' : T} (p : t = t')
+          : dmap (\lam w => extMap f ob w) (=_~> (pmap {T} {ExtCat {T} {J} {\lam t => RightComma f (ob t)} (\lam t e => e.1)} (\lam t => ept t) p)) = =_~> (pmap ob p) \elim p
+          | idp => idp
+  }

@@ -1,0 +1,292 @@
+{- | Replacement of a functor on a category with a cell structure by a functor whose values are chosen.
+ -
+ -   Let {I} be a category with a cell structure, let {D} be a category with a class of fibrations, and let {phi} be a function that assigns to every object `z` of {D}
+ -   an object `b` with a fibration `b ~> z`. Every functor `G0` from the base of the cell structure to {D} extends to a functor on {I}
+ -   whose values at cells are values of {phi} ({replace}).
+ -
+ -   Proof. We construct the restrictions of the functor to the stages of the cell structure by recursion on the dimension ({state}).
+ -   To extend a functor {G} from a stage by a cell {t}, we need an object with a cone from it to the restriction of {G} to the comma category of {t}.
+ -   We take `phi z`, where {z} is the limit of this diagram, which is called the matching object of {t} ({matching}).
+ -
+ -   To construct matching objects, we also construct the limits over the cosieves of the filtration by induction on their number ({partial}).
+ -   The limit over the first cosieve exists since it has an initial object. The next cosieve is the union of the previous one and of the cosieve of a cell `t'` of smaller dimension.
+ -   By {cosieve-step}, the limit over it exists if the arrow from the value of {G} at `t'` to the corresponding limit for `t'` is a fibration ({IsGood}).
+ -   This is true for functors that we construct: by the same lemma, the arrow from {z} to the limit over every cosieve is a fibration,
+ -   and so is its composite with the chosen fibration ({extension-good}).
+ -}
+
+\import Arith.Nat
+\import Data.Or
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.CatSeqColimit
+\import InfCat.Functor.CellStructure
+\import InfCat.Functor.CommaPrecomp
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.ExtendByType
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.RightComma
+\import InfCat.Interval
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Limit.CosieveLimit
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Limit
+\import InfCat.Limit.PushoutDiagram
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Paths
+\open rightKanExtType-comma-idd
+
+-- | A category {I} with a cell structure, a category {D} with a class of fibrations, and a choice of fibrations over all objects of {D}.
+\record ChosenFibrations.{u} {I : \Cat u} (X : CellStructure.{u} I) (D : ClassOfFibrations) (phi : \Pi (z : D) -> \Sigma (b : D) (p : b ~> z) (D.isFib p)) {
+  -- | The category of arrows from {t} to objects of the stage.
+  \func Under {n : Nat} (t : X.Cell n) : \Cat u
+    => RightComma.{u} (X.Stage.{u} n).2 (X.cell t)
+
+  -- | The restriction of a functor on a stage to {Under}.
+  \func under {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) (e :⁺ Under.{u} t) : D
+    => G e.1
+
+  -- | The cosieves of the filtration as predicates on the comma category.
+  \func Sieve {n : Nat} (t : X.Cell n) (k : Nat) {Q : \Cat u} (h : Q ->⁺ I) (e : RightComma.{u} h (X.cell t)) : \Prop
+    => X.cosieve t k e.2
+
+  \lemma sieve-closed {n : Nat} {t : X.Cell n} {k : Nat} {Q : \Cat u} (h : Q ->⁺ I) {e e' : RightComma.{u} h (X.cell t)} (f : e ~> e') (s : Sieve.{u} t k h e) : Sieve.{u} t k h e'
+    => transport (X.cosieve t k) (triangle-comp {I} {X.cell t} {h e.1} {h e'.1} {h e'.1} {dpath \lam i => h (f i).1} {e.2} {e'.2} (dpath \lam i => (f i).2) {idd}
+         *> comp_idd-right) $ X.cosieve-comp (comp (dpath \lam i => h (f i).1) idd) s
+
+  \lemma sieve-mono {n : Nat} {t : X.Cell n} {j k : Nat} (p : j <= k) {y : I} {g : X.cell t ~> y} (s : X.cosieve t j g) : X.cosieve t k g \elim k
+    | 0 => \case \elim j, p, s \with {
+      | 0, _, s => s
+      | suc j, p, _ => absurd (p NatOrder.zero<suc)
+    }
+    | suc k => \case NatSemiring.trichotomy j (suc k) \with {
+      | less q => X.cosieve-mono (sieve-mono.{u} (<_suc_<= q) s)
+      | equals q => transport (\lam j => X.cosieve t j g) q s
+      | greater q => absurd (p q)
+    }
+
+  -- | The category of arrows from a cell to objects of the stage containing this cell.
+  \func NewUnder {n : Nat} (t : X.Cell n) : \Cat u
+    => RightComma.{u} (X.Stage.{u} (suc n)).2 (X.cell t)
+
+  -- | The identity arrow of a cell.
+  \func newCell {n : Nat} (t : X.Cell n) : NewUnder.{u} t
+    => (ept t, idd)
+
+  \lemma newCell-initial {n : Nat} (t : X.Cell n) : IsInitial (newCell.{u} t)
+    => ff-coslice-initial.{u} (X.stage-ff.{u} (suc n)) (ept t)
+
+  -- | The inclusion of the category of arrows to objects of the previous stage.
+  \func next {n : Nat} (t : X.Cell n) (e :⁺ Under.{u} t) : NewUnder.{u} t
+    => (ebase e.1, e.2)
+
+  \func newUnder {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} (suc n)).1 ->⁺ D) (e :⁺ NewUnder.{u} t) : D
+    => G e.1
+
+  -- | There is a limit over a cosieve such that the arrow from the value of {G} at the cell to this limit is a fibration.
+  \func IsGoodAt {n : Nat} (t : X.Cell n) (k : Nat) (G : (X.Stage.{u} (suc n)).1 ->⁺ D) : \Prop
+    => ∃ (c : D) (l : Cone c (\lam (x :⁺ FullSubCat {NewUnder.{u} t} (Sieve.{u} t k (X.Stage.{u} (suc n)).2)) => newUnder.{u} t G (FullSubCat.inc x))) (IsLimit l)
+         (p : G (ept t) ~> c) (D.isFib p) (Cone.pull p l = Cone.restrict FullSubCat.inc (Cone.map (newUnder.{u} t G) (initialCone (newCell-initial.{u} t))))
+
+  -- | The condition needed for extending a functor {G} from the stage {n} to the next one.
+  \func IsGood (n : Nat) (G : (X.Stage.{u} n).1 ->⁺ D) : \Prop \elim n
+    | 0 => \Sigma
+    | suc n => \Pi (t : X.Cell n) (k : Nat) -> IsGoodAt.{u} t k G
+
+  -- | The limit over a cosieve such that the arrows from it to the limits over smaller cosieves are fibrations.
+  \func Partial {n : Nat} (t : X.Cell n) (k : Nat) (G : (X.Stage.{u} n).1 ->⁺ D) : \Prop
+    => ∃ (c : D) (l : Cone c (\lam (x :⁺ FullSubCat (Sieve.{u} t k (X.Stage.{u} n).2)) => G (FullSubCat.inc x).1)) (IsLimit l)
+         (\Pi (j : Nat) (h : \Pi {e : Under.{u} t} -> Sieve.{u} t j (X.Stage.{u} n).2 e -> Sieve.{u} t k (X.Stage.{u} n).2 e) -> FibrationTo.{u} t G FullSubCat.inc j (fullSub-over h) l)
+
+  -- | The arrow from a limit over a category containing a cosieve to the limit over this cosieve is a fibration.
+  \func FibrationTo {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) {Z : \Cat u} (z : Z ->⁺ Under.{u} t) (j : Nat)
+                    (s : \Pi (x :⁺ FullSubCat (Sieve.{u} t j (X.Stage.{u} n).2)) -> \Sigma⁺ (x' : Z) (z x' = FullSubCat.inc x)) {c : D} (l : Cone c (\lam x => G (z x).1)) : \Prop
+    => ∃ (c' : D) (l' : Cone c' (\lam (x :⁺ FullSubCat (Sieve.{u} t j (X.Stage.{u} n).2)) => G (FullSubCat.inc x).1)) (IsLimit l') (r : c ~> c') (D.isFib r)
+         (coneAlong (under.{u} t G) s l = Cone.pull r l')
+
+  -- | A limit over a cosieve which contains the whole category is the limit over this category.
+  \lemma fibrationTo-equiv {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) {Z : \Cat u} (z : Z ->⁺ Under.{u} t) (j : Nat)
+                           (s : \Pi (x :⁺ FullSubCat (Sieve.{u} t j (X.Stage.{u} n).2)) -> \Sigma⁺ (x' : Z) (z x' = FullSubCat.inc x)) (e : IsHEquiv (\lam x => (s x).1))
+                           {c : D} (l : Cone c (\lam x => G (z x).1)) (L : IsLimit l) : FibrationTo.{u} t G z j s l
+    => inP (c, coneAlong (under.{u} t G) s l, (coneAlong.along-limit (under.{u} t G) s e).1 L, idd, D.fib-idd, inv Cone.pull-idd)
+
+  \lemma partial-zero {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) : Partial.{u} t 0 G
+    => \case zero-stage.{u} t \with {
+         | inP (q,d,de,ch) => \case cosieve-initial (under.{u} t G) (commaPrecomp-ff.{u} (X.Stage.{u} n).2 de) (ff-coslice-initial.{u} (X.stage-ff.{u} n) q)
+                                      {Sieve.{u} t 0 (X.Stage.{u} n).2} (\lam v => (ch (comp d v.2)).2 (inP (v.2, idp)))
+                                      (\lam {x} s => TruncP.map ((ch x.2).1 s) \lam r => ((x.1, r.1), path \lam i => (x.1, r.2 i))) \with {
+           | inP (c,l,L) => inP (c, l, L, \lam j h => fibrationTo-equiv.{u} t G (\lam x => FullSubCat.inc x) j (fullSub-over h)
+                                                          (fullSub-over-equiv h (\lam s => sieve-mono.{u} zero<=_ s)) l L)
+         }
+       }
+
+  -- | The first cosieve is generated by an arrow to an object of the stage.
+  \lemma zero-stage {n : Nat} (t : X.Cell n)
+    : ∃ (q : (X.Stage.{u} n).1) (d : X.cell t ~> (X.Stage.{u} n).2 q) (IsEpiArrow d) (\Pi {y : I} (g : X.cell t ~> y) -> X.cosieve t 0 g <-> ∃ (f : (X.Stage.{u} n).2 q ~> y) (comp d f = g))
+    => \case X.cosieve-zero t \with {
+         | inP (j,d,de,ch) => \case X.stage-base.{u} n j \with {
+           | inP (q,r) => \let s => aux r d de {X.cosieve t 0} (\lam g => ch g) \in inP (q, s.1, s.2, \lam g => s.3 g)
+         }
+       }
+    \where
+      \private \func aux {I : \Cat} {a x y : I} (r : x = y) (d : a ~> y) (de : IsEpiArrow d) {P : \Pi {z : I} -> a ~> z -> \Prop} (ch : \Pi {z : I} (g : a ~> z) -> P g <-> ∃ (f : y ~> z) (comp d f = g))
+        : \Sigma (d : a ~> x) (IsEpiArrow d) (\Pi {z : I} (g : a ~> z) -> P g <-> ∃ (f : x ~> z) (comp d f = g)) \elim r
+        | idp => (d, de, \lam g => ch g)
+
+  \lemma partial-suc {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) (k : Nat) (M : Partial.{u} t k G) : Partial.{u} t (suc k) G
+    => \case X.cosieve-suc t k \with {
+         | byLeft e => \case M \with {
+           | inP (c,l,L,R) => 
+             \let | h' {x : Under.{u} t} (s : Sieve.{u} t (suc k) (X.Stage.{u} n).2 x) : Sieve.{u} t k (X.Stage.{u} n).2 x => e x.2 s
+             \in inP (c, coneAlong (under.{u} t G) (fullSub-over h') l,
+                      (coneAlong.along-limit (under.{u} t G) (fullSub-over h') (fullSub-over-equiv h' (\lam s => X.cosieve-mono s))).1 L,
+                      \lam j h => TruncP.map (R j \lam s => h' (h s)) \lam (c',l',L',r,rf,re) =>
+                        (c', l', L', r, rf, coneAlong.along-comp (under.{u} t G) FullSubCat.inc-ff (fullSub-over h) (fullSub-over h') (fullSub-over (\lam s => h' (h s))) l *> re))
+         }
+         | byRight (inP (m,p,t',d,de,ch,ch')) => aux p t G g k M t' d de (\lam g => ch g) (\lam f => ch' f)
+       }
+    \where
+      \private \lemma aux
+        {n m : Nat} (p : suc m = n) (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) (k : Nat) (M : Partial.{u} t k G) (t' : X.Cell m)
+        (d : X.cell t ~> X.cell t') (de : IsEpiArrow d) (ch : \Pi {y : I} (g : X.cell t ~> y) -> X.cosieve t (suc k) g <-> X.cosieve t k g || ∃ (f : X.cell t' ~> y) (comp d f = g))
+        (ch' : \Pi {y : I} (f : X.cell t' ~> y) -> X.cosieve t' k f <-> X.cosieve t k (comp d f)) : Partial.{u} t (suc k) G \elim p
+        | idp => partial-face.{u} t G g k M t' d de (\lam g => ch g) (\lam f => ch' f)
+
+  -- | The limit over the union of a cosieve and the cosieve generated by a face.
+  \lemma partial-face {m : Nat} (t : X.Cell (suc m)) (G : (X.Stage.{u} (suc m)).1 ->⁺ D) (g : IsGood.{u} (suc m) G) (k : Nat) (M : Partial.{u} t k G) (t' : X.Cell m)
+                      (d : X.cell t ~> X.cell t') (de : IsEpiArrow d) (ch : \Pi {y : I} (g : X.cell t ~> y) -> X.cosieve t (suc k) g <-> X.cosieve t k g || ∃ (f : X.cell t' ~> y) (comp d f = g))
+                      (ch' : \Pi {y : I} (f : X.cell t' ~> y) -> X.cosieve t' k f <-> X.cosieve t k (comp d f)) : Partial.{u} t (suc k) G
+    => \let | h => (X.Stage.{u} (suc m)).2
+            | S => Sieve.{u} t k h
+            | S' => Sieve.{u} t (suc k) h
+            | F => under.{u} t G
+            | SS' {x : Under.{u} t} (s : S x) : S' x => X.cosieve-mono s
+       \in \case M, g t' k \with {
+            | inP (c,l,L,R), inP (c0,l0,L0,p,pf,pe) =>
+              \case cosieve-step.{u} {D} {Under.{u} t} {NewUnder.{u} t'} F {S} (sieve-closed.{u} h) {commaPrecomp.{u} h d} (commaPrecomp-ff.{u} h de) (commaPrecomp-closed.{u} h d)
+                      {newCell.{u} t'} (newCell-initial.{u} t') {Sieve.{u} t' k h} (\lam v => ch' v.2) {S'} SS' (\lam v => (ch (comp d v.2)).2 (byRight (inP (v.2, idp))))
+                      (\lam x s => \case (ch x.2).1 s \with {
+                        | byLeft s => byLeft s
+                        | byRight (inP (f,e)) => byRight (inP ((x.1, f), path \lam i => (x.1, e i)))
+                      }) l L l0 L0 p pf pe \with {
+                | inP (c',l',L',r,rf,re) => inP (c', l', L', \lam j h' => \case LinearOrder.dec<_<= k j \with {
+                  | inl q => fibrationTo-equiv.{u} t G (\lam x => FullSubCat.inc x) j (fullSub-over h') (fullSub-over-equiv h' (\lam s => sieve-mono.{u} (suc_<_<= q) s)) l' L'
+                  | inr q => TruncP.map (R j (\lam s => sieve-mono.{u} q s)) \lam (c1,l1,L1,r1,rf1,re1) =>
+                      (c1, l1, L1, comp r r1, D.fib-comp rf rf1,
+                       inv (coneAlong.along-comp F FullSubCat.inc-ff (fullSub-over (\lam s => sieve-mono.{u} q s)) (fullSub-over SS') (fullSub-over h') l')
+                         *> pmap (coneAlong F (fullSub-over (\lam s => sieve-mono.{u} q s))) re
+                         *> coneAlong.along-pull F (fullSub-over (\lam s => sieve-mono.{u} q s)) r l
+                         *> pmap (Cone.pull r) re1 *> inv Cone.pull-comp)
+                })
+              }
+          }
+
+  \lemma partial {n : Nat} (t : X.Cell n) (k : Nat) (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) : Partial.{u} t k G \elim k
+    | 0 => partial-zero.{u} t G
+    | suc k => partial-suc.{u} t G g k (partial.{u} t k G g)
+
+  -- | The matching object of a cell.
+  \type Matching {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) : \Type
+    => \Sigma (m : \Sigma (c : D) (l : Cone c (under.{u} t G)) (IsLimit l)) (\Pi (j : Nat) -> FibrationTo.{u} t G (\lam e => e) j (\lam x => (FullSubCat.inc x, idp)) m.2)
+
+  \sfunc matching {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) : Matching.{u} t G
+    => \let m => TruncP.remove IsLimit.unique (TruncP.map (matching-at.{u} t G g 0) __.1)
+       \in (m, \lam j => \case matching-at.{u} t G g j \with {
+              | inP (m',f) => transport (\lam (m : \Sigma (c : D) (l : Cone c (under.{u} t G)) (IsLimit l)) => FibrationTo.{u} t G (\lam e => e) j (\lam x => (FullSubCat.inc x, idp)) m.2)
+                                        (IsLimit.unique m' m) f
+            })
+
+  -- | Some cosieve contains all arrows to objects of the stage.
+  \lemma sieve-top {n : Nat} (t : X.Cell n) : ∃ (k : Nat) (\Pi (e : Under.{u} t) -> Sieve.{u} t k (X.Stage.{u} n).2 e)
+    => TruncP.map (X.cosieve-top t) \lam (k,f0,f1) => (k, \lam e => \case X.stage-ob.{u} n e.1 \with {
+         | byLeft (inP (j,p)) => aux p (\lam g => f0 g) e.2
+         | byRight (inP (m,q,t',p)) => aux p (\lam g => f1 q g) e.2
+       })
+    \where
+      \private \lemma aux {n : Nat} {t : X.Cell n} {k : Nat} {x y : I} (p : x = y) (f : \Pi (g : X.cell t ~> x) -> X.cosieve t k g) (g : X.cell t ~> y) : X.cosieve t k g \elim p
+        | idp => f g
+
+  \lemma matching-at {n : Nat} (t : X.Cell n) (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) (j : Nat)
+    : ∃ (m : \Sigma (c : D) (l : Cone c (under.{u} t G)) (IsLimit l)) (FibrationTo.{u} t G (\lam e => e) j (\lam x => (FullSubCat.inc x, idp)) m.2)
+    => \case sieve-top.{u} t \with {
+         | inP (k0,f) => \case partial.{u} t (j Nat.+ k0) G g \with {
+           | inP (c,l,L,R) =>
+             \let | S => Sieve.{u} t (j Nat.+ k0) (X.Stage.{u} n).2
+                  | F => under.{u} t G
+                  | full (e : Under.{u} t) : S e => sieve-mono.{u} (NatSemiring.<=_+ {0} {j} {k0} {k0} zero<=_ <=-refl) (f e)
+                  | s (e :⁺ Under.{u} t) : \Sigma⁺ (x : FullSubCat S) (FullSubCat.inc x = e) => ffMap-lift-pair FullSubCat.inc-ff (\lam e => e) (\lam e => FullSubCat.inc-sat (full e)) e
+                  | h {e : Under.{u} t} (a : Sieve.{u} t j (X.Stage.{u} n).2 e) : S e => full e
+             \in inP ((c, coneAlong F s l, (coneAlong.along-limit F s (over-equiv {Under.{u} t} {Under.{u} t} {_} {\lam (e :⁺ Under.{u} t) => e} (\lam x y => inP idEquiv) FullSubCat.inc-ff s \lam y => inP (FullSubCat.inc y, idp))).1 L),
+                      TruncP.map (R j h) \lam (c1,l1,L1,r1,rf1,re1) =>
+                        (c1, l1, L1, r1, rf1, coneAlong.along-comp F FullSubCat.inc-ff (\lam x => (FullSubCat.inc x, idp)) s (fullSub-over h) l *> re1))
+         }
+       }
+
+  -- | The extension of a functor to the next stage.
+  \func extension {n : Nat} (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) (q :⁺ (X.Stage.{u} (suc n)).1) : D
+    => ExtCat.rec G (\lam t => (phi (matching.{u} t G g).1.1).1) (\lam t e => comp (phi (matching.{u} t G g).1.1).2 (Cone.leg (matching.{u} t G g).1.2 e)) q
+
+  \lemma extension-good {n : Nat} (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) : IsGood.{u} (suc n) (extension.{u} G g)
+    => \lam t k => \case (matching.{u} t G g).2 k \with {
+         | inP (c,l,L,r,rf,re) =>
+           \let | M => matching.{u} t G g
+                | f => phi M.1.1
+                | S => Sieve.{u} t k (X.Stage.{u} n).2
+                | S' => Sieve.{u} t k (X.Stage.{u} (suc n)).2
+                | F => newUnder.{u} t (extension.{u} G g)
+                | bf : IsFFMap (next.{u} t) => ffMap-total {_} {_} {\lam q => ebase q} (X.stage-inc-ff.{u} n) \lam q => X.cell t ~> (X.Stage.{u} (suc n)).2 q
+                | bif : IsFFMap (\lam (x :⁺ FullSubCat S) => next.{u} t (FullSubCat.inc x)) => ffMap-comp {_} {_} {_} {\lam (x :⁺ FullSubCat S) => FullSubCat.inc x} {next.{u} t} FullSubCat.inc-ff bf
+                | sur (y : FullSubCat S') => old-cell.{u} (FullSubCat.inc-con {_} {S'} {y})
+                | s (y :⁺ FullSubCat S') : \Sigma⁺ (x : FullSubCat S) (next.{u} t (FullSubCat.inc x) = FullSubCat.inc y) => ffMap-lift-pair bif FullSubCat.inc sur y
+                | init => Cone.map F (initialCone (newCell-initial.{u} t))
+           \in inP (c, coneAlong F s l,
+                    (coneAlong.along-limit F s (over-equiv FullSubCat.inc-ff bif s \lam x => FullSubCat.inc-sat {NewUnder.{u} t} {S'} {next.{u} t (FullSubCat.inc x)} (FullSubCat.inc-con {_} {S} {x}))).1 L,
+                    comp f.2 r, D.fib-comp f.3 rf,
+                    inv (coneAlong.along-pull F s (comp f.2 r) l)
+                      *> pmap (coneAlong F s) (Cone.pull-comp *> pmap (Cone.pull f.2) (inv re) *> inv (Cone.restrict-pull FullSubCat.inc)
+                                                 *> pmap (Cone.restrict FullSubCat.inc) (extension-cone.{u} G g t))
+                      *> coneAlong.along-comp {_} {_} {_} {_} {_} F {_} {_} {\lam (x :⁺ NewUnder.{u} t) => x} (\lam x y => inP idEquiv) s (\lam x => (next.{u} t (FullSubCat.inc x), idp)) (\lam x => (FullSubCat.inc x, idp)) init)
+       }
+
+  -- | Elements of cosieves on the next stage are arrows to objects of the previous one.
+  \lemma old-cell {n : Nat} {t : X.Cell n} {k : Nat} {v : NewUnder.{u} t} (s : Sieve.{u} t k (X.Stage.{u} (suc n)).2 v)
+    : ∃ (x : FullSubCat (Sieve.{u} t k (X.Stage.{u} n).2)) (next.{u} t (FullSubCat.inc x) = v) \elim v
+    | (q,g) => \case \elim q, ExtCat.ob-surj q, \elim g, \elim s \with {
+      | _, byLeft (inP (q,idp)), g, s => inP (FullSubCat.make (q,g) s, idp)
+      | _, byRight (inP (t',idp)), g, s => absurd (X.cosieve-dim g s)
+    }
+
+  -- | The cone of the matching object composed with the chosen fibration is given by the action of the extension on arrows out of the cell.
+  \sfunc extension-cone {n : Nat} (G : (X.Stage.{u} n).1 ->⁺ D) (g : IsGood.{u} n G) (t : X.Cell n)
+    : Cone.pull (phi (matching.{u} t G g).1.1).2 (matching.{u} t G g).1.2
+      = Cone.restrict (next.{u} t) (Cone.map (newUnder.{u} t (extension.{u} G g)) (initialCone (newCell-initial.{u} t)))
+    => \let arr (e :⁺ Under.{u} t) : newCell.{u} t ~> next.{u} t e => dpath \lam i => (eleg t e i, dpath \lam m => e.2 (dmin i m))
+       \in path \lam m => dpath \lam i e =>
+            (Cone.leg-pull {_} {_} {_} {_} {_} {_} {_} {e} *> path (\lam j => dmap (newUnder.{u} t (extension.{u} G g)) (inv (initialCone.leg-unique (newCell-initial.{u} t) arr e) j))) m i
+
+  -- | The functors on all stages.
+  \func state (G : X.Base ->⁺ D) (n : Nat) : \Sigma (G : (X.Stage.{u} n).1 ->⁺ D) (IsGood.{u} n G) \elim n
+    | 0 => (G, ())
+    | suc n => \let s => state.{u} G n \in (extension.{u} s.1 s.2, extension-good.{u} s.1 s.2)
+
+  -- | The functor on the colimit of the stages.
+  \func totalFunctor (G : X.Base ->⁺ D) (w :⁺ CatSeqColimit {\lam n => (X.Stage.{u} n).1} (\lam n x => ebase x)) : D
+    => CatSeqColimit.rec (\lam n x => (state.{u} G n).1 x) (\lam n x => idp) w
+
+  -- | An extension of {G} to {I} whose values at cells are chosen by {phi}.
+  \func replace (G : X.Base ->⁺ D) (y :⁺ I) : D
+    => totalFunctor.{u} G (IsHEquiv.ret X.total-equiv.{u} y)
+
+  \sfunc replace-base (G : X.Base ->⁺ D) (j :⁺ X.Base) : replace.{u} G (X.base j) = G j
+    => pmap+ (totalFunctor.{u} G) (IsHEquiv.ret_f X.total-equiv.{u} {cin 0 j})
+
+  \lemma replace-cell (G : X.Base ->⁺ D) {n : Nat} (t : X.Cell n) : ∃ (z : D) (replace.{u} G (X.cell t) = (phi z).1)
+    => inP (_, pmap (totalFunctor.{u} G) (IsHEquiv.ret_f X.total-equiv.{u} {cin (suc n) (ept t)}))
+}

@@ -1,0 +1,55 @@
+{- | Sequential colimits of ∞-categories.
+ -
+ -   {CatSeqColimit} `i` is the colimit of a sequence of functors `A 0 ->⁺ A 1 ->⁺ ...`.
+ -   Functors out of it are sequences of functors on the stages together with equalities of the restrictions
+ -   ({CatSeqColimit.elim-equiv}, {seqColimit-fun-equiv}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Meta
+\import Paths
+\import Paths.Meta
+
+\data CatSeqColimit {A : Nat -> \Cat} (i : \Pi (n : Nat) -> A n ->⁺ A (suc n))
+  | cin (n : Nat) (x :⁺ A n)
+  | cseq (n : Nat) (x :⁺ A n) : cin n x = cin (suc n) (i n x)
+  \where {
+    \protected \func rec {Z : \Cat} (h : \Pi (n : Nat) -> A n ->⁺ Z) (p : \Pi (n : Nat) (x :⁺ A n) -> h n x = h (suc n) (i n x)) (w :⁺ CatSeqColimit i) : Z \elim w
+      | cin n x => h n x
+      | cseq n x => p n x
+
+    \protected \func elim {Z : CatSeqColimit i ->⁺ \Cat} (h : \Pi (n : Nat) (x :⁺ A n) -> Z (cin n x))
+                          (p : \Pi (n : Nat) (x :⁺ A n) -> Path (\lam j => Z (cseq n x j)) (h n x) (h (suc n) (i n x)))
+                          (w :⁺ CatSeqColimit i) : Z w \elim w
+      | cin n x => h n x
+      | cseq n x => p n x
+
+    -- | Sections of a family over a sequential colimit are sequences of sections over the stages with equalities of the restrictions.
+    \protected \func elim-equiv {Z : CatSeqColimit i ->⁺ \Cat}
+      : QEquiv {\Pi (w :⁺ CatSeqColimit i) -> Z w}
+               {\Sigma (h : \Pi (n : Nat) (x :⁺ A n) -> Z (cin n x))
+                       (\Pi (n : Nat) (x :⁺ A n) -> Path (\lam j => Z (cseq n x j)) (h n x) (h (suc n) (i n x)))}
+      \cowith
+      | f G => (\lam n x => G (cin n x), \lam n x => path \lam j => G (cseq n x j))
+      | ret s => elim s.1 s.2
+      | ret_f G => ext \case \elim __ \with {
+        | cin n x => idp
+        | cseq n x j => idp
+      }
+      | f_sec s => idp
+  }
+
+-- | Functors out of a sequential colimit as sequences of functors with equalities of the restrictions.
+\func seqColimit-fun {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} {D : \Cat} (G : CatSeqColimit i ->⁺ D)
+  : \Sigma (h : \Pi (n : Nat) -> A n ->⁺ D) (\Pi (n : Nat) -> h n = {A n ->⁺ D} (\lam x =>⁺ h (suc n) (i n x)))
+  => (\lam n x => G (cin n x), \lam n => path \lam j => \lam (x :⁺ A n) => G (cseq n x j))
+
+\lemma seqColimit-fun-equiv {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} {D : \Cat} : IsEquiv (seqColimit-fun {A} {i} {D})
+  => transport IsEquiv (ext \lam G => idp) $ IsEquiv.trans (inP CatSeqColimit.elim-equiv) $ inP $ later \new QEquiv {
+       | f t => (t.1, \lam n => path \lam j => \lam (x :⁺ A n) => t.2 n x @ j)
+       | ret t => (t.1, \lam n x => path \lam j => (t.2 n @ j) x)
+       | ret_f _ => idp
+       | f_sec _ => idp
+     }

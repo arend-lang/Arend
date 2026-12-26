@@ -36,6 +36,24 @@
       | idp => idp
   }
 
+-- | A path over a path in the base is a path from the transport of its second endpoint in the opposite direction.
+\func pathOver-inv+ {P : \Cat} (D : P ->⁺ \Cat) {w w' :⁺ P} {p :⁺ w = w'} {x :⁺ D w} {y :⁺ D w'} (t :⁺ transport+ D (inv p) y = x)
+  : Path (\lam i => D (p i)) x y \elim p
+  | idp => inv t
+  \where {
+    \func conv {P : \Cat} (D : P ->⁺ \Cat) {w w' :⁺ P} {p :⁺ w = w'} {x :⁺ D w} {y :⁺ D w'} (t :⁺ Path (\lam i => D (p i)) x y)
+      : transport+ D (inv p) y = x \elim p
+      | idp => inv t
+
+    \func conv_dir {P : \Cat} (D : P ->⁺ \Cat) {w w' :⁺ P} {p :⁺ w = w'} {x :⁺ D w} {y :⁺ D w'} {t :⁺ transport+ D (inv p) y = x}
+      : conv D {_} {_} {p} (pathOver-inv+ D t) = t \elim p
+      | idp => inv_inv
+
+    \func dir_conv {P : \Cat} (D : P ->⁺ \Cat) {w w' :⁺ P} {p :⁺ w = w'} {x :⁺ D w} {y :⁺ D w'} {t :⁺ Path (\lam i => D (p i)) x y}
+      : pathOver-inv+ D {_} {_} {p} (conv D t) = t \elim p
+      | idp => inv_inv
+  }
+
 -- | A section of a family over a pushout as sections over the summands which agree on {A} up to transport along the gluing paths.
 \func pushout-sections {A B C : \Cat} {f : A ->⁺ B} {g : A ->⁺ C} (D : CatPushout f g ->⁺ \Cat) (s : \Pi (w :⁺ CatPushout f g) -> D w)
   : \Sigma (u : \Pi (y :⁺ B) -> D (cinl y))

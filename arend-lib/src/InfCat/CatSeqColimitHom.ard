@@ -1,0 +1,160 @@
+{- | Sections over a sequential colimit of categories and full faithfulness of functors out of it.
+ -
+ -   Sections of a family over a sequential colimit are determined by their restrictions to the {m}-th stage
+ -   if all later restrictions are equivalences ({seqColimit-sections-restrict}).
+ -   If a functor out of the colimit is fully faithful on every stage, then it is fully faithful ({seqColimit-ff}).
+ -
+ -   Proof. Let `h` be a functor out of the colimit, and let `c` be an object of the {m}-th stage. It suffices to show that the identity is a universal element
+ -   of `Hom(h c, h -)` ({univElem-ff}). Natural transformations out of this functor are sections of a family over the colimit ({nat-sections}).
+ -   On every stage after {m}, they are determined by the value at the identity by the Yoneda lemma, so all restrictions after {m} are equivalences.
+ -}
+
+\import Equiv
+\import Equiv.Fiber
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.CatPushoutHom
+\import InfCat.CatSeqColimit
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Paths
+\import InfCat.Yoneda.CovariantYoneda
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Meta
+\import Paths
+
+-- | If all maps of a tower of categories after the {m}-th one are equivalences, then its limit is the {m}-th one.
+\lemma towerLimit-equiv {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (m : Nat) (e : \Pi (n : Nat) -> IsEquiv (r (n Nat.+ m)))
+  : IsEquiv {\Sigma (h : \Pi (n : Nat) -> X n) (\Pi (n : Nat) -> r n (h (suc n)) = h n)} {X m} (\lam s => s.1 m) \elim m
+  | 0 => inP (first-equiv e)
+  | suc m => IsEquiv.trans (inP (shift-equiv {X} {r})) (towerLimit-equiv {\lam n => X (suc n)} {\lam n => r (suc n)} m e)
+  \where {
+    \func Tower (X : Nat -> \Cat) (r : \Pi (n : Nat) -> X (suc n) -> X n) : \Cat
+      => \Sigma (h : \Pi (n : Nat) -> X n) (\Pi (n : Nat) -> r n (h (suc n)) = h n)
+
+    -- | Forgetting the first one of a tower does not change its limit.
+    \func shift-equiv {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n}
+      : QEquiv {Tower X r} {Tower (\lam n => X (suc n)) (\lam n => r (suc n))} \cowith
+      | f s => (\lam n => s.1 (suc n), \lam n => s.2 (suc n))
+      | ret s => prepend {X} {r} s (r 0 (s.1 0), idp)
+      | ret_f s => pmap (prepend {X} {r} (\lam n => s.1 (suc n), \lam n => s.2 (suc n))) (singleton (s.2 0))
+                    *> path (\lam i => (\lam n => value-eta {X} {r} s n i, \lam n => relation-eta {X} {r} s n i))
+      | f_sec s => idp
+      \where {
+        \func prepend {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (s : Tower (\lam n => X (suc n)) (\lam n => r (suc n)))
+                      (c : \Sigma (x : X 0) (r 0 (s.1 0) = x)) : Tower X r
+          => (value {X} {r} s c, relation {X} {r} s c)
+
+        \func value {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (s : Tower (\lam n => X (suc n)) (\lam n => r (suc n)))
+                    (c : \Sigma (x : X 0) (r 0 (s.1 0) = x)) (n : Nat) : X n \elim n
+          | 0 => c.1
+          | suc n => s.1 n
+
+        \func relation {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (s : Tower (\lam n => X (suc n)) (\lam n => r (suc n)))
+                       (c : \Sigma (x : X 0) (r 0 (s.1 0) = x)) (n : Nat) : r n (value {X} {r} s c (suc n)) = value {X} {r} s c n \elim n
+          | 0 => c.2
+          | suc n => s.2 n
+
+        \func value-eta {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (s : Tower X r) (n : Nat)
+          : value {X} {r} (\lam n => s.1 (suc n), \lam n => s.2 (suc n)) (s.1 0, s.2 0) n = s.1 n \elim n
+          | 0 => idp
+          | suc n => idp
+
+        \func relation-eta {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (s : Tower X r) (n : Nat)
+          : Path (\lam i => r n (value-eta {X} {r} s (suc n) i) = value-eta {X} {r} s n i) (relation {X} {r} (\lam n => s.1 (suc n), \lam n => s.2 (suc n)) (s.1 0, s.2 0) n) (s.2 n) \elim n
+          | 0 => idp
+          | suc n => idp
+
+        \func singleton {A : \Cat} {a a' : A} (p : a = a') : (a, idp) = {\Sigma (x : A) (a = x)} (a', p) \elim p
+          | idp => idp
+      }
+
+    -- | If all maps of a tower are equivalences, then its limit is the first one.
+    \func first-equiv {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (e : \Pi (n : Nat) -> IsEquiv (r n))
+      : QEquiv {Tower X r} {X 0} \cowith
+      | f s => s.1 0
+      | ret x => (value {X} {r} e x, \lam n => IsEquiv.f_ret (e n))
+      | ret_f s => path \lam j => (\lam n => homotopy {X} {r} e s n j, \lam n => (step (e n) (homotopy {X} {r} e s n) (IsEquiv.f_ret (e n)) (s.2 n)).2 j)
+      | f_sec x => idp
+      \where {
+        \func value {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (e : \Pi (n : Nat) -> IsEquiv (r n)) (x : X 0) (n : Nat) : X n \elim n
+          | 0 => x
+          | suc n => IsEquiv.ret (e n) (value {X} {r} e x n)
+
+        \sfunc step {A B : \Cat} {r : A -> B} (e : IsEquiv r) {b b' : B} (k : b = b') {a a' : A} (q : r a = b) (q' : r a' = b')
+          : \Sigma (l : a = a') (Path (\lam j => r (l j) = k j) q q') \elim k
+          | idp => \have c : (a,q) = {\Sigma (a : A) (r a = b)} (a',q') => isContr=>isProp (IsEquiv=>contrFibers e b) _ _
+                   \in (path \lam j => (c j).1, path \lam j => (c j).2)
+
+        \func homotopy {X : Nat -> \Cat} {r : \Pi (n : Nat) -> X (suc n) -> X n} (e : \Pi (n : Nat) -> IsEquiv (r n)) (s : Tower X r) (n : Nat)
+          : value {X} {r} e (s.1 0) n = s.1 n \elim n
+          | 0 => idp
+          | suc n => (step (e n) (homotopy {X} {r} e s n) (IsEquiv.f_ret (e n)) (s.2 n)).1
+      }
+  }
+
+-- | Restriction of sections over a sequential colimit to the {m}-th stage is an equivalence if all later restrictions are.
+\lemma seqColimit-sections-restrict {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} (D : CatSeqColimit i ->⁺ \Cat) (m : Nat)
+  (e : \Pi (n : Nat) -> IsEquiv {\Pi (y :⁺ A (suc (n Nat.+ m))) -> D (cin (suc (n Nat.+ m)) y)} {\Pi (x :⁺ A (n Nat.+ m)) -> D (cin (suc (n Nat.+ m)) (i (n Nat.+ m) x))}
+                                (\lam s x => s (i (n Nat.+ m) x)))
+  : IsEquiv {\Pi (w :⁺ CatSeqColimit i) -> D w} {\Pi (x :⁺ A m) -> D (cin m x)} (\lam s x => s (cin m x))
+  => IsEquiv.trans (inP sections-tower) $ towerLimit-equiv {\lam n => \Pi (x :⁺ A n) -> D (cin n x)} {tower-map D} m
+       \lam n => IsEquiv.trans (e n) $ inP $ later \new QEquiv {
+         | f s => \lam (x :⁺ A (n Nat.+ m)) => transport+ D (inv (path (cseq (n Nat.+ m) x))) (s x)
+         | ret s => \lam (x :⁺ A (n Nat.+ m)) => transport+ D (path (cseq (n Nat.+ m) x)) (s x)
+         | ret_f s => funExt+ \lam x => transport+_*>_inv D (path (cseq (n Nat.+ m) x))
+         | f_sec s => funExt+ \lam x => transport+_inv_*> D (path (cseq (n Nat.+ m) x))
+       }
+  \where {
+    -- | The restriction of a section over a stage to the previous one transported along the gluing paths.
+    \func tower-map {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} (D : CatSeqColimit i ->⁺ \Cat) (n : Nat)
+                    (s : \Pi (y :⁺ A (suc n)) -> D (cin (suc n) y)) (x :⁺ A n) : D (cin n x)
+      => transport+ D (inv (path (cseq n x))) (s (i n x))
+
+    -- | Sections over a sequential colimit are the limit of the tower of sections over the stages.
+    \func sections-tower {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} {D : CatSeqColimit i ->⁺ \Cat}
+      : QEquiv {\Pi (w :⁺ CatSeqColimit i) -> D w} {\Sigma (h : \Pi (n : Nat) (x :⁺ A n) -> D (cin n x)) (\Pi (n : Nat) -> tower-map D n (h (suc n)) = h n)}
+      => CatSeqColimit.elim-equiv {A} {i} {D} `transQEquiv` \new QEquiv
+           {\Sigma (h : \Pi (n : Nat) (x :⁺ A n) -> D (cin n x)) (\Pi (n : Nat) (x :⁺ A n) -> Path (\lam j => D (cseq n x j)) (h n x) (h (suc n) (i n x)))}
+           {\Sigma (h : \Pi (n : Nat) (x :⁺ A n) -> D (cin n x)) (\Pi (n : Nat) -> tower-map D n (h (suc n)) = h n)} {
+           | f s => (s.1, \lam n => path \lam j => \lam (x :⁺ A n) => pathOver-inv+.conv D {_} {_} {path (cseq n x)} (s.2 n x) j)
+           | ret s => (s.1, \lam n x => pathOver-inv+ D {_} {_} {path (cseq n x)} (path \lam j => s.2 n j x))
+           | ret_f s => path \lam k => (s.1, \lam n x => pathOver-inv+.dir_conv D {_} {_} {path (cseq n x)} {_} {_} {s.2 n x} k)
+           | f_sec s => path \lam k => (s.1, \lam n => path \lam j => \lam (x :⁺ A n) => pathOver-inv+.conv_dir D {_} {_} {path (cseq n x)} {_} {_} {path \lam j => s.2 n j x} k j)
+         }
+  }
+
+-- | If a functor out of a sequential colimit is fully faithful on every stage, then it is fully faithful.
+\lemma seqColimit-ff.{u} {A : Nat -> \Cat u} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} {C : \Cat u} (h : CatSeqColimit i ->⁺ C)
+                        (hf : \Pi (n : Nat) -> IsFFMap (\lam x => h (cin n x))) (hi : \Pi (n : Nat) -> IsFFMap (i n)) : IsFFMap h
+  => \lam a => \case \elim a, ob-surj a \with {
+       | _, inP (m,c,idp) => univElem-ff h {cin m c} \lam G =>
+           IsEquiv.trans
+             ((nat-sections-restrict (\lam x => cin m x) (\lam w => ReprFunctor (h (cin m c)) (h w)) G).2 $
+               seqColimit-sections-restrict (ArrFib (\lam w => ReprFunctor (h (cin m c)) (h w)) G) m \lam n =>
+                 (nat-sections-restrict (i (n Nat.+ m)) (\lam y => ReprFunctor (h (cin m c)) (h (cin (suc (n Nat.+ m)) y))) (\lam y => G (cin (suc (n Nat.+ m)) y))).1 $
+                   repr-restrict (i (n Nat.+ m)) (\lam y => h (cin (suc (n Nat.+ m)) y)) (hi _) (hf _)
+                     (iterate {A} {i} c n) (pmap+ h (inv (path (cseq {A} {i} (n Nat.+ m) (iterate {A} {i} c n)))) *> iterate-path h c n) (\lam y => G (cin (suc (n Nat.+ m)) y)))
+             (ff-univElem (\lam x => h (cin m x)) (hf m c) (\lam x => G (cin m x)))
+     }
+  \where {
+    \lemma ob-surj {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} (w : CatSeqColimit i) : ∃ (n : Nat) (x : A n) (cin n x = w)
+      | cin n x => inP (n, x, idp)
+
+    -- | The image of an object in later stages.
+    \func iterate {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} {m : Nat} (c : A m) (n : Nat) : A (n Nat.+ m) \elim n
+      | 0 => c
+      | suc n => i (n Nat.+ m) (iterate {A} {i} c n)
+
+    \func iterate-path {A : Nat -> \Cat} {i : \Pi (n : Nat) -> A n ->⁺ A (suc n)} {C : \Cat} (h : CatSeqColimit i ->⁺ C) {m : Nat} (c : A m) (n : Nat)
+      : h (cin (n Nat.+ m) (iterate {A} {i} c n)) = h (cin m c) \elim n
+      | 0 => idp
+      | suc n => pmap+ h (inv (path (cseq {A} {i} (n Nat.+ m) (iterate {A} {i} c n)))) *> iterate-path h c n
+
+    -- | Restriction of transformations out of the representable functor of an object in the image of a fully faithful functor.
+    \lemma repr-restrict.{u} {A B C : \Cat u} (j : A ->⁺ B) (f : B ->⁺ C) (jf : IsFFMap j) (ff : IsFFMap f) (a : A) {c : C} (q : f (j a) = c) (G : B ->⁺ \Type u)
+      : IsEquiv {(\lam y =>⁺ ReprFunctor c (f y)) ~> G} {(\lam x =>⁺ ReprFunctor c (f (j x))) ~> (\lam x =>⁺ G (j x))} (\lam p => dmap (\lam (H : B ->⁺ \Type u) x =>⁺ H (j x)) p) \elim q
+      | idp => IsEquiv.leftFactor (ff-univElem (\lam x => f (j x)) (ffMap-comp jf ff a) (\lam x => G (j x))) (ff-univElem f (ff (j a)) G)
+  }

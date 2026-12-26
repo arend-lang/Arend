@@ -1,0 +1,200 @@
+{- | Limits over unions of cosieves.
+ -
+ -   Let {F} be a diagram over a category {W}, let {P} be a cosieve in {W}, and let {w} be a fully faithful functor from a category {V} with an initial object {v0}
+ -   whose image is a cosieve. Let {Q} be the union of {P} and of the image of {w}.
+ -   Suppose that there are limits `c` of {F} over {P} and `c0` of {F} over the intersection {P0} of {P} and {V}, and that the canonical arrow `F (w v0) ~> c0` is a fibration.
+ -   Then there is a limit of {F} over {Q}, and the canonical arrow from it to `c` is a fibration ({cosieve-step}).
+ -
+ -   Proof. The category {Q} is the pushout of {V} and {P} over {P0} by {pushout-ff}, and the limit over {V} is `F (w v0)` since {v0} is initial ({initialCone-isLimit}).
+ -   So the limit over {Q} is the pullback of `F (w v0)` and `c` over `c0` ({PushoutDiagram}). It exists since fibrations have pullbacks.
+ -
+ -   The restriction of a cone to a smaller subcategory is given by {coneAlong}. It is defined for functors over {W} that commute with the projections to {W} up to a path.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.CatPushout
+\import InfCat.CatPushout.Union
+\import InfCat.Functor.Embedding
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Initial
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Limit
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.PushoutDiagram
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+
+-- | The restriction of a cone over `F ∘ j'` to a cone over `F ∘ j` along a functor {s} which commutes with {j} and {j'}.
+\func coneAlong {W D X X' : \Cat} (F : W ->⁺ D) {j : X ->⁺ W} {j' : X' ->⁺ W} (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x))
+                {c : D} (l : Cone c (\lam x => F (j' x))) : Cone c (\lam x => F (j x))
+  => dpath \lam i x => transport+ (\lam w => c ~> F w) (s x).2 (Cone.leg l (s x).1) i
+  \where {
+    -- | It suffices to prove properties of functors over {W} for those which commute with the projections strictly.
+    \func strict {W X X' : \Cat} {j' : X' ->⁺ W} (B : \Pi (j : X ->⁺ W) (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x)) -> \Type)
+                 (b : \Pi (i : X ->⁺ X') -> B (\lam x => j' (i x)) (\lam x => (i x, idp))) {j : X ->⁺ W} (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x)) : B j s
+      => aux B b {j} (\lam x => (s x).1) (path \lam m x => (s x).2 m)
+      \where
+        \private \func aux {W X X' : \Cat} {j' : X' ->⁺ W} (B : \Pi (j : X ->⁺ W) (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x)) -> \Type)
+                           (b : \Pi (i : X ->⁺ X') -> B (\lam x => j' (i x)) (\lam x => (i x, idp))) {j : X ->⁺ W} (i : X ->⁺ X') (e : (\lam x => j' (i x)) = {X ->⁺ W} j)
+          : B j (\lam x => (i x, path \lam m => e m x)) \elim e
+          | idp => b i
+
+    \sfunc along-pull {W D X X' : \Cat} (F : W ->⁺ D) {j : X ->⁺ W} {j' : X' ->⁺ W} (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x))
+                      {c r : D} (h : r ~> c) (l : Cone c (\lam x => F (j' x))) : coneAlong F s (Cone.pull h l) = Cone.pull h (coneAlong F s l)
+      => strict {W} {X} {X'} {j'} (\lam j s => coneAlong F {j} s (Cone.pull h l) = Cone.pull h (coneAlong F {j} s l)) (\lam i => Cone.restrict-pull i) s
+
+    \lemma along-limit {W D X X' : \Cat} (F : W ->⁺ D) {j : X ->⁺ W} {j' : X' ->⁺ W} (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x))
+                       (e : IsHEquiv (\lam x => (s x).1)) {c : D} {l : Cone c (\lam x => F (j' x))} : IsLimit l <-> IsLimit (coneAlong F s l)
+      => strict {W} {X} {X'} {j'} (\lam j s => IsHEquiv (\lam x => (s x).1) -> IsLimit l <-> IsLimit (coneAlong F {j} s l))
+           (\lam i e => IsLimit.restrict-initial (hequiv-initialFunctor e)) s e
+
+    \lemma along-equiv {W D X X' : \Cat} (F : W ->⁺ D) {j : X ->⁺ W} {j' : X' ->⁺ W} (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x))
+                       (e : IsHEquiv (\lam x => (s x).1)) {c : D} : IsEquiv {Cone c (\lam x => F (j' x))} {Cone c (\lam x => F (j x))} (coneAlong F s)
+      => strict {W} {X} {X'} {j'} (\lam j s => IsHEquiv (\lam x => (s x).1) -> IsEquiv {Cone c (\lam x => F (j' x))} {Cone c (\lam x => F (j x))} (coneAlong F {j} s))
+           (\lam i e => Cone.restrict-equiv (hequiv-initialFunctor e)) s e
+
+    -- | Functors into a full subcategory over {W} are unique, so restrictions of cones are transitive.
+    \sfunc along-comp {W D X X' X'' : \Cat} (F : W ->⁺ D) {j : X ->⁺ W} {j' : X' ->⁺ W} {j'' : X'' ->⁺ W} (jf : IsFFMap j'')
+                      (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x)) (s' : \Pi (x :⁺ X') -> \Sigma⁺ (x' : X'') (j'' x' = j' x))
+                      (s'' : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X'') (j'' x' = j x)) {c : D} (l : Cone c (\lam x => F (j'' x)))
+      : coneAlong F s (coneAlong F s' l) = coneAlong F s'' l
+      => strict {W} {X} {X'} {j'} (\lam j s => \Pi (s'' : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X'') (j'' x' = j x)) -> coneAlong F {j} s (coneAlong F s' l) = coneAlong F {j} s'' l)
+           (\lam i s'' => pmap (\lam s'' => coneAlong F {\lam x => j' (i x)} s'' l) (over-unique jf (\lam x => s' (i x)) s'')) s s''
+
+    \sfunc along-id {W D X : \Cat} (F : W ->⁺ D) {j : X ->⁺ W} (jf : IsFFMap j) (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X) (j x' = j x)) {c : D} (l : Cone c (\lam x => F (j x)))
+      : coneAlong F s l = l
+      => pmap (\lam s => coneAlong F {j} {j} s l) (over-unique jf s \lam x => (x, idp))
+
+    -- | Functors over {W} into a full subcategory are unique.
+    \lemma over-isProp {W X X' : \Cat} {j : X ->⁺ W} {j' : X' ->⁺ W} (jf : IsFFMap j') : isProp (\Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x))
+      => \lam s s' => \let e => IsEmbedding.lift-isProp (ffMap-embedding jf) j (\lam x => (s x).1, \lam x => (s x).2) (\lam x => (s' x).1, \lam x => (s' x).2)
+                    \in path \lam m x => ((e m).1 x, (e m).2 x)
+
+    \sfunc over-unique {W X X' : \Cat} {j : X ->⁺ W} {j' : X' ->⁺ W} (jf : IsFFMap j') (s s' : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x)) : s = s'
+      => over-isProp jf s s'
+  }
+
+-- | The inclusion of full subcategories as a functor over {W}.
+\func fullSub-over {W : \Cat} {P Q : W -> \Prop} (h : \Pi {x : W} -> P x -> Q x) (x :⁺ FullSubCat P) : \Sigma⁺ (x' : FullSubCat Q) (FullSubCat.inc x' = FullSubCat.inc x)
+  => ffMap-lift-pair FullSubCat.inc-ff FullSubCat.inc (\lam x => FullSubCat.inc-sat (h (FullSubCat.inc-con {W} {P} {x}))) x
+
+-- | The inclusion of full subcategories is an equivalence if the predicates are equivalent.
+\lemma fullSub-over-equiv {W : \Cat} {P Q : W -> \Prop} (h : \Pi {x : W} -> P x -> Q x) (h' : \Pi {x : W} -> Q x -> P x) : IsHEquiv (\lam x => (fullSub-over h x).1)
+  => over-equiv FullSubCat.inc-ff FullSubCat.inc-ff (fullSub-over h) \lam y => FullSubCat.inc-sat (h' (FullSubCat.inc-con {W} {Q} {y}))
+
+-- | A functor over {W} between full subcategories is an equivalence if every object of its codomain is in its domain.
+\lemma over-equiv {W X X' : \Cat} {j : X ->⁺ W} {j' : X' ->⁺ W} (jf : IsFFMap j) (jf' : IsFFMap j') (s : \Pi (x :⁺ X) -> \Sigma⁺ (x' : X') (j' x' = j x))
+                 (e : \Pi (y : X') -> ∃ (x : X) (j x = j' y)) : IsHEquiv (\lam x => (s x).1)
+  => ff-surj-equiv.1 (ffMap-leftFactor {_} {_} {_} {\lam x => (s x).1} {j'} jf' $ transportInv IsFFMap (funExt+ \lam x => (s x).2) jf,
+       \lam y => TruncP.map (e y) \lam r => (r.1, ((IsFFMap.isObEmbedding jf').isEmb _ _).sec ((s _).2 *> r.2)))
+
+-- | If a full subcategory is the image of a fully faithful functor from a category with an initial object, then diagrams on it have limits.
+\lemma cosieve-initial.{u} {D : \Cat} {W V : \Cat u} (F : W ->⁺ D) {w : V ->⁺ W} (wf : IsFFMap w) {v0 : V} (vi : IsInitial v0)
+                          {Q : W -> \Prop} (wQ : \Pi (v : V) -> Q (w v)) (Qw : \Pi {x : W} -> Q x -> ∃ (v : V) (w v = x))
+  : ∃ (c : D) (l : Cone c (\lam (x :⁺ FullSubCat Q) => F (FullSubCat.inc x))) (IsLimit l)
+  => \let s (x :⁺ FullSubCat Q) : \Sigma⁺ (v : V) (w v = FullSubCat.inc x) => ffMap-lift-pair wf FullSubCat.inc (\lam x => Qw (FullSubCat.inc-con {W} {Q} {x})) x
+     \in inP (F (w v0), coneAlong F s (Cone.map (\lam v => F (w v)) (initialCone vi)),
+              (coneAlong.along-limit F s (over-equiv FullSubCat.inc-ff wf s \lam v => FullSubCat.inc-sat (wQ v))).1 (initialCone-isLimit (\lam v => F (w v)) vi))
+
+{- | Let {F} have limits over a cosieve {P} and over the intersection {P0} of {P} and the image of {w}, where the domain of {w} has an initial object {v0}.
+ -   If the canonical arrow from `F (w v0)` to the second limit is a fibration, then {F} has a limit over the union {Q} of {P} and the image of {w},
+ -   and the canonical arrow from it to the limit over {P} is a fibration.
+ -}
+\lemma cosieve-step.{u} {D : ClassOfFibrations} {W V : \Cat u} (F : W ->⁺ D) {P : W -> \Prop} (Pc : \Pi {x y : W} -> x ~> y -> P x -> P y)
+                        {w : V ->⁺ W} (wf : IsFFMap w) (wc : \Pi {v : V} {y : W} -> w v ~> y -> ∃ (v' : V) (w v' = y)) {v0 : V} (vi : IsInitial v0)
+                        {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v)) {Q : W -> \Prop} (PQ : \Pi {x : W} -> P x -> Q x) (wQ : \Pi (v : V) -> Q (w v))
+                        (Qe : \Pi (x : W) -> Q x -> P x || ∃ (v : V) (w v = x))
+                        {c : D} (l : Cone c (\lam (x :⁺ FullSubCat P) => F (FullSubCat.inc x))) (L : IsLimit l)
+                        {c0 : D} (l0 : Cone c0 (\lam (z :⁺ FullSubCat P0) => F (w (FullSubCat.inc z)))) (L0 : IsLimit l0)
+                        (p : F (w v0) ~> c0) (pf : D.isFib p) (pe : Cone.pull p l0 = Cone.restrict FullSubCat.inc (Cone.map (\lam v => F (w v)) (initialCone vi)))
+  : ∃ (c' : D) (l' : Cone c' (\lam (x :⁺ FullSubCat Q) => F (FullSubCat.inc x))) (IsLimit l') (r : c' ~> c) (D.isFib r) (coneAlong F (fullSub-over PQ) l' = Cone.pull r l)
+  => \let | F0 (z :⁺ FullSubCat P0) => F (w (FullSubCat.inc z))
+          | lz : Cone c F0 => coneAlong F (inter P w P0e) l
+     \in \case D.fib-cover {\lam i => p i} pf (c, IsLimit.lift L0 lz) \with {
+          | inP (s,e) => glue F Pc wf wc vi P0e PQ wQ Qe {_} {p} pf l0 L0 pe s e l L (IsLimit.lift-beta L0)
+        }
+  \where {
+    -- | The functor from the intersection to {P}.
+    \func inter {W V : \Cat} (P : W -> \Prop) (w : V ->⁺ W) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v)) (z :⁺ FullSubCat P0)
+      : \Sigma⁺ (x : FullSubCat P) (FullSubCat.inc x = w (FullSubCat.inc z))
+      => ffMap-lift-pair FullSubCat.inc-ff {FullSubCat P0} (\lam z => w (FullSubCat.inc z)) (\lam z => FullSubCat.inc-sat ((P0e _).1 (FullSubCat.inc-con {V} {P0} {z}))) z
+
+    -- | The union as a pushout.
+    \func Union {W V : \Cat} (P : W -> \Prop) (w : V ->⁺ W) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v)) : \Cat
+      => CatPushout {FullSubCat P0} {V} {FullSubCat P} (\lam z => FullSubCat.inc z) (\lam z => (inter P w P0e z).1)
+
+    \func union {W V : \Cat} (P : W -> \Prop) (w : V ->⁺ W) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v)) (x :⁺ Union P w P0e) : W
+      => CatPushout.rec {_} {_} {_} {_} {_} {W} w (\lam x => FullSubCat.inc x) (\lam z => inv (inter P w P0e z).2) x
+
+    \lemma union-ff.{u} {W V : \Cat u} {P : W -> \Prop} (Pc : \Pi {x y : W} -> x ~> y -> P x -> P y) {w : V ->⁺ W} (wf : IsFFMap w)
+                        (wc : \Pi {v : V} {y : W} -> w v ~> y -> ∃ (v' : V) (w v' = y)) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v)) : IsFFMap (union P w P0e)
+      => pushout-ff (\lam x => union P w P0e x) wf FullSubCat.inc-ff FullSubCat.inc-ff
+           (ffMap-leftFactor {_} {_} {_} {\lam z => (inter P w P0e z).1} {FullSubCat.inc} FullSubCat.inc-ff $
+              transportInv IsFFMap (funExt+ \lam z => (inter P w P0e z).2) (ffMap-comp FullSubCat.inc-ff wf))
+           (\lam v x f => \case wc f \with {
+             | inP (v',q) => inP (FullSubCat.make v' $ (P0e v').2 (transportInv P q (FullSubCat.inc-con {W} {P} {x})),
+                                  ((IsFFMap.isObEmbedding (FullSubCat.inc-ff {W} {P})).isEmb _ _).sec ((inter P w P0e _).2 *> q))
+           })
+           (\lam x v f => inP (FullSubCat.make v $ (P0e v).2 (Pc f (FullSubCat.inc-con {W} {P} {x})), idp))
+
+    -- | The functor from the full subcategory to the pushout.
+    \func toUnion.{u} {W V : \Cat u} {P : W -> \Prop} (Pc : \Pi {x y : W} -> x ~> y -> P x -> P y) {w : V ->⁺ W} (wf : IsFFMap w)
+                      (wc : \Pi {v : V} {y : W} -> w v ~> y -> ∃ (v' : V) (w v' = y)) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v))
+                      {Q : W -> \Prop} (Qe : \Pi (x : W) -> Q x -> P x || ∃ (v : V) (w v = x)) (x :⁺ FullSubCat Q)
+      : \Sigma⁺ (x' : Union P w P0e) (union P w P0e x' = FullSubCat.inc x)
+      => ffMap-lift-pair (union-ff Pc wf wc P0e) FullSubCat.inc (\lam x => \case Qe _ (FullSubCat.inc-con {W} {Q} {x}) \with {
+           | byLeft Px => inP (cinr (FullSubCat.make _ Px), idp)
+           | byRight (inP (v,q)) => inP (cinl v, q)
+         }) x
+
+    \lemma toUnion-equiv.{u} {W V : \Cat u} {P : W -> \Prop} (Pc : \Pi {x y : W} -> x ~> y -> P x -> P y) {w : V ->⁺ W} (wf : IsFFMap w)
+                      (wc : \Pi {v : V} {y : W} -> w v ~> y -> ∃ (v' : V) (w v' = y)) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v))
+                      {Q : W -> \Prop} (PQ : \Pi {x : W} -> P x -> Q x) (wQ : \Pi (v : V) -> Q (w v)) (Qe : \Pi (x : W) -> Q x -> P x || ∃ (v : V) (w v = x))
+      : IsHEquiv (\lam x => (toUnion Pc wf wc P0e Qe x).1)
+      => over-equiv FullSubCat.inc-ff (union-ff Pc wf wc P0e) (toUnion Pc wf wc P0e Qe) \lam y => FullSubCat.inc-sat $ \case \elim y, pushout-ff.ob-surj y \with {
+           | _, byLeft (inP (v,idp)) => wQ v
+           | _, byRight (inP (x,idp)) => PQ (FullSubCat.inc-con {W} {P} {x})
+         }
+
+    -- | A path over an inverse path.
+    \func over-inv {W : \Cat} (E : W ->⁺ \Cat) {a b :⁺ W} {q :⁺ a = b} {x :⁺ E b} {y :⁺ E a} (t :⁺ x = transport+ E q y) : Path (\lam i => E (inv q i)) x y \elim q
+      | idp => t
+
+    -- | The pushout diagram given by a pullback square.
+    \func diagram {D : \Cat} {W V : \Cat} (F : W ->⁺ D) {P : W -> \Prop} {w : V ->⁺ W} {v0 : V} (vi : IsInitial v0) {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v))
+                  (phi : DI ->⁺ DI ->⁺ D) (l : Cone (phi dleft dright) (\lam (x :⁺ FullSubCat P) => F (FullSubCat.inc x)))
+                  (l0 : Cone (phi dright dright) (\lam (z :⁺ FullSubCat P0) => F (w (FullSubCat.inc z)))) (l1 : Cone (phi dright dleft) (\lam v => F (w v)))
+                  (pe : Cone.pull (dpath (phi dright)) l0 = Cone.restrict FullSubCat.inc l1) (te : Cone.pull (dpath \lam i => phi i dright) l0 = coneAlong F (inter P w P0e) l)
+      : PushoutDiagram {FullSubCat P0} {V} {FullSubCat P} (\lam x => F (union P w P0e x)) phi l1 l l0 \cowith
+      | leg1 z => path (\lam m => Cone.leg (inv pe m) z) *> Cone.leg-pull
+      | leg2 z => over-inv (\lam x => phi dleft dright ~> F x) (inv Cone.leg-pull *> path (\lam m => Cone.leg (te m) z))
+
+    \lemma glue.{u} {D : ClassOfFibrations} {W V : \Cat u} (F : W ->⁺ D) {P : W -> \Prop} (Pc : \Pi {x y : W} -> x ~> y -> P x -> P y)
+                    {w : V ->⁺ W} (wf : IsFFMap w) (wc : \Pi {v : V} {y : W} -> w v ~> y -> ∃ (v' : V) (w v' = y)) {v0 : V} (vi : IsInitial v0)
+                    {P0 : V -> \Prop} (P0e : \Pi (v : V) -> P0 v <-> P (w v)) {Q : W -> \Prop} (PQ : \Pi {x : W} -> P x -> Q x) (wQ : \Pi (v : V) -> Q (w v))
+                    (Qe : \Pi (x : W) -> Q x -> P x || ∃ (v : V) (w v = x)) {c0 : D} {p : F (w v0) ~> c0} (pf : D.isFib p)
+                    (l0 : Cone c0 (\lam (z :⁺ FullSubCat P0) => F (w (FullSubCat.inc z)))) (L0 : IsLimit l0)
+                    (pe : Cone.pull p l0 = Cone.restrict FullSubCat.inc (Cone.map (\lam v => F (w v)) (initialCone vi)))
+                    (s : \Sigma (s : \Sigma (u : DI ->⁺ D) (u ~> (\lam i => p i))) (IsPullbackSquare s.2)) {x : SliceCat c0} (e : IsPullbackSquare.bottom s = x)
+                    (l : Cone x.1 (\lam (x :⁺ FullSubCat P) => F (FullSubCat.inc x))) (L : IsLimit l) (te : Cone.pull x.2 l0 = coneAlong F (inter P w P0e) l)
+      : ∃ (c' : D) (l' : Cone c' (\lam (x :⁺ FullSubCat Q) => F (FullSubCat.inc x))) (IsLimit l') (r : c' ~> x.1) (D.isFib r) (coneAlong F (fullSub-over PQ) l' = Cone.pull r l) \elim e
+      | idp =>
+        \let | phi : DI ->⁺ DI ->⁺ D => \lam i j => s.1.2 i j
+             | l1 => Cone.map (\lam v => F (w v)) (initialCone vi)
+             | PD => diagram {_} {_} {_} F {P} {w} vi P0e phi l l0 l1 pe te
+             | r : phi dleft dleft ~> phi dleft dright => dpath (phi dleft)
+        \in inP (phi dleft dleft, coneAlong F (toUnion Pc wf wc P0e Qe) PD.cone,
+                 (coneAlong.along-limit F (toUnion Pc wf wc P0e Qe) (toUnion-equiv Pc wf wc P0e PQ wQ Qe)).1 (PD.cone-isLimit s.2 (initialCone-isLimit (\lam v => F (w v)) vi) L L0),
+                 r, D.fib-baseChange s.2 pf,
+                 coneAlong.along-comp F (union-ff Pc wf wc P0e) (fullSub-over PQ) (toUnion Pc wf wc P0e Qe) (\lam x => (cinr x, idp)) PD.cone
+                   *> path (\lam m => dpath \lam i x => (path (\lam n => comp (comp_idd-left {_} {_} {_} {r} n) (Cone.leg l x)) *> inv Cone.leg-pull) m i))
+  }

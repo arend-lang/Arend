@@ -1,0 +1,198 @@
+{- | Limits of diagrams over pushouts of categories.
+ -
+ -   Let {F} be a diagram over the pushout of {X1} and {X2} over {X0}. If the restrictions of {F} to {X1}, {X2}, and {X0} have limits `N1`, `N2`, and `N0`,
+ -   then the pullback of `N1` and `N2` over `N0` is a limit of {F} ({pushoutCone-isLimit}).
+ -
+ -   Proof. Arrows from an object {r} into the pullback are pairs of arrows into `N1` and `N2` with the same composite into `N0` ({IsPullbackSquare.pullback-char}).
+ -   By the universal properties of the limits, they correspond to compatible pairs of cones over the restrictions of {F} to {X1} and {X2} ({sides-equiv}),
+ -   that is, to cones over {F}. This correspondence is natural in {r} with respect to directed paths, so it is given by the pulling back of a cone ({cone-triangle}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.CatPushout
+\import InfCat.CatPushoutHom
+\import InfCat.Limit.Limit
+\import InfCat.Limit.Pullback
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.Square
+\import Logic
+\import Logic.Unique
+\import Meta
+\import Paths
+\import Paths.Meta
+
+-- | If a cone {m} with vertex {r} is connected with a cone {l} with vertex {c} over an arrow {h}, then {m} is the pullback of {l} along {h}.
+\sfunc cone-triangle {J C : \Cat} {F : J ->⁺ C} {r c : C} {h : r ~> c} {m : Cone r F} {l : Cone c F} (t : DPath (\lam i => (\lam (_ :⁺ J) => h i) ~> F) m l)
+  : m = Cone.pull h l
+  => inv comp_idd-right *> inv (~>-natural {SliceCat {J ->⁺ C} F} __.2 {const r, m} {const c, l} {dpath \lam i => (\lam _ => h i, t i)})
+
+-- | Arrows into the vertex of a limit cone are determined by their composites with the legs.
+\lemma limit-legs-equiv {J C : \Cat} {F : J ->⁺ C} {c : C} {l : Cone c F} (L : IsLimit l) (r : C)
+  : IsEquiv {r ~> c} {\Pi (j :⁺ J) -> r ~> F j} (\lam h j => comp h (Cone.leg l j))
+  => transport IsEquiv (ext \lam h j => Cone.leg-pull {J} {C} {c} {r} {F} {h} {l})
+       (IsEquiv.trans (L r) (inP Cone.leg-equiv))
+
+-- | Compatible arrows give equal composites.
+\sfunc triangle-comp {D : \Cat} {r a b x :⁺ D} {p :⁺ a ~> b} {f :⁺ r ~> a} {g :⁺ r ~> b} (t :⁺ DPath (\lam j => r ~> p j) f g) {l :⁺ b ~> x}
+  : comp f (comp p l) = comp g l
+  => ~>_= (dpath \lam j => comp (t j) (comp (dpath (conn-left p j)) l)) *> path (\lam i => comp g (comp_idd-left {_} {_} {_} {l} i))
+
+-- | The concatenation of a path with a path over a path.
+\func concatOver {P : \Cat} (E :⁺ P ->⁺ \Cat) {w w' :⁺ P} (p :⁺ w = w') {x x' :⁺ E w} {y :⁺ E w'} (q :⁺ x = x') (t :⁺ Path (\lam i => E (p i)) x' y)
+  : Path (\lam i => E (p i)) x y \elim q
+  | idp => t
+
+-- | A diagram {F} over a pushout with cones {l1}, {l2}, and {l0} over its restrictions whose vertices form a square {phi}.
+\record PushoutDiagram {X0 X1 X2 D : \Cat} {u : X0 ->⁺ X1} {v : X0 ->⁺ X2} (F : CatPushout u v ->⁺ D) (phi : DI ->⁺ DI ->⁺ D)
+                       (l1 : Cone (phi dright dleft) (\lam x => F (cinl x))) (l2 : Cone (phi dleft dright) (\lam y => F (cinr y)))
+                       (l0 : Cone (phi dright dright) (\lam z => F (cinl (u z)))) {
+  | leg1 (z :⁺ X0) : Cone.leg l1 (u z) = comp (dpath (phi dright)) (Cone.leg l0 z)
+  | leg2 (z :⁺ X0) : Path (\lam i => phi dleft dright ~> F (cglue z i)) (comp (dpath \lam i => phi i dright) (Cone.leg l0 z)) (Cone.leg l2 (v z))
+
+  -- | Compatible pairs of cones over the restrictions of {F} with a common restriction to {X0}.
+  \func Sides (r :⁺ D) : \Cat
+    => \Sigma⁺ (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z)))
+               (\Sigma⁺ (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) (\Pi (z :⁺ X0) -> s1 (u z) = s0 z))
+               (\Sigma⁺ (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)) (\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z))))
+
+  -- | The section given by compatible pairs of cones.
+  \func glueSides {r :⁺ D} (s :⁺ Sides r) (w :⁺ CatPushout u v) : r ~> F w
+    => CatPushout.elim {_} {_} {_} {_} {_} {\lam w => r ~> F w} s.2.1 s.3.1 (\lam z => concatOver (\lam w => r ~> F w) (path (cglue z)) (s.2.2 z) (s.3.2 z)) w
+
+  -- | The side of the pair given by an arrow into the first vertex.
+  \func side1 {r :⁺ D} {c :⁺ r ~> phi dright dright} (t :⁺ \Sigma⁺ (b : r ~> phi dright dleft) (DPath (\lam j => r ~> phi dright j) b c))
+    : \Sigma⁺ (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) (\Pi (z :⁺ X0) -> s1 (u z) = comp c (Cone.leg l0 z))
+    => (\lam x => comp t.1 (Cone.leg l1 x), \lam z => path (\lam i => comp t.1 (leg1 z i)) *> triangle-comp {D} {r} {_} {_} {_} {dpath (phi dright)} {t.1} {c} t.2 {Cone.leg l0 z})
+
+  -- | The side of the pair given by an arrow into the second vertex.
+  \func side2 {r :⁺ D} {c :⁺ r ~> phi dright dright} (t :⁺ \Sigma⁺ (b : r ~> phi dleft dright) (DPath (\lam i => r ~> phi i dright) b c))
+    : \Sigma⁺ (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)) (\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (comp c (Cone.leg l0 z)) (s2 (v z)))
+    => (\lam y => comp t.1 (Cone.leg l2 y), \lam z => concatOver (\lam w => r ~> F w) (path (cglue z))
+          (inv (triangle-comp {D} {r} {_} {_} {_} {dpath \lam i => phi i dright} {t.1} {c} t.2 {Cone.leg l0 z})) (path \lam i => comp t.1 (leg2 z i)))
+
+  -- | The section given by an arrow into the top left corner.
+  \func section {r :⁺ D} (k :⁺ r ~> phi dleft dleft) (w :⁺ CatPushout u v) : r ~> F w
+    => \let b =>⁺ IsPullbackSquare.boundary {\lam i j => r ~> phi i j} (IsPullbackSquare.homSq phi k)
+       \in glueSides {_} {r} (\lam z => comp b.3 (Cone.leg l0 z), side1 {_} {r} {b.3} (b.1, b.4), side2 {_} {r} {b.3} (b.2, b.5)) w
+
+  -- | The cone over {F} with the top left corner of {phi} as its vertex.
+  \func cone : Cone (phi dleft dleft) F
+    => dpath \lam i w => section idd w i
+
+  -- | Sections given by arrows into the top left corner are obtained by pulling back {cone}.
+  \sfunc section-pull {r : D} {k : r ~> phi dleft dleft} : dpath (\lam i w => section k w i) = {Cone r F} Cone.pull k cone
+    => cone-triangle (dpath \lam m => dpath \lam i w => section {_} {k m} (dpath (conn-left k m)) w i)
+
+  -- | If {l1} and {l0} are limits, then {side1} is an equivalence.
+  \lemma side1-equiv (L1 : IsLimit l1) (L0 : IsLimit l0) (r : D) (c : r ~> phi dright dright) : IsEquiv (side1 {_} {r} {c})
+    => \let | P (c : r ~> phi dright dright) => \Sigma⁺ (b : r ~> phi dright dleft) (DPath (\lam j => r ~> phi dright j) b c)
+            | Q (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) => \Sigma⁺ (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) (\Pi (z :⁺ X0) -> s1 (u z) = s0 z)
+       \in fiberwiseEquiv (limit-legs-equiv L0 r) {P} {Q} (\lam c t => side1 {_} {r} {c} t)
+            ((IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam (s : \Sigma (c : r ~> phi dright dright) (P c)) => ((\lam z => comp s.1 (Cone.leg l0 z), side1 {_} {r} {s.1} s.2) : \Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (Q s0))}
+                {\lam b => \lam (x :⁺ X1) => comp b (Cone.leg l1 x)} {\lam (s : \Sigma (c : r ~> phi dright dright) (P c)) => s.2.1} {\lam (s : \Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (Q s0)) => s.2.1}
+                (vertex-equiv r (dpath (phi dright)))
+                (inP $ transQEquiv (\new QEquiv {\Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (Q s0)}
+                                                {\Sigma (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) (\Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (\Pi (z :⁺ X0) -> s1 (u z) = s0 z))} {
+                   | f s => (s.2.1, (s.1, s.2.2))
+                   | ret s => (s.2.1, (s.1, s.2.2))
+                   | ret_f _ => idp
+                   | f_sec _ => idp
+                 }) $ contr-right \lam (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) => restr1-contr s1)
+                (\lam s => idp)).2 (limit-legs-equiv L1 r)) c
+
+  -- | The restriction of a section over {X1} to {X0} is determined by the section.
+  \func restr1-contr {r : D} (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) : Contr (\Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (\Pi (z :⁺ X0) -> s1 (u z) = s0 z))
+    => Contr.Contr_QEquiv (symQEquiv $ sigma-right \lam (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) =>
+         \new QEquiv {\Pi (z :⁺ X0) -> s1 (u z) = s0 z} {(\lam z =>⁺ s1 (u z)) = s0} {
+           | f t => path \lam i z => t z i
+           | ret p z => path \lam i => p i z
+           | ret_f t => idp
+           | f_sec p => idp
+         }) (lsigma (\lam z =>⁺ s1 (u z)))
+
+  -- | The restriction of a section over {X2} to {X0} is determined by the section.
+  \func restr2-contr {r : D} (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y))
+    : Contr (\Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z))))
+    => \let E (w :⁺ CatPushout u v) => r ~> F w
+       \in Contr.Contr_QEquiv (symQEquiv $ sigma-right \lam (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) =>
+            \new QEquiv {\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z))} {(\lam z =>⁺ transport+ E (inv (path (cglue z))) (s2 (v z))) = s0} {
+              | f t => path \lam i z => pathOver-inv+.conv E {_} {_} {path (cglue z)} (t z) i
+              | ret p z => pathOver-inv+ E {_} {_} {path (cglue z)} (path \lam i => p i z)
+              | ret_f t => path \lam i z => pathOver-inv+.dir_conv E {_} {_} {path (cglue z)} {_} {_} {t z} i
+              | f_sec p => path \lam i => path \lam j z => pathOver-inv+.conv_dir E {_} {_} {path (cglue z)} {_} {_} {path \lam i => p i z} i j
+            }) (lsigma (\lam z =>⁺ transport+ E (inv (path (cglue z))) (s2 (v z))))
+
+  -- | Arrows into {b} with a factorization through {p} are arrows into the source of {p}.
+  \lemma vertex-equiv (r : D) {a b : D} (p : a ~> b)
+    : IsEquiv {\Sigma (c : r ~> b) (\Sigma⁺ (f : r ~> a) (DPath (\lam j => r ~> p j) f c))} {r ~> a} (\lam s => s.2.1)
+    => inP $ transQEquiv (later \new QEquiv {
+         | f s => (s.2.1, (s.1, s.2.2))
+         | ret s => (s.2.1, (s.1, s.2.2))
+         | ret_f _ => idp
+         | f_sec _ => idp
+       }) $ contr-right \lam f => segal-contr.flipped f p
+
+  -- | If {l2} and {l0} are limits, then {side2} is an equivalence.
+  \lemma side2-equiv (L2 : IsLimit l2) (L0 : IsLimit l0) (r : D) (c : r ~> phi dright dright) : IsEquiv (side2 {_} {r} {c})
+    => \let | P (c : r ~> phi dright dright) => \Sigma⁺ (b : r ~> phi dleft dright) (DPath (\lam i => r ~> phi i dright) b c)
+            | Q (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) => \Sigma⁺ (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)) (\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z)))
+       \in fiberwiseEquiv (limit-legs-equiv L0 r) {P} {Q} (\lam c t => side2 {_} {r} {c} t)
+            ((IsEquiv.parallelEquiv {_} {_} {_} {_} {\lam (s : \Sigma (c : r ~> phi dright dright) (P c)) => ((\lam z => comp s.1 (Cone.leg l0 z), side2 {_} {r} {s.1} s.2) : \Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (Q s0))}
+                {\lam b => \lam (y :⁺ X2) => comp b (Cone.leg l2 y)} {\lam (s : \Sigma (c : r ~> phi dright dright) (P c)) => s.2.1} {\lam (s : \Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (Q s0)) => s.2.1}
+                (vertex-equiv r (dpath \lam i => phi i dright))
+                (inP $ transQEquiv (\new QEquiv {\Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (Q s0)}
+                                                {\Sigma (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)) (\Sigma (s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))) (\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z))))} {
+                   | f s => (s.2.1, (s.1, s.2.2))
+                   | ret s => (s.2.1, (s.1, s.2.2))
+                   | ret_f _ => idp
+                   | f_sec _ => idp
+                 }) $ contr-right \lam (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)) => restr2-contr s2)
+                (\lam s => idp)).2 (limit-legs-equiv L2 r)) c
+
+  -- | Compatible pairs of cones are sections.
+  \lemma glueSides-equiv {r : D} : IsEquiv {Sides r} {\Pi (w :⁺ CatPushout u v) -> r ~> F w} (\lam s w => glueSides {_} {r} s w)
+    => IsEquiv.leftFactor (inP CatPushout.elim-equiv) $ inP $ later \new QEquiv {
+         | f s => (s.2.1, s.3.1, \lam z => concatOver (\lam w => r ~> F w) (path (cglue z)) (s.2.2 z) (s.3.2 z))
+         | ret t => (\lam z => t.1 (u z), (t.1, \lam z => idp), (t.2, t.3))
+         | ret_f s => contract (funExt+ s.2.2) s.3.2
+         | f_sec t => idp
+       }
+    \where {
+      \sfunc contract {r : D} {s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)} {s0 : \Pi (z :⁺ X0) -> r ~> F (cinl (u z))} (q : (\lam z =>⁺ s1 (u z)) = s0)
+                      {s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)} (t : \Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z)))
+        : (\lam z => s1 (u z), (s1, \lam z => idp), (s2, \lam z => concatOver (\lam w => r ~> F w) (path (cglue z)) (path \lam i => q i z) (t z)))
+            = {Sides r} (s0, (s1, \lam z => path \lam i => q i z), (s2, t)) \elim q
+        | idp => idp
+    }
+
+  -- | If {phi} is a pullback square and {l1}, {l2}, and {l0} are limits, then {cone} is a limit.
+  \lemma cone-isLimit (pb : IsPullbackSquare phi) (L1 : IsLimit l1) (L2 : IsLimit l2) (L0 : IsLimit l0) : IsLimit cone
+    => \lam r => transport IsEquiv (ext \lam k => section-pull) $ IsEquiv.trans ((IsPullbackSquare.pullback-char phi).1 pb r) $
+         IsEquiv.trans (sides-equiv L1 L2 L0 r) $ IsEquiv.trans glueSides-equiv $ inP $ symQEquiv Cone.leg-equiv
+
+  -- | Arrows into the cospan formed by the vertices are compatible pairs of cones.
+  \lemma sides-equiv (L1 : IsLimit l1) (L2 : IsLimit l2) (L0 : IsLimit l0) (r : D)
+    : IsEquiv {IsPullbackSquare.Boundary (\lam i j => r ~> phi i j)} {Sides r}
+              (\lam b => (\lam z => comp b.3 (Cone.leg l0 z), side1 {_} {r} {b.3} (b.1, b.4), side2 {_} {r} {b.3} (b.2, b.5)))
+    => IsEquiv.trans (inP $ later \new QEquiv {
+         | f b => (b.3, ((b.1, b.4), (b.2, b.5)))
+         | ret t => (t.2.1.1, t.2.2.1, t.1, t.2.1.2, t.2.2.2)
+         | ret_f _ => idp
+         | f_sec _ => idp
+       }) $ IsEquiv.trans (inP $ sigma-equiv {_} {_} {\lam c => \Sigma (\Sigma⁺ (b : r ~> phi dright dleft) (DPath (\lam j => r ~> phi dright j) b c))
+                                                                          (\Sigma⁺ (b : r ~> phi dleft dright) (DPath (\lam i => r ~> phi i dright) b c))}
+                                          {\lam s0 => \Sigma (\Sigma⁺ (s1 : \Pi (x :⁺ X1) -> r ~> F (cinl x)) (\Pi (z :⁺ X0) -> s1 (u z) = s0 z))
+                                                           (\Sigma⁺ (s2 : \Pi (y :⁺ X2) -> r ~> F (cinr y)) (\Pi (z :⁺ X0) -> Path (\lam i => r ~> F (cglue z i)) (s0 z) (s2 (v z))))}
+                                          (IsEquiv.toQEquiv (limit-legs-equiv L0 r)) \lam c =>
+                            sigma-equiv {_} {_} {\lam _ => _} {\lam _ => _} (IsEquiv.toQEquiv (side1-equiv L1 L0 r c)) \lam _ => IsEquiv.toQEquiv (side2-equiv L2 L0 r c)) $
+            inP $ later \new QEquiv {
+              | f t => (t.1, t.2.1, t.2.2)
+              | ret t => (t.1, (t.2, t.3))
+              | ret_f _ => idp
+              | f_sec _ => idp
+            }
+}

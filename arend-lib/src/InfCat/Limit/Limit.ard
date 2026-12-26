@@ -75,7 +75,7 @@
       => dmap_comp (\lam (H : J ->⁺ C) j =>⁺ H (u j))
 
     -- | The legs of {pull}.
-    \sfunc leg-pull {J C : \Cat} {c r : C} {F : J ->⁺ C} {h : r ~> c} {l : Cone c F} {j : J}
+    \sfunc leg-pull {J C : \Cat} {c r : C} {F : J ->⁺ C} {h : r ~> c} {l : Cone c F} {j :⁺ J}
       : leg {J} {C} {r} {F} (pull h l) j = comp h (leg {J} {C} {c} {F} l j)
       => dmap_comp {J ->⁺ C} (\lam H => H j) {_} {_} {_} {dmap const h} {l}
 
@@ -100,6 +100,12 @@
 -- | The cone over the identity functor with an initial object as its vertex.
 \func initialCone {D : \Cat} {d0 : D} (init : IsInitial d0) : Cone d0 (\lam d => d)
   => dpath \lam i d => QAdjunction.heps {IsInitial.adjunction init} d i
+  \where {
+    -- | Every family of arrows out of an initial object is given by the legs of {initialCone}.
+    \sfunc leg-unique {X D : \Cat} {d0 : D} (init : IsInitial d0) {K : X ->⁺ D} (a : \Pi (x :⁺ X) -> d0 ~> K x) (x :⁺ X) : Cone.leg (initialCone init) (K x) = a x
+      => path \lam i => isContr=>isProp (IsHEquiv.sections-contr (leftFib-contr-equiv (leftFib-pullback K (hom-leftFib d0)) \lam x => init (K x)))
+                          (\lam x => Cone.leg (initialCone init) (K x)) a i x
+  }
 
 -- | {l} is a limit cone: arrows into its vertex are cones.
 \type IsLimit {J C : \Cat} {F : J ->⁺ C} {c : C} (l : Cone c F) : \Prop
@@ -130,7 +136,7 @@
     \lemma iso-char {J C : \Cat} {F : J ->⁺ C} {c c' : C} {l : Cone c F} (L : IsLimit l) {l' : Cone c' F}
       : IsLimit l' <-> IsIso (lift L l')
       => (\lam L' => comparison-iso L' L,
-          \lam e r => transport IsEquiv (ext \lam h => (Cone.pull-comp {J} {C} {c} {c'} {r} {F} {h} {lift L l'} {l}) *> pmap (Cone.pull h) (lift-beta L))
+          \lam e r => transport IsEquiv (ext \lam h => Cone.pull-comp {J} {C} {c} {c'} {r} {F} {h} {lift L l'} {l} *> pmap (Cone.pull h) (lift-beta L))
                         (IsEquiv.trans (comp-iso-right-equiv e) (L r)))
 
     -- | Limits are unique: the type of limit cones over {F} is a proposition.

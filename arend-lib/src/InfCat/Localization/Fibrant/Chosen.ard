@@ -1,0 +1,142 @@
+{- | Weak contractibility of categories of replacements from a choice of replacements.
+ -
+ -   Let {R} be a class of replacements in an ∞-category {K} of fibrant objects. Suppose that there merely is a function which assigns to every object `z`
+ -   an object of the class with a fibration to `z`. Then all categories {ReplacementOver} `R q` are weakly contractible ({chosenReplacements-contractible}).
+ -   So if factorizations in an ∞-category {C} with weak equivalences and fibrations can be chosen, then its localization is the localization of fibrant objects ({chosenFactorizations-localization}).
+ -   Neither functoriality of the choice nor any axiom is needed.
+ -
+ -   Proof. Let {A} be {ReplacementOver} `R q`, let `J` be the category of simplices of {A} and their faces ({FaceCat}), and let `v : J ->⁺ A` be the functor {FaceCat.vertex}.
+ -   Let {beta} be the chosen object with a fibration to {q}. Since it is a fibration, products with it exist in the slice over {q}, so we have the functor `J ->⁺ SliceCat q`
+ -   which sends `σ` to the product of `v σ` and {beta}. By {ChosenFibrations}, it extends to the product of `J` with the interval such that its values at the left end are chosen objects.
+ -   Its restriction to the left end factors through a functor `J ->⁺ A` with natural transformations to `v` and to the constant functor {beta}.
+ -   So `v` becomes constant after realization, and {A} is weakly contractible by {vertex-weaklyContractible}.
+ -}
+
+\import Equiv
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.CartesianArrow
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.RelativeProduct
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.Coslice
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Matching
+\import InfCat.Localization.Fibrant.Replacement
+\import InfCat.Localization.Fibrant.SpanComma
+\import InfCat.Localization.Realization
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Nerve.Simplicial.FaceCategory
+\import InfCat.Nerve.Simplicial.SimplicialNerve
+\import InfCat.Coslice
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Objects
+\import InfCat.Opposite
+\import InfCat.Simplicial.FaceCells
+\import InfCat.Simplicial.InjSimplex
+\import InfCat.Slice
+\import Logic
+\import Paths
+
+-- | A function which assigns to every object an object of the class with a fibration from it.
+\type ReplacementChoice.{u} {K : FibrantCat.{u}} (R : ReplacementClass K)
+  => \Pi (z : K) -> \Sigma (b : K) (p : b ~> z) (R.isRep b) (K.isFib p)
+
+-- | Categories of replacements are weakly contractible if replacements can be chosen.
+\lemma chosenReplacements-contractible.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (ch : TruncP (ReplacementChoice R)) (q : K) : IsWeaklyContractible (ReplacementOver R q)
+  => \case ch \with {
+       | inP chi => vertex-weaklyContractible.{u} (beta chi q) (vertex-const chi q)
+     }
+  \where {
+    -- | The chosen object over {q}.
+    \func beta.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) : ReplacementOver R q
+      => ReplacementOver.make {K} {R} (chi q).3 (chi q).2
+
+    -- | The slice over {q}.
+    \func Slice.{u} (K : FibrantCat.{u}) (q : K) : FibrationCat.{u}
+      => sliceFibrationCat K (K.all-fibrant q)
+
+    -- | Products with a fibration.
+    \lemma product.{u} {K : FibrantCat.{u}} {q b : K} {p : b ~> q} (pf : K.isFib p) : LeftAdjoint {\Sigma⁺ (w : \Sigma⁺ (c : K) (c ~> q)) (w ~> (b,p))} {\Sigma⁺ (c : K) (c ~> q)} (\lam t => t.1)
+      => relativeProduct-adjoint {\Sigma⁺ (c : K) (c ~> q)} {\Sigma⁺ (c : K) (c ~> q)} {\lam s => s} {b,p} \lam v => \case spanTriangle-inverts.fib-product pf v \with {
+           | inP (c,_) => inP (c.1, c.2, c.3, ffMap-cartesianArrow (\lam _ _ => inP idEquiv) c.2, c.4)
+         }
+
+    -- | The choice of fibrations in the slice.
+    \func sliceChoice.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) (z : Slice K q)
+      : \Sigma (b : Slice K q) (p : b ~> z) (FibrationCat.isFib {Slice K q} p)
+      => \let t => (SliceCat.triangle-contr (chi z.1).2 z.2).center
+         \in (((chi z.1).1, t.1), dpath \lam i => ((chi z.1).2 i, t.2 i), (chi z.1).4)
+
+    -- | Natural transformations between functors to a category are reflected by fully faithful functors out of it.
+    \func reflect-natTrans {A S B : \Cat} {E : A ->⁺ S} (Ef : IsFFMap E) {F G : B ->⁺ A} (t : \Pi (b :⁺ B) -> E (F b) ~> E (G b)) (b :⁺ B) : F b ~> G b
+      => dpath \lam i => IsEquiv.ret (postcomp-ff {B} Ef F G) (dpath \lam i b => t b i) i b
+
+    -- | The projection of the category of simplices is a right fibration.
+    \lemma simplices-rightFib.{u} {A : \Cat u} : IsRightFib (Fibers {InjElements.{u} (Op A)} {InjDeltaCat} __.1)
+      => rightFib-total (rightFib-pullback injDeltaInc SNerveFib.isRightFib.{u})
+
+    -- | The extension of a functor on the category of faces to its product with the interval.
+    \func chosen.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) : ChosenFibrations.{u} (faceCells.{u} {InjElements.{u} (Op (ReplacementOver R q))} {__.1} simplices-rightFib.{u}) (Slice K q) (sliceChoice chi q) \cowith
+
+    -- | The product of the first vertex of a chain with {beta}.
+    \func prod.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) (s :⁺ FaceCat.{u} (ReplacementOver R q)) : \Sigma⁺ (w : \Sigma⁺ (c : K) (c ~> q)) (w ~> ReplacementOver.over R q (beta chi q))
+      => LeftAdjoint.radj {product (chi q).4} (ReplacementOver.over R q (FaceCat.vertex.{u} s))
+
+    -- | The extension of {prod}.
+    \func ext.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) (s :⁺ FaceCat.{u} (ReplacementOver R q)) (i :⁺ DI) : \Sigma⁺ (c : K) (c ~> q)
+      => ChosenFibrations.replace.{u} {chosen chi q} (\lam s => (prod chi q s).1) (s,i)
+
+    -- | The natural transformation from the restriction of {ext} to the left end to {prod}.
+    \func toProd.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) (s :⁺ FaceCat.{u} (ReplacementOver R q)) : ext chi q s dleft ~> (prod chi q s).1
+      => comp (dpath \lam i => ext chi q s i) (=_~> (ChosenFibrations.replace-base.{u} {chosen chi q} (\lam s => (prod chi q s).1) s))
+
+    -- | The values at the left end are in the class.
+    \lemma ext-isRep.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) (s : FaceCat.{u} (ReplacementOver R q)) : R.isRep (ext chi q s dleft).1
+      => \case \elim s, faceOb-surj.{u} {InjElements.{u} (Op (ReplacementOver R q))} {__.1} s \with {
+           | _, inP (n,t,idp) => \case ChosenFibrations.replace-cell.{u} {chosen chi q} (\lam s => (prod chi q s).1) {n} (ob t) \with {
+             | inP (z,p) => transportInv (\lam (w : \Sigma⁺ (c : K) (c ~> q)) => R.isRep w.1) p (chi z.1).3
+           }
+         }
+
+    -- | The restriction of {ext} to the left end as a functor to {ReplacementOver}.
+    \sfunc lift.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K)
+      : \Sigma (h : FaceCat.{u} (ReplacementOver R q) ->⁺ ReplacementOver R q) (\Pi (s :⁺ FaceCat.{u} (ReplacementOver R q)) -> ReplacementOver.over R q (h s) = ext chi q s dleft)
+      => ffMap-lift ReplacementOver.over-ff (\lam s => ext chi q s dleft) \lam s => inP (ReplacementOver.make {K} {R} (ext-isRep chi q s) (ext chi q s dleft).2, idp)
+
+    -- | The functor of the first vertices becomes constant after realization.
+    \sfunc vertex-const.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} (chi : ReplacementChoice R) (q : K) (s :⁺ FaceCat.{u} (ReplacementOver R q))
+      : realize (FaceCat.vertex.{u} s) = realize (beta chi q)
+      => \let | A : \Cat u => ReplacementOver R q
+              | J : \Cat u => FaceCat.{u} A
+              | h (s :⁺ J) : A => (lift chi q).1 s
+              | t (s :⁺ J) : ReplacementOver.over R q (h s) ~> (prod chi q s).1 => comp (=_~> ((lift chi q).2 s)) (toProd chi q s)
+              | t1 (s :⁺ J) : ReplacementOver.over R q (h s) ~> ReplacementOver.over R q (FaceCat.vertex.{u} s) => comp (t s) (LeftAdjoint.heps {product (chi q).4} (ReplacementOver.over R q (FaceCat.vertex.{u} s)))
+              | t2 (s :⁺ J) : ReplacementOver.over R q (h s) ~> ReplacementOver.over R q (beta chi q) => comp (t s) (prod chi q s).2
+         \in inv (realize-natTrans {J} {A} {h} {\lam s => FaceCat.vertex.{u} s} (\lam s => reflect-natTrans ReplacementOver.over-ff {h} {\lam s => FaceCat.vertex.{u} s} t1 s) s)
+              *> realize-natTrans {J} {A} {h} {\lam _ => beta chi q} (\lam s => reflect-natTrans ReplacementOver.over-ff {h} {\lam _ => beta chi q} t2 s) s
+  }
+
+-- | A function which factors every arrow from {x} to a fibrant object as a weak equivalence followed by a fibration.
+\type FactorizationChoice.{u} (C : FibrationCat.{u}) (x : C)
+  => \Pi {y : C} (f : x ~> y) -> C.IsFibrant y -> \Sigma (u : C) (w : x ~> u) (p : u ~> y) (C.isWeakEq w) (C.isFib p) (comp w p = f)
+  \where
+    -- | A choice of factorizations is a choice of fibrant replacements.
+    \func toReplacement.{u} {C : FibrationCat.{u}} {x : C} (ch : FactorizationChoice C x) : ReplacementChoice (fibrantReplacements C x)
+      => \lam q =>
+          \let | (u,w,p,ww,pf,e) => ch (FibrantUnder.inc q).2 (FibrantUnder.isFibrant q)
+               | b => FibrantUnder.make w (C.fib-fibrant pf (FibrantUnder.isFibrant q))
+               | h : FibrantUnder.inc b ~> {\Sigma⁺ (c : C) (x ~> c)} FibrantUnder.inc q => CosliceCat.homOf p e
+               | he => FibrantUnder.inc-ff {C} {x} b q
+          \in (b, IsEquiv.ret he h, ww, transportInv (\lam (h : FibrantUnder.inc b ~> {\Sigma⁺ (c : C) (x ~> c)} FibrantUnder.inc q) => C.isFib (\lam i => (h i).1)) (IsEquiv.f_ret he) pf)
+
+-- | Categories of factorizations are weakly contractible if factorizations can be chosen.
+\lemma chosenFactorizations-contractible.{u} {C : FibrationCat.{u}} (ch : \Pi (x : C) -> TruncP (FactorizationChoice C x)) : HasContractibleFactorizations C
+  => \lam {x} q => chosenReplacements-contractible (fibrantReplacements C x) (TruncP.map (ch x) \lam c => FactorizationChoice.toReplacement c) q
+
+{- | If factorizations can be chosen, then the localization of {C} is the localization of fibrant objects.
+ -   The rest of the theorem on localizations of ∞-categories with fibrations follows from this by `InfCat.Localization.Fibrant.Assemble`.
+ -}
+\lemma chosenFactorizations-localization.{u} {C : FibrationCat.{u}} (ch : \Pi (x : C) -> TruncP (FactorizationChoice C x)) : IsFibrantLocalization C
+  => contractibleFactorizations-localization (chosenFactorizations-contractible ch)

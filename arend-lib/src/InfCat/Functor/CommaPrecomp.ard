@@ -1,0 +1,56 @@
+{- | Functors between comma categories given by precomposition.
+ -
+ -   Let {d} be a arrow such that precomposition with {d} is an embedding ({IsEpiArrow}).
+ -   Then the functor {commaPrecomp} between the comma categories `b ↓ f` and `a ↓ f` given by precomposition with {d} is fully faithful ({commaPrecomp-ff}).
+ -   Its image is a cosieve ({commaPrecomp-closed}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import InfCat.Basics
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.RightComma
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+
+-- | Precomposition with {d} is an embedding.
+\type IsEpiArrow {C : \Cat} {a b : C} (d : a ~> b) : \Prop
+  => \Pi (y : C) -> Embedding {b ~> y} {a ~> y} (comp d)
+
+-- | The functor between comma categories given by precomposition.
+\func commaPrecomp.{u} {A B : \Cat u} (f : A ->⁺ B) {a b : B} (d : a ~> b) (r :⁺ RightComma f b) : RightComma f a
+  => (r.1, comp d r.2)
+
+-- | A map between families with contractible total categories over an embedding is an equivalence.
+\lemma embedding-fiberwise {X Y : \Cat} {d : X -> Y} (de : Embedding d) {B : X -> \Cat} {B' : Y -> \Cat} (c : Contr (\Sigma (x : X) (B x)))
+                           (c' : Contr (\Sigma (y : Y) (B' y))) (h : \Pi (x : X) -> B x -> B' (d x)) (x : X) : IsEquiv (h x)
+  => (totalEquiv h).2 (contr-equiv c (isProp=>isContr
+       (\lam s t => \let | p => isContr=>isProp c' (d s.1, s.2) (d t.1, t.2)
+                        | r => (de.isEmb s.1 t.1).sec (pmap __.1 p)
+                    \in aux {X} {Y} {d} {B'} r s.2 t.2 (path \lam i => transport B' ((de.isEmb s.1 t.1).f_sec (pmap __.1 p) i) s.2) (fiber p))
+       (c.center.1, h c.center.1 c.center.2))) x
+  \where {
+    \func fiber {Y : \Cat} {B' : Y -> \Cat} {s t : \Sigma (y : Y) (B' y)} (p : s = t) : transport B' (pmap __.1 p) s.2 = t.2 \elim p
+      | idp => idp
+
+    \func aux {X Y : \Cat} {d : X -> Y} {B' : Y -> \Cat} {x x' : X} (r : x = x') (b : B' (d x)) (b' : B' (d x')) {b'' : B' (d x')} (q : transport B' (pmap d r) b = b'') (q' : b'' = b')
+      : (x, b) = {\Sigma (x : X) (B' (d x))} (x', b') \elim r, q, q'
+      | idp, idp, idp => idp
+  }
+
+-- | The functor {commaPrecomp} is fully faithful.
+\lemma commaPrecomp-ff.{u} {A B : \Cat u} (f : A ->⁺ B) {a b : B} {d : a ~> b} (de : IsEpiArrow d) : IsFFMap (commaPrecomp f d)
+  => relative-ff.conv {A} {\lam x => b ~> f x} {\lam x => a ~> f x} (\lam k => comp d k.2) \lam {x} {y} r u v =>
+       embedding-fiberwise (de (f y)) {\lam v => DPath (\lam i => b ~> f (r i)) u v} {\lam v => DPath (\lam i => a ~> f (r i)) (comp d u) v}
+         (segal-contr.flipped u (dmap f r)) (segal-contr.flipped (comp d u) (dmap f r)) (\lam v w => dpath \lam i => comp d (w i)) v
+
+-- | Arrows out of objects in the image of {commaPrecomp} lie in the image.
+\lemma commaPrecomp-closed.{u} {A B : \Cat u} (f : A ->⁺ B) {a b : B} (d : a ~> b) {r : RightComma f b} {s : RightComma f a} (k : commaPrecomp f d r ~> s)
+  : ∃ (r' : RightComma f b) (commaPrecomp f d r' = s)
+  => \let | k1 : r.1 ~> s.1 => dpath \lam i => (k i).1
+          | t : DPath (\lam i => a ~> f (k1 i)) (comp d r.2) s.2 => dpath \lam i => (k i).2
+          | c => segal-contr.flipped (comp d r.2) (dmap f k1)
+     \in inP ((s.1, (segal-contr.flipped r.2 (dmap f k1)).center.1),
+              path \lam m => (s.1, (isContr=>isProp c (comp d (segal-contr.flipped r.2 (dmap f k1)).center.1, dpath \lam i => comp d ((segal-contr.flipped r.2 (dmap f k1)).center.2 i)) (s.2, t) m).1))

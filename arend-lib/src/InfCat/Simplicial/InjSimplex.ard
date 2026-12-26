@@ -1,0 +1,264 @@
+{- | The category of simplices and injective monotone maps.
+ -
+ -   The inclusion of {InjDeltaCat} into the simplex category is initial ({injSimplex-initial}).
+ -
+ -   Proof. By Quillen's Theorem A, it suffices to show that the category of monotone maps `r : [k] -> [m]`, where arrows are injective
+ -   monotone maps over `[m]`, is weakly contractible for every `m` ({injSimplex-comma}).
+ -   Let {extend} be the functor sending `r` to its extension to `[k+1]` by the last vertex of `[m]`.
+ -   The inclusions of `[k]` and of the last vertex into `[k+1]` are injective, so they give a zigzag `r ~> extend r <~ const`.
+ -}
+
+\import Arith.Fin.Order
+\import Arith.Nat
+\import Category
+\import Category.Functor
+\import Category.Simplex
+\import Data.Or
+\import Function (IsInj, IsSurj)
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.SimplexFib
+\import InfCat.Functor.Initial
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.TheoremA
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Nerve.Nerve
+\import InfCat.Nerve.NerveTrans
+\import InfCat.Nerve.Simplicial.NerveSpine
+\import InfCat.Simplicial.Join
+\import InfCat.Simplicial.SimplexOperators
+\import InfCat.Slice
+\import InfCat.Square
+\import InfCat.Trunc.ArrowFam
+\import InfCat.Trunc.IsCatTrunc
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Order.Category
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+
+-- | The category of simplices and injective monotone maps.
+\func InjSimplex : Precat Nat \cowith
+  | Hom n m => \Sigma (f : Hom {SimplexCat} n m) (IsInj f)
+  | id => (SimplexCat.id, \lam p => p)
+  | o g f => (g.1 SimplexCat.∘ f.1, \lam p => f.2 (g.2 p))
+  | id-left => ext idp
+  | id-right => ext idp
+  | o-assoc => ext idp
+
+-- | The inclusion of {InjSimplex} into the simplex category.
+\func injSimplexInc : Functor InjSimplex SimplexCat \cowith
+  | F n => n
+  | Func f => f.1
+  | Func-id => idp
+  | Func-o => idp
+
+-- | The category of simplices and injective monotone maps as a directed type.
+\func InjDeltaCat : \Cat
+  => Nerve InjSimplex
+
+-- | The inclusion of {InjDeltaCat} into the simplex category.
+\func injDeltaInc (a :⁺ InjDeltaCat) : DeltaCat
+  => nerveMap injSimplexInc a
+
+-- | The extension of an injective map by the last vertex is injective.
+\lemma joinHom-inj {n m : Nat} (d : Hom {SimplexCat} n m) (di : IsInj d) : IsInj (joinHom d)
+  => \lam {k} {k'} p => \case fin-split k, fin-split k' \with {
+       | byLeft (j,kj), byLeft (j',kj') =>
+         kj *> pmap {Fin (suc n)} {Fin (suc (suc n))} (\lam v => v) (di (fin_nat-inj (pmap {Fin (suc (suc m))} {Nat} (\lam v => v) (inv (joinHom-low d j) *> pmap (joinHom d) (inv kj) *> p *> pmap (joinHom d) kj' *> joinHom-low d j')))) *> inv kj'
+       | byLeft (j,kj), byRight kt => absurd $ low-top d j (inv (joinHom-low d j) *> pmap (joinHom d) (inv kj) *> p *> pmap (joinHom d) kt *> joinHom-top d)
+       | byRight kt, byLeft (j,kj) => absurd $ low-top d j (inv (joinHom-low d j) *> pmap (joinHom d) (inv kj) *> inv p *> pmap (joinHom d) kt *> joinHom-top d)
+       | byRight kt, byRight kt' => kt *> inv kt'
+     }
+  \where
+    \lemma low-top {n m : Nat} (d : Hom {SimplexCat} n m) (j : Fin (suc n)) (p : d j = {Fin (suc (suc m))} topV (suc m)) : Empty
+      => NatSemiring.<-irreflexive $ transport (NatSemiring.`< suc m) (pmap {Fin (suc (suc m))} {Nat} (\lam v => v) p *> topV-val (suc m)) (fin_< (d j))
+
+-- | `[n] ↦ [n+1]` on injective maps.
+\func injJoinF : Functor InjSimplex InjSimplex \cowith
+  | F n => suc n
+  | Func d => (joinHom d.1, joinHom-inj d.1 d.2)
+  | Func-id => ext JoinF.Func-id
+  | Func-o => ext JoinF.Func-o
+
+-- | The injective inclusions `[n] -> [n+1]`.
+\func injJoinIncl : NatTrans Id injJoinF \cowith
+  | trans n => (segRes n, \lam p => fin_nat-inj (pmap {Fin (suc (suc n))} {Nat} (\lam v => v) p))
+  | natural d => ext (joinIncl.natural d.1)
+
+-- | The injective inclusions `[0] -> [n+1]` of the last vertex.
+\func injJoinVert : NatTrans (Const {InjSimplex} {InjSimplex} 0) injJoinF \cowith
+  | trans n => (vert (topV (suc n)), \lam {a} {b} _ => join-vert-lastEdge.fin1-zero a *> inv (join-vert-lastEdge.fin1-zero b))
+  | natural d => ext (joinVert.natural d.1)
+
+-- | A family of arrows between functors to a comma category is given by a family of arrows with commutative triangles if the base has hom-sets.
+\sfunc leftComma-natTrans.{u} {Z A S : \Cat u} (St : IsTruncCat 1 S) {p : A ->⁺ S} {s : S} (F G : Z ->⁺ LeftComma p s)
+                              (h : \Pi (z :⁺ Z) -> (F z).1 ~> (G z).1) (e : \Pi (z : Z) -> comp (dmap p (h z)) (G z).2 = (F z).2)
+                              (z :⁺ Z) : F z ~> G z
+  => \let | X : Z ->⁺ S => \lam _ => s
+          | F' : SliceCat X => (\lam z => p (F z).1, dpath \lam i z => (F z).2 i)
+          | G' : SliceCat X => (\lam z => p (G z).1, dpath \lam i z => (G z).2 i)
+          | k : F'.1 ~> G'.1 => dpath \lam i z => p (h z i)
+          | q (z :⁺ Z) : comp (dmap p (h z)) (G z).2 = (F z).2 => arrow-fam-ext St (\lam z => comp (dmap p (h z)) (G z).2) (\lam z => (F z).2) e z
+          | t => SliceCat.homOf {Z ->⁺ S} {X} {F'} {G'} k (natTrans-comp (\lam z => dmap p (h z)) (\lam z => (G z).2) *> path \lam j => dpath \lam i z => q z j i)
+     \in dpath \lam i => (h z i, dpath \lam j => (t i).2 j z)
+  \where
+    -- | Composites of natural transformations are computed pointwise.
+    \sfunc natTrans-comp {Z S : \Cat} {F G H : Z ->⁺ S} (a : \Pi (z :⁺ Z) -> F z ~> G z) (b : \Pi (z :⁺ Z) -> G z ~> H z)
+      : comp {Z ->⁺ S} (dpath \lam i z => a z i) (dpath \lam i z => b z i) = dpath \lam i z => comp (a z) (b z) i
+      => comp-char {Z ->⁺ S} $ dpath \lam i => dpath \lam j => \lam z =>⁺ fill2 (a z) (b z) i j
+
+-- | `[n] ↦ [n+1]` on {InjDeltaCat}.
+\func injJoin (a :⁺ InjDeltaCat) : InjDeltaCat
+  => nerveMap injJoinF a
+
+-- | The inclusion commutes with the extension of simplices by the last vertex.
+\sfunc injJoin-inc (a :⁺ InjDeltaCat) : injDeltaInc (injJoin a) = joinN (injDeltaInc a)
+  => path (\lam i => nerve-maps-ext' {InjSimplex} nerve-isTruncCat {\lam a => injDeltaInc (injJoin a)} {\lam a => joinN (injDeltaInc a)} (\lam _ => idp) (\lam f => comp_idd-right *> inv comp_idd-left) i a)
+
+-- | The initial segments `a ~> injJoin a`.
+\func injIncl (a :⁺ InjDeltaCat) : a ~> injJoin a
+  => trArr {InjDeltaCat} {InjDeltaCat} {nerveMap Id} {nerveMap injJoinF} {\lam w => w} {nerveMap injJoinF} id-path idp (nerveTrans {InjSimplex} {InjSimplex} {Id} {injJoinF} injJoinIncl) a
+  \where {
+    \sfunc id-path : nerveMap (Id {InjSimplex}) = {InjDeltaCat ->⁺ InjDeltaCat} (\lam w => w)
+      => nerve-maps-ext' nerve-isTruncCat (\lam _ => idp) \lam f => comp_idd-right *> inv comp_idd-left
+
+    -- | The image of {injIncl} in the simplex category is {joinIncln}.
+    \lemma char (a : InjDeltaCat) : TruncP (comp (dmap injDeltaInc (injIncl a)) (=_~> (injJoin-inc a)) = joinIncln (injDeltaInc a))
+      => \case \elim a, nerveOb-surj a \with {
+           | _, inP (n,idp) => TruncP.map (trArr-prop {InjDeltaCat} {InjDeltaCat} {nerveMap Id} {nerveMap injJoinF} {\lam w => w} {nerveMap injJoinF} id-path idp
+                (nerveTrans {InjSimplex} {InjSimplex} {Id} {injJoinF} injJoinIncl) (HasImage (nerveHom (segRes n)))
+                (nerveTrans-vertex-prop {InjSimplex} {InjSimplex} {Id} {injJoinF} injJoinIncl (HasImage (nerveHom (segRes n))) n (hasImage-edge (injJoinIncl n))) idp (injJoin-inc (nerveOb n)))
+                  \lam e => e *> comp_idd-left *> inv (joinIncln-vertex n)
+         }
+  }
+
+-- | The last vertices `[0] ~> injJoin a`.
+\func injVert (a :⁺ InjDeltaCat) : nerveOb {InjSimplex} 0 ~> injJoin a
+  => trArr {InjDeltaCat} {InjDeltaCat} {nerveMap ConstI} {nerveMap injJoinF} {\lam _ => nerveOb {InjSimplex} 0} {nerveMap injJoinF} const-path idp (nerveTrans {InjSimplex} {InjSimplex} {ConstI} {injJoinF} injJoinVert) a
+  \where {
+    \func ConstI : Functor InjSimplex InjSimplex
+      => Const {InjSimplex} {InjSimplex} 0
+
+    \sfunc const-path : nerveMap ConstI = {InjDeltaCat ->⁺ InjDeltaCat} (\lam _ => nerveOb {InjSimplex} 0)
+      => nerve-maps-ext' nerve-isTruncCat (\lam _ => idp) \lam f => comp_idd-right *> nerveHom-id *> inv comp_idd-left
+
+    -- | The image of {injVert} in the simplex category is {joinVertn}.
+    \lemma char (a : InjDeltaCat) : TruncP (comp (dmap injDeltaInc (injVert a)) (=_~> (injJoin-inc a)) = joinVertn (injDeltaInc a))
+      => \case \elim a, nerveOb-surj a \with {
+           | _, inP (n,idp) => TruncP.map (trArr-prop {InjDeltaCat} {InjDeltaCat} {nerveMap ConstI} {nerveMap injJoinF} {\lam _ => nerveOb {InjSimplex} 0} {nerveMap injJoinF} const-path idp
+                (nerveTrans {InjSimplex} {InjSimplex} {ConstI} {injJoinF} injJoinVert) (HasImage (nerveHom (vert (topV (suc n)))))
+                (nerveTrans-vertex-prop {InjSimplex} {InjSimplex} {ConstI} {injJoinF} injJoinVert (HasImage (nerveHom (vert (topV (suc n))))) n (hasImage-edge (injJoinVert n))) idp (injJoin-inc (nerveOb n)))
+                  \lam e => e *> comp_idd-left *> inv (joinVertn-vertex n)
+         }
+  }
+
+-- | The image of an arrow in the simplex category is {f} up to paths between its ends.
+\type HasImage {n m : Nat} (f : nerveOb {SimplexCat} n ~> nerveOb m) {a b : InjDeltaCat} (u : a ~> b) : \Prop
+  => \Pi (p : injDeltaInc a = nerveOb n) (q : injDeltaInc b = nerveOb m) -> TruncP (comp (dmap injDeltaInc u) (=_~> q) = comp (=_~> p) f)
+
+\lemma hasImage-edge {n m : Nat} (f : Hom {InjSimplex} n m) : HasImage (nerveHom {SimplexCat} f.1) (nerveHom f)
+  => \lam p q => inP $ pmap (\lam q => comp (nerveHom {SimplexCat} f.1) (=_~> q)) (delta-vertex-loop q) *> comp_idd-right *> inv comp_idd-left
+      *> inv (pmap (\lam p => comp (=_~> p) (nerveHom {SimplexCat} f.1)) (delta-vertex-loop p))
+
+{- | The category of maps `[k] -> [m]` and injective maps over `[m]` is weakly contractible:
+ -   the extension of maps by the last vertex gives a zigzag between the identity functor and a constant functor.
+ -}
+\lemma injSimplex-comma (s : DeltaCat) : IsWeaklyContractible (LeftComma injDeltaInc s)
+  => \case \elim s, nerveOb-surj s \with {
+       | _, inP (m,idp) =>
+         \let | Z : \Cat0 => LeftComma injDeltaInc (nerveOb {SimplexCat} m)
+             | c : Z => (nerveOb {InjSimplex} 0, nerveHom {SimplexCat} (vert (topV m)))
+         \in decalage-weaklyContractible {Z} (extend m) c
+           (leftComma-natTrans {Z} {InjDeltaCat} {DeltaCat} nerve-isTruncCat {injDeltaInc} {nerveOb {SimplexCat} m} (\lam x => x) (extend m) (\lam x => injIncl x.1)
+              \lam x => fromTrunc $ TruncP.map (injIncl.char x.1) \lam e => triangle e $
+                  comp-assoc *> pmap (comp __ _) (inv $ ~>-natural joinIncln {_} {_} {x.2}) *> inv comp-assoc
+                  *> pmap (comp x.2) (pmap (comp __ _) (joinIncln-vertex m) *> nerveHom-comp {SimplexCat} {m} {suc m} {m} {segRes m} {lastDeg m} *> pmap (nerveHom {SimplexCat} {m} {m}) (simplexHom-ext {m} {m} {lastDeg m SimplexCat.∘ segRes m} {SimplexCat.id {m}} \lam k => lastDeg-low {m} k) *> nerveHom-id) *> comp_idd-right)
+           (leftComma-natTrans {Z} {InjDeltaCat} {DeltaCat} nerve-isTruncCat {injDeltaInc} {nerveOb {SimplexCat} m} (\lam _ => c) (extend m) (\lam x => injVert x.1)
+              \lam x => fromTrunc $ TruncP.map (injVert.char x.1) \lam e => triangle e $
+                  comp-assoc *> pmap (comp __ _) (inv (~>-natural joinVertn {_} {_} {x.2}) *> comp_idd-left)
+                  *> pmap (comp __ _) (joinVertn-vertex m) *> nerveHom-comp {SimplexCat} {0} {suc m} {m} {vert (topV (suc m))} {lastDeg m} *> pmap (nerveHom {SimplexCat} {0} {m}) (simplexHom-ext {0} {m} {lastDeg m SimplexCat.∘ vert (topV (suc m))} {vert (topV m)} \lam _ => lastDeg-top {m}))
+     }
+  \where {
+    -- | The extension of a map to `[m]` by the last vertex of `[m]`.
+    \func extend (m : Nat) (x :⁺ LeftComma injDeltaInc (nerveOb m)) : LeftComma injDeltaInc (nerveOb m)
+      => (injJoin x.1, comp (=_~> (injJoin-inc x.1)) (comp (dmap joinN x.2) (nerveHom {SimplexCat} {suc m} {m} (lastDeg m))))
+
+    \lemma fromTrunc {a b : DeltaCat} {f g : a ~> b} (t : TruncP (f = g)) : f = g
+      \level nerve-hom-isSet f g \elim t
+      | inP p => p
+
+    \lemma triangle {a b b' c : DeltaCat} {u : a ~> b} {q : b ~> b'} {v : b' ~> c} {w : a ~> b'} (e : comp u q = w) {r : a ~> c} (p : comp w v = r) : comp u (comp q v) = r
+      \level nerve-hom-isSet _ _
+      => comp-assoc *> pmap (comp __ v) e *> p
+  }
+
+-- | The inclusion of {InjDeltaCat} into the simplex category is initial.
+\lemma injSimplex-initial : IsInitialFunctor injDeltaInc
+  => theoremA injDeltaInc injSimplex-comma
+
+-- # Faces of simplices
+
+-- | Injective maps do not decrease the dimension.
+\lemma injSimplex-dim {n m : Nat} (f : Hom {InjSimplex} n m) : n <= m
+  => suc<=suc.conv (FinSet.FinCardInj (\lam x => f.1 x) f.2)
+
+-- | An injective monotone map from a simplex to itself is the identity.
+\lemma injSimplex-endo {n : Nat} (f : Hom {InjSimplex} n n) : f = id {InjSimplex} {n}
+  => \let | fs : IsSurj (\lam (x : Fin (suc n)) => f.1 x) => card_inj-surj (\lam x => f.1 x) f.2 <=-refl
+          | g (y : Fin (suc n)) : \Sigma (x : Fin (suc n)) (f.1 x = y)
+              => TruncP.remove (injSimplex-miss.fiber-isProp {_} {_} {\lam x => f.1 x} f.2) (fs y)
+          | strict : StrictPosetHom (FinOrder (suc n)) (FinOrder (suc n)) => monotone-inj f.1 f.2
+          | up {k : Fin (suc n)} : k <= f.1 k => monotone-diagonal-fin {n} (\lam x => f.1 x) (\lam k => strict.func-< id<suc) {k}
+          | gup {k : Fin (suc n)} : k <= (g k).1 => monotone-diagonal-fin {n} (\lam y => (g y).1) (\lam k => \case LinearOrder.dec<_<= (g k).1 (g (suc k)).1 \with {
+              | inl p => p
+              | inr p => absurd $ f.1.func-<= p $ transport2 (\lam (x y : Fin (suc n)) => x < y) (inv (g k).2) (inv (g (suc k)).2) id<suc
+            }) {k}
+     \in ext $ ext $ ext \lam k => <=-antisymmetric (transport (\lam y => f.1 k <= y) (g k).2 (f.1.func-<= gup)) up
+
+-- | An injective map to a simplex of a larger dimension misses a vertex.
+\lemma injSimplex-miss {n m : Nat} (f : Hom {InjSimplex} n m) (p : n < m) : ∃ (i : Fin (suc m)) (\Pi (j : Fin (suc n)) -> f.1 j /= i)
+  => \case FinSet.search {FinFin (suc m)} (\lam i => \Pi (j : Fin (suc n)) -> f.1 j /= i) (\lam i => FinSet.forall-dec {FinFin (suc n)} (\lam j => f.1 j /= i) \lam j => NotDec (decideEq (f.1 j) i)) \with {
+       | yes r => r
+       | no q => \let | fs (i : Fin (suc m)) : ∃ (j : Fin (suc n)) (f.1 j = i) => \case FinSet.search {FinFin (suc n)} (\lam j => f.1 j = i) (\lam j => decideEq (f.1 j) i) \with {
+                           | yes r => r
+                           | no r => absurd $ q $ inP (i, \lam j p => r (inP (j,p)))
+                         }
+                     | g (i : Fin (suc m)) : \Sigma (j : Fin (suc n)) (f.1 j = i) => TruncP.remove (injSimplex-miss.fiber-isProp {_} {_} {\lam x => f.1 x} f.2) (fs i)
+                 \in absurd $ suc<=suc.conv (FinSet.FinCardInj (\lam i => (g i).1) \lam {i} {i'} p => inv (g i).2 *> pmap (\lam x => f.1 x) p *> (g i').2) p
+     }
+
+  \where
+    \lemma fiber-isProp {A B : \Set} {f : A -> B} (fi : IsInj f) {b : B} : isProp (\Sigma (a : A) (f a = b))
+      => \lam s t => ext $ fi (s.2 *> inv t.2)
+
+-- | The inclusion of the face opposite to the vertex {k}.
+\func injFace {n : Nat} (k : Fin (suc (suc n))) : Hom {InjSimplex} n (suc n)
+  => (\new PosetHom {
+        | func i => sface k i
+        | func-<= {x} {y} p q => p $ transport2 (\lam (x y : Fin (suc n)) => x < y) FinSet.skip_sface FinSet.skip_sface $
+            FinSet.<_skip {_} {k} {sface k y} {sface k x} {/=-sym sface-skip} {/=-sym sface-skip} q
+      }, sface-inj)
+  \where {
+    -- | The face misses {k}.
+    \lemma misses {n : Nat} {k : Fin (suc (suc n))} (i : Fin (suc n)) : (injFace k).1 i /= k
+      => sface-skip
+
+    -- | Vertices smaller than {k} are preserved.
+    \lemma low {n : Nat} {k : Fin (suc (suc n))} {i : Fin (suc n)} (p : i NatSemiring.< k) : (injFace k).1 i = {Fin (suc (suc n))} i
+      => \have d : k /= {Fin (suc (suc n))} i => \lam q => NatSemiring.<_/= p (inv q)
+         \in pmap (sface {suc n} k) (fin_nat-inj {suc n} (inv (FinSet.skip-left {suc n} {k} {i} {d} p))) *> FinSet.sface_skip {suc n} {k} {i} {d}
+
+    -- | Maps which miss {k} factor through the face.
+    \func factor {n m : Nat} {k : Fin (suc (suc n))} (f : Hom {InjSimplex} m (suc n)) (q : \Pi (j : Fin (suc m)) -> f.1 j /= k) : \Sigma (g : Hom {InjSimplex} m n) (injFace k InjSimplex.∘ g = f)
+      => ((\new PosetHom {
+             | func j => FinSet.skip k (f.1 j) (/=-sym (q j))
+             | func-<= {x} {y} p r => f.1.func-<= p (FinSet.skip_< r)
+           }, \lam p => f.2 (FinSet.skip-isInj p)), ext $ ext $ ext \lam j => FinSet.sface_skip)
+  }

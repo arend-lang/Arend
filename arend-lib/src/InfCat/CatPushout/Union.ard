@@ -1,0 +1,55 @@
+{- | Unions of full subcategories as pushouts.
+ -
+ -   Let {X1} and {X2} be full subcategories of {C} with a common full subcategory {X0}. If every arrow from an object of {X1} to an object of {X2}
+ -   or in the opposite direction has the target in {X0}, then the functor from the pushout of {X1} and {X2} over {X0} to {C} is fully faithful ({pushout-ff}).
+ -   This holds if {X1} and {X2} are cosieves and {X0} is their intersection.
+ -
+ -   Proof. By {univElem-ff}, it suffices to show that the identity of an object {x} of {X1} is a universal element of `Hom(h x, h -)`. By {pushout-univElem},
+ -   it suffices to show that natural transformations out of the restriction of this functor to {X2} are determined by their restrictions to {X0}.
+ -   This holds since the total categories of the restrictions to {X2} and to {X0} are equivalent ({transf-restrict}). The case of an object of {X2} is similar.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.CatPushout
+\import InfCat.CatPushoutHom
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Yoneda.CovariantYoneda
+\import Logic
+\import Logic.Meta
+
+{- | If every element of {L} lies over an object in the image of a fully faithful functor {j},
+ -   then natural transformations out of {L} are determined by their restrictions along {j}.
+ -}
+\lemma transf-restrict.{u} {Z Y : \Cat u} {j : Z ->⁺ Y} (jf : IsFFMap j) (L H : Y ->⁺ \Type u) (js : \Pi (y : Y) -> L y -> ∃ (z : Z) (j z = y))
+  : IsEquiv {L ~> H} {(\lam z =>⁺ L (j z)) ~> (\lam z =>⁺ H (j z))} (\lam p => dmap (\lam (K : Y ->⁺ \Type u) z =>⁺ K (j z)) p)
+  => \let | e : IsHEquiv {\Sigma⁺ (z : Z) (L (j z))} {\Sigma⁺ (y : Y) (L y)} (\lam s => (j s.1, s.2))
+              => ff-surj-equiv.1 (ffMap-total jf L, \lam s => \case js s.1 s.2 \with {
+                   | inP (z,p) => inP $ surj p s.2
+                 })
+     \in IsEquiv.leftFactor (inP (depUnivalence.{u} {Z} {\lam z => L (j z)} {\lam z => H (j z)})) $
+           IsEquiv.trans (inP (depUnivalence.{u} {Y} {L} {H})) (sections-precomp-equiv.{u} e {\lam s => H s.1})
+  \where
+    \private \func surj.{u} {Z Y : \Cat u} {j : Z ->⁺ Y} {L : Y ->⁺ \Type u} {z : Z} {y : Y} (p : j z = y) (l : L y)
+      : \Sigma (s : \Sigma⁺ (z : Z) (L (j z))) ((j s.1, s.2) = {\Sigma⁺ (y : Y) (L y)} (y,l)) \elim p
+      | idp => ((z,l), idp)
+
+-- | A functor out of a pushout of full subcategories is fully faithful if arrows between their objects have targets in the intersection.
+\lemma pushout-ff.{u} {X0 X1 X2 C : \Cat u} {u : X0 ->⁺ X1} {v : X0 ->⁺ X2} (h : CatPushout u v ->⁺ C)
+                      (h1 : IsFFMap (\lam x => h (cinl x))) (h2 : IsFFMap (\lam y => h (cinr y))) (uf : IsFFMap u) (vf : IsFFMap v)
+                      (c1 : \Pi (x : X1) (y : X2) -> h (cinl x) ~> h (cinr y) -> ∃ (z : X0) (v z = y))
+                      (c2 : \Pi (y : X2) (x : X1) -> h (cinr y) ~> h (cinl x) -> ∃ (z : X0) (u z = x)) : IsFFMap h
+  => \lam a => \case \elim a, ob-surj a \with {
+       | _, byLeft (inP (x,idp)) => univElem-ff h {cinl x} $ pushout-univElem (\lam w => ReprFunctor (h (cinl x)) (h w)) (ff-univElem (\lam x => h (cinl x)) (h1 x))
+                                      \lam H => transf-restrict vf (\lam y => ReprFunctor (h (cinl x)) (h (cinr y))) H \lam y l => c1 x y (Straight.fromStraight l)
+       | _, byRight (inP (y,idp)) => univElem-ff h {cinr y} $ pushout-univElem' (\lam w => ReprFunctor (h (cinr y)) (h w)) (ff-univElem (\lam y => h (cinr y)) (h2 y))
+                                      \lam H => transf-restrict uf (\lam x => ReprFunctor (h (cinr y)) (h (cinl x))) H \lam x l => c2 y x (Straight.fromStraight l)
+     }
+  \where
+    \lemma ob-surj {A B C : \Cat} {f : A ->⁺ B} {g : A ->⁺ C} (w : CatPushout f g) : ∃ (b : B) (cinl b = w) || ∃ (c : C) (cinr c = w)
+      | cinl b => byLeft (inP (b, idp))
+      | cinr c => byRight (inP (c, idp))
