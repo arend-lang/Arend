@@ -1,0 +1,118 @@
+{- | The functor `b ↦ ‖q ↓ b‖` given by geometric realizations of the commas of a functor `q : X ->⁺ B`.
+ -
+ -   It is the fiberwise localization of the free cocartesian fibration {FreeTot} of {q} at all vertical arrows,
+ -   which is a left fibration with small fibers, straightened to a functor {RealizedComma} into types.
+ -   * {toRealized} sends an object `(x, g : q x ~> b)` of the comma to its class. On every comma this is the localization
+ -     at all arrows ({toRealized-isLocalization}).
+ -   * The total functor {FreeTot} `->⁺ Σ b (RealizedComma.{u} q b)` is initial ({toRealized-initial}).
+ -   * Transport along `t : b ~> b'` sends the class of `(x,g)` to the class of the composite ({toRealized-natural}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Covariant.CocartesianFib
+\import InfCat.Fibration.Covariant.FreeCocartesian
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.TheoremA
+\import InfCat.Groupoid
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fiberwise
+\import InfCat.Localization.Fiberwise.FiberwiseCocartesian
+\import InfCat.Localization.Fiberwise.FiberwiseFiber
+\import InfCat.Localization.Realization
+\import InfCat.Localization.WeaklyContractible
+\import Logic
+\import Logic.Unique
+\open theoremA
+
+-- | The geometric realization of the comma `q ↓ b`, covariantly in {b}.
+\func RealizedComma.{u} {X B : \Cat u} (q : X ->⁺ B) (b :⁺ B) : \Type u
+  => Straight.{u} (leftFib q) (small q) b
+  \where \protected {
+    -- | The total category of the left fibration of realizations of commas.
+    \func Tot.{u} {X B : \Cat u} (q : X ->⁺ B) : \Cat u
+      => FibLoc (freeProj q) (AllWeakEq q)
+
+    -- | The left fibration of realizations of commas.
+    \func Fam.{u} {X B : \Cat u} (q : X ->⁺ B) (b :⁺ B) : \Cat
+      => FibLocFam (freeProj q) (AllWeakEq q) b
+
+    \lemma fam-isLocalization.{u} {X B : \Cat u} (q : X ->⁺ B) (b : B)
+      : IsLocalization {MaxCatWeakEq (LeftComma q b)} {Fiber (fibLocProj (freeProj q) (AllWeakEq q)) b}
+                       (\lam s => (localize (TotWeakEq (freeProj q) (AllWeakEq q)) (b, s), idp))
+      => isLocalization-transfer' {MaxCatWeakEq (LeftComma q b)} {MaxCatWeakEq (Fiber (freeProj q) b)}
+           (fibLoc-fiber (freeProj-cocartesian q) (allWeakEq-stable q) b) (fibers-total-hequiv {B} {FreeCocart q} b) idHEquiv
+           (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w))
+
+    \lemma grpd.{u} {X B : \Cat u} (q : X ->⁺ B) (b : B) : IsGroupoid (Fam q b)
+      => \have u => IsLocalization.unique (localize-isLocalization {MaxCatWeakEq (LeftComma q b)}) (fam-isLocalization q b)
+         \in hequiv-groupoid u.3 realization-groupoid
+
+    \lemma leftFib.{u} {X B : \Cat u} (q : X ->⁺ B) : IsLeftFib (Fam q)
+      => lift-IsLeftFib (grpd q) (\lam d => cocartesianFib-lift {B} {Fam q} (fibLoc-cocartesian (freeProj-cocartesian q) (allWeakEq-stable q)) d)
+
+    \lemma small.{u} {X B : \Cat u} (q : X ->⁺ B) (b : B) : IsSmall.{u} (Fam q b)
+      => fiber-small.{u} (fibLocProj (freeProj q) (AllWeakEq q)) b (grpd q b)
+      \where
+        \lemma fiber-small.{u} {E B : \Cat u} (p : E ->⁺ B) (b : B) (g : IsGroupoid (Fiber p b)) : IsSmall.{u} (Fiber p b)
+          => IsSmall.fromGroupoid g {\Sigma (e : E) (p e = b)} \new QEquiv {\Sigma (e : E) (p e = b)} {Fiber p b} {
+               | f s => ((s.1, s.2) : Fiber p b)
+               | ret t => (t.1, t.2)
+               | ret_f _ => idp
+               | f_sec _ => idp
+             }
+
+    -- | The passage to the straightening is an equivalence.
+    \func str.{u} {X B : \Cat u} {q : X ->⁺ B} {b :⁺ B} (r :⁺ Fam.{u} q b) : RealizedComma.{u} q b
+      => Straight.toStraight.{u} {B} {Fam.{u} q} {leftFib.{u} q} {small.{u} q} {b} r
+
+    \lemma str-equiv.{u} {X B : \Cat u} {q : X ->⁺ B} {b : B} : IsHEquiv {Fam.{u} q b} {RealizedComma.{u} q b} (\lam r => str r)
+      => inP \new HQEquiv {
+        | finv => Straight.fromStraight
+        | finv_f _ => idp
+        | f_finv r => Straight.toStraight_fromStraight r
+      }
+  }
+
+\lemma realizedComma-leftFib.{u} {X B : \Cat u} {q : X ->⁺ B} : IsLeftFib (\lam b => RealizedComma.{u} q b)
+  => leftFib-pullback (\lam b => RealizedComma.{u} q b) universe-leftFib
+
+-- | The class of an object of the comma.
+\func toRealized.{u} {X B : \Cat u} {q : X ->⁺ B} {b :⁺ B} (s :⁺ \Sigma⁺ (x : X) (q x ~> b)) : RealizedComma.{u} q b
+  => RealizedComma.str.{u} (localize (TotWeakEq (freeProj q) (AllWeakEq q)) (b, s), idp)
+
+-- | {toRealized} is the localization of the comma at all arrows.
+\lemma toRealized-isLocalization.{u} {X B : \Cat u} {q : X ->⁺ B} {b : B}
+  : IsLocalization {MaxCatWeakEq (LeftComma q b)} {RealizedComma q b} (\lam s => toRealized s)
+  => isLocalization-transfer {MaxCatWeakEq (LeftComma q b)} {MaxCatWeakEq (LeftComma q b)} (RealizedComma.fam-isLocalization q b) idHEquiv
+       {\lam r => RealizedComma.str.{u} {X} {B} {q} {b} r} RealizedComma.str-equiv (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w))
+
+-- | The total functor of {toRealized} is initial.
+\lemma toRealized-initial.{u} {X B : \Cat u} {q : X ->⁺ B}
+  : IsInitialFunctor {FreeTot q} {\Sigma⁺ (b : B) (RealizedComma.{u} q b)} (\lam s => (s.1, toRealized s.2))
+  => initialFunctor-comp {FreeTot q} {RealizedComma.Tot q} {\Sigma⁺ (b : B) (RealizedComma.{u} q b)}
+       {localize (TotWeakEq (freeProj q) (AllWeakEq q))} {\lam e => (fibLocProj (freeProj q) (AllWeakEq q) e, RealizedComma.str.{u} (e, idp))} (localization-initialFunctor localize-isLocalization)
+       (hequiv-initialFunctor $ IsHEquiv.trans {_} {\Sigma⁺ (b : B) (RealizedComma.Fam.{u} q b)} {\Sigma⁺ (b : B) (RealizedComma.{u} q b)}
+         (fibers-sigma-hequiv (fibLocProj (freeProj q) (AllWeakEq q))) {\lam s => (s.1, RealizedComma.str.{u} s.2)}
+         (leftFib-fiberwise-equiv (RealizedComma.leftFib.{u} q) realizedComma-leftFib (\lam s => RealizedComma.str.{u} s.2) (\lam _ => IsHEquiv.toIsEquiv (RealizedComma.str-equiv {X} {B} {q}))))
+
+-- | Transport along {t} sends the class of `(x,g)` to the class of `(x,g')` for every triangle of {g}, {t} and {g'}.
+\sfunc toRealized-natural.{u} {X B : \Cat u} {q : X ->⁺ B} {b b' : B} {t : b ~> b'} {x :⁺ X} {g :⁺ q x ~> b} {g' :⁺ q x ~> b'}
+                              (h :⁺ DPath (\lam i => q x ~> t i) g g')
+  : ~>_-> (dmap (\lam b => RealizedComma.{u} q b) t) (toRealized {X} {B} {q} (x,g)) = toRealized {X} {B} {q} (x,g')
+  => coe+-dpath (dpath \lam i => toRealized {X} {B} {q} {t i} (x, h i))
+
+-- | The comma is weakly contractible if and only if its realization is contractible.
+\lemma realizedComma-contr.{u} {X B : \Cat u} {q : X ->⁺ B} {b : B} : Contr (RealizedComma.{u} q b) <-> IsWeaklyContractible (LeftComma q b)
+  => (\lam c => weaklyContractible<->localization.2 $ isLocalization-transfer {MaxCatWeakEq (LeftComma q b)} {MaxCatWeakEq (LeftComma q b)} toRealized-isLocalization idHEquiv
+                 {\lam _ => ()} (type-hequiv {RealizedComma.{u} q b} {\Sigma} {\lam _ => ()} (contr-equiv c (Contr.make () \lam _ => idp))) (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w)),
+      \lam w => \let e => IsLocalization.unique {MaxCatWeakEq (LeftComma q b)} toRealized-isLocalization (weaklyContractible<->localization.1 w)
+               \in Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (IsHEquiv.toIsEquiv e.3))) (Contr.make () \lam _ => idp))

@@ -1,0 +1,200 @@
+{- | Commas of categories of spans over a fibration.
+ -
+ -   Let {t} be an arrow of an ∞-category {K} of fibrant objects. An object of {SpanTriangle} is a trivial fibration `z ~> a`
+ -   with a commutative triangle from {z} to {t}. If {t} is a fibration, then the realization `b ↦ ‖u ↓ b‖` of the commas
+ -   of the functor {u} from {SpanTriangle} to spans from {a} to the target of {t} inverts all arrows ({spanTriangle-inverts}).
+ -   So Quillen's Theorem B applies to {u}.
+ -
+ -   Proof. For a span {b} with the right arrow `g : z ~> t dright`, the comma `u ↓ b` is the category of trivial fibrations over {a}
+ -   with an arrow over {a} into the base change of {t} along {g} ({realizedComma-forget-iso'}).
+ -   This base change is a fibration over {a}, and an arrow of spans induces a weak equivalence between them ({weakEq-baseChange}).
+ -   Finally, the realization of the category of trivial fibrations with an arrow into a fibration over {a} inverts weak equivalences
+ -   by {span-inverts} for the category of fibrations over {a} ({trivFib-over-inverts}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.CartesianArrow
+\import InfCat.Fibration.Contravariant.CartesianMap
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaBaseChange
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaProduct
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaTransfer
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.RelativeProduct
+\import InfCat.Limit.Product
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pullback.PullbackSlice
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Fibrant.Brown
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Span
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.Slice
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The realization of the category of trivial fibrations over {a} with an arrow into a fibration {c} over {a} inverts weak equivalences in {c}.
+\lemma trivFib-over-inverts.{u} {K : FibrantCat.{u}} {a : K} {c c' : \Sigma⁺ (z : K) (z ~> a)} (cf : K.isFib c.2) (cf' : K.isFib c'.2) {k : c ~> c'}
+                                (kw : K.isWeakEq (\lam i => (k i).1))
+  : IsIso (dmap (\lam c => RealizedComma.{u} (TrivFib.over {K} {a}) c) k)
+  => \let | x : Fib K a => FullSubCat.make c ((sliceFibrationCat.fibrant-char {K} {a} {K.all-fibrant a}).2 cf)
+          | x' : Fib K a => FullSubCat.make c' ((sliceFibrationCat.fibrant-char {K} {a} {K.all-fibrant a}).2 cf')
+          | k' : x ~> x' => IsEquiv.ret (FullSubCat.inc-ff x x') k
+          | ke : dmap (\lam (x :⁺ Fib K a) => FullSubCat.inc x) k' = k => IsEquiv.f_ret (FullSubCat.inc-ff x x')
+          | kw' : isWeakEq {Fib K a} k' => transportInv (\lam (k : c ~> c') => K.isWeakEq (\lam i => (k i).1)) ke kw
+     \in transport (\lam (k : c ~> c') => IsIso (dmap (\lam c => RealizedComma.{u} (TrivFib.over {K} {a}) c) k)) ke $
+           (realizedComma-commaMap (map-equiv {K} {a}) {TrivFib.source {Fib K a}} {TrivFib.over {K} {a}} {\lam x => FullSubCat.inc x} FullSubCat.inc-ff map-char k').1
+             ((span-inverts {Fib K a} {ClassOfFibrations.terminal {Fib K a}}).hfunc-we kw')
+  \where {
+    -- | The category of fibrations over {a}.
+    \func Fib.{u} (K : FibrantCat.{u}) (a : K) : FibrantCat.{u}
+      => FibrantPart (sliceFibrationCat K (K.all-fibrant a))
+
+    \func top.{u} (K : FibrantCat.{u}) (a : K) : Fib K a
+      => ClassOfFibrations.terminal {Fib K a}
+
+    -- | The arrow to the terminal object is the structure map.
+    \sfunc toTop-char.{u} {K : FibrantCat.{u}} {a : K} {x : Fib K a} (h : x ~> top K a) : dpath (\lam i => (FullSubCat.inc (h i)).1) = (FullSubCat.inc x).2
+      => inv comp_idd-right *> SliceCat.hom-triangle {K} {a} {FullSubCat.inc x} {a,idd} (dmap FullSubCat.inc h)
+
+    -- | Trivial fibrations over the terminal object of {Fib} are trivial fibrations over {a}.
+    \sfunc map-data.{u} {K : FibrantCat.{u}} {a : K}
+      : \Sigma (h : TrivFib (Fib K a) (top K a) ->⁺ TrivFib K a) (\Pi (i :⁺ TrivFib (Fib K a) (top K a)) -> TrivFib.over (h i) = FullSubCat.inc (TrivFib.source {Fib K a} i))
+      => FullSubCat.isMax {_} {_} {_} {\lam i => FullSubCat.inc (TrivFib.source {Fib K a} i)} \lam i =>
+          ((sliceFibrationCat.fibrant-char {K} {a} {K.all-fibrant a}).1 (FullSubCat.inc-con {_} {_} {TrivFib.source {Fib K a} i}),
+           transport (\lam h => K.isWeakEq h) (toTop-char (TrivFib.over {Fib K a} i).2) (TrivFib.isTriv {Fib K a} i).2)
+
+    \func map.{u} {K : FibrantCat.{u}} {a : K} (i :⁺ TrivFib (Fib K a) (top K a)) : TrivFib K a
+      => map-data.1 i
+
+    \func map-char.{u} {K : FibrantCat.{u}} {a : K} (i :⁺ TrivFib (Fib K a) (top K a)) : TrivFib.over (map i) = FullSubCat.inc (TrivFib.source {Fib K a} i)
+      => map-data.2 i
+
+    \lemma source-ff.{u} {K : FibrantCat.{u}} {t : K} (tt : IsTerminal t) : IsFFMap (TrivFib.source {K} {t})
+      => ffMap-comp FullSubCat.inc-ff (ff-surj-equiv.2 (rightFib-contr-equiv (hom-rightFib t) tt)).1
+
+    \lemma map-equiv.{u} {K : FibrantCat.{u}} {a : K} : IsHEquiv (map {K} {a})
+      => ff-surj-equiv.1 (ffMap-leftFactor FullSubCat.inc-ff $ transportInv IsFFMap (funExt+ map-char) $
+                            ffMap-comp (source-ff {Fib K a} (ClassOfFibrations.terminal-isTerminal {Fib K a})) FullSubCat.inc-ff,
+           \lam j =>
+             \let | x : Fib K a => FullSubCat.make (TrivFib.over j) ((sliceFibrationCat.fibrant-char {K} {a} {K.all-fibrant a}).2 (TrivFib.isTriv j).1)
+                  | h : x ~> top K a => ClassOfFibrations.toTerminal {Fib K a} x
+                  | i : TrivFib (Fib K a) (top K a) => FullSubCat.make (x,h) (FibrantCat.all-fibrant {Fib K a} x, transportInv (\lam h => K.isWeakEq h) (toTop-char h) (TrivFib.isTriv j).2)
+             \in inP (i, ((IsFFMap.isObEmbedding FullSubCat.inc-ff).isEmb _ _).sec (map-char i)))
+  }
+
+{- | The category of trivial fibrations `z ~> a` with an arrow from the identity of `z` to {t}, that is, a commutative triangle from `z` to {t}.
+ -   The arrow is a family `s` such that `s k i` is an arrow from `z` to `t i` in the direction `k`.
+ -}
+\func SpanTriangle.{u} (K : FibrantCat.{u}) (a : K) (t : DI ->⁺ K) : \Cat u
+  => LeftComma.{u} {TrivFib K a} {DI ->⁺ K} (\lam j _ => TrivFib.source j) t
+  \where {
+    -- | The span to the target of {t}.
+    \func cod.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} (s :⁺ SpanTriangle K a t) : Span K a (t dright)
+      => (s.1, dpath \lam k => s.2 k dright)
+
+    -- | The span to the source of {t}.
+    \func dom.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} (s :⁺ SpanTriangle K a t) : Span K a (t dleft)
+      => (s.1, dpath \lam k => s.2 k dleft)
+
+    -- | A span to the source of {t} determines its composite with {t}.
+    \lemma dom-equiv.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} : IsHEquiv (dom {K} {a} {t})
+      => rightFib-fiberwise-equiv (rightFib-pullback {_} {DI ->⁺ K} (\lam (j :⁺ TrivFib K a) _ => TrivFib.source j) (hom-rightFib t))
+           (rightFib-pullback (\lam (j :⁺ TrivFib K a) => TrivFib.source j) (hom-rightFib (t dleft)))
+           (\lam s => dpath \lam k => s.2 k dleft) (\lam j => source-equiv (TrivFib.source j) t)
+
+    -- | Arrows from the identity of {r} are determined by their sources.
+    \lemma source-equiv {C : \Cat} (r : C) (t : DI ->⁺ C) : IsEquiv {(\lam _ => r) ~> {DI ->⁺ C} t} {r ~> t dleft} (\lam h => dpath \lam k => h k dleft)
+      => IsEquiv.trans {_} {\Sigma (b : r ~> t dleft) (\Sigma (c : r ~> t dright) (DPath (\lam i => r ~> t i) b c))} {_}
+           {\lam (h : (\lam (_ :⁺ DI) => r) ~> {DI ->⁺ C} t) => (dpath \lam k => h k dleft, (dpath \lam k => h k dright, dpath \lam i => dpath \lam k => h k i))}
+           (inP \new QEquiv {
+             | ret s => dpath \lam k i => s.2.2 i k
+             | ret_f _ => idp
+             | f_sec _ => idp
+           }) {__.1} (inP (contr-right \lam b => segal-contr.flipped b (dpath t)))
+  }
+
+-- | If {t} is a fibration, then the realization of commas of {SpanTriangle.cod} inverts all arrows.
+\lemma spanTriangle-inverts.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} (tf : K.isFib t)
+  : InvertsWeakEq {MaxCatWeakEq (Span K a (t dright))} (\lam v => RealizedComma.{u} (SpanTriangle.cod {K} {a} {t}) v) \cowith
+  | hfunc-we {e} _ => \case liftProduct {K} {a} (dpath t) tf (e dleft), liftProduct {K} {a} (dpath t) tf (e dright) \with {
+      | inP (t0,f0,g0), inP (t1,f1,g1) =>
+          (realizedComma-commaMap {OverObject.{u} {Span K a (t dright)} {\Sigma⁺ (c : K) (c ~> t dright)} (\lam v => commaSlice (TrivFib.source {K} {a}) (t dright) v) (t dleft, dpath t)} {SpanTriangle K a t} {Span K a (t dright)} {Span K a (t dright)}
+             {fromOver} fromOver-equiv {__.1} {SpanTriangle.cod} {\lam v => v} (\lam x y => inP idEquiv) (\lam _ => idp) (dpath e)).1 $
+          realizedComma-forget-iso' {Span K a (t dright)} {FibOver K a (t dright)} {\Sigma⁺ (c : K) (c ~> t dright)} {toFibOver} (ffMap-total {_} {\Sigma⁺ (z : K) (z ~> a)} {TrivFib.over} FullSubCat.inc-ff \lam s => s.1 ~> t dright)
+            {\lam s => (s.1.1, s.2)} {t dleft, dpath t} {_} {_} {dpath e} t0 t1 \lam n n1 n2 =>
+              (realizedComma-transfer {FibOver K a (t dright)} {Span K a (t dright)} {TrivFib K a} {FibOver K a (t dright)} {\Sigma⁺ (z : K) (z ~> a)} {toFibOver} {TrivFib.over} {\lam y => y} {__.1}
+                 (\lam y s => (s.1.1, dpath \lam i => (s.2 i).1)) n (overComma-equiv TrivFib.over __.1 (t dright) t0.1) (overComma-equiv TrivFib.over __.1 (t dright) t1.1)).2 $
+              trivFib-over-inverts f0 f1 {dpath \lam i => (n i).1} (products-weakEq {K} {a} {t dright} {t dleft, dpath t} {e dleft} {e dright} t0 t1 g1 (dpath e) n n1 n2)
+    }
+  \where {
+    -- | An object of the category of spans with an arrow into {t} is a span to the source of {t}.
+    \func fromOver.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} (s :⁺ OverObject.{u} {Span K a (t dright)} {\Sigma⁺ (c : K) (c ~> t dright)} (\lam v => commaSlice (TrivFib.source {K} {a}) (t dright) v) (t dleft, dpath t)) : SpanTriangle K a t
+      => (s.1.1, dpath \lam k i => realizedComma-iso.triangle (TrivFib.source {K} {a}) (dpath t) s i k)
+
+    \lemma fromOver-equiv.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} : IsHEquiv (fromOver {K} {a} {t})
+      => IsHEquiv.leftFactor {OverObject.{u} {Span K a (t dright)} {\Sigma⁺ (c : K) (c ~> t dright)} (\lam v => commaSlice (TrivFib.source {K} {a}) (t dright) v) (t dleft, dpath t)}
+           {SpanTriangle K a t} {Span K a (t dleft)} {fromOver} {SpanTriangle.dom} SpanTriangle.dom-equiv (realizedComma-iso.dom-equiv (TrivFib.source {K} {a}) (dpath t))
+
+    -- | Objects of the slice over {a} with an arrow into {y}.
+    \func FibOver.{u} (K : FibrantCat.{u}) (a y : K) : \Cat u
+      => \Sigma⁺ (s : \Sigma⁺ (z : K) (z ~> a)) (s.1 ~> y)
+
+    \func toFibOver.{u} {K : FibrantCat.{u}} {a y : K} (s :⁺ Span K a y) : FibOver K a y
+      => (TrivFib.over s.1, s.2)
+
+    -- | Every arrow of {FibOver} is cartesian for the projection to the slice over {y}.
+    \lemma fibOver-cartesian.{u} {K : FibrantCat.{u}} {a y : K} {v w : FibOver K a y} (f : v ~> w) : IsCartesianArrow {FibOver K a y} {\Sigma⁺ (c : K) (c ~> y)} (\lam s => (s.1.1, s.2)) f
+      => cartesianArrow-funCancel {FibOver K a y} {\Sigma⁺ (c : K) (c ~> y)} {K} {\lam s => (s.1.1, s.2)} {__.1}
+           (SliceCat.forget-cartesian (dmap (\lam (s :⁺ FibOver K a y) => ((s.1.1, s.2) : \Sigma⁺ (c : K) (c ~> y))) f))
+           (cartesianArrow-funComp {FibOver K a y} {\Sigma⁺ (z : K) (z ~> a)} {K} {__.1} {__.1}
+              (rightFib-cartesianArrow (rightFib-pullback (\lam (s :⁺ \Sigma⁺ (z : K) (z ~> a)) => s.1) (hom-rightFib y)) f) (SliceCat.forget-cartesian _))
+
+    -- | Products with a fibration in the slice are given by base change.
+    \lemma fib-product.{u} {K : FibrantCat.{u}} {y y' : K} {t : y' ~> y} (tf : K.isFib t) (w : SliceCat y)
+      : ∃ (c : ProductCone w ((y',t) : SliceCat y)) (K.isFib (\lam i => (c.2 i).1))
+      => \case K.fib-cover tf w \with {
+           | inP (s,e) => inP $ transport (\lam (w : SliceCat y) => \Sigma (c : ProductCone w ((y',t) : SliceCat y)) (K.isFib (\lam i => (c.2 i).1))) e
+               ((IsPullbackSquare.sliceSquare s.1.2 dleft dleft, dpath (IsPullbackSquare.sliceSquare s.1.2 dleft), dpath \lam l => IsPullbackSquare.sliceSquare s.1.2 l dleft, (IsPullbackSquare.product-char s.1.2).1 s.2),
+                K.fib-baseChange s.2 tf)
+         }
+
+    -- | Products with a fibration lift to fibrations over {a}.
+    \lemma liftProduct.{u} {K : FibrantCat.{u}} {a y y' : K} (t : y' ~> y) (tf : K.isFib t) (v : Span K a y)
+      : ∃ (r : RelativeProduct {FibOver K a y} {\Sigma⁺ (c : K) (c ~> y)} (\lam s => (s.1.1, s.2)) (y',t) (toFibOver v)) (K.isFib r.1.1.2) (K.isFib (\lam i => (r.2 i).1.1))
+      => \case fib-product tf (commaSlice (TrivFib.source {K} {a}) y v) \with {
+           | inP (c,cf) =>
+             \let | f : c.1.1 ~> TrivFib.source v.1 => dpath \lam i => (c.2 i).1
+                 | q => (SliceCat.triangle-contr f (TrivFib.over v.1).2).center
+                 | qc : q.1 = comp f (TrivFib.over v.1).2 => inv (SliceCat.hom-triangle {K} {a} {c.1.1, q.1} {TrivFib.over v.1} (dpath \lam i => (f i, q.2 i)))
+                 | r : FibOver K a y => ((c.1.1, q.1), c.1.2)
+                 | eps : r ~> toFibOver v => dpath \lam i => ((f i, q.2 i), (c.2 i).2)
+             \in inP ((r, eps, c.3, fibOver-cartesian eps, c.4), transportInv (\lam h => K.isFib h) qc (K.fib-comp cf (TrivFib.isTriv v.1).1), cf)
+         }
+
+    -- | The arrow of products induced by an arrow of spans is a weak equivalence.
+    \lemma products-weakEq.{u} {K : FibrantCat.{u}} {a y : K} {d : \Sigma⁺ (c : K) (c ~> y)} {v0 v1 : Span K a y}
+      (t0 : RelativeProduct {FibOver K a y} {\Sigma⁺ (c : K) (c ~> y)} (\lam s => (s.1.1, s.2)) d (toFibOver v0))
+      (t1 : RelativeProduct {FibOver K a y} {\Sigma⁺ (c : K) (c ~> y)} (\lam s => (s.1.1, s.2)) d (toFibOver v1))
+      (g1 : K.isFib (\lam i => (t1.2 i).1.1)) (h : v0 ~> v1) (n : t0.1 ~> t1.1) (n1 : comp n t1.2 = comp t0.2 (dmap toFibOver h))
+      (n2 : comp (dmap (\lam (s :⁺ FibOver K a y) => ((s.1.1, s.2) : \Sigma⁺ (c : K) (c ~> y))) n) t1.3 = t0.3) : K.isWeakEq (\lam i => (n i).1.1)
+      => \let | S : \Cat u => \Sigma⁺ (c : K) (c ~> y)
+              | E (s :⁺ FibOver K a y) : S => (s.1.1, s.2)
+              | w : E (toFibOver v0) ~> E (toFibOver v1) => dpath \lam i => E (toFibOver (h i))
+              | we : K.isWeakEq (\lam i => (w i).1) => K.we-left (TrivFib.isTriv v1.1).2 $
+                       transportInv (\lam h => K.isWeakEq h) (SliceCat.hom-triangle {K} {a} {TrivFib.over v0.1} {TrivFib.over v1.1} (dpath \lam i => TrivFib.over (h i).1)) (TrivFib.isTriv v0.1).2
+              | ne : dmap E n = productMap t0.5 t1.5 w => IsProduct.pair-unique t1.5
+                       (inv (dmap_comp E {t0.1} {t1.1} {toFibOver v1} {n} {t1.2}) *> pmap (dmap E) n1 *> dmap_comp E {t0.1} {toFibOver v0} {toFibOver v1} {t0.2} {dmap toFibOver h} *> inv (IsProduct.pair-beta1 t1.5)) (n2 *> inv (IsProduct.pair-beta2 t1.5))
+         \in transportInv (\lam (g : E t0.1 ~> E t1.1) => K.isWeakEq (\lam i => (g i).1)) ne $
+              productMap-weakEq t0.5 t1.5 g1 {w} we
+  }

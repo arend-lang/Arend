@@ -1,0 +1,99 @@
+{- | Products relative to a functor `E : S ->⁺ D`.
+ -
+ -   Let {d} be an object of {D} and {v} an object of {S}. Suppose that there is an {E}-cartesian arrow `eps : r ~> v` such that
+ -   `E r` is a product of `E v` and {d} via `dmap E eps` and some `p2`. Then `(r, p2, eps)` is a terminal object
+ -   of the category of triples `(w, E w ~> d, w ~> v)` ({relativeProduct-terminal}): arrows into it from `w` are pairs of arrows
+ -   `w ~> v` and `E w ~> d` ({relativeProduct-terminal.pair-equiv}).
+ -   Equivalently, `(r, p2)` is couniversal among the objects over {v} ({relativeProduct-univ}).
+ -   If this holds for every {v}, then the projection of `Σ (w : S) (E w ~> d)` to {S} is initial by Theorem A ({relativeProduct-initial}).
+ -}
+
+\import Equiv
+\import Equiv.Fiber
+\import Equiv.Path
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.CartesianMap
+\import InfCat.Fibration.TestObject
+\import InfCat.Functor.Initial
+\import InfCat.Functor.TheoremA
+\import InfCat.Limit.Product
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Slice
+\import InfCat.Square
+\import Logic
+\import Logic.Unique
+\import Meta
+
+-- | A lift of the product with {d} along {E}: an {E}-cartesian arrow `eps` into {v} whose image is a product projection.
+\type RelativeProduct {S D : \Cat} (E : S ->⁺ D) (d : D) (v : S) : \Type
+  => \Sigma (r : S) (eps : r ~> v) (p2 : E r ~> d) (IsCartesianArrow E eps) (IsProduct (dmap E eps) p2)
+
+-- | The lift of the product is a terminal object of the category of triples `(w, E w ~> d, w ~> v)`.
+\lemma relativeProduct-terminal {S D : \Cat} {E : S ->⁺ D} {d : D} {v : S} (t : RelativeProduct E d v)
+  : IsTerminal {\Sigma⁺ (t : \Sigma⁺ (w : S) (E w ~> d)) (t.1 ~> v)} ((t.1, t.3), t.2)
+  => \lam ((w,b),m) => Contr.Contr_QEquiv (symQEquiv (split {S} {D} {E} {d} {v} b m t.3 t.2)) $
+       Contr.Contr_QEquiv (symQEquiv $ sigma-right \lam k => later $ transQEquiv (IsEquiv.toQEquiv (parts {S} {D} {E} b m t.3 t.2 k)) prod-path) $
+         IsEquiv=>contrFibers (pair-equiv t w) (comp m idd, comp b idd)
+  \where {
+    \func split {S D : \Cat} {E : S ->⁺ D} {d : D} {v w r : S} (b : E w ~> d) (m : w ~> v) (p2 : E r ~> d) (eps : r ~> v)
+      : QEquiv {((w,b),m) ~> {\Sigma⁺ (t : \Sigma⁺ (w : S) (E w ~> d)) (t.1 ~> v)} ((r,p2),eps)}
+               {\Sigma (k : w ~> r) (\Sigma (DPath (\lam i => k i ~> v) m eps) (DPath (\lam i => E (k i) ~> d) b p2))} \cowith
+      | f p => (dpath \lam i => (p i).1.1, (dpath \lam i => (p i).2, dpath \lam i => (p i).1.2))
+      | ret s => dpath \lam i => ((s.1 i, s.2.2 i), s.2.1 i)
+      | ret_f _ => idp
+      | f_sec _ => idp
+
+    -- | The two families of triangles over {k} are commutative triangles.
+    \lemma parts {S D : \Cat} {E : S ->⁺ D} {d : D} {v w r : S} (b : E w ~> d) (m : w ~> v) (p2 : E r ~> d) (eps : r ~> v) (k : w ~> r)
+      : IsEquiv {\Sigma (DPath (\lam i => k i ~> v) m eps) (DPath (\lam i => E (k i) ~> d) b p2)}
+                {\Sigma (comp k eps = comp m idd) (comp (dmap E k) p2 = comp b idd)}
+                (\lam s => (~>-natural {SliceCat v} __.2 {w,m} {r,eps} {dpath \lam i => (k i, s.1 i)},
+                            ~>-natural {SliceCat d} __.2 {E w, b} {E r, p2} {dpath \lam i => (E (k i), s.2 i)}))
+      => IsProduct.equiv-preserve.pairEquiv (SliceCat.triangle-equiv m eps k) (SliceCat.triangle-equiv b p2 (dmap E k))
+
+    \func prod-path {A B : \Type} {x y : \Sigma A B} : QEquiv {\Sigma (x.1 = y.1) (x.2 = y.2)} {x = y} \cowith
+      | f s => path \lam i => (s.1 i, s.2 i)
+      | ret p => (path \lam i => (p i).1, path \lam i => (p i).2)
+      | ret_f _ => idp
+      | f_sec _ => idp
+
+    -- | Arrows into the lift are pairs of arrows into {v} and {d}.
+    \lemma pair-equiv {S D : \Cat} {E : S ->⁺ D} {d : D} {v : S} (t : RelativeProduct E d v) (w : S)
+      : IsEquiv {w ~> t.1} {\Sigma (w ~> v) (E w ~> d)} (\lam k => (comp k t.2, comp (dmap E k) t.3))
+      => IsEquiv.trans (cartesianArrowAt-fiber.gap-equiv {S} {D} {E} {w} {t.1} {v} {t.2} (t.4 w)) $
+           esigma-right (\lam (m : w ~> v) (s : \Sigma (g : E w ~> E t.1) (dmap E m = comp g (dmap E t.2))) => comp s.1 t.3) \lam m =>
+             IsEquiv.trans {\Sigma (g : E w ~> E t.1) (dmap E m = comp g (dmap E t.2))} {\Sigma (s : \Sigma (E w ~> E v) (E w ~> d)) (dmap E m = s.1)} {E w ~> d}
+               {\lam s => ((comp s.1 (dmap E t.2), comp s.1 t.3), s.2)}
+               (inP (qsigma-left {_} {_} {\lam (s : \Sigma (E w ~> E v) (E w ~> d)) => dmap E m = s.1} (IsEquiv.toQEquiv (t.5 (E w))))) {\lam s => s.1.2}
+               (inP \new QEquiv {
+                 | ret b => ((dmap E m, b), idp)
+                 | ret_f s => \case \elim s \with { | ((_, b), idp) => idp }
+                 | f_sec _ => idp
+               })
+  }
+
+{- | The lift `r` of the product with its projection to {d} is a couniversal arrow to {v}:
+ -   arrows into it in the category of objects `w` with an arrow `E w ~> d` are arrows `w ~> v`.
+ -}
+\lemma relativeProduct-univ {S D : \Cat} {E : S ->⁺ D} {d : D} {v : S} (t : RelativeProduct E d v) (z : \Sigma⁺ (w : S) (E w ~> d))
+  : IsEquiv {z ~> {\Sigma⁺ (w : S) (E w ~> d)} (t.1, t.3)} {z.1 ~> v} (\lam h => comp (dpath \lam i => (h i).1) t.2)
+  => contrFibers=>IsEquiv \lam m => Contr.Contr_QEquiv
+       (transQEquiv {(z,m) ~> {\Sigma⁺ (t : \Sigma⁺ (w : S) (E w ~> d)) (t.1 ~> v)} ((t.1, t.3), t.2)}
+          (\new QEquiv {_} {\Sigma (h : z ~> {\Sigma⁺ (w : S) (E w ~> d)} (t.1, t.3)) (DPath (\lam i => (h i).1 ~> v) m t.2)} {
+            | f k => (dpath \lam i => (k i).1, dpath \lam i => (k i).2)
+            | ret s => dpath \lam i => (s.1 i, s.2 i)
+            | ret_f _ => idp
+            | f_sec _ => idp
+          })
+          (sigma-right \lam (h : z ~> {\Sigma⁺ (w : S) (E w ~> d)} (t.1, t.3)) => transQEquiv (IsEquiv.toQEquiv (SliceCat.triangle-equiv m t.2 (dpath \lam i => (h i).1))) (pathConcatEquiv-right comp_idd-right)))
+       (relativeProduct-terminal t (z,m))
+
+-- | If products with {d} lift along {E}, then the category of objects of {S} with an arrow `E w ~> d` is initial over {S}.
+\lemma relativeProduct-initial.{u} {S D : \Cat u} {E : S ->⁺ D} {d : D} (h : \Pi (v : S) -> TruncP (RelativeProduct E d v))
+  : IsInitialFunctor (\lam (t :⁺ \Sigma⁺ (w : S) (E w ~> d)) => t.1)
+  => theoremA _ \lam v => \case h v \with {
+       | inP t => terminal-weaklyContractible (relativeProduct-terminal t)
+     }

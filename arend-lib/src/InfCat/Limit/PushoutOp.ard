@@ -27,7 +27,7 @@
 \import InfCat.Fibration.Univalence.Straightening
 \import InfCat.Fibration.Univalence.TransportTriangle
 \import InfCat.Interval
-\import InfCat.Limit.OpPullback
+\import InfCat.Limit.Pullback.OpPullback
 \import InfCat.Limit.Pullback
 \import InfCat.Limit.Pushout
 \import InfCat.Opposite

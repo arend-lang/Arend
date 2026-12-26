@@ -79,6 +79,16 @@
       | idp, idp => transport (\lam (c : CovLift B (a, a, idd, b)) => IsIso {\Sigma⁺ (x : A) (B x)} (dpath \lam i => (idd {A} {a} i, c.2 i)))
                               (isContr=>isProp (Bf (a, a, idd, b)) (b, idd) c) idd-iso
 
+-- | {leftFib-coslice-equiv} as an equivalence of categories: coslices of the total category are coslices of the base.
+\lemma leftFib-coslice-hequiv {A : \Cat} {B : A ->⁺ \Cat} (Bf : IsLeftFib B) (e : \Sigma⁺ (a : A) (B a))
+  : IsHEquiv {\Sigma⁺ (e' : \Sigma⁺ (a : A) (B a)) (e ~> e')} {\Sigma⁺ (a' : A) (e.1 ~> a')} (\lam w => (w.1.1, dpath \lam i => (w.2 i).1))
+  => IsHEquiv.trans {\Sigma⁺ (e' : \Sigma⁺ (a : A) (B a)) (e ~> e')} {\Sigma⁺ (d : \Sigma⁺ (a' : A) (e.1 ~> a')) (CovLift B (e.1, d.1, d.2, e.2))} {_} {\lam w => ((w.1.1, dpath \lam i => (w.2 i).1), (w.1.2, dpath \lam i => (w.2 i).2))}
+       (inP \new HQEquiv {
+         | finv d => ((d.1.1, d.2.1), dpath \lam i => (d.1.2 i, d.2.2 i))
+         | finv_f _ => idp
+         | f_finv _ => idp
+       }) {__.1} (IsHEquiv.fromFib {\Sigma⁺ (a' : A) (e.1 ~> a')} {\lam d => CovLift B (e.1, d.1, d.2, e.2)} (\lam d => leftFib-lift Bf (e.1, d.1, d.2, e.2)) (\lam {d} {_} {_} => leftFib-lift-unique Bf {(e.1, d.1, d.2, e.2)}))
+
 -- | A functor whose fibers form a left fibration is conservative.
 \lemma leftFib-conservative {E A : \Cat} {p : E ->⁺ A} (pf : IsLeftFib (Fibers p)) : IsConservative p
   => \lam {x} {y} {r} ri => dmap_IsIso (\lam (s :⁺ \Sigma⁺ (a : A) (Fibers p a)) => s.2.1)

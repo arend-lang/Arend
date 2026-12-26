@@ -53,6 +53,11 @@
                                     (sigma-Contr (gt (f dright)) \lam b => isProp=>PathContr _ (isContr=>isProp (gt (f dleft))) (comp (dpath f) b) (comp a (dpath g))))
 
 -- | An ∞-category with a terminal object.
-\class HCatWithTerminal \extends BaseHCat
+\class HCatWithTerminal \extends BaseHCat {
   | terminal : C
   | terminal-isTerminal : IsTerminal terminal
+
+  -- | The arrow to the terminal object.
+  \func toTerminal (x : C) : x ~> terminal
+    => (terminal-isTerminal x).center
+}

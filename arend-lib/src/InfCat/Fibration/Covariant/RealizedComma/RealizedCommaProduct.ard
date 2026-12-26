@@ -1,0 +1,66 @@
+{- | Realizations of commas of the projection from the category of objects with an arrow into a fixed object.
+ -
+ -   Let `f : B ->⁺ Y` be fully faithful, `E : Y ->⁺ S`, and {p} an object of {S}. Let {u} be the projection to {B} of the category
+ -   of objects {b} with an arrow `E (f b) ~> p`. If products with {p} lift along {E} ({RelativeProduct}), then the comma `u ↓ b` is
+ -   the comma of {f} over the lift of the product of `f b` with {p}. So the functor `b ↦ ‖u ↓ b‖` inverts an arrow of {B}
+ -   if the realization of the comma of {f} inverts the induced arrow of the products ({realizedComma-forget-iso}).
+ -}
+
+\import Equiv
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaTransfer
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.RelativeProduct
+\import InfCat.Rezk
+\import InfCat.Slice
+\import InfCat.Square
+\import Paths
+
+-- | The category of objects of {B} with an arrow into {p}.
+\func OverObject.{u} {B S : \Cat u} (E : B ->⁺ S) (p : S) : \Cat u
+  => \Sigma⁺ (b : B) (E b ~> p)
+
+\lemma realizedComma-forget-iso.{u} {B Y S : \Cat u} {f : B ->⁺ Y} (ff : IsFFMap f) {E : Y ->⁺ S} {p : S} {b0 b1 : B} {h : b0 ~> b1}
+  (t0 : RelativeProduct E p (f b0)) (t1 : RelativeProduct E p (f b1)) (n : t0.1 ~> t1.1)
+  (n1 : comp n t1.2 = comp t0.2 (dmap f h)) (n2 : comp (dmap E n) t1.3 = t0.3) (ni : IsIso (dmap (\lam y => RealizedComma.{u} f y) n))
+  : IsIso (dmap (\lam b => RealizedComma.{u} {OverObject (\lam b => E (f b)) p} {B} __.1 b) h)
+  => \let | K => IsEquiv.ret (SliceCat.triangle-equiv t0.3 t1.3 (dmap E n)) (n2 *> inv comp_idd-right)
+          | H => (square-equiv n (dmap f h) {t1.2} {t0.2}).ret n1
+          | X : \Cat u => OverObject E p
+          | i (a :⁺ OverObject (\lam b => E (f b)) p) : X => (f a.1, a.2)
+          | nK : ((t0.1, t0.3) : X) ~> ((t1.1, t1.3) : X) => dpath \lam j => (n j, K j)
+          | Z : \Cat u => \Sigma⁺ (x : X) (y : Y) (x.1 ~> y)
+          | z0 : Z => ((t0.1, t0.3), f b0, t0.2)
+          | z1 : Z => ((t1.1, t1.3), f b1, t1.2)
+          | k : z0 ~> z1 => dpath \lam j => ((n j, K j), f (h j), H j)
+          | iX => (realizedComma-transfer.{u} {X} {OverObject (\lam b => E (f b)) p} {B} {X} {Y} {i} {f} {\lam x => x} {__.1}
+                     (\lam x s => (s.1.1, dpath \lam j => (s.2 j).1)) nK (overComma-equiv f E p (t0.1, t0.3)) (overComma-equiv f E p (t1.1, t1.3))).2 ni
+          | iY => (realizedComma-transfer.{u} {Z} {OverObject (\lam b => E (f b)) p} {OverObject (\lam b => E (f b)) p} {X} {Y} {i} {\lam a => f a.1} {__.1} {__.2}
+                     (\lam z s => (s.1, comp (dpath \lam j => (s.2 j).1) z.3)) k (univ-equiv t0) (univ-equiv t1)).1 iX
+     \in (realizedComma-transfer.{u} {B} {OverObject (\lam b => E (f b)) p} {OverObject (\lam b => E (f b)) p} {B} {Y} {__.1} {\lam a => f a.1} {\lam b => b} {f}
+            (\lam b s => (s.1, dmap f s.2)) h (ffComma-equiv __.1 ff b0) (ffComma-equiv __.1 ff b1)).2 iY
+  \where {
+    -- | Arrows into the lift of the product with {p} over the arrow into {p} are arrows into {v}.
+    \lemma univ-equiv.{u} {B Y S : \Cat u} {f : B ->⁺ Y} {E : Y ->⁺ S} {p : S} {v : Y} (t : RelativeProduct E p v)
+      : IsHEquiv {LeftComma.{u} {OverObject (\lam b => E (f b)) p} {OverObject E p} (\lam a => (f a.1, a.2)) (t.1, t.3)}
+                 {LeftComma.{u} {OverObject (\lam b => E (f b)) p} {Y} (\lam a => f a.1) v}
+                 (\lam s => (s.1, comp (dpath \lam j => (s.2 j).1) t.2))
+      => rightFib-fiberwise-equiv (rightFib-pullback {_} {OverObject E p} (\lam a => (f a.1, a.2)) (hom-rightFib {OverObject E p} (t.1, t.3)))
+           (rightFib-pullback {OverObject (\lam b => E (f b)) p} {Y} (\lam a => f a.1) (hom-rightFib v))
+           (\lam s => comp (dpath \lam j => (s.2 j).1) t.2) (\lam a => relativeProduct-univ t (f a.1, a.2))
+  }
+
+-- | A version of {realizedComma-forget-iso} where the arrow of products is not given: it is determined by its composites with the projections.
+\lemma realizedComma-forget-iso'.{u} {B Y S : \Cat u} {f : B ->⁺ Y} (ff : IsFFMap f) {E : Y ->⁺ S} {p : S} {b0 b1 : B} {h : b0 ~> b1}
+  (t0 : RelativeProduct E p (f b0)) (t1 : RelativeProduct E p (f b1))
+  (ni : \Pi (n : t0.1 ~> t1.1) -> comp n t1.2 = comp t0.2 (dmap f h) -> comp (dmap E n) t1.3 = t0.3 -> IsIso (dmap (\lam y => RealizedComma.{u} f y) n))
+  : IsIso (dmap (\lam b => RealizedComma.{u} {OverObject (\lam b => E (f b)) p} {B} __.1 b) h)
+  => \let | m => (relativeProduct-terminal t1 ((t0.1, t0.3), comp t0.2 (dmap f h))).center
+          | n : t0.1 ~> t1.1 => dpath \lam i => (m i).1.1
+          | n1 : comp n t1.2 = comp t0.2 (dmap f h) => SliceCat.hom-triangle {Y} {f b1} {t0.1, comp t0.2 (dmap f h)} {t1.1, t1.2} (dpath \lam i => ((m i).1.1, (m i).2))
+          | n2 : comp (dmap E n) t1.3 = t0.3 => SliceCat.hom-triangle {S} {p} {E t0.1, t0.3} {E t1.1, t1.3} (dpath \lam i => (E (m i).1.1, (m i).1.2))
+     \in realizedComma-forget-iso ff t0 t1 n n1 n2 (ni n n1 n2)

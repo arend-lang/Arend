@@ -1,0 +1,36 @@
+{- | Functors preserving initial objects and pushout squares.
+ -
+ -   {F} is right exact if and only if `OpFunc F` is left exact ({rightExact-op}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Limit.DualSquare
+\import InfCat.Limit.Initial
+\import InfCat.Limit.LeftExact
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.Terminal
+\import InfCat.Opposite
+\import InfCat.SubCat.Full
+\import Logic
+\import Paths
+
+-- | A functor is right exact if it preserves initial objects and pushout squares.
+\type IsRightExact {C D : \Cat} (F : C ->⁺ D) : \Prop
+  => \Sigma (\Pi {t : C} -> IsInitial t -> IsInitial (F t))
+            (\Pi {phi : DI ->⁺ DI ->⁺ C} -> IsPushoutSquare phi -> IsPushoutSquare (\lam i j => F (phi i j)))
+
+-- | The category of right exact functors.
+\func RightExactFunc (C D : \Cat) : \Cat
+  => FullSubCat {C ->⁺ D} (\lam F => IsRightExact F)
+
+-- | {F} sends {t} to an initial object if and only if `OpFunc F` sends `toOp t` to a terminal object.
+\lemma initial-image-op.{u} {C D : \Cat u} (F : C ->⁺ D) (t : C) : IsInitial (F t) <-> IsTerminal (OpFunc F (Op.toOp t))
+  => transportInv (\lam x => IsInitial (F t) <-> IsTerminal x) (OpFunc_toOp F t) initial-op
+
+-- | {F} is right exact if and only if `OpFunc F` is left exact.
+\lemma rightExact-op.{u} {C D : \Cat u} {F : C ->⁺ D} : IsRightExact F <-> IsLeftExact (OpFunc F)
+  => (\lam Fr => (\lam {t} tt => \case IsEquiv.isSurj Op.toOp-equiv t \with {
+                    | inP (t',p) => transport (\lam t => IsTerminal (OpFunc F t)) p $ (initial-image-op F t').1 $ Fr.1 $ initial-op.2 $ transportInv IsTerminal p tt
+                  }, (preserves-pushouts-op F).1 Fr.2),
+      \lam Fl => (\lam {t} ti => (initial-image-op F t).2 $ Fl.1 $ initial-op.1 ti, (preserves-pushouts-op F).2 Fl.2))

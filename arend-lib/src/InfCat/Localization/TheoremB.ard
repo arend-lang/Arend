@@ -1,0 +1,226 @@
+{- | Quillen's Theorem B: geometric realizations preserve a pullback `A ×_B P` if {P} is a right fibration over {B}
+ -   and the functor `b ↦ ‖u ↓ b‖` of realizations of commas of `u : A ->⁺ B` inverts all arrows ({theoremB}).
+ -
+ -   Realizations are given by arbitrary localizations {lA}, {lB}, {lP} at all arrows with values in types.
+ -
+ -   Proof. By assumption, `‖u ↓ -‖` extends to a family of types {F} over `Y = ‖B‖`.
+ -   * The functor from {A} to the restriction of {F} to {B} given by the classes of identity arrows is initial
+ -     ({realizedComma-incl-initial}). So its composite with the functor to `Σ y (F y)` is a localization
+ -     ({typeFamily-isLocalization}), and `X = ‖A‖` is the total type of {F} over {Y} ({theoremB.total-equiv}).
+ -   * Initial functors are stable under base change along right fibrations ({initialFunctor-baseChange}),
+ -     so `A ×_B P` is initial over the restriction of {F} to {P} ({theoremB.base-initial}),
+ -     whose localization is the restriction of {F} to `Z = ‖P‖`, and this is `X ×_Y Z`.
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaBaseChange
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
+\import InfCat.Functor.InitialBaseChange
+\import InfCat.Functor.LeftComma
+\import InfCat.Groupoid
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.LocalizeLeftFib
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Paths
+\import InfCat.Slice
+\import Logic
+\import Logic.Unique
+\import Paths
+
+-- | A family of types over a type is a right fibration.
+\lemma typeFamily-rightFib.{u} {Y : \Type u} (F : Y ->⁺ \Type u) : IsRightFib F
+  => \lam d => aux F (IsEquiv.ret (groupoid-char.1 type-groupoid d.1 d.2) d.3) (IsEquiv.f_ret (groupoid-char.1 type-groupoid d.1 d.2)) d.4
+  \where
+    \private \lemma aux.{v} {Y : \Type v} (F : Y ->⁺ \Type v) {y' y : Y} (e : y' = y) {g : y' ~> y} (q : =_~> e = g) (b : F y)
+      : Contr (ContLift F (y',y,g,b)) \elim e, q
+      | idp, idp => Contr.Contr_QEquiv (sigma-right (\lam b' => IsEquiv.toQEquiv (groupoid-char.1 type-groupoid b' b)) `transQEquiv`
+                      \new QEquiv {\Sigma (b' : F y') (b' ~> b)} {ContLift F (y',y',idd,b)} {
+                        | f s => (s.1, dpath \lam i => s.2 i)
+                        | ret s => (s.1, dpath \lam i => s.2 i)
+                        | ret_f _ => idp
+                        | f_sec _ => idp
+                      }) (rsigma b)
+
+{- | Quillen's Theorem B: if realizations of the commas of {u} invert all arrows of {B}, then the realization of the base change of {p} along {u}
+ -   is the pullback of the realizations.
+ -}
+\lemma theoremB.{u} {A B P : \Cat u} {u : A ->⁺ B} {p : P ->⁺ B} (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) (pf : IsRightFib (Fibers p))
+                    {X Y Z : \Type u} {lA : A ->⁺ X} {lB : B ->⁺ Y} {lP : P ->⁺ Z}
+                    (Az : IsLocalization {MaxCatWeakEq A} lA) (Bz : IsLocalization {MaxCatWeakEq B} lB) (Pz : IsLocalization {MaxCatWeakEq P} lP)
+                    {ru : X ->⁺ Y} {rp : Z ->⁺ Y} (ku : \Pi (a :⁺ A) -> ru (lA a) = lB (u a)) (kp : \Pi (e :⁺ P) -> rp (lP e) = lB (p e))
+  : IsLocalization {MaxCatWeakEq (BaseChange u p)} {BaseChange.{u} ru rp} (\lam t => (lA t.1, (lP t.2.1, kp t.2.1 *> pmap+ lB t.2.2 *> inv (ku t.1))))
+  => \let | F (y :⁺ Y) : \Type u => Ext u ui Bz y
+          | sF => sect u ui Bz Az {ru} ku
+     \in isLocalization-transfer' {MaxCatWeakEq (BaseChange u p)} {MaxCatWeakEq (BaseChange u p)}
+          (initialFunctor-realizationLoc (initialFunctor-comp (base-initial u ui Bz pf)
+              (hequiv-initialFunctor (family-path-equiv {P} {\lam e => F (lB (p e))} {\lam e => F (rp (lP e))} \lam e => path \lam i => F (inv (kp e) i))))
+            (typeFamily-isLocalization Pz (\lam z => F (rp z))))
+          idHEquiv (pullback-equiv F ru rp sF (total-equiv u ui Bz Az ku))
+          (\lam t => path \lam i => (lP t.2.1, transport-lemma F lB (kp t.2.1) t.2.2 (ku t.1) (elem u ui Bz t.1) (sect-char u ui Bz Az ku t.1) i))
+          (\lam _ => (\lam w => w, \lam w => w))
+  \where {
+    -- | The extension of the realizations of commas to a family over the realization of {B}.
+    \func Ext.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {Y : \Type u} {lB : B ->⁺ Y}
+                  (Bz : IsLocalization {MaxCatWeakEq B} lB) (y :⁺ Y) : \Type u
+      => IsLocalization.lift Bz ui y
+
+    -- | The restriction of the extension is the original family.
+    \func ext-path.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {Y : \Type u} {lB : B ->⁺ Y}
+                  (Bz : IsLocalization {MaxCatWeakEq B} lB) (b :⁺ B) : RealizedComma.{u} u b = Ext u ui Bz (lB b)
+      => inv IsLocalization.lift.restrict
+
+    -- | A path of families of types induces an equivalence of the total categories.
+    \lemma family-path-equiv.{v} {B : \Cat v} {F G : B ->⁺ \Type v} (q : \Pi (b :⁺ B) -> F b = G b)
+      : IsHEquiv {\Sigma⁺ (b : B) (F b)} {\Sigma⁺ (b : B) (G b)} (\lam s => (s.1, transport+ (\lam (T : \Type v) => T) (q s.1) s.2))
+      => aux (funExt+ q)
+      \where
+        \private \lemma aux.{w} {B : \Cat w} {F G : B ->⁺ \Type w} (q : F = G)
+          : IsHEquiv {\Sigma⁺ (b : B) (F b)} {\Sigma⁺ (b : B) (G b)} (\lam s => (s.1, transport+ (\lam (T : \Type w) => T) (path \lam i => q i s.1) s.2)) \elim q
+          | idp => idHEquiv
+
+    -- | The element of the extended family given by an object of {A}.
+    \func elem.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {Y : \Type u} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB) (a :⁺ A) : Ext u ui Bz (lB (u a))
+      => transport+ (\lam (T : \Type u) => T) (ext-path u ui Bz (u a)) (toRealized (a, idd))
+
+    \lemma elem-initial.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {Y : \Type u} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB)
+      : IsInitialFunctor {A} {\Sigma⁺ (b : B) (Ext u ui Bz (lB b))} (\lam a => (u a, elem u ui Bz a))
+      => initialFunctor-comp (realizedComma-incl-initial u) (hequiv-initialFunctor (family-path-equiv (ext-path u ui Bz)))
+
+    -- | {A} localizes to the total type of the extended family.
+    \lemma elem-isLocalization.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {Y : \Type u} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB)
+      : IsLocalization {MaxCatWeakEq A} {\Sigma⁺ (y : Y) (Ext u ui Bz y)} (\lam a => (lB (u a), elem u ui Bz a))
+      => initialFunctor-realizationLoc (elem-initial u ui Bz) (typeFamily-isLocalization Bz (\lam y => Ext u ui Bz y))
+
+    -- | The section of the extended family over the realization of {A}.
+    \func sect.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {X Y : \Type u} {lA : A ->⁺ X} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB) (Az : IsLocalization {MaxCatWeakEq A} lA) {ru : X ->⁺ Y} (ku : \Pi (a :⁺ A) -> ru (lA a) = lB (u a))
+      : \Pi (x :⁺ X) -> Ext u ui Bz (ru x)
+      => IsEquiv.ret (sect-equiv u ui Bz Az ru) (\lam a => transport+ (\lam y => Ext u ui Bz y) (inv (ku a)) (elem u ui Bz a))
+
+    \lemma sect-equiv.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {X Y : \Type u} {lA : A ->⁺ X} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB) (Az : IsLocalization {MaxCatWeakEq A} lA) (ru : X ->⁺ Y)
+      : IsEquiv {\Pi (x :⁺ X) -> Ext u ui Bz (ru x)} {\Pi (a :⁺ A) -> Ext u ui Bz (ru (lA a))} (\lam s a => s (lA a))
+      => initialFunctor-sections (localization-initialFunctor Az) {\lam x => Ext u ui Bz (ru x)} (leftFib-pullback (\lam (x :⁺ X) => Ext u ui Bz (ru x)) universe-leftFib)
+
+    \sfunc sect-char.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {X Y : \Type u} {lA : A ->⁺ X} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB) (Az : IsLocalization {MaxCatWeakEq A} lA) {ru : X ->⁺ Y} (ku : \Pi (a :⁺ A) -> ru (lA a) = lB (u a)) (a :⁺ A)
+      : sect u ui Bz Az {ru} ku (lA a) = transport+ (\lam y => Ext u ui Bz y) (inv (ku a)) (elem u ui Bz a)
+      => path \lam i => IsEquiv.f_ret (sect-equiv u ui Bz Az ru) {\lam a => transport+ (\lam y => Ext u ui Bz y) (inv (ku a)) (elem u ui Bz a)} i a
+
+    -- | The realization of {A} is the total type of the extended family.
+    \lemma total-equiv.{u} {A B : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {X Y : \Type u} {lA : A ->⁺ X} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB) (Az : IsLocalization {MaxCatWeakEq A} lA) {ru : X ->⁺ Y} (ku : \Pi (a :⁺ A) -> ru (lA a) = lB (u a))
+      : IsHEquiv {X} {\Sigma⁺ (y : Y) (Ext u ui Bz y)} (\lam x => (ru x, sect u ui Bz Az {ru} ku x))
+      => IsLocalization-unique Az (elem-isLocalization u ui Bz) \lam a => pair-path (\lam y => Ext u ui Bz y) (ku a) (elem u ui Bz a) (sect-char u ui Bz Az ku a)
+
+    \sfunc pair-path.{v} {Y : \Type v} (F :⁺ Y ->⁺ \Type v) {y y' :⁺ Y} (q :⁺ y = y') (e :⁺ F y') {e' :⁺ F y} (h :⁺ e' = transport+ F (inv q) e)
+      : (y, e') = {\Sigma⁺ (y : Y) (F y)} (y', e) \elim q, h
+      | idp, idp => idp
+
+    -- | The base change of {A} along a right fibration is initial over the restriction of the extended family.
+    \lemma base-initial.{u} {A B P : \Cat u} (u : A ->⁺ B) (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) {Y : \Type u} {lB : B ->⁺ Y}
+                   (Bz : IsLocalization {MaxCatWeakEq B} lB) {p : P ->⁺ B} (pf : IsRightFib (Fibers p))
+      : IsInitialFunctor {BaseChange u p} {\Sigma⁺ (e : P) (Ext u ui Bz (lB (p e)))}
+                         (\lam t => (t.2.1, transport+ (\lam b => Ext u ui Bz (lB b)) (inv t.2.2) (elem u ui Bz t.1)))
+      => \let | G (b :⁺ B) : \Type u => Ext u ui Bz (lB b)
+              | N : \Cat u => \Sigma⁺ (b : B) (G b)
+              | Q : \Cat u => \Sigma⁺ (e : P) (G (p e))
+              | n (a :⁺ A) : N => (u a, elem u ui Bz a)
+              | pr (s :⁺ Q) : N => (p s.1, s.2)
+              | Gf : IsRightFib G => rightFib-pullback lB (typeFamily-rightFib (\lam y => Ext u ui Bz y))
+              | prf : IsRightFib (Fibers pr) => rightFib-cancel {Q} {N} {B} {pr} {__.1} (rightFib-total Gf) $
+                                                  rightFib-comp {Q} {P} {B} {__.1} {p} (rightFib-total (rightFib-pullback p Gf)) pf
+         \in initialFunctor-comp {_} {BaseChange n pr} {Q} {\lam (t :⁺ BaseChange u p) => (t.1, ((t.2.1, transport+ G (inv t.2.2) (elem u ui Bz t.1)), baseChange-total-equiv.over G t.2.2 (elem u ui Bz t.1)))} {\lam (t :⁺ BaseChange n pr) => t.2.1}
+              (hequiv-initialFunctor (baseChange-total-equiv u p G (elem u ui Bz))) (initialFunctor-baseChange {A} {N} {Q} {n} (elem-initial u ui Bz) {pr} prf)
+
+    -- | The base change along the total functor of a pullback of a family with a chosen section.
+    \lemma baseChange-total-equiv.{v} {A B P : \Cat v} (u : A ->⁺ B) (p : P ->⁺ B) (G : B ->⁺ \Type v) (g : \Pi (a :⁺ A) -> G (u a))
+      : IsHEquiv {BaseChange u p} {BaseChange.{v} {A} {\Sigma⁺ (b : B) (G b)} {\Sigma⁺ (e : P) (G (p e))} (\lam a => (u a, g a)) (\lam s => (p s.1, s.2))}
+                 (\lam t => (t.1, ((t.2.1, transport+ G (inv t.2.2) (g t.1)), over G t.2.2 (g t.1))))
+      => inP \new HQEquiv {
+           | finv s => (s.1, (s.2.1.1, pmap+ (\lam (x :⁺ \Sigma⁺ (b : B) (G b)) => x.1) s.2.2))
+           | finv_f t => path \lam i => (t.1, (t.2.1, over-proj G t.2.2 (g t.1) i))
+           | f_finv s => path \lam i => (s.1, over-unique p G {u s.1, g s.1} s.2 i)
+         }
+      \where {
+        \func over.{v} {B : \Cat v} (G : B ->⁺ \Type v) {b' b :⁺ B} (r :⁺ b' = b) (g :⁺ G b) : (b', transport+ G (inv r) g) = {\Sigma⁺ (b : B) (G b)} (b,g) \elim r
+          | idp => idp
+
+        \func over-proj.{v} {B : \Cat v} (G : B ->⁺ \Type v) {b' b :⁺ B} (r :⁺ b' = b) (g :⁺ G b) : pmap+ (\lam (x :⁺ \Sigma⁺ (b : B) (G b)) => x.1) (over G r g) = r \elim r
+          | idp => idp
+
+        \func over-unique.{v} {B P : \Cat v} (p : P ->⁺ B) (G : B ->⁺ \Type v) {x :⁺ \Sigma⁺ (b : B) (G b)} (s :⁺ \Sigma⁺ (t : \Sigma⁺ (e : P) (G (p e))) ((p t.1, t.2) = {\Sigma⁺ (b : B) (G b)} x))
+          : ((s.1.1, transport+ G (inv (pmap+ (\lam (x :⁺ \Sigma⁺ (b : B) (G b)) => x.1) s.2)) x.2), over G (pmap+ (\lam (x :⁺ \Sigma⁺ (b : B) (G b)) => x.1) s.2) x.2)
+              = {\Sigma⁺ (t : \Sigma⁺ (e : P) (G (p e))) ((p t.1, t.2) = {\Sigma⁺ (b : B) (G b)} x)} s \elim x, s
+          | _, (t, idp) => idp
+      }
+
+    -- | If {X} is the total type of {F}, then the pullback of {X} is the total type of the pullback of {F}.
+    \lemma pullback-equiv.{v} {X Y Z : \Type v} (F : Y ->⁺ \Type v) (ru : X ->⁺ Y) (rp : Z ->⁺ Y) (s : \Pi (x :⁺ X) -> F (ru x))
+                              (e : IsHEquiv {X} {\Sigma⁺ (y : Y) (F y)} (\lam x => (ru x, s x)))
+      : IsHEquiv {BaseChange.{v} ru rp} {\Sigma⁺ (z : Z) (F (rp z))} (\lam t => (t.2.1, transport+ F (inv t.2.2) (s t.1)))
+      => aux F rp (HEquiv_= e)
+      \where
+        \private \lemma aux.{w} {X : \Cat w} {Y Z : \Type w} (F : Y ->⁺ \Type w) (rp : Z ->⁺ Y) (q : X = {\Cat w} (\Sigma⁺ (y : Y) (F y)))
+          : IsHEquiv {BaseChange.{w} (\lam x => (transport+ (\lam (T : \Cat w) => T) q x).1) rp} {\Sigma⁺ (z : Z) (F (rp z))}
+                     (\lam t => (t.2.1, transport+ F (inv t.2.2) (transport+ (\lam (T : \Cat w) => T) q t.1).2)) \elim q
+          | idp => inP \new HQEquiv {
+            | finv t => ((rp t.1, t.2), (t.1, idp))
+            | finv_f t => ret-path F rp t.2.1 t.2.2 t.1.2
+            | f_finv _ => idp
+          }
+
+        \private \sfunc ret-path.{w} {Y Z : \Type w} (F : Y ->⁺ \Type w) (rp : Z ->⁺ Y) {y :⁺ Y} (z :⁺ Z) (q :⁺ rp z = y) (e :⁺ F y)
+          : ((rp z, transport+ F (inv q) e), (z, idp)) = {BaseChange.{w} {\Sigma⁺ (y : Y) (F y)} __.1 rp} ((y,e), (z,q)) \elim q
+          | idp => idp
+
+    \sfunc transport-lemma.{v} {B : \Cat v} {Y : \Type v} (F :⁺ Y ->⁺ \Type v) (l :⁺ B ->⁺ Y) {b1 b2 :⁺ B} {y0 y3 :⁺ Y} (k0 :⁺ y0 = l b1) (r :⁺ b1 = b2) (k1 :⁺ y3 = l b2)
+                               (e :⁺ F (l b2)) {e' :⁺ F y3} (h :⁺ e' = transport+ F (inv k1) e)
+      : transport+ F (inv (k0 *> pmap+ l r *> inv k1)) e'
+          = transport+ (\lam (T : \Type v) => T) (path \lam i => F (inv k0 i)) (transport+ (\lam b => F (l b)) (inv r) e) \elim k0, r, k1, h
+      | idp, idp, idp, idp => idp
+  }
+
+{- | If {A} is weakly contractible, then Theorem B computes the identity types of the realization of {B}:
+ -   the type of paths from the class of `u a` to the class of {b} is the realization of the comma `u ↓ b`.
+ -}
+\lemma theoremB-path.{u} {A B : \Cat u} {u : A ->⁺ B} (ui : InvertsWeakEq {MaxCatWeakEq B} (\lam b => RealizedComma.{u} u b)) (Aw : IsWeaklyContractible A)
+                         {Y : \Type u} {lB : B ->⁺ Y} (Bz : IsLocalization {MaxCatWeakEq B} lB) (a : A) (b : B)
+  : TruncP (QEquiv {RealizedComma.{u} u b} {lB (u a) = lB b})
+  => \let | P : \Cat u => \Sigma⁺ (c : B) (c ~> b)
+          | Pw : IsWeaklyContractible P => terminal-weaklyContractible (SliceCat.terminal-contr {B} {b})
+          | t0 : P => (b, idd)
+          | Lz => theoremB {A} {B} {P} {u} {__.1} ui (rightFib-total (hom-rightFib b)) {\Sigma} {Y} {\Sigma} (weaklyContractible<->localization.1 Aw) Bz (weaklyContractible<->localization.1 Pw)
+                    {\lam _ => lB (u a)} {\lam _ => lB b} (weaklyContractible-path Aw type-groupoid (\lam a => lB (u a)) a) (weaklyContractible-path Pw type-groupoid (\lam (e :⁺ P) => lB e.1) t0)
+          | g => IsLocalization.unique {MaxCatWeakEq (LeftComma u b)} toRealized-isLocalization (isLocalization-precomp Lz (comma-equiv u b))
+     \in inP $ IsEquiv.toQEquiv (IsHEquiv.toIsEquiv g.3) `transQEquiv` \new QEquiv {_} {lB (u a) = lB b} {
+          | f t => inv t.2.2
+          | ret q => ((), ((), inv q))
+          | ret_f t => path \lam i => ((), ((), inv_inv {_} {_} {_} {t.2.2} i))
+          | f_sec q => inv_inv
+        }
+  \where {
+    -- | The comma is the base change of the slice.
+    \lemma comma-equiv.{u} {A B : \Cat u} (u : A ->⁺ B) (b : B)
+      : IsHEquiv {LeftComma u b} {BaseChange.{u} {A} {B} {\Sigma⁺ (c : B) (c ~> b)} u __.1} (\lam s => (s.1, ((u s.1, s.2), idp)))
+      => inP \new HQEquiv {
+           | finv t => (t.1, over-arr t.2.1.2 (inv t.2.2))
+           | finv_f _ => idp
+           | f_finv t => path \lam i => (t.1, contr-path t.2.1.2 t.2.2 i)
+         }
+      \where
+        \private \sfunc contr-path.{u} {B : \Cat u} {b : B} {c c' :⁺ B} (k :⁺ c ~> b) (q :⁺ c = c') : ((c', over-arr k (inv q)), idp) = {\Sigma⁺ (e : \Sigma⁺ (c : B) (c ~> b)) (e.1 = c')} ((c,k),q) \elim q
+          | idp => idp
+  }

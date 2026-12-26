@@ -1,0 +1,83 @@
+{- | Pullbacks in coslices.
+ -
+ -   The forgetful functor of a coslice reflects pullback squares ({coslice-pullback}), and a cospan of the coslice has a pullback
+ -   if its underlying cospan does ({coslice-pullback-cover}). In this case, the forgetful functor preserves the pullback ({coslice-forget-pullback}).
+ -
+ -   Proof. Arrows of the coslice under {x} from `(r, e)` to {q} are the fiber of the composition with {e} from arrows `r ~> q` to arrows `x ~> q`,
+ -   so a functor which is fully faithful on both types of arrows is fully faithful on arrows of the coslice ({cosliceMap-equiv}).
+ -   This applies to the restriction of squares to cospans.
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pullback.PullbackFun
+\import InfCat.Slice
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The functor on coslices induced by a functor {F}.
+\func cosliceMap {A B : \Cat} (F : A ->⁺ B) {x : A} (s :⁺ \Sigma⁺ (c : A) (x ~> c)) : \Sigma⁺ (d : B) (F x ~> d)
+  => (F s.1, dmap F s.2)
+
+-- | {cosliceMap} is fully faithful at `(r,e)` and `(q,s)` if {F} is fully faithful at {r} and {q} and at {x} and {q}.
+\lemma cosliceMap-equiv {A B : \Cat} (F : A ->⁺ B) {x r q : A} (re : IsEquiv (dmap F {r} {q})) (xe : IsEquiv (dmap F {x} {q})) (e : x ~> r) (s : x ~> q)
+  : IsEquiv {(r,e) ~> {\Sigma⁺ (c : A) (x ~> c)} (q,s)} {_} (dmap (\lam (s :⁺ \Sigma⁺ (c : A) (x ~> c)) => cosliceMap F s))
+  => fiberwiseEquiv xe (\lam (s : x ~> q) (h : (r,e) ~> {\Sigma⁺ (c : A) (x ~> c)} (q,s)) => dmap (\lam (s :⁺ \Sigma⁺ (c : A) (x ~> c)) => cosliceMap F s) h)
+       (IsEquiv.leftFactor (CosliceCat.cod-equiv (F q) (F r, dmap F e)) (IsEquiv.trans (CosliceCat.cod-equiv q (r,e)) re)) s
+
+-- | The forgetful functor of a coslice reflects pullback squares.
+\lemma coslice-pullback {C : \Cat} {x : C} {phi : DI ->⁺ DI ->⁺ CosliceCat x} (pb : IsPullbackSquare (\lam i j => (phi i j).1)) : IsPullbackSquare phi
+  => \lam r => (cospanAt-char phi r).2 $ (IsEquiv.parallelEquiv {_} {_} {_} {_} {dmap cospan {constSq r} {phi}}
+       (inP \new QEquiv {constSq r ~> {DI ->⁺ DI ->⁺ CosliceCat x} phi}
+                        {(constSq r.1, dpath \lam l i j => r.2 l) ~> {\Sigma⁺ (Q : DI ->⁺ DI ->⁺ C) (constSq x ~> Q)} (\lam i j => (phi i j).1, dpath \lam l i j => (phi i j).2 l)} {
+         | f p => dpath \lam m => (\lam i j => (p m i j).1, dpath \lam l i j => (p m i j).2 l)
+         | ret p => dpath \lam m i j => ((p m).1 i j, dpath \lam l => (p m).2 l i j)
+         | ret_f _ => idp
+         | f_sec _ => idp
+       })
+       (inP \new QEquiv {(\lam _ => r) ~> {Cospan ->⁺ CosliceCat x} cospan phi}
+                        {(\lam _ => r.1, dpath \lam l _ => r.2 l) ~> {\Sigma⁺ (Q : Cospan ->⁺ C) ((\lam _ => x) ~> {Cospan ->⁺ C} Q)} (cospan (\lam i j => (phi i j).1), dpath \lam l => cospan (\lam i j => (phi i j).2 l))} {
+         | f p => dpath \lam m => (\lam t => (p m t).1, dpath \lam l t => (p m t).2 l)
+         | ret p => dpath \lam m t => ((p m).1 t, dpath \lam l => (p m).2 l t)
+         | ret_f _ => idp
+         | f_sec _ => idp
+       })
+       (\lam _ => idp)).2 $
+     cosliceMap-equiv {DI ->⁺ DI ->⁺ C} {Cospan ->⁺ C} (\lam phi => cospan phi) ((cospanAt-char _ r.1).1 (pb r.1)) ((cospanAt-char _ x).1 (pb x)) _ _
+
+-- | A cospan of the coslice is the cospan of a pullback square preserved by the forgetful functor if the underlying cospan has a pullback.
+\lemma coslice-cospan {C : \Cat} {x : C} {sig : DI ->⁺ CosliceCat x} {t : SliceCat (sig dright)}
+  (h : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ C) (u ~> (\lam j => (sig j).1))) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = {SliceCat (sig dright).1} (t.1.1, dmap CosliceCat.forget t.2)))
+  : ∃ (phi : DI ->⁺ DI ->⁺ CosliceCat x) (IsPullbackSquare (\lam i j => (phi i j).1)) (IsPullbackSquare.cospanData phi = (sig,t))
+  => \case h \with {
+       | inP (s,e) => aux s e t.1.2 (dpath \lam l => (t.2 l).2)
+     }
+  \where
+    \private \lemma aux {C : \Cat} {x : C} {sig : DI ->⁺ CosliceCat x} (s : \Sigma (s : \Sigma (u : DI ->⁺ C) (u ~> (\lam j => (sig j).1))) (IsPullbackSquare s.2))
+      {b : SliceCat (sig dright).1} (e : IsPullbackSquare.bottom s = b) (a : x ~> b.1) (d : DPath (\lam l => x ~> b.2 l) a (sig dright).2)
+      : ∃ (phi : DI ->⁺ DI ->⁺ CosliceCat x) (IsPullbackSquare (\lam i j => (phi i j).1)) (IsPullbackSquare.cospanData phi = (sig, ((b.1, a), dpath \lam l => (b.2 l, d l)))) \elim b, e
+      | _, idp => \case IsEquiv.isSurj ((IsPullbackSquare.pullback-char (\lam i j => s.1.2 i j)).1 s.2 x) ((sig dleft).2, a, (sig dright).2, dpath \lam j => (sig j).2, d) \with {
+        | inP (k,p) => inP (\lam i j => (s.1.2 i j, IsPullbackSquare.homSq (\lam i j => s.1.2 i j) k i j), s.2,
+            pmap (\lam (b : IsPullbackSquare.Boundary (\lam i j => x ~> s.1.2 i j)) =>
+                    ((\lam j => ((sig j).1, b.4 j), ((s.1.1 dright, b.2), dpath \lam l => (s.1.2 l dright, b.5 l))) : \Sigma (sig : DI ->⁺ CosliceCat x) (SliceCat (sig dright)))) p)
+      }
+
+-- | A cospan of the coslice has a pullback if its underlying cospan does.
+\lemma coslice-pullback-cover {C : \Cat} {x : C} {sig : DI ->⁺ CosliceCat x} {t : SliceCat (sig dright)}
+  (h : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ C) (u ~> (\lam j => (sig j).1))) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = {SliceCat (sig dright).1} (t.1.1, dmap CosliceCat.forget t.2)))
+  : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ CosliceCat x) (u ~> sig)) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = t)
+  => IsPullbackSquare.cospanOf-image.2 $ TruncP.map (coslice-cospan h) \lam s => ((s.1, coslice-pullback s.2), s.3)
+
+-- | The forgetful functor of a coslice preserves a pullback square if the underlying cospan has a pullback.
+\lemma coslice-forget-pullback {C : \Cat} {x : C} {phi : DI ->⁺ DI ->⁺ CosliceCat x}
+  (h : IsSurj (IsPullbackSquare.bottom {C} {\lam j => (phi dright j).1})) (pb : IsPullbackSquare phi) : IsPullbackSquare (\lam i j => (phi i j).1)
+  => \case coslice-cospan {C} {x} {phi dright} {phi dleft dright, dpath \lam l => phi l dright} (h _) \with {
+       | inP (phi',pb',e) => transport (\lam (phi : DI ->⁺ DI ->⁺ CosliceCat x) => IsPullbackSquare (\lam i j => (phi i j).1))
+                               (pmap __.1 (((IsPullbackSquare.cospanOf-emb {CosliceCat x}).isEmb (\lam i j => phi' i j, coslice-pullback pb') (\lam i j => phi i j, pb)).sec e)) pb'
+     }

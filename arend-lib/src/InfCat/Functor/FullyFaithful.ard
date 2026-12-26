@@ -72,6 +72,13 @@
   => \lam s t => inP $ transQEquiv (dpath-sigma-equiv \lam _ x => \Sigma⁺ (y : C) (f y = g x)) $
         contr-right {s.1 ~> t.1} \lam r => ff-surj-equiv.contr ff (\lam i =>⁺ g (r i))
 
+-- | The base change of a fully faithful functor to the total category of a family is fully faithful.
+\lemma ffMap-total {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) (Q : D ->⁺ \Cat)
+  : IsFFMap {\Sigma⁺ (x : C) (Q (f x))} {\Sigma⁺ (y : D) (Q y)} (\lam s => (f s.1, s.2))
+  => \lam s t => inP $ dpath-sigma-equiv (\lam _ x => Q (f x))
+        `transQEquiv` qsigma-left {s.1 ~> t.1} {f s.1 ~> f t.1} {\lam r => DPath (\lam i => Q (r i)) s.2 t.2} (IsEquiv.toQEquiv (ff s.1 t.1))
+        `transQEquiv` symQEquiv (dpath-sigma-equiv (\lam _ y => Q y) {f s.1, s.2} {f t.1, t.2})
+
 -- | A composite of fully faithful maps is fully faithful.
 \lemma ffMap-comp {A B C : \Cat} {f : A ->⁺ B} {g : B ->⁺ C} (ff : IsFFMap f) (gf : IsFFMap g) : IsFFMap (\lam a => g (f a))
   => \lam x y => IsEquiv.trans (ff x y) (gf (f x) (f y))

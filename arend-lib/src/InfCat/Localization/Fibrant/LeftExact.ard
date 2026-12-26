@@ -1,0 +1,135 @@
+{- | Finite limits in the localization of an ∞-category of fibrant objects.
+ -
+ -   Let `l : K ->⁺ L` be the localization of an ∞-category {K} of fibrant objects.
+ -   * {L} has a terminal object ({localization-terminal}) and pullbacks ({localization-pullbacks}), and they are given by the terminal
+ -     object of {K} and pullbacks along fibrations. That is, {l} is left exact ({localization-leftExact}, cf. [1, Theorem 2.2.8]),
+ -     and every pullback square of {L} is the image of a pullback square along a fibration ({pullback-image}).
+ -   * {l} is the universal left exact functor inverting weak equivalences ({leftExact-restrict-equiv}).
+ -
+ -   Proof. Hom-types into the terminal object are realizations of categories of trivial fibrations, which have a terminal object.
+ -   Every arrow of {L} is a fraction, so it is isomorphic over its target to the image of an arrow of {K},
+ -   which can be replaced by a fibration ({arrow-image}). So every cospan of {L} is the image of a cospan along a fibration
+ -   ({cospan-image}), and its pullback is preserved by {localization-pullback}.
+ -
+ -   [1] D.-C. Cisinski, B. Cnossen, K. Nguyen, T. Walde, Synthetic Homotopy and Higher Algebra
+ -}
+
+\import Equiv
+\import Function
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.Equiv
+\import InfCat.Limit.LeftExact
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Span
+\import InfCat.Localization.Fibrant.SpanPullback
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+
+{- | Left exact functors from an ∞-category with weak equivalences and fibrations inverting weak equivalences [1, Definition 2.2.7]:
+ -   they preserve terminal objects and pullback squares of fibrant objects along fibrations.
+ -}
+\type IsLeftExactW {C : FibrationCat} {D : \Cat} (F : C ->⁺ D) : \Prop
+  => \Sigma (InvertsWeakEq {C} F) (IsTerminal (F C.terminal))
+            (\Pi {phi : DI ->⁺ DI ->⁺ C} -> IsPullbackSquare phi -> C.isFib (phi dright) -> C.IsFibrant (phi dright dright) -> C.IsFibrant (phi dleft dright)
+                                              -> IsPullbackSquare (\lam i j => F (phi i j)))
+
+-- | The category of left exact functors inverting weak equivalences.
+\func LeftExactFuncW (C : FibrationCat) (D : \Cat) : \Cat
+  => FullSubCat {C ->⁺ D} (\lam F => IsLeftExactW F)
+
+-- | The localization preserves the terminal object.
+\lemma localization-terminal.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) : IsTerminal (l K.terminal)
+  => \lam r => \case IsLocalization.isSurj Lz r \with {
+       | inP (a,p) => transport (\lam r => Contr (r ~> l K.terminal)) p $
+           \have | w : IsWeaklyContractible (Span K a K.terminal)
+                     => weaklyContractible-hequiv' (rightFib-contr-equiv (rightFib-pullback (TrivFib.source {K} {a}) (hom-rightFib K.terminal)) (\lam j => K.terminal-isTerminal (TrivFib.source j)))
+                                                   (terminal-weaklyContractible (TrivFib.identity-terminal {K} {a}))
+                 | u => IsLocalization.unique (span-isLocalization Lz {a} {K.terminal}) (weaklyContractible<->localization.1 w)
+           \in Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (IsHEquiv.toIsEquiv u.3))) (Contr.make () \lam _ => idp)
+     }
+
+-- | The localization is left exact.
+\lemma localization-leftExact.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) : IsLeftExactW {K} l
+  => (Lz.1, localization-terminal Lz, \lam pb pf _ _ => localization-pullback Lz pb pf)
+
+-- | Every arrow of the localization is isomorphic to the image of a fibration.
+\lemma arrow-image.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {y : K} (t : SliceCat (l y))
+  : ∃ (s : SliceCat y) (K.isFib s.2) ((l s.1, dmap l s.2) = {SliceCat (l y)} t)
+  => \case IsLocalization.isSurj Lz t.1 \with {
+       | inP (x,p) => aux Lz p t.2
+     }
+  \where
+    \private \lemma aux.{v} {K : FibrantCat.{v}} {L : \Cat v} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {x y : K} {r : L} (p : l x = r) (h : r ~> l y)
+      : ∃ (s : SliceCat y) (K.isFib s.2) ((l s.1, dmap l s.2) = {SliceCat (l y)} (r,h)) \elim p
+      | idp => \case span-surj Lz h \with {
+        | inP (s,q) => \case spanArrow-char Lz.1 s, K.factor s.2 (K.all-fibrant y) \with {
+          | inP c, inP (u,w,f,ww,ff,e) =>
+            \case SliceCat.iso-path {L} {l y} {l (TrivFib.source s.1), dmap l s.2} {l x, h} {dmap l (TrivFib.over s.1).2} (Lz.1.hfunc-we {(TrivFib.over s.1).2} (TrivFib.isTriv s.1).2)
+                    (pmap (comp _) (inv q) *> c),
+                  SliceCat.iso-path {L} {l y} {l (TrivFib.source s.1), dmap l s.2} {l u, dmap l f} {dmap l w} (Lz.1.hfunc-we {w} ww) (inv (dmap_comp l) *> pmap (dmap l) e) \with {
+              | inP p1, inP p2 => inP ((u,f), ff, inv p2 *> p1)
+            }
+        }
+      }
+
+-- | Every cospan of the localization is the image of a cospan along a fibration.
+\lemma cospan-image.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) (sig : DI ->⁺ L) (t : SliceCat (sig dright))
+  : ∃ (phi : DI ->⁺ DI ->⁺ K) (IsPullbackSquare phi) (K.isFib (phi dright)) (IsPullbackSquare.cospanData (\lam i j => l (phi i j)) = (sig,t))
+  => \case IsLocalization.isSurj Lz (sig dright) \with {
+       | inP (y,p) => aux Lz p (dpath sig) t
+     }
+  \where
+    \private \lemma aux.{v} {K : FibrantCat.{v}} {L : \Cat v} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {y : K} {d c : L} (p : l y = d) (h : c ~> d) (t : SliceCat d)
+      : ∃ (phi : DI ->⁺ DI ->⁺ K) (IsPullbackSquare phi) (K.isFib (phi dright)) (IsPullbackSquare.cospanData (\lam i j => l (phi i j)) = {\Sigma (sig : DI ->⁺ L) (SliceCat (sig dright))} (\lam j => h j, t)) \elim p
+      | idp => \case arrow-image Lz (c,h), arrow-image Lz t \with {
+        | inP (s,sf,p), inP (s',_,q) => \case K.fib-cover sf s' \with {
+          | inP (z,e) => inP (\lam i j => z.1.2 i j, z.2, sf,
+              pmap (\lam (s' : SliceCat y) => ((\lam j => l (s.2 j), (l s'.1, dmap l s'.2)) : \Sigma (sig : DI ->⁺ L) (SliceCat (sig dright)))) e *>
+              pmap2 (\lam (a t : SliceCat (l y)) => ((\lam j => a.2 j, t) : \Sigma (sig : DI ->⁺ L) (SliceCat (sig dright)))) p q)
+        }
+      }
+
+-- | Every pullback square of the localization is the image of a pullback square along a fibration.
+\lemma pullback-image.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {psi : DI ->⁺ DI ->⁺ L} (pb : IsPullbackSquare psi)
+  : ∃ (phi : DI ->⁺ DI ->⁺ K) (IsPullbackSquare phi) (K.isFib (phi dright)) ((\lam i j => l (phi i j)) = {DI ->⁺ DI ->⁺ L} psi)
+  => \case cospan-image Lz (psi dright) (psi dleft dright, dpath \lam i => psi i dright) \with {
+       | inP (phi,pb',pf,e) => inP (phi, pb', pf, pmap __.1 (((IsPullbackSquare.cospanOf-emb {L}).isEmb (\lam i j => l (phi i j), localization-pullback Lz pb' pf) (\lam i j => psi i j, pb)).sec e))
+     }
+
+-- | The localization has pullbacks.
+\lemma localization-pullback-surj.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) (sig : DI ->⁺ L) : IsSurj (IsPullbackSquare.bottom {L} {sig})
+  => \lam t => IsPullbackSquare.cospanOf-image.2 $ \case cospan-image Lz sig t \with {
+       | inP (phi,pb,pf,e) => inP ((\lam i j => l (phi i j), localization-pullback Lz pb pf), e)
+     }
+
+\func localization-pullbacks.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) : HCatWithPullbacks L
+  => HCatWithPullbacks.fromSurj (localization-pullback-surj Lz)
+
+-- | A functor on the localization is left exact if and only if its restriction to {K} is.
+\lemma leftExact-restrict<->.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {D : \Cat} (G : L ->⁺ D)
+  : IsLeftExact G <-> IsLeftExactW {K} (\lam x => G (l x))
+  => (\lam Gl => (FuncWeakEq.compose-left Lz.1 G, Gl.1 (localization-terminal Lz), \lam pb pf _ _ => Gl.2 (localization-pullback Lz pb pf)),
+      \lam Gl => (\lam {t} tt => transport (\lam t => IsTerminal (G t)) (terminal-unique (localization-terminal Lz) tt) Gl.2,
+                  \lam {psi} pb => \case pullback-image Lz pb \with {
+                    | inP (phi,pb',pf,e) => transport (\lam (psi : DI ->⁺ DI ->⁺ L) => IsPullbackSquare (\lam i j => G (psi i j))) e (Gl.3 pb' pf (K.all-fibrant _) (K.all-fibrant _))
+                  }))
+
+-- | Restriction of left exact functors along the localization is an equivalence.
+\lemma leftExact-restrict-equiv.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {D : \Cat}
+  : IsHEquiv {LeftExactFunc L D} {LeftExactFuncW K D} (fullSub-map {L ->⁺ D} {K ->⁺ D} (\lam G x => G (l x)) (\lam {G} => (leftExact-restrict<-> Lz G).1))
+  => fullSub-map.isEquiv {L ->⁺ D} {K ->⁺ D} {\lam G x => G (l x)} (localization-epi (IsLocalization.univ Lz))
+       (\lam {G} => (leftExact-restrict<-> Lz G).1) (\lam {G} => (leftExact-restrict<-> Lz G).2)
+       \lam {F} (Fl : IsLeftExactW {K} F) => inP (IsLocalization.lift Lz {F} Fl.1, funExt+ \lam x => IsLocalization.lift.restrict {_} {_} {_} {_} {Lz} {F} {Fl.1})

@@ -1,0 +1,69 @@
+{- | A criterion in terms of the localization at weak equivalences between fibrant objects.
+ -
+ -   Let `d : C ->⁺ H` be the localization of {C} at weak equivalences between fibrant objects ({FibrantWeakEq}).
+ -   Then the localization of fibrant objects is a full subcategory of {H} ({fibrantWeakEq-ff}).
+ -   Assume that every weak equivalence `w : x ~> x'` with a fibrant target gives a universal arrow `d x ~> d x'` from `d x` to this subcategory
+ -   ({HasUniversalFibrantArrows}).
+ -   Then the localization of {C} is the localization of fibrant objects ({universalArrows-localization}).
+ -
+ -   Proof. Let {G} be a functor from fibrant objects to types inverting weak equivalences. Its right Kan extension along the inclusion restricts to {G}.
+ -   So it inverts weak equivalences between fibrant objects ({kan-invertsFibrant}) and descends to {H}, where it is the right Kan extension of {G} ({rightExtension-localization}).
+ -   By the assumption, the latter inverts `d w` ({counivArrow-inverts}). Thus fibrant replacements are universal in the sense of {HasUniversalReplacements}.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.InducedFunctor
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.SubCat.Full
+\import Paths
+\import Paths.Meta
+
+-- | Weak equivalences between fibrant objects.
+\func FibrantWeakEq.{u} (C : FibrationCat.{u}) : CatWeakEq.{u} C \cowith
+  | isWeakEq a => \Sigma (C.isWeakEq a) (C.IsFibrant (a dleft)) (C.IsFibrant (a dright))
+
+-- | Fibrant replacements are universal arrows to fibrant objects in the localization at weak equivalences between fibrant objects.
+\type HasUniversalFibrantArrows.{u} (C : FibrationCat.{u}) : \Prop
+  => \Pi {x x' : C} (w : x ~> x') -> C.isWeakEq w -> C.IsFibrant x' -> \Pi {q : C} -> C.IsFibrant q
+      -> IsEquiv {localize (FibrantWeakEq C) x' ~> localize (FibrantWeakEq C) q} {localize (FibrantWeakEq C) x ~> localize (FibrantWeakEq C) q} (comp (dmap (localize (FibrantWeakEq C)) w) __)
+
+-- | The right Kan extension of a functor inverting weak equivalences inverts weak equivalences between fibrant objects.
+\lemma kan-invertsFibrant.{u} {C : FibrationCat.{u}} {G : FibrantPart C ->⁺ \Type u} (Gw : InvertsWeakEq {FibrantPart C} G)
+  : InvertsWeakEq {FibrantWeakEq C} (\lam x => RightKanExtType.{u} (fibrantInc C) G x) \cowith
+  | hfunc-we {a} (aw,af,af') => \case FullSubCat.isMax {C} {\lam x => C.IsFibrant x} {DI} {a} (\lam i => \case \elim i \with { | dleft => af | dright => af' }) \with {
+    | (b,p) =>
+      \let | K (x :⁺ FibrantPart C) : \Type u => RightKanExtType.{u} (fibrantInc C) G (fibrantInc C x)
+           | Kw : InvertsWeakEq {FibrantPart C} K => transportInv (InvertsWeakEq {FibrantPart C}) (IsIso_= (rightKanExtType-counit-iso.{u} fibrantInc.isFF G)).1 Gw
+      \in transport (\lam (a : DI ->⁺ C) => IsIso {\Type u} (dpath \lam i => RightKanExtType.{u} (fibrantInc C) G (a i))) (funExt+ p) $
+            Kw.hfunc-we (transportInv (\lam (a : DI ->⁺ C) => C.isWeakEq a) (funExt+ p) aw)
+  }
+
+-- | The localization of fibrant objects is a full subcategory of the localization of {C} at weak equivalences between fibrant objects.
+\lemma fibrantWeakEq-ff.{u} {C : FibrationCat.{u}} {LA H : \Cat u} {lA : FibrantPart C ->⁺ LA} {d : C ->⁺ H}
+                            (Az : IsLocalization {FibrantPart C} lA) (Hz : IsLocalization {FibrantWeakEq C} d)
+                            {m : LA ->⁺ H} (mp : \Pi (x :⁺ FibrantPart C) -> m (lA x) = d (fibrantInc C x)) : IsFFMap m
+  => localization-ff {FibrantPart C} {FibrantWeakEq C} (fibrantInc C) fibrantInc.isFF (\lam Gw => kan-invertsFibrant Gw) Az Hz mp
+
+-- | Universal arrows to fibrant objects give universal replacements.
+\lemma universalArrows-replacements.{u} {C : FibrationCat.{u}} (h : HasUniversalFibrantArrows C) : HasUniversalReplacements C
+  => \lam {G} Gw {x} {x'} w ww =>
+      \let | e => rightExtension-localization {FibrantPart C} {FibrantWeakEq C} (fibrantInc C) fibrantInc.isFF (localize-isLocalization {FibrantWeakEq C}) {G} (kan-invertsFibrant Gw)
+           | a => counivArrow-inverts e.1.1 {_} {_} {dmap (localize (FibrantWeakEq C)) w} \lam q => h w ww (fibrantInc.isFibrant x') (fibrantInc.isFibrant q)
+           | b : IsEquiv (~>_-> (dmap (\lam x => RightKanExtType.{u} (fibrantInc C) G x) w))
+                => transport (\lam (K : C ->⁺ \Type u) => IsEquiv (~>_-> (dmap K w))) e.2 a
+      \in transport IsEquiv (ext \lam t => rightKanExtType-comma-natural (fibrantInc C) G w t (x',idd) *> pmap (\lam v => rightKanExtType-comma (fibrantInc C) G t (x',v)) comp_idd-right) $
+            IsEquiv.trans b (rightKanExtType-comma-idd fibrantInc.isFF G x')
+
+-- | If fibrant replacements are universal arrows, then the localization of {C} is the localization of fibrant objects.
+\lemma universalArrows-localization.{u} {C : FibrationCat.{u}} (h : HasUniversalFibrantArrows C) : IsFibrantLocalization C
+  => universalReplacements-localization (universalArrows-replacements h)

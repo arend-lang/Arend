@@ -18,14 +18,19 @@
 \import Equiv
 \import Function.Meta
 \import InfCat.Basics
+\import InfCat.Coslice
 \import InfCat.Fibration.Univalence.DirectedUnivalence
 \import InfCat.Fibration.Covariant.LeftFib
-\import InfCat.Functor.RightComma
 \import InfCat.Kan.LeftKanExtType
 \import InfCat.Fibration.Univalence.Straightening
 \import InfCat.Functor.Adjunction
 \import InfCat.Functor.Conservative
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Initial
+\import InfCat.Functor.Reflect
+\import InfCat.Functor.RightComma
 \import InfCat.Groupoid
+\import InfCat.Limit.Initial
 \import InfCat.Rezk
 \import InfCat.Square
 \import InfCat.Yoneda.CovariantYoneda
@@ -81,6 +86,27 @@
           | ret_f S => path \lam j k => S (k.1, Straight.toStraight_fromStraight k.2 j)
           | f_sec S' => idp
         }
+
+-- | The comparison map is natural in {b}.
+\sfunc rightKanExtType-comma-natural.{u} {A B : \Cat u} (f : A ->⁺ B) (T : A ->⁺ \Type u) {b b' : B} (h : b ~> b') (t : RightKanExtType f T b) (q : RightComma f b')
+  : rightKanExtType-comma f T (~>_-> (dmap (RightKanExtType f T) h) t) q = rightKanExtType-comma f T t (q.1, comp h q.2)
+  => pmap (~>_-> (dpath \lam i => rightKanExtType-counit f T i q.1)) $
+       inv (~>_->_comp (dmap (RightKanExtType f T) h) (dmap (RightKanExtType f T) q.2)) *> pmap (~>_-> __ t) (inv (dmap_comp (RightKanExtType f T)))
+
+-- | If {f} is fully faithful, then the comparison map at `(a, idd)` is an equivalence.
+\lemma rightKanExtType-comma-idd.{u} {A B : \Cat u} {f : A ->⁺ B} (ff : IsFFMap f) (T : A ->⁺ \Type u) (a : A)
+  : IsEquiv (\lam t => rightKanExtType-comma f T t (a, idd))
+  => IsEquiv.trans (rightKanExtType-comma-equiv f T) $
+       initial-sections {RightComma f (f a)} (a, idd) (ff-coslice-initial ff a) (\lam (q :⁺ RightComma f (f a)) => T q.1)
+  \where
+    -- | If {f} is fully faithful, then `(a, idd)` is initial in the comma `f a ↓ f`.
+    \lemma ff-coslice-initial.{u} {A B : \Cat u} {f : A ->⁺ B} (ff : IsFFMap f) (a : A) : IsInitial {RightComma f (f a)} (a, idd)
+      => ff-reflects-initial {RightComma f (f a)} {CosliceCat (f a)} {\lam q => (f q.1, q.2)} (ffMap-total ff \lam b => f a ~> b) CosliceCat.initial-contr
+
+-- | Right Kan extension along a fully faithful functor is an extension.
+\lemma rightKanExtType-counit-iso.{u} {A B : \Cat u} {f : A ->⁺ B} (ff : IsFFMap f) (T : A ->⁺ \Type u) : IsIso (rightKanExtType-counit f T)
+  => objectwise-iso \lam a => ~>_->-equiv-iso $ transport IsEquiv
+       (ext \lam t => pmap (~>_-> (dpath \lam i => rightKanExtType-counit f T i a)) ~>_->_idd) (rightKanExtType-comma-idd ff T a)
 
 \lemma rightKanExtType-leftFib.{u} {A B : \Cat u} (f : A ->⁺ B) (T : A ->⁺ \Type u) : IsLeftFib (RightKanExtType f T)
   => leftFib-pullback (RightKanExtType f T) universe-leftFib

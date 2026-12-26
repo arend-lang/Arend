@@ -1,0 +1,43 @@
+{- | Functors that are equivalences up to truncation of hom-types.
+ -
+ -   A functor {f} acts on `n`-truncated hom-types by equivalences if it corresponds to a fully faithful functor between
+ -   the universal ∞-categories with `n`-truncated hom-types ({catTrunc-homEquiv}).
+ -   Localizations for functors to ∞-categories with truncated hom-types can be composed with {catTrunc} ({catTrunc-localizationFor}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import Homotopy.Connectivity
+\import Homotopy.Truncation
+\import InfCat.Basics
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import InfCat.Trunc.CatTrunc
+\import InfCat.Trunc.CatTruncHom
+\import InfCat.Trunc.IsCatTrunc
+\import Paths
+\import Paths.Meta
+
+-- | If {f} corresponds to a fully faithful functor {u} between truncations, then it acts on truncated hom-types by equivalences.
+\lemma catTrunc-homEquiv.{u} {n : Nat} {A B : \Cat u} (f : A ->⁺ B) {u : CatTrunc n A ->⁺ CatTrunc n B} (uf : IsFFMap u)
+                             (p : \Pi (a :⁺ A) -> u (catTrunc a) = catTrunc (f a)) (a a' : A) : IsEquiv (TruncMap n (dmap f {a} {a'}))
+  => IsEquiv.leftFactor (catTrunc-hom-map.isEquiv {n} {B} {f a} {f a'}) $
+      transport IsEquiv (ext \lam t => Trunc_-1+.elim-eq (CatTrunc.isTruncCat (catTrunc (f a)) (catTrunc (f a'))) {truncHom (\lam a => catTrunc (f a)) CatTrunc.isTruncCat} {\lam t => catTrunc-hom-map (TruncMap n (dmap f) t)} (\lam _ => idp) t) $
+      transport (\lam (g : A ->⁺ CatTrunc n B) => IsEquiv (truncHom g CatTrunc.isTruncCat {a} {a'})) (funExt+ p) $
+      transport IsEquiv (ext \lam t => Trunc_-1+.elim-eq (CatTrunc.isTruncCat (u (catTrunc a)) (u (catTrunc a'))) {\lam t => dmap u (catTrunc-hom-map t)} {truncHom (\lam a => u (catTrunc a)) CatTrunc.isTruncCat} (\lam _ => idp) t) $
+      IsEquiv.trans (catTrunc-hom-map.isEquiv {n} {A} {a} {a'}) (uf (catTrunc a) (catTrunc a'))
+  \where
+    -- | The action on arrows of a functor to an ∞-category with truncated hom-types.
+    \func truncHom.{v} {n : Nat} {A Z : \Cat v} (g : A ->⁺ Z) (Zt : IsTruncCat n Z) {a a' : A} (t : Trunc_-1+ n (a ~> a')) : g a ~> g a'
+      => Trunc_-1+.rec (Zt (g a) (g a')) (dmap g) t
+
+-- | The composite of a localization with {catTrunc} is a localization for functors to ∞-categories with truncated hom-types.
+\lemma catTrunc-localizationFor.{u} {n : Nat} {C : CatWeakEq.{u}} {L D : \Cat u} {l : C ->⁺ L} (Lz : IsLocalizationFor l D) (Dt : IsTruncCat n D)
+  : IsLocalizationFor (\lam x => catTrunc {n} (l x)) D
+  => \let lw => FuncWeakEq.compose-left Lz.1 (\lam y => catTrunc {n} y)
+     \in (lw, transportInv IsHEquiv (((IsFFMap.isObEmbedding (postcomp-ff {CatTrunc n L ->⁺ D} {FuncWeakEqCat C (MinCatWeakEq D)} {C ->⁺ D} FullSubCat.inc-ff)).isEmb (\lam G => loc-precomp lw G) (\lam G => loc-precomp Lz.1 (\lam y => G (catTrunc y)))).sec $
+                               funExt+ \lam G => funExt+ \lam x => loc-precomp.inc_precomp lw *> inv (loc-precomp.inc_precomp Lz.1)) (IsHEquiv.trans (ff-surj-equiv.1 (catTrunc-ext-ff Dt, IsEquiv.isSurj (catTrunc-univ Dt))) Lz.2))

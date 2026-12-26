@@ -1,0 +1,113 @@
+{- | Sections of families of hypercomplete types.
+ -
+ -   Let `q : X ->⁺ B` be a functor such that the geometric realizations `‖q ↓ b‖` of its commas are ∞-connected.
+ -   Then sections over {B} of a functor to hypercomplete types are determined by their restriction along {q} ({connectedComma-sections}).
+ -   If the realization of {X} itself is ∞-connected and the functor inverts all arrows, then sections are determined by
+ -   their value at any object ({connectedRealization-sections}).
+ -
+ -   Proof. Let `κ b = ‖q ↓ b‖` be the functor {RealizedComma}. The functor from {X} to the total category of `κ` sending {x} to the class of `(x, idd)` is initial
+ -   ({toRealized-initial}), so sections of {F} over {X} are natural transformations from `κ` to {F}.
+ -   Sections over {B} are transformations from the constant functor at the point. Since every value of {F} is local with respect to `κ b -> 1`,
+ -   precomposition with `κ -> 1` is an equivalence ({precomp-equiv-at}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import Homotopy.Whitehead.Hypercomplete
+\import Homotopy.Whitehead.Principle
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.TheoremA
+\import InfCat.Groupoid
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Paths
+\import InfCat.Slice
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Paths.Meta
+
+-- | Sections of a functor to hypercomplete types can be restricted along functors with ∞-connected commas.
+\lemma connectedComma-sections.{u} {X B : \Cat u} (q : X ->⁺ B) (c : \Pi (b : B) -> IsInfinityConnected (RealizedComma.{u} q b))
+                                   (F : B ->⁺ \Type u) (Fh : \Pi (b : B) -> IsHypercomplete (F b))
+  : IsEquiv {\Pi (b :⁺ B) -> F b} {\Pi (x :⁺ X) -> F (q x)} (\lam s x => s (q x))
+  => IsEquiv.trans {_} {\Pi (t :⁺ \Sigma⁺ (b : B) (RealizedComma.{u} q b)) -> F t.1} {\Pi (x :⁺ X) -> F (q x)} {\lam (s : \Pi (b :⁺ B) -> F b) (t :⁺ \Sigma⁺ (b : B) (RealizedComma.{u} q b)) => s t.1} (pullback-equiv q c F Fh) $
+      initialFunctor-sections {X} {\Sigma⁺ (b : B) (RealizedComma.{u} q b)} {\lam x => (q x, toRealized (x, idd))}
+        (initialFunctor-comp (ladj-initialFunctor (theoremA.inclAdj q)) toRealized-initial) {\lam t => F t.1} (leftFib-pullback (\lam t => F t.1) universe-leftFib)
+  \where {
+    -- | The projection from the realizations of commas to the point.
+    \func toPoint.{u} {X B : \Cat u} (q : X ->⁺ B) : (\lam b => RealizedComma.{u} q b) ~> {B ->⁺ \Type u} (\lam _ => \Sigma)
+      => QEquiv.ret {depUnivalence.{u} {B} {\lam b => RealizedComma.{u} q b} {\lam _ => \Sigma}} \lam _ => ()
+
+    -- | Precomposition with an arrow of types to the point is given by precomposition of maps.
+    \lemma hom-precomp.{u} {A Z : \Type u} (h : IsEquiv {Z} {A -> Z} (\lam z _ => z)) {a : A ~> {\Type u} (\Sigma)} : IsEquiv {(\Sigma) ~> {\Type u} Z} {A ~> {\Type u} Z} (comp a __)
+      => \let | E (A : \Type u) : QEquiv {A ~> {\Type u} Z} {A -> Z} ~>_-> => \new QEquiv {
+                 | ret => ->_~>
+                 | ret_f _ => ~>_->_~>
+                 | f_sec _ => ext \lam _ => ->_~>_->
+               }
+         \in IsEquiv.leftFactor (inP (E A)) $ transport IsEquiv (ext \lam g x => inv (~>_->_comp a g)) $
+              IsEquiv.trans {(\Sigma) ~> {\Type u} Z} {Z} {A -> Z} {\lam g => ~>_-> g ()} (IsEquiv.trans (inP (E (\Sigma))) (inP \new QEquiv {\Sigma -> Z} {Z} {
+                | f k => k ()
+                | ret z _ => z
+                | ret_f _ => idp
+                | f_sec _ => idp
+              })) h
+
+    -- | Precomposition of transformations into {F} with {toPoint} is an equivalence.
+    \lemma toPoint-equiv.{u} {X B : \Cat u} (q : X ->⁺ B) (c : \Pi (b : B) -> IsInfinityConnected (RealizedComma.{u} q b))
+                             (F : B ->⁺ \Type u) (Fh : \Pi (b : B) -> IsHypercomplete (F b))
+      : IsEquiv {(\lam _ => \Sigma) ~> {B ->⁺ \Type u} F} {(\lam b => RealizedComma.{u} q b) ~> {B ->⁺ \Type u} F} (comp (toPoint q) __)
+      => precomp-equiv-at {B} {\Type u} {\lam b => RealizedComma.{u} q b} {\lam _ => \Sigma} {\lam b => F b} (toPoint q) \lam x y => hom-precomp (hypercomplete-const (c x) (Fh y))
+
+    -- | Sections of {F} are transformations from the constant functor at the point.
+    \func point-sections.{u} {B : \Cat u} (F : B ->⁺ \Type u) : QEquiv {\Pi (b :⁺ B) -> F b} {(\lam _ => \Sigma) ~> {B ->⁺ \Type u} F}
+      => later (\new QEquiv {\Pi (b :⁺ B) -> F b} {\Pi (t :⁺ \Sigma⁺ (b : B) (\Sigma)) -> F t.1} {
+           | f s t => s t.1
+           | ret s b => s (b,())
+           | ret_f _ => idp
+           | f_sec _ => idp
+         }) `transQEquiv` symQEquiv (depUnivalence.{u} {B} {\lam _ => \Sigma} {F})
+
+    \lemma pullback-equiv.{u} {X B : \Cat u} (q : X ->⁺ B) (c : \Pi (b : B) -> IsInfinityConnected (RealizedComma.{u} q b))
+                              (F : B ->⁺ \Type u) (Fh : \Pi (b : B) -> IsHypercomplete (F b))
+      : IsEquiv {\Pi (b :⁺ B) -> F b} {\Pi (t :⁺ \Sigma⁺ (b : B) (RealizedComma.{u} q b)) -> F t.1} (\lam s t => s t.1)
+      => transport IsEquiv (path \lam i (s : \Pi (b :⁺ B) -> F b) => funExt+ (\lam (t :⁺ \Sigma⁺ (b : B) (RealizedComma.{u} q b)) =>
+            ~>_->_comp-fam.{u} {B} {\lam b => RealizedComma.{u} q b} {\lam _ => \Sigma} {F} (toPoint q) (point-sections F s) t.1 t.2) i) $
+          IsEquiv.trans (inP (point-sections F)) $ IsEquiv.trans (toPoint-equiv q c F Fh) (inP (depUnivalence.{u} {B} {\lam b => RealizedComma.{u} q b} {F}))
+  }
+
+-- | Sections of a functor to hypercomplete types inverting all arrows are determined by their value at any object if the realization is ∞-connected.
+\lemma connectedRealization-sections.{u} {X : \Cat u} {Z : \Type u} {l : X ->⁺ Z} (Lz : IsLocalization {MaxCatWeakEq X} l) (Zc : IsInfinityConnected Z)
+                                         {F : X ->⁺ \Type u} (Fw : InvertsWeakEq {MaxCatWeakEq X} F) (Fh : \Pi (x : X) -> IsHypercomplete (F x)) (x0 : X)
+  : IsEquiv {\Pi (x :⁺ X) -> F x} {F x0} (\lam s => s x0)
+  => \let | G (z :⁺ Z) : \Type u => IsLocalization.lift Lz Fw z
+          | p (x :⁺ X) : G (l x) = F x => IsLocalization.lift.restrict {_} {_} {_} {_} {Lz} {F} {Fw} {x}
+          | Gh (z : Z) : IsHypercomplete (G z) => \case IsLocalization.isSurj Lz z \with {
+            | inP (x,q) => transport (\lam z => IsHypercomplete (G z)) q $ transportInv IsHypercomplete (p x) (Fh x)
+          }
+     \in transport (\lam (F : X ->⁺ \Type u) => IsEquiv {\Pi (x :⁺ X) -> F x} {F x0} (\lam s => s x0)) (funExt+ p) $
+          IsEquiv.rightFactor (initialFunctor-sections (localization-initialFunctor Lz) {\lam z => G z} (leftFib-pullback (\lam z => G z) universe-leftFib))
+            (type-sections Zc (l x0) (\lam z => G z) Gh)
+  \where
+    -- | The statement of {hypercomplete-sections} for covariant sections.
+    \lemma type-sections.{u} {Z : \Type u} (Zc : IsInfinityConnected Z) (z0 : Z) (G : Z ->⁺ \Type u) (Gh : \Pi (z : Z) -> IsHypercomplete (G z))
+      : IsEquiv {\Pi (z :⁺ Z) -> G z} {G z0} (\lam s => s z0)
+      => IsEquiv.trans (cov-pi-type-equiv \lam z => G z) (hypercomplete-sections Zc z0 (\lam z => G z) Gh)
+
+-- | If {t} is terminal, then `‖q ↓ t‖` is the localization of the domain of {q} at all arrows.
+\lemma terminalComma-localization.{u} {X B : \Cat u} (q : X ->⁺ B) {t : B} (tt : IsTerminal t)
+  : ∃ (l : X ->⁺ RealizedComma.{u} q t) (IsLocalization {MaxCatWeakEq X} l)
+  => \let | e => rightFib-contr-equiv (rightFib-pullback q (hom-rightFib t)) \lam x => tt (q x)
+          | s (x :⁺ X) : \Sigma⁺ (x : X) (q x ~> t) => (x, IsHEquiv.fib-sec e x)
+     \in inP (\lam x => toRealized (s x), isLocalization-transfer' {MaxCatWeakEq X} {MaxCatWeakEq (LeftComma q t)} toRealized-isLocalization
+               (IsHEquiv.leftFactor {_} {_} {_} {s} e idHEquiv) idHEquiv (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w)))

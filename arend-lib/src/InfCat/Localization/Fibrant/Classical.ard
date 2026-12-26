@@ -1,0 +1,71 @@
+{- | Localizations of ∞-categories with weak equivalences and fibrations under Whitehead's principle [1, Theorem 2.2.8].
+ -
+ -   Let {C} be an ∞-category with weak equivalences and fibrations.
+ -   * Categories of factorizations in {C} are weakly contractible ({factorizations-contractible}).
+ -   * The localization of {C} is the localization of fibrant objects ({fibrantLocalization}).
+ -   * The localization of {C} has finite limits, and the localization functor is left exact ({fibrationLocalization-leftExact}, {fibrationLocalization-pullbacks}).
+ -   * It is the universal left exact functor inverting weak equivalences ({fibrationLocalization-equiv}).
+ -   The dual statements hold for ∞-categories with weak equivalences and cofibrations [1, Corollary 2.2.9]
+ -   ({cofibrantLocalization}, {cofibrationLocalization-rightExact}, {cofibrationLocalization-pushouts}, {cofibrationLocalization-equiv}).
+ -
+ -   Proof. Realizations of categories of factorizations are ∞-connected ({factorizations-connected}), so they are contractible by Whitehead's principle.
+ -   The rest follows from {contractibleFactorizations-localization} and {InfCat.Localization.Fibrant.Assemble}, and the dual statements from {InfCat.Localization.Fibrant.Opposite}.
+ -
+ -   [1] D.-C. Cisinski, B. Cnossen, K. Nguyen, T. Walde, Synthetic Homotopy and Higher Algebra
+ -}
+
+\import Function.Meta
+\import Homotopy.Whitehead.Classical
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Functor.Equiv
+\import InfCat.Limit.LeftExact
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.RightExact
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Assemble
+\import InfCat.Localization.Fibrant.CofibrationCat
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.Coslice
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.LeftExact
+\import InfCat.Localization.Fibrant.Opposite
+\import InfCat.SubCat.Full
+
+-- | Categories of factorizations are weakly contractible.
+\lemma factorizations-contractible.{u} (C : FibrationCat.{u}) : HasContractibleFactorizations C
+  => \lam q => realizedComma-contr.1 $ infinityConnected-contr \lam n => factorizations-connected C q n
+
+-- | The localization of {C} is the localization of fibrant objects.
+\lemma fibrantLocalization.{u} (C : FibrationCat.{u}) : IsFibrantLocalization C
+  => contractibleFactorizations-localization (factorizations-contractible C)
+
+-- | The localization is left exact.
+\lemma fibrationLocalization-leftExact.{u} {C : FibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : IsLeftExactW {C} l
+  => fibration-leftExact (fibrantLocalization C) Lz
+
+-- | The localization has pullbacks.
+\func fibrationLocalization-pullbacks.{u} {C : FibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : HCatWithPullbacks L
+  => fibration-pullbacks (fibrantLocalization C) Lz
+
+-- | Restriction of left exact functors along the localization is an equivalence.
+\lemma fibrationLocalization-equiv.{u} {C : FibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) {D : \Cat}
+  : IsHEquiv {LeftExactFunc L D} {LeftExactFuncW C D} (fullSub-map {L ->⁺ D} {C ->⁺ D} (\lam G x => G (l x)) (\lam {G} => (fibration-leftExact<-> (fibrantLocalization C) Lz G).1))
+  => fibration-leftExact-equiv (fibrantLocalization C) Lz
+
+-- | The localization of {C} is the localization of cofibrant objects.
+\lemma cofibrantLocalization.{u} (C : CofibrationCat.{u}) : IsCofibrantLocalization C
+  => (cofibrantLocalization-op (localize-isLocalization {C})).2 (fibrantLocalization (opFibrationCat C))
+
+-- | The localization is right exact.
+\lemma cofibrationLocalization-rightExact.{u} {C : CofibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : IsRightExactW {C} l
+  => cofibration-rightExact (cofibrantLocalization C) Lz
+
+-- | The localization has pushouts.
+\func cofibrationLocalization-pushouts.{u} {C : CofibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : HCatWithPushouts L
+  => cofibration-pushouts (cofibrantLocalization C) Lz
+
+-- | Restriction of right exact functors along the localization is an equivalence.
+\lemma cofibrationLocalization-equiv.{u} {C : CofibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) {D : \Cat u}
+  : IsHEquiv {RightExactFunc L D} {RightExactFuncW C D} (fullSub-map {L ->⁺ D} {C ->⁺ D} (\lam G x => G (l x)) (\lam {G} => (cofibration-rightExact<-> (cofibrantLocalization C) Lz G).1))
+  => cofibration-rightExact-equiv (cofibrantLocalization C) Lz

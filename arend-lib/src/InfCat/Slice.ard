@@ -4,7 +4,9 @@
 \import Function.Meta
 \import InfCat.Basics
 \import InfCat.Fibration.Contravariant.CartesianMap
+\import InfCat.Functor.FullyFaithful
 \import InfCat.Limit.Terminal
+\import InfCat.Rezk
 \import InfCat.Square
 \import Logic
 \import Logic.Unique
@@ -23,6 +25,24 @@
       : IsEquiv {(c,a) ~> {SliceCat X} (d,b)} {\Sigma (k : c ~> d) (comp k b = comp a idd)}
         (\lam p => (dpath \lam i => (p i).1, ~>-natural {SliceCat X} __.2))
       => inP $ transQEquiv (dpath-sigma-equiv (\lam _ => ~> X)) (sigma-right \lam k => IsEquiv.toQEquiv (triangle-equiv a b k))
+
+    -- | The triangle of an arrow of the slice commutes.
+    \sfunc hom-triangle {C : \Cat} {X : C} {s t :⁺ SliceCat X} (f :⁺ s ~> t) : comp (dpath \lam i => (f i).1) t.2 = s.2
+      => ~>-natural {SliceCat X} __.2 *> comp_idd-right
+
+    -- | The arrow of the slice given by a commutative triangle.
+    \func homOf {C : \Cat} {X : C} {s t : SliceCat X} (k : s.1 ~> t.1) (e : comp k t.2 = s.2) : s ~> t
+      => dpath \lam i => (k i, IsEquiv.ret (triangle-equiv s.2 t.2 k) (e *> inv comp_idd-right) i)
+
+    -- | Objects of the slice are equal if there is an isomorphism of the underlying objects commuting with the structure maps.
+    \lemma iso-path {C : \Cat} {X : C} {s t : SliceCat X} {k : s.1 ~> t.1} (ki : IsIso k) (e : comp k t.2 = s.2) : TruncP (s = t)
+      => \case IsIso-diag-char.1 ki \with {
+           | inP (c,p) => aux p t.2 e
+         }
+      \where
+        \private \lemma aux {C : \Cat} {X c : C} {h : DI ->⁺ C} (p : (\lam _ => c) = {DI ->⁺ C} h) (g : h dright ~> X) {f : h dleft ~> X} (e : comp (dpath h) g = f)
+          : TruncP ((h dleft, f) = {\Sigma⁺ (c : C) (c ~> X)} (h dright, g)) \elim p, e
+          | idp, idp => inP (path \lam i => (c, comp_idd-left {C} {c} {X} {g} i))
 
     -- | Triangles over {k} are commutative triangles: a triangle is sent to the naturality square of the family of structure maps.
     \lemma triangle-equiv {C : \Cat} {X c d : C} (a : c ~> X) (b : d ~> X) (k : c ~> d)
@@ -112,6 +132,28 @@
 \sfunc const-arrow-comp {C : \Cat} {a : C} {Y : DI ->⁺ C} (v : Y ~> const a)
   : comp (dpath Y) (dpath \lam i => v i dright) = dpath \lam i => v i dleft
   => ~>-natural {DI} {C} {Y} {\lam _ => a} (\lam j => dpath \lam i => v i j) {dleft} {dright} {dpath \lam i => i} *> comp_idd-right
+
+-- | Arrows from {Y} to the constant arrow on {a} are arrows from the source of {Y} to {a} if precomposition with {Y} is an equivalence on arrows to {a}.
+\lemma const-source-equiv {C : \Cat} {a : C} {Y : DI ->⁺ C} (h : IsEquiv {Y dright ~> a} {Y dleft ~> a} (comp (dpath Y) __))
+  : IsEquiv {Y ~> const a} {Y dleft ~> a} (dmap \lam (F : DI ->⁺ C) => F dleft)
+  => transport IsEquiv (ext \lam v => const-arrow-comp v) (IsEquiv.trans (const-ev1-equiv a Y) h)
+
+{- | Precomposition with a natural transformation {u} is an equivalence on transformations to {F} if this holds for its components and the values of {F}.
+ -
+ -   Proof. Regard {u} as a functor to the arrow category. Arrows from it to the constant arrow on {F} are arrows to {F} from its target ({const-ev1-equiv}),
+ -   and under the assumption also from its source ({const-source-equiv}). Both statements pass from objects to functors by {postcomp-ff-at}.
+ -}
+\lemma precomp-equiv-at {A D : \Cat} {G H F : A ->⁺ D} (u : G ~> H)
+                        (h : \Pi (x y : A) -> IsEquiv {H x ~> F y} {G x ~> F y} (comp (dpath \lam i => u i x) __))
+  : IsEquiv {H ~> F} {G ~> F} (comp u __)
+  => \let | P (x :⁺ A) : DI ->⁺ D => \lam i => u i x
+          | Q (x :⁺ A) : DI ->⁺ D => \lam _ => F x
+          | e0 : IsEquiv {P ~> Q} {G ~> F} (\lam v => dpath \lam i x => v i x dleft)
+               => postcomp-ff-at {A} {DI ->⁺ D} {D} (\lam K => K dleft) P Q \lam x y => const-source-equiv {D} {F y} {\lam i => u i x} (h x y)
+          | e1 : IsEquiv {P ~> Q} {H ~> F} (\lam v => dpath \lam i x => v i x dright)
+               => postcomp-ff-at {A} {DI ->⁺ D} {D} (\lam K => K dright) P Q \lam x y => const-ev1-equiv {D} (F y) (\lam i => u i x)
+     \in IsEquiv.rightFactor e1 $ transportInv IsEquiv
+          (ext \lam v => const-arrow-comp {A ->⁺ D} {F} {\lam i => u i} (dpath \lam i j x => v i x j)) e0
 
 {- | Arrows in the total category of the slices over the values of {R}, out of an object whose structure arrow {s}
  -   is a universal arrow from {c} to {R}, are the arrows between the underlying objects.

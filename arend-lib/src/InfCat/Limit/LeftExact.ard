@@ -1,0 +1,37 @@
+{- | Functors preserving terminal objects and pullback squares.
+ -
+ -   {IsLeftExact} does not assume that finite limits exist. Equivalences are left exact ({hequiv-leftExact}),
+ -   and left exact functors are closed under composition ({leftExact-comp}).
+ -}
+
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Terminal
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import Paths
+
+-- | A functor is left exact if it preserves terminal objects and pullback squares.
+\type IsLeftExact {C D : \Cat} (F : C ->⁺ D) : \Prop
+  => \Sigma (\Pi {t : C} -> IsTerminal t -> IsTerminal (F t))
+            (\Pi {phi : DI ->⁺ DI ->⁺ C} -> IsPullbackSquare phi -> IsPullbackSquare (\lam i j => F (phi i j)))
+
+-- | The category of left exact functors.
+\func LeftExactFunc (C D : \Cat) : \Cat
+  => FullSubCat {C ->⁺ D} (\lam F => IsLeftExact F)
+
+\lemma leftExact-comp {C D E : \Cat} {F : C ->⁺ D} {G : D ->⁺ E} (Fl : IsLeftExact F) (Gl : IsLeftExact G) : IsLeftExact (\lam x => G (F x))
+  => (\lam tt => Gl.1 (Fl.1 tt), \lam pb => Gl.2 (Fl.2 pb))
+
+-- | Equivalences preserve terminal objects.
+\lemma hequiv-preserves-terminal {C D : \Cat} {f : C ->⁺ D} (e : IsHEquiv f) {t : C} (tt : IsTerminal t) : IsTerminal (f t)
+  => ff-reflects-terminal (ff-surj-equiv.2 (IsHEquiv.ret-equiv e)).1 (transportInv IsTerminal (IsHEquiv.ret_f e {t}) tt)
+
+\lemma hequiv-leftExact {C D : \Cat} {f : C ->⁺ D} (e : IsHEquiv f) : IsLeftExact f
+  => (hequiv-preserves-terminal e, hequiv-preserves-pullback e)
+
+-- | If the composite of an equivalence with {G} is left exact, then so is {G}.
+\lemma leftExact-cancel {C D E : \Cat} {F : C ->⁺ D} (Fe : IsHEquiv F) {G : D ->⁺ E} (GFl : IsLeftExact (\lam x => G (F x))) : IsLeftExact G
+  => transport IsLeftExact (funExt+ \lam y => path \lam i => G (IsHEquiv.f_ret Fe {y} i)) (leftExact-comp (hequiv-leftExact (IsHEquiv.ret-equiv Fe)) GFl)

@@ -1,0 +1,203 @@
+{- | Localizations of ∞-categories with weak equivalences and fibrations for functors to ∞-categories with hypercomplete hom-types.
+ -
+ -   Let {C} be an ∞-category with weak equivalences and fibrations, and let {D} be an ∞-category with hypercomplete hom-types ({HasHypercompleteHoms}).
+ -   Without any further assumptions,
+ -   * functors `C ->⁺ D` inverting weak equivalences are the same as functors from fibrant objects inverting weak equivalences ({hypercomplete-restrict-equiv}),
+ -     that is, the restriction of the localization of {C} to fibrant objects is a localization for functors to {D} ({hypercomplete-localizationFor}).
+ -   * a functor `P : C ->⁺ D` that inverts weak equivalences between fibrant objects has a total right derived functor ({rightDerived}, {rightDerived-isRightDerived}),
+ -     and its value at {x} is the value of {P} at any fibrant replacement of {x} ({rightDerived-value}).
+ -   * the functor {m} between the localizations of fibrant objects and of all objects induced by the inclusion is an equivalence up to ∞-connected maps:
+ -     it is surjective on objects ({inclusion-surj}), and its action on hom-types is ∞-connected ({inclusion-infinityConnected}).
+ -     So {C} satisfies {IsFibrantLocalization} if the hom-types of both localizations are hypercomplete ({hypercompleteHoms-localization}).
+ -
+ -   Proof. Limits of functors to hypercomplete types over arrows from {x} to fibrant objects are given by fibrant replacements ({hypercomplete-replacement}).
+ -   Indeed, sections over arrows from {x} to fibrant objects are sections over fibrant replacements since the realizations of the categories of factorizations
+ -   are ∞-connected ({factorizations-connected}, {connectedComma-sections}). The realization of the category of fibrant replacements is ∞-connected as well,
+ -   so these sections are determined by their value at any replacement ({connectedRealization-sections}).
+ -   Thus functors to types inverting weak equivalences with hypercomplete values are right Kan extensions of their restrictions.
+ -   This passes to functors to {D} by the Yoneda embedding ({rightExtended-hom}, {extension-hom}).
+ -
+ -   Truncated hom-types are hypercomplete, so both localizations are localizations of fibrant objects for functors to ∞-categories with truncated hom-types.
+ -   So {m} induces equivalences of their truncations ({CatTrunc}), that is, equivalences on all truncations of hom-types ({catTrunc-homEquiv}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import Homotopy.Connectivity
+\import Homotopy.Whitehead.Connected
+\import Homotopy.Whitehead.Hypercomplete
+\import Homotopy.Whitehead.Principle
+\import InfCat.Basics
+\import InfCat.Fibration.Covariant.HypercompleteSections
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Functor.Conservative
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Initial
+\import InfCat.Functor.RightComma
+\import InfCat.Kan.RightExtended
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.Coslice
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Replacement
+\import InfCat.Opposite
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.SubCat.Full
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Trunc.CatTrunc
+\import InfCat.Trunc.IsCatTrunc
+\import InfCat.Trunc.TruncEquivalence
+\import InfCat.Yoneda.YonedaLemma
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+-- | All hom-types of {D} are hypercomplete.
+\type HasHypercompleteHoms.{u} (D : \Cat u) : \Prop
+  => \Pi (x y : D) -> IsHypercomplete.{u} (x ~> y)
+
+-- | Limits of functors to hypercomplete types over arrows from {x} to fibrant objects are given by fibrant replacements of {x}.
+\lemma hypercomplete-replacement.{u} {C : FibrationCat.{u}} {G : FibrantPart C ->⁺ \Type u} (Gw : InvertsWeakEq {FibrantPart C} G) (Gh : \Pi (x : FibrantPart C) -> IsHypercomplete (G x))
+                                     {x : C} {x' : FibrantPart C} (w : x ~> fibrantInc C x') (ww : C.isWeakEq w) : IsEquiv (replacementEval G w)
+  => \let | R => fibrantReplacements C x
+          | F (s :⁺ RightComma.{u} (fibrantInc C) x) : \Type u => G s.1
+          | j (r :⁺ Replacement R) => FibrantUnder.toComma (Replacement.inc R r)
+          | r0 : Replacement R => FullSubCat.make (FibrantUnder.make w (fibrantInc.isFibrant x')) ww
+          | Fw : InvertsWeakEq {MaxCatWeakEq (Replacement R)} (\lam r => F (j r)) => \new FuncWeakEq {
+            | hfunc-we {a} _ => Gw.hfunc-we (FibrantUnder.target-weakEq.hfunc-we (R.rep-weakEq {\lam i => Replacement.inc R (a i)} (FullSubCat.inc-con {_} {_} {a dleft}) (FullSubCat.inc-con {_} {_} {a dright})))
+          }
+          | e => IsEquiv.trans (rightKanExtType-comma-equiv (fibrantInc C) G {x}) $
+                   IsEquiv.trans (initialFunctor-sections (hequiv-initialFunctor fibrantUnder-equiv) {F} (leftFib-pullback F universe-leftFib)) $
+                   IsEquiv.trans (connectedComma-sections (Replacement.inc R) (\lam q => connected C q) (\lam s => F (FibrantUnder.toComma s)) (\lam s => Gh _)) $
+                   \case terminalComma-localization (Replacement.inc R) (FibrantCat.terminal-isTerminal {FibrantUnder C x}) \with {
+                     | inP (l,Lz) => connectedRealization-sections Lz (connected C _) {\lam r => F (j r)} Fw (\lam r => Gh _) r0
+                   }
+     \in transport (\lam (q : RightComma.{u} (fibrantInc C) x) => IsEquiv (\lam t => rightKanExtType-comma (fibrantInc C) G {x} t q)) (fibrantUnder-equiv.toComma-make (x',w)) e
+  \where
+    \lemma connected.{u} (C : FibrationCat.{u}) {x : C} (q : FibrantUnder C x) : IsInfinityConnected.{u} (RealizedComma.{u} (Replacement.inc (fibrantReplacements C x)) q)
+      => \lam n => factorizations-connected C q n
+
+-- | Functors inverting weak equivalences are right Kan extensions of their restrictions to fibrant objects.
+\lemma hypercomplete-rightExtended.{u} {C : FibrationCat.{u}} {D : \Cat u} (Dh : HasHypercompleteHoms D) {K : C ->⁺ D} (Kw : InvertsWeakEq {C} K)
+  : IsRightExtended (fibrantInc C) K
+  => rightExtended-hom \lam d => rightExtended-type {_} {_} {_} {\lam x => Op.Hom d (K x)} \lam x => \case fibrant-replacement x \with {
+       | inP (x',w,ww) => inP ((x',w), dmap_IsIso (Op.Hom d) (Kw.hfunc-we ww),
+           hypercomplete-replacement (FuncWeakEq.compose-left {C} Kw (Op.Hom d) FuncWeakEq.∘ fibrantInc.weakEq) (\lam x => opHom-hypercomplete Dh d (K (fibrantInc C x))) w ww)
+     }
+  \where
+    \lemma opHom-hypercomplete.{v} {D : \Cat v} (Dh : HasHypercompleteHoms D) (d : Op D) (y : D) : IsHypercomplete (Op.Hom d y)
+      => \case IsEquiv.isSurj Op.toOp-equiv d \with {
+           | inP (d',p) => transport (\lam d => IsHypercomplete (Op.Hom d y)) p $ hypercomplete-invariant (inP (symQEquiv ReprFunctor.equiv)) (Dh d' y)
+         }
+
+-- | Functors from fibrant objects inverting weak equivalences extend to functors inverting weak equivalences.
+\lemma hypercomplete-extension.{u} {C : FibrationCat.{u}} {D : \Cat u} (Dh : HasHypercompleteHoms D) {G : FibrantPart C ->⁺ D} (Gw : InvertsWeakEq {FibrantPart C} G)
+  : ∃ (K : C ->⁺ D) (InvertsWeakEq {C} K) (\Pi (x :⁺ FibrantPart C) -> K (fibrantInc C x) = G x)
+  => \let | H (d : Op D) (x :⁺ FibrantPart C) : \Type u => Op.Hom d (G x)
+          | Hr (d : Op D) {x : C} {x' : FibrantPart C} (w : x ~> fibrantInc C x') (ww : C.isWeakEq w) : IsEquiv (replacementEval (H d) w)
+              => hypercomplete-replacement (FuncWeakEq.compose-left {FibrantPart C} Gw (Op.Hom d)) (\lam x => hypercomplete-rightExtended.opHom-hypercomplete Dh d (G x)) w ww
+     \in \case extension-hom {_} {_} {_} {fibrantInc C} fibrantInc.isFF G (\lam x => \case fibrant-replacement x \with {| inP (x',w,ww) => inP ((x',w), \lam d => Hr d w ww) }) \with {
+          | inP (K,r,h) => inP (K, invertsWeakEq-postcomp-ff yonedaEmbedding $ transportInv (\lam (T : C ->⁺ Op D ->⁺ \Type u) => InvertsWeakEq {C} T) (funExt+ h) $
+              \new FuncWeakEq { | hfunc-we aw => objectwise-iso \lam d => (kan-inverts (Hr d)).hfunc-we aw }, r)
+        }
+
+-- | Restriction to fibrant objects is an equivalence between functors to {D} inverting weak equivalences.
+\lemma hypercomplete-restrict-equiv.{u} {C : FibrationCat.{u}} {D : \Cat u} (Dh : HasHypercompleteHoms D)
+  : IsHEquiv {FuncWeakEqCat C (MinCatWeakEq D)} {FuncWeakEqCat (FibrantPart C) (MinCatWeakEq D)}
+             (fullSub-map {C ->⁺ D} {FibrantPart C ->⁺ D} (\lam G x => G (fibrantInc C x)) {\lam G => InvertsWeakEq {C} G} {\lam G => InvertsWeakEq {FibrantPart C} G} (\lam Gw => Gw FuncWeakEq.∘ fibrantInc.weakEq))
+  => fullSub-map.isEquiv-at {C ->⁺ D} {FibrantPart C ->⁺ D} {\lam G x => G (fibrantInc C x)} {\lam G => InvertsWeakEq {C} G} {\lam G => InvertsWeakEq {FibrantPart C} G} (\lam Gw => Gw FuncWeakEq.∘ fibrantInc.weakEq) (\lam {P} {K} _ Kw => hypercomplete-rightExtended Dh {K} Kw P) \lam {G} Gw => \case hypercomplete-extension Dh {G} Gw \with {
+       | inP (K,Kw,r) => inP (K, Kw, funExt+ r)
+     }
+
+-- | The restriction of a localization of {C} to fibrant objects is a localization for functors to {D}.
+\lemma hypercomplete-localizationFor.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization {C} lC) {D : \Cat u} (Dh : HasHypercompleteHoms D)
+  : IsLocalizationFor {FibrantPart C} (\lam x => lC (fibrantInc C x)) D
+  => \let lw => Cz.1 FuncWeakEq.∘ fibrantInc.weakEq
+     \in (lw, ff-surj-equiv.1 (ffMap-leftFactor FullSubCat.inc-ff $ transportInv {(LC ->⁺ D) ->⁺ FibrantPart C ->⁺ D} (\lam h => IsFFMap h) {_} {\lam (G :⁺ LC ->⁺ D) (x :⁺ FibrantPart C) => G (lC (fibrantInc C x))} (funExt+ \lam G => funExt+ \lam x => loc-precomp.inc_precomp lw) \lam H K =>
+                                IsEquiv.trans {H ~> K} {(\lam x => H (lC x)) ~> {C ->⁺ D} (\lam x => K (lC x))} {_} {dmap (\lam (G : LC ->⁺ D) (x :⁺ C) => G (lC x))}
+                                  (localization-epi (IsLocalization.univ Cz) H K) {dmap (\lam (G : C ->⁺ D) (x :⁺ FibrantPart C) => G (fibrantInc C x))} (hypercomplete-rightExtended Dh {\lam x => K (lC x)} (FuncWeakEq.compose-left Cz.1 K) \lam x => H (lC x)),
+              \lam F => \case hypercomplete-extension Dh {FullSubCat.inc F} (FullSubCat.inc-con {FibrantPart C ->⁺ D} {\lam G => InvertsWeakEq {FibrantPart C} G} {F}) \with {
+                | inP (K,Kw,r) => inP (IsLocalization.lift Cz Kw, ((IsFFMap.isObEmbedding FullSubCat.inc-ff).isEmb _ _).sec $ funExt+ \lam x =>
+                    loc-precomp.inc_precomp lw *> IsLocalization.lift.restrict {_} {_} {_} {_} {Cz} {K} {Kw} *> r x)
+              }))
+
+-- | A total right derived functor of {P} is a functor {R} on the localization with a universal transformation from {P} to its restriction.
+\type IsRightDerived {C LC D : \Cat} (lC : C ->⁺ LC) (P : C ->⁺ D) (R : LC ->⁺ D) (eta : P ~> {C ->⁺ D} (\lam x => R (lC x))) : \Prop
+  => \Pi (H : LC ->⁺ D) -> IsEquiv {R ~> H} {P ~> {C ->⁺ D} (\lam x => H (lC x))} (\lam h => comp eta (dmap (\lam (G : LC ->⁺ D) (x :⁺ C) => G (lC x)) h))
+
+-- | The total right derived functor of a functor {P} that inverts weak equivalences between fibrant objects.
+\func rightDerived.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization {C} lC) {D : \Cat u} (Dh : HasHypercompleteHoms D)
+                       (P : C ->⁺ D) (Pw : InvertsWeakEq {FibrantPart C} (\lam x => P (fibrantInc C x))) (y :⁺ LC) : D
+  => loc-lift (hypercomplete-localizationFor Cz Dh) Pw y
+
+-- | The value of {rightDerived} at a fibrant object.
+\sfunc rightDerived-fibrant.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} {Cz : IsLocalization {C} lC} {D : \Cat u} {Dh : HasHypercompleteHoms D}
+                               {P : C ->⁺ D} {Pw : InvertsWeakEq {FibrantPart C} (\lam x => P (fibrantInc C x))} (x :⁺ FibrantPart C)
+  : rightDerived Cz Dh P Pw (lC (fibrantInc C x)) = P (fibrantInc C x)
+  => loc-lift.restrict {FibrantPart C} {_} {_} {\lam x => lC (fibrantInc C x)} {hypercomplete-localizationFor Cz Dh} {\lam x => P (fibrantInc C x)} {Pw}
+
+-- | The value of {rightDerived} at {x} is the value of {P} at any fibrant replacement of {x}.
+\sfunc rightDerived-value.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} {Cz : IsLocalization {C} lC} {D : \Cat u} {Dh : HasHypercompleteHoms D}
+                             {P : C ->⁺ D} {Pw : InvertsWeakEq {FibrantPart C} (\lam x => P (fibrantInc C x))} {x : C} {x' : FibrantPart C} (w : x ~> fibrantInc C x') (ww : C.isWeakEq w)
+  : rightDerived Cz Dh P Pw (lC x) = P (fibrantInc C x')
+  => pmap (\lam y => rightDerived Cz Dh P Pw y) (IsIso_= (Cz.1.hfunc-we {w} ww)).1 *> rightDerived-fibrant {_} {_} {_} {Cz} {_} {Dh} {P} {Pw} x'
+
+-- | The transformation from {P} to {rightDerived}, which is determined by its components at fibrant objects.
+\func rightDerived-unit.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization {C} lC) {D : \Cat u} (Dh : HasHypercompleteHoms D)
+                            (P : C ->⁺ D) (Pw : InvertsWeakEq {FibrantPart C} (\lam x => P (fibrantInc C x)))
+  : P ~> {C ->⁺ D} (\lam x => rightDerived Cz Dh P Pw (lC x))
+  => IsEquiv.ret (hypercomplete-rightExtended Dh {\lam x => rightDerived Cz Dh P Pw (lC x)} (FuncWeakEq.compose-left Cz.1 \lam y => rightDerived Cz Dh P Pw y) P)
+                 (=_~> (funExt+ \lam x => inv (rightDerived-fibrant {_} {_} {_} {Cz} {_} {Dh} {P} {Pw} x)))
+  \where
+    -- | The restriction of the transformation to fibrant objects is an isomorphism.
+    \lemma restrict-iso.{v} {C : FibrationCat.{v}} {LC : \Cat v} {lC : C ->⁺ LC} {Cz : IsLocalization {C} lC} {D : \Cat v} {Dh : HasHypercompleteHoms D}
+                            {P : C ->⁺ D} {Pw : InvertsWeakEq {FibrantPart C} (\lam x => P (fibrantInc C x))}
+      : IsIso (dmap (\lam (G : C ->⁺ D) (x :⁺ FibrantPart C) => G (fibrantInc C x)) (rightDerived-unit Cz Dh P Pw))
+      => transportInv IsIso (IsEquiv.f_ret (hypercomplete-rightExtended Dh {\lam x => rightDerived Cz Dh P Pw (lC x)} (FuncWeakEq.compose-left Cz.1 \lam y => rightDerived Cz Dh P Pw y) P)) $
+           =_~>-iso (funExt+ \lam x => inv (rightDerived-fibrant {_} {_} {_} {Cz} {_} {Dh} {P} {Pw} x))
+
+-- | The functor {rightDerived} is the total right derived functor of {P}.
+\lemma rightDerived-isRightDerived.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization {C} lC) {D : \Cat u} (Dh : HasHypercompleteHoms D)
+                                      (P : C ->⁺ D) (Pw : InvertsWeakEq {FibrantPart C} (\lam x => P (fibrantInc C x)))
+  : IsRightDerived lC P (\lam y => rightDerived Cz Dh P Pw y) (rightDerived-unit Cz Dh P Pw)
+  => \lam H => \let | Hw => FuncWeakEq.compose-left Cz.1 H
+                    | R (y :⁺ LC) : D => rightDerived Cz Dh P Pw y
+     \in IsEquiv.leftFactor (hypercomplete-rightExtended Dh {\lam x => H (lC x)} Hw P) $ transportInv IsEquiv
+          (ext \lam h => dmap_comp (\lam (G : C ->⁺ D) (x :⁺ FibrantPart C) => G (fibrantInc C x))) $
+          IsEquiv.trans (IsEquiv.trans (localization-epi (IsLocalization.univ Cz) R H) (hypercomplete-rightExtended Dh {\lam x => H (lC x)} Hw \lam x => R (lC x)))
+                        (comp-iso-left-equiv (rightDerived-unit.restrict-iso {_} {_} {_} {Cz} {_} {Dh} {P} {Pw}))
+
+-- | Truncated hom-types are hypercomplete.
+\lemma truncCat-hypercompleteHoms.{u} {n : Nat} {D : \Cat u} (Dt : IsTruncCat n D) : HasHypercompleteHoms D
+  => \lam x y => truncated-hypercomplete n (Dt x y)
+
+-- | The functor induced by the inclusion of fibrant objects acts on truncations of hom-types by equivalences.
+\lemma inclusion-truncEquiv.{u} {C : FibrationCat.{u}} {LA LC : \Cat u} {lA : FibrantPart C ->⁺ LA} {lC : C ->⁺ LC} (Az : IsLocalization {FibrantPart C} lA) (Cz : IsLocalization {C} lC)
+                                {m : LA ->⁺ LC} (mp : \Pi (x :⁺ FibrantPart C) -> m (lA x) = lC (fibrantInc C x)) (n : Nat) (a b : LA)
+  : IsEquiv (TruncMap n (dmap m {a} {b}))
+  => \let | TA {n : Nat} {L : \Cat u} : IsTruncCat n (CatTrunc n L) => CatTrunc.isTruncCat
+          | Afor {D : \Cat u} (Dt : IsTruncCat n D) => catTrunc-localizationFor {n} {FibrantPart C} (IsLocalization.univ Az {D}) Dt
+          | Cfor {D : \Cat u} (Dt : IsTruncCat n D) => catTrunc-localizationFor {n} {FibrantPart C} (hypercomplete-localizationFor Cz (truncCat-hypercompleteHoms Dt)) Dt
+          | u => localization-unique {FibrantPart C} {CatTrunc n LA} {CatTrunc n LC} (Afor TA) (Afor TA) (Cfor TA) (Cfor TA)
+     \in catTrunc-homEquiv m (ff-surj-equiv.2 u.3).1 (\lam a => loc-ext-eq {FibrantPart C} (IsLocalization.univ Az) {\lam a => u.1 (catTrunc a)} {\lam a => catTrunc (m a)} (\lam x => u.2 x *> pmap+ (\lam y => catTrunc y) (inv (mp x)))) a b
+
+-- | The functor induced by the inclusion of fibrant objects is ∞-connected on hom-types.
+\lemma inclusion-infinityConnected.{u} {C : FibrationCat.{u}} {LA LC : \Cat u} {lA : FibrantPart C ->⁺ LA} {lC : C ->⁺ LC} (Az : IsLocalization {FibrantPart C} lA) (Cz : IsLocalization {C} lC)
+                                       {m : LA ->⁺ LC} (mp : \Pi (x :⁺ FibrantPart C) -> m (lA x) = lC (fibrantInc C x)) (a b : LA)
+  : IsInfinityConnectedMap (dmap m {a} {b})
+  => truncEquivs-infinityConnected \lam n => inclusion-truncEquiv Az Cz {\lam y => m y} mp n a b
+
+-- | If the hom-types of the localizations are hypercomplete, then the localization of {C} is the localization of fibrant objects.
+\lemma hypercompleteHoms-localization.{u} {C : FibrationCat.{u}} {LA LC : \Cat u} {lA : FibrantPart C ->⁺ LA} {lC : C ->⁺ LC} (Az : IsLocalization {FibrantPart C} lA) (Cz : IsLocalization {C} lC)
+                                          (Ah : HasHypercompleteHoms LA) (Ch : HasHypercompleteHoms LC) : IsFibrantLocalization C
+  => \let | lw => Cz.1 FuncWeakEq.∘ fibrantInc.weakEq
+          | m (y :⁺ LA) : LC => IsLocalization.lift Az lw y
+          | mp (x :⁺ FibrantPart C) : m (lA x) = lC (fibrantInc C x) => IsLocalization.lift.restrict {_} {_} {_} {_} {Az} {\lam x => lC (fibrantInc C x)} {lw}
+     \in (fibrantLocalization-char Az Cz {\lam y => m y} mp).2 $ (ff-surj-equiv {LA} {LC} {\lam y => m y}).1 (\lam a b => hypercomplete-equiv (Ah a b) (Ch (m a) (m b)) (inclusion-infinityConnected Az Cz {\lam y => m y} mp a b), inclusion-surj {C} {LA} {LC} {lA} Cz {\lam y => m y} mp)

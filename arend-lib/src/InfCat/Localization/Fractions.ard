@@ -2,12 +2,16 @@
 \import InfCat.Basics
 \import InfCat.Fibration.Categorical
 \import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.FreeCocartesian
 \import InfCat.Fibration.Covariant.FreeLeft
 \import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
 \import InfCat.Fibration.Univalence.DirectedUnivalence
 \import InfCat.Functor.Conservative
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.Initial
+\import InfCat.Functor.LeftComma
+\import InfCat.Groupoid
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Terminal
 \import InfCat.Localization.CatWeakEq
@@ -24,7 +28,7 @@
  -   Let `l : C ->⁺ L` be a localization of `W : CatWeakEq C`, and let `D : J ->⁺ C/x` be a diagram of denominators `w_j : e_j ~> x`
  -   inverted by `l`, where `J` has a terminal object `j0`. `FracCat D` is the category of fractions `x <-w_j- e_j -g-> d`.
  -   Let `F` be a functor `L ->⁺ \Type` and `kappa` a section of `F ∘ l` over `FracCat D` whose total functor
- -   `(j, d, g) ↦ (d, kappa (j, d, g))` is a localization. Then {fractions-hom-equiv}: transport of `u = kappa (j0, x, w_j0)`
+ -   `(j, d, g) ↦ (d, kappa (j, d, g))` is initial (for example, a localization). Then {fractions-hom-equiv}: transport of `u = kappa (j0, x, w_j0)`
  -   identifies `l x ~> l d` with `F (l d)`, and {fractions-univElem}: `u` is a universal element of `F` at `l x`.
  -
  -   Proof. The inverse is a section `mu` of `l x ~> l -` over the total category of `F ∘ l`. It extends
@@ -35,6 +39,9 @@
  -   2. `mu (d, F h u) = h`: both sides are sections over the comma `l x ↓ l`, which is a localization of the coslice
  -      under `l x` ({fractions-hom-equiv.hom-isLocalization}), so they are determined by their value at `(l x, idd)`.
  -
+ -   If the geometric realizations of the categories of fractions into a fixed object invert weak equivalences, then they are
+ -   the hom-types of the localization: {fraction} is the localization of the category of fractions at all arrows ({fractions-isLocalization}).
+ -
  -   Applied to `Op E`, this computes the hom-types of the realization of a Segal right fibration `E` (Step E3 of
  -   complete-segal-comma.tex), where the fractions are the cospans `d -> e <- y` with a last-vertex arrow.
  -}
@@ -43,36 +50,66 @@
 \func FracCat {C J : \Cat} {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) : \Cat
   => \Sigma⁺ (j : J) (d : C) ((D j).1 ~> d)
 
+{- | The arrow `l g ∘ (l w)⁻¹` given by a fraction, provided that {l} inverts the denominators.
+ -   It is the transport of `l g` along the path of functors given by the natural isomorphism `l w`; see {fraction-char}.
+ -}
+\func fraction {C L J : \Cat} (l : C ->⁺ L) {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) (Di : \Pi (j : J) -> IsIso (dmap l (D j).2))
+               (s :⁺ FracCat D) : l x ~> l s.2
+  => transport+ (\lam (H : FracCat D ->⁺ L) => \Pi (s :⁺ FracCat D) -> H s ~> l s.2) (denom-path l D Di) (\lam s => dmap l s.3) s
+  \where {
+    -- | The natural isomorphism given by the denominators as a path of functors.
+    \func denom-path {C L J : \Cat} (l : C ->⁺ L) {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) (Di : \Pi (j : J) -> IsIso (dmap l (D j).2))
+      : (\lam (s :⁺ FracCat D) => l (D s.1).1) = {FracCat D ->⁺ L} (\lam _ => l x)
+      => natIso-path {FracCat D} {L} {\lam s => l (D s.1).1} {\lam _ => l x} (\lam s => dmap l (D s.1).2) (\lam s => Di s.1)
+
+    \sfunc denom-arrow {C L J : \Cat} (l : C ->⁺ L) {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) (s :⁺ FracCat D)
+      : =_~> (path \lam i => denom-path l D Di i s) = dmap l (D s.1).2
+      => \let PA => natIso-path-arrow {FracCat D} {L} {\lam s => l (D s.1).1} {\lam _ => l x} (\lam s => dmap l (D s.1).2) (\lam s => Di s.1)
+         \in fractions-hom-equiv.eval-arrow (denom-path l D Di) s *> path (\lam k => dpath \lam i => PA k i s)
+
+    -- | {fraction} at a point.
+    \sfunc at-point {C L J : \Cat} (l : C ->⁺ L) {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) (s :⁺ FracCat D)
+      : fraction l D Di s = transport+ (__ ~> l s.2) (path \lam i => denom-path l D Di i s) (dmap l s.3)
+      => fractions-hom-equiv.tr-pi (denom-path l D Di) (\lam s => dmap l s.3) s
+  }
+
+-- | The fraction `g ∘ w⁻¹` precomposed with `w` is `g`.
+\sfunc fraction-char {C L J : \Cat} (l : C ->⁺ L) {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) (s : FracCat D)
+  : comp (dmap l (D s.1).2) (fraction l D Di s) = dmap l s.3
+  => pmap (comp _) (fraction.at-point l D Di s) *> aux (path \lam i => fraction.denom-path l D Di i s) (fraction.denom-arrow l D Di s) (dmap l s.3)
+  \where
+    \private \sfunc aux {L : \Cat} {a z b : L} (p : a = z) {w : a ~> z} (pw : =_~> p = w) (g : a ~> b) : comp w (transport+ (__ ~> b) p g) = g \elim p, pw
+      | idp, idp => comp_idd-left
+
+-- | A section {kappa} over fractions of a functor {F} is given by the action of the arrows {fraction} on its value at the trivial fraction.
+\sfunc fraction-compat.{u} {C L J : \Cat u} (l : C ->⁺ L) {x : C} (D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)) (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) {j0 : J} (j0t : IsTerminal j0)
+  {F : L ->⁺ \Type u} (kappa : \Pi (s :⁺ FracCat D) -> F (l s.2)) (s :⁺ FracCat D)
+  : ~>_-> (dmap F (fraction l D Di s)) (kappa (j0, x, (D j0).2)) = kappa s
+  => \let | u => kappa (j0, x, (D j0).2)
+          | to0 : \Pi (j :⁺ J) -> j ~> j0 => IsHEquiv.fib-sec (rightFib-contr-equiv (hom-rightFib j0) j0t)
+     \in \have | kappaA (s :⁺ FracCat D) : ~>_-> (dmap F (dmap l s.3)) (kappa (s.1, (D s.1).1, idd)) = kappa s
+                 => coe+-dpath (dpath \lam i => kappa (s.1, s.3 i, conn-right s.3 i))
+               | kappaT (j :⁺ J) : kappa (j, x, (D j).2) = u
+                 => inv ~>_->_idd *> coe+-dpath (dpath \lam i => kappa (to0 j i, x, (D (to0 j i)).2))
+         \in path (\lam i => ~>_-> (dmap F (fraction.at-point l D Di s i)) u)
+             *> fractions-hom-equiv.frac-compat {L} {F} (path \lam i => fraction.denom-path l D Di i s) (fraction.denom-arrow l D Di s) (dmap l s.3) (kappaA (s.1, x, (D s.1).2) *> kappaT s.1)
+             *> kappaA s
+
 -- | Transport of the fraction `(j0, x, (D j0).2)` identifies `l x ~> l d` with `F (l d)`.
 \lemma fractions-hom-equiv.{u} {C L J : \Cat u} {W : CatWeakEq C} {l : C ->⁺ L} (Lz : IsLocalization {W} l)
   {x : C} {D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)} (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) {j0 : J} (j0t : IsTerminal j0)
   {F : L ->⁺ \Type u} (kappa : \Pi (s :⁺ FracCat D) -> F (l s.2))
-  {V : CatWeakEq (FracCat D)} (Kz : IsLocalization {V} (\lam s => ((s.2, kappa s) : \Sigma⁺ (c : C) (F (l c)))))
+  (Kz : IsInitialFunctor {FracCat D} {\Sigma⁺ (c : C) (F (l c))} (\lam s => (s.2, kappa s)))
   (d : C) : IsEquiv {l x ~> l d} {F (l d)} (\lam h => ~>_-> (dmap F h) (kappa (j0, x, (D j0).2)))
   => \let | u => kappa (j0, x, (D j0).2)
-          | P => natIso-path {FracCat D} {L} {\lam s => l (D s.1).1} {\lam _ => l x} (\lam s => dmap l (D s.1).2) (\lam s => Di s.1)
-          | PA => natIso-path-arrow {FracCat D} {L} {\lam s => l (D s.1).1} {\lam _ => l x} (\lam s => dmap l (D s.1).2) (\lam s => Di s.1)
-          | mu0 : \Pi (s :⁺ FracCat D) -> l x ~> l s.2
-              => transport+ (\lam (H : FracCat D ->⁺ L) => \Pi (s :⁺ FracCat D) -> H s ~> l s.2) P (\lam s => dmap l s.3)
-          | secR => initialFunctor-sections (localization-initialFunctor Kz)
+          | mu0 : \Pi (s :⁺ FracCat D) -> l x ~> l s.2 => fraction l D Di
+          | secR => initialFunctor-sections Kz
                       (leftFib-pullback (\lam (t :⁺ \Sigma⁺ (c : C) (F (l c))) => l t.1) (hom-leftFib (l x)))
           | mu => IsEquiv.ret secR mu0
-          | to0 : \Pi (j :⁺ J) -> j ~> j0 => IsHEquiv.fib-sec (rightFib-contr-equiv (hom-rightFib j0) j0t)
-     \in \have | P-arrow (s :⁺ FracCat D) : =_~> (path \lam i => P i s) = dmap l (D s.1).2
-                 => eval-arrow P s *> path (\lam k => dpath \lam i => PA k i s)
-               | mu0-pt (s :⁺ FracCat D) : mu0 s = transport+ (__ ~> l s.2) (path \lam i => P i s) (dmap l s.3)
-                 => tr-pi P (\lam s => dmap l s.3) s
-               | kappaA (s :⁺ FracCat D) : ~>_-> (dmap F (dmap l s.3)) (kappa (s.1, (D s.1).1, idd)) = kappa s
-                 => coe+-dpath (dpath \lam i => kappa (s.1, s.3 i, conn-right s.3 i))
-               | kappaT (j :⁺ J) : kappa (j, x, (D j).2) = u
-                 => inv ~>_->_idd *> coe+-dpath (dpath \lam i => kappa (to0 j i, x, (D (to0 j i)).2))
-               | compat (s :⁺ FracCat D) : ~>_-> (dmap F (mu0 s)) u = kappa s
-                 => path (\lam i => ~>_-> (dmap F (mu0-pt s i)) u)
-                    *> frac-compat {L} {F} (path \lam i => P i s) (P-arrow s) (dmap l s.3) (kappaA (s.1, x, (D s.1).2) *> kappaT s.1)
-                    *> kappaA s
+     \in \have | compat (s :⁺ FracCat D) : ~>_-> (dmap F (mu0 s)) u = kappa s => fraction-compat l D Di j0t {F} kappa s
                | mu-restrict (s :⁺ FracCat D) : mu (s.2, kappa s) = mu0 s => path \lam i => IsEquiv.f_ret secR {mu0} i s
                | nu-mu (t : \Sigma⁺ (c : C) (F (l c))) : ~>_-> (dmap F (mu t)) u = t.2
-                 => \have e => IsEquiv.isInj (initialFunctor-sections (localization-initialFunctor Kz)
+                 => \have e => IsEquiv.isInj (initialFunctor-sections Kz
                                  (leftFib-pullback (\lam (t :⁺ \Sigma⁺ (c : C) (F (l c))) => F (l t.1)) universe-leftFib))
                                  {\lam (t :⁺ \Sigma⁺ (c : C) (F (l c))) => ~>_-> (dmap F (mu t)) u} {\lam t => t.2}
                                  (funExt+ \lam s => path (\lam i => ~>_-> (dmap F (mu-restrict s i)) u) *> compat s)
@@ -88,7 +125,7 @@
                     \in \have | base : T1 (l x, idd) = T2 (l x, idd)
                                 => path (\lam i => IsEquiv.f_ret secY {S1} i (x, idd)) *> pmap (\lam p => mu (x, p)) ~>_->_idd
                                    *> mu-restrict (j0, x, (D j0).2)
-                                   *> mu0-pt (j0, x, (D j0).2) *> tr-idd (path \lam i => P i (j0, x, (D j0).2)) (P-arrow (j0, x, (D j0).2))
+                                   *> fraction.at-point l D Di (j0, x, (D j0).2) *> tr-idd (path \lam i => fraction.denom-path l D Di i (j0, x, (D j0).2)) (fraction.denom-arrow l D Di (j0, x, (D j0).2))
                                    *> inv (path \lam i => IsEquiv.f_ret secY {\lam t => t.2} i (x, idd))
                               | T12 : T1 = T2 => IsEquiv.isInj secCo (path \lam i _ => base i)
                     \in path \lam i => (inv (IsEquiv.f_ret secY {S1})
@@ -146,9 +183,39 @@
 \lemma fractions-univElem.{u} {C L J : \Cat u} {W : CatWeakEq C} {l : C ->⁺ L} (Lz : IsLocalization {W} l)
   {x : C} {D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)} (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) {j0 : J} (j0t : IsTerminal j0)
   {F : L ->⁺ \Type u} (kappa : \Pi (s :⁺ FracCat D) -> F (l s.2))
-  {V : CatWeakEq (FracCat D)} (Kz : IsLocalization {V} (\lam s => ((s.2, kappa s) : \Sigma⁺ (c : C) (F (l c)))))
+  (Kz : IsInitialFunctor {FracCat D} {\Sigma⁺ (c : C) (F (l c))} (\lam s => (s.2, kappa s)))
   : IsUnivElem F (l x) (kappa (j0, x, (D j0).2))
   => equiv-univElem \lam y => \case IsLocalization.isSurj Lz y \with {
        | inP (d, p) => transport (\lam y' => IsEquiv {l x ~> y'} {F y'} (\lam h => ~>_-> (dmap F h) (kappa (j0, x, (D j0).2)))) p
-                                 (fractions-hom-equiv {C} {L} {J} {W} {l} Lz {x} {D} Di {j0} j0t {F} kappa {V} Kz d)
+                                 (fractions-hom-equiv {C} {L} {J} {W} {l} Lz {x} {D} Di {j0} j0t {F} kappa Kz d)
      }
+
+{- | If geometric realizations of the categories of fractions `x <- e_j -> y` invert weak equivalences in `y`,
+ -   then they compute the hom-types of the localization: {fraction} is the localization of the category of fractions at all arrows.
+ -}
+\lemma fractions-isLocalization.{u} {C L J : \Cat u} {W : CatWeakEq C} {l : C ->⁺ L} (Lz : IsLocalization {W} l)
+  {x : C} {D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)} (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) {j0 : J} (j0t : IsTerminal j0)
+  (Rw : InvertsWeakEq {W} (\lam y => RealizedComma.{u} (\lam j => (D j).1) y)) (y : C)
+  : IsLocalization {MaxCatWeakEq (LeftComma.{u} (\lam j => (D j).1) y)} {l x ~> l y} (\lam s => fraction l D Di (s.1, y, s.2))
+  => \let q (j :⁺ J) => (D j).1
+     \in aux {C} {L} {J} {W} {l} Lz {x} {D} Di j0t {\lam y => RealizedComma.{u} q y}
+           (\lam y => IsLocalization.lift Lz Rw y) (funExt+ \lam c => IsLocalization.lift.restrict {W} {L} {_} {l} {Lz} {_} {Rw} {c}) (\lam s => toRealized {J} {C} {q} (s.1, s.3))
+           (initialFunctor-comp {FracCat D} {FreeTot q} {\Sigma⁺ (c : C) (RealizedComma.{u} q c)} {\lam s => (s.2, (s.1, s.3))} {\lam s => (s.1, toRealized s.2)}
+              (hequiv-initialFunctor (inP \new HQEquiv {
+                | finv t => (t.2.1, t.1, t.2.2)
+                | finv_f _ => idp
+                | f_finv _ => idp
+              })) toRealized-initial)
+           (\lam y => toRealized-isLocalization) y
+  \where
+    \private \lemma aux.{u} {C L J : \Cat u} {W : CatWeakEq C} {l : C ->⁺ L} (Lz : IsLocalization {W} l)
+      {x : C} {D : J ->⁺ \Sigma⁺ (e : C) (e ~> x)} (Di : \Pi (j : J) -> IsIso (dmap l (D j).2)) {j0 : J} (j0t : IsTerminal j0)
+      {G : C ->⁺ \Type u} (F : L ->⁺ \Type u) (N : (\lam c => F (l c)) = {C ->⁺ \Type u} G)
+      (kappa : \Pi (s :⁺ FracCat D) -> G s.2) (Kz : IsInitialFunctor {FracCat D} {\Sigma⁺ (c : C) (G c)} (\lam s => (s.2, kappa s)))
+      (Kl : \Pi (y : C) -> IsLocalization {MaxCatWeakEq (LeftComma.{u} (\lam j => (D j).1) y)} {G y} (\lam s => kappa (s.1, y, s.2)))
+      (y : C)
+      : IsLocalization {MaxCatWeakEq (LeftComma.{u} (\lam j => (D j).1) y)} {l x ~> l y} (\lam s => fraction l D Di (s.1, y, s.2)) \elim N
+      | idp => isLocalization-transfer' {MaxCatWeakEq (LeftComma.{u} (\lam j => (D j).1) y)} {MaxCatWeakEq (LeftComma.{u} (\lam j => (D j).1) y)} (Kl y) idHEquiv
+                 {\lam h => ~>_-> (dmap F h) (kappa (j0, x, (D j0).2))}
+                 (type-hequiv (fractions-hom-equiv {C} {L} {J} {W} {l} Lz {x} {D} Di j0t {F} kappa Kz y))
+                 (\lam s => fraction-compat l D Di j0t {F} kappa (s.1, y, s.2)) (\lam _ => (\lam w => w, \lam w => w))

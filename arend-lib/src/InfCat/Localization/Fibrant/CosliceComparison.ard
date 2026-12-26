@@ -1,0 +1,135 @@
+{- | Categories of factorizations in {C} are weakly contractible if and only if the localization of every coslice of {C} is the localization of its fibrant objects
+ -   ({contractibleFactorizations<->coslices}).
+ -
+ -   Proof. An object under an arrow `x ~> y` is the same as an object under {y}, so categories of factorizations in coslices of {C} are
+ -   categories of factorizations in {C} ({coslice-contractibleFactorizations}).
+ -   Conversely, consider the realizations of categories of factorizations of arrows `q` from {x} to fibrant objects as a functor in `q`.
+ -   Since it inverts weak equivalences and the coslice under {x} has the same localization as its fibrant objects, it extends to a functor on the coslice.
+ -   The latter has an initial object, so there is a natural choice of elements of these realizations ({coslice-contractible.coslice-section}).
+ -   This implies that they are contractible ({replacement-section-contractible}). Indeed, the class of a factorization `(b, g)`
+ -   is the image under {g} of the class of the identity of {b}. The realization over {b} is contractible, so this class is equal to the chosen element
+ -   over {b}. Therefore, the class of `(b, g)` is equal to the chosen element.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaTransfer
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Initial
+\import InfCat.Interval
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.Coslice
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Replacement
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Unique
+\import Paths
+
+-- | If realizations of categories of replacements have a natural choice of elements, then these categories are weakly contractible.
+\lemma replacement-section-contractible.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (s : \Pi (q :⁺ K) -> RealizedComma.{u} (Replacement.inc R) q) (q : K)
+  : IsWeaklyContractible (ReplacementOver R q)
+  => realizedComma-contr.1 $ Contr.make (s q) \lam y =>
+      inv $ loc-ext-eq {MaxCatWeakEq (ReplacementOver R q)} {RealizedComma.{u} (Replacement.inc R) q} {RealizedComma.{u} (Replacement.inc R) q}
+              (IsLocalization.univ {MaxCatWeakEq (ReplacementOver R q)} (toRealized-isLocalization {_} {_} {Replacement.inc R} {q})) {\lam y => y} {\lam _ => s q} (\lam v => class-path R s v) {y}
+  \where {
+    -- | The class of the identity is the chosen element.
+    \sfunc identity-path.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (s : \Pi (q :⁺ K) -> RealizedComma.{u} (Replacement.inc R) q) (b :⁺ Replacement R)
+      : toRealized {_} {_} {Replacement.inc R} (b, idd) = s (Replacement.inc R b)
+      => IsHEquiv.fib-sec-unique {Replacement R} {\lam b => RealizedComma.{u} (Replacement.inc R) (Replacement.inc R b)}
+           (leftFib-contr-equiv (leftFib-pullback (Replacement.inc R) realizedComma-leftFib)
+             (\lam b => realizedComma-contr.2 (terminal-weaklyContractible (ReplacementOver.terminal {K} {R} (FullSubCat.inc-con {_} {_} {b})))))
+
+    -- | The class of every object is the chosen element.
+    \sfunc class-path.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (s : \Pi (q :⁺ K) -> RealizedComma.{u} (Replacement.inc R) q) {q : K} (v :⁺ ReplacementOver R q)
+      : toRealized {_} {_} {Replacement.inc R} v = s q
+      => inv (coe+-dpath (dpath \lam i => toRealized {_} {_} {Replacement.inc R} {v.2 i} (v.1, dpath \lam k => v.2 (dmin i k))))
+          *> pmap+ (\lam y => coe+ (\lam i => RealizedComma.{u} (Replacement.inc R) (v.2 i)) y dright) (identity-path R s v.1)
+          *> coe+-dpath (dpath \lam i => s (v.2 i))
+  }
+
+-- | If the localization of the coslice under {x} is the localization of its fibrant objects, then categories of factorizations of arrows out of {x} are weakly contractible.
+\lemma coslice-contractible.{u} {C : FibrationCat.{u}} {x : C} (h : IsFibrantLocalization (cosliceFibrationCat C x)) (q : FibrantUnder C x)
+  : IsWeaklyContractible (Factorizations C q)
+  => \case coslice-section h \with {
+       | inP s => replacement-section-contractible (fibrantReplacements C x) s q
+     }
+  \where {
+    \lemma coslice-section.{u} {C : FibrationCat.{u}} {x : C} (h : IsFibrantLocalization (cosliceFibrationCat C x))
+      : TruncP (\Pi (q :⁺ FibrantUnder C x) -> RealizedComma.{u} (Replacement.inc (fibrantReplacements C x)) q)
+      => \let | D => cosliceFibrationCat C x
+              | R => fibrantReplacements C x
+              | Xw => replacement-inverts R
+              | Y => IsLocalization.lift {FibrantUnder C x} h Xw
+              | Z (s :⁺ \Sigma⁺ (c : C) (x ~> c)) : \Type u => Y (localize D s)
+              | x0 : \Sigma⁺ (c : C) (x ~> c) => (x, idd)
+         \in \case fibrant-replacement {D} x0 \with {
+           | inP (b,w,ww) => \case R.rep-cover b \with {
+             | inP (c,p,cr,_) =>
+               \let | y : Y (localize D (fibrantInc D b)) => transportInv (\lam (T : \Type u) => T) (IsLocalization.lift.restrict {_} {_} {_} {_} {h} {_} {Xw} {b}) (toRealized (ReplacementOver.make {_} {R} cr p))
+                    | wi : IsIso (dmap Z w) => dmap_IsIso Y (localize-inverts.hfunc-we {w} ww)
+                    | z : Z x0 => IsEquiv.ret (~>_->-iso-equiv wi) y
+                    | s => IsEquiv.ret (initial-sections x0 CosliceCat.initial-contr Z) z
+               \in inP $ transport (\lam (X : FibrantUnder C x ->⁺ \Type u) => \Pi (q :⁺ FibrantUnder C x) -> X q)
+                          (funExt+ \lam q => IsLocalization.lift.restrict {_} {_} {_} {_} {h} {_} {Xw} {q}) (\lam q => s (FibrantUnder.inc q))
+           }
+         }
+  }
+
+-- | If categories of factorizations in {C} are weakly contractible, then so are categories of factorizations in its coslices.
+\lemma coslice-contractibleFactorizations.{u} {C : FibrationCat.{u}} (h : HasContractibleFactorizations C) (x : C) : HasContractibleFactorizations (cosliceFibrationCat C x)
+  => \lam {y} q => weaklyContractible-hequiv' (commaMap-equiv repMap-equiv (ff-surj-equiv.2 underMap-equiv).1 repMap-char q) (h (underMap y q))
+  \where {
+    -- | Objects under an arrow `x ~> c` are objects under `c`.
+    \func forgetUnder.{u} {C : FibrationCat.{u}} {x : C} (y : \Sigma⁺ (c : C) (x ~> c)) (s :⁺ \Sigma⁺ (z : \Sigma⁺ (c : C) (x ~> c)) (y ~> z)) : \Sigma⁺ (c : C) (y.1 ~> c)
+      => (s.1.1, dpath \lam i => (s.2 i).1)
+
+    \lemma forgetUnder-equiv.{u} {C : FibrationCat.{u}} {x : C} (y : \Sigma⁺ (c : C) (x ~> c)) : IsHEquiv (forgetUnder {C} {x} y)
+      => leftFib-coslice-hequiv (hom-leftFib x) y
+
+    \lemma fibrant-map.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} {s : \Sigma⁺ (z : \Sigma⁺ (c : C) (x ~> c)) (y ~> z)}
+      : FibrationCat.IsFibrant {cosliceFibrationCat (cosliceFibrationCat C x) y} s <-> FibrationCat.IsFibrant {cosliceFibrationCat C y.1} (forgetUnder y s)
+      => cosliceFibrationCat.fibrant-char {cosliceFibrationCat C x} {y} {s} `<->trans` cosliceFibrationCat.fibrant-char {C} {x} {s.1} `<->trans` <->sym (cosliceFibrationCat.fibrant-char {C} {y.1} {forgetUnder y s})
+
+    \func underMap.{u} {C : FibrationCat.{u}} {x : C} (y : \Sigma⁺ (c : C) (x ~> c)) (s :⁺ FibrantUnder (cosliceFibrationCat C x) y) : FibrantUnder C y.1
+      => fullSub-map (\lam s => forgetUnder y s) (\lam {s} => (fibrant-map {C} {x} {y} {s}).1) s
+
+    \sfunc underMap-char.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} (s :⁺ FibrantUnder (cosliceFibrationCat C x) y)
+      : FibrantUnder.inc (underMap y s) = forgetUnder y (FibrantUnder.inc s)
+      => fullSub-map.char (\lam s => forgetUnder y s) (\lam {s} => (fibrant-map {C} {x} {y} {s}).1) s
+
+    \lemma underMap-equiv.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} : IsHEquiv (underMap {C} {x} y)
+      => fullSub-map.isEquiv (ff-surj-equiv.2 (forgetUnder-equiv y)).1 (\lam {s} => (fibrant-map {C} {x} {y} {s}).1) (\lam {s} => (fibrant-map {C} {x} {y} {s}).2)
+           (\lam {s} _ => (ff-surj-equiv.2 (forgetUnder-equiv y)).2 s)
+
+    \lemma rep-map.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} {s : FibrantUnder (cosliceFibrationCat C x) y}
+      : ReplacementClass.isRep {fibrantReplacements (cosliceFibrationCat C x) y} s <-> ReplacementClass.isRep {fibrantReplacements C y.1} (underMap y s)
+      => (transportInv (\lam (s : \Sigma⁺ (c : C) (y.1 ~> c)) => C.isWeakEq s.2) (underMap-char s), transport (\lam (s : \Sigma⁺ (c : C) (y.1 ~> c)) => C.isWeakEq s.2) (underMap-char s))
+
+    \func repMap.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} (s :⁺ Replacement (fibrantReplacements (cosliceFibrationCat C x) y)) : Replacement (fibrantReplacements C y.1)
+      => fullSub-map (\lam s => underMap y s) (\lam {s} => (rep-map {C} {x} {y} {s}).1) s
+
+    \sfunc repMap-char.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} (s :⁺ Replacement (fibrantReplacements (cosliceFibrationCat C x) y))
+      : Replacement.inc (fibrantReplacements C y.1) (repMap s) = underMap y (Replacement.inc (fibrantReplacements (cosliceFibrationCat C x) y) s)
+      => fullSub-map.char (\lam s => underMap y s) (\lam {s} => (rep-map {C} {x} {y} {s}).1) s
+
+    \lemma repMap-equiv.{u} {C : FibrationCat.{u}} {x : C} {y : \Sigma⁺ (c : C) (x ~> c)} : IsHEquiv (repMap {C} {x} {y})
+      => fullSub-map.isEquiv (ff-surj-equiv.2 underMap-equiv).1 (\lam {s} => (rep-map {C} {x} {y} {s}).1) (\lam {s} => (rep-map {C} {x} {y} {s}).2)
+           (\lam {s} _ => (ff-surj-equiv.2 underMap-equiv).2 s)
+  }
+
+-- | Categories of factorizations are weakly contractible if and only if the localization of every coslice is the localization of its fibrant objects.
+\lemma contractibleFactorizations<->coslices.{u} {C : FibrationCat.{u}} : HasContractibleFactorizations C <-> (\Pi (x : C) -> IsFibrantLocalization (cosliceFibrationCat C x))
+  => (\lam h x => contractibleFactorizations-localization (coslice-contractibleFactorizations h x), \lam h {x} q => coslice-contractible (h x) q)

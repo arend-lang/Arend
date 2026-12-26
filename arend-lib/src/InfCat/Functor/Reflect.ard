@@ -23,7 +23,7 @@
 \import InfCat.Limit.Pullback
 \import InfCat.CatPushout
 \import InfCat.Coslice
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import InfCat.Limit.Pushout
 \import InfCat.Limit.Span
 \import InfCat.Limit.Terminal

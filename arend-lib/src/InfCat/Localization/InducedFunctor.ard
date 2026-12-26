@@ -1,0 +1,101 @@
+{- | Fully faithfulness of functors induced on localizations.
+ -
+ -   Let {i} be a fully faithful functor between categories with weak equivalences. If right Kan extensions along {i}
+ -   of functors to types inverting weak equivalences invert weak equivalences, then the functor induced by {i} on localizations
+ -   is fully faithful ({localization-ff}).
+ -
+ -   Proof. A functor {f} is fully faithful if every functor {T} from its domain to types has an extension along {f}
+ -   which is its right Kan extension ({ffMap-fromCounivArrow}): transformations from the restriction of `Hom(f x, -)` to {T} are transformations
+ -   from `Hom(f x, -)` to the extension of {T}, that is, elements of `T x` by the Yoneda lemma.
+ -   For the induced functor on localizations, such an extension is given by the right Kan extension along {i}.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Fibration.Univalence.Straightening
+\import InfCat.Functor.Adjunction
+\import InfCat.Functor.Conservative
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.Yoneda.CovariantYoneda
+\import Logic
+\import Paths
+\import Paths.Meta
+
+-- | A right Kan extension of {T} along {f} whose counit is an isomorphism.
+\type RightExtension.{u} {A B : \Cat u} (f : A ->⁺ B) (T : A ->⁺ \Type u) : \Type (\suc u)
+  => \Sigma (U : CounivArrow {B ->⁺ \Type u} {A ->⁺ \Type u} (\lam G a =>⁺ G (f a)) T) (IsIso U.eps0y)
+
+-- | If all functors to types can be extended along {f} to their right Kan extensions, then {f} is fully faithful.
+\lemma ffMap-fromCounivArrow.{u} {A B : \Cat u} {f : A ->⁺ B} (h : \Pi (T : A ->⁺ \Type u) -> TruncP (RightExtension f T)) : IsFFMap f
+  => \lam x => univElem-ff f \lam T => \case h T \with {
+       | inP (U,ei) => IsEquiv.rightFactor (U.eps0y-univ {ReprFunctor (f x)}) $ transport IsEquiv
+           (ext \lam g => inv (~>_->_comp-fam (dmap (\lam G a =>⁺ G (f a)) g) U.eps0y x (Straight.toStraight idd)))
+           (IsEquiv.trans (yonedaCov (f x) U.R0y) (~>_->-iso-equiv (dmap_IsIso (\lam (H : A ->⁺ \Type u) => H x) ei)))
+     }
+
+-- | Right Kan extensions along {f} invert every arrow {k} such that all objects in the image of {f} are local with respect to {k}.
+\lemma counivArrow-inverts.{u} {A B : \Cat u} {f : A ->⁺ B} {T : A ->⁺ \Type u} (U : CounivArrow {B ->⁺ \Type u} {A ->⁺ \Type u} (\lam G a =>⁺ G (f a)) T)
+                               {b b' : B} {k : b ~> b'} (h : \Pi (a : A) -> IsEquiv {b' ~> f a} {b ~> f a} (comp k __)) : IsEquiv (~>_-> (dmap U.R0y k))
+  => \let | s : ReprFunctor b' ~> ReprFunctor b => IsEquiv.ret (yonedaEmbCov {B} {b} {b'}) k
+          | sk : Straight.toStraight k = yonedaCov.fun s => pmap Straight.toStraight (inv (IsEquiv.f_ret (yonedaEmbCov {B} {b} {b'}))) *> ReprFunctor.equiv.ret_f _
+          | si : IsIso (dmap (\lam (G : B ->⁺ \Type u) (a :⁺ A) => G (f a)) s) => objectwise-iso \lam a => ~>_->-equiv-iso $ transport IsEquiv
+                (ext \lam r => inv ReprFunctor-transport *> pmap (~>_-> (dmap (ReprFunctor b) (Straight.fromStraight r))) sk *> yonedaCov-component *> pmap (~>_-> (dmap (\lam (H : B ->⁺ \Type u) => H (f a)) s)) (ReprFunctor.equiv.ret_f r))
+                (IsEquiv.trans (IsEquiv.trans (inP ReprFunctor.equiv) (h a)) (inP (symQEquiv ReprFunctor.equiv)))
+          | se : IsEquiv {ReprFunctor b ~> U.R0y} {ReprFunctor b' ~> U.R0y} (comp s __) => IsEquiv.leftFactor U.eps0y-univ $ transport IsEquiv
+                (ext \lam g => comp-assoc *> pmap (comp __ U.eps0y) (inv (dmap_comp (\lam (G : B ->⁺ \Type u) (a :⁺ A) => G (f a)))))
+                (IsEquiv.trans (U.eps0y-univ {ReprFunctor b}) (comp-iso-left-equiv si))
+     \in IsEquiv.rightFactor (yonedaCov b U.R0y) $ transport IsEquiv
+          (ext \lam g => yonedaCov-natural *> pmap (~>_-> (dmap (\lam (H : B ->⁺ \Type u) => H b') g)) (inv sk) *> inv yonedaCov-component)
+          (IsEquiv.trans se (yonedaCov b' U.R0y))
+
+-- | If the right Kan extension along {i} inverts weak equivalences, then it descends to a right Kan extension along the composite of {i} with the localization.
+\func rightExtension-localization.{u} {A : \Cat u} {C : CatWeakEq.{u}} (i : A ->⁺ C) (iff : IsFFMap i) {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization lC)
+                                      {G : A ->⁺ \Type u} (Kw : InvertsWeakEq (\lam c => RightKanExtType.{u} i G c))
+  : \Sigma (e : RightExtension (\lam x => lC (i x)) G) ((\lam y => e.1.R0y (lC y)) = {C ->⁺ \Type u} RightKanExtType.{u} i G)
+  => aux Cz i {G} {RightKanExtType.{u} i G} (IsLocalization.lift Cz Kw) (funExt+ {C} \lam x => IsLocalization.lift.restrict {_} {_} {_} {_} {Cz} {RightKanExtType.{u} i G} {Kw})
+       (rightKanExtType-counit.{u} i G, \lam R => rightKanExtType-univ.{u} i R G, rightKanExtType-counit-iso.{u} iff G)
+  \where
+    \private \func aux.{u} {A : \Cat u} {C : CatWeakEq.{u}} {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization lC) (i : A ->⁺ C) {G : A ->⁺ \Type u} {K : C ->⁺ \Type u}
+                           (T' : LC ->⁺ \Type u) (p : (\lam y => T' (lC y)) = {C ->⁺ \Type u} K)
+                           (e : \Sigma (eps : (\lam (a :⁺ A) => K (i a)) ~> {A ->⁺ \Type u} G)
+                                       (\Pi (R : C ->⁺ \Type u) -> IsEquiv {R ~> K} {(\lam (a :⁺ A) => R (i a)) ~> {A ->⁺ \Type u} G} (\lam g => comp (dmap (\lam (H : C ->⁺ \Type u) a =>⁺ H (i a)) g) eps))
+                                       (IsIso eps))
+      : \Sigma (e : RightExtension (\lam x => lC (i x)) G) ((\lam y => e.1.R0y (lC y)) = {C ->⁺ \Type u} K) \elim p
+      | idp => ((\new CounivArrow {
+        | R0y => T'
+        | eps0y => e.1
+        | eps0y-univ {R} => IsEquiv.trans (localization-epi (IsLocalization.univ Cz) R T') (e.2 (\lam x => R (lC x)))
+      }, e.3), idp)
+
+-- | The functor induced on localizations by a fully faithful functor {i} is fully faithful if right Kan extensions along {i} preserve functors inverting weak equivalences.
+\lemma localization-ff.{u} {A C : CatWeakEq.{u}} (i : A ->⁺ C) (iff : IsFFMap i)
+                           (h : \Pi {G : A ->⁺ \Type u} -> InvertsWeakEq G -> InvertsWeakEq (\lam c => RightKanExtType.{u} i G c))
+                           {LA LC : \Cat u} {lA : A ->⁺ LA} {lC : C ->⁺ LC} (Az : IsLocalization lA) (Cz : IsLocalization lC)
+                           {m : LA ->⁺ LC} (mp : \Pi (x :⁺ A) -> m (lA x) = lC (i x)) : IsFFMap m
+  => ffMap-fromCounivArrow \lam T =>
+       \let | G (x :⁺ A) : \Type u => T (lA x)
+            | Gw : InvertsWeakEq G => FuncWeakEq.compose-left Az.1 T
+            | e2 => (rightExtension-localization i iff Cz (h Gw)).1
+            | e3 : RightExtension (\lam x => m (lA x)) G => transportInv (\lam (r : A ->⁺ LC) => RightExtension r G) (funExt+ mp) e2
+       \in inP (ext-descend (localization-epi (IsLocalization.univ Az)) e3)
+  \where {
+    -- | If restriction along {l} is fully faithful, then an extension of the restriction along the composite is an extension along {m}.
+    \func ext-descend.{u} {A LA LC : \Cat u} {l : A ->⁺ LA} (lf : IsEpiFor l (\Type u)) {m : LA ->⁺ LC} {T : LA ->⁺ \Type u}
+                          (e : RightExtension (\lam x => m (l x)) (\lam x => T (l x))) : RightExtension m T
+      => \let | ef => lf (\lam y => e.1.R0y (m y)) T
+              | eps => IsEquiv.ret ef e.1.eps0y
+         \in (\new CounivArrow {
+                | R0y => e.1.R0y
+                | eps0y => eps
+                | eps0y-univ {R} => IsEquiv.leftFactor (lf (\lam y => R (m y)) T) $ transportInv IsEquiv
+                    (ext \lam g => dmap_comp (\lam (H : LA ->⁺ \Type u) x =>⁺ H (l x)) *> pmap (comp _) (IsEquiv.f_ret ef)) (e.1.eps0y-univ {R})
+              }, IsFFMap.isConservative {LA ->⁺ \Type u} {A ->⁺ \Type u} {\lam H x => H (l x)} lf (transportInv IsIso (IsEquiv.f_ret ef) e.2))
+  }

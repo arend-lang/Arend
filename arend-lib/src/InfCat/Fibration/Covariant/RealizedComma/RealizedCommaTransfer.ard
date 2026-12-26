@@ -1,0 +1,113 @@
+{- | Comparison of realizations of commas of different functors.
+ -
+ -   A family of equivalences `q1 ↓ H1 c ≃ q2 ↓ H2 c` natural in `c` identifies the functors `c ↦ ‖q1 ↓ H1 c‖` and `c ↦ ‖q2 ↓ H2 c‖`,
+ -   so they invert the same arrows. It suffices that the comparison is an equivalence at the endpoints of the arrow ({realizedComma-transfer}).
+ -   Examples of such families:
+ -   * postcomposition with a fully faithful functor ({ffComma-equiv}), together with an equivalence of the domains ({commaMap-equiv}),
+ -     so that {q1} and {q2} have the same realizations of commas if they agree up to this data ({realizedComma-commaMap});
+ -   * base change to objects with an arrow into a fixed object ({overComma-equiv}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.CartesianArrow
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.LeftComma
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Paths
+\import InfCat.Rezk
+\import Logic
+\import Paths
+
+-- | If commas of {q1} and {q2} are related by a natural family of functors that are equivalences at the endpoints of {k}, then their realizations invert {k} simultaneously.
+\lemma realizedComma-transfer.{u} {C X1 X2 B1 B2 : \Cat u} {q1 : X1 ->⁺ B1} {q2 : X2 ->⁺ B2} {H1 : C ->⁺ B1} {H2 : C ->⁺ B2}
+  (T : \Pi (c :⁺ C) (s :⁺ \Sigma⁺ (x : X1) (q1 x ~> H1 c)) -> \Sigma⁺ (x : X2) (q2 x ~> H2 c)) {c0 c1 : C} (k : c0 ~> c1) (e0 : IsHEquiv (T c0)) (e1 : IsHEquiv (T c1))
+  : IsIso (dmap (\lam c => RealizedComma.{u} q1 (H1 c)) k) <-> IsIso (dmap (\lam c => RealizedComma.{u} q2 (H2 c)) k)
+  => \let | L1 (c : C) : IsLocalization {MaxCatWeakEq (LeftComma q1 (H1 c))} {RealizedComma.{u} q1 (H1 c)} (\lam s => toRealized s) => toRealized-isLocalization
+          | L2 (c : C) (e : IsHEquiv (T c)) : IsLocalization {MaxCatWeakEq (LeftComma q1 (H1 c))} {RealizedComma.{u} q2 (H2 c)} (\lam s => toRealized (T c s))
+            => isLocalization-transfer' {MaxCatWeakEq (LeftComma q1 (H1 c))} {MaxCatWeakEq (LeftComma q2 (H2 c))} toRealized-isLocalization e idHEquiv
+                 (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w))
+          | F1 (c :⁺ C) => RealizedComma.{u} q1 (H1 c)
+          | F2 (c :⁺ C) => RealizedComma.{u} q2 (H2 c)
+     \in \have | g0 => IsLocalization.unique (L1 c0) (L2 c0 e0)
+               | g1 => IsLocalization.unique (L1 c1) (L2 c1 e1)
+               | square : (\lam r => ~>_-> (dmap F2 k) (g0.1 r)) = {F1 c0 ->⁺ F2 c1} (\lam r => g1.1 (~>_-> (dmap F1 k) r))
+                 => funExt+ \lam r => loc-ext-eq (IsLocalization.univ (L1 c0)) {\lam r => ~>_-> (dmap F2 k) (g0.1 r)} {\lam r => g1.1 (~>_-> (dmap F1 k) r)} (\lam s =>
+                      pmap+ (~>_-> (dmap F2 k)) (g0.2 s)
+                       *> coe+-dpath (dpath \lam i => toRealized.{u} {X2} {B2} {q2} {H2 (k i)} (T (k i) (s.1, (push q1 H1 k s).2 i)))
+                       *> inv (g1.2 (s.1, (push q1 H1 k s).1))
+                       *> inv (pmap+ g1.1 (coe+-dpath (dpath \lam i => toRealized {X1} {B1} {q1} {H1 (k i)} (s.1, (push q1 H1 k s).2 i))))) {r}
+          \in (\lam i1 => ~>_->-equiv-iso $ IsEquiv.rightFactor (IsHEquiv.toIsEquiv g0.3) $
+                  transportInv {F1 c0 ->⁺ F2 c1} (\lam h => IsEquiv (\lam x => h x)) square (IsEquiv.trans (~>_->-iso-equiv i1) (IsHEquiv.toIsEquiv g1.3)),
+               \lam i2 => ~>_->-equiv-iso $ IsEquiv.leftFactor (IsHEquiv.toIsEquiv g1.3) $
+                  transport {F1 c0 ->⁺ F2 c1} (\lam h => IsEquiv (\lam x => h x)) square (IsEquiv.trans (IsHEquiv.toIsEquiv g0.3) (~>_->-iso-equiv i2)))
+
+  \where
+    -- | The composite of an object of the comma with an arrow of the base, together with the path to it.
+    \func push.{u} {C X1 B1 : \Cat u} (q1 : X1 ->⁺ B1) (H1 : C ->⁺ B1) {c0 c1 : C} (k : c0 ~> c1) (s :⁺ \Sigma⁺ (x : X1) (q1 x ~> H1 c0))
+      : \Sigma⁺ (g : q1 s.1 ~> H1 c1) (DPath (\lam i => q1 s.1 ~> H1 (k i)) s.2 g)
+      => (comp s.2 (dmap H1 k), dpath \lam i => dpath \lam j => fill2 s.2 (dmap H1 k) j i)
+
+-- | Postcomposition with a fully faithful functor does not change commas.
+\lemma ffComma-equiv.{u} {X B D : \Cat u} (q : X ->⁺ B) {f : B ->⁺ D} (ff : IsFFMap f) (b : B)
+  : IsHEquiv {LeftComma.{u} q b} {LeftComma.{u} (\lam x => f (q x)) (f b)} (\lam s => (s.1, dmap f s.2))
+  => rightFib-fiberwise-equiv (rightFib-pullback q (hom-rightFib b)) (rightFib-pullback (\lam x => f (q x)) (hom-rightFib (f b)))
+       (\lam s => dmap f s.2) (\lam x => ff (q x) b)
+
+-- | The functor between commas induced by a square of functors.
+\func commaMap.{u} {X1 X2 B1 B2 : \Cat u} (Phi : X1 ->⁺ X2) {q1 : X1 ->⁺ B1} {q2 : X2 ->⁺ B2} (H : B1 ->⁺ B2) (e : \Pi (x :⁺ X1) -> q2 (Phi x) = H (q1 x))
+                   {b :⁺ B1} (s :⁺ \Sigma⁺ (x : X1) (q1 x ~> b)) : \Sigma⁺ (x : X2) (q2 x ~> H b)
+  => (Phi s.1, transport+ (\lam c => c ~> H b) (inv (e s.1)) (dmap H s.2))
+
+-- | {commaMap} is an equivalence if {Phi} is an equivalence and {H} is fully faithful.
+\lemma commaMap-equiv.{u} {X1 X2 B1 B2 : \Cat u} {Phi : X1 ->⁺ X2} (Pe : IsHEquiv Phi) {q1 : X1 ->⁺ B1} {q2 : X2 ->⁺ B2} {H : B1 ->⁺ B2} (Hf : IsFFMap H)
+                         (e : \Pi (x :⁺ X1) -> q2 (Phi x) = H (q1 x)) (b : B1)
+  : IsHEquiv {LeftComma.{u} q1 b} {LeftComma.{u} q2 (H b)} (\lam s => commaMap Phi H e s)
+  => aux (HEquiv_= Pe) Hf e b
+  \where {
+    \private \lemma aux.{v} {X1 X2 B1 B2 : \Cat v} (p : X1 = X2) {q1 : X1 ->⁺ B1} {q2 : X2 ->⁺ B2} {H : B1 ->⁺ B2} (Hf : IsFFMap H)
+                            (e : \Pi (x :⁺ X1) -> q2 (transport+ (\lam (T : \Cat v) => T) p x) = H (q1 x)) (b : B1)
+      : IsHEquiv {LeftComma.{v} q1 b} {LeftComma.{v} q2 (H b)} (\lam s => commaMap (\lam x => transport+ (\lam (T : \Cat v) => T) p x) H e s) \elim p
+      | idp => aux2 (funExt+ e) Hf b
+
+    \private \lemma aux2.{v} {X B1 B2 : \Cat v} {q1 : X ->⁺ B1} {H : B1 ->⁺ B2} {q2 : X ->⁺ B2} (e : q2 = (\lam x => H (q1 x))) (Hf : IsFFMap H) (b : B1)
+      : IsHEquiv {LeftComma.{v} q1 b} {LeftComma.{v} q2 (H b)} (\lam s => commaMap (\lam x => x) H (\lam x => path \lam i => e i x) s) \elim e
+      | idp => ffComma-equiv q1 Hf b
+  }
+
+-- | Functors related by a square of functors as in {commaMap-equiv} have realizations of commas inverting the same arrows.
+\lemma realizedComma-commaMap.{u} {X1 X2 B1 B2 : \Cat u} {Phi : X1 ->⁺ X2} (Pe : IsHEquiv Phi) {q1 : X1 ->⁺ B1} {q2 : X2 ->⁺ B2} {H : B1 ->⁺ B2} (Hf : IsFFMap H)
+                                (e : \Pi (x :⁺ X1) -> q2 (Phi x) = H (q1 x)) {b0 b1 : B1} (k : b0 ~> b1)
+  : IsIso (dmap (\lam b => RealizedComma.{u} q1 b) k) <-> IsIso (dmap (\lam b => RealizedComma.{u} q2 (H b)) k)
+  => realizedComma-transfer {B1} {X1} {X2} {B1} {B2} {q1} {q2} {\lam b => b} {H} (\lam b s => commaMap Phi H e {b} s) k (commaMap-equiv Pe Hf e b0) (commaMap-equiv Pe Hf e b1)
+
+{- | Let `f'` be the base change of {f} along the projection to {D} of the category of objects {d} with an arrow `E d ~> p`.
+ -   Then the comma of `f'` over `(d,x)` is the comma of {f} over {d}, since this projection is a right fibration.
+ -}
+\lemma overComma-equiv.{u} {A D S : \Cat u} (f : A ->⁺ D) (E : D ->⁺ S) (p : S) (d : \Sigma⁺ (d : D) (E d ~> p))
+  : IsHEquiv {LeftComma.{u} {\Sigma⁺ (a : A) (E (f a) ~> p)} {\Sigma⁺ (d : D) (E d ~> p)} (\lam a => (f a.1, a.2)) d} {LeftComma.{u} f d.1} (\lam s => (s.1.1, dpath \lam i => (s.2 i).1))
+  => rightFib-ob-equiv
+       (rightFib-cancel {LeftComma.{u} {\Sigma⁺ (a : A) (E (f a) ~> p)} {\Sigma⁺ (d : D) (E d ~> p)} (\lam a => (f a.1, a.2)) d} {LeftComma.{u} f d.1} {A} {\lam s => (s.1.1, dpath \lam i => (s.2 i).1)} {__.1} (leftComma-rightFib f d.1) $
+          rightFib-comp {LeftComma.{u} {\Sigma⁺ (a : A) (E (f a) ~> p)} {\Sigma⁺ (d : D) (E d ~> p)} (\lam a => (f a.1, a.2)) d} {\Sigma⁺ (a : A) (E (f a) ~> p)} {A} {__.1} {__.1}
+            (leftComma-rightFib {\Sigma⁺ (a : A) (E (f a) ~> p)} {\Sigma⁺ (d : D) (E d ~> p)} (\lam a => (f a.1, a.2)) d) (rightFib-total (rightFib-pullback (\lam a => E (f a)) (hom-rightFib p))))
+       (IsEquiv.trans {LeftComma.{u} {\Sigma⁺ (a : A) (E (f a) ~> p)} {\Sigma⁺ (d : D) (E d ~> p)} (\lam a => (f a.1, a.2)) d}
+          {\Sigma (a : A) (\Sigma (x : E (f a) ~> p) ((f a, x) ~> {\Sigma⁺ (d : D) (E d ~> p)} d))} {LeftComma.{u} f d.1}
+          {\lam s => (s.1.1, (s.1.2, s.2))} (inP \new QEquiv {
+            | ret c => ((c.1, c.2.1), c.2.2)
+            | ret_f _ => idp
+            | f_sec _ => idp
+          }) {\lam a => (a.1, dpath \lam i => (a.2.2 i).1)}
+          (IsEquiv.trans {_} {\Sigma (a : A) (f a ~> d.1)} {LeftComma.{u} f d.1} (esigma-right _ \lam a => rightFib-cartesianArrow.dom-equiv (rightFib-pullback E (hom-rightFib p)) (f a) d) {\lam c => (c.1, c.2)} (inP \new QEquiv {
+            | ret c => (c.1, c.2)
+            | ret_f _ => idp
+            | f_sec _ => idp
+          })))

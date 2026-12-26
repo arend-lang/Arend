@@ -1,0 +1,48 @@
+{- | Realizations of categories of replacements are ∞-connected ({replacement-connected}).
+ -
+ -   Whitehead's principle would imply that they are contractible, but this is not provable in general.
+ -   They are contractible if they are truncated ({replacement-truncated}).
+ -
+ -   Proof. We prove by induction on `n` that the realization of {ReplacementOver} `R q` is `n`-connected for all {q} at once.
+ -   It is merely inhabited since {q} is covered by an object of the class via some fibration {p}. By {replacement-path}, the types
+ -   of paths from the class of {p} are realizations of the same form, so they are `n`-connected by the induction hypothesis.
+ -   In particular, they are merely inhabited, so the same is true for all types of paths.
+ -}
+
+\import Equiv
+\import Function.Meta
+\import Homotopy.Connectivity
+\import Homotopy.HLevel
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Replacement
+\import InfCat.Localization.WeaklyContractible
+\import Logic
+\import Logic.Unique
+\import Paths
+
+-- | The realization of the category of replacements over {q} is ∞-connected.
+\lemma replacement-connected.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (n : Nat) (q : K) : isNConnectedType.{u} n (RealizedComma.{u} (Replacement.inc R) q) \elim n
+  | 0 => \case R.rep-cover q \with {
+    | inP (b,p,br,pf) => inhabited=>nconnected0 (toRealized (ReplacementOver.make {K} {R} br p))
+  }
+  | suc n => \case R.rep-cover q \with {
+    | inP (b,p,br,pf) =>
+      \let | X : \Type u => RealizedComma.{u} (Replacement.inc R) q
+           | x0 : X => toRealized (ReplacementOver.make {K} {R} br p)
+           | c (x : X) : isNConnectedType.{u} n (x0 = x) => \case IsLocalization.isSurj {MaxCatWeakEq (ReplacementOver R q)} toRealized-isLocalization x \with {
+             | inP (v,vp) => \case replacement-path R br p pf v \with {
+               | inP (z,e) => transport (\lam x => isNConnectedType.{u} n (x0 = x)) vp (nconnected-equiv n e (replacement-connected R n z))
+             }
+           }
+      \in nconnected-suc (inP x0) \lam x x' => \case nconnected-inhabited (c x) \with {
+        | inP h => nconnected-equiv n (pathEquiv-right h) (c x')
+      }
+  }
+
+-- | A category of replacements is weakly contractible if its realization is truncated.
+\lemma replacement-truncated.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {n : Nat} {q : K} (h : RealizedComma.{u} (Replacement.inc R) q ofHLevel_-1+ n)
+  : IsWeaklyContractible (ReplacementOver R q)
+  => realizedComma-contr.1 $ Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (inT-isEquiv h))) (propExt.dir (nconnected-iff-trunc-contr n _) (replacement-connected R n q))

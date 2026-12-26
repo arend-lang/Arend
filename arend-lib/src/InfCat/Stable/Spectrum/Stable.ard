@@ -19,7 +19,7 @@
 \import InfCat.Functor.FullyFaithful
 \import InfCat.Functor.Reflect
 \import InfCat.Limit.Pullback
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import InfCat.Paths
 \import InfCat.Stable.FiberSequence
 \import InfCat.Stable.LoopSquare

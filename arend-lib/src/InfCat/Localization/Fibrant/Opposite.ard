@@ -1,0 +1,143 @@
+{- | Localizations of ∞-categories with weak equivalences and cofibrations [1, Corollary 2.2.9].
+ -
+ -   Let {C} be an ∞-category with weak equivalences and cofibrations, and let `l : C ->⁺ L` be its localization.
+ -   Assume that it is the localization of cofibrant objects ({IsCofibrantLocalization}). Then
+ -   * {L} has pushouts ({cofibration-pushouts}), and {l} preserves the initial object and pushouts along cofibrations ({cofibration-rightExact}).
+ -   * {l} is the universal right exact functor inverting weak equivalences ({cofibration-rightExact-equiv}).
+ -
+ -   Proof. All statements follow from the statements for the opposite category ({opFibrationCat}, {InfCat.Localization.Fibrant.Assemble}).
+ -   Opposites preserve and reflect localizations ({OpFunc-isLocalization}, {OpFunc-reflects-localization}),
+ -   cofibrant objects of {C} are fibrant objects of `Op C` ({cofibrantPart-op}),
+ -   and a functor {F} is right exact if and only if `OpFunc F` is left exact ({rightExact-op}, {rightExactW-op}).
+ -
+ -   [1] D.-C. Cisinski, B. Cnossen, K. Nguyen, T. Walde, Synthetic Homotopy and Higher Algebra
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Limit.DualSquare
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.PushoutOp
+\import InfCat.Limit.RightExact
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Assemble
+\import InfCat.Localization.Fibrant.CofibrationCat
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.LeftExact
+\import InfCat.Localization.Opposite
+\import InfCat.Opposite
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import Logic
+\import Paths
+
+-- | The full subcategory of cofibrant objects with the weak equivalences of {C}.
+\func CofibrantPart.{u} (C : CofibrationCat.{u}) : CatWeakEq (FullSubCat {C} (\lam x => C.IsCofibrant x))
+  => PullbackWeakEq {_} {C} (\lam (x :⁺ FullSubCat {C} (\lam x => C.IsCofibrant x)) => FullSubCat.inc x)
+
+-- | The inclusion of the full subcategory of cofibrant objects.
+\func cofibrantInc.{u} (C : CofibrationCat.{u}) (x :⁺ CofibrantPart C) : C
+  => FullSubCat.inc x
+
+-- | The restriction of a localization of {C} to cofibrant objects is their localization.
+\type IsCofibrantLocalization.{u} (C : CofibrationCat.{u}) : \Prop
+  => IsLocalization {CofibrantPart C} (\lam x => localize C (cofibrantInc C x))
+
+-- | The opposite of the category of cofibrant objects is the category of fibrant objects of the opposite category.
+\sfunc cofibrantPart-op.{u} (C : CofibrationCat.{u})
+  : \Sigma (e : Op.{u} (CofibrantPart C) ->⁺ FibrantPart (opFibrationCat C)) (IsHEquiv e)
+           (\Pi (z :⁺ Op.{u} (CofibrantPart C)) -> fibrantInc (opFibrationCat C) (e z) = OpFunc.{u} (cofibrantInc C) z)
+  => \let | O => opFibrationCat C
+          | l => FullSubCat.isMax {O} {\lam x => FibrationCat.IsFibrant {O} x} {Op.{u} (CofibrantPart C)} {OpFunc.{u} (cofibrantInc C)} (inc-fibrant C)
+     \in (l.1, ff-surj-equiv.1 (ffMap-leftFactor FullSubCat.inc-ff $ transportInv IsFFMap (funExt+ l.2) (OpFunc-ff.{u} FullSubCat.inc-ff),
+           \lam y => \case IsEquiv.isSurj (Op.toOp-equiv.{u} {C}) (FullSubCat.inc y) \with {
+             | inP (x,p) => inP (Op.toOp.{u} (FullSubCat.make x $ opFibrationCat.fibrant-char.1 $ transportInv (\lam z => FibrationCat.IsFibrant {O} z) p (FullSubCat.inc-con {O} {\lam x => FibrationCat.IsFibrant {O} x} {y})),
+                                 ((IsFFMap.isObEmbedding (FullSubCat.inc-ff {O} {\lam x => FibrationCat.IsFibrant {O} x})).isEmb _ _).sec (l.2 _ *> OpFunc_toOp.{u} (cofibrantInc C) _ *> p))
+           }), l.2)
+  \where {
+    \lemma inc-fibrant.{v} (C : CofibrationCat.{v}) (z : Op.{v} (CofibrantPart C)) : FibrationCat.IsFibrant {opFibrationCat C} (OpFunc.{v} (cofibrantInc C) z)
+      => \case IsEquiv.isSurj (Op.toOp-equiv.{v} {CofibrantPart C}) z \with {
+           | inP (x,p) => transport (\lam z => FibrationCat.IsFibrant {opFibrationCat C} (OpFunc.{v} (cofibrantInc C) z)) p $
+               transportInv (\lam z => FibrationCat.IsFibrant {opFibrationCat C} z) (OpFunc_toOp.{v} (cofibrantInc C) x) $
+                 opFibrationCat.fibrant-char.2 (FullSubCat.inc-con {C} {\lam x => C.IsCofibrant x} {x})
+         }
+  }
+
+{- | Functors from an ∞-category with weak equivalences and cofibrations inverting weak equivalences
+ -   and preserving the initial object and pushout squares of cofibrant objects along cofibrations.
+ -}
+\type IsRightExactW {C : CofibrationCat} {D : \Cat} (F : C ->⁺ D) : \Prop
+  => \Sigma (InvertsWeakEq {C} F) (IsInitial (F C.initial))
+            (\Pi {phi : DI ->⁺ DI ->⁺ C} -> IsPushoutSquare phi -> C.isCof (phi dleft) -> C.IsCofibrant (phi dleft dleft) -> C.IsCofibrant (phi dright dleft)
+                                              -> IsPushoutSquare (\lam i j => F (phi i j)))
+
+-- | The category of right exact functors inverting weak equivalences.
+\func RightExactFuncW (C : CofibrationCat) (D : \Cat) : \Cat
+  => FullSubCat {C ->⁺ D} (\lam F => IsRightExactW F)
+
+-- | {F} is right exact if and only if `OpFunc F` is left exact.
+\lemma rightExactW-op.{u} {C : CofibrationCat.{u}} {D : \Cat u} {F : C ->⁺ D}
+  : IsRightExactW {C} F <-> IsLeftExactW {opFibrationCat C} (OpFunc.{u} F)
+  => (\lam Fr => ((OpFunc-invertsWeakEq.{u} {C}).2 Fr.1, (initial-image-op.{u} F C.initial).1 Fr.2, \lam {psi} pb pf yf y'f => \case pullback-dualSquare.{u} pb \with {
+        | inP (phi,po,e) =>
+          \let | c => dualSquare-cospan.{u} phi
+               | IsF (x : Op.{u} C) : \Prop => FibrationCat.IsFibrant {opFibrationCat C} x
+          \in transport (\lam (psi : DI ->⁺ DI ->⁺ Op.{u} C) => IsPullbackSquare (\lam i j => OpFunc.{u} F (psi i j))) e $ (dualSquare-preserve.{u} F phi).1 $
+                Fr.3 po ((opFibrationCat.right-char.{u} C.isCof phi).1 $ transportInv (\lam (psi : DI ->⁺ DI ->⁺ Op.{u} C) => OppositeClass.{u} C.isCof (psi dright)) e pf)
+                     (opFibrationCat.fibrant-char.1 $ transport IsF (pmap (\lam s => s.1 dright) c) $ transportInv (\lam (psi : DI ->⁺ DI ->⁺ Op.{u} C) => IsF (psi dright dright)) e yf)
+                     (opFibrationCat.fibrant-char.1 $ transport IsF (pmap (\lam s => s.2.1) c) $ transportInv (\lam (psi : DI ->⁺ DI ->⁺ Op.{u} C) => IsF (psi dleft dright)) e y'f)
+      }),
+      \lam Fl => ((OpFunc-invertsWeakEq.{u} {C}).1 Fl.1, (initial-image-op.{u} F C.initial).2 Fl.2, \lam {phi} po pc xc yc =>
+        \let | c => dualSquare-cospan.{u} phi
+             | IsF (x : Op.{u} C) : \Prop => FibrationCat.IsFibrant {opFibrationCat C} x
+        \in (dualSquare-preserve.{u} F phi).2 $ Fl.3 ((dualSquare-char.{u} phi).1 po) ((opFibrationCat.right-char.{u} C.isCof phi).2 pc)
+              (transportInv IsF (pmap (\lam s => s.1 dright) c) (opFibrationCat.fibrant-char.2 xc))
+              (transportInv IsF (pmap (\lam s => s.2.1) c) (opFibrationCat.fibrant-char.2 yc))))
+
+-- | {IsCofibrantLocalization} is dual to {IsFibrantLocalization}, so every criterion for the latter gives a criterion for the former.
+\lemma cofibrantLocalization-op.{u} {C : CofibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l)
+  : IsLocalization {CofibrantPart C} (\lam x => l (cofibrantInc C x)) <-> IsFibrantLocalization (opFibrationCat C)
+  => \let | e => cofibrantPart-op C
+          | O => opFibrationCat C
+          | r => fibrantLocalization-restrict {O} (OpFunc-isLocalization.{u} {C} Lz)
+          | le (z :⁺ Op.{u} (CofibrantPart C)) : OpFunc.{u} l (fibrantInc O (e.1 z)) = OpFunc.{u} (\lam x => l (cofibrantInc C x)) z
+            => pmap+ (OpFunc.{u} l) (e.3 z) *> inv OpFunc-comp.{u}
+          | We (a : DI ->⁺ Op.{u} (CofibrantPart C)) : isWeakEq {FibrantPart O} (\lam i => e.1 (a i)) <-> isWeakEq {OpWeakEq.{u} (CofibrantPart C)} a
+            => transport (\lam (F : Op.{u} (CofibrantPart C) ->⁺ Op.{u} C) => isWeakEq {O} (\lam i => F (a i)) <-> isWeakEq {OpWeakEq.{u} (CofibrantPart C)} a) (funExt+ \lam z => inv (e.3 z))
+                         (<->sym (OpWeakEq-pullback.{u} {_} {C} (\lam x => cofibrantInc C x) a))
+     \in (\lam h => r.2 $ isLocalization-transfer {OpWeakEq.{u} (CofibrantPart C)} {FibrantPart O} (OpFunc-isLocalization.{u} {CofibrantPart C} h) e.2 idHEquiv le We,
+         \lam h => OpFunc-reflects-localization.{u} {CofibrantPart C} $ isLocalization-transfer' {OpWeakEq.{u} (CofibrantPart C)} {FibrantPart O} (r.1 h) e.2 idHEquiv (\lam z => inv (le z)) We)
+
+-- | {IsCofibrantLocalization} does not depend on the choice of the localization of {C}.
+\lemma cofibrantLocalization-restrict.{u} {C : CofibrationCat.{u}} {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l)
+  : IsCofibrantLocalization C <-> IsLocalization {CofibrantPart.{u} C} (\lam x => l (cofibrantInc.{u} C x))
+  => (\lam h => (cofibrantLocalization-op Lz).2 ((cofibrantLocalization-op (localize-isLocalization {C})).1 h),
+      \lam h => (cofibrantLocalization-op (localize-isLocalization {C})).2 ((cofibrantLocalization-op Lz).1 h))
+
+-- | The localization is right exact.
+\lemma cofibration-rightExact.{u} {C : CofibrationCat.{u}} (h : IsCofibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : IsRightExactW {C} l
+  => rightExactW-op.2 $ fibration-leftExact {opFibrationCat C} ((cofibrantLocalization-op (localize-isLocalization {C})).1 h) (OpFunc-isLocalization Lz)
+
+-- | The localization has pushouts.
+\func cofibration-pushouts.{u} {C : CofibrationCat.{u}} (h : IsCofibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : HCatWithPushouts L
+  => unopPushouts $ fibration-pullbacks {opFibrationCat C} ((cofibrantLocalization-op (localize-isLocalization {C})).1 h) (OpFunc-isLocalization Lz)
+
+-- | A functor on the localization is right exact if and only if its restriction to {C} is.
+\lemma cofibration-rightExact<->.{u} {C : CofibrationCat.{u}} (h : IsCofibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) {D : \Cat u} (G : L ->⁺ D)
+  : IsRightExact G <-> IsRightExactW {C} (\lam x => G (l x))
+  => rightExact-op.{u} `<->trans` fibration-leftExact<-> {opFibrationCat C} ((cofibrantLocalization-op (localize-isLocalization {C})).1 h) (OpFunc-isLocalization.{u} {C} Lz) (OpFunc.{u} G)
+     `<->trans` transport (\lam (F : Op.{u} C ->⁺ Op.{u} D) => IsLeftExactW {opFibrationCat C} F <-> IsRightExactW {C} (\lam x => G (l x))) (funExt+ \lam z => OpFunc-comp.{u} {C} {L} {D} {l} {G}) (<->sym rightExactW-op)
+
+-- | Restriction of right exact functors along the localization is an equivalence.
+\lemma cofibration-rightExact-equiv.{u} {C : CofibrationCat.{u}} (h : IsCofibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) {D : \Cat u}
+  : IsHEquiv {RightExactFunc L D} {RightExactFuncW C D} (fullSub-map {L ->⁺ D} {C ->⁺ D} (\lam G x => G (l x)) (\lam {G} => (cofibration-rightExact<-> h Lz G).1))
+  => fullSub-map.isEquiv {L ->⁺ D} {C ->⁺ D} {\lam G x => G (l x)} (localization-epi (IsLocalization.univ Lz))
+       (\lam {G} => (cofibration-rightExact<-> h Lz G).1) (\lam {G} => (cofibration-rightExact<-> h Lz G).2)
+       \lam {F} (Fr : IsRightExactW {C} F) => inP (IsLocalization.lift Lz {F} Fr.1, funExt+ \lam x => IsLocalization.lift.restrict {_} {_} {_} {_} {Lz} {F} {Fr.1})

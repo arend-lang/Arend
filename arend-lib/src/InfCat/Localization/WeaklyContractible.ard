@@ -4,8 +4,8 @@
 \import Equiv
 \import Function.Meta
 \import InfCat.Fibration.Contravariant.RightFib
-\import InfCat.Functor.Adjunction
 \import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
 \import InfCat.Groupoid
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Terminal
@@ -15,6 +15,7 @@
 \import InfCat.Localization.Opposite
 \import InfCat.Localization.Realization
 \import InfCat.Opposite
+\import InfCat.Paths
 \import InfCat.Rezk
 \import Logic.Unique
 \import Logic
@@ -36,6 +37,19 @@
         | f_finv _ => idp
       }
 
+-- | The values of a functor from a weakly contractible category to a groupoid are naturally equal.
+\sfunc weaklyContractible-path {C G : \Cat} (Cw : IsWeaklyContractible C) (Gg : IsGroupoid G) (F : C ->⁺ G) (c : C) (x :⁺ C) : F c = F x
+  => \let e => weaklyContractible-const Cw Gg \in inv (path \lam i => IsHEquiv.f_ret e {F} i c) *> path (\lam i => IsHEquiv.f_ret e {F} i x)
+
+-- | Sections over a weakly contractible category of a functor to types inverting all arrows are determined by their value at any object.
+\lemma weaklyContractible-sections.{u} {C : \Cat} (Cw : IsWeaklyContractible C) {F : C ->⁺ \Type u} (Fi : InvertsWeakEq {MaxCatWeakEq C} F) (c : C)
+  : IsEquiv {\Pi (x :⁺ C) -> F x} {F c} (\lam s => s c)
+  => \let | Lz => weaklyContractible<->localization.1 Cw
+          | A : \Type u => IsLocalization.lift Lz Fi ()
+          | p : (\lam _ => A) = {C ->⁺ \Type u} F => funExt+ \lam x => IsLocalization.lift.restrict {_} {_} {_} {_} {Lz} {F} {Fi}
+     \in transport (\lam (F : C ->⁺ \Type u) => IsEquiv {\Pi (x :⁺ C) -> F x} {F c} (\lam s => s c)) p $
+          IsEquiv.rightFactor (IsHEquiv.toIsEquiv (weaklyContractible-const Cw (type-groupoid {A}))) (inP idEquiv)
+
 -- | If {realize} is equal to a constant functor, then {C} is weakly contractible.
 \lemma realize-const-weaklyContractible {C : \Cat} (c : C) (p : \Pi (x :⁺ C) -> realize x = realize c) : IsWeaklyContractible C
   => inP \new HQEquiv {
@@ -50,6 +64,12 @@
   => realize-const-weaklyContractible c \lam x =>
       realize-natTrans {C} {C} {\lam x => x} {F} a x *> inv (realize-natTrans {C} {C} {\lam _ => c} {F} b x)
 
+-- | A zigzag `id ⇐ F ⇒ const c` of natural transformations implies that {C} is weakly contractible.
+\lemma decalage-weaklyContractible' {C : \Cat} (F : C ->⁺ C) (c : C) (a : \Pi (x :⁺ C) -> F x ~> x) (b : \Pi (x :⁺ C) -> F x ~> c)
+  : IsWeaklyContractible C
+  => realize-const-weaklyContractible c \lam x =>
+      inv (realize-natTrans {C} {C} {F} {\lam x => x} a x) *> realize-natTrans {C} {C} {F} {\lam _ => c} b x
+
 -- | A category with a terminal object is weakly contractible.
 \lemma terminal-weaklyContractible {C : \Cat} {t : C} (tt : IsTerminal t) : IsWeaklyContractible C
   => decalage-weaklyContractible (\lam _ => t) t (IsHEquiv.fib-sec (rightFib-contr-equiv (hom-rightFib t) tt)) (\lam _ => idd)
@@ -58,9 +78,17 @@
 \lemma initial-weaklyContractible {C : \Cat} {i : C} (ii : IsInitial i) : IsWeaklyContractible C
   => decalage-weaklyContractible (\lam x => x) i (\lam _ => idd) (IsInitial.adjunction ii).heps
 
+-- | The domain of an initial functor is weakly contractible if its codomain is.
+\lemma initialFunctor-weaklyContractible {C D : \Cat} {f : C ->⁺ D} (fi : IsInitialFunctor f) (Dw : IsWeaklyContractible D) : IsWeaklyContractible C
+  => IsHEquiv.trans (initialFunctor-realization fi) Dw
+
 -- | Weak contractibility is invariant under equivalences.
 \lemma weaklyContractible-hequiv.{u} {C C' : \Cat u} {e : C ->⁺ C'} (ee : IsHEquiv e) (Cw : IsWeaklyContractible C) : IsWeaklyContractible C'
   => transport (\lam (X : \Cat u) => IsWeaklyContractible X) (HEquiv_= ee) Cw
+
+-- | A category equivalent to a weakly contractible one is weakly contractible.
+\lemma weaklyContractible-hequiv'.{u} {C C' : \Cat u} {e : C ->⁺ C'} (ee : IsHEquiv e) (Cw : IsWeaklyContractible C') : IsWeaklyContractible C
+  => transportInv (\lam (X : \Cat u) => IsWeaklyContractible X) (HEquiv_= ee) Cw
 
 -- | {C} is weakly contractible if and only if its functor to the point is a localization at all arrows.
 \lemma weaklyContractible<->localization {C : \Cat} : IsWeaklyContractible C <-> IsLocalization {MaxCatWeakEq C} {\Sigma} (\lam _ => ())

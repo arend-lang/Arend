@@ -1,0 +1,31 @@
+{- | Consequences of Whitehead's principle, which is an axiom here ({whiteheadPrinciple}).
+ -
+ -   Weak homotopy equivalences are equivalences ({whiteheadWithPrinciple}), and ∞-connected types are contractible ({infinityConnected-contr}).
+ -}
+
+\import Equiv
+\import Homotopy.Connectivity
+\import Homotopy.Fibration
+\import Homotopy.Whitehead.Connected
+\import Homotopy.Whitehead.Principle
+\import Homotopy.Whitehead.Truncated
+\import Logic
+\import Logic.Unique
+\import Paths.Meta
+
+-- | Every ∞-connected map is an equivalence.
+\axiom whiteheadPrinciple.{u} : WhiteheadPrinciple.{u}
+
+-- | Every weak homotopy equivalence is an equivalence.
+\lemma whiteheadWithPrinciple.{u} {A B : \Type u} (f : A -> B) (h : IsWeakHomotopyEquivalence f) : IsEquiv f
+  => whiteheadPrinciple f (propExt.dir (weakEquivalence-iff-infinityConnected f) h)
+
+-- | Every ∞-connected type is contractible.
+\lemma infinityConnected-contr.{u} {A : \Type u} (h : \Pi (n : Nat) -> isNConnectedType n A) : Contr A
+  => Contr.Contr_QEquiv (symQEquiv (IsEquiv.toQEquiv (whiteheadPrinciple {A} {\Sigma} (\lam _ => ()) \lam n _ => nconnected-equiv n fiber-equiv (h n)))) (Contr.make () \lam _ => idp)
+  \where
+    \private \func fiber-equiv {A : \Type} : QEquiv {A} {Fib {A} {\Sigma} (\lam _ => ()) ()} \cowith
+      | f a => (a, idp)
+      | ret s => s.1
+      | ret_f _ => idp
+      | f_sec s => ext idp

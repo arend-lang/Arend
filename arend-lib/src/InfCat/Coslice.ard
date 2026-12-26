@@ -12,6 +12,7 @@
 \import InfCat.Basics
 \import InfCat.Fibration.Covariant.CocartesianMap
 \import InfCat.Limit.Initial
+\import InfCat.Limit.Terminal
 \import Logic
 \import Logic.Unique
 \import Meta
@@ -42,6 +43,18 @@
     -- | The forgetful functor of a coslice.
     \func forget {C : \Cat} {X : C} (s :⁺ CosliceCat X) : C
       => s.1
+
+    -- | The triangle of an arrow of the coslice commutes.
+    \sfunc hom-triangle {C : \Cat} {X : C} {s t : CosliceCat X} (f : s ~> t) : comp s.2 (dpath \lam i => (f i).1) = t.2
+      => comp-equiv.flipped {C} {X} {s.1} {t.1} {s.2} {dpath \lam i => (f i).1} (dpath \lam i => (f i).2)
+
+    -- | The arrow of the coslice given by a commutative triangle.
+    \func homOf {C : \Cat} {X : C} {s t : CosliceCat X} (k : s.1 ~> t.1) (e : comp s.2 k = t.2) : s ~> t
+      => dpath \lam i => (k i, (comp-equiv.flipped {C} {X} {s.1} {t.1} {s.2} {k} {t.2}).ret e i)
+
+    -- | Terminal objects of the category are terminal in the coslice.
+    \lemma terminal-contr {C : \Cat} {X t : C} (tt : IsTerminal t) (a : X ~> t) : IsTerminal {CosliceCat X} (t,a)
+      => sigma-terminal-hom (\lam x => x) tt (tt X) a
 
     {- | Every arrow of the coslice is cocartesian for {forget}.
      -   Summing over the arrows out of the source, both sides of {triangle-map} are arrows out of the target of {b}.

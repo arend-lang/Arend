@@ -1,6 +1,7 @@
 \import Equiv
 \import Equiv.Path
 \import Equiv.Sigma
+\import InfCat.Basics
 \import InfCat.Limit.BaseHCat
 \import InfCat.Paths
 \import InfCat.Rezk
@@ -12,13 +13,28 @@
 \class CatWeakEq \extends BaseHCat
   | isWeakEq : (DI ->⁺ C) -> \Prop
 
+-- | An ∞-category with weak equivalences that contain the identities and satisfy 2-out-of-3.
+\class HomotopicalCat \extends CatWeakEq
+  | we-idd {x : C} : isWeakEq (\lam _ => x)
+  | we-comp {x y z : C} {f : x ~> y} {g : y ~> z} : isWeakEq f -> isWeakEq g -> isWeakEq (comp f g)
+  | we-left {x y z : C} {f : x ~> y} {g : y ~> z} : isWeakEq g -> isWeakEq (comp f g) -> isWeakEq f
+  | we-right {x y z : C} {f : x ~> y} {g : y ~> z} : isWeakEq f -> isWeakEq (comp f g) -> isWeakEq g
+
 -- | The isomorphisms as weak equivalences.
-\func MinCatWeakEq (C : \Cat) : CatWeakEq C \cowith
+\func MinCatWeakEq (C : \Cat) : HomotopicalCat C \cowith
   | isWeakEq a => IsIso a
+  | we-idd => idd-iso
+  | we-comp => comp-IsIso
+  | we-left gi => (comp-IsIso-left gi).1
+  | we-right fi => (comp-IsIso-right fi).1
 
 -- | All arrows as weak equivalences.
-\func MaxCatWeakEq (C : \Cat) : CatWeakEq C \cowith
+\func MaxCatWeakEq (C : \Cat) : HomotopicalCat C \cowith
   | isWeakEq _ => \Sigma
+  | we-idd => ()
+  | we-comp _ _ => ()
+  | we-left _ _ => ()
+  | we-right _ _ => ()
 
 -- | The pullback of the weak equivalences of {C} along {e}.
 \func PullbackWeakEq {C' : \Cat} {C : CatWeakEq} (e : C' ->⁺ C) : CatWeakEq C' \cowith

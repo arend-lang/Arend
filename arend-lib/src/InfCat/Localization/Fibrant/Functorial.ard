@@ -1,0 +1,146 @@
+{- | Functorial factorizations and functorial fibrant replacements.
+ -
+ -   Categories of factorizations in an ∞-category {C} with weak equivalences and fibrations are weakly contractible, and hence the localization of {C} is the localization
+ -   of fibrant objects, in the following cases:
+ -   * Factorizations of arrows out of a fixed object are functorial in the target ({functorialFactorizations-contractible}).
+ -   * There is a functorial fibrant replacement ({functorialReplacement-contractible}, {functorialReplacement-localization}).
+ -   * The realizations of categories of factorizations are truncated ({truncatedFactorizations-contractible}).
+ -
+ -   Proof. For the first claim, let {T} be a functor from {K} to a full subcategory {A} with a natural transformation {rho} to the identity.
+ -   Then the comma `A ↓ q` is weakly contractible because of the zigzag `g <~ g ∘ rho ~> rho q` ({coaugmented-weaklyContractible}).
+ -   For the second claim, let {T} be an endofunctor of {K} with a natural weak equivalence {eta} from the identity to {T}
+ -   and a natural transformation {beta} from a constant functor to {T}.
+ -   Then the composition with `eta q` is an equivalence between the realizations of categories of replacements over {q} and `T q`,
+ -   and it is constant because of the zigzag `eta q ∘ g ~> T g <~ beta (T g) ~> beta q` ({augmented-weaklyContractible}).
+ -   The last claim is {replacement-truncated}.
+ -}
+
+\import Equiv
+\import Homotopy.HLevel
+\import InfCat.Basics
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Conservative
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.LeftComma
+\import InfCat.Groupoid
+\import InfCat.Interval
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.Connected
+\import InfCat.Localization.Fibrant.Coslice
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Replacement
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+
+-- | If a full subcategory of {K} has a functor {T} from {K} with a natural transformation to the identity, then its commas are weakly contractible.
+\lemma coaugmented-weaklyContractible.{u} {A K : \Cat u} {E : A ->⁺ K} (Ef : IsFFMap E) (T : K ->⁺ A) (rho : \Pi (q :⁺ K) -> E (T q) ~> q) (q : K)
+  : IsWeaklyContractible (LeftComma E q)
+  => \let | S : \Cat u => \Sigma⁺ (c : K) (c ~> q)
+          | j (v :⁺ LeftComma E q) : S => (E v.1, v.2)
+          | jf : IsFFMap j => ffMap-total Ef \lam y => y ~> q
+          | F (v :⁺ LeftComma E q) : LeftComma E q => (T (E v.1), dpath \lam k => rho (v.2 k) k)
+          | c : LeftComma E q => (T q, rho q)
+          | a : (\lam v => j (F v)) ~> {LeftComma E q ->⁺ S} j => dpath \lam i v => (rho (E v.1) i, dpath \lam k => rho (v.2 k) (dmax i k))
+          | b : (\lam v => j (F v)) ~> {LeftComma E q ->⁺ S} (\lam _ => j c) => dpath \lam i v => (E (T (v.2 i)), dpath \lam k => rho (v.2 (dmax i k)) k)
+          | a' => IsEquiv.ret (postcomp-ff {LeftComma E q} jf F (\lam v => v)) a
+          | b' => IsEquiv.ret (postcomp-ff {LeftComma E q} jf F (\lam _ => c)) b
+     \in decalage-weaklyContractible' F c (\lam v => dpath \lam i => a' i v) (\lam v => dpath \lam i => b' i v)
+
+-- | If factorizations of arrows out of {x} are functorial in the target, then categories of factorizations are weakly contractible.
+\lemma functorialFactorizations-contractible.{u} {C : FibrationCat.{u}} {x : C} (T : FibrantUnder C x ->⁺ Replacement (fibrantReplacements C x))
+                                                 (rho : \Pi (q :⁺ FibrantUnder C x) -> Replacement.inc (fibrantReplacements C x) (T q) ~> q) (q : FibrantUnder C x)
+  : IsWeaklyContractible (Factorizations C q)
+  => coaugmented-weaklyContractible FullSubCat.inc-ff T rho q
+
+{- | Let {T} be an endofunctor with a natural weak equivalence from the identity and a natural transformation from a constant functor.
+ -   If {T} preserves the class of replacements and the value of the constant functor is in the class, then categories of replacements are weakly contractible.
+ -}
+\lemma augmented-weaklyContractible.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (T : K ->⁺ K) (Tr : \Pi {q : K} -> R.isRep q -> R.isRep (T q))
+                                        (eta : \Pi (q :⁺ K) -> q ~> T q) (ew : \Pi (q : K) -> K.isWeakEq (eta q))
+                                        (r : Replacement R) (beta : \Pi (q :⁺ K) -> Replacement.inc R r ~> T q) (q : K)
+  : IsWeaklyContractible (ReplacementOver R q)
+  => \let | X (q :⁺ K) : \Type u => RealizedComma.{u} (Replacement.inc R) q
+          | m (y :⁺ X q) : X (T q) => ~>_-> (dmap X (eta q)) y
+          | me : IsEquiv {X q} {X (T q)} (\lam y => m y) => ~>_->-iso-equiv ((replacement-inverts R).hfunc-we {eta q} (ew q))
+          | c : X (T q) => toRealized {_} {_} {Replacement.inc R} {T q} (r, beta q)
+          | mc (y : X q) : m y = c => loc-ext-eq {MaxCatWeakEq (ReplacementOver R q)} {X q} {X (T q)} (IsLocalization.univ {MaxCatWeakEq (ReplacementOver R q)} (toRealized-isLocalization {_} {_} {Replacement.inc R} {q})) {m} {\lam _ => c}
+                                        (\lam v => toRealized-natural {_} {_} {Replacement.inc R} {_} {_} {eta q} (dpath \lam i => dpath \lam k => eta (v.2 k) (dmin i k)) *> push-const R T Tr eta r beta q v) {y}
+          | Xp : isProp (X q) => \lam y y' => IsEquiv.isInj me (mc y *> inv (mc y'))
+     \in \case R.rep-cover q \with {
+           | inP (b,p,br,_) => realizedComma-contr.1 (Contr.make (toRealized (ReplacementOver.make {K} {R} br p)) (Xp _))
+         }
+  \where {
+    -- | A natural transformation between functors to the comma gives a path in its realization.
+    \sfunc toRealized-natTrans.{u} {X B Y : \Cat u} {q : X ->⁺ B} {b : B} {F G : Y ->⁺ LeftComma q b} (t : F ~> G) (y :⁺ Y)
+      : toRealized {X} {B} {q} {b} (F y) = toRealized {X} {B} {q} {b} (G y)
+      => natIso-path {Y} {RealizedComma.{u} q b} {\lam y => toRealized (F y)} {\lam y => toRealized (G y)} (\lam y => dpath \lam i => toRealized {X} {B} {q} {b} (t i y)) (\lam _ => type-groupoid {RealizedComma.{u} q b} _) __ y
+
+    -- | The composition with {eta} is constant after realization.
+    \sfunc push-const.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (T : K ->⁺ K) (Tr : \Pi {q : K} -> R.isRep q -> R.isRep (T q))
+                          (eta : \Pi (q :⁺ K) -> q ~> T q) (r : Replacement R) (beta : \Pi (q :⁺ K) -> Replacement.inc R r ~> T q) (q : K) (v :⁺ ReplacementOver R q)
+      : toRealized {_} {_} {Replacement.inc R} {T q} (v.1, dpath \lam k => eta (v.2 k) k) = toRealized {_} {_} {Replacement.inc R} {T q} (r, beta q)
+      => \let | A : \Cat u => ReplacementOver R q
+              | E (a :⁺ Replacement R) => Replacement.inc R a
+              | S : \Cat u => \Sigma⁺ (c : K) (c ~> T q)
+              | jf : IsFFMap (ReplacementOver.over R (T q)) => ReplacementOver.over-ff
+              | F (v :⁺ A) : S => (T (E v.1), dpath \lam k => T (v.2 k))
+              | (Phi,e) => ffMap-lift {ReplacementOver R (T q)} {S} jf {A} F (\lam v => inP (ReplacementOver.make {K} {R} (Tr (FullSubCat.inc-con {_} {_} {v.1})) (F v).2, idp))
+              | lift (G : A ->⁺ ReplacementOver R (T q)) (t : (\lam v => ReplacementOver.over R (T q) (G v)) ~> {A ->⁺ S} F) : G ~> {A ->⁺ ReplacementOver R (T q)} Phi
+                  => IsEquiv.ret (postcomp-ff {A} jf G Phi) (transportInv (\lam (H : A ->⁺ S) => (\lam v => ReplacementOver.over R (T q) (G v)) ~> {A ->⁺ S} H) (funExt+ e) t)
+              | G0 (v :⁺ A) : ReplacementOver R (T q) => (v.1, dpath \lam k => eta (v.2 k) k)
+              | G1 (v :⁺ A) : ReplacementOver R (T q) => (r, dpath \lam k => beta (v.2 k) k)
+              | G2 (v :⁺ A) : ReplacementOver R (T q) => (r, beta q)
+              | t0 : G0 ~> {A ->⁺ ReplacementOver R (T q)} Phi => lift G0 (dpath \lam i v => (eta (E v.1) i, dpath \lam k => eta (v.2 k) (dmax i k)))
+              | t1 : G1 ~> {A ->⁺ ReplacementOver R (T q)} Phi => lift G1 (dpath \lam i v => (beta (E v.1) i, dpath \lam k => beta (v.2 k) (dmax i k)))
+              | t2 : G1 ~> {A ->⁺ ReplacementOver R (T q)} G2 => dpath \lam i v => (r, dpath \lam k => beta (v.2 (dmax i k)) k)
+         \in toRealized-natTrans t0 v *> inv (toRealized-natTrans t1 v) *> toRealized-natTrans t2 v
+  }
+
+{- | If there is a functor {R} from {C} to fibrant objects with a natural weak equivalence from the identity,
+ -   then categories of factorizations are weakly contractible.
+ -}
+\lemma functorialReplacement-contractible.{u} {C : FibrationCat.{u}} (R : C ->⁺ FibrantPart C) (eta : \Pi (x :⁺ C) -> x ~> fibrantInc C (R x)) (ew : \Pi (x : C) -> C.isWeakEq (eta x))
+  : HasContractibleFactorizations C
+  => \lam {x} q =>
+      \let | K : FibrantCat.{u} => FibrantUnder C x
+           | S : \Cat u => \Sigma⁺ (c : C) (x ~> c)
+           | j (s :⁺ K) : S => FibrantUnder.inc s
+           | T (s :⁺ S) : S => (fibrantInc C (R s.1), dpath \lam k => eta (s.2 k) k)
+           | tw {s : S} (sw : C.isWeakEq s.2) : C.isWeakEq (T s).2 => transport (\lam (h : x ~> _) => C.isWeakEq h)
+                (comp-char {C} {x} {s.1} {_} {s.2} {eta s.1} {(T s).2} (dpath \lam i => dpath \lam k => eta (s.2 i) (dmin i k))) (C.we-comp sw (ew s.1))
+           | (T',e) => FullSubCat.isMax {S} {_} {K} {\lam s => T (j s)} (\lam s => cosliceFibrationCat.fibrant-char.2 (fibrantInc.isFibrant (R (j s).1)))
+           | r : K => FibrantUnder.make (eta x) (fibrantInc.isFibrant (R x))
+           | (eta',etaP) => ffMap-lift-natTrans {K} {S} {K} {j} FibrantUnder.inc-ff {_} {T'} (funExt+ e) {\lam s => s} (\lam s => dpath \lam i => (eta (j s).1 i, dpath \lam k => eta ((j s).2 k) (dmin i k)))
+           | (beta',_) => ffMap-lift-natTrans {K} {S} {K} {j} FibrantUnder.inc-ff {_} {T'} (funExt+ e) {\lam _ => r} (\lam s => dpath \lam i => (fibrantInc C (R ((j s).2 i)), dpath \lam k => eta ((j s).2 (dmin i k)) k))
+      \in augmented-weaklyContractible (fibrantReplacements C x) T' (\lam {s} sw => transportInv (\lam (s : S) => C.isWeakEq s.2) (e s) (tw sw)) eta'
+            (\lam s => etaP (\lam (a : DI ->⁺ S) => C.isWeakEq (\lam i => (a i).1)) s (ew (j s).1)) (FullSubCat.make r (ew x)) beta' q
+  \where
+    -- | Natural transformations between functors to a full subcategory are natural transformations between functors to the ambient category.
+    \sfunc ffMap-lift-natTrans {A S B : \Cat} {E : A ->⁺ S} (Ef : IsFFMap E) {F : B ->⁺ S} {T : B ->⁺ A} (p : (\lam b => E (T b)) = {B ->⁺ S} F) {G : B ->⁺ A} (t : \Pi (b :⁺ B) -> E (G b) ~> F b)
+      : \Sigma (t' : \Pi (b :⁺ B) -> G b ~> T b) (\Pi (P : (DI ->⁺ S) -> \Prop) (b : B) -> P (t b) -> P (\lam i => E (t' b i))) \elim p
+      | idp => \let | e => postcomp-ff {B} Ef G T
+                    | a : (\lam b => E (G b)) ~> {B ->⁺ S} (\lam b => E (T b)) => dpath \lam i b => t b i
+               \in (\lam b => dpath \lam i => IsEquiv.ret e a i b,
+                   \lam P b => transportInv (\lam (a : (\lam b => E (G b)) ~> {B ->⁺ S} (\lam b => E (T b))) => P (\lam i => a i b)) (IsEquiv.f_ret e {a}))
+
+-- | If there is a functorial fibrant replacement, then the localization of {C} is the localization of fibrant objects.
+\lemma functorialReplacement-localization.{u} {C : FibrationCat.{u}} (R : C ->⁺ FibrantPart C) (eta : \Pi (x :⁺ C) -> x ~> fibrantInc C (R x)) (ew : \Pi (x : C) -> C.isWeakEq (eta x))
+  : IsFibrantLocalization C
+  => contractibleFactorizations-localization (functorialReplacement-contractible R eta ew)
+
+-- | If the realizations of categories of factorizations are truncated, then these categories are weakly contractible.
+\lemma truncatedFactorizations-contractible.{u} {C : FibrationCat.{u}}
+                                                (h : \Pi {x : C} (q : FibrantUnder C x) -> ∃ (n : Nat) (RealizedComma.{u} (Replacement.inc (fibrantReplacements C x)) q ofHLevel_-1+ n))
+  : HasContractibleFactorizations C
+  => \lam {x} q => \case h q \with {
+       | inP (n,t) => replacement-truncated (fibrantReplacements C x) {n} t
+     }

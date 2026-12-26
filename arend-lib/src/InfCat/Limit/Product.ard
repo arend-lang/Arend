@@ -7,6 +7,7 @@
 \import InfCat.Limit.Terminal
 \import InfCat.Rezk
 \import InfCat.Slice
+\import InfCat.Square
 \import Logic
 \import Logic.Unique
 \import Meta
@@ -163,3 +164,28 @@
     \func FunProd-proj2.{u} {B : \Cat u} (F G : B ->⁺ \Type u) : FunProd F G ~> G
       => depUnivalence.ret \lam (s : \Sigma⁺ (x : B) (FunProd F G x)) => s.2.2
   }
+
+-- | The arrow between products induced by an arrow {w} of the first factors.
+\func productMap {C : \Cat} {a a' b p p' : C} {p1 : p ~> a} {p2 : p ~> b} {p1' : p' ~> a'} {p2' : p' ~> b}
+                 (pp : IsProduct p1 p2) (pp' : IsProduct p1' p2') (w : a ~> a') : p ~> p'
+  => IsProduct.pair pp' (comp p1 w) p2
+
+-- | The action of products on arrows preserves composition.
+\sfunc productMap-comp {C : \Cat} {a a' a'' b p p' p'' : C} {p1 : p ~> a} {p2 : p ~> b} {p1' : p' ~> a'} {p2' : p' ~> b}
+                       {p1'' : p'' ~> a''} {p2'' : p'' ~> b}
+                       (pp : IsProduct p1 p2) (pp' : IsProduct p1' p2') (pp'' : IsProduct p1'' p2'') (f : a ~> a') (g : a' ~> a'')
+  : comp (productMap pp pp' f) (productMap pp' pp'' g) = productMap pp pp'' (comp f g)
+  => IsProduct.pair-unique pp''
+       (inv comp-assoc *> pmap (comp _) (IsProduct.pair-beta1 pp'') *> comp-assoc *> pmap (comp __ g) (IsProduct.pair-beta1 pp')
+         *> inv comp-assoc *> inv (IsProduct.pair-beta1 pp''))
+       (inv comp-assoc *> pmap (comp _) (IsProduct.pair-beta2 pp'') *> IsProduct.pair-beta2 pp' *> inv (IsProduct.pair-beta2 pp''))
+
+-- | The arrow induced by the identity is an isomorphism.
+\lemma productMap-idd {C : \Cat} {a b p p' : C} {p1 : p ~> a} {p2 : p ~> b} {p1' : p' ~> a} {p2' : p' ~> b}
+                      (pp : IsProduct p1 p2) (pp' : IsProduct p1' p2') : IsIso (productMap pp pp' idd)
+  => transportInv (\lam h => IsIso (IsProduct.pair pp' h p2)) comp_idd-right (IsProduct.comparison-iso pp pp')
+
+-- | The square formed by {w} and the arrow of products induced by it.
+\func productMap-square {C : \Cat} {a a' b p p' : C} {p1 : p ~> a} {p2 : p ~> b} {p1' : p' ~> a'} {p2' : p' ~> b}
+                        (pp : IsProduct p1 p2) (pp' : IsProduct p1' p2') (w : a ~> a') : DI ->⁺ DI ->⁺ C
+  => squareOf p1 p1' {w} {productMap pp pp' w} (inv (IsProduct.pair-beta1 pp'))

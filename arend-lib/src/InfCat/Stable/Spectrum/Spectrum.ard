@@ -20,7 +20,7 @@
 \import InfCat.Functor.Reflect
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Pullback
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import InfCat.Paths
 \import InfCat.Slice
 \import InfCat.Stable.FiberRotation

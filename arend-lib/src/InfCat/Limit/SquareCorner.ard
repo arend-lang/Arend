@@ -26,7 +26,7 @@
 \import InfCat.Interval
 \import InfCat.Limit.Initial
 \import InfCat.Limit.Pullback
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import InfCat.Limit.PushoutOp
 \import InfCat.Limit.Pushout
 \import InfCat.Limit.Span

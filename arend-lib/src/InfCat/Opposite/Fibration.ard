@@ -6,6 +6,8 @@
  -   The identification of fibers is compatible with postcomposition ({op-fiber-postcomp}), paths of functors ({op-fiber-path})
  -   and forgetting a factor of a composite ({op-fiber-forget}); the first and the last are restatements of {OpFunc_toOp-comp}.
  -
+ -   {opFunc-rightFib}: if `Fibers q` is a left fibration, then `Fibers (OpFunc q)` is a right fibration.
+ -
  -   Proof. Lifts in `Fibers (OpFunc q)` starting at `t` are fibers of the map of coslices
  -   `Σ (t' : Op R) (t ~> t') -> Σ (a : Op L) (OpFunc q t ~> a)` ({fibers-colift-equiv}), so it suffices to show that this map
  -   is an equivalence. We may assume `t = toOp r`. Then the coslices of `toOp r` and `toOp (q r)` are the slices of {r}
@@ -139,7 +141,7 @@
        IsEquiv.trans (op-coslice-equiv r) (coslice-equiv qf (Op.toOp r))
   \where
     -- | The map of coslices induced by {q} is an equivalence since `Fibers q` is a left fibration.
-    \private \lemma coslice-equiv {R L : \Cat} {q : R ->⁺ L} (qf : IsLeftFib (Fibers q)) (t : R)
+    \protected \lemma coslice-equiv {R L : \Cat} {q : R ->⁺ L} (qf : IsLeftFib (Fibers q)) (t : R)
       : IsEquiv (\lam (w : \Sigma (t' : R) (t ~> t')) => ((q w.1, dmap q w.2) : \Sigma (a : L) (q t ~> a)))
       => contrFibers=>IsEquiv \lam z => Contr.Contr_QEquiv (fibers-colift-equiv q t z.2) (qf (q t, z.1, z.2, (t, idp)))
 
@@ -156,7 +158,7 @@
              Contr.Contr_QEquiv (symQEquiv (fibers-lift-equiv (OpFunc q) (Op.toOp x) _)) $
              Contr.Contr_QEquiv (fib-parallel-equiv (op-slice-equiv x) (tgt-equiv q x) (square q x) (c', b)) $
              Contr.Contr_QEquiv (fibers-colift-equiv q x b) cc
-  \where \private {
+  \where \protected {
     -- | The identification of the coslice of `q x` with the slice of `OpFunc q (toOp x)`.
     \func tgt.{u} {R L : \Cat u} (q : R ->⁺ L) (x : R) (z : \Sigma (a : L) (q x ~> a)) : \Sigma (a : Op L) (a ~> OpFunc q (Op.toOp x))
       => (Op.toOp z.1, comp (opArr z.2) (=_~> (inv (OpFunc_toOp q x))))
@@ -184,3 +186,10 @@
       (c : Contr (ContLift (Fibers F) (a', F y, comp h (=_~> (inv P)), (y, idp)))) : Contr (ContLift (Fibers F) (a', a, h, (y, P))) \elim P
       | idp => transport (\lam h' => Contr (ContLift (Fibers F) (a', F y, h', (y, idp)))) comp_idd-right c
   }
+
+-- | If `Fibers q` is a left fibration, then `Fibers (OpFunc q)` is a right fibration.
+\lemma opFunc-rightFib.{u} {R L : \Cat u} {q : R ->⁺ L} (qf : IsLeftFib (Fibers q)) : IsRightFib (Fibers (OpFunc q))
+  => (rightFib-slice-char {Op R} {Op L} {OpFunc q}).2 \lam t => transport (\lam t => IsEquiv (sliceMap (OpFunc q) t)) (IsEquiv.f_ret Op.toOp-equiv) $
+       \let x => IsEquiv.ret Op.toOp-equiv t
+       \in IsEquiv.rightFactor (op-slice-equiv x) $ transport IsEquiv (ext \lam w => opFunc-colift-contr.square q x w) $
+            IsEquiv.trans (opFunc-leftFib-reflects.coslice-equiv qf x) (opFunc-colift-contr.tgt-equiv q x)

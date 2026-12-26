@@ -6,6 +6,7 @@
 \import Equiv
 \import Equiv.Path
 \import Equiv.Sigma
+\import Function.Meta
 \import Homotopy.Connected
 \import Homotopy.Fibration
 \import Homotopy.HLevel
@@ -79,7 +80,26 @@
   => transport IsEquiv (inv (path \lam i x => TruncMap.=lmap f x i))
                        (transport (\lam X => X) (localEquivMap {truncUniverse n} f) (connected_isLocalEquiv f c))
 
--- | Corollary 7.5.8.
+{- | Corollary 7.5.8.
+ -   A map that induces an equivalence on truncations of the next level is connected.
+ -}
+\lemma trunc-equiv=>nconnected-map.{u} {n : Nat} {A B : \Type u} (f : A -> B) (e : IsEquiv (TruncMap (suc n) f)) : isNConnectedMap n f
+  => \let | s (t : Trunc_-1+ (suc n) A) : fibers f (TruncMap (suc n) f t) => Trunc_-1+.elim (\lam t => Truncated_-1+.up (fibers f (TruncMap (suc n) f t))) (\lam a => inT (a,idp)) t
+          | h => connected_depEquiv {truncUniverse (suc n)} (TruncMap (suc n) f) (nconnected-map-equiv (suc n) e) \lam t => \new Local {truncUniverse (suc n)} (fibers f t) (Truncated_-1+.up (fibers f t)).isTruncated
+     \in propExt.conv (nconnected-map-fibers n f) \lam b => Contr.make (IsEquiv.ret h s (inT b)) $
+          Trunc_-1+.elim (\lam c => \new Truncated_-1+ n (IsEquiv.ret h s (inT b) = {Trunc_-1+ n (Fib f b)} c) (HLevel_-1_suc (isTruncated {Trunc_-1+.level n (Fib f b)}) _ c))
+            \lam z => fibers-path f (IsEquiv.ret h s) (\lam a => pmap (\lam g => g (inT a)) (IsEquiv.f_ret h {s})) z.2
+  \where {
+    -- | The truncated fibers of {f} as a family over the truncation of {B}.
+    \private \func fibers.{v} {n : Nat} {A B : \Type v} (f : A -> B) (t : Trunc_-1+ (suc n) B) : Truncated_-1+.{v} n
+      => Trunc_-1+.elim (\lam _ => truncatedTypesLevel n) (\lam b => Trunc_-1+.level n (Fib f b)) t
+
+    \private \func fibers-path.{v} {n : Nat} {A B : \Type v} (f : A -> B) (r : \Pi (t : Trunc_-1+ (suc n) B) -> fibers {n} f t)
+                                  (p : \Pi (a : A) -> r (inT (f a)) = {Trunc_-1+ n (Fib f (f a))} inT (a,idp)) {a : A} {b : B} (q : f a = b)
+      : r (inT b) = {Trunc_-1+ n (Fib f b)} inT (a,q) \elim q
+      | idp => p a
+  }
+
 \lemma trunc-in-nconnected.{u} {n : Nat} {A : \Type u} : isNConnectedMap n (inT {n} {A})
   => lEta-connected {truncUniverse n}
 
@@ -97,6 +117,18 @@
         (isProp=>PathContr (Trunc_-1+ (suc n) A)
                            (isContr=>isProp (propExt.dir (nconnected-iff-trunc-contr (suc n) A) c))
                            (inT a) (inT a')))
+
+\lemma nconnected-inhabited.{u} {n : Nat} {A : \Type u} (c : isNConnectedType n A) : TruncP A
+  => Trunc_-1+.elim {0} (\lam _ => \new Truncated_-1+ 0 (TruncP A) (toProp (\lam _ _ => prop-pi))) inP
+       (Contr.center {propExt.dir (nconnected-iff-trunc-contr 0 A) (nconnected-mono zero<=_ c)})
+
+-- | A merely inhabited type with ``n``-connected identity types is ``(suc n)``-connected.
+\lemma nconnected-suc.{u} {n : Nat} {A : \Type u} (a : TruncP A) (h : \Pi (a a' : A) -> isNConnectedType n (a = a')) : isNConnectedType (suc n) A
+  => \case a \with {
+       | inP a => propExt.conv (nconnected-iff-trunc-contr (suc n) A) $ Contr.make (inT a) $
+           Trunc_-1+.elim (\lam t => \new Truncated_-1+ (suc n) (inT a = t) (HLevel_-1_suc {_} {suc n} (isTruncated {Trunc_-1+.level (suc n) A}) _ t))
+             \lam a' => QEquiv.ret {Trunc_-1+.equality a a'} (Contr.center {propExt.dir (nconnected-iff-trunc-contr n (a = a')) (h a a')})
+     }
 
 \lemma loop-nconnected.{u} {n : Nat} (X : Pointed.{u}) (c : isNConnectedType (suc n) X) : isNConnectedType n (Loop X)
   => nconnected-path c base base

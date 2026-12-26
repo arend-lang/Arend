@@ -1,0 +1,181 @@
+{- | ∞-categories with weak equivalences and cofibrations.
+ -
+ -   {CofibrationCat} is dual to {FibrationCat}: the opposite of an ∞-category with weak equivalences and cofibrations
+ -   is an ∞-category with weak equivalences and fibrations ({opFibrationCat}). Its weak equivalences and fibrations are the opposites
+ -   of weak equivalences and cofibrations ({OppositeClass}), and its fibrant objects are cofibrant objects ({opFibrationCat.fibrant-char}).
+ -
+ -   Proof. Objects and arrows of `Op C` are opposites of objects and arrows of {C} ({op-comp-elim}),
+ -   and pullback squares are opposites of pushout squares ({pullback-dualSquare}).
+ -}
+
+\import Equiv
+\import Function
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Limit.DualSquare
+\import InfCat.Limit.Initial
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.PushoutOp
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Opposite
+\import InfCat.Opposite.Square
+\import InfCat.Slice
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+
+{- | An ∞-category with an initial object and a class of cofibrations.
+ -   Cofibrations contain the identities, are closed under composition, have pushouts along arbitrary arrows, and are stable under them.
+ -}
+\class ClassOfCofibrations \extends HCatWithInitial {
+  | isCof : (DI ->⁺ C) -> \Prop
+  | cof-idd {x : C} : isCof (\lam _ => x)
+  | cof-comp {x y z : C} {f : x ~> y} {g : y ~> z} : isCof f -> isCof g -> isCof (comp f g)
+  | cof-cover {sig : DI ->⁺ C} : isCof sig -> IsSurj (IsPushoutSquare.top {C} {sig})
+  | cof-cobaseChange {phi : DI ->⁺ DI ->⁺ C} : IsPushoutSquare phi -> isCof (phi dleft) -> isCof (phi dright)
+
+  -- | An object is cofibrant if the arrow from the initial object to it is a cofibration.
+  \func IsCofibrant (x : C) : \Prop
+    => isCof (fromInitial x)
+}
+
+{- | An ∞-category with weak equivalences and cofibrations.
+ -   Weak equivalences contain the identities and satisfy 2-out-of-3. Trivial cofibrations between cofibrant objects are stable
+ -   under cobase change along arrows of cofibrant objects, and arrows with cofibrant domain merely factor
+ -   as a cofibration followed by a weak equivalence.
+ -}
+\class CofibrationCat \extends HomotopicalCat, ClassOfCofibrations {
+  | trivCof-cobaseChange {phi : DI ->⁺ DI ->⁺ C} : IsPushoutSquare phi -> IsCofibrant (phi dleft dleft) -> IsCofibrant (phi dright dleft)
+                                                   -> isCof (phi dleft) -> isWeakEq (phi dleft) -> isWeakEq (phi dright)
+  | cofactor {x y : C} (f : x ~> y) : IsCofibrant x -> ∃ (u : C) (i : x ~> u) (w : u ~> y) (isCof i) (isWeakEq w) (comp i w = f)
+}
+
+-- | The opposites of arrows satisfying {P}.
+\func OppositeClass.{u} {C : \Cat u} (P : (DI ->⁺ C) -> \Prop) (a : DI ->⁺ Op.{u} C) : \Prop
+  => ∃ (b : DI ->⁺ C) (P b) ((\lam i => opArr.{u} (dpath b) i) = {DI ->⁺ Op.{u} C} a)
+  \where {
+    \lemma char.{u} {C : \Cat u} {P : (DI ->⁺ C) -> \Prop} {x y : C} {f : x ~> y} : OppositeClass.{u} P (\lam i => opArr.{u} f i) <-> P (\lam i => f i)
+      => (\case __ \with { | inP (b,Pb,p) => transport P (IsEquiv.isInj (opArrow-equiv.{u} {C}) p) Pb }, \lam Pf => inP (\lam i => f i, Pf, idp))
+
+    \lemma oppIdd.{u} {C : \Cat u} {P : (DI ->⁺ C) -> \Prop} (h : \Pi {x : C} -> P (\lam _ => x)) {x : Op.{u} C} : OppositeClass.{u} P (\lam _ => x)
+      => \case IsEquiv.isSurj (Op.toOp-equiv.{u} {C}) x \with {
+           | inP (x,p) => transport (\lam x => OppositeClass.{u} P (\lam _ => x)) p $
+               transport (\lam (f : Op.toOp.{u} x ~> Op.toOp.{u} x) => OppositeClass.{u} P (\lam i => f i)) opArr-idd.{u} (char.{u}.2 h)
+         }
+
+    \lemma oppComp.{u} {C : \Cat u} {P : (DI ->⁺ C) -> \Prop} (h : \Pi {x y z : C} {f : x ~> y} {g : y ~> z} -> P (\lam i => f i) -> P (\lam i => g i) -> P (\lam i => comp f g i))
+      {x y z : Op.{u} C} {f : x ~> y} {g : y ~> z} (fP : OppositeClass.{u} P (\lam i => f i)) (gP : OppositeClass.{u} P (\lam i => g i)) : OppositeClass.{u} P (\lam i => comp f g i)
+      => op-comp-elim.{u} (\lam f g => OppositeClass.{u} P (\lam i => f i) -> OppositeClass.{u} P (\lam i => g i) -> OppositeClass.{u} P (\lam i => comp f g i))
+           (\lam f g gP fP => transport (\lam h => OppositeClass.{u} P (\lam i => h i)) opArr-comp.{u} $ char.{u}.2 (h (char.{u}.1 fP) (char.{u}.1 gP))) f g fP gP
+
+    \lemma oppLeft.{u} {C : \Cat u} {P : (DI ->⁺ C) -> \Prop} (h : \Pi {x y z : C} {f : x ~> y} {g : y ~> z} -> P (\lam i => f i) -> P (\lam i => comp f g i) -> P (\lam i => g i))
+      {x y z : Op.{u} C} {f : x ~> y} {g : y ~> z} (gP : OppositeClass.{u} P (\lam i => g i)) (fgP : OppositeClass.{u} P (\lam i => comp f g i)) : OppositeClass.{u} P (\lam i => f i)
+      => op-comp-elim.{u} (\lam f g => OppositeClass.{u} P (\lam i => g i) -> OppositeClass.{u} P (\lam i => comp f g i) -> OppositeClass.{u} P (\lam i => f i))
+           (\lam f g fP gfP => char.{u}.2 $ h (char.{u}.1 fP) $ char.{u}.1 $ transportInv (\lam h => OppositeClass.{u} P (\lam i => h i)) opArr-comp.{u} gfP) f g gP fgP
+
+    \lemma oppRight.{u} {C : \Cat u} {P : (DI ->⁺ C) -> \Prop} (h : \Pi {x y z : C} {f : x ~> y} {g : y ~> z} -> P (\lam i => g i) -> P (\lam i => comp f g i) -> P (\lam i => f i))
+      {x y z : Op.{u} C} {f : x ~> y} {g : y ~> z} (fP : OppositeClass.{u} P (\lam i => f i)) (fgP : OppositeClass.{u} P (\lam i => comp f g i)) : OppositeClass.{u} P (\lam i => g i)
+      => op-comp-elim.{u} (\lam f g => OppositeClass.{u} P (\lam i => f i) -> OppositeClass.{u} P (\lam i => comp f g i) -> OppositeClass.{u} P (\lam i => g i))
+           (\lam f g gP gfP => char.{u}.2 $ h (char.{u}.1 gP) $ char.{u}.1 $ transportInv (\lam h => OppositeClass.{u} P (\lam i => h i)) opArr-comp.{u} gfP) f g fP fgP
+  }
+
+-- | Composable arrows of `Op C` are opposites of composable arrows of {C}.
+\lemma op-comp-elim.{u} {C : \Cat u} (P : \Pi {x y z : Op.{u} C} -> x ~> y -> y ~> z -> \Prop)
+  (h : \Pi {x y z : C} (f : x ~> y) (g : y ~> z) -> P (opArr.{u} g) (opArr.{u} f)) {x y z : Op.{u} C} (f : x ~> y) (g : y ~> z) : P f g
+  => \case IsEquiv.isSurj (Op.toOp-equiv.{u} {C}) x, IsEquiv.isSurj (Op.toOp-equiv.{u} {C}) y, IsEquiv.isSurj (Op.toOp-equiv.{u} {C}) z \with {
+       | inP (_,p), inP (_,q), inP (_,r) => aux P h p q r f g
+     }
+  \where
+    \private \lemma aux.{v} {C : \Cat v} (P : \Pi {x y z : Op.{v} C} -> x ~> y -> y ~> z -> \Prop)
+      (h : \Pi {x y z : C} (f : x ~> y) (g : y ~> z) -> P (opArr.{v} g) (opArr.{v} f)) {x' y' z' : C} {x y z : Op.{v} C}
+      (p : Op.toOp.{v} x' = x) (q : Op.toOp.{v} y' = y) (r : Op.toOp.{v} z' = z) (f : x ~> y) (g : y ~> z) : P f g \elim p, q, r
+      | idp, idp, idp =>
+        transport2 (\lam (f : Op.toOp.{v} x' ~> Op.toOp.{v} y') (g : Op.toOp.{v} y' ~> Op.toOp.{v} z') => P f g)
+          (IsEquiv.f_ret opArr-equiv.{v}) (IsEquiv.f_ret opArr-equiv.{v}) (h (IsEquiv.ret opArr-equiv.{v} g) (IsEquiv.ret opArr-equiv.{v} f))
+
+-- | The opposite of an ∞-category with weak equivalences and cofibrations.
+\func opFibrationCat.{u} (C : CofibrationCat.{u}) : FibrationCat.{u} (Op.{u} C) \cowith
+  | isWeakEq => OppositeClass.{u} C.isWeakEq
+  | isFib => OppositeClass.{u} C.isCof
+  | terminal => Op.toOp.{u} C.initial
+  | terminal-isTerminal => initial-op.{u}.1 C.initial-isInitial
+  | we-idd => OppositeClass.oppIdd.{u} C.we-idd
+  | we-comp => OppositeClass.oppComp.{u} (\lam fw gw => C.we-comp fw gw)
+  | we-left => OppositeClass.oppLeft.{u} (\lam fw gw => C.we-right fw gw)
+  | we-right => OppositeClass.oppRight.{u} (\lam fw gw => C.we-left fw gw)
+  | fib-idd => OppositeClass.oppIdd.{u} C.cof-idd
+  | fib-comp => OppositeClass.oppComp.{u} (\lam fw gw => C.cof-comp fw gw)
+  | fib-cover => cover C
+  | fib-baseChange => baseChange C
+  | trivFib-baseChange => trivBaseChange C
+  | factor => fact C
+  \where {
+    -- | An object of the opposite category is fibrant if and only if it is cofibrant.
+    \lemma toTerminal-char.{u} {C : CofibrationCat.{u}} {x : C} {t : Op.toOp.{u} x ~> Op.toOp.{u} C.initial} : OppositeClass.{u} C.isCof (\lam i => t i) <-> C.IsCofibrant x
+      => transport (\lam (t : Op.toOp.{u} x ~> Op.toOp.{u} C.initial) => OppositeClass.{u} C.isCof (\lam i => t i) <-> C.IsCofibrant x)
+                   (isContr=>isProp (initial-op.{u}.1 C.initial-isInitial (Op.toOp.{u} x)) (opArr.{u} (C.fromInitial x)) t) OppositeClass.char.{u}
+
+    \lemma fibrant-char.{u} {C : CofibrationCat.{u}} {x : C} : FibrationCat.IsFibrant {opFibrationCat C} (Op.toOp.{u} x) <-> C.IsCofibrant x
+      => toTerminal-char
+
+    \private \lemma cover.{u} (C : CofibrationCat.{u}) {sig : DI ->⁺ Op.{u} C} (sf : OppositeClass.{u} C.isCof sig) : IsSurj (IsPullbackSquare.bottom {Op.{u} C} {sig})
+      => \lam t => \case sf \with {
+           | inP (b,bc,p) => aux p bc t
+         }
+      \where
+        \private \lemma aux.{v} {C : CofibrationCat.{v}} {b : DI ->⁺ C} {sig : DI ->⁺ Op.{v} C} (p : (\lam i => opArr.{v} (dpath b) i) = {DI ->⁺ Op.{v} C} sig) (bc : C.isCof b)
+          (t : SliceCat (sig dright)) : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ Op.{v} C) (u ~> sig)) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = t) \elim p
+          | idp => \case IsEquiv.isSurj (coslice-op-equiv.{v} {C} (b dleft)) t \with {
+            | inP (t',q) => \case IsPushoutSquare.spanOf-image.1 (C.cof-cover bc t') \with {
+              | inP (s,r) => IsPullbackSquare.cospanOf-image.2 $ inP ((\lam i j => dualSquare.{v} s.1 i j, (dualSquare-char.{v} s.1).1 s.2),
+                  dualSquare-cospan.{v} s.1 *> pmap (\lam (s : \Sigma (sig : DI ->⁺ C) (CosliceCat (sig dleft))) =>
+                      ((\lam j => opArr.{v} (dpath s.1) j, (Op.toOp.{v} s.2.1, opArr.{v} s.2.2)) : \Sigma (sig : DI ->⁺ Op.{v} C) (SliceCat (sig dright)))) r
+                    *> pmap (\lam t => ((\lam j => opArr.{v} (dpath b) j, t) : \Sigma (sig : DI ->⁺ Op.{v} C) (SliceCat (sig dright)))) q)
+            }
+          }
+
+    -- | Properties of pullback squares of `Op C` can be checked on opposites of pushout squares.
+    \private \lemma baseChange.{u} (C : CofibrationCat.{u}) {phi : DI ->⁺ DI ->⁺ Op.{u} C} (pb : IsPullbackSquare phi) (pf : OppositeClass.{u} C.isCof (phi dright))
+      : OppositeClass.{u} C.isCof (phi dleft)
+      => \case pullback-dualSquare.{u} pb \with {
+           | inP (psi,po,e) => transport (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => OppositeClass.{u} C.isCof (phi dleft)) e $ (left-char C.isCof psi).2 $
+               C.cof-cobaseChange po $ (right-char C.isCof psi).1 $ transportInv (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => OppositeClass.{u} C.isCof (phi dright)) e pf
+         }
+
+    \lemma right-char.{u} {C : \Cat u} (P : (DI ->⁺ C) -> \Prop) (phi : DI ->⁺ DI ->⁺ C) : OppositeClass.{u} P (dualSquare.{u} phi dright) <-> P (phi dleft)
+      => transportInv (\lam (a : DI ->⁺ Op.{u} C) => OppositeClass.{u} P a <-> P (phi dleft)) (pmap (\lam s => s.1) (dualSquare-cospan.{u} phi)) OppositeClass.char.{u}
+
+    \lemma left-char.{u} {C : \Cat u} (P : (DI ->⁺ C) -> \Prop) (phi : DI ->⁺ DI ->⁺ C) : OppositeClass.{u} P (dualSquare.{u} phi dleft) <-> P (phi dright)
+      => transportInv (\lam (a : DI ->⁺ Op.{u} C) => OppositeClass.{u} P a <-> P (phi dright))
+           (pmap (\lam (s : SideData (Op.{u} C)) => (\lam i => s.5 i : DI ->⁺ Op.{u} C)) (dualSquare-sides.{u} phi)) OppositeClass.char.{u}
+
+    \private \lemma trivBaseChange.{u} (C : CofibrationCat.{u}) {tt : IsTerminal (Op.toOp.{u} C.initial)} {phi : DI ->⁺ DI ->⁺ Op.{u} C} (pb : IsPullbackSquare phi)
+      (yf : OppositeClass.{u} C.isCof (\lam i => (tt (phi dright dright)).center i))
+      (y'f : OppositeClass.{u} C.isCof (\lam i => (tt (phi dleft dright)).center i))
+      (pf : OppositeClass.{u} C.isCof (phi dright)) (pw : OppositeClass.{u} C.isWeakEq (phi dright)) : OppositeClass.{u} C.isWeakEq (phi dleft)
+      => \case pullback-dualSquare.{u} pb \with {
+           | inP (psi,po,e) =>
+             \let | c => dualSquare-cospan.{u} psi
+                  | T (x : Op.{u} C) : \Prop => OppositeClass.{u} C.isCof (\lam i => (tt x).center i)
+             \in transport (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => OppositeClass.{u} C.isWeakEq (phi dleft)) e $ (left-char C.isWeakEq psi).2 $
+                   C.trivCof-cobaseChange po
+                     (toTerminal-char.1 $ transport T (pmap (\lam s => s.1 dright) c) $ transportInv (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => T (phi dright dright)) e yf)
+                     (toTerminal-char.1 $ transport T (pmap (\lam s => s.2.1) c) $ transportInv (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => T (phi dleft dright)) e y'f)
+                     ((right-char C.isCof psi).1 $ transportInv (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => OppositeClass.{u} C.isCof (phi dright)) e pf)
+                     ((right-char C.isWeakEq psi).1 $ transportInv (\lam (phi : DI ->⁺ DI ->⁺ Op.{u} C) => OppositeClass.{u} C.isWeakEq (phi dright)) e pw)
+         }
+
+    \private \lemma fact.{u} (C : CofibrationCat.{u}) {tt : IsTerminal (Op.toOp.{u} C.initial)} {x y : Op.{u} C} (f : x ~> y)
+      (yf : OppositeClass.{u} C.isCof (\lam i => (tt y).center i))
+      : ∃ (u : Op.{u} C) (w : x ~> u) (p : u ~> y) (OppositeClass.{u} C.isWeakEq (\lam i => w i)) (OppositeClass.{u} C.isCof (\lam i => p i)) (comp w p = f)
+      => op-comp-elim.{u} (\lam {x} {y} {_} f _ => OppositeClass.{u} C.isCof (\lam i => (tt y).center i)
+                              -> ∃ (u : Op.{u} C) (w : x ~> u) (p : u ~> y) (OppositeClass.{u} C.isWeakEq (\lam i => w i)) (OppositeClass.{u} C.isCof (\lam i => p i)) (comp w p = f))
+           (\lam _ g yf => \case C.cofactor g (toTerminal-char.1 yf) \with {
+              | inP (u,i,w,ic,ww,e) => inP (Op.toOp.{u} u, opArr.{u} w, opArr.{u} i, OppositeClass.char.{u}.2 ww, OppositeClass.char.{u}.2 ic, inv opArr-comp.{u} *> pmap opArr.{u} e)
+            }) f (idd {Op.{u} C} {y}) yf
+  }

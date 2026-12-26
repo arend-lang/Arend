@@ -1,0 +1,172 @@
+{- | ∞-categories with weak equivalences and fibrations.
+ -
+ -   {FibrationCat} is the structure of [1, Definition 2.2.4] (weak equivalences, fibrations, and merely existing factorizations),
+ -   and {FibrantCat} is the case where every object is fibrant.
+ -   A functor that merely creates pullbacks along fibrations and factorizations creates the whole structure ({createdFibrationCat}).
+ -   This gives the structure on slices ({sliceFibrationCat}), where fibrant objects are fibrations ({sliceFibrationCat.fibrant-char}),
+ -   and on the full subcategory of fibrant objects ({FibrantPart}).
+ -
+ -   [1] D.-C. Cisinski, B. Cnossen, K. Nguyen, T. Walde, Synthetic Homotopy and Higher Algebra
+ -}
+
+\import Equiv
+\import Function
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pullback.PullbackSlice
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Rezk
+\import InfCat.Slice
+\import InfCat.SubCat.Full
+\import InfCat.SubCat.LocalCoreflection
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+
+{- | An ∞-category with a terminal object and a class of fibrations [1, Definition 2.2.3].
+ -   Fibrations contain the identities (hence all isomorphisms), are closed under composition, have pullbacks along arbitrary arrows,
+ -   and are stable under them.
+ -}
+\class ClassOfFibrations \extends HCatWithTerminal {
+  | isFib : (DI ->⁺ C) -> \Prop
+  | fib-idd {x : C} : isFib (\lam _ => x)
+  | fib-comp {x y z : C} {f : x ~> y} {g : y ~> z} : isFib f -> isFib g -> isFib (comp f g)
+  | fib-cover {sig : DI ->⁺ C} : isFib sig -> IsSurj (IsPullbackSquare.bottom {C} {sig})
+  | fib-baseChange {phi : DI ->⁺ DI ->⁺ C} : IsPullbackSquare phi -> isFib (phi dright) -> isFib (phi dleft)
+
+  -- | An object is fibrant if its arrow to the terminal object is a fibration.
+  \func IsFibrant (x : C) : \Prop
+    => isFib (toTerminal x)
+
+  \lemma fib-iso {x y : C} {f : x ~> y} (fi : IsIso f) : isFib f
+    => \case IsIso-diag-char.1 fi \with { | inP (c,p) => transport isFib p fib-idd }
+
+  \lemma terminal-fibrant : IsFibrant terminal
+    => fib-iso (transport IsIso (isContr=>isProp (terminal-isTerminal terminal) _ _) idd-iso)
+
+  -- | The source of a fibration with a fibrant target is fibrant.
+  \lemma fib-fibrant {f : DI ->⁺ C} (ff : isFib f) (yf : IsFibrant (f dright)) : IsFibrant (f dleft)
+    => transport (\lam (g : f dleft ~> terminal) => isFib g) {comp (dpath f) (toTerminal (f dright))} {toTerminal (f dleft)}
+                 (isContr=>isProp (terminal-isTerminal (f dleft)) _ _) (fib-comp ff yf)
+
+  -- | Arrows from a fibrant object to a terminal object are fibrations.
+  \lemma fibrant-fib {f : DI ->⁺ C} (tt : IsTerminal (f dright)) (xf : IsFibrant (f dleft)) : isFib f
+    => \let | g => (tt terminal).center
+            | gi : IsIso g => inP (toTerminal (f dright), isContr=>isProp (tt (f dright)) _ _, isContr=>isProp (terminal-isTerminal terminal) _ _)
+       \in transport (\lam (h : f dleft ~> f dright) => isFib h) {comp (toTerminal (f dleft)) g} {dpath f} (isContr=>isProp (tt (f dleft)) _ _) (fib-comp xf (fib-iso gi))
+}
+
+{- | An ∞-category with weak equivalences and fibrations [1, Definition 2.2.4].
+ -   Weak equivalences contain the identities and satisfy 2-out-of-3. Trivial fibrations between fibrant objects are stable
+ -   under base change along arrows of fibrant objects, and arrows with fibrant codomain merely factor
+ -   as a weak equivalence followed by a fibration.
+ -}
+\class FibrationCat \extends HomotopicalCat, ClassOfFibrations {
+  | trivFib-baseChange {phi : DI ->⁺ DI ->⁺ C} : IsPullbackSquare phi -> IsFibrant (phi dright dright) -> IsFibrant (phi dleft dright)
+                                                  -> isFib (phi dright) -> isWeakEq (phi dright) -> isWeakEq (phi dleft)
+  | factor {x y : C} (f : x ~> y) : IsFibrant y -> ∃ (u : C) (w : x ~> u) (p : u ~> y) (isWeakEq w) (isFib p) (comp w p = f)
+
+  \lemma we-iso {x y : C} {f : x ~> y} (fi : IsIso f) : isWeakEq f
+    => \case IsIso-diag-char.1 fi \with { | inP (c,p) => transport isWeakEq p we-idd }
+}
+
+-- | An ∞-category with weak equivalences and fibrations in which every object is fibrant.
+\class FibrantCat \extends FibrationCat
+  | all-fibrant (x : C) : IsFibrant x
+
+{- | The structure of {C} created by a functor {U} from an ∞-category {D} with a terminal object.
+ -   The functor {U} should send the terminal object to a fibrant object and preserve pullback squares along fibrations;
+ -   such pullbacks and factorizations should exist in {D}.
+ -}
+\func createdFibrationCat {C : FibrationCat} {D : \Cat} (U : D ->⁺ C) {t : D} (tt : IsTerminal t) (tf : C.IsFibrant (U t))
+  (cover : \Pi {sig : DI ->⁺ D} -> C.isFib (\lam i => U (sig i)) -> IsSurj (IsPullbackSquare.bottom {D} {sig}))
+  (preserve : \Pi {phi : DI ->⁺ DI ->⁺ D} -> C.isFib (\lam i => U (phi dright i)) -> IsPullbackSquare phi -> IsPullbackSquare (\lam i j => U (phi i j)))
+  (fact : \Pi {x y : D} (f : x ~> y) -> C.IsFibrant (U y) -> ∃ (u : D) (w : x ~> u) (p : u ~> y) (C.isWeakEq (dmap U w)) (C.isFib (dmap U p)) (comp w p = f))
+  : FibrationCat D \cowith
+  | isWeakEq a => C.isWeakEq (\lam i => U (a i))
+  | isFib a => C.isFib (\lam i => U (a i))
+  | terminal => t
+  | terminal-isTerminal => tt
+  | we-idd => C.we-idd
+  | we-comp fw gw => transportInv (\lam h => C.isWeakEq h) (dmap_comp U) (C.we-comp fw gw)
+  | we-left gw fgw => C.we-left gw $ transport (\lam h => C.isWeakEq h) (dmap_comp U) fgw
+  | we-right fw fgw => C.we-right fw $ transport (\lam h => C.isWeakEq h) (dmap_comp U) fgw
+  | fib-idd => C.fib-idd
+  | fib-comp ff gf => transportInv (\lam h => C.isFib h) (dmap_comp U) (C.fib-comp ff gf)
+  | fib-cover => cover
+  | fib-baseChange {phi} pb pf => C.fib-baseChange (preserve pf pb) pf
+  | trivFib-baseChange {phi} pb y y' pf pw => C.trivFib-baseChange (preserve pf pb) (C.fib-fibrant y tf) (C.fib-fibrant y' tf) pf pw
+  | factor {_} {y} f yf => fact f (C.fib-fibrant yf tf)
+
+-- | The structure on the slice over a fibrant object {a}, created by the forgetful functor. Its fibrant objects are the fibrations over {a}.
+\func sliceFibrationCat.{u} (C : FibrationCat.{u}) {a : C} (af : C.IsFibrant a) : FibrationCat (\Sigma⁺ (c : C) (c ~> a))
+  => createdFibrationCat {C} (\lam (s :⁺ \Sigma⁺ (c : C) (c ~> a)) => s.1) {((a, idd {C} {a}) : \Sigma⁺ (c : C) (c ~> a))} (SliceCat.terminal-contr {C} {a}) af
+       (\lam sf t => slice-pullback-cover (C.fib-cover sf (sliceSlice t)))
+       (\lam _ pb => (IsPullbackSquare.forget-char _).2 pb)
+       (\lam f yf => fact C f yf)
+  \where {
+    -- | Fibrant objects of the slice are fibrations.
+    \lemma fibrant-char.{u} {C : FibrationCat.{u}} {a : C} {af : C.IsFibrant a} {x : SliceCat a}
+      : FibrationCat.IsFibrant {sliceFibrationCat C af} x <-> C.isFib x.2
+      => \have e : dmap SliceCat.forget (FibrationCat.toTerminal {sliceFibrationCat C af} x) = x.2
+                => inv comp_idd-right *> SliceCat.hom-triangle (FibrationCat.toTerminal {sliceFibrationCat C af} x)
+         \in (transport (\lam (h : x.1 ~> a) => C.isFib h) e, transportInv (\lam (h : x.1 ~> a) => C.isFib h) e)
+
+    -- | A factorization of the underlying arrow of {f} gives a factorization of {f}, since arrows of the slice are cartesian.
+    \private \lemma fact (C : FibrationCat) {a : C} {x y : SliceCat a} (f : x ~> y) (yf : C.IsFibrant y.1)
+      : ∃ (u : SliceCat a) (w : x ~> u) (p : u ~> y) (C.isWeakEq (dmap __.1 w)) (C.isFib (dmap __.1 p)) (comp w p = f)
+      => \case C.factor (dmap __.1 f) yf \with {
+           | inP (u, w, p, ww, pf, e) =>
+             \let | t => (SliceCat.triangle-contr p y.2).center
+                 | z : SliceCat a => (u, t.1)
+                 | p' : z ~> y => dpath \lam i => (p i, t.2 i)
+                 | l => IsEquiv.isSurj (SliceCat.forget-cartesian p' x f) (w, comp-char.conv e)
+             \in \case l \with {
+               | inP (s, q) => inP (z, s.1, p', transportInv (\lam h => C.isWeakEq h) (pmap __.1 q) ww, pf, comp-char s.2)
+             }
+         }
+  }
+
+-- | The full subcategory of fibrant objects is an ∞-category with weak equivalences and fibrations in which every object is fibrant.
+\func FibrantPart.{u} (C : FibrationCat.{u}) : FibrantCat (FullSubCat {C} (\lam x => C.IsFibrant x)) \cowith
+  | FibrationCat => createdFibrationCat {C} (\lam (x :⁺ FullSubCat {C} (\lam x => C.IsFibrant x)) => FullSubCat.inc x) {FullSubCat.make C.terminal C.terminal-fibrant}
+                      (ff-reflects-terminal FullSubCat.inc-ff C.terminal-isTerminal) C.terminal-fibrant
+                      (cover C) (preserve C) (fact C)
+  | all-fibrant x => C.fibrant-fib C.terminal-isTerminal (FullSubCat.inc-con {C} {\lam x => C.IsFibrant x} {x})
+  \where {
+    \private \lemma cover (C : FibrationCat) {sig : DI ->⁺ FullSubCat {C} (\lam x => C.IsFibrant x)} (sf : C.isFib (\lam i => FullSubCat.inc (sig i)))
+      : IsSurj (IsPullbackSquare.bottom {_} {sig})
+      => \lam t => \case C.fib-cover sf (FullSubCat.inc t.1, dmap FullSubCat.inc t.2) \with {
+           | inP (s, e) => fullSub-pullback-cover s.1.2 s.2 e {s.1.1 dleft} (corner C s.2 sf (transportInv (\lam x => C.IsFibrant x) (pmap (\lam a => a.1) e) (FullSubCat.inc-con {_} {_} {t.1})))
+                             idd (\lam _ => transport IsEquiv (ext \lam h => inv comp_idd-right) (inP idEquiv))
+         }
+
+    -- | The top left corner of a pullback square along a fibration is fibrant if its bottom left corner is.
+    \private \lemma corner (C : FibrationCat) {phi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare phi) (pf : C.isFib (phi dright)) (yf : C.IsFibrant (phi dleft dright)) : C.IsFibrant (phi dleft dleft)
+      => C.fib-fibrant (C.fib-baseChange pb pf) yf
+
+    -- | The inclusion of fibrant objects preserves pullbacks along fibrations.
+    \lemma preserve (C : FibrationCat) {phi : DI ->⁺ DI ->⁺ FullSubCat {C} (\lam x => C.IsFibrant x)} (sf : C.isFib (\lam i => FullSubCat.inc (phi dright i))) (pb : IsPullbackSquare phi)
+      : IsPullbackSquare (\lam i j => FullSubCat.inc (phi i j))
+      => \case C.fib-cover sf (FullSubCat.inc (phi dleft dright), dpath \lam l => FullSubCat.inc (phi l dright)) \with {
+           | inP (s, e) => fullSub-pullback pb s.2 (pmap (\lam t => ((\lam j => FullSubCat.inc (phi dright j), t) : \Sigma (sig : DI ->⁺ C) (SliceCat (sig dright)))) e)
+                             (corner C s.2 sf (transportInv (\lam x => C.IsFibrant x) (pmap (\lam a => a.1) e) (FullSubCat.inc-con {_} {_} {phi dleft dright})))
+         }
+
+    \private \lemma fact (C : FibrationCat) {x y : FullSubCat {C} (\lam x => C.IsFibrant x)} (f : x ~> y) (yf : C.IsFibrant (FullSubCat.inc y))
+      : ∃ (u : FullSubCat {C} (\lam x => C.IsFibrant x)) (w : x ~> u) (p : u ~> y) (C.isWeakEq (dmap FullSubCat.inc w)) (C.isFib (dmap FullSubCat.inc p)) (comp w p = f)
+      => \case C.factor (dmap FullSubCat.inc f) yf \with {
+           | inP (u, w, p, ww, pf, e) =>
+             \let | v => FullSubCat.make u (C.fib-fibrant pf yf)
+                 | ew => FullSubCat.inc-ff x v
+                 | ep => FullSubCat.inc-ff v y
+             \in inP (v, IsEquiv.ret ew w, IsEquiv.ret ep p, transportInv (\lam h => C.isWeakEq h) (IsEquiv.f_ret ew) ww,
+                      transportInv (\lam h => C.isFib h) (IsEquiv.f_ret ep) pf,
+                      IsEquiv.isInj (FullSubCat.inc-ff x y) $ dmap_comp FullSubCat.inc *> pmap2 (comp __ __) (IsEquiv.f_ret ew) (IsEquiv.f_ret ep) *> e)
+         }
+  }

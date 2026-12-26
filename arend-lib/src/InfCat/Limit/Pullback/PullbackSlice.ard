@@ -1,0 +1,72 @@
+{- | Pullbacks in slices.
+ -
+ -   A cospan has a pullback square if and only if its legs have a product in the slice over its corner ({cospan-product}).
+ -   A slice of a slice is a slice ({sliceSlice-equiv}), so a cospan of a slice has a pullback square
+ -   if its underlying cospan does ({slice-pullback-cover}). The forgetful functor of a slice preserves and reflects
+ -   pullback squares ({IsPullbackSquare.forget-char}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.Equiv
+\import InfCat.Limit.Product
+\import InfCat.Limit.Pullback
+\import InfCat.Slice
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | The type of products of {a} and {b}.
+\type ProductCone {C : \Cat} (a b : C) : \Type
+  => \Sigma (p : C) (p1 : p ~> a) (p2 : p ~> b) (IsProduct p1 p2)
+
+-- | A cospan has a pullback square if and only if its legs have a product in the slice over its corner.
+\lemma cospan-product {C : \Cat} {sig : DI ->⁺ C} {t : SliceCat (sig dright)}
+  : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ C) (u ~> sig)) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = t)
+    <-> TruncP (ProductCone t (sig dleft, dpath sig))
+  => (\lam (inP (s,p)) => inP $ transport (ProductCone __ (sig dleft, dpath sig)) p (HCatWithPullbacks.fromSurj.square-data s),
+      \lam (inP (P,p1,p2,pp)) =>
+        \let | e => IsPullbackSquare.bottom-emb.cone-equiv {C} {sig}
+             | c : \Sigma (t : SliceCat (sig dright)) (\Sigma (b : \Sigma (c : SliceCat t) (c.1 ~> (sig dleft, dpath sig))) (IsProduct b.1.2 b.2)) => (t, (((P,p1),p2),pp))
+        \in inP (IsEquiv.ret e c, pmap __.1 (IsEquiv.f_ret e {c})))
+
+-- | A slice of a slice is a slice.
+\func sliceSlice {C : \Cat} {X : C} {y : SliceCat X} (c :⁺ SliceCat y) : SliceCat y.1
+  => (c.1.1, dpath \lam i => (c.2 i).1)
+
+-- | {sliceSlice} is an equivalence: it is a right fibration, and it is an equivalence on objects by {SliceCat.dom-equiv}.
+\lemma sliceSlice-equiv {C : \Cat} {X : C} (y : SliceCat X) : IsHEquiv (sliceSlice {C} {X} {y})
+  => rightFib-ob-equiv
+       (rightFib-cancel {SliceCat y} {SliceCat y.1} {C} {sliceSlice} {__.1} (rightFib-total (hom-rightFib y.1)) $
+          rightFib-comp {SliceCat y} {SliceCat X} {C} {__.1} {__.1} (rightFib-total (hom-rightFib y)) (rightFib-total (hom-rightFib X)))
+       (IsEquiv.trans {SliceCat y} {\Sigma (r : C) (\Sigma (rho : r ~> X) ((r,rho) ~> {SliceCat X} y))} {SliceCat y.1}
+          {\lam c => (c.1.1, (c.1.2, c.2))} (inP \new QEquiv {
+            | ret c => ((c.1, c.2.1), c.2.2)
+            | ret_f _ => idp
+            | f_sec _ => idp
+          }) {\lam a => (a.1, dpath \lam i => (a.2.2 i).1)} total-equiv)
+  \where {
+    \private \lemma total-equiv {C : \Cat} {X : C} {y : SliceCat X}
+      : IsEquiv {\Sigma (r : C) (\Sigma (rho : r ~> X) ((r,rho) ~> {SliceCat X} y))} {SliceCat y.1} (\lam a => (a.1, dpath \lam i => (a.2.2 i).1))
+      => \let | s : QEquiv {\Sigma (r : C) (r ~> y.1)} {SliceCat y.1} (\lam c => (c.1, c.2)) => \new QEquiv {
+                | ret c => (c.1, c.2)
+                | ret_f _ => idp
+                | f_sec _ => idp
+              }
+         \in IsEquiv.trans (esigma-right _ \lam r => SliceCat.dom-equiv r y) {s.f} (inP s)
+  }
+
+-- | Equivalences reflect existence of products.
+\sfunc equiv-productCone {C D : \Cat} {f : C ->⁺ D} (e : IsHEquiv f) {x y : C} (s : ProductCone (f x) (f y)) : ProductCone x y
+  => \let | g => IsHEquiv.ret e
+          | t : ProductCone (g (f x)) (g (f y)) => (g s.1, dmap g s.2, dmap g s.3, IsProduct.equiv-preserve (IsHEquiv.ret-equiv e) s.4)
+     \in transport2 (\lam x' y' => ProductCone x' y') (IsHEquiv.ret_f e {x}) (IsHEquiv.ret_f e {y}) t
+
+-- | A cospan of a slice has a pullback square if its underlying cospan does.
+\lemma slice-pullback-cover {C : \Cat} {X : C} {sig : DI ->⁺ SliceCat X} {t : SliceCat (sig dright)}
+  (h : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ C) (u ~> (\lam j => (sig j).1))) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = sliceSlice t))
+  : ∃ (s : \Sigma (s : \Sigma (u : DI ->⁺ SliceCat X) (u ~> sig)) (IsPullbackSquare s.2)) (IsPullbackSquare.bottom s = t)
+  => cospan-product.2 $ TruncP.map (cospan-product.1 h) \lam s => equiv-productCone (sliceSlice-equiv (sig dright)) s

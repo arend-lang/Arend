@@ -237,3 +237,13 @@
     \private \func arrow-path {A : \Cat} {a a' b b' : A} {g : a ~> b} {g' : a' ~> b'} (p : a = a') (q : b = b')
                               (h : comp (=_~> (inv p)) (comp g (=_~> q)) = g') : (\lam i => g i) = {DI ->⁺ A} (\lam i => g' i) \elim p, q
       | idp, idp => pmap (\lam k => \lam i =>⁺ k i) (inv (pmap (comp idd) comp_idd-right *> comp_idd-left) *> h)
+
+-- | {OpFunc} preserves fully faithful functors.
+\lemma OpFunc-ff.{u} {C D : \Cat u} {F : C ->⁺ D} (Ff : IsFFMap F) : IsFFMap (OpFunc F)
+  => \lam x y => transport2 (\lam x y => IsEquiv (dmap (OpFunc F) {x} {y})) (IsEquiv.f_ret Op.toOp-equiv) (IsEquiv.f_ret Op.toOp-equiv) (aux Ff _ _)
+  \where
+    \private \lemma aux.{v} {C D : \Cat v} {F : C ->⁺ D} (Ff : IsFFMap F) (y x : C) : IsEquiv (dmap (OpFunc F) {Op.toOp y} {Op.toOp x})
+      => IsEquiv.rightFactor (opArr-equiv {C} {x} {y}) $
+         IsEquiv.leftFactor (comp-iso-right-equiv (=_~>-iso (OpFunc_toOp F x))) $
+         IsEquiv.leftFactor (comp-iso-left-equiv (=_~>-iso (inv (OpFunc_toOp F y)))) $
+         transportInv IsEquiv (path \lam i b => opArr-OpFunc F b i) $ IsEquiv.trans (Ff x y) opArr-equiv

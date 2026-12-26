@@ -1,0 +1,137 @@
+{- | The localization of an ∞-category of fibrant objects preserves pullbacks along fibrations ({localization-pullback}).
+ -
+ -   Proof. Let {phi} be a pullback square in {K} whose right side is a fibration, and let {a} be an object of {K}.
+ -   The category of spans from {a} to the top left corner of {phi} is the pullback of the categories of spans to the other corners
+ -   ({localization-pullback.toBaseChange-equiv}). By Quillen's Theorem B ({theoremB}, {spanTriangle-inverts}), this pullback is preserved
+ -   by the localization, which computes hom-types ({span-isLocalization}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.LeftComma
+\import InfCat.Groupoid
+\import InfCat.Limit.Pullback
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Span
+\import InfCat.Localization.Fibrant.SpanComma
+\import InfCat.Localization.TheoremB
+\import InfCat.Paths
+\import Logic
+\import Paths
+
+-- | The commutative triangle in the localization given by a triangle of spans.
+\func triangleArrow.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (li : InvertsWeakEq {K} l) {a : K} {t : DI ->⁺ K} (s :⁺ SpanTriangle K a t)
+  : (\lam _ => l a) ~> {DI ->⁺ L} (\lam i => l (t i))
+  => dpath \lam k i => spanArrow li {a} {t i} (s.1, dpath \lam k => s.2 k i) k
+
+-- | The localization of the category of triangles of spans is the type of commutative triangles in the localization.
+\lemma triangle-isLocalization.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {a : K} {t : DI ->⁺ K}
+  : IsLocalization {MaxCatWeakEq (SpanTriangle K a t)} {(\lam _ => l a) ~> {DI ->⁺ L} (\lam i => l (t i))} (\lam s => triangleArrow Lz.1 s)
+  => isLocalization-transfer' {MaxCatWeakEq (SpanTriangle K a t)} {MaxCatWeakEq (Span K a (t dleft))} (span-isLocalization Lz) SpanTriangle.dom-equiv
+       {\lam h => dpath \lam k => h k dleft} (type-hequiv (SpanTriangle.source-equiv (l a) (\lam i => l (t i)))) (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w))
+
+-- | The localization of {K} preserves pullback squares along fibrations.
+\lemma localization-pullback.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {phi : DI ->⁺ DI ->⁺ K}
+                                 (pb : IsPullbackSquare phi) (pf : K.isFib (phi dright)) : IsPullbackSquare (\lam i j => l (phi i j))
+  => (IsPullbackSquare.pullback-char (\lam i j => l (phi i j))).2 \lam r => \case IsLocalization.isSurj Lz r \with {
+       | inP (a,p) => transport (\lam r => IsEquiv (\lam k => IsPullbackSquare.boundary {\lam i j => r ~> l (phi i j)} (IsPullbackSquare.homSq (\lam i j => l (phi i j)) k))) p (at-image Lz pb pf a)
+     }
+  \where {
+    \open IsPullbackSquare(homSq,boundary,Boundary)
+
+    -- | The category of cones over the cospan of {phi} given by spans from {a}.
+    \func ConeSpan.{u} (K : FibrantCat.{u}) (a : K) (phi : DI ->⁺ DI ->⁺ K) : \Cat u
+      => BaseChange.{u} (SpanTriangle.cod {K} {a} {phi dright}) (SpanTriangle.cod {K} {a} {\lam i => phi i dright})
+
+    -- | The type of cones over the cospan of {phi}.
+    \func Cones.{u} {L : \Cat u} (r : L) (phi : DI ->⁺ DI ->⁺ L) : \Cat u
+      => BaseChange.{u} {(\lam _ => r) ~> {DI ->⁺ L} phi dright} {r ~> phi dright dright} {(\lam _ => r) ~> {DI ->⁺ L} (\lam i => phi i dright)}
+           (\lam h => dpath \lam k => h k dright) (\lam h => dpath \lam k => h k dright)
+
+    -- | The cone given by a section.
+    \func sectionCone.{u} {L : \Cat u} {r : L} {phi : DI ->⁺ DI ->⁺ L} (S :⁺ \Pi (i j :⁺ DI) -> r ~> phi i j) : Cones r phi
+      => (dpath \lam k j => S dright j k, (dpath \lam k i => S i dright k, idp))
+
+    \lemma cones-equiv.{u} {L : \Cat u} (r : L) (phi : DI ->⁺ DI ->⁺ L)
+      : IsEquiv {Boundary (\lam i j => r ~> phi i j)} {Cones r phi} (\lam s => (dpath \lam k j => s.4 j k, (dpath \lam k i => s.5 i k, idp)))
+      => inP \new QEquiv {
+           | ret t => \let w => transport (Side r phi) t.2.2 (dpath \lam k => t.2.1 k dleft, dpath \lam i => dpath \lam k => t.2.1 k i)
+                      \in (dpath \lam k => t.1 k dleft, w.1, dpath \lam k => t.1 k dright, dpath \lam j => dpath \lam k => t.1 k j, w.2)
+           | ret_f _ => idp
+           | f_sec t => path \lam m => \let w => side-path {L} {r} {phi} t.2.2 (dpath \lam k => t.2.1 k dleft) (dpath \lam i => dpath \lam k => t.2.1 k i) m \in (t.1, (w.1, w.2))
+         }
+      \where {
+        -- | Arrows into the bottom left corner over {c}.
+        \func Side.{v} {L : \Cat v} (r : L) (phi : DI ->⁺ DI ->⁺ L) (c : r ~> phi dright dright) : \Type
+          => \Sigma (g : r ~> phi dleft dright) (DPath (\lam i => r ~> phi i dright) g c)
+
+        \func side-path.{v} {L : \Cat v} {r : L} {phi : DI ->⁺ DI ->⁺ L} {c c' : r ~> phi dright dright} (q : c = c') (g : r ~> phi dleft dright) (w : DPath (\lam i => r ~> phi i dright) g c)
+          : (dpath \lam k i => (transport (Side r phi) q (g,w)).2 i k, idp)
+              = {\Sigma (h : (\lam _ => r) ~> {DI ->⁺ L} (\lam i => phi i dright)) (dpath (\lam k => h k dright) = c')} (dpath \lam k i => w i k, q) \elim q
+          | idp => idp
+      }
+
+    \func toBaseChange.{u} {K : FibrantCat.{u}} {a : K} (phi : DI ->⁺ DI ->⁺ K) (s :⁺ Span K a (phi dleft dleft)) : ConeSpan K a phi
+      => ((s.1, dpath \lam k j => homSq phi s.2 dright j k), ((s.1, dpath \lam k i => homSq phi s.2 i dright k), idp))
+
+    \lemma toBaseChange-equiv.{u} {K : FibrantCat.{u}} {a : K} {phi : DI ->⁺ DI ->⁺ K} (pb : IsPullbackSquare phi) : IsHEquiv (toBaseChange {K} {a} phi)
+      => rightFib-ob-equiv
+           (rightFib-cancel {Span K a (phi dleft dleft)} {ConeSpan K a phi} {TrivFib K a} {toBaseChange phi} {__.1.1}
+              (rightFib-comp {ConeSpan K a phi} {SpanTriangle K a (phi dright)} {TrivFib K a} {__.1} {__.1}
+                 (rightFib-total (rightFib-pullback {SpanTriangle K a (phi dright)} {Span K a (phi dright dright)} SpanTriangle.cod (cod-rightFib {K} {a} {\lam i => phi i dright})))
+                 (leftComma-rightFib {TrivFib K a} {DI ->⁺ K} (\lam j _ => TrivFib.source j) (phi dright)))
+              (leftComma-rightFib (TrivFib.source {K} {a}) (phi dleft dleft)))
+           (IsEquiv.trans {Span K a (phi dleft dleft)} {\Sigma (j : TrivFib K a) (TrivFib.source j ~> phi dleft dleft)} {ConeSpan K a phi} {\lam s => (s.1, s.2)}
+              (inP \new QEquiv {
+                | ret s => (s.1, s.2)
+                | ret_f _ => idp
+                | f_sec _ => idp
+              }) {\lam s => toBaseChange phi (s.1, s.2)} $
+            IsEquiv.trans {_} {\Sigma (j : TrivFib K a) (Boundary (\lam i j' => TrivFib.source j ~> phi i j'))} {ConeSpan K a phi}
+              (esigma-right (\lam j k => boundary {\lam i j' => TrivFib.source j ~> phi i j'} (homSq phi k)) \lam j => (IsPullbackSquare.pullback-char phi).1 pb (TrivFib.source j))
+              {\lam s => ((s.1, dpath \lam k j => s.2.4 j k), ((s.1, dpath \lam k i => s.2.5 i k), idp))}
+              (inP \new QEquiv {
+                | ret t => \let w => transport (Side a phi) t.2.2 (dpath \lam k => t.2.1.2 k dleft, dpath \lam i => dpath \lam k => t.2.1.2 k i)
+                           \in (t.1.1, (dpath \lam k => t.1.2 k dleft, w.1, dpath \lam k => t.1.2 k dright, dpath \lam j => dpath \lam k => t.1.2 k j, w.2))
+                | ret_f _ => idp
+                | f_sec t => path \lam m => \let w => side-path {K} {a} {phi} {SpanTriangle.cod t.2.1} t.2.2 (dpath \lam k => t.2.1.2 k dleft) (dpath \lam i => dpath \lam k => t.2.1.2 k i) m \in (t.1, (w.1, w.2))
+              }))
+      \where {
+        -- | Arrows into the bottom left corner over the span {v}.
+        \func Side.{v} {K : FibrantCat.{v}} (a : K) (phi : DI ->⁺ DI ->⁺ K) (v : Span K a (phi dright dright)) : \Type
+          => \Sigma (g : TrivFib.source v.1 ~> phi dleft dright) (DPath (\lam i => TrivFib.source v.1 ~> phi i dright) g v.2)
+
+        \func side-path.{v} {K : FibrantCat.{v}} {a : K} {phi : DI ->⁺ DI ->⁺ K} {v v' : Span K a (phi dright dright)} (q : v = v')
+          (g : TrivFib.source v.1 ~> phi dleft dright) (w : DPath (\lam i => TrivFib.source v.1 ~> phi i dright) g v.2)
+          : ((v'.1, dpath \lam k i => (transport (Side a phi) q (g,w)).2 i k), idp)
+              = {\Sigma (h : SpanTriangle K a (\lam i => phi i dright)) (SpanTriangle.cod h = v')} ((v.1, dpath \lam k i => w i k), q) \elim q
+          | idp => idp
+      }
+
+    \lemma cod-rightFib.{u} {K : FibrantCat.{u}} {a : K} {t : DI ->⁺ K} : IsRightFib (Fibers (SpanTriangle.cod {K} {a} {t}))
+      => rightFib-cancel {SpanTriangle K a t} {Span K a (t dright)} {TrivFib K a} {SpanTriangle.cod} {__.1}
+           (leftComma-rightFib (TrivFib.source {K} {a}) (t dright)) (leftComma-rightFib {TrivFib K a} {DI ->⁺ K} (\lam j _ => TrivFib.source j) t)
+
+    -- | The localization of {ConeSpan} is the type of cones in the localization.
+    \lemma cone-isLocalization.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {phi : DI ->⁺ DI ->⁺ K} (pf : K.isFib (phi dright)) (a : K)
+      : IsLocalization {MaxCatWeakEq (ConeSpan K a phi)} {Cones (l a) (\lam i j => l (phi i j))}
+          (\lam t => (triangleArrow Lz.1 t.1, (triangleArrow Lz.1 t.2.1, idp *> pmap+ (\lam (s :⁺ Span K a (phi dright dright)) => spanArrow Lz.1 s) t.2.2 *> inv idp)))
+      => theoremB (spanTriangle-inverts pf) cod-rightFib (triangle-isLocalization Lz) (span-isLocalization Lz) (triangle-isLocalization Lz) (\lam _ => idp) (\lam _ => idp)
+
+    \lemma sectionCone-equiv.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {phi : DI ->⁺ DI ->⁺ K} (pb : IsPullbackSquare phi) (pf : K.isFib (phi dright)) (a : K)
+      : IsHEquiv {l a ~> l (phi dleft dleft)} {Cones (l a) (\lam i j => l (phi i j))} (\lam h => sectionCone (homSq (\lam i j => l (phi i j)) h))
+      => IsLocalization-unique (span-isLocalization Lz) (isLocalization-precomp (cone-isLocalization Lz {phi} pf a) (toBaseChange-equiv pb)) \lam s =>
+           pmap+ (\lam (h :⁺ l a ~> l (phi dleft dleft)) => sectionCone (homSq (\lam i j => l (phi i j)) h)) (path \lam m => spanArrow Lz.1 (s.1, inv (comp_idd-right {K} {_} {_} {s.2}) m))
+             *> path \lam m => sectionCone \lam i j => homSq.unique (\lam i j => l (phi i j)) (\lam i j => spanArrow Lz.1 (s.1, homSq phi s.2 i j)) i j m
+
+    \lemma at-image.{u} {K : FibrantCat.{u}} {L : \Cat u} {l : K ->⁺ L} (Lz : IsLocalization {K} l) {phi : DI ->⁺ DI ->⁺ K} (pb : IsPullbackSquare phi) (pf : K.isFib (phi dright)) (a : K)
+      : IsEquiv (\lam k => boundary {\lam i j => l a ~> l (phi i j)} (homSq (\lam i j => l (phi i j)) k))
+      => IsEquiv.leftFactor (cones-equiv (l a) (\lam i j => l (phi i j))) (IsHEquiv.toIsEquiv (sectionCone-equiv Lz pb pf a))
+  }

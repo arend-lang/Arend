@@ -1,0 +1,110 @@
+{- | The localization of an ∞-category with weak equivalences and fibrations and the localization of its full subcategory of fibrant objects.
+ -
+ -   Let {C} be an ∞-category with weak equivalences and fibrations. The statement {IsFibrantLocalization} says that the restriction
+ -   of a localization of {C} to the full subcategory of fibrant objects is its localization. Equivalently, the functor between localizations induced
+ -   by the inclusion of fibrant objects is an equivalence ({fibrantLocalization-char}).
+ -   This is proved for every {C} classically [1, Theorem 2.2.8], but constructively it needs an assumption.
+ -
+ -   Here, we prove it under the following assumption ({HasUniversalReplacements}): for every functor {G} from fibrant objects to types inverting
+ -   weak equivalences and every weak equivalence `w : x ~> x'` with a fibrant target, the limit of {G} over the category of arrows
+ -   from {x} to fibrant objects is `G x'` via the projection {replacementEval} at {w}.
+ -
+ -   Proof. The limit is the value at {x} of the right Kan extension of {G} along the inclusion. So this extension inverts weak equivalences ({kan-inverts}),
+ -   and the induced functor is fully faithful by {localization-ff}. It is surjective on objects since
+ -   every object {x} has a weak equivalence into a fibrant one.
+ -
+ -   [1] D.-C. Cisinski, B. Cnossen, K. Nguyen, T. Walde, Synthetic Homotopy and Higher Algebra
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.InducedFunctor
+\import InfCat.Rezk
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+-- | The inclusion of the full subcategory of fibrant objects.
+\func fibrantInc.{u} (C : FibrationCat.{u}) (x :⁺ FibrantPart C) : C
+  => FullSubCat.inc x
+  \where {
+    \lemma isFF.{u} {C : FibrationCat.{u}} : IsFFMap (fibrantInc C)
+      => FullSubCat.inc-ff
+
+    \lemma isFibrant.{u} {C : FibrationCat.{u}} (x : FibrantPart C) : C.IsFibrant (fibrantInc C x)
+      => FullSubCat.inc-con {C} {_} {x}
+
+    -- | The inclusion preserves weak equivalences.
+    \lemma weakEq.{u} {C : FibrationCat.{u}} : FuncWeakEq (FibrantPart C) C (fibrantInc C) \cowith
+      | hfunc-we w => w
+  }
+
+-- | The restriction of a localization of {C} to fibrant objects is their localization.
+\type IsFibrantLocalization.{u} (C : FibrationCat.{u}) : \Prop
+  => IsLocalization {FibrantPart C} (\lam x => localize C (fibrantInc C x))
+
+-- | An object merely has a weak equivalence into a fibrant object.
+\lemma fibrant-replacement.{u} {C : FibrationCat.{u}} (x : C) : ∃ (x' : FibrantPart C) (w : x ~> fibrantInc C x') (C.isWeakEq w)
+  => \case C.factor (C.toTerminal x) C.terminal-fibrant \with {
+       | inP (u,w,p,ww,pf,_) => inP (FullSubCat.make u (C.fib-fibrant pf C.terminal-fibrant), w, ww)
+     }
+
+-- | The projection from the right Kan extension of {G} to its value at an arrow from {x} to a fibrant object.
+\func replacementEval.{u} {C : FibrationCat.{u}} (G : FibrantPart C ->⁺ \Type u) {x : C} {x' : FibrantPart C} (w : x ~> fibrantInc C x')
+                          (t : RightKanExtType (fibrantInc C) G x) : G x'
+  => rightKanExtType-comma (fibrantInc C) G t (x',w)
+
+-- | Limits of functors inverting weak equivalences over arrows from `x` to fibrant objects are given by fibrant replacements of `x`.
+\type HasUniversalReplacements.{u} (C : FibrationCat.{u}) : \Prop
+  => \Pi {G : FibrantPart C ->⁺ \Type u} -> InvertsWeakEq {FibrantPart C} G -> \Pi {x : C} {x' : FibrantPart C} (w : x ~> fibrantInc C x') -> C.isWeakEq w -> IsEquiv (replacementEval G w)
+
+-- | The right Kan extension of {G} inverts weak equivalences if its values are given by fibrant replacements.
+\lemma kan-inverts.{u} {C : FibrationCat.{u}} {G : FibrantPart C ->⁺ \Type u}
+                       (h : \Pi {x : C} {x' : FibrantPart C} (w : x ~> fibrantInc C x') -> C.isWeakEq w -> IsEquiv (replacementEval G w))
+  : InvertsWeakEq {C} (\lam x => RightKanExtType.{u} (fibrantInc C) G x) \cowith
+  | hfunc-we {v} vw => \case fibrant-replacement (v dright) \with {
+    | inP (y',w,ww) => ~>_->-equiv-iso $ IsEquiv.leftFactor (h w ww) $
+        transportInv IsEquiv (ext \lam t => rightKanExtType-comma-natural (fibrantInc C) G (dpath v) t (y',w)) (h (comp (dpath v) w) (C.we-comp vw ww))
+  }
+
+-- | {IsFibrantLocalization} does not depend on the choice of the localization of {C}.
+\lemma fibrantLocalization-restrict.{u} {C : FibrationCat.{u}} {LC : \Cat u} {lC : C ->⁺ LC} (Cz : IsLocalization {C} lC)
+  : IsFibrantLocalization C <-> IsLocalization {FibrantPart C} (\lam x => lC (fibrantInc C x))
+  => \let u => IsLocalization.unique (localize-isLocalization {C}) Cz
+     \in (\lam h => isLocalization-transfer {FibrantPart C} {FibrantPart C} h idHEquiv u.3 (\lam x => inv (u.2 (fibrantInc C x))) (\lam _ => (\lam w => w, \lam w => w)),
+         \lam h => isLocalization-transfer' {FibrantPart C} {FibrantPart C} h idHEquiv u.3 (\lam x => u.2 (fibrantInc C x)) (\lam _ => (\lam w => w, \lam w => w)))
+
+-- | {IsFibrantLocalization} says that the functor between localizations induced by the inclusion is an equivalence.
+\lemma fibrantLocalization-char.{u} {C : FibrationCat.{u}} {LA LC : \Cat u} {lA : FibrantPart C ->⁺ LA} {lC : C ->⁺ LC}
+                                    (Az : IsLocalization {FibrantPart C} lA) (Cz : IsLocalization {C} lC)
+                                    {m : LA ->⁺ LC} (mp : \Pi (x :⁺ FibrantPart C) -> m (lA x) = lC (fibrantInc C x))
+  : IsFibrantLocalization C <-> IsHEquiv m
+  => \let t => fibrantLocalization-restrict Cz
+     \in (\lam h => IsLocalization-unique Az (t.1 h) mp,
+          \lam me => t.2 $ isLocalization-transfer {FibrantPart C} {FibrantPart C} Az idHEquiv me (\lam x => inv (mp x)) (\lam _ => (\lam w => w, \lam w => w)))
+
+-- | The functor induced by the inclusion is surjective on objects.
+\lemma inclusion-surj.{u} {C : FibrationCat.{u}} {LA LC : \Cat u} {lA : FibrantPart C ->⁺ LA} {lC : C ->⁺ LC} (Cz : IsLocalization {C} lC)
+                          {m : LA ->⁺ LC} (mp : \Pi (x :⁺ FibrantPart C) -> m (lA x) = lC (fibrantInc C x)) : IsSurjMap m
+  => \lam y => \case IsLocalization.isSurj Cz y \with {
+       | inP (x,p) => \case fibrant-replacement x \with {
+         | inP (x',w,ww) => inP (lA x', mp x' *> inv (IsIso_= (Cz.1.hfunc-we {w} ww)).1 *> p)
+       }
+     }
+
+-- | Universal replacements imply that the localization of {C} is the localization of fibrant objects.
+\lemma universalReplacements-localization.{u} {C : FibrationCat.{u}} (h : HasUniversalReplacements C) : IsFibrantLocalization C
+  => \let m => localize-map {FibrantPart C} {C} fibrantInc.weakEq
+     \in (fibrantLocalization-char {C} (localize-isLocalization {FibrantPart C}) (localize-isLocalization {C}) {\lam y => m y} (\lam _ => idp)).2 $
+          ff-surj-equiv.1 (localization-ff {FibrantPart C} {C} (fibrantInc C) fibrantInc.isFF (\lam Gw => kan-inverts (h Gw)) (localize-isLocalization {FibrantPart C}) (localize-isLocalization {C}) (\lam _ => idp),
+            inclusion-surj {C} {_} {_} {localize (FibrantPart C)} (localize-isLocalization {C}) {\lam y => m y} (\lam _ => idp))

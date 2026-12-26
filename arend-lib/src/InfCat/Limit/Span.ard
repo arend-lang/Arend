@@ -17,7 +17,7 @@
 \import InfCat.Functor.Equiv
 \import InfCat.Functor.FullyFaithful
 \import InfCat.Limit.Pushout
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import Logic
 \import Meta
 

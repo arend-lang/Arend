@@ -1,0 +1,74 @@
+{- | The functor `b ↦ ‖q ↓ b‖` inverts an arrow `t : b' ~> b` if products with `t` in the slice over {b} lift to the comma `q ↓ b`.
+ -
+ -   Let `E : q ↓ b ->⁺ B/b` be the functor `(x,g) ↦ (q x, g)`. The category `LCObj` of objects `w` of `q ↓ b` with an arrow
+ -   `E w ~> (b',t)` is equivalent to `q ↓ b'` ({realizedComma-iso.dom-equiv}), and its projection to `q ↓ b` is initial by {relativeProduct-initial}.
+ -   Hence both `‖q ↓ b'‖` and `‖q ↓ b‖` are the realization of `LCObj`, compatibly with the transport along `t`.
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.RelativeProduct
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Realization
+\import InfCat.Rezk
+\import InfCat.Slice
+\import Logic
+
+-- | A localization at all arrows precomposed with an initial functor is a localization at all arrows.
+\lemma initialFunctor-realizationLoc.{u} {C D G : \Cat u} {f : C ->⁺ D} (fi : IsInitialFunctor f) {l : D ->⁺ G} (Lz : IsLocalization {MaxCatWeakEq D} l)
+  : IsLocalization {MaxCatWeakEq C} (\lam c => l (f c))
+  => isLocalization-transfer {MaxCatWeakEq C} {MaxCatWeakEq C} localize-isLocalization idHEquiv {\lam y => localize-lift Lz.1 (realization-map f y)}
+       (IsHEquiv.trans (initialFunctor-realization fi) Lz.2) (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w))
+
+-- | An object of the comma `q ↓ b` as an object of the slice over {b}.
+\func commaSlice.{u} {X B : \Cat u} (q : X ->⁺ B) (b : B) (s :⁺ LeftComma q b) : \Sigma⁺ (c : B) (c ~> b)
+  => (q s.1, s.2)
+
+-- | Realizations of commas invert {t} if products with {t} lift along {commaSlice}.
+\lemma realizedComma-iso.{u} {X B : \Cat u} {q : X ->⁺ B} {b' b : B} {t : b' ~> b}
+  (h : \Pi (v : LeftComma q b) -> TruncP (RelativeProduct {LeftComma q b} {\Sigma⁺ (c : B) (c ~> b)} (commaSlice q b) (b',t) v))
+  : IsIso (dmap (\lam b => RealizedComma.{u} q b) t)
+  => \have e => IsLocalization-unique {MaxCatWeakEq (LCObj q t)}
+                  (isLocalization-transfer' {MaxCatWeakEq (LCObj q t)} {MaxCatWeakEq (LeftComma q b')} toRealized-isLocalization (dom-equiv q t) idHEquiv
+                     {\lam s => toRealized {X} {B} {q} {b'} (dom q t s)} (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w)))
+                  (initialFunctor-realizationLoc (relativeProduct-initial h) toRealized-isLocalization)
+                  {\lam r => ~>_-> (dmap (\lam b => RealizedComma.{u} q b) t) r}
+                  (\lam s => toRealized-natural (triangle q t s))
+     \in ~>_->-equiv-iso (IsHEquiv.toIsEquiv e)
+  \where {
+    -- | Objects of the comma with an arrow into {t}.
+    \protected \func LCObj.{u} {X B : \Cat u} (q : X ->⁺ B) {b' b : B} (t : b' ~> b) : \Cat u
+      => \Sigma⁺ (w : LeftComma q b) (commaSlice q b w ~> {\Sigma⁺ (c : B) (c ~> b)} (b',t))
+
+    \protected \func dom.{u} {X B : \Cat u} (q : X ->⁺ B) {b' b : B} (t : b' ~> b) (s :⁺ LCObj q t) : LeftComma q b'
+      => (s.1.1, dpath \lam i => (s.2 i).1)
+
+    \sfunc triangle.{u} {X B : \Cat u} (q : X ->⁺ B) {b' b : B} (t : b' ~> b) (s :⁺ LCObj q t) : DPath (\lam i => q s.1.1 ~> t i) (dom q t s).2 s.1.2
+      => \let c =>⁺ comp-char.conv (SliceCat.hom-triangle s.2)
+         \in dpath \lam i => dpath \lam j => c j i
+
+    \lemma dom-equiv.{u} {X B : \Cat u} (q : X ->⁺ B) {b' b : B} (t : b' ~> b) : IsHEquiv (dom q t)
+      => rightFib-ob-equiv
+           (rightFib-cancel {LCObj q t} {LeftComma q b'} {X} {dom q t} {__.1} (leftComma-rightFib q b') $
+              rightFib-comp {LCObj q t} {LeftComma q b} {X} {__.1} {__.1} (rightFib-total (rightFib-pullback (commaSlice q b) (hom-rightFib {\Sigma⁺ (c : B) (c ~> b)} (b',t)))) (leftComma-rightFib q b))
+           (IsEquiv.trans {LCObj q t} {\Sigma (x : X) (\Sigma (a : q x ~> b) ((q x, a) ~> {SliceCat b} (b',t)))} {LeftComma q b'}
+              {\lam s => (s.1.1, (s.1.2, s.2))} (inP \new QEquiv {
+                | ret c => ((c.1, c.2.1), c.2.2)
+                | ret_f _ => idp
+                | f_sec _ => idp
+              }) {\lam a => (a.1, dpath \lam i => (a.2.2 i).1)}
+              (IsEquiv.trans {_} {\Sigma (x : X) (q x ~> b')} {LeftComma q b'} (esigma-right _ \lam x => SliceCat.dom-equiv (q x) (b',t)) {\lam c => (c.1, c.2)} (inP \new QEquiv {
+                | ret c => (c.1, c.2)
+                | ret_f _ => idp
+                | f_sec _ => idp
+              })))
+  }

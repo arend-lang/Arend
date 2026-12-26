@@ -1,0 +1,104 @@
+{- | Functors that are right Kan extensions of their restrictions.
+ -
+ -   Let `f : A ->⁺ B` be a functor. A functor `K : B ->⁺ D` is right extended along {f} if transformations into {K} are transformations
+ -   between the restrictions along {f} ({IsRightExtended}).
+ -   * For functors to types, this can be checked on the limits computing the right Kan extension ({rightExtended-type}).
+ -   * It can be checked pointwise for functors to functor categories ({rightExtended-fun}) and after a fully faithful functor ({rightExtended-ff}).
+ -     So it can be checked on the functors `Hom d (K -)` ({rightExtended-hom}).
+ -   * A functor `G : A ->⁺ D` can be extended along a fully faithful functor {f} if the right Kan extensions of the functors `Hom d (G -)` are pointwise representable ({extension-hom}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Univalence.DirectedUnivalence
+\import InfCat.Functor.Conservative
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.RightComma
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Opposite
+\import InfCat.Paths
+\import InfCat.Rezk
+\import InfCat.Yoneda.YonedaLemma
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+
+-- | {K} is a right Kan extension along {f} of its restriction.
+\type IsRightExtended {A B D : \Cat} (f : A ->⁺ B) (K : B ->⁺ D) : \Prop
+  => \Pi (P : B ->⁺ D) -> IsEquiv {P ~> K} {(\lam a => P (f a)) ~> {A ->⁺ D} (\lam a => K (f a))} (dmap (\lam (G : B ->⁺ D) (a :⁺ A) => G (f a)))
+
+{- | A functor to types is right extended along {f} if for every `b` there is an arrow `k` from `b` to an object in the image of {f} such that
+ -   {K} inverts `k` and the value at `b` of the right Kan extension is given by its projection at `k`.
+ -}
+\lemma rightExtended-type.{u} {A B : \Cat u} {f : A ->⁺ B} {K : B ->⁺ \Type u}
+                              (h : \Pi (b : B) -> ∃ (q : RightComma f b) (IsIso (dmap K q.2)) (IsEquiv {RightKanExtType f (\lam a => K (f a)) b} (rightKanExtType-comma f (\lam a => K (f a)) __ q)))
+  : IsRightExtended f K
+  => \lam P => transport IsEquiv (ext \lam g => pmap (comp __ (rightKanExtType-counit f (\lam a => K (f a)))) (dmap_comp (\lam (G : B ->⁺ \Type u) (a :⁺ A) => G (f a)))
+                                *> inv comp-assoc *> pmap (comp (dmap (\lam (G : B ->⁺ \Type u) (a :⁺ A) => G (f a)) g)) (unit-char f K) *> comp_idd-right) $
+      IsEquiv.trans (comp-iso-right-equiv {_} {_} {_} {_} {unit f K} $ objectwise-iso {B} {\Type u} {\lam b => K b} {\lam b => RightKanExtType f (\lam a => K (f a)) b} {unit f K} \lam b => \case h b \with {
+        | inP (q,Kq,e) => ~>_->-equiv-iso $ IsEquiv.leftFactor e $ transportInv IsEquiv (ext \lam k => unit-comma f K k q) (~>_->-iso-equiv Kq)
+      }) (rightKanExtType-univ f P \lam a => K (f a))
+  \where {
+    -- | The transformation from {K} to the right Kan extension of its restriction.
+    \func unit.{v} {A B : \Cat v} (f : A ->⁺ B) (K : B ->⁺ \Type v) : K ~> {B ->⁺ \Type v} RightKanExtType f (\lam a => K (f a))
+      => IsEquiv.ret (rightKanExtType-univ f K (\lam a => K (f a))) idd
+
+    \sfunc unit-char.{v} {A B : \Cat v} (f : A ->⁺ B) (K : B ->⁺ \Type v)
+      : comp (dmap (\lam (G : B ->⁺ \Type v) (a :⁺ A) => G (f a)) (unit f K)) (rightKanExtType-counit f (\lam a => K (f a))) = idd
+      => IsEquiv.f_ret (rightKanExtType-univ f K (\lam a => K (f a)))
+
+    -- | The projections of {unit}.
+    \sfunc unit-comma.{v} {A B : \Cat v} (f : A ->⁺ B) (K : B ->⁺ \Type v) {b : B} (k : K b) (q : RightComma f b)
+      : rightKanExtType-comma f (\lam a => K (f a)) (~>_-> (dpath \lam i => unit f K i b) k) q = ~>_-> (dmap K q.2) k
+      => pmap (~>_-> (dpath \lam i => rightKanExtType-counit f (\lam a => K (f a)) i q.1)) (~>_->-natural (\lam b x => ~>_-> (dpath \lam i => unit f K i b) x) q.2)
+         *> inv (~>_->_comp-fam (dmap (\lam (G : B ->⁺ \Type v) (a :⁺ A) => G (f a)) (unit f K)) (rightKanExtType-counit f (\lam a => K (f a))) q.1 _)
+         *> pmap (\lam (r : (\lam a => K (f a)) ~> {A ->⁺ \Type v} (\lam a => K (f a))) => ~>_-> (dpath \lam i => r i q.1) (~>_-> (dmap K q.2) k)) (unit-char f K) *> ~>_->_idd
+  }
+
+-- | A functor to a functor category is right extended if it is pointwise right extended.
+\lemma rightExtended-fun {A B X D : \Cat} {f : A ->⁺ B} {K : B ->⁺ X ->⁺ D} (h : \Pi (x : X) -> IsRightExtended f (\lam b => K b x)) : IsRightExtended f K
+  => \lam P => (IsEquiv.parallelEquiv {_} {_} {_} {_} {dmap (\lam (G : B ->⁺ X ->⁺ D) (a :⁺ A) => G (f a))} {dmap {X ->⁺ B ->⁺ D} {X ->⁺ A ->⁺ D} (\lam H x a => H x (f a))} (inP (flip-equiv P K)) (inP (flip-equiv (\lam a => P (f a)) (\lam a => K (f a)))) (\lam _ => idp)).2 $
+      postcomp-ff-at {X} {B ->⁺ D} {A ->⁺ D} (\lam G a => G (f a)) (\lam x b => P b x) (\lam x b => K b x) \lam x y => h y (\lam b => P b x)
+  \where
+    \func flip-equiv {B X D : \Cat} (P K : B ->⁺ X ->⁺ D) : QEquiv {P ~> K} {(\lam x b => P b x) ~> {X ->⁺ B ->⁺ D} (\lam x b => K b x)} \cowith
+      | f g => dpath \lam i x b => g i b x
+      | ret g => dpath \lam i b x => g i x b
+      | ret_f _ => idp
+      | f_sec _ => idp
+
+-- | Right extended functors are reflected by fully faithful functors.
+\lemma rightExtended-ff {A B D E : \Cat} {f : A ->⁺ B} {K : B ->⁺ D} {e : D ->⁺ E} (ef : IsFFMap e) (h : IsRightExtended f (\lam b => e (K b))) : IsRightExtended f K
+  => \lam P => IsEquiv.leftFactor (postcomp-ff {A} ef (\lam a => P (f a)) (\lam a => K (f a))) $
+      IsEquiv.trans {P ~> K} {(\lam b => e (P b)) ~> {B ->⁺ E} (\lam b => e (K b))} {_} {dmap (\lam (G : B ->⁺ D) (b :⁺ B) => e (G b))} (postcomp-ff {B} ef P K) {dmap (\lam (G : B ->⁺ E) (a :⁺ A) => G (f a))} (h \lam b => e (P b))
+
+-- | A functor {K} is right extended if all functors `Hom d (K -)` are right extended.
+\lemma rightExtended-hom.{u} {A B D : \Cat u} {f : A ->⁺ B} {K : B ->⁺ D} (h : \Pi (d : Op D) -> IsRightExtended f (\lam b => Op.Hom d (K b))) : IsRightExtended f K
+  => rightExtended-ff yonedaEmbedding (rightExtended-fun h)
+
+-- | The right Kan extensions of the functors `Hom d (G -)` as a functor of {d}.
+\func RightKanExtHom.{u} {A B D : \Cat u} (f : A ->⁺ B) (G : A ->⁺ D) (b :⁺ B) (d :⁺ Op D) : \Type u
+  => RightKanExtType f (\lam a => Op.Hom d (G a)) b
+
+-- | A functor {G} extends along a fully faithful functor {f} if every value of {RightKanExtHom} is given by a projection.
+\lemma extension-hom.{u} {A B D : \Cat u} {f : A ->⁺ B} (ff : IsFFMap f) (G : A ->⁺ D)
+                         (h : \Pi (b : B) -> ∃ (q : RightComma f b) (\Pi (d : Op D) -> IsEquiv {RightKanExtHom f G b d} (rightKanExtType-comma f (\lam a => Op.Hom d (G a)) __ q)))
+  : ∃ (K : B ->⁺ D) (\Pi (a :⁺ A) -> K (f a) = G a) (\Pi (b :⁺ B) -> yoneda (K b) = RightKanExtHom f G b)
+  => \let | l => ffMap-lift yonedaEmbedding (RightKanExtHom f G) \lam b => \case h b \with {
+            | inP (q,e) => inP (G q.1, inv (IsIso_= (objectwise-iso {Op D} {\Type u} {\lam d => RightKanExtHom f G b d} {\lam d => yoneda (G q.1) d} {proj f G q} \lam d => ~>_->-equiv-iso $ transportInv IsEquiv (ext \lam t => ~>_->_comp-fam {Op D} {\lam d => RightKanExtHom f G b d} {\lam d => RightKanExtHom f G (f q.1) d} {\lam d => yoneda (G q.1) d} _ _ d t) (e d))).1)
+          }
+          | c : (\lam a => RightKanExtHom f G (f a)) = {A ->⁺ Op D ->⁺ \Type u} (\lam a => yoneda (G a))
+              => (IsIso_= (counit-iso ff G)).1
+     \in inP (l.1, \lam a => pmap+ (\lam (H : A ->⁺ D) => H a) $ ((IsFFMap.isObEmbedding (postcomp-ff {A} yonedaEmbedding)).isEmb (\lam a => l.1 (f a)) G).sec (funExt+ (\lam a => l.2 (f a)) *> c), l.2)
+  \where {
+    -- | The projection to the value at {q}.
+    \func proj.{v} {A B D : \Cat v} (f : A ->⁺ B) (G : A ->⁺ D) {b : B} (q : RightComma f b) : RightKanExtHom f G b ~> {Op D ->⁺ \Type v} yoneda (G q.1)
+      => comp (dpath \lam i d => RightKanExtHom f G (q.2 i) d) (dpath \lam i d => rightKanExtType-counit f (\lam a => Op.Hom d (G a)) i q.1)
+
+    \func counit.{v} {A B D : \Cat v} (f : A ->⁺ B) (G : A ->⁺ D) : (\lam a => RightKanExtHom f G (f a)) ~> {A ->⁺ Op D ->⁺ \Type v} (\lam a => yoneda (G a))
+      => dpath \lam i a d => rightKanExtType-counit f (\lam a => Op.Hom d (G a)) i a
+
+    \lemma counit-iso.{v} {A B D : \Cat v} {f : A ->⁺ B} (ff : IsFFMap f) (G : A ->⁺ D) : IsIso (counit f G)
+      => objectwise-iso \lam a => objectwise-iso \lam d => dmap_IsIso (\lam (H : A ->⁺ \Type v) => H a) (rightKanExtType-counit-iso ff (\lam a => Op.Hom d (G a)))
+  }

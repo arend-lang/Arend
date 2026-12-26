@@ -56,6 +56,11 @@
                                     (sigma-Contr (fi (g dleft)) \lam a => isProp=>PathContr _ (isContr=>isProp (fi (g dright))) (comp (dpath f) b) (comp a (dpath g))))
 
 -- | An ∞-category with an initial object.
-\class HCatWithInitial \extends BaseHCat
+\class HCatWithInitial \extends BaseHCat {
   | initial : C
   | initial-isInitial : IsInitial initial
+
+  -- | The arrow from the initial object.
+  \func fromInitial (x : C) : initial ~> x
+    => (initial-isInitial x).center
+}

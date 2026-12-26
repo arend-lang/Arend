@@ -11,7 +11,7 @@
 \import InfCat.Fibration.Covariant.CovariantLift
 \import InfCat.Fibration.Covariant.LeftFib
 \import InfCat.Fibration.Univalence.DirectedUnivalence
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import InfCat.Paths
 \import InfCat.Square
 \import Logic.Unique

@@ -1,0 +1,73 @@
+{- | Finite limits in the localization of an ∞-category with weak equivalences and fibrations.
+ -
+ -   Let {C} be an ∞-category with weak equivalences and fibrations, and let `l : C ->⁺ L` be its localization.
+ -   Assume that it is the localization of fibrant objects ({IsFibrantLocalization}). Then we have the rest of [1, Theorem 2.2.8]:
+ -   * {L} has a terminal object and pullbacks ({fibration-pullbacks}), and {l} is left exact ({fibration-leftExact}).
+ -   * {l} is the universal left exact functor inverting weak equivalences ({fibration-leftExact-equiv}).
+ -
+ -   Proof. Left exactness of functors on {C} depends only on their restrictions to fibrant objects ({leftExactW-fibrant}),
+ -   so everything follows from the corresponding statements for fibrant objects ({InfCat.Localization.Fibrant.LeftExact}).
+ -
+ -   [1] D.-C. Cisinski, B. Cnossen, K. Nguyen, T. Walde, Synthetic Homotopy and Higher Algebra
+ -}
+
+\import Function.Meta
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.LeftExact
+\import InfCat.Limit.Pullback
+\import InfCat.Localization.Abstract
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.LeftExact
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | A functor inverting weak equivalences is left exact if and only if its restriction to fibrant objects is.
+\lemma leftExactW-fibrant.{u} {C : FibrationCat.{u}} {D : \Cat} {F : C ->⁺ D} (Fw : InvertsWeakEq {C} F)
+  : IsLeftExactW {C} F <-> IsLeftExactW {FibrantPart C} (\lam x => F (fibrantInc C x))
+  => (\lam Fl => (Fw FuncWeakEq.∘ fibrantInc.weakEq {C}, Fl.2, \lam {phi} pb pf _ _ => Fl.3 (FibrantPart.preserve C pf pb) pf (fibrantInc.isFibrant _) (fibrantInc.isFibrant _)),
+      \lam Fl => (Fw, Fl.2, \lam {phi} pb pf yf y'f =>
+        \case square-lift phi \lam i j => \case \elim i, \elim j \with {
+          | dleft, dleft => C.fib-fibrant (C.fib-baseChange pb pf) y'f
+          | dleft, dright => y'f
+          | dright, dleft => C.fib-fibrant pf yf
+          | dright, dright => yf
+        } \with {
+          | inP (psi,p) =>
+            \let | pb' : IsPullbackSquare (\lam i j => fibrantInc C (psi i j)) => transportInv (\lam (phi : DI ->⁺ DI ->⁺ C) => IsPullbackSquare phi) p pb
+                 | pf' : C.isFib (\lam j => fibrantInc C (psi dright j)) => transportInv (\lam (phi : DI ->⁺ DI ->⁺ C) => C.isFib (phi dright)) p pf
+            \in transport (\lam (phi : DI ->⁺ DI ->⁺ C) => IsPullbackSquare (\lam i j => F (phi i j))) p $
+                  Fl.3 (ff-reflects-pullback fibrantInc.isFF pb') pf' (FibrantCat.all-fibrant {FibrantPart C} _) (FibrantCat.all-fibrant {FibrantPart C} _)
+        }))
+  \where
+    -- | Squares of fibrant objects are squares in the subcategory of fibrant objects.
+    \lemma square-lift.{u} {C : FibrationCat.{u}} (phi : DI ->⁺ DI ->⁺ C) (h : \Pi (i j : DI) -> C.IsFibrant (phi i j))
+      : ∃ (psi : DI ->⁺ DI ->⁺ FibrantPart C) ((\lam i j => fibrantInc C (psi i j)) = {DI ->⁺ DI ->⁺ C} phi)
+      => \let l => FullSubCat.isMax {C} {\lam x => C.IsFibrant x} {\Sigma⁺ DI DI} {\lam s => phi s.1 s.2} (\lam s => h s.1 s.2)
+         \in inP (\lam i j => l.1 (i,j), path \lam k i j => l.2 (i,j) k)
+
+-- | The localization is left exact.
+\lemma fibration-leftExact.{u} {C : FibrationCat.{u}} (h : IsFibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : IsLeftExactW {C} l
+  => (leftExactW-fibrant Lz.1).2 (localization-leftExact {FibrantPart C} ((fibrantLocalization-restrict Lz).1 h))
+
+-- | The localization has pullbacks.
+\func fibration-pullbacks.{u} {C : FibrationCat.{u}} (h : IsFibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) : HCatWithPullbacks L
+  => localization-pullbacks {FibrantPart C} ((fibrantLocalization-restrict Lz).1 h)
+
+-- | A functor on the localization is left exact if and only if its restriction to {C} is.
+\lemma fibration-leftExact<->.{u} {C : FibrationCat.{u}} (h : IsFibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) {D : \Cat} (G : L ->⁺ D)
+  : IsLeftExact G <-> IsLeftExactW {C} (\lam x => G (l x))
+  => leftExact-restrict<-> {FibrantPart C} ((fibrantLocalization-restrict Lz).1 h) G `<->trans` <->sym (leftExactW-fibrant (FuncWeakEq.compose-left Lz.1 G))
+
+-- | Restriction of left exact functors along the localization is an equivalence.
+\lemma fibration-leftExact-equiv.{u} {C : FibrationCat.{u}} (h : IsFibrantLocalization C) {L : \Cat u} {l : C ->⁺ L} (Lz : IsLocalization {C} l) {D : \Cat}
+  : IsHEquiv {LeftExactFunc L D} {LeftExactFuncW C D} (fullSub-map {L ->⁺ D} {C ->⁺ D} (\lam G x => G (l x)) (\lam {G} => (fibration-leftExact<-> h Lz G).1))
+  => fullSub-map.isEquiv {L ->⁺ D} {C ->⁺ D} {\lam G x => G (l x)} (localization-epi (IsLocalization.univ Lz))
+       (\lam {G} => (fibration-leftExact<-> h Lz G).1) (\lam {G} => (fibration-leftExact<-> h Lz G).2)
+       \lam {F} (Fl : IsLeftExactW {C} F) => inP (IsLocalization.lift Lz {F} Fl.1, funExt+ \lam x => IsLocalization.lift.restrict {_} {_} {_} {_} {Lz} {F} {Fl.1})

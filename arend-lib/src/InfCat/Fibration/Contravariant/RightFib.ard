@@ -289,3 +289,9 @@
 -- | The fibers of a right fibration are groupoids.
 \lemma rightFib-grpd {A : \Cat} {B : A ->⁺ \Cat} (Bf : IsRightFib B) (a : A) : IsGroupoid (B a)
   => \lam {t} {t'} f => IsIso-diag-char.2 $ inP (t', path \lam k i => (isContr=>isProp (Bf (a,a,idd,t')) (t', idd) (t, f) k).2 i)
+
+-- | A functor whose fibers form a right fibration is an equivalence if it is an equivalence on objects.
+\lemma rightFib-ob-equiv {E A : \Cat} {q : E ->⁺ A} (qf : IsRightFib (Fibers q)) (qe : IsEquiv (\lam x => q x)) : IsHEquiv q
+  => (ff-surj-equiv {E} {A} {q}).1
+       (\lam y x => fiberwiseEquiv qe {\lam y => y ~> x} {\lam a => a ~> q x} (\lam y p => dmap q p) (rightFib-slice-char.1 qf x) y,
+        IsEquiv.isSurj qe)

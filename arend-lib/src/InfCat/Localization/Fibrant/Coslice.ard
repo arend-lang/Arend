@@ -1,0 +1,175 @@
+{- | Coslices of ∞-categories with weak equivalences and fibrations.
+ -
+ -   The forgetful functor creates the structure on the coslice under {x} ({cosliceFibrationCat}).
+ -   Let {FibrantUnder} `C x` be its full subcategory of fibrant objects, that is, the category of arrows from {x} to fibrant objects ({fibrantUnder-equiv}).
+ -   Those arrows which are weak equivalences form a class of replacements in the sense of {ReplacementClass} ({fibrantReplacements}).
+ -   So, for `f : x ~> q` with a fibrant target, the category {Factorizations} of factorizations of {f} into a weak equivalence with a fibrant target
+ -   followed by an arbitrary arrow has an ∞-connected realization ({factorizations-connected}).
+ -
+ -   {HasContractibleFactorizations} says that all these categories are weakly contractible.
+ -   Then limits over {FibrantUnder} `C x` of functors inverting weak equivalences are computed by fibrant replacements of {x} ({contractibleFactorizations-universal}),
+ -   and the localization of {C} is the localization of fibrant objects ({contractibleFactorizations-localization}).
+ -
+ -   Proof. By Quillen's Theorem A, the inclusion of replacements of {x} into {FibrantUnder} `C x` is initial,
+ -   so limits can be computed over the category of replacements, which is weakly contractible. A functor inverting weak equivalences
+ -   inverts all arrows of this category, so its limit is its value at any replacement ({weaklyContractible-sections}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import Homotopy.Connectivity
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Initial
+\import InfCat.Functor.RightComma
+\import InfCat.Functor.TheoremA
+\import InfCat.Kan.RightKanExtType
+\import InfCat.Limit.Pullback.PullbackCoslice
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Fibrant.Comparison
+\import InfCat.Localization.Fibrant.Connected
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Replacement
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Paths
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+
+-- | The structure on the coslice under {x}, created by the forgetful functor.
+\func cosliceFibrationCat.{u} (C : FibrationCat.{u}) (x : C) : FibrationCat (\Sigma⁺ (c : C) (x ~> c))
+  => createdFibrationCat {C} (\lam (s :⁺ \Sigma⁺ (c : C) (x ~> c)) => s.1) {((C.terminal, C.toTerminal x) : \Sigma⁺ (c : C) (x ~> c))}
+       (CosliceCat.terminal-contr C.terminal-isTerminal _) C.terminal-fibrant
+       (\lam sf t => coslice-pullback-cover (C.fib-cover sf _))
+       (\lam pf pb => coslice-forget-pullback (C.fib-cover pf) pb)
+       (\lam f yf => fact C f yf)
+  \where {
+    -- | Fibrant objects of the coslice are arrows with a fibrant target.
+    \lemma fibrant-char.{u} {C : FibrationCat.{u}} {x : C} {s : CosliceCat x}
+      : FibrationCat.IsFibrant {cosliceFibrationCat C x} s <-> C.IsFibrant s.1
+      => \have e : dmap CosliceCat.forget (FibrationCat.toTerminal {cosliceFibrationCat C x} s) = C.toTerminal s.1 => isContr=>isProp (C.terminal-isTerminal s.1) _ _
+         \in (transport (\lam (h : s.1 ~> C.terminal) => C.isFib h) e, transportInv (\lam (h : s.1 ~> C.terminal) => C.isFib h) e)
+
+    -- | A factorization of the underlying arrow of {f} gives a factorization of {f}.
+    \private \lemma fact (C : FibrationCat) {x : C} {y z : CosliceCat x} (f : y ~> z) (zf : C.IsFibrant z.1)
+      : ∃ (u : CosliceCat x) (w : y ~> u) (p : u ~> z) (C.isWeakEq (dmap __.1 w)) (C.isFib (dmap __.1 p)) (comp w p = f)
+      => \case C.factor (dmap __.1 f) zf \with {
+           | inP (u, w, p, ww, pf, e) =>
+             \let | v : CosliceCat x => (u, comp y.2 w)
+                  | w' : y ~> v => CosliceCat.homOf w idp
+             \in \case IsEquiv.isSurj (CosliceCat.forget-cocartesian w' f) (p, comp-char.conv e) \with {
+               | inP (s, q) => inP (v, w', s.1, ww, transportInv (\lam h => C.isFib h) (pmap __.1 q) pf, comp-char s.2)
+             }
+         }
+  }
+
+-- | The category of arrows from {x} to fibrant objects.
+\func FibrantUnder.{u} (C : FibrationCat.{u}) (x : C) : FibrantCat
+  => FibrantPart (cosliceFibrationCat C x)
+  \where {
+    -- | The underlying object of the coslice.
+    \func inc.{u} {C : FibrationCat.{u}} {x : C} (s :⁺ FibrantUnder C x) : \Sigma⁺ (c : C) (x ~> c)
+      => FullSubCat.inc s
+
+    \lemma inc-ff.{u} {C : FibrationCat.{u}} {x : C} : IsFFMap (inc {C} {x})
+      => FullSubCat.inc-ff
+
+    \lemma isFibrant.{u} {C : FibrationCat.{u}} {x : C} (s : FibrantUnder C x) : C.IsFibrant (inc s).1
+      => cosliceFibrationCat.fibrant-char.1 (FullSubCat.inc-con {_} {_} {s})
+
+    -- | The object given by an arrow to a fibrant object.
+    \func make.{u} {C : FibrationCat.{u}} {x q : C} (f : x ~> q) (qf : C.IsFibrant q) : FibrantUnder C x
+      => FullSubCat.make (q,f) (cosliceFibrationCat.fibrant-char.2 qf)
+
+    -- | The projection to fibrant objects.
+    \func target.{u} {C : FibrationCat.{u}} {x : C} (s :⁺ FibrantUnder C x) : FibrantPart C
+      => fullSub-map {\Sigma⁺ (c : C) (x ~> c)} {C} (\lam s => s.1) (\lam {s} sf => cosliceFibrationCat.fibrant-char.1 sf) s
+
+    \sfunc target-char.{u} {C : FibrationCat.{u}} {x : C} (s :⁺ FibrantUnder C x) : fibrantInc C (target s) = (inc s).1
+      => fullSub-map.char {\Sigma⁺ (c : C) (x ~> c)} {C} (\lam s => s.1) (\lam {s} sf => cosliceFibrationCat.fibrant-char.1 sf) s
+
+    \lemma target-weakEq.{u} {C : FibrationCat.{u}} {x : C} : FuncWeakEq (FibrantUnder C x) (FibrantPart C) (target {C} {x}) \cowith
+      | hfunc-we {a} aw => transportInv (\lam (h : DI ->⁺ C) => C.isWeakEq h) (funExt+ \lam i => target-char (a i)) aw
+
+    -- | The object of the comma of the inclusion of fibrant objects.
+    \func toComma.{u} {C : FibrationCat.{u}} {x : C} (s :⁺ FibrantUnder C x) : RightComma.{u} (fibrantInc C) x
+      => (target s, under-arr (inc s).2 (target-char s))
+  }
+
+-- | {FibrantUnder} is the comma category of the inclusion of fibrant objects.
+\lemma fibrantUnder-equiv.{u} {C : FibrationCat.{u}} {x : C} : IsHEquiv (FibrantUnder.toComma {C} {x})
+  => ff-surj-equiv.1 (ffMap-leftFactor comma-ff (transportInv IsFFMap (funExt+ toComma-char) FibrantUnder.inc-ff),
+       \lam q => inP (FibrantUnder.make q.2 (fibrantInc.isFibrant q.1), toComma-make q))
+  \where {
+    -- | The inclusion of the comma into the coslice.
+    \func commaInc.{u} {C : FibrationCat.{u}} {x : C} (q :⁺ RightComma.{u} (fibrantInc C) x) : \Sigma⁺ (c : C) (x ~> c)
+      => (fibrantInc C q.1, q.2)
+
+    \lemma comma-ff.{u} {C : FibrationCat.{u}} {x : C} : IsFFMap (commaInc {C} {x})
+      => ffMap-total fibrantInc.isFF \lam y => x ~> y
+
+    \sfunc toComma-char.{u} {C : FibrationCat.{u}} {x : C} (s :⁺ FibrantUnder C x) : commaInc (FibrantUnder.toComma s) = FibrantUnder.inc s
+      => under-arr-path (FibrantUnder.inc s).2 (FibrantUnder.target-char s)
+
+    -- | The object of the comma given by an arrow to a fibrant object.
+    \sfunc toComma-make.{u} {C : FibrationCat.{u}} {x : C} (q : RightComma.{u} (fibrantInc C) x) : FibrantUnder.toComma (FibrantUnder.make q.2 (fibrantInc.isFibrant q.1)) = q
+      => ((IsFFMap.isObEmbedding comma-ff).isEmb _ q).sec (toComma-char (FibrantUnder.make q.2 (fibrantInc.isFibrant q.1)))
+
+    \private \func under-arr-path {C : \Cat} {x c c' :⁺ C} (k :⁺ x ~> c) (q :⁺ c' = c) : (c', under-arr k q) = {\Sigma⁺ (c : C) (x ~> c)} (c,k) \elim q
+      | idp => idp
+  }
+
+-- | Weak equivalences from {x} to fibrant objects.
+\func fibrantReplacements.{u} (C : FibrationCat.{u}) (x : C) : ReplacementClass (FibrantUnder C x) \cowith
+  | isRep s => C.isWeakEq (FibrantUnder.inc s).2
+  | rep-weakEq {f} fr fr' => C.we-right {_} {_} {_} {_} {dpath \lam i => (FibrantUnder.inc (f i)).1} fr $
+      transportInv (\lam (h : x ~> _) => C.isWeakEq h) (CosliceCat.hom-triangle (dpath \lam i => FibrantUnder.inc (f i))) fr'
+  | rep-closed {f} fw fr => C.we-left {_} {_} {_} {_} {dpath \lam i => (FibrantUnder.inc (f i)).1} fw $
+      transportInv (\lam (h : x ~> _) => C.isWeakEq h) (CosliceCat.hom-triangle (dpath \lam i => FibrantUnder.inc (f i))) fr
+  | rep-cover q => \case C.factor (FibrantUnder.inc q).2 (FibrantUnder.isFibrant q) \with {
+    | inP (u,w,p,ww,pf,e) =>
+      \let | b => FibrantUnder.make w (C.fib-fibrant pf (FibrantUnder.isFibrant q))
+           | h : FibrantUnder.inc b ~> {\Sigma⁺ (c : C) (x ~> c)} FibrantUnder.inc q => CosliceCat.homOf p e
+           | he => FibrantUnder.inc-ff {C} {x} b q
+      \in inP (b, IsEquiv.ret he h, ww, transportInv (\lam (h : FibrantUnder.inc b ~> {\Sigma⁺ (c : C) (x ~> c)} FibrantUnder.inc q) => C.isFib (\lam i => (h i).1)) (IsEquiv.f_ret he) pf)
+  }
+
+-- | The category of factorizations of an arrow {q} from {x} to a fibrant object into a weak equivalence with a fibrant target and an arbitrary arrow.
+\func Factorizations.{u} (C : FibrationCat.{u}) {x : C} (q : FibrantUnder C x) : \Cat u
+  => ReplacementOver.{u} (fibrantReplacements C x) q
+
+-- | The realization of the category of factorizations is ∞-connected.
+\lemma factorizations-connected.{u} (C : FibrationCat.{u}) {x : C} (q : FibrantUnder C x) (n : Nat)
+  : isNConnectedType.{u} n (RealizedComma.{u} (Replacement.inc (fibrantReplacements C x)) q)
+  => replacement-connected (fibrantReplacements C x) n q
+
+-- | All categories of factorizations are weakly contractible.
+\type HasContractibleFactorizations.{u} (C : FibrationCat.{u}) : \Prop
+  => \Pi {x : C} (q : FibrantUnder C x) -> IsWeaklyContractible (Factorizations C q)
+
+-- | Weakly contractible categories of factorizations imply that limits are given by fibrant replacements.
+\lemma contractibleFactorizations-universal.{u} {C : FibrationCat.{u}} (h : HasContractibleFactorizations C) : HasUniversalReplacements C
+  => \lam {G} Gw {x} {x'} w ww =>
+      \let | R => fibrantReplacements C x
+           | F (s :⁺ RightComma.{u} (fibrantInc C) x) : \Type u => G s.1
+           | j (r :⁺ Replacement R) => FibrantUnder.toComma (Replacement.inc R r)
+           | r0 : Replacement R => FullSubCat.make (FibrantUnder.make w (fibrantInc.isFibrant x')) ww
+           | inc-init => theoremA (Replacement.inc R) h
+           | j-init : IsInitialFunctor j => initialFunctor-comp inc-init (hequiv-initialFunctor fibrantUnder-equiv)
+           | Rw => initialFunctor-weaklyContractible inc-init (terminal-weaklyContractible (FibrantCat.terminal-isTerminal {FibrantUnder C x}))
+           | Fw : InvertsWeakEq {MaxCatWeakEq (Replacement R)} (\lam r => F (j r)) => \new FuncWeakEq {
+             | hfunc-we {a} _ => Gw.hfunc-we (FibrantUnder.target-weakEq.hfunc-we (R.rep-weakEq {\lam i => Replacement.inc R (a i)} (FullSubCat.inc-con {_} {_} {a dleft}) (FullSubCat.inc-con {_} {_} {a dright})))
+           }
+           | e => IsEquiv.trans (rightKanExtType-comma-equiv (fibrantInc C) G {x}) $
+                    IsEquiv.trans (initialFunctor-sections j-init {F} (leftFib-pullback F universe-leftFib)) (weaklyContractible-sections Rw {\lam r => F (j r)} Fw r0)
+      \in transport (\lam (q : RightComma.{u} (fibrantInc C) x) => IsEquiv (\lam t => rightKanExtType-comma (fibrantInc C) G {x} t q)) (fibrantUnder-equiv.toComma-make (x',w)) e
+
+-- | If categories of factorizations are weakly contractible, then the localization of {C} is the localization of fibrant objects.
+\lemma contractibleFactorizations-localization.{u} {C : FibrationCat.{u}} (h : HasContractibleFactorizations C) : IsFibrantLocalization C
+  => universalReplacements-localization (contractibleFactorizations-universal h)

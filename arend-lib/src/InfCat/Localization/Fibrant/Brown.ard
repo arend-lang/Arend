@@ -1,0 +1,211 @@
+{- | Brown factorizations, Ken Brown's lemma and right properness for ∞-categories of fibrant objects.
+ -
+ -   Every arrow is a section of a trivial fibration followed by a fibration ({brown-factor}). Hence a class of arrows
+ -   that contains the identities and the trivial fibrations, is closed under composition and is left cancellable
+ -   contains all weak equivalences ({brown-induction}). In particular, a functor inverting trivial fibrations inverts
+ -   weak equivalences ({ken-brown}).
+ -   Base change preserves weak equivalences between fibrations ({slice-baseChange-weakEq}) by Brown induction in the slice.
+ -   The base change of a weak equivalence along a fibration is a weak equivalence ({weakEq-baseChange}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Limit.Product
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pullback.PullbackSide
+\import InfCat.Limit.Pullback.PullbackSlice
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Rezk
+\import InfCat.Slice
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | Objects have products, and their projections are fibrations.
+\lemma fibrant-product {K : FibrantCat} (x y : K) : ∃ (c : ProductCone x y) (isFib c.2) (isFib c.3)
+  => \case fib-cover (all-fibrant y) (x, K.toTerminal x) \with {
+       | inP (s, e) =>
+         \let | pb => s.2
+              | f1 => fib-baseChange pb (all-fibrant y)
+              | pb' => IsPullbackSquare.pullback-transpose pb
+              | f2 => fib-baseChange pb' (K.fibrant-fib K.terminal-isTerminal (all-fibrant (s.1.1 dright)))
+         \in inP $ transport (\lam x' => \Sigma (c : ProductCone x' y) (isFib c.2) (isFib c.3)) (pmap __.1 e)
+                     ((s.1.1 dleft, dpath s.1.1, dpath \lam l => s.1.2 l dleft, (IsPullbackSquare.terminal-product s.1.2 K.terminal-isTerminal).1 pb), f1, f2)
+     }
+
+{- | Every arrow {f} is a composite `comp j q`, where `j` is a section of a trivial fibration `p` and `q` is a fibration:
+ -   factor `(idd, f) : x ~> x × y`.
+ -}
+\lemma brown-factor {K : FibrantCat} {x y : K} (f : x ~> y)
+  : ∃ (z : K) (j : x ~> z) (p : z ~> x) (q : z ~> y) (comp j p = idd) (comp j q = f) (isFib p) (isWeakEq p) (isFib q)
+  => \case fibrant-product x y \with {
+       | inP (c, f1, f2) => \case factor (IsProduct.pair c.4 idd f) (all-fibrant c.1) \with {
+         | inP (u, w, r, ww, rf, e) =>
+           \have | jp : comp w (comp r c.2) = idd => comp-assoc *> pmap (comp __ c.2) e *> IsProduct.pair-beta1 c.4
+                 | jq : comp w (comp r c.3) = f => comp-assoc *> pmap (comp __ c.3) e *> IsProduct.pair-beta2 c.4
+           \in inP (u, w, comp r c.2, comp r c.3, jp, jq, fib-comp rf f1,
+                    we-right ww (transportInv (\lam h => isWeakEq h) jp we-idd), fib-comp rf f2)
+       }
+     }
+
+-- | A left cancellable class of arrows closed under composition contains weak equivalences if it contains identities and trivial fibrations.
+\lemma brown-induction {K : FibrantCat} (P : (DI ->⁺ K) -> \Prop) (Pid : \Pi {x : K} -> P (\lam _ => x))
+                       (Pcomp : \Pi {x y z : K} {f : x ~> y} {g : y ~> z} -> P f -> P g -> P (comp f g))
+                       (Pcancel : \Pi {x y z : K} {f : x ~> y} {g : y ~> z} -> P g -> P (comp f g) -> P f)
+                       (Ptriv : \Pi {a : DI ->⁺ K} -> isFib a -> isWeakEq a -> P a)
+                       {a : DI ->⁺ K} (aw : isWeakEq a) : P a
+  => \case brown-factor (dpath a) \with {
+       | inP (z, j, p, q, jp, jq, pf, pw, qf) =>
+         \have | jw : isWeakEq j => we-left pw (transportInv (\lam h => isWeakEq h) jp we-idd)
+               | qw : isWeakEq q => we-right jw (transportInv (\lam h => isWeakEq h) jq aw)
+         \in transport (\lam h => P h) jq $ Pcomp (Pcancel (Ptriv pf pw) (transportInv (\lam h => P h) jp Pid)) (Ptriv qf qw)
+     }
+
+-- | A functor inverting trivial fibrations inverts weak equivalences.
+\lemma ken-brown {K : FibrantCat} {D : \Cat} {G : K ->⁺ D} (Gi : \Pi {a : DI ->⁺ K} -> isFib a -> isWeakEq a -> IsIso (dpath \lam i => G (a i)))
+  : InvertsWeakEq {K} G \cowith
+  | hfunc-we aw => brown-induction (\lam a => IsIso (dpath \lam i => G (a i))) (\lam {x} => idd-iso {D} {G x})
+      (\lam fi gi => transportInv IsIso (dmap_comp G) (comp-IsIso fi gi))
+      (\lam gi fgi => (comp-IsIso-left gi).1 (transport IsIso (dmap_comp G) fgi)) Gi aw
+
+{- | Base change along {b} preserves weak equivalences between fibrations over {z}.
+ -   Here base change is the product with {b} in the slice over {z}.
+ -}
+\lemma slice-baseChange-weakEq.{u} {K : FibrantCat.{u}} {z : K} {b a a' : SliceCat z} (af : isFib a.2) (af' : isFib a'.2)
+                               (c : ProductCone a b) (c' : ProductCone a' b) {w : a ~> a'} (ww : isWeakEq (\lam i => (w i).1))
+  : isWeakEq (\lam i => (productMap c.4 c'.4 w i).1)
+  => \let | S => sliceFibrationCat K (all-fibrant z)
+          | F => FibrantPart S
+          | inc (x :⁺ F) : SliceCat z => FullSubCat.inc x
+          | cones (x : F) : TruncP (ProductCone (inc x) b)
+            => \case cospan-product.1 (K.fib-cover {(inc x).2} ((sliceFibrationCat.fibrant-char {K} {z} {all-fibrant z}).1 (FullSubCat.inc-con {_} {_} {x})) b) \with {
+                 | inP d => inP (d.1, d.3, d.2, IsProduct.swap d.4)
+               }
+          | P (h : DI ->⁺ F) : \Prop => \Pi (c : ProductCone (inc (h dleft)) b) (c' : ProductCone (inc (h dright)) b)
+                                             -> isWeakEq (\lam i => (productMap c.4 c'.4 (dpath \lam i => inc (h i)) i).1)
+          | x : F => FullSubCat.make a ((sliceFibrationCat.fibrant-char {K} {z} {all-fibrant z}).2 af)
+          | x' : F => FullSubCat.make a' ((sliceFibrationCat.fibrant-char {K} {z} {all-fibrant z}).2 af')
+          | w' : x ~> x' => IsEquiv.ret (FullSubCat.inc-ff x x') w
+          | we : dmap (\lam (x :⁺ F) => inc x) w' = w => IsEquiv.f_ret (FullSubCat.inc-ff x x')
+          | under-comp {x y t : SliceCat z} {f : x ~> y} {g : y ~> t} : dmap (\lam (s :⁺ SliceCat z) => s.1) (comp f g) = comp (dmap (\lam (s :⁺ SliceCat z) => s.1) f) (dmap (\lam (s :⁺ SliceCat z) => s.1) g)
+            => dmap_comp (\lam (s :⁺ SliceCat z) => s.1)
+          | map-comp {x y t : F} (f : x ~> y) (g : y ~> t) (c : ProductCone (inc x) b) (c' : ProductCone (inc y) b) (c'' : ProductCone (inc t) b)
+            : comp (dmap (\lam (s :⁺ SliceCat z) => s.1) (productMap c.4 c'.4 (dmap inc f))) (dmap (\lam (s :⁺ SliceCat z) => s.1) (productMap c'.4 c''.4 (dmap inc g)))
+              = dmap (\lam (s :⁺ SliceCat z) => s.1) (productMap c.4 c''.4 (dmap inc (comp f g)))
+            => inv under-comp *> pmap (dmap (\lam (s :⁺ SliceCat z) => s.1)) (productMap-comp c.4 c'.4 c''.4 (dmap inc f) (dmap inc g) *> pmap (productMap c.4 c''.4) (inv (dmap_comp inc)))
+     \in \have r => brown-induction {F} P
+              (\lam {x} c c' => K.we-iso (dmap_IsIso (\lam (s :⁺ SliceCat z) => s.1) (productMap-idd c.4 c'.4)))
+              (\lam {x} {y} {t} {f} {g} Pf Pg c c'' => \case cones y \with {
+                 | inP c' => transport (\lam h => isWeakEq h) (map-comp f g c c' c'') (we-comp (Pf c c') (Pg c' c''))
+               })
+              (\lam {x} {y} {t} {f} {g} Pg Pfg c c' => \case cones t \with {
+                 | inP c'' => we-left (Pg c' c'') (transportInv (\lam h => isWeakEq h) (map-comp f g c c' c'') (Pfg c c''))
+               })
+              (\lam {h} hf hw c c' => trivFib-baseChange ((IsPullbackSquare.forget-char _).2 (productMap-pullback SliceCat.terminal-contr c.4 c'.4 (dpath \lam i => inc (h i))))
+                                         (all-fibrant _) (all-fibrant _) hf hw)
+              {\lam i => w' i} (transportInv (\lam (h : a ~> a') => isWeakEq (\lam i => (h i).1)) we ww) c c'
+        \in transport (\lam (h : a ~> a') => isWeakEq (\lam i => (productMap c.4 c'.4 h i).1)) we r
+
+{- | Right properness: the base change of a weak equivalence along a fibration is a weak equivalence.
+ -   By {brown-factor}, it is enough to consider trivial fibrations and sections of trivial fibrations ({weakEq-baseChange.section-case}).
+ -}
+\lemma weakEq-baseChange.{u} {K : FibrantCat.{u}} {phi : DI ->⁺ DI ->⁺ K} (pb : IsPullbackSquare phi) (pf : isFib (phi dright))
+                         (vw : isWeakEq (\lam i => phi i dright)) : isWeakEq (\lam i => phi i dleft)
+  => \let | v => dpath \lam i => phi i dright
+          | s : Squares (phi dright) => ((phi dleft, dpath phi), pb)
+     \in \case brown-factor v \with {
+       | inP (z, j, p, q, jp, jq, pf', pw, qf) =>
+         \let | jw : isWeakEq j => we-left pw (transportInv (\lam h => isWeakEq h) jp we-idd)
+              | qw : isWeakEq q => we-right jw (transportInv (\lam h => isWeakEq h) jq vw)
+         \in \case fib-cover pf (z, q) \with {
+           | inP (s2, e2) =>
+             transport (\lam (t : SliceCat (phi dright dright)) => \Pi (j : phi dleft dright ~> t.1) (p : t.1 ~> phi dleft dright) -> comp j p = idd -> isFib p -> isWeakEq p
+                          -> isFib t.2 -> isWeakEq t.2 -> comp j t.2 = v -> isWeakEq (\lam i => phi i dleft)) e2
+               (\lam j p jp pf' pw qf qw jq => \case fib-cover (fib-baseChange s2.2 pf) (phi dleft dright, j) \with {
+                 | inP (s1, e1) =>
+                   \let | sec : \Sigma (p : s2.1.1 dright ~> s1.1.1 dright) (comp (IsPullbackSquare.bottom s1).2 p = idd) (isFib p) (isWeakEq p)
+                              => transportInv (\lam (t : SliceCat (s2.1.1 dright)) => \Sigma (p : s2.1.1 dright ~> t.1) (comp t.2 p = idd) (isFib p) (isWeakEq p)) e1 (p, jp, pf', pw)
+                        | w1 : isWeakEq (topArr s1) => section-case s1 (fib-baseChange s2.2 pf) sec.2 sec.3 sec.4
+                        | w2 : isWeakEq (topArr s2) => trivFib-baseChange (IsPullbackSquare.pullback-transpose s2.2) (all-fibrant _) (all-fibrant _) qf qw
+                        | s12 : Squares (phi dright) => ((s1.1.1, comp s1.1.2 s2.1.2), IsPullbackSquare.paste s1.2 s2.2)
+                        | w12 : isWeakEq (topArr s12) => transportInv (\lam h => isWeakEq h) (dmap_comp (\lam (u : DI ->⁺ K) => u dleft)) (we-comp w1 w2)
+                        | e12 : IsPullbackSquare.bottom s12 = {SliceCat (phi dright dright)} (phi dleft dright, comp j (IsPullbackSquare.bottom s2).2)
+                              => pmap (\lam h => ((s1.1.1 dright, h) : SliceCat (phi dright dright))) (dmap_comp (\lam (u : DI ->⁺ K) => u dright))
+                                 *> pmap (\lam (t : SliceCat (s2.1.1 dright)) => ((t.1, comp t.2 (IsPullbackSquare.bottom s2).2) : SliceCat (phi dright dright))) e1
+                        | e : s12 = s => ((IsPullbackSquare.bottom-emb (phi dright)).isEmb s12 s).sec (e12 *> pmap (\lam h => ((phi dleft dright, h) : SliceCat (phi dright dright))) jq)
+                   \in transport (\lam (s : Squares (phi dright)) => isWeakEq (topArr s)) e w12
+               }) j p jp pf' pw qf qw jq
+         }
+     }
+  \where {
+    -- | Pullback squares with the right side {sig}.
+    \func Squares {C : \Cat} (sig : DI ->⁺ C) : \Type
+      => \Sigma (s : \Sigma (u : DI ->⁺ C) (u ~> sig)) (IsPullbackSquare s.2)
+
+    -- | The top side of a square.
+    \func topArr {C : \Cat} {sig : DI ->⁺ C} (s : Squares sig) : s.1.1 dleft ~> sig dleft
+      => dpath \lam i => s.1.2 i dleft
+
+    {- | For a fibration {r} into {y} and a trivial fibration `p : y ~> y'`, there is a trivial fibration `pr` over the source of {r}
+     -   together with a section `h`, and its source has a fibration `a1` into {y} such that {r} factors through `a1` via `h`.
+     -   It is the base change of {p} along `comp r p`. If the composite of an arrow `b ~> y` with {p} is an isomorphism,
+     -   then so is the composite of its base change along `a1` with `pr`.
+     -}
+    \type Doubled.{u} (K : FibrantCat.{u}) {y y' x : K} (p : y ~> y') (r : x ~> y) : \Type
+      => \Sigma (x1 : K) (a1 : x1 ~> y) (pr : x1 ~> x) (isFib a1) (isWeakEq pr) (h : x ~> x1) (comp h a1 = r) (comp h pr = idd)
+                (\Pi (s : Squares a1) -> IsIso (comp (IsPullbackSquare.bottom s).2 p) -> IsIso (comp (topArr s) pr))
+
+    \lemma doubled.{u} {K : FibrantCat.{u}} {y y' x : K} {p : y ~> y'} (pf : isFib p) (pw : isWeakEq p) {r : x ~> y} (rf : isFib r) : TruncP (Doubled K p r)
+      => \case fib-cover pf (x, comp r p) \with {
+           | inP (s, e) => transport (\lam (t : SliceCat y') => \Pi (r : t.1 ~> y) -> isFib r -> comp r p = t.2 -> TruncP (Doubled K p r)) e
+             (\lam r rf er => \case pullback-factor s.2 r idd (er *> inv comp_idd-left) \with {
+                | inP (h, ht, hl) =>
+                  \let pbT => IsPullbackSquare.pullback-transpose s.2
+                  \in inP (s.1.1 dleft, topArr s, dpath s.1.1,
+                           fib-baseChange pbT (transport (\lam h => isFib h) er (fib-comp rf pf)),
+                           trivFib-baseChange s.2 (all-fibrant _) (all-fibrant _) pf pw, h, ht, hl,
+                           \lam s4 bi => transport IsIso (dmap_comp (\lam (u : DI ->⁺ K) => u dleft))
+                             (pullback-top-iso (IsPullbackSquare.paste {K} {s4.1.1} {topArr s} {\lam j => s.1.2 j dright} {s4.1.2} {dpath \lam i j => s.1.2 j i} s4.2 pbT)
+                                (transportInv IsIso (dmap_comp (\lam (u : DI ->⁺ K) => u dright)) bi)))
+              }) r rf idp
+         }
+
+    -- | The base change of a section of a trivial fibration along a fibration is a weak equivalence.
+    \lemma section-case.{u} {K : FibrantCat.{u}} {sig : DI ->⁺ K} (s : Squares sig) (rf : isFib sig) {p : sig dright ~> s.1.1 dright}
+                        (vp : comp (IsPullbackSquare.bottom s).2 p = idd) (pf : isFib p) (pw : isWeakEq p)
+      : isWeakEq (topArr s)
+      => \case doubled pf pw rf \with {
+           | inP (x1, a1, pr, a1f, prw, h, ha, hp, si) => \case fib-cover a1f (IsPullbackSquare.bottom s) \with {
+             | inP (s4, e4) =>
+               \let | S => SliceCat (sig dright)
+                    | b : S => IsPullbackSquare.bottom s
+                    | a : S => (sig dleft, dpath sig)
+                    | a' : S => (x1, a1)
+                    | w : a ~> a' => SliceCat.homOf h ha
+                    | hw : isWeakEq h => we-left prw (transportInv (\lam h => isWeakEq h) hp we-idd)
+                    | c : ProductCone a b => (IsPullbackSquare.sliceSquare s.1.2 dleft dleft, dpath \lam l => IsPullbackSquare.sliceSquare s.1.2 l dleft,
+                                              dpath (IsPullbackSquare.sliceSquare s.1.2 dleft), IsProduct.swap ((IsPullbackSquare.product-char s.1.2).1 s.2))
+                    | c4 : ProductCone a' (IsPullbackSquare.bottom s4) => (IsPullbackSquare.sliceSquare s4.1.2 dleft dleft, dpath \lam l => IsPullbackSquare.sliceSquare s4.1.2 l dleft,
+                                              dpath (IsPullbackSquare.sliceSquare s4.1.2 dleft), IsProduct.swap ((IsPullbackSquare.product-char s4.1.2).1 s4.2))
+                    | c' => transport (\lam (b : S) => IsIso (comp b.2 p) -> \Sigma (c : ProductCone a' b) (IsIso (comp (dmap (\lam (s :⁺ S) => s.1) c.2) pr))) e4
+                              (\lam i => (c4, si s4 i)) (transportInv IsIso vp idd-iso)
+                    | m => dmap (\lam (s :⁺ S) => s.1) (productMap c.4 c'.1.4 w)
+                    | mw : K.isWeakEq m => slice-baseChange-weakEq rf a1f c c'.1 hw
+                    | me : comp m (dmap (\lam (s :⁺ S) => s.1) c'.1.2) = comp (topArr s) h
+                         => inv (dmap_comp (\lam (s :⁺ S) => s.1)) *> pmap (dmap (\lam (s :⁺ S) => s.1)) (IsProduct.pair-beta1 c'.1.4) *> dmap_comp (\lam (s :⁺ S) => s.1)
+                    | te : comp m (comp (dmap (\lam (s :⁺ S) => s.1) c'.1.2) pr) = topArr s
+                         => comp-assoc *> pmap (comp __ pr) me *> inv comp-assoc *> pmap (comp (topArr s)) hp *> comp_idd-right
+               \in transport (\lam h => K.isWeakEq h) te (K.we-comp mw (K.we-iso c'.2))
+           }
+         }
+  }
+
+-- | The arrow between products with {d} in the slice over {y} induced by a weak equivalence is a weak equivalence if the projection to {v1} is a fibration.
+\lemma productMap-weakEq.{u} {K : FibrantCat.{u}} {y : K} {c0 c1 v0 v1 d : SliceCat y} {p0 : c0 ~> v0} {q0 : c0 ~> d} (P0 : IsProduct p0 q0)
+                            {p1 : c1 ~> v1} {q1 : c1 ~> d} (P1 : IsProduct p1 q1) (pf : K.isFib (\lam i => (p1 i).1)) {w : v0 ~> v1} (ww : K.isWeakEq (\lam i => (w i).1))
+  : K.isWeakEq (\lam i => (productMap P0 P1 w i).1)
+  => \let sq => productMap-square P0 P1 w
+     \in weakEq-baseChange {K} {\lam i j => (sq j i).1} ((IsPullbackSquare.forget-char (\lam i j => sq j i)).2 $ IsPullbackSquare.pullback-transpose $ productMap-pullback SliceCat.terminal-contr P0 P1 w) pf ww

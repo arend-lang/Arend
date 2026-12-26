@@ -11,7 +11,7 @@
 \import InfCat.Basics
 \import InfCat.Functor.FullyFaithful
 \import InfCat.Limit.Pullback
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import Logic
 
 {- | If the squares `\lam i j => F i j k l` are pullback squares for `(k,l)` in {Cospan} and the squares `F i j` are pullback squares,

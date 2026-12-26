@@ -1,0 +1,90 @@
+{- | Base change of initial functors along right fibrations.
+ -
+ -   Quillen's Theorem A has a converse: if `f : A ->⁺ D` is initial, then its commas `f ↓ d` are weakly contractible ({initialFunctor-comma}).
+ -   Indeed, the functor `a ↦ (f a, [a, idd])` to `Σ d ‖f ↓ d‖` is initial, and so is {f}. The first arrow over {A}, `a ↦ [a, idd]`,
+ -   extends to a section of `‖f ↓ -‖`, and every element of `‖f ↓ d‖` equals the value of this section, since this holds over {A}.
+ -
+ -   If {p} is a functor whose fibers form a right fibration, then the commas of the base change of {f} along {p} are commas of {f}
+ -   ({initialFunctor-baseChange.comma-equiv}), so this base change is also initial ({initialFunctor-baseChange}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.Initial
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.TheoremA
+\import InfCat.Groupoid
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Paths
+\import Logic
+\import Logic.Unique
+
+-- | The functor sending `a` to the class of the identity arrow is initial.
+\lemma realizedComma-incl-initial.{u} {A D : \Cat u} (f : A ->⁺ D)
+  : IsInitialFunctor {A} {\Sigma⁺ (d : D) (RealizedComma.{u} f d)} (\lam a => (f a, toRealized (a, idd)))
+  => initialFunctor-comp (ladj-initialFunctor (theoremA.inclAdj f)) toRealized-initial
+
+-- | Realizations of commas of initial functors are contractible.
+\lemma initialFunctor-realizedComma.{u} {A D : \Cat u} {f : A ->⁺ D} (fi : IsInitialFunctor f) (d : D) : Contr (RealizedComma.{u} f d)
+  => \let | e => initialFunctor-sections fi {\lam d => RealizedComma.{u} f d} realizedComma-leftFib
+          | s => IsEquiv.ret e (\lam a => toRealized (a, idd))
+          | T : \Cat u => \Sigma⁺ (d : D) (RealizedComma.{u} f d)
+          | q : (\lam t => s t.1) = {\Pi (t :⁺ T) -> RealizedComma.{u} f t.1} (\lam t => t.2)
+              => IsEquiv.isInj (initialFunctor-sections (realizedComma-incl-initial f) {\lam (t :⁺ T) => RealizedComma.{u} f t.1} (leftFib-pullback (\lam (t :⁺ T) => t.1) realizedComma-leftFib))
+                   (IsEquiv.f_ret e {\lam a => toRealized (a, idd)})
+     \in Contr.make (s d) \lam r => path \lam i => q i (d,r)
+
+-- | The commas of an initial functor are weakly contractible.
+\lemma initialFunctor-comma.{u} {A D : \Cat u} {f : A ->⁺ D} (fi : IsInitialFunctor f) (d : D) : IsWeaklyContractible (LeftComma f d)
+  => \have u => IsLocalization.unique (toRealized-isLocalization {A} {D} {f} {d}) (localize-isLocalization {MaxCatWeakEq (LeftComma f d)})
+     \in IsHEquiv.rightFactor u.3 (contr-hequiv (initialFunctor-realizedComma fi d))
+  \where
+    \lemma contr-hequiv {G : \Type} (c : Contr G) : IsHEquiv {G} {\Sigma} (\lam _ => ())
+      => type-hequiv (contr-equiv c (Contr.make () \lam _ => idp))
+
+-- | The base change of an initial functor along a right fibration is initial.
+\lemma initialFunctor-baseChange.{u} {A D P : \Cat u} {f : A ->⁺ D} (fi : IsInitialFunctor f) {p : P ->⁺ D} (pf : IsRightFib (Fibers p))
+  : IsInitialFunctor {BaseChange f p} {P} (\lam t => t.2.1)
+  => theoremA _ \lam e => weaklyContractible-hequiv' (comma-equiv f pf e) (initialFunctor-comma fi (p e))
+  \where {
+    -- | The comma of the base change over {e} is the comma of {f} over `p e`.
+    \func comma-map.{u} {A D P : \Cat u} (f : A ->⁺ D) (p : P ->⁺ D) {e : P} (s :⁺ LeftComma.{u} {BaseChange f p} {P} (\lam t => t.2.1) e) : LeftComma.{u} f (p e)
+      => (s.1.1, transport+ (\lam d => d ~> p e) s.1.2.2 (dmap p s.2))
+
+    \lemma comma-equiv.{u} {A D P : \Cat u} (f : A ->⁺ D) {p : P ->⁺ D} (pf : IsRightFib (Fibers p)) (e : P) : IsHEquiv (comma-map f p {e})
+      => rightFib-ob-equiv
+           (rightFib-cancel {_} {LeftComma.{u} f (p e)} {A} {comma-map f p {e}} {__.1} (leftComma-rightFib f (p e)) $
+              rightFib-comp {LeftComma.{u} {BaseChange f p} {P} (\lam t => t.2.1) e} {BaseChange f p} {A} {__.1} {__.1}
+                (leftComma-rightFib {BaseChange f p} {P} (\lam t => t.2.1) e) (rightFib-total {A} {\lam a => Fibers p (f a)} (rightFib-pullback f pf)))
+           (IsEquiv.trans {LeftComma.{u} {BaseChange f p} {P} (\lam t => t.2.1) e}
+              {\Sigma (a : A) (\Sigma (x : \Sigma (y : P) (y ~> e)) (p x.1 = f a))} {LeftComma.{u} f (p e)}
+              {\lam s => (s.1.1, ((s.1.2.1, s.2), s.1.2.2))} (inP \new QEquiv {
+                | ret c => ((c.1, (c.2.1.1, c.2.2)), c.2.1.2)
+                | ret_f _ => idp
+                | f_sec _ => idp
+              }) {\lam c => (c.1, transport+ (\lam d => d ~> p e) c.2.2 (dmap p c.2.1.2))}
+              (IsEquiv.trans {_} {\Sigma (a : A) (f a ~> p e)} {LeftComma.{u} f (p e)}
+                 (esigma-right _ \lam a => fiber-equiv {_} {D} {\lam d => d ~> p e} (rightFib-slice-char.1 pf e) (f a)) {\lam c => (c.1, c.2)} (inP \new QEquiv {
+                   | ret c => (c.1, c.2)
+                   | ret_f _ => idp
+                   | f_sec _ => idp
+                 })))
+
+    -- | An equivalence with a total type restricts to an equivalence of fibers.
+    \lemma fiber-equiv {X B : \Cat} {G : B ->⁺ \Cat} {h : X -> \Sigma (b : B) (G b)} (he : IsEquiv h) (b : B)
+      : IsEquiv {\Sigma (x : X) ((h x).1 = b)} {G b} (\lam s => transport+ G s.2 (h s.1).2)
+      => IsEquiv.trans {_} {\Sigma (t : \Sigma (b : B) (G b)) (t.1 = b)} {G b} (inP (qsigma-left (IsEquiv.toQEquiv he))) {\lam s => transport+ G s.2 s.1.2} (inP \new QEquiv {
+           | ret g => ((b,g), idp)
+           | ret_f s => \case \elim b, \elim s \with { | b, ((_,g), idp) => idp }
+           | f_sec _ => idp
+         })
+  }

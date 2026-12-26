@@ -1,0 +1,155 @@
+{- | Categories of replacements in an ∞-category of fibrant objects.
+ -
+ -   A {ReplacementClass} in an ∞-category {K} of fibrant objects is a class of objects such that all arrows between them are
+ -   weak equivalences, an object weakly equivalent to an object of the class is in the class, and every object is merely covered by an object
+ -   of the class via a fibration. The main example is the class of fibrant replacements of an object {x}
+ -   in the category of arrows from {x} to fibrant objects.
+ -
+ -   Let {ReplacementOver} `R q` be the category of arrows from the objects of the class to {q}.
+ -   * The realization of {ReplacementOver} `R q` inverts weak equivalences in {q} ({replacement-inverts}).
+ -   * Let `p : b ~> q` be a fibration from an object of the class. Then the type of paths between the classes of {p} and `(a, g)`
+ -     in the realization of {ReplacementOver} `R q` is the realization of {ReplacementOver} `R (b ×_q a)` ({replacement-path}).
+ -
+ -   Proof. Base change along a trivial fibration preserves the class, so products with it lift to {ReplacementOver} ({replacement-product}),
+ -   and the first claim follows from {realizedComma-iso} and Ken Brown's lemma. For the second claim, apply Quillen's Theorem B ({theoremB-path})
+ -   to the functor from {ReplacementOver} `R b` to {ReplacementOver} `R q` given by {p}, where the domain is replaced
+ -   by an equivalent category {replacement-path.Dom}. Its domain has a terminal object,
+ -   and its comma over `(a, g)` is {ReplacementOver} `R (b ×_q a)` ({replacement-path.comma-equiv}).
+ -   By right properness, the realization of the latter inverts all arrows in `(a, g)` ({replacement-path.inverts}).
+ -}
+
+\import Equiv
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.CartesianArrow
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedComma
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaBaseChange
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaProduct
+\import InfCat.Fibration.Covariant.RealizedComma.RealizedCommaTransfer
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.LeftComma
+\import InfCat.Functor.Reflect
+\import InfCat.Functor.RelativeProduct
+\import InfCat.Limit.Product
+\import InfCat.Limit.Terminal
+\import InfCat.Localization.CatWeakEq
+\import InfCat.Localization.Concrete
+\import InfCat.Localization.Fibrant.Brown
+\import InfCat.Localization.Fibrant.FibrationCat
+\import InfCat.Localization.Fibrant.Span
+\import InfCat.Localization.Fibrant.SpanComma
+\import InfCat.Localization.TheoremB
+\import InfCat.Localization.WeaklyContractible
+\import InfCat.Slice
+\import InfCat.SubCat.Full
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | A class of objects such that all arrows between them are weak equivalences, and every object is covered by an object of the class.
+\record ReplacementClass (K : FibrantCat)
+  | isRep : K -> \Prop
+  | rep-weakEq {f : DI ->⁺ K} : isRep (f dleft) -> isRep (f dright) -> isWeakEq f
+  | rep-closed {f : DI ->⁺ K} : isWeakEq f -> isRep (f dright) -> isRep (f dleft)
+  | rep-cover (q : K) : ∃ (b : K) (p : b ~> q) (isRep b) (isFib p)
+
+-- | The full subcategory of objects of the class.
+\func Replacement.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) : \Cat u
+  => FullSubCat {K} R.isRep
+  \where
+    \func inc.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (x :⁺ Replacement R) : K
+      => FullSubCat.inc x
+
+-- | The category of arrows from objects of the class to {q}.
+\func ReplacementOver.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (q : K) : \Cat u
+  => LeftComma.{u} (Replacement.inc R) q
+  \where {
+    -- | The object of the slice over {q}.
+    \func over.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) (q : K) (v :⁺ ReplacementOver R q) : \Sigma⁺ (c : K) (c ~> q)
+      => commaSlice.{u} (Replacement.inc R) q v
+
+    \lemma over-ff.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} {q : K} : IsFFMap (over R q)
+      => ffMap-total {_} {K} {Replacement.inc R} FullSubCat.inc-ff \lam y => y ~> q
+
+    -- | An arrow from an object of the class.
+    \func make.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} {b q : K} (br : R.isRep b) (p : b ~> q) : ReplacementOver R q
+      => (FullSubCat.make b br, p)
+
+    \lemma isRep.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} {q : K} (v : ReplacementOver R q) : R.isRep (over R q v).1
+      => FullSubCat.inc-con {_} {_} {v.1}
+
+    -- | If {b} is in the class, then the identity of {b} is terminal.
+    \lemma terminal.{u} {K : FibrantCat.{u}} {R : ReplacementClass K} {b : K} (br : R.isRep b) : IsTerminal (make {K} {R} br idd)
+      => ff-reflects-terminal over-ff SliceCat.terminal-contr
+  }
+
+-- | Products with a trivial fibration in the slice lift to {ReplacementOver}.
+\lemma replacement-product.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q q' : K} {t : q' ~> q} (tf : K.isFib t) (tw : K.isWeakEq t) (v : ReplacementOver R q)
+  : TruncP (RelativeProduct {ReplacementOver R q} {\Sigma⁺ (c : K) (c ~> q)} (ReplacementOver.over R q) (q',t) v)
+  => \case span-product.trivFib-product tf tw (ReplacementOver.over R q v) \with {
+       | inP (c,cf,cw) =>
+         \let | r : ReplacementOver R q => ReplacementOver.make (R.rep-closed cw (ReplacementOver.isRep v)) c.1.2
+              | eps : r ~> v => IsEquiv.ret (ReplacementOver.over-ff {K} {R} r v) c.2
+              | p : dmap (ReplacementOver.over R q) eps = c.2 => IsEquiv.f_ret (ReplacementOver.over-ff {K} {R} r v)
+         \in inP (r, eps, c.3, ffMap-cartesianArrow ReplacementOver.over-ff eps, transportInv (\lam (h : c.1 ~> ReplacementOver.over R q v) => IsProduct h c.3) p c.4)
+     }
+
+-- | The realization of {ReplacementOver} inverts weak equivalences.
+\lemma replacement-inverts.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) : InvertsWeakEq {K} (\lam q => RealizedComma.{u} (Replacement.inc R) q)
+  => ken-brown {K} \lam {t} tf tw => realizedComma-iso {Replacement R} {K} {Replacement.inc R} {_} {_} {dpath t} \lam v => replacement-product R tf tw v
+
+-- | The type of paths from the class of a fibration `p : b ~> q` is given by base change.
+\lemma replacement-path.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q b : K} (br : R.isRep b) (p : b ~> q) (pf : K.isFib p) (v : ReplacementOver R q)
+  : ∃ (z : K) (QEquiv {RealizedComma.{u} (Replacement.inc R) z} {toRealized {_} {_} {Replacement.inc R} {q} (ReplacementOver.make br p) = toRealized {_} {_} {Replacement.inc R} {q} v})
+  => \case spanTriangle-inverts.fib-product pf (ReplacementOver.over R q v) \with {
+       | inP (c,cf) =>
+         \let | t : RelativeProduct {\Sigma⁺ (c : K) (c ~> q)} {\Sigma⁺ (c : K) (c ~> q)} (\lam s => s) (b,p) (ReplacementOver.over R q v)
+                   => (c.1, c.2, c.3, ffMap-cartesianArrow (\lam _ _ => inP idEquiv) c.2, c.4)
+              | a : Dom R p => ((FullSubCat.make b br, p), idd)
+         \in \case comma-equiv R p v t, theoremB-path {Dom R p} {ReplacementOver R q} {__.1} (inverts R p pf) (dom-weaklyContractible R br p) toRealized-isLocalization a v \with {
+           | inP (h,he), inP f =>
+             \let e => IsLocalization.unique {MaxCatWeakEq (Comma R p v)} toRealized-isLocalization
+                        (isLocalization-transfer' {MaxCatWeakEq (Comma R p v)} {MaxCatWeakEq (ReplacementOver R c.1.1)} toRealized-isLocalization he idHEquiv (\lam _ => idp) (\lam _ => (\lam w => w, \lam w => w)))
+             \in inP (c.1.1, symQEquiv (IsEquiv.toQEquiv (IsHEquiv.toIsEquiv e.3)) `transQEquiv` f)
+         }
+     }
+  \where {
+    -- | Arrows from objects of the class to {q} with a factorization through {p}. This category is equivalent to {ReplacementOver} `R b`.
+    \func Dom.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q b : K} (p : b ~> q) : \Cat u
+      => OverObject.{u} {ReplacementOver R q} {\Sigma⁺ (c : K) (c ~> q)} (\lam v => ReplacementOver.over R q v) (b,p)
+
+    \lemma dom-weaklyContractible.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q b : K} (br : R.isRep b) (p : b ~> q) : IsWeaklyContractible (Dom R p)
+      => weaklyContractible-hequiv' (realizedComma-iso.dom-equiv (Replacement.inc R) p) (terminal-weaklyContractible (ReplacementOver.terminal br))
+
+    \func Comma.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q b : K} (p : b ~> q) (v : ReplacementOver R q) : \Cat u
+      => LeftComma.{u} {Dom R p} {ReplacementOver R q} __.1 v
+
+    -- | The comma over {v} is {ReplacementOver} of the product of {v} with {p}.
+    \lemma comma-equiv.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q b : K} (p : b ~> q) (v : ReplacementOver R q)
+                           (t : RelativeProduct {\Sigma⁺ (c : K) (c ~> q)} {\Sigma⁺ (c : K) (c ~> q)} (\lam s => s) (b,p) (ReplacementOver.over R q v))
+      : TruncP (\Sigma (e : Comma R p v ->⁺ ReplacementOver R t.1.1) (IsHEquiv e))
+      => \let | S : \Cat u => \Sigma⁺ (c : K) (c ~> q)
+              | e1 => ffComma-equiv {Dom R p} {ReplacementOver R q} {S} __.1 {ReplacementOver.over R q} ReplacementOver.over-ff v
+              | e2 => realizedComma-forget-iso.univ-equiv {ReplacementOver R q} {S} {S} {ReplacementOver.over R q} {\lam s => s} {b,p} t
+              | e3 => overComma-equiv {ReplacementOver R q} {S} {S} (ReplacementOver.over R q) (\lam s => s) (b,p) (t.1, t.3)
+              | e4 => overComma-equiv {Replacement R} {K} {K} (Replacement.inc R) (\lam x => x) q t.1
+         \in inP (_, IsHEquiv.trans e1 (IsHEquiv.trans (IsHEquiv.ret-equiv e2) (IsHEquiv.trans e3 e4)))
+
+    -- | The realization of the comma inverts all arrows.
+    \lemma inverts.{u} {K : FibrantCat.{u}} (R : ReplacementClass K) {q b : K} (p : b ~> q) (pf : K.isFib p)
+      : InvertsWeakEq {MaxCatWeakEq (ReplacementOver R q)} (\lam v => RealizedComma.{u} {Dom R p} {ReplacementOver R q} __.1 v) \cowith
+      | hfunc-we {e} _ => \case spanTriangle-inverts.fib-product pf (ReplacementOver.over R q (e dleft)), spanTriangle-inverts.fib-product pf (ReplacementOver.over R q (e dright)) \with {
+          | inP (c0,_), inP (c1,f1) =>
+            \let | S : \Cat u => \Sigma⁺ (c : K) (c ~> q)
+                | w : ReplacementOver.over R q (e dleft) ~> {S} ReplacementOver.over R q (e dright) => dpath \lam i => ReplacementOver.over R q (e i)
+                | ww : K.isWeakEq (\lam i => (w i).1) => R.rep-weakEq {\lam i => (w i).1} (ReplacementOver.isRep (e dleft)) (ReplacementOver.isRep (e dright))
+            \in realizedComma-forget-iso' {ReplacementOver R q} {S} {S} {ReplacementOver.over R q} ReplacementOver.over-ff {\lam s => s} {b,p} {_} {_} {dpath e}
+                 (c0.1, c0.2, c0.3, ffMap-cartesianArrow (\lam _ _ => inP idEquiv) c0.2, c0.4) (c1.1, c1.2, c1.3, ffMap-cartesianArrow (\lam _ _ => inP idEquiv) c1.2, c1.4) \lam n n1 n2 =>
+                   (realizedComma-transfer {S} {ReplacementOver R q} {Replacement R} {S} {K} {ReplacementOver.over R q} {Replacement.inc R} {\lam y => y} {__.1}
+                      (\lam y s => (s.1.1, dpath \lam i => (s.2 i).1)) n (overComma-equiv {Replacement R} {K} {K} (Replacement.inc R) (\lam x => x) q c0.1) (overComma-equiv {Replacement R} {K} {K} (Replacement.inc R) (\lam x => x) q c1.1)).2 $
+                   (replacement-inverts R).hfunc-we {dpath \lam i => (n i).1} $
+                   transportInv (\lam (g : c0.1 ~> c1.1) => K.isWeakEq (\lam i => (g i).1)) (IsProduct.pair-unique c1.4 (n1 *> inv (IsProduct.pair-beta1 c1.4)) (n2 *> inv (IsProduct.pair-beta2 c1.4)))
+                     (productMap-weakEq c0.4 c1.4 f1 ww)
+        }
+  }

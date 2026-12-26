@@ -1,0 +1,71 @@
+{- | Maps into hypercomplete types.
+ -
+ -   Hypercomplete types are local with respect to ∞-connected maps by definition ({IsHypercomplete}).
+ -   * Maps from an ∞-connected type to a hypercomplete type are constant ({hypercomplete-const}).
+ -   * Sections of a family of hypercomplete types over an ∞-connected type are determined by their value at any point ({hypercomplete-sections}).
+ -   * An ∞-connected map between hypercomplete types is an equivalence ({hypercomplete-equiv}).
+ -}
+
+\import Equiv
+\import Equiv.Fiber
+\import Equiv.Sigma
+\import Function.Meta
+\import Homotopy.Connectivity
+\import Homotopy.Fibration
+\import Homotopy.Localization.Equiv
+\import Homotopy.Whitehead.Connected
+\import Homotopy.Whitehead.Principle
+\import Logic
+\import Logic.Unique
+\import Paths
+
+-- | A type is ∞-connected if all of its truncations are contractible.
+\type IsInfinityConnected.{u} (A : \Type u) : \Prop
+  => \Pi (n : Nat) -> isNConnectedType n A
+
+-- | The map from an ∞-connected type to the point is ∞-connected.
+\lemma infinityConnected-toUnit.{u} {A : \Type u} (h : IsInfinityConnected A) : IsInfinityConnectedMap {A} {\Sigma} (\lam _ => ())
+  => \lam n _ => nconnected-equiv n (\new QEquiv {A} {Fib {A} {\Sigma} (\lam _ => ()) ()} {
+       | f a => (a, idp)
+       | ret s => s.1
+       | ret_f _ => idp
+       | f_sec _ => idp
+     }) (h n)
+
+-- | Maps from an ∞-connected type to a hypercomplete type are constant.
+\lemma hypercomplete-const.{u} {A Z : \Type u} (h : IsInfinityConnected A) (hZ : IsHypercomplete Z) : IsEquiv {Z} {A -> Z} (\lam z _ => z)
+  => IsEquiv.trans {_} {\Sigma -> Z} (inP \new QEquiv {
+       | f z _ => z
+       | ret g => g ()
+       | ret_f _ => idp
+       | f_sec _ => idp
+     }) (hZ (\lam _ => ()) (infinityConnected-toUnit h))
+
+-- | Sections of a family of hypercomplete types over an ∞-connected type are determined by their value at any point.
+\lemma hypercomplete-sections.{u} {A : \Type u} (h : IsInfinityConnected A) (a0 : A) (P : A -> \Type u) (hP : \Pi (a : A) -> IsHypercomplete (P a))
+  : IsEquiv {\Pi (a : A) -> P a} {P a0} (\lam s => s a0)
+  => IsEquiv.trans (Extension.dcontr-equiv {\Sigma} {A} P (\lam _ => a0) \lam g a =>
+       Contr.Contr_QEquiv (sigma-right \lam u => piEquiv (\lam _ => P a) (\lam _ => u) (\lam (z : Fib {\Sigma} (\lam _ => a0) a) => transport P z.2 (g z.1)))
+         (IsEquiv=>contrFibers {_} {_} {\lam (u : P a) (_ : Fib {\Sigma} (\lam _ => a0) a) => u} (hypercomplete-const (\lam n => nconnected-equiv n (\new QEquiv {a0 = a} {Fib {\Sigma} (\lam _ => a0) a} {
+            | f p => ((), p)
+            | ret s => s.2
+            | ret_f _ => idp
+            | f_sec _ => idp
+          }) (nconnected-path (h (suc n)) a0 a)) (hP a)) (\lam (z : Fib {\Sigma} (\lam _ => a0) a) => transport P z.2 (g z.1)))) (inP \new QEquiv {\Sigma -> P a0} {P a0} {
+       | f g => g ()
+       | ret p _ => p
+       | ret_f _ => idp
+       | f_sec _ => idp
+     })
+
+-- | An ∞-connected map between hypercomplete types is an equivalence.
+\lemma hypercomplete-equiv.{u} {A B : \Type u} {f : A -> B} (hA : IsHypercomplete A) (hB : IsHypercomplete B) (h : IsInfinityConnectedMap f) : IsEquiv f
+  => whiteheadHypercomplete f hA hB $ propExt.conv (weakEquivalence-iff-infinityConnected f) h
+
+-- | A map that induces equivalences on all truncations is ∞-connected.
+\lemma truncEquivs-infinityConnected.{u} {A B : \Type u} {f : A -> B} (h : \Pi (n : Nat) -> IsEquiv (TruncMap n f)) : IsInfinityConnectedMap f
+  => \lam n => trunc-equiv=>nconnected-map f (h (suc n))
+
+-- | Hypercompleteness is invariant under equivalences.
+\lemma hypercomplete-invariant.{u} {A B : \Type u} {f : A -> B} (e : IsEquiv f) (hA : IsHypercomplete A) : IsHypercomplete B
+  => transport IsHypercomplete (QEquiv_= (IsEquiv.toQEquiv e)) hA

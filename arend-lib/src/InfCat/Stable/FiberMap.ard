@@ -20,7 +20,7 @@
 \import InfCat.CatPushout
 \import InfCat.Functor.Equiv
 \import InfCat.Limit.Pullback
-\import InfCat.Limit.PullbackCube
+\import InfCat.Limit.Pullback.PullbackCube
 \import InfCat.Limit.SquareHom
 \import InfCat.Rezk
 \import InfCat.Stable.FiberRotation

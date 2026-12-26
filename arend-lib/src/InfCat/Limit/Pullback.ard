@@ -182,8 +182,12 @@
           }
 
     -- | The section `(i,j) ↦ r ~> phi i j` of hom-types given by an arrow {k} into the top left corner.
-    \func homSq {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) {r : C} (k : r ~> phi dleft dleft) (i j :⁺ DI) : r ~> phi i j
+    \func homSq {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) {r :⁺ C} (k :⁺ r ~> phi dleft dleft) (i j :⁺ DI) : r ~> phi i j
       => comp k (dpath \lam m => phi (dmin m i) (dmin m j))
+      \where
+        -- | Every section is given by its value in the top left corner.
+        \protected \sfunc unique {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) {r :⁺ C} (S :⁺ \Pi (i j :⁺ DI) -> r ~> phi i j) (i j :⁺ DI) : homSq phi (S dleft dleft) i j = S i j
+          => comp-char (dpath \lam l => dpath \lam m => S (dmin m i) (dmin m j) l)
 
     -- | The values of a family over a square on the bottom and right sides.
     \func Boundary (Phi :⁺ DI ->⁺ DI ->⁺ \Cat) : \Cat
@@ -236,47 +240,48 @@
     \func sliceSquare {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) (l j :⁺ DI) : SliceCat (phi dright dright)
       => (phi l j, dpath \lam m => phi (dmax l m) (dmax j m))
 
-    -- | A square is a pullback square if and only if it is a pullback square in the slice over its bottom right corner.
-    \lemma slice-char {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) : IsPullbackSquare phi <-> IsPullbackSquare (sliceSquare phi)
-      => \let -- The underlying arrow of an arrow of the slice.
+    -- | A square of a slice is a pullback square if and only if its underlying square is.
+    \lemma forget-char {C : \Cat} {X : C} (psi : DI ->⁺ DI ->⁺ SliceCat X) : IsPullbackSquare (\lam i j => (psi i j).1) <-> IsPullbackSquare psi
+      => \let | phi : DI ->⁺ DI ->⁺ C => \lam i j => (psi i j).1
+              -- The underlying arrow of an arrow of the slice.
               | UE {X : C} (x :⁺ DI ->⁺ SliceCat X) : DI ->⁺ C
                 => \lam j => (x j).1
               -- cotriangle-map for the target functor of `DI ->⁺ C`.
               | ctmC (r : C) (w : const r ~> phi dright)
                 => cotriangle-map (\lam w => w dright) (dpath phi) w
               -- cotriangle-map for the target functor of the arrow category of the slice, at a constant arrow over r.
-              | ctmD (r : C) (rho : r ~> phi dright dright) (w : const {SliceCat (phi dright dright)} (r,rho) ~> sliceSquare phi dright)
-                => cotriangle-map (\lam (w :⁺ DI ->⁺ SliceCat (phi dright dright)) => w dright) (dpath (sliceSquare phi)) w
+              | ctmD (r : C) (rho : r ~> X) (w : const {SliceCat X} (r,rho) ~> psi dright)
+                => cotriangle-map (\lam (w :⁺ DI ->⁺ SliceCat X) => w dright) (dpath psi) w
               -- Factorizations in the slice as factorizations in C.
-              | F1 (r : C) (a : \Sigma (rho : r ~> phi dright dright)
-                                       (\Sigma (w : const {SliceCat (phi dright dright)} (r,rho) ~> sliceSquare phi dright)
-                                               (\Sigma (k : const {SliceCat (phi dright dright)} (r,rho) ~> sliceSquare phi dleft)
-                                                       (DPath (\lam i => k i ~> w i) idd (dpath (sliceSquare phi))))))
+              | F1 (r : C) (a : \Sigma (rho : r ~> X)
+                                       (\Sigma (w : const {SliceCat X} (r,rho) ~> psi dright)
+                                               (\Sigma (k : const {SliceCat X} (r,rho) ~> psi dleft)
+                                                       (DPath (\lam i => k i ~> w i) idd (dpath psi)))))
                 : \Sigma (w : const r ~> phi dright) (\Sigma (k : const r ~> phi dleft) (DPath (\lam i => k i ~> w i) idd (dpath phi)))
                 => (dmap UE a.2.1, (dmap UE a.2.2.1, dpath \lam i => dmap UE (a.2.2.2 i)))
               -- The base, the fibers and the domain of F2.
-              | F2Base (r : C) => \Sigma (rho : r ~> phi dright dright) (const {SliceCat (phi dright dright)} (r,rho) ~> sliceSquare phi dright)
+              | F2Base (r : C) => \Sigma (rho : r ~> X) (const {SliceCat X} (r,rho) ~> psi dright)
               | F2Fib (r : C) (x : F2Base r)
-                => \Sigma (g : (r,x.1) ~> {SliceCat (phi dright dright)} sliceSquare phi dleft dright)
-                          (DPath (\lam i => g i ~> x.2 i dright) idd (dpath \lam i => sliceSquare phi i dright))
+                => \Sigma (g : (r,x.1) ~> {SliceCat X} psi dleft dright)
+                          (DPath (\lam i => g i ~> x.2 i dright) idd (dpath \lam i => psi i dright))
               -- Factorizations of the target functor in the slice as factorizations in C.
               | F2Dom (r : C)
-                => \Sigma (rho : r ~> phi dright dright)
-                          (\Sigma (w : const {SliceCat (phi dright dright)} (r,rho) ~> sliceSquare phi dright)
-                                  (\Sigma (g : (r,rho) ~> {SliceCat (phi dright dright)} sliceSquare phi dleft dright)
-                                          (DPath (\lam i => g i ~> w i dright) idd (dpath \lam i => sliceSquare phi i dright))))
+                => \Sigma (rho : r ~> X)
+                          (\Sigma (w : const {SliceCat X} (r,rho) ~> psi dright)
+                                  (\Sigma (g : (r,rho) ~> {SliceCat X} psi dleft dright)
+                                          (DPath (\lam i => g i ~> w i dright) idd (dpath \lam i => psi i dright))))
               | F2 (r : C) (a : F2Dom r) : \Sigma (w : const r ~> phi dright) (\Sigma (g : r ~> phi dleft dright) (DPath (\lam i => g i ~> w i dright) idd (dpath \lam i => phi i dright)))
-                => (dmap UE a.2.1, cotriangle-map SliceCat.forget (dpath \lam i => sliceSquare phi i dright) (dpath \lam i => a.2.1 i dright) a.2.2)
-              | totD (r : C) => totalEquiv.total (\lam (rho : r ~> phi dright dright) => totalEquiv.total (ctmD r rho))
+                => (dmap UE a.2.1, cotriangle-map SliceCat.forget (dpath \lam i => psi i dright) (dpath \lam i => a.2.1 i dright) a.2.2)
+              | totD (r : C) => totalEquiv.total (\lam (rho : r ~> X) => totalEquiv.total (ctmD r rho))
          \in \have
               | F1-equiv (r : C) : IsEquiv (F1 r)
                 => IsEquiv.leftFactor (terminal-product.cotri-equiv r (dpath phi))
-                     (IsEquiv.trans (esigma-right _ \lam rho => terminal-product.cotri-equiv {SliceCat (phi dright dright)} (r,rho) (dpath (sliceSquare phi)))
-                                    (SliceCat.dom-equiv r (sliceSquare phi dleft dleft)))
-              | base-equiv (r : C) : IsEquiv {\Sigma (rho : r ~> phi dright dright) (const {SliceCat (phi dright dright)} (r,rho) ~> sliceSquare phi dright)} (\lam x => dmap UE x.2)
+                     (IsEquiv.trans (esigma-right _ \lam rho => terminal-product.cotri-equiv {SliceCat X} (r,rho) (dpath psi))
+                                    (SliceCat.dom-equiv r (psi dleft dleft)))
+              | base-equiv (r : C) : IsEquiv {\Sigma (rho : r ~> X) (const {SliceCat X} (r,rho) ~> psi dright)} (\lam x => dmap UE x.2)
                 => IsEquiv.leftFactor (const-ev0-equiv r (phi dright))
-                     (IsEquiv.trans (esigma-right _ \lam rho => const-ev0-equiv {SliceCat (phi dright dright)} (r,rho) (sliceSquare phi dright))
-                                    (SliceCat.dom-equiv r (sliceSquare phi dright dleft)))
+                     (IsEquiv.trans (esigma-right _ \lam rho => const-ev0-equiv {SliceCat X} (r,rho) (psi dright))
+                                    (SliceCat.dom-equiv r (psi dright dleft)))
               | F2-equiv (r : C) : IsEquiv (F2 r)
                 => IsEquiv.trans {_} {_} {_} {\lam (a : F2Dom r) => (((a.1, a.2.1), a.2.2) : \Sigma (x : F2Base r) (F2Fib r x))}
                      (inP \new QEquiv {
@@ -284,7 +289,7 @@
                         | ret_f a => idp
                         | f_sec b => idp
                       })
-                     (IsEquiv.trans (esigma-right _ \lam (x : F2Base r) => SliceCat.forget-cartesian (dpath \lam i => sliceSquare phi i dright) (r, x.1) (dpath \lam i => x.2 i dright))
+                     (IsEquiv.trans (esigma-right _ \lam (x : F2Base r) => SliceCat.forget-cartesian (dpath \lam i => psi i dright) (r, x.1) (dpath \lam i => x.2 i dright))
                                     (inP (qsigma-left (IsEquiv.toQEquiv (base-equiv r)))))
               | eqr (r : C) : IsEquiv (totD r) <-> IsEquiv (totalEquiv.total (ctmC r))
                 => IsEquiv.parallelEquiv (F1-equiv r) (F2-equiv r) (\lam _ => idp)
@@ -293,6 +298,10 @@
                                  ((eqr r.1).2 ((totalEquiv (ctmC r.1)).1 (pb r.1))) r.2) w,
              \lam pb r => (totalEquiv (ctmC r)).2 $ (eqr r).1 $
                            (totalEquiv \lam rho => totalEquiv.total (ctmD r rho)).1 \lam rho => (totalEquiv (ctmD r rho)).1 (pb (r,rho)))
+
+    -- | A square is a pullback square if and only if it is a pullback square in the slice over its bottom right corner.
+    \lemma slice-char {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) : IsPullbackSquare phi <-> IsPullbackSquare (sliceSquare phi)
+      => forget-char (sliceSquare phi)
 
     -- | A square is a pullback square if and only if its left and top sides form a product in the slice over its bottom right corner.
     \lemma product-char {C : \Cat} (phi : DI ->⁺ DI ->⁺ C)
@@ -420,3 +429,14 @@
           \lam (inP (s,p)) => \let r => (totalEquiv.totalFiber (\lam (sig : DI ->⁺ C) => bottom {C} {sig}) sig t).f (cospanOf-equiv.total-qequiv s, p)
                               \in inP (r.1, r.2))
   }
+
+-- | The arrow of products induced by {w} is the base change of {w}.
+\lemma productMap-pullback {C : \Cat} {t : C} (tt : IsTerminal t) {a a' b p p' : C} {p1 : p ~> a} {p2 : p ~> b} {p1' : p' ~> a'} {p2' : p' ~> b}
+                           (pp : IsProduct p1 p2) (pp' : IsProduct p1' p2') (w : a ~> a')
+  : IsPullbackSquare (productMap-square pp pp' w)
+  => \let | f : dpath p1 ~> {DI ->⁺ C} dpath p1' => dpath \lam i j => productMap-square pp pp' w j i
+          | g : dpath p1' ~> {DI ->⁺ C} dpath (tt b).center => dpath \lam i j => squareOf p2' (tt a').center {(tt b).center} {p1'} (isContr=>isProp (tt p') _ _) i j
+          | gp : IsPullbackSquare g => (IsPullbackSquare.terminal-product _ tt).2 pp'
+          | fgp : IsPullbackSquare (comp f g) => (IsPullbackSquare.terminal-product _ tt).2 $
+              transportInv (\lam h => IsProduct p1 h) (dmap_comp (\lam (x : DI ->⁺ C) => x dleft) {_} {_} {_} {f} {g} *> IsProduct.pair-beta2 pp') pp
+     \in IsPullbackSquare.pullback-transpose (IsPullbackSquare.cancel gp fgp)

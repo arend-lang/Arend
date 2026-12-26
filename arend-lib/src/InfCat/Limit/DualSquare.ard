@@ -1,0 +1,169 @@
+{- | Opposites of squares, functorially.
+ -
+ -   {dualSquare} sends a square {phi} of {C} to a square of `Op C` with the opposite sides ({dualSquare-sides}, {dualSquare-cospan}).
+ -   * It commutes with functors: `OpFunc F` sends `dualSquare phi` to `dualSquare (F phi)` ({dualSquare-natural}).
+ -   * {phi} is a pushout square if and only if `dualSquare phi` is a pullback square ({dualSquare-char}),
+ -     and every pullback square of `Op C` is of this form ({pullback-dualSquare}).
+ -   Consequently, {F} preserves a pushout square if and only if `OpFunc F` preserves the opposite pullback square ({dualSquare-preserve}),
+ -   and {F} preserves pushout squares if and only if `OpFunc F` preserves pullback squares ({preserves-pushouts-op}).
+ -
+ -   Construction. The square {opSquare} also has these sides, but comparing its 2-cells along functors requires coherences for {opArr-comp}.
+ -   We avoid them by lifting {phi} to the coslice under its top left corner. The opposite of the lift is a square whose bottom right corner is terminal,
+ -   and such squares are determined by their left and top sides ({terminal-square-path}). Then {dualSquare} is its projection to `Op C`.
+ -   This projection is a right fibration ({OpFunc-forget-rightFib}), so it preserves and reflects pullback squares ({rightFib-pullback-char}).
+ -}
+
+\import Equiv
+\import InfCat.Basics
+\import InfCat.Coslice
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Fibration.Covariant.LeftFib
+\import InfCat.Fibration.Covariant.FreeLeft
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.Pullback.PullbackRightFib
+\import InfCat.Limit.Pushout
+\import InfCat.Limit.PushoutOp
+\import InfCat.Limit.Terminal
+\import InfCat.Opposite
+\import InfCat.Opposite.Fibration
+\import InfCat.Opposite.Square
+\import InfCat.Paths
+\import InfCat.Slice
+\import InfCat.Square
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Paths
+\import Paths.Meta
+
+-- | Two arrows with a common source.
+\type SideData (C : \Cat) => \Sigma (a b c : C) (a ~> b) (a ~> c)
+
+-- | The top and left sides of a square.
+\func sideData {C : \Cat} (phi : DI ->⁺ DI ->⁺ C) : SideData C
+  => (phi dleft dleft, phi dright dleft, phi dleft dright, dpath \lam i => phi i dleft, dpath (phi dleft))
+
+-- | Squares whose bottom right corner is terminal are determined by their top and left sides.
+\sfunc terminal-square-path {C : \Cat} {phi psi : DI ->⁺ DI ->⁺ C} (pt : IsTerminal (phi dright dright)) (qt : IsTerminal (psi dright dright))
+  (e : sideData phi = sideData psi) : phi = psi
+  => aux e ((phi dright dright, pt), (dpath (phi dright), (dpath \lam i => phi i dright, dpath \lam i => dpath (phi i))))
+           ((psi dright dright, qt), (dpath (psi dright), (dpath \lam i => psi i dright, dpath \lam i => dpath (psi i))))
+  \where \private {
+    -- | The remaining data of a square with a terminal bottom right corner.
+    \func Rest {C : \Cat} (s : SideData C)
+      => \Sigma (d : \Sigma (d : C) (IsTerminal d)) (\Sigma (r : s.2 ~> d.1) (\Sigma (b : s.3 ~> d.1) (DPath (\lam i => s.4 i ~> b i) s.5 r)))
+
+    \lemma rest-isProp {C : \Cat} (s : SideData C) : isProp (Rest s)
+      => isContr'=>isProp \lam (x : Rest s) =>
+           sigma-Contr (isProp=>isContr {\Sigma (d : C) (IsTerminal d)} (\lam d d' => ext (terminal-unique d.2 d'.2)) x.1) \lam (d : \Sigma (d : C) (IsTerminal d)) =>
+             sigma-Contr (d.2 s.2) \lam r => sigma-Contr (d.2 s.3) \lam (b : s.3 ~> d.1) =>
+               Contr.Contr_QEquiv (symQEquiv (square-equiv s.4 b {r} {s.5})) (isProp=>PathContr _ (isContr=>isProp (d.2 s.1)) _ _)
+
+    \func toSquare {C : \Cat} {s : SideData C} (x : Rest s) : DI ->⁺ DI ->⁺ C
+      => \lam i j => x.2.2.2 i j
+
+    \sfunc aux {C : \Cat} {s t : SideData C} (e : s = t) (x : Rest s) (y : Rest t) : toSquare x = toSquare y \elim e
+      | idp => pmap toSquare (rest-isProp s x y)
+  }
+
+-- | The sides of the opposite of a square.
+\func opSideData.{u} {C : \Cat u} (phi : DI ->⁺ DI ->⁺ C) : SideData (Op C)
+  => (Op.toOp (phi dright dright), Op.toOp (phi dleft dright), Op.toOp (phi dright dleft), opArr (dpath \lam i => phi i dright), opArr (dpath (phi dright)))
+
+-- | The projection of the opposite of a coslice is a right fibration.
+\lemma OpFunc-forget-rightFib.{u} {C : \Cat u} (x : C) : IsRightFib (Fibers (OpFunc (\lam (s :⁺ \Sigma⁺ (c : C) (x ~> c)) => s.1)))
+  => opFunc-rightFib (leftFib-total (hom-leftFib x))
+
+-- | The opposite of a square.
+\func dualSquare.{u} {C : \Cat u} (phi : DI ->⁺ DI ->⁺ C) (i j :⁺ DI) : Op C
+  => OpFunc (\lam (s :⁺ \Sigma⁺ (c : C) (phi dleft dleft ~> c)) => s.1) (opSquare (\lam i j => IsPushoutSquare.cosliceSquare phi i j) i j)
+
+-- | A square is a pushout square if and only if its opposite is a pullback square.
+\lemma dualSquare-char.{u} {C : \Cat u} (phi : DI ->⁺ DI ->⁺ C) : IsPushoutSquare phi <-> IsPullbackSquare (dualSquare phi)
+  => IsPushoutSquare.coslice-char phi `<->trans` opSquare-pushout (IsPushoutSquare.cosliceSquare phi) `<->trans` rightFib-pullback-char (OpFunc-forget-rightFib (phi dleft dleft))
+
+-- | Opposites of squares commute with functors.
+\sfunc dualSquare-natural.{u} {C D : \Cat u} (F : C ->⁺ D) (phi : DI ->⁺ DI ->⁺ C)
+  : (\lam i j => OpFunc F (dualSquare phi i j)) = {DI ->⁺ DI ->⁺ Op D} dualSquare (\lam i j => F (phi i j))
+  => \let | Phi (i j :⁺ DI) : \Sigma⁺ (c : C) (phi dleft dleft ~> c) => IsPushoutSquare.cosliceSquare phi i j
+          | Fx (s :⁺ \Sigma⁺ (c : C) (phi dleft dleft ~> c)) : \Sigma⁺ (d : D) (F (phi dleft dleft) ~> d) => (F s.1, dmap F s.2)
+          | p : (\lam i j => OpFunc Fx (opSquare Phi i j)) = {DI ->⁺ DI ->⁺ Op (\Sigma⁺ (d : D) (F (phi dleft dleft) ~> d))} opSquare (\lam i j => Fx (Phi i j))
+              => terminal-square-path (transportInv IsTerminal (pmap (OpFunc Fx) (opSquare-corner Phi) *> OpFunc_toOp Fx _) (initial-op.1 (CosliceCat.initial-contr {D} {F (phi dleft dleft)})))
+                                      (transportInv IsTerminal (opSquare-corner _) (initial-op.1 (CosliceCat.initial-contr {D} {F (phi dleft dleft)})))
+                                      (pmap (mapSides (OpFunc Fx)) (opSquare-sides Phi) *> opSideData-natural Fx Phi *> inv (opSquare-sides (\lam i j => Fx (Phi i j))))
+     \in funExt+ (\lam i => funExt+ \lam j => inv OpFunc-comp *> OpFunc-comp {_} {_} {_} {Fx} {\lam (s :⁺ \Sigma⁺ (d : D) (F (phi dleft dleft) ~> d)) => s.1})
+        *> pmap (\lam (psi : DI ->⁺ DI ->⁺ Op (\Sigma⁺ (d : D) (F (phi dleft dleft) ~> d))) => \lam i j =>⁺ OpFunc (\lam (s :⁺ \Sigma⁺ (d : D) (F (phi dleft dleft) ~> d)) => s.1) (psi i j)) p
+  \where {
+    -- | The sides of {opSquare}.
+    \sfunc opSquare-sides.{v} {C : \Cat v} (phi : DI ->⁺ DI ->⁺ C) : sideData (opSquare phi) = opSideData phi
+      => pmap sideData (\peval opSquare phi)
+         *> pmap (\lam (s : (square-char (Op C)).D) => ((s.1,s.2,s.3,s.5,s.7) : SideData (Op C))) ((square-char (Op.{v} C)).f_finv (opSquare.opData (square-char C phi)))
+
+    -- | The images of the sides under {OpFunc}.
+    \sfunc opSideData-natural.{v} {C D : \Cat v} (F : C ->⁺ D) (phi : DI ->⁺ DI ->⁺ C)
+      : mapSides (OpFunc F) (opSideData phi) = opSideData (\lam i j => F (phi i j))
+      => sides-path (OpFunc_toOp F _) (OpFunc_toOp F _) (OpFunc_toOp F _) (opArr-OpFunc F (dpath \lam i => phi i dright)) (opArr-OpFunc F (dpath (phi dright)))
+
+    \func mapSides {C D : \Cat} (G : C ->⁺ D) (s : SideData C) : SideData D
+      => (G s.1, G s.2, G s.3, dmap G s.4, dmap G s.5)
+
+    \private \sfunc sides-path {A : \Cat} {a a' b b' c c' : A} {u : a ~> b} {v : a ~> c} {u' : a' ~> b'} {v' : a' ~> c'} (p : a = a') (q : b = b') (r : c = c')
+      (e : comp (=_~> (inv p)) (comp u (=_~> q)) = u') (d : comp (=_~> (inv p)) (comp v (=_~> r)) = v') : (a,b,c,u,v) = {SideData A} (a',b',c',u',v') \elim p, q, r
+      | idp, idp, idp => path \lam i => (a, b, c, (inv (comp_idd-left *> comp_idd-right) *> e) i, (inv (comp_idd-left *> comp_idd-right) *> d) i)
+
+    -- | The bottom right corner of {opSquare}.
+    \sfunc opSquare-corner.{v} {C : \Cat v} (phi : DI ->⁺ DI ->⁺ C) : opSquare phi dright dright = Op.toOp (phi dleft dleft)
+      => pmap (\lam (psi : DI ->⁺ DI ->⁺ Op C) => psi dright dright) (\peval opSquare phi)
+  }
+
+-- | The top and left sides of the opposite of a square are the opposites of the bottom and right sides.
+\sfunc dualSquare-sides.{u} {C : \Cat u} (phi : DI ->⁺ DI ->⁺ C) : sideData (dualSquare phi) = opSideData phi
+  => \let | q (s :⁺ \Sigma⁺ (c : C) (phi dleft dleft ~> c)) : C => s.1
+          | Phi (i j :⁺ DI) : \Sigma⁺ (c : C) (phi dleft dleft ~> c) => IsPushoutSquare.cosliceSquare phi i j
+     \in pmap (dualSquare-natural.mapSides (OpFunc q)) (dualSquare-natural.opSquare-sides Phi) *> dualSquare-natural.opSideData-natural q Phi
+
+-- | The right and bottom sides of the opposite of a square are the opposites of the left and top sides.
+\func opCospanData.{u} {C : \Cat u} (phi : DI ->⁺ DI ->⁺ C) : \Sigma (sig : DI ->⁺ Op C) (SliceCat (sig dright))
+  => (\lam j => opArr (dpath (phi dleft)) j, (Op.toOp (phi dright dleft), opArr (dpath \lam i => phi i dleft)))
+
+\sfunc dualSquare-cospan.{u} {C : \Cat u} (phi : DI ->⁺ DI ->⁺ C) : IsPullbackSquare.cospanData (dualSquare phi) = opCospanData phi
+  => \let | q (s :⁺ \Sigma⁺ (c : C) (phi dleft dleft ~> c)) : C => s.1
+          | Phi (i j :⁺ DI) : \Sigma⁺ (c : C) (phi dleft dleft ~> c) => IsPushoutSquare.cosliceSquare phi i j
+     \in pmap (\lam (t : \Sigma (sig : DI ->⁺ Op (\Sigma⁺ (c : C) (phi dleft dleft ~> c))) (SliceCat (sig dright))) =>
+                ((\lam j => OpFunc q (t.1 j), (OpFunc q t.2.1, dmap (OpFunc q) t.2.2)) : \Sigma (sig : DI ->⁺ Op C) (SliceCat (sig dright)))) (opSquare-cospan Phi)
+        *> cospan-path (OpFunc_toOp q _) (OpFunc_toOp q _) (OpFunc_toOp q _) (opArr-OpFunc q (dpath (Phi dleft))) (opArr-OpFunc q (dpath \lam i => Phi i dleft))
+  \where {
+    \sfunc opSquare-cospan.{v} {C : \Cat v} (phi : DI ->⁺ DI ->⁺ C) : IsPullbackSquare.cospanData (opSquare phi) = opCospanData phi
+      => pmap IsPullbackSquare.cospanData (\peval opSquare phi)
+         *> pmap (\lam (s : (square-char (Op C)).D) => ((\lam j => s.6 j, (s.3, s.8)) : \Sigma (sig : DI ->⁺ Op C) (SliceCat (sig dright))))
+                 ((square-char (Op.{v} C)).f_finv (opSquare.opData (square-char C phi)))
+
+    \private \sfunc cospan-path {A : \Cat} {b b' c c' d d' : A} {g : b ~> d} {h : c ~> d} {g' : b' ~> d'} {h' : c' ~> d'} (q : b = b') (r : c = c') (p : d = d')
+      (e : comp (=_~> (inv q)) (comp g (=_~> p)) = g') (k : comp (=_~> (inv r)) (comp h (=_~> p)) = h')
+      : (\lam j => g j, (c, h)) = {\Sigma (sig : DI ->⁺ A) (SliceCat (sig dright))} (\lam j => g' j, (c', h')) \elim q, r, p
+      | idp, idp, idp => path \lam i => (\lam j => (inv (comp_idd-left *> comp_idd-right) *> e) i j, (c, (inv (comp_idd-left *> comp_idd-right) *> k) i))
+  }
+
+-- | Every pullback square of `Op C` is the opposite of a pushout square.
+\lemma pullback-dualSquare.{u} {C : \Cat u} {psi : DI ->⁺ DI ->⁺ Op C} (pb : IsPullbackSquare psi)
+  : ∃ (phi : DI ->⁺ DI ->⁺ C) (IsPushoutSquare phi) (dualSquare phi = {DI ->⁺ DI ->⁺ Op C} psi)
+  => \let | phi => IsEquiv.ret (opSquare-equiv {C}) psi
+          | e : opSquare phi = psi => IsEquiv.f_ret opSquare-equiv
+          | po : IsPushoutSquare phi => (opSquare-pushout phi).2 (transportInv (\lam (s : DI ->⁺ DI ->⁺ Op C) => IsPullbackSquare s) e pb)
+     \in inP (phi, po, pmap (\lam (s : \Sigma (s : DI ->⁺ DI ->⁺ Op C) (IsPullbackSquare s)) => s.1)
+          (((IsPullbackSquare.cospanOf-emb {Op C}).isEmb (\lam i j => dualSquare phi i j, (dualSquare-char phi).1 po) (\lam i j => psi i j, pb)).sec
+             (dualSquare-cospan phi *> inv (dualSquare-cospan.opSquare-cospan phi) *> pmap IsPullbackSquare.cospanData e)))
+
+-- | {F} sends a square to a pushout square if and only if `OpFunc F` sends its opposite to a pullback square.
+\lemma dualSquare-preserve.{u} {C D : \Cat u} (F : C ->⁺ D) (phi : DI ->⁺ DI ->⁺ C)
+  : IsPushoutSquare (\lam i j => F (phi i j)) <-> IsPullbackSquare (\lam i j => OpFunc F (dualSquare phi i j))
+  => transportInv (\lam (s : DI ->⁺ DI ->⁺ Op D) => IsPushoutSquare (\lam i j => F (phi i j)) <-> IsPullbackSquare s) (dualSquare-natural F phi) (dualSquare-char \lam i j => F (phi i j))
+
+-- | {F} preserves pushout squares if and only if `OpFunc F` preserves pullback squares.
+\lemma preserves-pushouts-op.{u} {C D : \Cat u} (F : C ->⁺ D)
+  : (\Pi {phi : DI ->⁺ DI ->⁺ C} -> IsPushoutSquare phi -> IsPushoutSquare (\lam i j => F (phi i j)))
+    <-> (\Pi {psi : DI ->⁺ DI ->⁺ Op C} -> IsPullbackSquare psi -> IsPullbackSquare (\lam i j => OpFunc F (psi i j)))
+  => (\lam h {psi} pb => \case pullback-dualSquare pb \with {
+        | inP (phi,po,e) => transport (\lam (s : DI ->⁺ DI ->⁺ Op C) => IsPullbackSquare (\lam i j => OpFunc F (s i j))) e ((dualSquare-preserve F phi).1 (h po))
+      }, \lam h {phi} po => (dualSquare-preserve F phi).2 (h ((dualSquare-char phi).1 po)))

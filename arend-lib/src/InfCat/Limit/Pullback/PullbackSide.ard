@@ -1,0 +1,41 @@
+{- | Sides of pullback squares.
+ -
+ -   The base change of an isomorphism is an isomorphism ({pullback-top-iso}).
+ -   Commutative squares over the cospan of a pullback square merely factor through it ({pullback-factor}).
+ -}
+
+\import Equiv
+\import InfCat.Arrows
+\import InfCat.Basics
+\import InfCat.Limit.Pullback
+\import InfCat.Limit.SquareHom
+\import InfCat.Rezk
+\import InfCat.Square
+\import Logic
+\import Logic.Meta
+\import Paths
+
+-- | If the bottom side of a pullback square is an isomorphism, then so is its top side.
+\lemma pullback-top-iso {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare phi) (bi : IsIso (dpath \lam i => phi i dright))
+  : IsIso (dpath \lam i => phi i dleft)
+  => postcomp-equiv=>iso \lam r => pullbackAt-postcomp-equiv {C} {phi} {r} (pb r) (comp-iso-right-equiv bi)
+
+-- | Arrows to the right and bottom sides of a pullback square that form a commutative square merely factor through its top left corner.
+\lemma pullback-factor {C : \Cat} {phi : DI ->⁺ DI ->⁺ C} (pb : IsPullbackSquare phi) {r : C} (f : r ~> phi dright dleft) (g : r ~> phi dleft dright)
+                       (e : comp f (dpath (phi dright)) = comp g (dpath \lam i => phi i dright))
+  : ∃ (h : r ~> phi dleft dleft) (comp h (dpath \lam i => phi i dleft) = f) (comp h (dpath (phi dleft)) = g)
+  => \let | E => const-ev0-equiv r (phi dright)
+          | w : const r ~> phi dright => IsEquiv.ret E f
+          | wf : dmap (\lam (F : DI ->⁺ C) => F dleft) w = f => IsEquiv.f_ret E
+          | w1 : comp g (dpath \lam i => phi i dright) = dmap (\lam (F : DI ->⁺ C) => F dright) w
+            => inv e *> pmap (comp __ (dpath (phi dright))) (inv wf) *> inv (const-target {C} {r} {phi dright} w)
+     \in \case IsEquiv.isSurj (pb r w) (g, comp-char.conv w1) \with {
+       | inP (s, q) => inP (dmap (\lam (F : DI ->⁺ C) => F dleft) s.1,
+                            inv (dmap_comp (\lam (F : DI ->⁺ C) => F dleft)) *> pmap (dmap (\lam (F : DI ->⁺ C) => F dleft)) (comp-char s.2) *> wf,
+                            inv (const-target {C} {r} {phi dleft} s.1) *> pmap __.1 q)
+     }
+  \where
+    -- | The target component of an arrow from a constant arrow is the composite of its source component.
+    \sfunc const-target {C : \Cat} {r : C} {Y : DI ->⁺ C} (w : const r ~> Y)
+      : dmap (\lam (F : DI ->⁺ C) => F dright) w = comp (dmap (\lam (F : DI ->⁺ C) => F dleft) w) (dpath Y)
+      => inv comp_idd-left *> ~>-natural {DI} {C} {\lam _ => r} {Y} (\lam j => dpath \lam i => w i j) {dleft} {dright} {dpath \lam i => i}

@@ -1,4 +1,7 @@
-{- | Whitehead's principle, the HoTT book, Section 8.8. -}
+{- | Whitehead's principle, the HoTT book, Section 8.8.
+ -
+ -   The principle itself is an axiom in {Homotopy.Whitehead.Classical}.
+ -}
 
 \import Equiv
 \import Function
@@ -12,11 +15,6 @@
 
 \type WhiteheadPrinciple.{u} : \Prop
   => \Pi {A B : \Type u} (f : A -> B) -> IsInfinityConnectedMap f -> IsEquiv f
-
-\lemma whiteheadWithPrinciple.{u} (W : WhiteheadPrinciple.{u}) {A B : \Type u} (f : A -> B)
-                                  (h : IsWeakHomotopyEquivalence f)
-  : IsEquiv f
-  => W f (propExt.dir (weakEquivalence-iff-infinityConnected f) h)
 
 \type IsHypercomplete.{u} (Z : \Type u) : \Prop
   => \Pi {A B : \Type u} (f : A -> B) -> IsInfinityConnectedMap f -> IsEquiv {B -> Z} {A -> Z} (-o f)

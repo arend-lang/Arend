@@ -1,0 +1,79 @@
+{- | Functors for which many arrows are cartesian.
+ -
+ -   Every arrow is cartesian for a fully faithful functor ({ffMap-cartesianArrow}) and for the projection of a right fibration
+ -   ({rightFib-cartesianArrow}). Cartesian arrows are compatible with composition of functors ({cartesianArrow-funComp}, {cartesianArrow-funCancel}).
+ -}
+
+\import Equiv
+\import Equiv.Sigma
+\import Function.Meta
+\import InfCat.Basics
+\import InfCat.Fibration.Contravariant.CartesianMap
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.FullyFaithful
+\import Logic
+\import Logic.Unique
+\import Meta
+\import Paths
+
+-- | An arrow is cartesian for a composite if it is cartesian for the first functor, and its image is cartesian for the second one.
+\lemma cartesianArrow-funComp {E D A : \Cat} {p : E ->⁺ D} {q : D ->⁺ A} {e e' : E} {u : e ~> e'}
+  (pc : IsCartesianArrow p u) (qc : IsCartesianArrow q (dmap p u)) : IsCartesianArrow (\lam x => q (p x)) u
+  => \lam x w => IsEquiv.trans (pc x w) (qc (p x) (dmap p w))
+
+-- | An arrow is cartesian for the first functor if it is cartesian for the composite, and its image is cartesian for the second one.
+\lemma cartesianArrow-funCancel {E D A : \Cat} {p : E ->⁺ D} {q : D ->⁺ A} {e e' : E} {u : e ~> e'}
+  (qc : IsCartesianArrow q (dmap p u)) (qpc : IsCartesianArrow (\lam x => q (p x)) u) : IsCartesianArrow p u
+  => \lam x w => IsEquiv.leftFactor {_} {_} {_} {cotriangle-map p u w} {cotriangle-map q (dmap p u) (dmap p w)} (qc (p x) (dmap p w)) (qpc x w)
+
+-- | Every arrow is cartesian for a fully faithful functor.
+\lemma ffMap-cartesianArrow {E A : \Cat} {f : E ->⁺ A} (ff : IsFFMap f) {e e' : E} (u : e ~> e') : IsCartesianArrow f u
+  => \lam x w => IsEquiv.trans (esigma-right _ \lam k => IsFFMap.squares ff k u idd w) (inP (qsigma-left (IsEquiv.toQEquiv (ff x e))))
+
+-- | Every arrow is cartesian for the projection of a right fibration: summing over the points over `x`, both sides of {cotriangle-map} are arrows into the source of {u}.
+\lemma rightFib-cartesianArrow {A : \Cat} {B : A ->⁺ \Cat} (Bf : IsRightFib B) {y z : \Sigma⁺ (a : A) (B a)} (u : y ~> z)
+  : IsCartesianArrow (\lam (s :⁺ \Sigma⁺ (a : A) (B a)) => s.1) u
+  => \lam r w => fiberwiseEquiv (dom-equiv Bf r.1 z)
+                   (\lam a => cotriangle-map (\lam (s :⁺ \Sigma⁺ (a : A) (B a)) => s.1) u a.2)
+                   (IsEquiv.leftFactor proj-equiv (IsEquiv.trans total-equiv (dom-equiv Bf r.1 y)))
+                   (r.2, w)
+  \where {
+    \lemma rightFib-lift-contr {A : \Cat} {B : A ->⁺ \Cat} (Bf : IsRightFib B) {r a : A} (k : r ~> a) (b' : B a)
+      : Contr (\Sigma (b : B r) (DPath (\lam i => B (k i)) b b'))
+      => \let | c => Bf (r, a, k, b')
+              | F (l : ContLift B (r, a, k, b')) : \Sigma (b : B r) (DPath (\lam i => B (k i)) b b') => (l.1, l.2)
+         \in Contr.make (F c.center) \lam u => pmap F (c.contraction (u.1, u.2))
+
+    -- | Arrows from points over {r} to {y} are arrows from {r} to the projection of {y}.
+    \lemma dom-equiv {A : \Cat} {B : A ->⁺ \Cat} (Bf : IsRightFib B) (r : A) (y : \Sigma⁺ (a : A) (B a))
+      : IsEquiv {\Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} y)} {r ~> y.1} (\lam a => dpath \lam i => (a.2 i).1)
+      => inP $ later (\new QEquiv {\Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} y)} {\Sigma (k : r ~> y.1) (\Sigma (b : B r) (DPath (\lam i => B (k i)) b y.2))} {
+           | f a => (dpath \lam i => (a.2 i).1, (a.1, dpath \lam i => (a.2 i).2))
+           | ret t => (t.2.1, dpath \lam i => (t.1 i, t.2.2 i))
+           | ret_f a => idp
+           | f_sec t => idp
+         }) `transQEquiv` contr-right \lam k => rightFib-lift-contr Bf k y.2
+
+    \lemma proj-equiv {A : \Cat} {B : A ->⁺ \Cat} {y z : \Sigma⁺ (a : A) (B a)} {u : y ~> z} {r : A}
+      : IsEquiv {\Sigma (w' : r ~> z.1) (\Sigma (g : r ~> y.1) (DPath (\lam i => g i ~> w' i) idd (dpath \lam i => (u i).1)))} {r ~> y.1} (\lam t => t.2.1)
+      => inP $ later (\new QEquiv {\Sigma (w' : r ~> z.1) (\Sigma (g : r ~> y.1) (DPath (\lam i => g i ~> w' i) idd (dpath \lam i => (u i).1)))}
+                                  {\Sigma (g : r ~> y.1) (\Sigma (w' : r ~> z.1) (DPath (\lam i => g i ~> w' i) idd (dpath \lam i => (u i).1)))} {
+           | f t => (t.2.1, (t.1, t.2.2))
+           | ret t => (t.2.1, (t.1, t.2.2))
+           | ret_f t => idp
+           | f_sec t => idp
+         }) `transQEquiv` contr-right (\lam g => segal-contr g (dpath \lam i => (u i).1))
+
+    \lemma total-equiv {A : \Cat} {B : A ->⁺ \Cat} {y z : \Sigma⁺ (a : A) (B a)} {u : y ~> z} {r : A}
+      : IsEquiv {\Sigma (a : \Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} z))
+                        (\Sigma (k : (r,a.1) ~> {\Sigma⁺ (a : A) (B a)} y) (DPath (\lam i => k i ~> a.2 i) idd u))}
+                {\Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} y)}
+                (\lam s => (s.1.1, s.2.1))
+      => inP $ later (\new QEquiv {\Sigma (a : \Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} z)) (\Sigma (k : (r,a.1) ~> {\Sigma⁺ (a : A) (B a)} y) (DPath (\lam i => k i ~> a.2 i) idd u))}
+                                  {\Sigma (s : \Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} y)) (\Sigma (w : (r,s.1) ~> {\Sigma⁺ (a : A) (B a)} z) (DPath (\lam i => s.2 i ~> {\Sigma⁺ (a : A) (B a)} w i) idd u))} {
+           | f s => ((s.1.1, s.2.1), (s.1.2, s.2.2))
+           | ret t => ((t.1.1, t.2.1), (t.1.2, t.2.2))
+           | ret_f s => idp
+           | f_sec t => idp
+         }) `transQEquiv` contr-right (\lam (s : \Sigma (b : B r) ((r,b) ~> {\Sigma⁺ (a : A) (B a)} y)) => segal-contr {\Sigma⁺ (a : A) (B a)} {r,s.1} s.2 u)
+  }

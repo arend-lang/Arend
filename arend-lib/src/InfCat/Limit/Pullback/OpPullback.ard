@@ -20,7 +20,7 @@
 \import InfCat.Fibration.Univalence.Straightening
 \import InfCat.Interval
 \import InfCat.Limit.Pullback
-\import InfCat.Limit.PullbackFun
+\import InfCat.Limit.Pullback.PullbackFun
 \import InfCat.Opposite
 \import InfCat.Opposite.Square
 \import Logic

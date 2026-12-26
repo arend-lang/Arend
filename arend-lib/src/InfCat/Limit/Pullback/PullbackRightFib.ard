@@ -1,0 +1,39 @@
+{- | Right fibrations preserve and reflect pullback squares ({rightFib-pullback-char}).
+ -
+ -   Proof. A right fibration `q : E ->⁺ A` induces equivalences of slices ({rightFib-slice-hequiv}),
+ -   and being a pullback square can be checked in the slice over the bottom right corner ({IsPullbackSquare.slice-char}).
+ -}
+
+\import Equiv
+\import InfCat.Basics
+\import InfCat.Fibration.Categorical
+\import InfCat.Fibration.Contravariant.RightFib
+\import InfCat.Functor.Equiv
+\import InfCat.Functor.FullyFaithful
+\import InfCat.Functor.Reflect
+\import InfCat.Limit.Pullback
+\import Logic
+
+-- | The forgetful functor of a slice is a right fibration.
+\lemma slice-forget-rightFib {C : \Cat} (x : C) : IsRightFib (Fibers (\lam (s :⁺ \Sigma⁺ (c : C) (c ~> x)) => s.1))
+  => rightFib-total (hom-rightFib x)
+
+-- | A right fibration induces equivalences of slices.
+\lemma rightFib-slice-hequiv {E A : \Cat} {q : E ->⁺ A} (qf : IsRightFib (Fibers q)) (x : E)
+  : IsHEquiv {\Sigma⁺ (y : E) (y ~> x)} {\Sigma⁺ (a : A) (a ~> q x)} (\lam w => (q w.1, dmap q w.2))
+  => rightFib-ob-equiv (rightFib-cancel {_} {_} {_} {\lam (w :⁺ \Sigma⁺ (y : E) (y ~> x)) => ((q w.1, dmap q w.2) : \Sigma⁺ (a : A) (a ~> q x))}
+                          (slice-forget-rightFib (q x)) (rightFib-comp (slice-forget-rightFib x) qf))
+                       (IsEquiv.trans (inP (slice-pairs x)) (IsEquiv.trans (rightFib-slice-char.1 qf x) (inP (symQEquiv (slice-pairs (q x))))))
+  \where
+    -- | Objects of the slice as pairs.
+    \private \func slice-pairs {C : \Cat} (x : C) : QEquiv {\Sigma⁺ (y : C) (y ~> x)} {\Sigma (y : C) (y ~> x)} (\lam w => (w.1,w.2)) \cowith
+      | ret w => (w.1,w.2)
+      | ret_f _ => idp
+      | f_sec _ => idp
+
+-- | A right fibration preserves and reflects pullback squares.
+\lemma rightFib-pullback-char {E A : \Cat} {q : E ->⁺ A} (qf : IsRightFib (Fibers q)) {psi : DI ->⁺ DI ->⁺ E}
+  : IsPullbackSquare psi <-> IsPullbackSquare (\lam i j => q (psi i j))
+  => \let e => rightFib-slice-hequiv qf (psi dright dright)
+     \in (\lam pb => (IsPullbackSquare.slice-char (\lam i j => q (psi i j))).2 (hequiv-preserves-pullback e ((IsPullbackSquare.slice-char psi).1 pb)),
+          \lam pb => (IsPullbackSquare.slice-char psi).2 (ff-reflects-pullback (ff-surj-equiv.2 e).1 ((IsPullbackSquare.slice-char (\lam i j => q (psi i j))).1 pb)))

@@ -106,6 +106,31 @@
        \lam s => \have l => FullSubCat.isMax {C} {P} {T} {s.1} s.2
                  \in inP (l.1, ext (ext l.2))
 
+-- | The functor between full subcategories induced by a functor compatible with the predicates.
+\func fullSub-map {C D : \Cat} (f : C ->⁺ D) {P : C -> \Prop} {Q : D -> \Prop} (h : \Pi {x : C} -> P x -> Q (f x)) (x :⁺ FullSubCat P) : FullSubCat Q
+  => (FullSubCat.isMax {D} {Q} {FullSubCat P} {\lam x => f (FullSubCat.inc x)} \lam x => h (FullSubCat.inc-con {C} {P} {x})).1 x
+  \where {
+    \protected \sfunc char {C D : \Cat} (f : C ->⁺ D) {P : C -> \Prop} {Q : D -> \Prop} (h : \Pi {x : C} -> P x -> Q (f x)) (x :⁺ FullSubCat P)
+      : FullSubCat.inc (fullSub-map f h x) = f (FullSubCat.inc x)
+      => (FullSubCat.isMax {D} {Q} {FullSubCat P} {\lam x => f (FullSubCat.inc x)} \lam x => h (FullSubCat.inc-con {C} {P} {x})).2 x
+
+    -- | The induced functor is an equivalence if {f} is fully faithful, reflects the predicates, and reaches all objects satisfying {Q}.
+    \protected \lemma isEquiv {C D : \Cat} {f : C ->⁺ D} (ff : IsFFMap f) {P : C -> \Prop} {Q : D -> \Prop} (h : \Pi {x : C} -> P x -> Q (f x))
+                             (r : \Pi {x : C} -> Q (f x) -> P x) (s : \Pi {y : D} -> Q y -> ∃ (x : C) (f x = y)) : IsHEquiv (fullSub-map f h)
+      => isEquiv-at {C} {D} {\lam x => f x} {P} {Q} h (\lam {x} {y} _ _ => ff x y) \lam {y} Qy => \case s Qy \with {
+           | inP (x,p) => inP (x, r (transportInv Q {f x} {y} p Qy), p)
+         }
+
+    -- | The induced functor is an equivalence if {f} is fully faithful on objects satisfying {P} and every object satisfying {Q} is the image of such an object.
+    \protected \lemma isEquiv-at {C D : \Cat} {f : C ->⁺ D} {P : C -> \Prop} {Q : D -> \Prop} (h : \Pi {x : C} -> P x -> Q (f x))
+                                (ff : \Pi {x y : C} -> P x -> P y -> IsEquiv {x ~> y} {f x ~> f y} (dmap f)) (s : \Pi {y : D} -> Q y -> ∃ (x : C) (P x) (f x = y)) : IsHEquiv (fullSub-map f h)
+      => ff-surj-equiv.1 (ffMap-leftFactor FullSubCat.inc-ff $ transportInv IsFFMap (funExt+ (char f h)) \lam x y =>
+                            IsEquiv.trans (FullSubCat.inc-ff x y) (ff (FullSubCat.inc-con {C} {P} {x}) (FullSubCat.inc-con {C} {P} {y})),
+           \lam y => \case s (FullSubCat.inc-con {D} {Q} {y}) \with {
+             | inP (x,Px,p) => inP (FullSubCat.make x Px, ((IsFFMap.isObEmbedding FullSubCat.inc-ff).isEmb _ _).sec (char f h _ *> p))
+           })
+  }
+
 -- | The projection of the full subcategory on a \Sigma-type to the base.
 \func subProj {A : \Cat} {Q : A ->⁺ \Cat} (P : \Sigma⁺ (a : A) (Q a) -> \Prop) (x :⁺ FullSubCat P) : A
   => (FullSubCat.inc x).1
