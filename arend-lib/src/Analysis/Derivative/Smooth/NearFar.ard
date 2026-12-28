@@ -1,0 +1,168 @@
+{- | Near/far covers of iterated spaces of arguments of difference quotients.
+ -
+ -   * {nearFar-derivInc}: if near/far sets of Cauchy covers are Cauchy for {i} ({NearFarCauchy}), then the same holds for {derivInc} `i`.
+ -   * {nearFar-open}: {NearFarCauchy} passes to open subsets with the structure {OpenCoverSpace};
+ -     together with {nearFar-sub}, this covers all relatively open subsets of arbitrary subsets of a topological module.
+ -
+ -   Proof. The covers of {S} with Cauchy near/far sets are the Cauchy covers of a precover space {NearFarSpace} `i`,
+ -   and {NearFarCauchy} says that the identity map `NearFarSpace i -> S` is a precover map.
+ -   The space {DerivSpace} `i` has the smallest structure for which the projections to `x`, `y`, `h`, and `a` are cover maps,
+ -   so it is enough to consider these projections. They are handled by {nearFar-transfer}:
+ -   if `x' = x + t u`, `h' = h + t k`, and `a' = a + t b`, then
+ -   `y' = x' + h' a' = y + t (u + k a + h b + t k b)`.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Ring
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth.Fat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+\open ClosurePrecoverSpace
+
+-- | The precover space of Cauchy covers of {S} with Cauchy near/far sets.
+\func NearFarSpace {R : TopField} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) : PrecoverSpace S
+  => ClosurePrecoverSpace (\lam C => \Sigma (S.isCauchy C) (isCauchy {DerivSpace i} (NearFar i C))) (\lam c => cauchy-cover c.1)
+  \where {
+    -- | A cover map is a precover map from {NearFarSpace} if preimages of Cauchy covers have Cauchy near/far sets.
+    \lemma toMap {R : TopField} {X : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} (f : CoverMap S T)
+                 (h : \Pi {D : Set (Set T)} -> isCauchy D -> isCauchy {DerivSpace i} (NearFar i (\lam U => ∃ (V : D) (U = f ^-1 V))))
+      : PrecoverMap (NearFarSpace i) T f \cowith
+      | func-cover Dc => closure (f.func-cover Dc, h Dc)
+
+    -- | Cauchy covers of {NearFarSpace} have Cauchy near/far sets.
+    \lemma toNearFar {R : TopField} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) {C : Set (Set S)} (Cc : isCauchy {NearFarSpace i} C)
+      : isCauchy {DerivSpace i} (NearFar i C)
+      => nearFar-closure __.2 Cc
+
+    -- | {NearFarCauchy} says that the identity map is a precover map from {NearFarSpace}.
+    \lemma fromId {R : TopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (f : PrecoverMap (NearFarSpace i) S (\lam x => x)) : NearFarCauchy i
+      => \lam Cc => NearFarSpace.toNearFar i $ closure-subset (f.func-cover Cc) \lam (inP (V,CV,p)) => rewrite p CV
+  }
+
+{- | Near/far covers pull back:
+ -   let {phi} be a cover map between the spaces of arguments over {j} and {i} such that
+ -   `phi (x,y,h,a) = (e x, e y, h, _)`. Then {e} is a precover map from {NearFarSpace} `j`.
+ -}
+\lemma nearFar-transfer {R : TopField} {X Y : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T Y} (N : NearFarCauchy i) (e : CoverMap T S)
+                        (phi : CoverMap (DerivSpace j) (DerivSpace i)) (px : \Pi (s : DerivSpace j) -> (phi s).1.1 = e s.1.1)
+                        (py : \Pi (s : DerivSpace j) -> (phi s).1.2.1 = e s.1.2.1) (ph : \Pi (s : DerivSpace j) -> (phi s).1.2.2.1 = s.1.2.2.1)
+  : PrecoverMap (NearFarSpace j) S e
+  => NearFarSpace.toMap e \lam {D} Dc => cauchy-refine (phi.func-cover (N Dc)) \lam {_} (inP (P,NP,idp)) => \case \elim NP \with {
+    | byLeft (inP (Z,Zo,inP (V,DV,ZV),hZ)) => inP (_, byLeft $ inP (e ^-1 Z, e.func-cont Zo, inP $ later (_, inP (V, DV, idp), \lam Zt => ZV Zt),
+                                                                   \lam {s} Ps => (transport Z (px s) (hZ Ps).1, transport Z (py s) (hZ Ps).2)), <=-refl)
+    | byRight (inP (Q,Qp,hQ)) => inP (_, byRight $ inP (Q, Qp, \lam {s} Ps => transport Q (ph s) (hQ Ps)), <=-refl)
+  }
+
+-- | Near/far sets are Cauchy for subsets with the induced structure.
+\lemma nearFar-sub {R : TopField} {X : TopLModule R} {Q : Set X} : NearFarCauchy {R} {X} (CoverTransfer-map {Total Q} {X} __.1)
+  => embedding-nearFar {R} {X} {CoverSub Q} {CoverTransfer-map {Total Q} {X} __.1} \lam Cc => Cc
+
+-- | Near/far sets are Cauchy for the whole module.
+\lemma nearFar-id {R : TopField} {X : TopLModule R} : NearFarCauchy (CoverMap.id {X})
+  => embedding-nearFar CoverMap.id-denseEmbedding.2
+
+-- | Near/far sets of Cauchy covers are Cauchy for the space of arguments of difference quotients.
+\lemma nearFar-derivInc {R : TopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (N : NearFarCauchy i) : NearFarCauchy (derivInc i)
+  => NearFarSpace.fromId $ \new PrecoverMap {
+       | func-cover => PrecoverMap.func-cover {PrecoverTransfer-univ {NearFarSpace (derivInc i)} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))} {Total (DerivSet i)} {\lam s => s} {__.1}
+           (ProductCoverSpace.tuple.precover {NearFarSpace (derivInc i)} {S} {ProductCoverSpace S (ProductCoverSpace R X)} near-x
+             (ProductCoverSpace.tuple.precover {NearFarSpace (derivInc i)} {S} {ProductCoverSpace R X} near-y
+               (ProductCoverSpace.tuple.precover {NearFarSpace (derivInc i)} {R} {X} near-h near-a)))}
+     }
+  \where \private {
+    \func SS : CoverSpace => DerivSpace (derivInc i)
+
+    \func px : CoverMap SS (DerivSpace i) => DerivSpace.proj-x (derivInc i)
+
+    \func py : CoverMap SS (DerivSpace i) => DerivSpace.proj-y (derivInc i)
+
+    \func pt : CoverMap SS R => DerivSpace.proj-h (derivInc i)
+
+    -- | The projections of the increment `(u,k,b)`.
+    \func pu : CoverMap SS X => ProductCoverSpace.proj1 {X} {ProductCoverSpace R X} CoverMap.∘ DerivSpace.proj-a (derivInc i)
+
+    \func pk : CoverMap SS R => ProductCoverSpace.proj1 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X} CoverMap.∘ DerivSpace.proj-a (derivInc i)
+
+    \func pb : CoverMap SS X => ProductCoverSpace.proj2 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X} CoverMap.∘ DerivSpace.proj-a (derivInc i)
+
+    \lemma near-x : PrecoverMap (NearFarSpace (derivInc i)) S (\lam s => s.1.1)
+      => nearFar-transfer {R} {X} {DerivModule X} {S} {DerivSpace i} {i} {derivInc i} N (DerivSpace.proj-x i)
+          (CoverTransfer-univ {SS} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))} {Total (DerivSet i)} (\lam s => ((s.1.1.1.1,(s.1.2.1.1.1,(s.1.2.2.1,s.1.2.2.2.1))), pmap __.1 s.2)) __.1
+            (ProductCoverSpace.tuple (DerivSpace.proj-x i CoverMap.∘ px) (ProductCoverSpace.tuple (DerivSpace.proj-x i CoverMap.∘ py) (ProductCoverSpace.tuple pt pu))))
+          (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+
+    -- | `y' - y = t w` for `w = u + k a + h b + t k b`.
+    \lemma step-eq {R : CRing} {X : LModule R} {x x' a a' u b y y' : X} {h h' t k : R} (ex : x' = x + t *c u) (eh : h' = h + t * k) (ea : a' = a + t *c b)
+                   (e : y = x + h *c a) (e' : y' = x' + h' *c a') : y' = y + t *c ((u + k *c a) + (h *c b + (t * k) *c b))
+      => \have | p1 : t *c (u + k *c a) = t *c u + (t * k) *c a => *c-ldistr *> pmap (_ +) (inv *c-assoc)
+               | p2 : t *c (h *c b + (t * k) *c b) = h *c (t *c b) + (t * k) *c (t *c b)
+                 => *c-ldistr *> pmap2 (+) (inv *c-assoc *> pmap (*c b) *-comm *> *c-assoc) (inv *c-assoc *> pmap (*c b) *-comm *> *c-assoc)
+         \in e' *> pmap2 (+) ex (pmap2 (*c) eh ea *> *c-rdistr *> pmap2 (+) *c-ldistr *c-ldistr) *> equation.abGroup *> inv (pmap2 (+) e (*c-ldistr *> pmap2 (+) p1 p2))
+
+    \lemma near-y : PrecoverMap (NearFarSpace (derivInc i)) S (\lam s => s.1.2.1)
+      => \let | h => DerivSpace.proj-h i CoverMap.∘ px
+              | a => DerivSpace.proj-a i CoverMap.∘ px
+              | smul (f : CoverMap SS R) (g : CoverMap SS X) => X.*c-cover CoverMap.∘ ProductCoverSpace.tuple f g
+              | w => +-uniform {X} CoverMap.∘ ProductCoverSpace.tuple (+-uniform {X} CoverMap.∘ ProductCoverSpace.tuple pu (smul pk a))
+                      (+-uniform {X} CoverMap.∘ ProductCoverSpace.tuple (smul h pb) (smul (R.*-cover CoverMap.∘ ProductCoverSpace.tuple pt pk) pb))
+         \in nearFar-transfer {R} {X} {DerivModule X} {S} {DerivSpace i} {i} {derivInc i} N (DerivSpace.proj-y i)
+              (CoverTransfer-univ {SS} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))} {Total (DerivSet i)}
+                (\lam s => ((s.1.1.1.2.1,(s.1.2.1.1.2.1,(s.1.2.2.1,w s))), step-eq (pmap __.1 s.2) (pmap __.2.1 s.2) (pmap __.2.2 s.2) s.1.1.2 s.1.2.1.2)) __.1
+                (ProductCoverSpace.tuple (DerivSpace.proj-y i CoverMap.∘ px) (ProductCoverSpace.tuple (DerivSpace.proj-y i CoverMap.∘ py) (ProductCoverSpace.tuple pt w))))
+              (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+
+    \lemma near-h : PrecoverMap (NearFarSpace (derivInc i)) R (\lam s => s.1.2.2.1)
+      => nearFar-transfer {R} {RingTopLModule R} {DerivModule X} {R} {DerivSpace i} {CoverMap.id} {derivInc i} (nearFar-id {R} {RingTopLModule R}) (DerivSpace.proj-h i)
+          (CoverTransfer-univ {SS} {ProductCoverSpace R (ProductCoverSpace R (ProductCoverSpace R R))} {Total (DerivSet {R} {RingTopLModule R} {R} CoverMap.id)}
+            (\lam s => ((s.1.1.1.2.2.1,(s.1.2.1.1.2.2.1,(s.1.2.2.1,s.1.2.2.2.2.1))), pmap __.2.1 s.2)) __.1
+            (ProductCoverSpace.tuple (DerivSpace.proj-h i CoverMap.∘ px) (ProductCoverSpace.tuple (DerivSpace.proj-h i CoverMap.∘ py) (ProductCoverSpace.tuple pt pk))))
+          (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+
+    \lemma near-a : PrecoverMap (NearFarSpace (derivInc i)) X (\lam s => s.1.2.2.2)
+      => nearFar-transfer {R} {X} {DerivModule X} {X} {DerivSpace i} {CoverMap.id} {derivInc i} nearFar-id (DerivSpace.proj-a i)
+          (CoverTransfer-univ {SS} {ProductCoverSpace X (ProductCoverSpace X (ProductCoverSpace R X))} {Total (DerivSet {R} {X} {X} CoverMap.id)}
+            (\lam s => ((s.1.1.1.2.2.2,(s.1.2.1.1.2.2.2,(s.1.2.2.1,s.1.2.2.2.2.2))), pmap __.2.2 s.2)) __.1
+            (ProductCoverSpace.tuple (DerivSpace.proj-a i CoverMap.∘ px) (ProductCoverSpace.tuple (DerivSpace.proj-a i CoverMap.∘ py) (ProductCoverSpace.tuple pt pb))))
+          (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+  }
+
+-- | Near/far sets of Cauchy covers are Cauchy for open subsets.
+\lemma nearFar-open {R : TopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (N : NearFarCauchy i) {U : Set S} (Uo : isOpen U)
+  : NearFarCauchy (i CoverMap.∘ OpenCoverSpace.func Uo)
+  => \let | e : CoverMap (OpenCoverSpace Uo) S __.1 => OpenCoverSpace.func Uo
+          | j => i CoverMap.∘ OpenCoverSpace.func Uo
+          | phi => pullPt-cover {R} {X} {S} {OpenCoverSpace Uo} {i} {j} e (\lam _ => idp)
+          | pre {D : Set (Set S)} (Dc : S.isCauchy D) : isCauchy {DerivSpace j} (NearFar j (\lam W => ∃ (V : D) (W = restrict V)))
+              => NearFarSpace.toNearFar {R} {X} {OpenCoverSpace Uo} j (PrecoverMap.func-cover {nearFar-transfer {R} {X} {X} {S} {OpenCoverSpace Uo} {i} {j} N e phi (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)} Dc)
+     \in \lam Cc => nearFar-closure {R} {X} {OpenCoverSpace Uo} {j} {OpenCoverSpace.isBasicCover {S} {U}} (\lam {_} (inP (D,De,idp)) => \case \elim De \with {
+       | byLeft Dc => pre Dc
+       | byRight Dr => cauchy-glue* {DerivSpace j} (CoverMap.func-cover {DerivSpace.proj-x j} (OpenCoverSpace.makeBasicCover {S} {U} $ byRight $ OpenCoverSpace.regular-closure-extends Dr idp))
+           \lam {_} (inP (_, inP (V', inP (V,DV,w), idp), idp)) => cauchy-subset {DerivSpace j} (pre (unfolds in w)) \lam {P} NP => \case \elim NP \with {
+             | byLeft (inP (Z,Zo,inP (_,inP (T,hT,idp),ZT),hZ)) => byLeft $ inP $ later (\lam z => \Sigma (Z z) (∃ (V' ∧ T)),
+                 (OpenCoverSpace Uo).cover-open $ later \lam (Zz,t) => inP (Z, Zo, Zz, \lam Zz' => (Zz',t)),
+                 inP $ later (restrict V, inP (V, DV, idp), \lam (Zz, inP t) => hT t (ZT Zz)),
+                 \lam {s} (V'x,Ps) => \have t : ∃ (V' ∧ T) => inP (_, (V'x, ZT (hZ Ps).1)) \in (((hZ Ps).1, t), ((hZ Ps).2, t)))
+             | byRight (inP (Q,Qp,hQ)) => byRight $ inP $ later (Q, Qp, \lam {s} (_,Ps) => hQ Ps)
+           }
+     }) (unfolds in Cc)

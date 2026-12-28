@@ -8,7 +8,7 @@
 \import Algebra.Monoid
 \import Algebra.Ring.FormalSeries.Derivative \using (deriv \as fderiv)
 \import Analysis.Derivative.CoverDerivative
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.DerivQuot
 \import Arith.Exp

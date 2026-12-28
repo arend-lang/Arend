@@ -1,0 +1,254 @@
+{- | Maps of class `Cⁿ` and smooth maps on cover spaces over a topological module, following Bertram, Glöckner, and Neeb.
+ -
+ -   Let `i : S -> X` be a cover map from a cover space to a topological module.
+ -   * {IsContDiff} `n i f`: `f : S -> Y` is a cover map for `n = 0`, and for `suc n` it is a cover map with a difference quotient of class `Cⁿ`
+ -     over {derivInc} `i`. The first condition follows from the second one if {S} is inhabited, see {contDiff-suc}.
+ -   * {IsSmooth} `i f`: {f} is of class `Cⁿ` for all `n`. Smooth maps have derivatives ({isSmooth->hasDeriv}).
+ -   * Rules: {contDiff-pred}, {contDiff-inc}, {contDiff-const}, {contDiff-pair}, {contDiff-comp}, {contDiff-linear}, {contDiff-bilinear}.
+ -   * {contDiff-deriv}: the derivative of a map of class `Cⁿ⁺¹` is of class `Cⁿ` as a function of the point and the direction.
+ -
+ -   All rules are proved by induction on `n` simultaneously for all spaces, since the domain changes at each step.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeRules
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Nat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | {f} is of class `Cⁿ` over {i}: it is a cover map and, for a positive `n`, has a difference quotient of class `Cⁿ⁻¹`.
+\func IsContDiff {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} (n : Nat) (i : CoverMap S X) (f : S -> Y) : \Prop \elim n
+  | 0 => CoverMap S Y f
+  | suc n => \Sigma (CoverMap S Y f) (∃ (f' : Set.Total (DerivSet i) -> Y) (IsDerivQuot i f f') (IsContDiff {R} {DerivModule X} {Y} {DerivSpace i} n (derivInc i) f'))
+
+-- | {f} is smooth over {i}: it is of class `Cⁿ` for all `n`.
+\type IsSmooth {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (f : S -> Y) : \Prop
+  => \Pi (n : Nat) -> IsContDiff n i f
+
+-- | Maps of class `Cⁿ` are cover maps.
+\lemma contDiff-cover {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff n i f) : CoverMap S Y f \elim n
+  | 0 => d
+  | suc n => d.1
+
+-- | `Cⁿ⁺¹` implies `Cⁿ`.
+\lemma contDiff-pred {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff (suc n) i f) : IsContDiff n i f \elim n, d
+  | 0, d => d.1
+  | suc n, (fc, inP (f',q,d)) => (fc, inP (f', q, contDiff-pred {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} d))
+
+-- | `Cᵐ` implies `Cⁿ` for `n <= m`.
+\lemma contDiff-<= {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n m : Nat} (p : n <= m) {i : CoverMap S X} {f : S -> Y} (d : IsContDiff m i f) : IsContDiff n i f \elim n, m, d
+  | 0, m, d => contDiff-cover d
+  | suc n, 0, d => absurd $ p NatOrder.zero<suc
+  | suc n, suc m, (fc, inP (f',q,d)) => (fc, inP (f', q, contDiff-<= {R} {DerivModule X} {Y} {DerivSpace i} {n} {m} (\lam q => p (NatOrder.suc<suc q)) {derivInc i} d))
+
+-- | A map of class `Cⁿ⁺¹` has a derivative.
+\lemma contDiff-hasDeriv {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff (suc n) i f) : HasDeriv i f \elim d
+  | (_, inP (f',q,d)) => inP (contDiff-cover {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} d, q)
+
+-- | A smooth map has a derivative.
+\lemma isSmooth->hasDeriv {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} {f : S -> Y} (s : IsSmooth i f) : HasDeriv i f
+  => contDiff-hasDeriv {R} {X} {Y} {S} {0} (s 1)
+
+-- | Over an inhabited space, a function with a difference quotient of class `Cⁿ` is of class `Cⁿ⁺¹`.
+\lemma contDiff-suc {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (x0 : S) {f : S -> Y}
+                    {f' : Set.Total (DerivSet i) -> Y} (q : IsDerivQuot i f f') (d : IsContDiff {R} {DerivModule X} {Y} {DerivSpace i} n (derivInc i) f') : IsContDiff (suc n) i f
+  => (hasDeriv-cover (inP (contDiff-cover {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} d, q)) x0, inP (f', q, d))
+
+-- | Over an inhabited space, `C¹` is the same as {HasDeriv}.
+\lemma contDiff-one {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (x0 : S) {f : S -> Y} : IsContDiff 1 i f <-> HasDeriv i f
+  => (contDiff-hasDeriv {_} {_} {_} {_} {0}, \lam (inP (f',q)) => contDiff-suc {R} {X} {Y} {S} {0} x0 q f')
+
+-- | The class `Cⁿ` depends only on the values of the function.
+\lemma contDiff-ext {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f g : S -> Y} (p : \Pi (x : S) -> f x = g x) (d : IsContDiff n i f) : IsContDiff n i g
+  => transport (IsContDiff n i) (ext p) d
+
+-- | Constant functions are smooth.
+\lemma contDiff-const {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (c : Y) : IsContDiff n i (\lam _ => c) \elim n
+  | 0 => CoverMap.const c
+  | suc n => (CoverMap.const c, inP (\lam _ => 0, \lam s => Y.*c_zro-right *> inv negative-right, contDiff-const {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} 0))
+
+-- | The restriction `T ∘ i` of a continuous linear map {T} is smooth.
+\lemma contDiff-inc {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (T : LinearMap X Y) (Tc : CoverMap X Y T) : IsContDiff n i (\lam x => T (i x)) \elim n
+  | 0 => Tc CoverMap.∘ i
+  | suc n => (Tc CoverMap.∘ i, inP (\lam s => T s.1.2.2.2, isDerivQuot-linear {R} {X} {X} {Y} T (isDerivQuot-inc i),
+      contDiff-inc {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} (\new LinearMap {
+        | func s => T s.2.2
+        | func-+ => T.func-+
+        | func-*c => T.func-*c
+      }) (Tc CoverMap.∘ ProductCoverSpace.proj2 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X})))
+
+-- | {i} itself is smooth.
+\lemma contDiff-id {R : TopRing} {X : TopLModule R} {S : CoverSpace} {n : Nat} (i : CoverMap S X) : IsContDiff n i i
+  => contDiff-inc (\new LinearMap { | func x => x | func-+ => idp | func-*c => idp }) CoverMap.id
+
+-- | Pairs of maps of class `Cⁿ` are of class `Cⁿ`.
+\lemma contDiff-pair {R : TopRing} {X Y Z : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} {g : S -> Z} (df : IsContDiff n i f) (dg : IsContDiff n i g)
+  : IsContDiff {R} {X} {ProductTopLModule Y Z} n i (\lam x => (f x, g x)) \elim n, df, dg
+  | 0, df, dg => ProductCoverSpace.tuple df dg
+  | suc n, (fc, inP (f',qf,df)), (gc, inP (g',qg,dg)) => (ProductCoverSpace.tuple fc gc, inP (\lam s => (f' s, g' s), \lam s => ext (qf s, qg s), contDiff-pair {R} {DerivModule X} {Y} {Z} {DerivSpace i} {n} {derivInc i} df dg))
+
+-- | The first point of an argument of a difference quotient is smooth.
+\lemma contDiff-incx {R : TopRing} {X : TopLModule R} {S : CoverSpace} {n : Nat} (i : CoverMap S X) : IsContDiff {R} {DerivModule X} {X} {DerivSpace i} n (derivInc i) (\lam s => i s.1.1)
+  => contDiff-inc {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {ProductCoverSpace R X})
+
+-- | The increment is smooth.
+\lemma contDiff-inch {R : TopRing} {X : TopLModule R} {S : CoverSpace} {n : Nat} (i : CoverMap S X) : IsContDiff {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} n (derivInc i) (\lam s => s.1.2.2.1)
+  => contDiff-inc {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} {n} {derivInc i} (\new LinearMap { | func s => s.2.1 | func-+ => idp | func-*c => idp })
+      (ProductCoverSpace.proj1 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X})
+
+-- | The direction is smooth.
+\lemma contDiff-inca {R : TopRing} {X : TopLModule R} {S : CoverSpace} {n : Nat} (i : CoverMap S X) : IsContDiff {R} {DerivModule X} {X} {DerivSpace i} n (derivInc i) (\lam s => s.1.2.2.2)
+  => contDiff-inc {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (\new LinearMap { | func s => s.2.2 | func-+ => idp | func-*c => idp })
+      (ProductCoverSpace.proj2 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X})
+
+-- | The chain rule: if `j ∘ f` and {g} are of class `Cⁿ`, then so is `g ∘ f`. The formula for the derivative is {deriv-comp}.
+\lemma contDiff-comp {R : TopRing} {X Y Z : TopLModule R} {S T : CoverSpace} {n : Nat} {i : CoverMap S X} {j : CoverMap T Y} (f : CoverMap S T) {g : T -> Z}
+                     (df : IsContDiff n i (\lam x => j (f x))) (dg : IsContDiff n j g) : IsContDiff n i (\lam x => g (f x)) \elim n, df, dg
+  | 0, df, dg => dg CoverMap.∘ f
+  | suc n, (fc, inP (f',q,df)), (gc, inP (g',q',dg)) => (gc CoverMap.∘ f, inP (_, isDerivQuot-comp q q',
+      contDiff-comp {R} {DerivModule X} {DerivModule Y} {Z} {DerivSpace i} {DerivSpace j} {n} {derivInc i} {derivInc j} (compPt-cover f (contDiff-cover {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} df) q)
+        (contDiff-pair {R} {DerivModule X} {Y} {ProductTopLModule (RingTopLModule R) Y} {DerivSpace i} {n} {derivInc i} (contDiff-comp {R} {DerivModule X} {X} {Y} {DerivSpace i} {S} {n} {derivInc i} {i} (DerivSpace.proj-x i) (contDiff-incx i) (contDiff-pred (fc, inP (f',q,df))))
+                       (contDiff-pair {R} {DerivModule X} {RingTopLModule R} {Y} {DerivSpace i} {n} {derivInc i} (contDiff-inch i) df)) dg))
+
+-- | Maps of class `Cⁿ` pull back along cover maps over the same module.
+\lemma contDiff-pullback {R : TopRing} {X Y : TopLModule R} {S T : CoverSpace} {n : Nat} {i : CoverMap S X} {j : CoverMap T X} (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
+                         {f : S -> Y} (d : IsContDiff n i f) : IsContDiff n j (\lam t => f (e t))
+  => contDiff-comp e (contDiff-ext p (contDiff-id j)) d
+
+-- | The composite with a continuous linear map.
+\lemma contDiff-linear {R : TopRing} {X Y Z : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (T : LinearMap Y Z) (Tc : CoverMap Y Z T) {f : S -> Y} (d : IsContDiff n i f)
+  : IsContDiff n i (\lam x => T (f x))
+  => contDiff-comp {R} {X} {Y} {Z} {S} {Y} {n} {i} {CoverMap.id} (contDiff-cover d) d (contDiff-inc T Tc)
+
+-- | Sums of maps of class `Cⁿ` are of class `Cⁿ`.
+\lemma contDiff-+ {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f g : S -> Y} (df : IsContDiff n i f) (dg : IsContDiff n i g) : IsContDiff n i (\lam x => f x + g x)
+  => contDiff-linear {R} {X} {ProductTopLModule Y Y} {Y} (\new LinearMap {
+       | func s => s.1 + s.2
+       | func-+ => equation.abGroup
+       | func-*c => inv *c-ldistr
+     }) +-uniform (contDiff-pair df dg)
+
+-- | The opposite of a map of class `Cⁿ` is of class `Cⁿ`.
+\lemma contDiff-negative {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff n i f) : IsContDiff n i (\lam x => negative (f x))
+  => contDiff-linear {R} {X} {Y} {Y} (\new LinearMap {
+       | func s => negative s
+       | func-+ => equation.abGroup
+       | func-*c => inv Y.*c_negative-right
+     }) negative-topAbMap d
+
+-- | Differences of maps of class `Cⁿ` are of class `Cⁿ`.
+\lemma contDiff-minus {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f g : S -> Y} (df : IsContDiff n i f) (dg : IsContDiff n i g) : IsContDiff n i (\lam x => f x - g x)
+  => contDiff-+ df (contDiff-negative dg)
+
+-- | Scalar multiplication is bilinear over a commutative ring.
+\lemma scalar-bilinear {R : HausdorffTopCRing} {Y : TopLModule R} : BilinearMap (RingTopLModule R) Y Y (*c) \cowith
+  | linear-left => \new LinearMap {
+    | func-+ => *c-rdistr
+    | func-*c => *c-assoc
+  }
+  | linear-right {a} => \new LinearMap {
+    | func-+ => *c-ldistr
+    | func-*c => inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc
+  }
+
+-- | The product rule: `b (f x) (g x)` is of class `Cⁿ` if {b} is a bilinear cover map and {f} and {g} are of class `Cⁿ`. The formula for the derivative is {deriv-bilinear}.
+\lemma contDiff-bilinear {R : HausdorffTopCRing} {X X1 X2 Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (b : BilinearMap X1 X2 Y)
+                         (bc : CoverMap (ProductCoverSpace X1 X2) Y (\lam s => b s.1 s.2)) {f : S -> X1} {g : S -> X2} (df : IsContDiff n i f) (dg : IsContDiff n i g)
+  : IsContDiff n i (\lam x => b (f x) (g x)) \elim n, df, dg
+  | 0, df, dg => bc CoverMap.∘ ProductCoverSpace.tuple df dg
+  | suc n, (fc, inP (f',qf,df)), (gc, inP (g',qg,dg)) =>
+    \let | iy : IsContDiff {R} {DerivModule X} {X} {DerivSpace i} n (derivInc i) (\lam s => i s.1.2.1)
+             => contDiff-ext {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (\lam s => inv s.2) $
+                  contDiff-+ {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (contDiff-incx i) $
+                    contDiff-bilinear {R} {DerivModule X} {RingTopLModule R} {X} {X} {DerivSpace i} {n} {derivInc i} scalar-bilinear X.*c-cover (contDiff-inch i) (contDiff-inca i)
+         | fx => contDiff-comp {R} {DerivModule X} {X} {X1} {DerivSpace i} {S} {n} {derivInc i} {i} (DerivSpace.proj-x i) (contDiff-incx i) (contDiff-pred (fc, inP (f',qf,df)))
+         | gy => contDiff-comp {R} {DerivModule X} {X} {X2} {DerivSpace i} {S} {n} {derivInc i} {i} (DerivSpace.proj-y i) iy (contDiff-pred (gc, inP (g',qg,dg)))
+    \in (bc CoverMap.∘ ProductCoverSpace.tuple fc gc, inP (_, isDerivQuot-bilinear b qf qg,
+          contDiff-+ {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} (contDiff-bilinear {R} {DerivModule X} {X1} {X2} {Y} {DerivSpace i} {n} {derivInc i} b bc df gy)
+                                                                            (contDiff-bilinear {R} {DerivModule X} {X1} {X2} {Y} {DerivSpace i} {n} {derivInc i} b bc fx dg)))
+
+-- | Products of scalar functions and vector-valued functions of class `Cⁿ` are of class `Cⁿ`.
+\lemma contDiff-*c {R : HausdorffTopCRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> R} {g : S -> Y}
+                   (df : IsContDiff {R} {X} {RingTopLModule R} n i f) (dg : IsContDiff n i g) : IsContDiff n i (\lam x => f x *c g x)
+  => contDiff-bilinear {R} {X} {RingTopLModule R} {Y} {Y} scalar-bilinear Y.*c-cover df dg
+
+-- | The composite of a map of class `Cⁿ` with the projection to the first point.
+\lemma contDiff-projx {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff n i f)
+  : IsContDiff {R} {DerivModule X} {Y} {DerivSpace i} n (derivInc i) (\lam s => f s.1.1)
+  => contDiff-comp {R} {DerivModule X} {X} {Y} {DerivSpace i} {S} {n} {derivInc i} {i} (DerivSpace.proj-x i) (contDiff-incx i) d
+
+-- | The composite of a map of class `Cⁿ` with the projection to the second point.
+\lemma contDiff-projy {R : HausdorffTopCRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff n i f)
+  : IsContDiff {R} {DerivModule X} {Y} {DerivSpace i} n (derivInc i) (\lam s => f s.1.2.1)
+  => contDiff-comp {R} {DerivModule X} {X} {Y} {DerivSpace i} {S} {n} {derivInc i} {i} (DerivSpace.proj-y i)
+      (contDiff-ext {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (\lam s => inv s.2) $
+        contDiff-+ {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (contDiff-incx i) $
+          contDiff-*c {R} {DerivModule X} {X} {DerivSpace i} {n} {derivInc i} (contDiff-inch i) (contDiff-inca i)) d
+
+-- | The derivative of a map of class `Cⁿ⁺¹` is of class `Cⁿ` as a function of the point and the direction. It is linear in the direction, see {deriv}.
+\lemma contDiff-deriv {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (D : IsDerivDense i) {f : S -> Y}
+                      (d : IsContDiff (suc n) i f) (d' : HasDeriv i f)
+  : IsContDiff {R} {ProductTopLModule X X} {Y} {ProductCoverSpace S X} n (ProductCoverSpace.prod i CoverMap.id) (\lam s => deriv D f d' s.1 s.2) \elim d
+  | (_, inP (f',q,d)) =>
+    \let | P => ProductCoverSpace S X
+         | XX => ProductTopLModule X X
+         | j : CoverMap P XX (\lam s => (i s.1, s.2)) => ProductCoverSpace.prod i CoverMap.id
+         | px : CoverMap P S __.1 => ProductCoverSpace.proj1
+         | e : CoverMap P (DerivSpace i) (\lam s => ((s.1,(s.1,(R.zro,s.2))), deriv.zro-eq))
+             => CoverTransfer-univ {P} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))} {Set.Total (DerivSet i)} (\lam s => ((s.1,(s.1,(R.zro,s.2))), deriv.zro-eq)) __.1
+                  (ProductCoverSpace.tuple px (ProductCoverSpace.tuple px (ProductCoverSpace.tuple (CoverMap.const R.zro) ProductCoverSpace.proj2)))
+    \in contDiff-ext {R} {XX} {Y} {P} {n} {j} (\lam s => inv $ deriv-char D d' (contDiff-cover {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} d) q s.1 s.2) $
+          contDiff-comp {R} {XX} {DerivModule X} {Y} {P} {DerivSpace i} {n} {j} {derivInc i} e
+            (contDiff-inc {R} {XX} {DerivModule X} {P} {n} {j} (\new LinearMap {
+              | func s => (s.1,(0,s.2))
+              | func-+ => ext (idp, ext (inv zro-left, idp))
+              | func-*c => ext (idp, ext (inv R.zro_*-right, idp))
+            }) (ProductCoverSpace.tuple {X} {ProductCoverSpace R X} ProductCoverSpace.proj1 (ProductCoverSpace.tuple {R} {X} (CoverMap.const R.zro) ProductCoverSpace.proj2))) d
+
+-- | The derivative along {a} of a map of class `Cⁿ⁺¹` is of class `Cⁿ`.
+\lemma contDiff-derivAlong {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (D : IsDerivDense i) {f : S -> Y}
+                           (d : IsContDiff (suc n) i f) (d' : HasDeriv i f) (a : X) : IsContDiff n i (\lam x => deriv D f d' x a)
+  => contDiff-comp {R} {X} {ProductTopLModule X X} {Y} {S} {ProductCoverSpace S X} {n} {i} {ProductCoverSpace.prod i CoverMap.id} (ProductCoverSpace.tuple CoverMap.id (CoverMap.const a))
+      (contDiff-pair (contDiff-id i) (contDiff-const a)) (contDiff-deriv D d d')
+
+{- | Inverses of functions of class `Cⁿ` are of class `Cⁿ`:
+ -   if {f} is of class `Cⁿ`, `f x * g x = 1`, and {g} is a cover map, then {g} is of class `Cⁿ`.
+ -   The quotient of {g} is `- g x * g y * f' (x,y,h,a)`.
+ -}
+\lemma contDiff-inverse {R : HausdorffTopCRing} {X : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> R} (d : IsContDiff {R} {X} {RingTopLModule R} n i f)
+                        (g : CoverMap S R) (p : \Pi (x : S) -> f x * g x = 1) : IsContDiff {R} {X} {RingTopLModule R} n i g \elim n, d
+  | 0, d => g
+  | suc n, (fc, inP (f',q,d)) =>
+    \have | gn : IsContDiff {R} {X} {RingTopLModule R} n i g => contDiff-inverse (contDiff-pred {R} {X} {RingTopLModule R} (fc, inP (f',q,d))) g p
+          | mul {u v : DerivSpace i -> R} (du : IsContDiff {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} n (derivInc i) u) (dv : IsContDiff {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} n (derivInc i) v)
+              : IsContDiff {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} n (derivInc i) (\lam s => u s * v s)
+              => contDiff-*c {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} {n} {derivInc i} du dv
+    \in (g, inP (\lam s => negative ((g s.1.1 * g s.1.2.1) * f' s),
+          \lam s => quot (q s) (p s.1.1) (p s.1.2.1),
+          contDiff-negative {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} {n} {derivInc i} $
+            mul (mul (contDiff-projx {R} {X} {RingTopLModule R} gn) (contDiff-projy {R} {X} {RingTopLModule R} gn)) d))
+  \where {
+    \private \lemma quot {R : CRing} {h c x y x' y' : R} (e : h * c = y - x) (ex : x * x' = 1) (ey : y * y' = 1) : h * negative ((x' * y') * c) = y' - x'
+      => \have e3 : h * negative ((x' * y') * c) = negative ((x' * y') * (h * c)) => equation.cRing
+         \in e3 *> pmap (\lam z => negative ((x' * y') * z)) e *> (equation.cRing : _ = (x * x') * y' - (y * y') * x') *> pmap2 (\lam u v => u * y' - v * x') ex ey *> pmap2 (-) ide-left ide-left
+  }

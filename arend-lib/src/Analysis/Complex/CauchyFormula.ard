@@ -29,7 +29,7 @@
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.ParamIntegral
 \import Analysis.Derivative.RealComp
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.Integration.Interval.Banach
 \import Analysis.Integration.Interval.Parametric
 \import Analysis.PowerSeries

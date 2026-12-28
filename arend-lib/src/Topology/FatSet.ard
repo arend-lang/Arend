@@ -1,0 +1,60 @@
+{- | Fat sets: subsets {Q} of a topological space such that every neighborhood of every point of {Q} meets the interior of {Q}.
+ -
+ -   These are the domains of calculus over topological fields.
+ -   * Open sets are fat ({open-fat}), products of fat sets are fat ({prod-fat}, {box-fat}), relatively open subsets of fat sets are fat ({relOpen-fat}).
+ -   * Convex sets with an interior point in a real topological vector space are fat ({Analysis.Derivative.Smooth.Fat}).
+ -}
+
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Set.Fin
+\import Set.Set
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+
+-- | {x} has a neighborhood contained in {Q}.
+\type IsInteriorPoint {X : TopSpace} (Q : Set X) (x : X) : \Prop
+  => ∃ (B : isOpen) (B x) (B ⊆ Q)
+  \where {
+    \protected \lemma sub {X : TopSpace} {Q : Set X} {x : X} (p : IsInteriorPoint Q x) : Q x \elim p
+      | inP (B,_,Bx,BQ) => BQ Bx
+
+    \protected \lemma mono {X : TopSpace} {Q Q' : Set X} (QQ' : Q ⊆ Q') {x : X} (p : IsInteriorPoint Q x) : IsInteriorPoint Q' x \elim p
+      | inP (B,Bo,Bx,BQ) => inP (B, Bo, Bx, BQ <=∘ QQ')
+
+    \lemma interior-open {X : TopSpace} {Q : Set X} : isOpen (IsInteriorPoint Q)
+      => X.cover-open $ later \lam (inP (B,Bo,Bx,BQ)) => inP (B, Bo, Bx, \lam By => inP (B, Bo, By, BQ))
+  }
+
+-- | Every neighborhood of every point of {Q} contains an interior point of {Q}.
+\type IsFatSet {X : TopSpace} (Q : Set X) : \Prop
+  => \Pi {x : X} -> Q x -> \Pi {O : Set X} -> isOpen O -> O x -> ∃ (y : O) (IsInteriorPoint Q y)
+
+\lemma open-fat {X : TopSpace} {Q : Set X} (Qo : isOpen Q) : IsFatSet Q
+  => \lam {x} Qx _ Ox => inP (x, Ox, inP (Q, Qo, Qx, <=-refl))
+
+-- | A relatively open subset of a fat set is fat.
+\lemma relOpen-fat {X : TopSpace} {Q : Set X} (Qf : IsFatSet Q) {U : Set (Set.Total Q)} (Uo : isOpen {TopSub Q} U) : IsFatSet (extend U) \elim Uo
+  | inP (V,Vo,idp) => \lam {x} (Qx,Vx) {O} Oo Ox => \case Qf Qx (open-inter Oo Vo) (Ox,Vx) \with {
+    | inP (y, (Oy,Vy), inP (B,Bo,By,BQ)) => inP (y, Oy, inP (B ∧ V, open-inter Bo Vo, (By,Vy), \lam (Bz,Vz) => (BQ Bz, Vz)))
+  }
+
+\lemma prod-fat {X Y : TopSpace} {P : Set X} (Pf : IsFatSet P) {Q : Set Y} (Qf : IsFatSet Q) : IsFatSet {ProductTopSpace X Y} (Set.Prod P Q)
+  => \lam (Px,Qy) Oo Os => \case Oo Os \with {
+    | inP (U,Uo,Ux,V,Vo,Vy,h) => \case Pf Px Uo Ux, Qf Qy Vo Vy \with {
+      | inP (x',Ux', inP (B,Bo,Bx',BP)), inP (y',Vy', inP (D,Do,Dy',DQ)) =>
+        inP ((x',y'), h Ux' Vy', inP (Set.Prod B D, Prod-open Bo Do, (Bx',Dy'), \lam (Bz,Dz) => (BP Bz, DQ Dz)))
+    }
+  }
+
+-- | The box of fat sets is fat.
+\lemma box-fat {X : TopSpace} {n : Nat} {Q : Array (Set X) n} (Qf : \Pi (j : Fin n) -> IsFatSet (Q j)) : IsFatSet {ArrayTopSpace n X} (Box Q)
+  => \lam {x} Qx Oo Ox => \case Oo Ox \with {
+    | inP (U,Uo,Ux,h) => \case FinSet.finiteAC (\lam j => Qf j (Qx j) (Uo j) (Ux j)) \with {
+      | inP y => inP (\lam j => (y j).1, h \lam j => (y j).2, inP (Box \lam j => IsInteriorPoint (Q j), Box-open {n} {X} {\lam j => IsInteriorPoint (Q j)} \lam j => IsInteriorPoint.interior-open {X} {Q j}, \lam j => (y j).3, \lam b j => IsInteriorPoint.sub (b j)))
+    }
+  }

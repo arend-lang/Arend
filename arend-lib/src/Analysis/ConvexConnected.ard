@@ -109,17 +109,8 @@
         | byLeft p => rewrite p r1<r
         | byRight p => rewrite p r2<r
       }
-      \in inP (c, OBall (r1 ∨ r2) c, Tm, \lam t>=0 t<=1 => radial-dist t>=0 t<=1 (ExUpperReal.U_<= cx<r1 join-left),
-               OBall (r1 ∨ r2) c, Tm, \lam t>=0 t<=1 => radial-dist t>=0 t<=1 (ExUpperReal.U_<= cy<r2 join-right))
-  \where {
-    -- | Points of the segment from {c} to {z} are not farther from {c} than {z}.
-    \lemma radial-dist {A : RealBanachCAlgebra} {c z : A} {t : Real} (t>=0 : (0 : Real) <= t) (t<=1 : t <= (1 : Real)) : dist c (c + t A.*r (z - c)) <= dist c z
-      => \have t<=1' : RealAbGroup.abs t ExUpperReal.<= ExUpperReal.fromRat 1
-           => \lam {b} b>1 => real_<_U.1 (transportInv (\lam (u : Real) => u <= (1 : Real)) (RealAbGroup.abs-ofPos t>=0) t<=1 <∘r rat_real_<.1 b>1)
-         \in =_<= {ExUpperRealAbMonoid} (norm-dist *> pmap norm (equation.abGroup : c - (c + t A.*r (z - c)) = negative (t A.*r (z - c))) *> norm_negative *> A.norm_*r)
-             <=∘ ExUpperRealSemigroup.<=_* t<=1' <=-refl
-             <=∘ =_<= {ExUpperRealAbMonoid} (ExUpperRealSemigroup.ide-left norm>=0 *> norm_- *> inv norm-dist)
-  }
+      \in inP (c, OBall (r1 ∨ r2) c, Tm, \lam t>=0 t<=1 => segment-dist t>=0 t<=1 (ExUpperReal.U_<= cx<r1 join-left),
+               OBall (r1 ∨ r2) c, Tm, \lam t>=0 t<=1 => segment-dist t>=0 t<=1 (ExUpperReal.U_<= cy<r2 join-right))
 
 -- | A convex open set with the exhaustion by distance levels is connected.
 \lemma distCover-convex-connected {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) (Uc : IsConvexSet {A.toRealModule} U)

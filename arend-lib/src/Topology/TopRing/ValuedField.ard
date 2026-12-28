@@ -20,14 +20,13 @@
 \import Topology.MetricSpace
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
-\import Topology.TopRing
 \import Topology.TopRing.Real
 \import Topology.TopRing.TopField
 \import Topology.TopSpace
 \import Topology.UniformSpace
 
 -- | A valued field: a ring with a multiplicative real norm such that elements of positive norm are invertible.
-\class ValuedField \extends PseudoValuedRing, NormedAbGroup, NearField, TopField {
+\class ValuedField \extends PseudoValuedRing, NormedAbGroup, NearTopField {
   | norm>0-inv {x : E} : 0 < norm x -> Monoid.Inv x
   | topField-sep => valued-sep
   | topField-cover => valued-cover norm>0-inv

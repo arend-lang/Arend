@@ -1,0 +1,30 @@
+{- | The exponential is analytic and smooth.
+
+  The exponential series converges everywhere, so {exp-analytic} and {exp-smooth} follow from the corresponding statements about power series
+  ({powerSeriesTotal-analytic}, {powerSeriesTotal-smooth}). They hold in every commutative real Banach algebra and along every cover map `i`.
+-}
+
+\import Analysis.Analytic
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.PowerSeries.DerivQuot
+\import Arith.Exp
+\import Paths
+\import Paths.Meta
+\import Topology.BanachAlgebra
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.TopModule
+\import Topology.TopRing.Real
+
+-- | {exp} is analytic.
+\lemma exp-analytic {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S A) : IsAnalytic i (\lam s => exp (i s))
+  => transportInv (IsAnalytic i) (ext \lam s => \peval exp (i s)) (powerSeriesTotal-analytic exp.ps-conv i)
+
+-- | {exp} is smooth.
+\lemma exp-smooth {A : RealBanachCAlgebra} {S : CoverSpace} (i : CoverMap S (RingTopLModule A))
+  : IsSmooth {A} {RingTopLModule A} {RingTopLModule A} i (\lam s => exp (i s))
+  => transportInv (IsSmooth {A} {RingTopLModule A} {RingTopLModule A} i) (ext \lam s => \peval exp (i s)) (powerSeriesTotal-smooth exp.ps-conv i)
+
+-- | {exp} is smooth on `ℝ`.
+\lemma exp-real-smooth : IsSmooth (CoverMap.id {RealTopLModule}) (\lam x => exp x)
+  => exp-smooth CoverMap.id

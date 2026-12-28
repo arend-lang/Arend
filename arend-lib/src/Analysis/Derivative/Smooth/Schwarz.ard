@@ -1,0 +1,155 @@
+{- | Symmetry of second derivatives.
+ -
+ -   {deriv-symmetric}: if {f} is of class `C²` over a fat map ({IsFatMap}), then the derivative along {b} of `z ↦ df_z(a)`
+ -   equals the derivative along {a} of `z ↦ df_z(b)`.
+ -
+ -   Proof. Consider the space {ParSpace} of parallelograms `(x,y,z,w,t,r)`, where `y = x + t a`, `z = x + r b`, and `w = x + t a + r b`.
+ -   The quotient of the quotient of {f} gives two cover maps on it: we divide by `t` and then by `r`, or the other way round.
+ -   Both give `f w - f z - f y + f x` after multiplication by `t r`, so they agree if `t` and `r` are invertible.
+ -   Since {i} is fat, the parallelogram `(x,x,x,x,0,0)` is a limit of such parallelograms, so the maps agree there.
+ -   Their values at this point are the two second derivatives.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.FatSet
+\import Topology.TopAbGroup
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open ContMap
+\open ProductTopSpace
+
+-- | Parallelograms `(x,y,z,w,t,r)` with sides `t *c a` and `r *c b`.
+\func ParSet {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : Set (\Sigma S (\Sigma S (\Sigma S (\Sigma S (\Sigma R R)))))
+  => \lam p => \Sigma (i p.2.1 = i p.1 + p.2.2.2.2.1 *c a) (i p.2.2.1 = i p.1 + p.2.2.2.2.2 *c b) (i p.2.2.2.1 = (i p.1 + p.2.2.2.2.1 *c a) + p.2.2.2.2.2 *c b)
+
+-- | The space of parallelograms.
+\func ParSpace {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverSpace (Set.Total (ParSet i a b))
+  => CoverSub {Amb S R} (ParSet i a b)
+  \where \protected {
+    \func Amb (S : CoverSpace) (R : TopRing) : CoverSpace
+      => ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R))))
+
+    -- | The projections of the space of parallelograms.
+    \lemma proj-x {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverMap (ParSpace i a b) S (\lam p => p.1.1)
+      => ProductCoverSpace.proj1 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R)))} CoverMap.∘ CoverTransfer-map {Set.Total (ParSet i a b)} {Amb S R} __.1
+
+    \lemma proj-y {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverMap (ParSpace i a b) S (\lam p => p.1.2.1)
+      => ProductCoverSpace.proj1 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R))} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R)))} CoverMap.∘ CoverTransfer-map {Set.Total (ParSet i a b)} {Amb S R} __.1
+
+    \lemma proj-z {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverMap (ParSpace i a b) S (\lam p => p.1.2.2.1)
+      => ProductCoverSpace.proj1 {S} {ProductCoverSpace S (ProductCoverSpace R R)} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R))} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R)))} CoverMap.∘ CoverTransfer-map {Set.Total (ParSet i a b)} {Amb S R} __.1
+
+    \lemma proj-w {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverMap (ParSpace i a b) S (\lam p => p.1.2.2.2.1)
+      => ProductCoverSpace.proj1 {S} {ProductCoverSpace R R} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace R R)} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R))} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R)))} CoverMap.∘ CoverTransfer-map {Set.Total (ParSet i a b)} {Amb S R} __.1
+
+    \lemma proj-t {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverMap (ParSpace i a b) R (\lam p => p.1.2.2.2.2.1)
+      => ProductCoverSpace.proj1 {R} {R} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace R R} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace R R)} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R))} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R)))} CoverMap.∘ CoverTransfer-map {Set.Total (ParSet i a b)} {Amb S R} __.1
+
+    \lemma proj-r {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) : CoverMap (ParSpace i a b) R (\lam p => p.1.2.2.2.2.2)
+      => ProductCoverSpace.proj2 {R} {R} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace R R} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace R R)} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R))} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R R)))} CoverMap.∘ CoverTransfer-map {Set.Total (ParSet i a b)} {Amb S R} __.1
+
+    -- | The degenerate parallelogram.
+    \func pt {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X) (x : S) : ParSpace i a b
+      => ((x,(x,(x,(x,(0,0))))), (deriv.zro-eq, deriv.zro-eq, deriv.zro-eq *> pmap (+ _) deriv.zro-eq))
+
+    -- | Degenerate parallelograms over a fat map are limits of parallelograms with invertible sizes.
+    \lemma dense {R : NearTopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {a b : X} {x : S}
+                 {W : Set (ParSpace i a b)} (Wo : isOpen {ParSpace i a b} W) (Wx : W (pt i a b x))
+      : ∃ (p : W) (Monoid.Inv p.1.2.2.2.2.1) (Monoid.Inv p.1.2.2.2.2.2) \elim Wo
+      | inP (V,Vo,p) =>
+        \let | (inP (O1,O1o,O1x,V1,V1o,V1x,g1)) => Vo {x,(x,(x,(x,(0,0))))} (rewrite p in Wx)
+             | (inP (O2,O2o,O2x,V2,V2o,V2x,g2)) => V1o V1x
+             | (inP (O3,O3o,O3x,V3,V3o,V3x,g3)) => V2o V2x
+             | (inP (O4,O4o,O4x,V4,V4o,V4x,g4)) => V3o V3x
+             | (inP (H1,H1o,H10,H2,H2o,H20,g5)) => V4o V4x
+             | (inP (A,Ao,Ax,AO)) => i.topEmbedding-char.1 F.2 (open-inter O1o (open-inter O2o (open-inter O3o O4o))) (O1x,(O2x,(O3x,O4x)))
+             | (inP (x',Ax',x'i)) => F.3 (inP (x,idp)) Ao Ax
+             | B => IsInteriorPoint \lam x => ∃ (s : S) (i s = x)
+             | AB : isOpen (A ∧ B) => open-inter Ao IsInteriorPoint.interior-open
+             | l (v u : X) : ContMap R X => +-cont ∘ tuple (const v) (*c-cont ∘ tuple id (const u))
+             | l0 {v u : X} (q : (A ∧ B) v) : (A ∧ B) (l v u 0) => transportInv (A ∧ B) (pmap (v +) X.*c_zro-left *> zro-right) q
+             | (inP (t,ti,(H1t,ABy))) => R.inv-dense (open-inter {R} H1o ((l x' a).func-cont AB)) (H10, l0 (Ax',x'i))
+             | (inP (r,ri,(H2r,(ABz,ABw)))) => R.inv-dense (open-inter {R} H2o (open-inter {R} ((l x' b).func-cont AB) ((l (l x' a t) b).func-cont AB))) (H20, (l0 (Ax',x'i), l0 ABy))
+             | (inP (sx,ex)) => IsInteriorPoint.sub x'i
+             | (inP (sy,ey)) => IsInteriorPoint.sub ABy.2
+             | (inP (sz,ez)) => IsInteriorPoint.sub ABz.2
+             | (inP (sw,ew)) => IsInteriorPoint.sub ABw.2
+        \in inP (((sx,(sy,(sz,(sw,(t,r))))), (ey *> pmap (+ _) (inv ex), ez *> pmap (+ _) (inv ex), ew *> pmap (\lam v => (v + _) + _) (inv ex))),
+                 rewrite p $ g1 (AO $ transportInv A ex Ax').1 $ g2 (AO $ transportInv A ey ABy.1).2.1 $ g3 (AO $ transportInv A ez ABz.1).2.2.1 $ g4 (AO $ transportInv A ew ABw.1).2.2.2 $ g5 H1t H2r,
+                 ti, ri)
+  }
+
+-- | The second derivative of a map of class `C²` is symmetric.
+\lemma deriv-symmetric {R : NearTopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Y}
+                       (d : IsContDiff 2 i f) (d1 : HasDeriv i f) (a b : X) (da : HasDeriv i \lam z => deriv (fatMap-derivDense F) f d1 z a)
+                       (db : HasDeriv i \lam z => deriv (fatMap-derivDense F) f d1 z b) (x : S)
+  : deriv (fatMap-derivDense F) (\lam z => deriv (fatMap-derivDense F) f d1 z a) da x b = deriv (fatMap-derivDense F) (\lam z => deriv (fatMap-derivDense F) f d1 z b) db x a
+  \elim d
+  | (_, inP (G,Gq,(Gc,inP (G',Gq',G'c)))) =>
+    \let | D => fatMap-derivDense F
+         | (inP (H,Hv,He)) => mixed D d1 Gc Gq G'c Gq' a b
+         | (inP (K,Kv,Ke)) => mixed D d1 Gc Gq G'c Gq' b a
+         | sw => swap i a b
+    \in Hv x da *> isHausdorff (\lam {U} {V} Uo Vo UH VK =>
+          \case ParSpace.dense {R} {X} {S} {i} F {a} {b} {x} (open-inter {ParSpace i a b} (H.func-cont Uo) (func-cont {K CoverMap.∘ sw} Vo)) (UH,VK) \with {
+            | inP (p,(UHp,VKp),ti,ri) => inP (H p, (UHp, transportInv V (Y.cancel ri $ Y.cancel ti $ He p *> equation.abGroup *> inv (Ke (sw p)) *> inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc) VKp))
+          }) *> inv (Kv x db)
+  \where \private {
+    -- | The exchange of the sides of a parallelogram.
+    \lemma swap {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (a b : X)
+      : CoverMap (ParSpace i a b) (ParSpace i b a) (\lam p => ((p.1.1,(p.1.2.2.1,(p.1.2.1,(p.1.2.2.2.1,(p.1.2.2.2.2.2,p.1.2.2.2.2.1))))), (p.2.2, p.2.1, p.2.3 *> equation.abGroup)))
+      => CoverTransfer-univ {ParSpace i a b} {ParSpace.Amb S R} {Set.Total (ParSet i b a)} (\lam p => ((p.1.1,(p.1.2.2.1,(p.1.2.1,(p.1.2.2.2.1,(p.1.2.2.2.2.2,p.1.2.2.2.2.1))))), (p.2.2, p.2.1, p.2.3 *> equation.abGroup))) __.1
+          (ProductCoverSpace.tuple (ParSpace.proj-x i a b) (ProductCoverSpace.tuple (ParSpace.proj-z i a b) (ProductCoverSpace.tuple (ParSpace.proj-y i a b) (ProductCoverSpace.tuple (ParSpace.proj-w i a b)
+            (ProductCoverSpace.tuple (ParSpace.proj-r i a b) (ParSpace.proj-t i a b))))))
+
+    {- | The double difference quotient on parallelograms:
+     -   it is a cover map, its value at the degenerate parallelogram is the second derivative, and it becomes the double difference after multiplication by `t` and `r`.
+     -}
+    \lemma mixed {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) {f : S -> Y} (d1 : HasDeriv i f)
+                 {G : Set.Total (DerivSet i) -> Y} (Gc : CoverMap (DerivSpace i) Y G) (Gq : IsDerivQuot i f G)
+                 {G' : Set.Total (DerivSet {R} {DerivModule X} {DerivSpace i} (derivInc i)) -> Y} (G'c : CoverMap (DerivSpace {R} {DerivModule X} {DerivSpace i} (derivInc i)) Y G')
+                 (Gq' : IsDerivQuot {R} {DerivModule X} {Y} {DerivSpace i} (derivInc i) G G') (a b : X)
+      : ∃ (H : CoverMap (ParSpace i a b) Y)
+          (\Pi (x : S) (da : HasDeriv i \lam z => deriv D f d1 z a) -> deriv D (\lam z => deriv D f d1 z a) da x b = H (ParSpace.pt i a b x))
+          (\Pi (p : ParSpace i a b) -> p.1.2.2.2.2.1 *c (p.1.2.2.2.2.2 *c H p) = (f p.1.2.2.2.1 - f p.1.2.2.1) - (f p.1.2.1 - f p.1.1))
+      => \let | P => ParSpace i a b
+              | e1 : CoverMap P (DerivSpace i) (\lam p => ((p.1.1,(p.1.2.1,(p.1.2.2.2.2.1,a))), p.2.1))
+                  => DerivSpace.lift {R} {X} {S} {P} {i} (ParSpace.proj-x i a b) (ParSpace.proj-y i a b) (ParSpace.proj-t i a b) (CoverMap.const a) (\lam p => p.2.1)
+              | q2 (p : P) : i p.1.2.2.2.1 = i p.1.2.2.1 + p.1.2.2.2.2.1 *c a => p.2.3 *> equation.abGroup *> pmap (+ _) (inv p.2.2)
+              | e2 : CoverMap P (DerivSpace i) (\lam p => ((p.1.2.2.1,(p.1.2.2.2.1,(p.1.2.2.2.2.1,a))), q2 p))
+                  => DerivSpace.lift {R} {X} {S} {P} {i} (ParSpace.proj-z i a b) (ParSpace.proj-w i a b) (ParSpace.proj-t i a b) (CoverMap.const a) q2
+              | E : CoverMap P (DerivSpace {R} {DerivModule X} {DerivSpace i} (derivInc i)) (\lam p => ((e1 p, (e2 p, (p.1.2.2.2.2.2, (b,(0,0))))), incr-eq p.2.2))
+                  => DerivSpace.lift {R} {DerivModule X} {DerivSpace i} {P} {derivInc i} e1 e2 (ParSpace.proj-r i a b) (CoverMap.const {_} {DerivModule X} (b,(0,0))) (\lam p => incr-eq p.2.2)
+              | diag : CoverMap S (DerivSpace i) (\lam z => ((z,(z,(R.zro,a))), deriv.zro-eq))
+                  => DerivSpace.lift {R} {X} {S} {S} {i} CoverMap.id CoverMap.id (CoverMap.const R.zro) (CoverMap.const a) (\lam _ => deriv.zro-eq)
+              | E' : CoverMap (DerivSpace i) (DerivSpace {R} {DerivModule X} {DerivSpace i} (derivInc i)) (\lam s => ((diag s.1.1, (diag s.1.2.1, (s.1.2.2.1, (s.1.2.2.2,(0,0))))), incr-eq s.2))
+                  => DerivSpace.lift {R} {DerivModule X} {DerivSpace i} {DerivSpace i} {derivInc i} (diag CoverMap.∘ DerivSpace.proj-x i) (diag CoverMap.∘ DerivSpace.proj-y i) (DerivSpace.proj-h i)
+                      (ProductCoverSpace.tuple {X} {ProductCoverSpace R X} (DerivSpace.proj-a i) (CoverMap.const {_} {ProductCoverSpace R X} (0,0))) (\lam s => incr-eq s.2)
+         \in inP (G'c CoverMap.∘ E,
+              \lam x da => deriv-char D da (G'c CoverMap.∘ E') (\lam s => Gq' (E' s) *> inv (pmap2 (-) (deriv-char D d1 Gc Gq s.1.2.1 a) (deriv-char D d1 Gc Gq s.1.1 a))) x b,
+              \lam p => pmap (_ *c) (Gq' (E p)) *> Y.*c-ldistr_- *> pmap2 (-) (Gq (e2 p)) (Gq (e1 p)))
+
+    \lemma incr-eq {R : TopRing} {X : TopLModule R} {z x a b : X} {r t : R} (q : z = x + r *c b) : (z,(t,a)) = {DerivModule X} (x,(t,a)) + r *c {DerivModule X} (b,(0,0))
+      => ext (q, ext (inv $ pmap (t +) R.zro_*-right *> zro-right, inv $ pmap (a +) X.*c_zro-right *> zro-right))
+  }

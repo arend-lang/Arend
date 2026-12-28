@@ -1,0 +1,104 @@
+{- | Gluing of maps of class `Cⁿ` over topological fields.
+ -
+ -   {contDiff-glue}: if {i} is a fat map ({IsFatMap}) with {NearFarCauchy} and the restrictions of {f} to the elements of a Cauchy cover
+ -   are of class `Cⁿ`, then so is {f}.
+ -
+ -   Proof. By induction on `n` for all spaces. The function {f} has a difference quotient by {hasDeriv-glue-nearFar}.
+ -   The near/far sets of the cover form a Cauchy cover of {DerivSpace} `i`, and the quotient is of class `Cⁿ` on each of them:
+ -   on near sets it is a local quotient by {deriv-unique}, and on far sets it is `h⁻¹ (f y - f x)`, where {f} is of class `Cⁿ` by the induction hypothesis.
+ -}
+
+\import Algebra.Module
+\import Algebra.Monoid
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Inverse
+\import Analysis.Derivative.Smooth.NearFar
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+
+-- | Maps of class `Cⁿ` restrict to subsets.
+\lemma contDiff-sub {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (d : IsContDiff n i f) (U : Set S)
+  : IsContDiff {R} {X} {Y} {CoverSub U} n (subInc i U) (\lam x => f x.1)
+  => contDiff-pullback {R} {X} {Y} {S} {CoverSub U} {n} {i} {subInc i U} (CoverTransfer-map __.1) (\lam _ => idp) d
+
+-- | Maps of class `Cⁿ` restrict to smaller subsets.
+\lemma contDiff-restrict {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {U V : Set S} (VU : V ⊆ U)
+                         {f : Set.Total U -> Y} (d : IsContDiff {R} {X} {Y} {CoverSub U} n (subInc i U) f) : IsContDiff {R} {X} {Y} {CoverSub V} n (subInc i V) (\lam x => f (x.1, VU x.2))
+  => contDiff-pullback {R} {X} {Y} {CoverSub U} {CoverSub V} {n} {subInc i U} {subInc i V}
+      (CoverTransfer-univ {CoverSub V} {S} (\lam (x : Set.Total V) => ((x.1, VU x.2) : Set.Total U)) __.1 (CoverTransfer-map __.1)) (\lam _ => idp) d
+
+{- | Maps of class `Cⁿ` glue:
+ -   if the restrictions of {f} to the elements of a Cauchy cover {C} are of class `Cⁿ`, then {f} is of class `Cⁿ`.
+ -}
+\lemma contDiff-glue {R : NearTopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (F : IsFatMap i) (N : NearFarCauchy i)
+                     {f : S -> Y} {C : Set (Set S)} (Cc : isCauchy C) (d : \Pi {U : Set S} -> C U -> IsContDiff {R} {X} {Y} {CoverSub U} n (subInc i U) (\lam x => f x.1))
+  : IsContDiff n i f \elim n
+  | 0 => coverMap-local Cc (\lam CU => d CU)
+  | suc n =>
+    \have | fn : IsContDiff n i f => contDiff-glue F N Cc \lam {U} CU => contDiff-pred {R} {X} {Y} {CoverSub U} {n} {subInc i U} (d CU)
+          | fc => contDiff-cover fn
+          | D => fatMap-derivDense F
+          | (inP (f',q)) => hasDeriv-glue-nearFar N D fc Cc \lam {U} CU => contDiff-hasDeriv {R} {X} {Y} {CoverSub U} {n} {subInc i U} (d CU)
+    \in (fc, inP (f', q, contDiff-glue {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} (fatMap-derivInc F) (nearFar-derivInc N) (N Cc) \lam {P} => \case \elim __ \with {
+          | byLeft (inP (Z,Zo,inP (W,CW,ZW),hZ)) => near D q Zo hZ (contDiff-restrict {R} {X} {Y} {S} {suc n} {i} ZW (d CW))
+          | byRight (inP (Q,Qp,hQ)) => far q fn Qp hQ
+        }))
+  \where \private {
+    -- | The inclusion of a subset of a near set into the arguments over {Z}.
+    \lemma toNear {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (Z : Set S) {P : Set (Set.Total (DerivSet i))} (hZ : ∀ {s : P} (\Sigma (Z s.1.1) (Z s.1.2.1)))
+      : CoverMap (CoverSub {DerivSpace i} P) (DerivSpace (subInc i Z)) (\lam s => (((s.1.1.1,(hZ s.2).1),((s.1.1.2.1,(hZ s.2).2),s.1.1.2.2)),s.1.2))
+      => \let | PS => CoverSub {DerivSpace i} P
+              | m : CoverMap PS (DerivSpace i) __.1 => CoverTransfer-map __.1
+              | px : CoverMap PS (CoverSub Z) (\lam s => (s.1.1.1, (hZ s.2).1))
+                  => CoverTransfer-univ {PS} {S} (\lam (s : Set.Total P) => ((s.1.1.1, (hZ s.2).1) : Set.Total Z)) __.1 (DerivSpace.proj-x i CoverMap.∘ m)
+              | py : CoverMap PS (CoverSub Z) (\lam s => (s.1.1.2.1, (hZ s.2).2))
+                  => CoverTransfer-univ {PS} {S} (\lam (s : Set.Total P) => ((s.1.1.2.1, (hZ s.2).2) : Set.Total Z)) __.1 (DerivSpace.proj-y i CoverMap.∘ m)
+         \in DerivSpace.lift {R} {X} {CoverSub Z} {PS} {subInc i Z} px py (DerivSpace.proj-h i CoverMap.∘ m) (DerivSpace.proj-a i CoverMap.∘ m) (\lam s => s.1.2)
+
+    \lemma near {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (D : IsDerivDense i) {f : S -> Y}
+                {f' : CoverMap (DerivSpace i) Y} (q : IsDerivQuot i f f') {Z : Set S} (Zo : isOpen Z) {P : Set (Set.Total (DerivSet i))} (hZ : ∀ {s : P} (\Sigma (Z s.1.1) (Z s.1.2.1)))
+                (d : IsContDiff {R} {X} {Y} {CoverSub Z} (suc n) (subInc i Z) (\lam x => f x.1))
+      : IsContDiff {R} {DerivModule X} {Y} {CoverSub {DerivSpace i} P} n (subInc {DerivModule X} {DerivSpace i} (derivInc i) P) (\lam s => f' s.1) \elim d
+      | (_, inP (g',q',d)) =>
+        \let | e => CoverTransfer-map {Set.Total Z} {S} __.1
+             | g'c => contDiff-cover {R} {DerivModule X} {Y} {DerivSpace (subInc i Z)} {n} {derivInc (subInc i Z)} d
+        \in contDiff-ext {R} {DerivModule X} {Y} {CoverSub {DerivSpace i} P} {n} {subInc {DerivModule X} {DerivSpace i} (derivInc i) P}
+              (\lam s => deriv-unique {R} {X} {Y} {CoverSub Z} {subInc i Z} (derivDense-open D Zo) g'c (f' CoverMap.∘ pullPt-cover {R} {X} {S} {CoverSub Z} {i} {subInc i Z} e (\lam _ => idp))
+                           q' (isDerivQuot-pullback {R} {X} {Y} {S} {CoverSub Z} {i} {subInc i Z} {e} (\lam _ => idp) q) {toNear i Z hZ s}) $
+              contDiff-pullback {R} {DerivModule X} {Y} {DerivSpace (subInc i Z)} {CoverSub {DerivSpace i} P} {n} {derivInc (subInc i Z)} {subInc {DerivModule X} {DerivSpace i} (derivInc i) P} (toNear i Z hZ) (\lam _ => idp) d
+
+    \lemma far {R : TopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y}
+               {f' : CoverMap (DerivSpace i) Y} (q : IsDerivQuot i f f') (fn : IsContDiff n i f) {Q : Set R} (Qp : IsInvPiece Q) {P : Set (Set.Total (DerivSet i))} (hQ : ∀ {s : P} (Q s.1.2.2.1))
+      : IsContDiff {R} {DerivModule X} {Y} {CoverSub {DerivSpace i} P} n (subInc {DerivModule X} {DerivSpace i} (derivInc i) P) (\lam s => f' s.1)
+      => \let | PS => CoverSub {DerivSpace i} P
+              | j : CoverMap PS (DerivModule X) => subInc {DerivModule X} {DerivSpace i} (derivInc i) P
+              | hP : CoverMap PS (CoverSub Q) (\lam s => (s.1.1.2.2.1, hQ s.2))
+                   => CoverTransfer-univ {PS} {R} (\lam (s : Set.Total P) => ((s.1.1.2.2.1, hQ s.2) : Set.Total Q)) __.1 (DerivSpace.proj-h i CoverMap.∘ CoverTransfer-map __.1)
+              | hi : IsContDiff {R} {DerivModule X} {RingTopLModule R} {PS} n j (\lam s => Monoid.Inv.inv {Qp.1 (hQ s.2)})
+                   => contDiff-ext {R} {DerivModule X} {RingTopLModule R} {PS} {n} {j} (\lam s => Monoid.Inv.inv-isUnique (Qp.1 (hP s).2) (Qp.1 (hQ s.2)) idp) $ contDiff-comp {R} {DerivModule X} {RingTopLModule R} {RingTopLModule R} {PS} {CoverSub Q} {n} {j} {CoverTransfer-map __.1} hP
+                        (contDiff-sub {R} {DerivModule X} {RingTopLModule R} {DerivSpace i} {n} {derivInc i} (contDiff-inch i) P) (pieceInv-smooth Qp n)
+              | df => contDiff-sub {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i}
+                        (contDiff-minus {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} (contDiff-projy fn) (contDiff-projx fn)) P
+         \in contDiff-ext {R} {DerivModule X} {Y} {PS} {n} {j} (\lam s => pmap (_ *c) (inv $ q s.1) *> inv *c-assoc *> pmap (*c _) (Monoid.Inv.inv-left {Qp.1 (hQ s.2)}) *> ide_*c) $
+               contDiff-*c {R} {DerivModule X} {Y} {PS} {n} {j} hi df
+  }
+
+-- | Smooth maps glue.
+\lemma smooth-glue {R : NearTopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (N : NearFarCauchy i)
+                   {f : S -> Y} {C : Set (Set S)} (Cc : isCauchy C) (d : \Pi {U : Set S} -> C U -> IsSmooth {R} {X} {Y} {CoverSub U} (subInc i U) (\lam x => f x.1))
+  : IsSmooth i f
+  => \lam n => contDiff-glue F N Cc \lam CU => d CU n

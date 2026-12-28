@@ -1,0 +1,67 @@
+{- | Complete homogeneous symmetric polynomials.
+
+  {homogSum} `xs n` is the sum of all monomials of degree `n` in the elements of the array `xs`.
+  * {homogSum-incr}: `(y - x) h_n(x,y,xs) = h_(n+1)(y,xs) - h_(n+1)(x,xs)`. Thus, {homogSum} gives the divided differences of powers.
+  * {homogSum-perm}: {homogSum} is symmetric.
+  * {homogSum-single}: `h_n(x) = x^n`; {homogSum-pair}: `h_n(x,x) = (n + 1) x^n`.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Data.Array.EPerm
+\import Paths
+\open Monoid (pow)
+
+-- | The complete homogeneous symmetric polynomial of degree {n} in the elements of {xs}.
+\func homogSum {R : Semiring} (xs : Array R) (n : Nat) : R \elim xs, n
+  | nil, 0 => 1
+  | nil, suc n => 0
+  | x :: xs, 0 => 1
+  | x :: xs, suc n => x * homogSum (x :: xs) n + homogSum xs (suc n)
+
+-- | The polynomial of degree `0` is `1`.
+\lemma homogSum_0 {R : Semiring} {xs : Array R} : homogSum xs 0 = 1 \elim xs
+  | nil => idp
+  | x :: xs => idp
+
+-- | In one variable, it is the power.
+\lemma homogSum-single {R : CSemiring} {x : R} {n : Nat} : homogSum (x :: nil) n = pow x n \elim n
+  | 0 => idp
+  | suc n => zro-right *> pmap (x *) homogSum-single *> *-comm
+
+-- | The divided differences of {homogSum}.
+\lemma homogSum-incr {R : CRing} {x y : R} {xs : Array R} {n : Nat}
+  : (y - x) * homogSum (x :: y :: xs) n = homogSum (y :: xs) (suc n) - homogSum (x :: xs) (suc n) \elim n
+  | 0 => equation.cRing
+  | suc n => equation.cRing {homogSum-incr {R} {x} {y} {xs} {n}}
+
+-- | {homogSum} is symmetric.
+\lemma homogSum-perm {R : CRing} {xs ys : Array R} (e : EPerm xs ys) {n : Nat} : homogSum xs n = homogSum ys n \elim xs, ys, e, n
+  | nil, nil, eperm-nil, n => idp
+  | x :: xs, y :: ys, eperm-:: idp e, n => homogSum-cons (\lam m => homogSum-perm e {m})
+  | x :: (x' :: xs), y :: (y' :: ys), eperm-swap idp idp p, n => homogSum-swap *> pmap (\lam (l : Array R) => homogSum (x' :: x :: l) n) p
+  | xs, ys, eperm-trans e1 e2, n => homogSum-perm e1 *> homogSum-perm e2
+  \where {
+    \lemma homogSum-cons {R : Semiring} {x : R} {xs ys : Array R} (p : \Pi (n : Nat) -> homogSum xs n = homogSum ys n) {n : Nat} : homogSum (x :: xs) n = homogSum (x :: ys) n \elim n
+      | 0 => idp
+      | suc n => pmap2 (\lam a b => x * a + b) (homogSum-cons p) (p (suc n))
+
+    \lemma homogSum-swap {R : CRing} {x y : R} {xs : Array R} {n : Nat} : homogSum (x :: y :: xs) n = homogSum (y :: x :: xs) n \elim n
+      | 0 => idp
+      | suc n => aux homogSum-swap homogSum-incr
+
+    \private \lemma aux {R : CRing} {x y a a' b c t : R} (p : a = a') (q : (y - x) * a = (y * b + t) - (x * c + t)) : x * a + (y * b + t) = y * a' + (x * c + t) \elim p
+      | idp => (equation.cRing : _ = x * a + (x * c + t) + ((y * b + t) - (x * c + t))) *> pmap (_ +) (inv q) *> equation.cRing
+  }
+
+-- | At equal points, the divided difference of powers is the derivative.
+\lemma homogSum-pair {R : CRing} {x : R} {n : Nat} : homogSum (x :: x :: nil) n = natCoef (suc n) * pow x n \elim n
+  | 0 => inv (ide-right *> natCoefSuc 0 *> pmap (+ 1) natCoefZero *> zro-left)
+  | suc n => \have | e => homogSum-pair {R} {x} {n}
+                   | s => homogSum-single {R} {x} {suc n}
+                   | c => natCoefSuc {R} (suc n)
+             \in equation.cRing {e, s, c}

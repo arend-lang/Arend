@@ -1,0 +1,321 @@
+{- | The directional derivative criterion: a cover map is of class `Cⁿ⁺¹` if and only if it has directional derivatives of class `Cⁿ`.
+ -
+ -   Let {X} be a locally convex space over `ℝ` ({IsLocallyConvex}), let `Q ⊆ X` be a convex set with an interior point,
+ -   and let {U} be an open subset of {Q} with the structure {OpenCoverSpace}.
+ -   * {HasSegmentDeriv} `i f D`: `t ↦ f (γ t)` has the derivative function `t ↦ D (γ t) a` for all segments `γ : [p,q] -> S` with `i (γ t) = x + t a`.
+ -   * {contDiff-directional}: a cover map `f : U -> Y` with values in a Banach space is of class `Cⁿ⁺¹`
+ -     if and only if there is `D : U × X -> Y` of class `Cⁿ` with {HasSegmentDeriv} `i f D`.
+ -   * {contDiff<->derivFun}: for subsets of `ℝ`, a cover map is of class `Cⁿ⁺¹` if and only if it has a derivative function ({HasDerivFun}) of class `Cⁿ`.
+ -
+ -   The function {f} must be assumed to be a cover map, since directional derivatives do not control the values of {f} on a part of {U}
+ -   without a known point. For example, if {U} consists of `(0,1)` and of the points of `(2,3)` such that a proposition `P` holds,
+ -   then {f} may be constant on the second part with a value depending on the proof of `P`.
+ -
+ -   Proof. On a set {B} such that the segments with end points in {B} lie in {U}, the quotient of {f} is `(x,y,h,a) ↦ ∫_0^1 D (x + s h a) a ds`.
+ -   For an invertible `h` this follows from the fundamental theorem of calculus for the segment from `x` to `y` and
+ -   the change of variables `t = s h`, and the general case follows by density. By {segmentQuot-contDiff}, the quotient is of class `Cⁿ`.
+ -   Such sets {B} form a Cauchy cover of {U}, so {contDiff-glue} applies.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.DerivFun
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Gluing
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Analysis.Derivative.Smooth.NearFar
+\import Analysis.Derivative.Smooth.ParamIntegral
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\import Topology.UniformSpace
+\open ContMap (const,∘)
+\open ProductTopSpace (tuple)
+
+-- | {D} `z a` is the derivative of {f} at `z` along `a` on all segments.
+\type HasSegmentDeriv {X : TopLModule RealNearField} {Y : HausdorffTopLModule RealNearField} {S : CoverSpace} (i : CoverMap S X) (f : S -> Y) (D : S -> X -> Y) : \Prop
+  => \Pi {p q : Real} -> p < q -> \Pi (gamma : CoverMap (IntervalSpace p q) S) (x a : X) -> (\Pi (t : Set.Total (ClosedInterval p q)) -> i (gamma t) = x + t.1 *c a)
+      -> HasDerivFun {RealNearField} {Y} (intervalInc p q) (\lam t => f (gamma t)) (\lam t => D (gamma t) a)
+
+-- | The map `(t,t',h,c) ↦ (gamma t, gamma t', h, c *c a)` of arguments of difference quotients for a segment {gamma} with the direction {a}.
+\lemma segmentPt {X : TopLModule RealNearField} {S : CoverSpace} {i : CoverMap S X} {p q : Real} (gamma : CoverMap (IntervalSpace p q) S) {x : X} (a : X)
+                 (e : \Pi (t : Set.Total (ClosedInterval p q)) -> i (gamma t) = x + t.1 *c a)
+  : CoverMap (DerivSpace {RealNearField} {RealTopLModule} (intervalInc p q)) (DerivSpace i) (\lam s => ((gamma s.1.1, (gamma s.1.2.1, (s.1.2.2.1, s.1.2.2.2 *c a))), segment-eq gamma a e s))
+  => \let j => intervalInc p q
+     \in DerivSpace.lift {RealNearField} {X} {S} {DerivSpace {RealNearField} {RealTopLModule} j} {i} (gamma CoverMap.∘ DerivSpace.proj-x j) (gamma CoverMap.∘ DerivSpace.proj-y j) (DerivSpace.proj-h j)
+          (X.*c-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-a j) (CoverMap.const a)) (segment-eq gamma a e)
+  \where
+    \lemma segment-eq {X : TopLModule RealNearField} {S : CoverSpace} {i : CoverMap S X} {p q : Real} (gamma : CoverMap (IntervalSpace p q) S) {x : X} (a : X)
+                      (e : \Pi (t : Set.Total (ClosedInterval p q)) -> i (gamma t) = x + t.1 *c a) (s : DerivSpace {RealNearField} {RealTopLModule} (intervalInc p q))
+      : i (gamma s.1.2.1) = i (gamma s.1.1) + s.1.2.2.1 *c (s.1.2.2.2 *c a)
+      => e _ *> pmap (\lam t => x + t *c a) s.2 *> pmap (x +) (*c-rdistr *> pmap (_ +) *c-assoc) *> inv +-assoc *> inv (pmap (+ _) (e _))
+
+-- | A function with a derivative has it on all segments.
+\lemma hasDeriv->segmentDeriv {X : TopLModule RealNearField} {Y : HausdorffTopLModule RealNearField} {S : CoverSpace} {i : CoverMap S X} (Dn : IsDerivDense i) {f : S -> Y} (d : HasDeriv i f)
+  : HasSegmentDeriv i f (\lam z a => deriv Dn f d z a)
+  => \lam {p} {q} p<q gamma x a e => inP (deriv-quot Dn f d CoverMap.∘ segmentPt gamma a e, \lam s => deriv-quot.char (segmentPt gamma a e s), \lam t c => LinearMap.func-*c {deriv Dn f d (gamma t)})
+
+-- | A derivative function gives derivatives on segments.
+\lemma derivFun->segmentDeriv {Y : HausdorffTopLModule RealNearField} {S : CoverSpace} {i : CoverMap S RealTopLModule} {f f' : S -> Y} (d : HasDerivFun {RealNearField} {Y} i f f')
+  : HasSegmentDeriv {RealTopLModule} i f (\lam z a => a *c f' z) \elim d
+  | inP (r,rq,rd) => \lam {p} {q} p<q gamma x a e => inP (r CoverMap.∘ segmentPt {RealTopLModule} gamma a e, \lam s => rq (segmentPt {RealTopLModule} gamma a e s), \lam t c => rd (gamma t) (c * a) *> *c-assoc)
+
+-- | The derivative function of `t ↦ g (h t)`.
+\lemma hasDerivFun-scale {Y : HausdorffTopLModule RealNearField} {p q p' q' : Real} (h : Real) (m : CoverMap (IntervalSpace p' q') (IntervalSpace p q)) (me : \Pi (t : Set.Total (ClosedInterval p' q')) -> (m t).1 = t.1 * h)
+                         {g g' : Set.Total (ClosedInterval p q) -> Y} (d : HasDerivFun {RealNearField} {Y} (intervalInc p q) g g')
+  : HasDerivFun {RealNearField} {Y} (intervalInc p' q') (\lam t => g (m t)) (\lam t => h *c g' (m t)) \elim d
+  | inP (r,rq,rd) =>
+    \let | i => intervalInc p q
+         | j => intervalInc p' q'
+         | eq (s : DerivSpace {RealNearField} {RealTopLModule} j) : (m s.1.2.1).1 = (m s.1.1).1 + s.1.2.2.1 * (s.1.2.2.2 * h)
+            => me s.1.2.1 *> pmap (* h) s.2 *> (equation.cRing : (s.1.1.1 + s.1.2.2.1 * s.1.2.2.2) * h = s.1.1.1 * h + s.1.2.2.1 * (s.1.2.2.2 * h)) *> inv (pmap (+ s.1.2.2.1 * (s.1.2.2.2 * h)) (me s.1.1))
+         | E => DerivSpace.lift {RealNearField} {RealTopLModule} {IntervalSpace p q} {DerivSpace {RealNearField} {RealTopLModule} j} {i} (m CoverMap.∘ DerivSpace.proj-x j) (m CoverMap.∘ DerivSpace.proj-y j) (DerivSpace.proj-h j)
+                  (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-a j) (CoverMap.const {_} {RealNormed} h)) eq
+    \in inP (r CoverMap.∘ E, \lam s => rq (E s), \lam t c => rd (m t) (c * h) *> *c-assoc)
+
+{- | The local form of the directional derivative criterion.
+ -   Let {B} be a subset of {S} such that the segments with end points in {B} are given by a cover map {sigma} with values in {S}.
+ -   If {f} has directional derivatives of class `Cⁿ`, then it is of class `Cⁿ⁺¹` on {B}.
+ -}
+\lemma segmentDeriv-contDiff {X : TopLModule RealNearField} {Y : RealBanachSpace} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (inj : \Pi {s t : S} -> i s = i t -> s = t)
+                             {B : Set S} (Dn : IsDerivDense (subInc i B)) (sigma : CoverMap (ProductCoverSpace (ProductCoverSpace (CoverSub B) (CoverSub B)) (IntervalSpace 0 1)) S)
+                             (sigma-eq : \Pi (p : \Sigma (\Sigma (Set.Total B) (Set.Total B)) (Set.Total (ClosedInterval 0 1))) -> i (sigma p) = i p.1.1.1 + p.2.1 *c (i p.1.2.1 - i p.1.1.1))
+                             (f : CoverMap S Y) {D : S -> X -> Y}
+                             (Dd : IsContDiff {RealNearField} {ProductTopLModule X X} {BanachTopLModule Y} {ProductCoverSpace S X} n (ProductCoverSpace.prod i CoverMap.id) (\lam s => D s.1 s.2))
+                             (seg : HasSegmentDeriv {X} {BanachTopLModule Y} i f D)
+  : IsContDiff {RealNearField} {X} {BanachTopLModule Y} {CoverSub B} (suc n) (subInc i B) (\lam x => f x.1)
+  => \let | R => RealNearField
+          | I => IntervalSpace 0 1
+          | BB => ProductCoverSpace (CoverSub B) (CoverSub B)
+          | j => subInc i B
+          | DS => DerivSpace {R} {X} {CoverSub B} j
+          | fB : CoverMap (CoverSub B) Y (\lam x => f x.1) => f CoverMap.∘ CoverTransfer-map __.1
+          | DD : CoverMap (ProductCoverSpace S X) Y (\lam s => D s.1 s.2) => contDiff-cover {R} {ProductTopLModule X X} {BanachTopLModule Y} {ProductCoverSpace S X} {n} {ProductCoverSpace.prod i CoverMap.id} Dd
+          | G : CoverMap (ProductCoverSpace DS I) Y => DD CoverMap.∘ segmentDir {R} {X} {S} {i} {B} sigma
+          | Qd => segmentQuot-contDiff {RealValuedField} {X} {S} {n} {i} {B} (intervalInc 0 1) sigma sigma-eq {Y} (BanachTopLModule Y) DD Dd
+          | Q : CoverMap DS Y (segmentQuot {R} {X} {S} {i} {B} sigma {Y} DD) => contDiff-cover {R} {DerivModule X} {BanachTopLModule Y} {DS} {n} {derivInc j} Qd
+          | q (s : DS) : s.1.2.2.1 Y.*r Q s = f s.1.2.1.1 - f s.1.1.1
+              => denseSet-lift-unique {DS} {Y} (derivDense-inv Dn) (Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-h j) Q)
+                  (subtract-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple (fB CoverMap.∘ DerivSpace.proj-y j) (fB CoverMap.∘ DerivSpace.proj-x j))
+                  (\lam {s} si =>
+                     \let | gamma : CoverMap I S (\lam t => sigma ((s.1.1,s.1.2.1),t))
+                              => sigma CoverMap.∘ ProductCoverSpace.tuple {BB} {I} (CoverMap.const {_} {BB} (s.1.1,s.1.2.1)) CoverMap.id
+                          | gamma-eq (t : I) : i (gamma t) = i s.1.1.1 + t.1 *c (s.1.2.2.1 *c s.1.2.2.2)
+                              => sigma-eq ((s.1.1,s.1.2.1),t) *> pmap (\lam v => i s.1.1.1 + t.1 *c v) (pmap (- _) s.2 *> equation.abGroup)
+                          | hG : CoverMap I Y (\lam t => s.1.2.2.1 Y.*r G (s,t)) => Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const s.1.2.2.1) (paramSection {DS} G s)
+                     \in inv (bIntegral_*r {_} {_} {Y} {s.1.2.2.1} {paramSection {DS} G s} {hG} (\lam t => idp))
+                          *> bIntegral-derivFun RealAbGroup.zro<ide hG (reparam {X} {BanachTopLModule Y} {S} {i} seg si gamma gamma-eq) IntLeft IntRight
+                          *> pmap2 (\lam u v => f u - f v)
+                               (inj $ gamma-eq IntRight *> pmap (_ +) ide_*c *> inv s.2)
+                               (inj $ gamma-eq IntLeft *> pmap (_ +) X.*c_zro-left *> zro-right)) {s}
+     \in (fB, inP (Q, q, Qd))
+  \where \private {
+    -- | The derivative along a segment with the direction `h *c a` is `h *c D _ a` if {h} is invertible.
+    \lemma reparam {X : TopLModule RealNearField} {Y : HausdorffTopLModule RealNearField} {S : CoverSpace} {i : CoverMap S X} {f : S -> Y} {D : S -> X -> Y} (seg : HasSegmentDeriv i f D)
+                   {h : Real} (hi : Monoid.Inv {RealNearField} h) (gamma : CoverMap (IntervalSpace 0 1) S) {x a : X}
+                   (gamma-eq : \Pi (t : Set.Total (ClosedInterval 0 1)) -> i (gamma t) = x + t.1 *c (h *c a))
+      : HasDerivFun {RealNearField} {Y} (intervalInc 0 1) (\lam t => f (gamma t)) (\lam t => h *c D (gamma t) a)
+      => \let | back (r : Real) : (r * hi.inv) * h = r => *-assoc *> pmap (r *) hi.inv-left *> ide-right
+              | flip (r : Real) : (1 - r * hi.inv) * h = h - r => equation.cRing {back r}
+         \in \case RealField.#0=>eitherPosOrNeg hi \with {
+           | byLeft hp =>
+             \let | h>0 : 0 < h => RealField.pos_>0 hp
+                  | mb (t : Set.Total (ClosedInterval 0 1)) : ClosedInterval 0 h (t.1 * h)
+                      => (RealField.<=_*-positive t.2.1 (<=-less h>0),
+                          \have | u : 0 <= (1 - t.1) * h => RealField.<=_*-positive (linarith t.2.2) (<=-less h>0)
+                                | v : (1 - t.1) * h = h - t.1 * h => equation.cRing
+                          \in linarith)
+                  | wb (r : Set.Total (ClosedInterval 0 h)) : ClosedInterval 0 1 (r.1 * hi.inv)
+                      => (\lam u<0 => r.2.1 $ transport (< 0) (back r.1) $ RealField.<_*_negative_positive u<0 h>0,
+                          \lam u>1 => r.2.2 $ \have v => RealField.<_*_negative_positive {1 - r.1 * hi.inv} linarith h>0 \in linarith (flip r.1))
+             \in reparam-aux {X} {Y} {S} {i} {f} {D} seg hi gamma gamma-eq {0} {h} h>0 mb wb
+           | byRight hn =>
+             \let | h<0 : h < 0 => RealField.neg_<0 hn
+                  | mb (t : Set.Total (ClosedInterval 0 1)) : ClosedInterval h 0 (t.1 * h)
+                      => (\have | u : 0 <= (1 - t.1) * negative h => RealField.<=_*-positive (linarith t.2.2) linarith
+                                | v : (1 - t.1) * negative h = t.1 * h - h => equation.cRing
+                          \in linarith,
+                          \have | u : 0 <= t.1 * negative h => RealField.<=_*-positive t.2.1 linarith
+                                | v : t.1 * negative h = negative (t.1 * h) => equation.cRing
+                          \in linarith)
+                  | wb (r : Set.Total (ClosedInterval h 0)) : ClosedInterval 0 1 (r.1 * hi.inv)
+                      => (\lam u<0 => r.2.2 $ transport (0 <) (back r.1) $ RealField.<_*_negative_negative u<0 h<0,
+                          \lam u>1 => r.2.1 $ \have v => RealField.<_*_negative_negative {1 - r.1 * hi.inv} linarith h<0 \in linarith (flip r.1))
+             \in reparam-aux {X} {Y} {S} {i} {f} {D} seg hi gamma gamma-eq {h} {0} h<0 mb wb
+         }
+
+    \lemma reparam-aux {X : TopLModule RealNearField} {Y : HausdorffTopLModule RealNearField} {S : CoverSpace} {i : CoverMap S X} {f : S -> Y} {D : S -> X -> Y} (seg : HasSegmentDeriv i f D)
+                       {h : Real} (hi : Monoid.Inv {RealNearField} h) (gamma : CoverMap (IntervalSpace 0 1) S) {x a : X}
+                       (gamma-eq : \Pi (t : Set.Total (ClosedInterval 0 1)) -> i (gamma t) = x + t.1 *c (h *c a))
+                       {p q : Real} (p<q : p < q) (mb : \Pi (t : Set.Total (ClosedInterval 0 1)) -> ClosedInterval p q (t.1 * h)) (wb : \Pi (r : Set.Total (ClosedInterval p q)) -> ClosedInterval 0 1 (r.1 * hi.inv))
+      : HasDerivFun {RealNearField} {Y} (intervalInc 0 1) (\lam t => f (gamma t)) (\lam t => h *c D (gamma t) a)
+      => \let | m : CoverMap (IntervalSpace 0 1) (IntervalSpace p q) (\lam t => (t.1 * h, mb t)) => scale h mb
+              | w : CoverMap (IntervalSpace p q) (IntervalSpace 0 1) (\lam r => (r.1 * hi.inv, wb r)) => scale hi.inv wb
+              | wm (t : Set.Total (ClosedInterval 0 1)) : gamma (w (m t)) = gamma t => pmap gamma $ ext $ *-assoc *> pmap (t.1 *) hi.inv-right *> ide-right
+              | d => hasDerivFun-scale {Y} h m (\lam t => idp) $ seg p<q (gamma CoverMap.∘ w) x a \lam r => gamma-eq (w r) *> pmap (x +) (inv *c-assoc *> pmap (*c a) (*-assoc *> pmap (r.1 *) hi.inv-left *> ide-right))
+         \in transport2 (HasDerivFun {RealNearField} {Y} (intervalInc 0 1)) (ext \lam t => pmap f (wm t)) (ext \lam t => pmap (\lam z => h *c D z a) (wm t)) d
+
+    \lemma scale {p q p' q' : Real} (c : Real) (b : \Pi (t : Set.Total (ClosedInterval p q)) -> ClosedInterval p' q' (t.1 * c)) : CoverMap (IntervalSpace p q) (IntervalSpace p' q') (\lam t => (t.1 * c, b t))
+      => CoverTransfer-univ {IntervalSpace p q} {RealNormed} {Set.Total (ClosedInterval p' q')} (\lam t => (t.1 * c, b t)) __.1 (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc p q) (CoverMap.const {_} {RealNormed} c))
+  }
+
+-- | The inclusion of an open subset of `Q ⊆ X` with the structure {OpenCoverSpace}.
+\func relOpenInc {X Q : CoverSpace} (j : CoverMap Q X) {U : Set Q} (Uo : isOpen U) : CoverMap (OpenCoverSpace Uo) X
+  => j CoverMap.∘ OpenCoverSpace.func Uo
+
+{- | An open subset {U} of a convex set {Q} in a locally convex space has a Cauchy cover by open sets that are rather below {U} in {Q}
+ -   and contain the segments between their points.
+ -}
+\lemma convexPieces-cauchy {X : TopLModule RealNearField} (Xl : IsLocallyConvex X) {Q : Set X} {U : Set (Set.Total Q)} (Uo : isOpen {CoverSub Q} U)
+  : isCauchy {OpenCoverSpace {CoverSub Q} {U} Uo} \lam B => ∃ (T : Set (Set.Total Q)) (IsConvexPiece U T) (B = Set.restrict T)
+  => \let | S => OpenCoverSpace {CoverSub Q} {U} Uo
+          | i : CoverMap S X => relOpenInc {X} {CoverSub Q} (CoverTransfer-map {Set.Total Q} {X} __.1) {U} Uo
+     \in cauchy-glue-refine {S} (OpenCoverSpace.makeBasicCover {CoverSub Q} {U} $ byRight $ OpenCoverSpace.regular-closure-extends (OpenCoverSpace.regular-closure idp) idp)
+      \lam {_} (inP (V, inP (_,idp,V<=<U), idp)) =>
+        cauchy-glue* {S} (i.func-cover $ X.<=*-cauchy-regular (unfolds in V<=<U)) \lam {_} (inP (W, inP (U', inP (W0,h0,U'W0), W<=*U'), idp)) =>
+          \case X.ab-neighborhood-uniform.1 (<=*-char.1 W<=*U') \with {
+            | inP (N,No,N0,hN) => \case X.shrink3 No N0 \with {
+              | inP (P,Po,P0,Ps,hP) => \case Xl Po P0, X.shrink Po P0 \with {
+                | inP (M,Mo,M0,Mc,MP), inP (K,Ko,K0,hK) =>
+                  cauchy-subset {S} (i.func-cover $ UniformSpace.makeCauchy (X.topAbUniform {\lam v => M (negative v)} (negative-cont.func-cont Mo) (transportInv M AddGroup.negative_zro M0)))
+                    \lam {_} (inP (_, inP (c,idp), idp)) =>
+                      \let | T : Set (Set.Total Q) => \lam z => \Sigma (M (z.1 - c)) (∃ (x0 : V) (W x0.1) (M (x0.1 - c)))
+                           | To : isOpen {CoverSub Q} T => (CoverSub Q).cover-open $ later \lam {z} (Mz,t) =>
+                               inP (\lam z => M (z.1 - c), (+-cont ∘ tuple (TopTransfer-map {Set.Total Q} {X} __.1) (const (negative c))).func-cont Mo, Mz, \lam Mz' => (Mz',t))
+                           | T<=<U : T <=< {CoverSub Q} U => cauchy-subset {X} (UniformSpace.makeCauchy (X.topAbUniform Ko K0)) \lam {_} (inP (r,idp)) =>
+                               inP $ later (\lam w => K (r - w.1), \lam (z,((Mz, inP (x0,Vx0,Wx0,Mx0)),Kz)) {w} Kw =>
+                                 \have | n : N (x0.1 - w.1) => transport N equation.abGroup $ hP (MP Mx0) (Ps (MP Mz)) (transport P (equation.abGroup : (r - w.1) - (r - z.1) = z.1 - w.1) $ hK Kw Kz)
+                                 \in \case hN x0.1 \with {
+                                       | inP (R,hR,NR) =>
+                                         \have RU : R ⊆ U' => hR (x0.1, (Wx0, NR (transportInv N negative-right N0)))
+                                         \in h0 (x0, (Vx0, U'W0 (RU (NR (transportInv N negative-right N0))))) (U'W0 (RU (NR n)))
+                                     }, <=-refl)
+                      \in inP $ later (_, inP (T, (To, T<=<U, \lam {x} {y} {z} (Mx,t) (My,_) {s} s>=0 s<=1 e => (transport M (equation.abGroup *> inv (pmap (- c) e)) $
+                                                      transport (\lam v => M ((x.1 - c) + s *c v)) equation.abGroup (Mc Mx My s>=0 s<=1), t)), idp),
+                             \lam {z} (Vz,(Wz,Mz)) => \have Mz' : M (z.1.1 - c) => transport M equation.abGroup Mz \in (Mz', inP (z.1, Vz, Wz, Mz')))
+              }
+            }
+          }
+  \where {
+    -- | Open sets rather below {U} that contain the segments between their points.
+    \type IsConvexPiece {X : TopLModule RealNearField} {Q : Set X} (U T : Set (Set.Total Q)) : \Prop
+      => \Sigma (isOpen {CoverSub Q} T) (T <=< {CoverSub Q} U)
+                (\Pi {x y z : Set.Total Q} -> T x -> T y -> \Pi {t : Real} -> 0 <= t -> t <= 1 -> z.1 = x.1 + t *c (y.1 - x.1) -> T z)
+  }
+
+-- | The inclusion of an open subset of a convex set with an interior point is a fat map with Cauchy near/far sets.
+\lemma convexOpen-fatMap {X : TopLModule RealNearField} {Q : Set X} (Qc : IsConvexSet Q) {c : X} (ci : IsInteriorPoint Q c) {U : Set (Set.Total Q)} (Uo : isOpen {CoverSub Q} U)
+  : IsFatMap (convexInc Uo)
+  => open-fatMap {X} {CoverSub Q} {CoverTransfer-map {Set.Total Q} {X} __.1} (fatSub-fatMap {X} {Q} (convex-fat Qc ci)) {U} Uo
+
+-- | The inclusion of an open subset of `Q ⊆ X` with the structure {OpenCoverSpace}.
+\func convexInc {X : TopLModule RealNearField} {Q : Set X} {U : Set (Set.Total Q)} (Uo : isOpen {CoverSub Q} U) : CoverMap (OpenCoverSpace {CoverSub Q} {U} Uo) X (\lam x => x.1.1)
+  => relOpenInc {X} {CoverSub Q} (CoverTransfer-map {Set.Total Q} {X} __.1) {U} Uo
+
+{- | The directional derivative criterion.
+ -   Let {Q} be a convex subset of a locally convex space with an interior point and let {U} be open in {Q}.
+ -   A cover map {f} on {U} with values in a Banach space is of class `Cⁿ⁺¹` if and only if it has directional derivatives of class `Cⁿ`.
+ -}
+\lemma contDiff-directional {X : TopLModule RealNearField} (Xl : IsLocallyConvex X) {Y : RealBanachSpace} {Q : Set X} (Qc : IsConvexSet Q) {c : X} (ci : IsInteriorPoint Q c)
+                          {U : Set (Set.Total Q)} (Uo : isOpen {CoverSub Q} U) {n : Nat} (f : CoverMap (OpenCoverSpace {CoverSub Q} {U} Uo) Y)
+  : IsContDiff {RealNearField} {X} {BanachTopLModule Y} {OpenCoverSpace {CoverSub Q} {U} Uo} (suc n) (convexInc Uo) f
+    <-> ∃ (D : Set.Total U -> X -> Y)
+          (IsContDiff {RealNearField} {ProductTopLModule X X} {BanachTopLModule Y} {ProductCoverSpace (OpenCoverSpace {CoverSub Q} {U} Uo) X} n (ProductCoverSpace.prod (convexInc Uo) CoverMap.id) (\lam s => D s.1 s.2))
+          (HasSegmentDeriv {X} {BanachTopLModule Y} {OpenCoverSpace {CoverSub Q} {U} Uo} (convexInc Uo) f D)
+  => \let | R => RealNearField
+          | S => OpenCoverSpace {CoverSub Q} {U} Uo
+          | i : CoverMap S X => convexInc Uo
+          | F : IsFatMap i => convexOpen-fatMap Qc ci Uo
+          | Dn => fatMap-derivDense {RealValuedField} {X} {S} {i} F
+     \in (\lam d => \have d' => contDiff-hasDeriv {R} {X} {BanachTopLModule Y} {S} {n} {i} d
+                    \in inP (_, contDiff-deriv {R} {X} {BanachTopLModule Y} {S} {n} {i} Dn d d', hasDeriv->segmentDeriv {X} {BanachTopLModule Y} {S} {i} Dn d'),
+          \lam (inP (D,Dd,seg)) => contDiff-glue {RealValuedField} {X} {BanachTopLModule Y} {S} {suc n} {i} F (nearFar-open {RealValuedField} {X} {CoverSub Q} {CoverTransfer-map {Set.Total Q} {X} __.1} (nearFar-sub {RealValuedField} {X} {Q}) {U} Uo) (convexPieces-cauchy Xl Uo) \lam {_} (inP (T,(To,T<=<U,Tc),idp)) =>
+            \let | B : Set S => Set.restrict T
+                 | BB => ProductCoverSpace (CoverSub {S} B) (CoverSub {S} B)
+                 | Z => ProductCoverSpace BB (IntervalSpace 0 1)
+                 | iB : CoverMap (CoverSub {S} B) X => subInc {X} {S} i B
+                 | sp (p : Z) : X => i p.1.1.1 + p.2.1 *c (i p.1.2.1 - i p.1.1.1)
+                 | px : CoverMap Z X (\lam p => i p.1.1.1) => iB CoverMap.∘ ProductCoverSpace.proj1 {CoverSub {S} B} {CoverSub {S} B} CoverMap.∘ ProductCoverSpace.proj1 {BB} {IntervalSpace 0 1}
+                 | py : CoverMap Z X (\lam p => i p.1.2.1) => iB CoverMap.∘ ProductCoverSpace.proj2 {CoverSub {S} B} {CoverSub {S} B} CoverMap.∘ ProductCoverSpace.proj1 {BB} {IntervalSpace 0 1}
+                 | spc : CoverMap Z X sp => +-uniform {X} CoverMap.∘ ProductCoverSpace.tuple px (X.*c-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1 CoverMap.∘ ProductCoverSpace.proj2 {BB} {IntervalSpace 0 1})
+                                              (subtract-uniform {X} CoverMap.∘ ProductCoverSpace.tuple py px))
+                 | spq (p : Z) : Set.Total Q => (sp p, Qc p.1.1.1.1.2 p.1.2.1.1.2 p.2.2.1 p.2.2.2)
+                 | spT (p : Z) : T (spq p) => Tc p.1.1.2 p.1.2.2 p.2.2.1 p.2.2.2 idp
+                 | sigma : CoverMap Z S (\lam p => (spq p, <=<_<= T<=<U (spT p)))
+                     => openCover-regular-lift {Z} {CoverSub Q} {U} Uo (CoverTransfer-univ {Z} {X} spq __.1 spc) (\lam p => <=<_<= T<=<U (spT p)) (cauchy-top {Z}) \lam _ => inP (T, T<=<U, \lam {p} _ => spT p)
+            \in segmentDeriv-contDiff {X} {Y} {S} {n} {i} F.1 {B} (derivDense-open {R} {X} {S} {i} Dn {B} (ContMap.func-cont {OpenCoverSpace.func {CoverSub Q} {U} Uo} To)) sigma (\lam p => idp) f Dd seg)
+
+{- | Functions of one real variable: a cover map on an open subset of a convex `Q ⊆ ℝ` with an interior point is of class `Cⁿ⁺¹`
+ -   if and only if it has a derivative function of class `Cⁿ`.
+ -}
+\lemma contDiff<->derivFun {Y : RealBanachSpace} {Q : Set Real} (Qc : IsConvexSet {RealTopLModule} Q) {c : Real} (ci : IsInteriorPoint {RealTopLModule} Q c)
+                           {U : Set (Set.Total Q)} (Uo : isOpen {CoverSub {RealTopLModule} Q} U) {n : Nat} (f : CoverMap (OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo) Y)
+  : IsContDiff {RealNearField} {RealTopLModule} {BanachTopLModule Y} {OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo} (suc n) (convexInc {RealTopLModule} Uo) f
+    <-> ∃ (f' : Set.Total U -> Y) (HasDerivFun {RealNearField} {BanachTopLModule Y} {OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo} (convexInc {RealTopLModule} Uo) f f')
+          (IsContDiff {RealNearField} {RealTopLModule} {BanachTopLModule Y} {OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo} n (convexInc {RealTopLModule} Uo) f')
+  => \let | R => RealNearField
+          | X => RealTopLModule
+          | S => OpenCoverSpace {CoverSub {X} Q} {U} Uo
+          | i : CoverMap S X => convexInc {X} Uo
+     \in (contDiff-derivFun {RealValuedField} {BanachTopLModule Y} {S} {n} {i} (fatMap-derivDense {RealValuedField} {X} {S} {i} (convexOpen-fatMap {X} Qc ci Uo)),
+          \lam (inP (f',d,d')) => (contDiff-directional {X} real-locallyConvex {Y} {Q} Qc ci {U} Uo {n} f).2 $ inP (\lam z a => a Y.*r f' z,
+            contDiff-scaleDir {RealValuedField} {BanachTopLModule Y} {S} {n} {i} d',
+            derivFun->segmentDeriv {BanachTopLModule Y} {S} {i} d))
+
+-- | The criterion {contDiff<->derivFun} for real-valued functions.
+\lemma contDiff<->derivFun-real {Q : Set Real} (Qc : IsConvexSet {RealTopLModule} Q) {c : Real} (ci : IsInteriorPoint {RealTopLModule} Q c)
+                                {U : Set (Set.Total Q)} (Uo : isOpen {CoverSub {RealTopLModule} Q} U) {n : Nat} (f : CoverMap (OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo) RealTopLModule)
+  : IsContDiff {RealNearField} {RealTopLModule} {RealTopLModule} {OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo} (suc n) (convexInc {RealTopLModule} Uo) f
+    <-> ∃ (f' : Set.Total U -> Real) (HasDerivFun {RealNearField} {RealTopLModule} {OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo} (convexInc {RealTopLModule} Uo) f f')
+          (IsContDiff {RealNearField} {RealTopLModule} {RealTopLModule} {OpenCoverSpace {CoverSub {RealTopLModule} Q} {U} Uo} n (convexInc {RealTopLModule} Uo) f')
+  => \let | R => RealNearField
+          | X => RealTopLModule
+          | S => OpenCoverSpace {CoverSub {X} Q} {U} Uo
+          | i : CoverMap S X => convexInc {X} Uo
+          | A => RealRealBanachAlgebra
+          | T : LinearMap (BanachTopLModule A) X => \new LinearMap { | func x => x | func-+ => idp | func-*c => RealBanachAlgebra_*r }
+          | T' : LinearMap X (BanachTopLModule A) => \new LinearMap { | func x => x | func-+ => idp | func-*c => inv RealBanachAlgebra_*r }
+     \in (contDiff-derivFun {RealValuedField} {X} {S} {n} {i} (fatMap-derivDense {RealValuedField} {X} {S} {i} (convexOpen-fatMap {X} Qc ci Uo)),
+          \lam (inP (f',d,d')) => contDiff-linear {R} {X} {BanachTopLModule A} {X} {S} {suc n} {i} T (CoverMap.id {RealNormed}) $
+            (contDiff<->derivFun {A} {Q} Qc ci {U} Uo {n} f).2 $ inP (f', toBanach {S} {i} d, contDiff-linear {R} {X} {X} {BanachTopLModule A} {S} {n} {i} T' (CoverMap.id {RealNormed}) d'))
+  \where
+    \lemma toBanach {S : CoverSpace} {i : CoverMap S RealTopLModule} {f f' : S -> Real} (d : HasDerivFun {RealNearField} {RealTopLModule} i f f')
+      : HasDerivFun {RealNearField} {BanachTopLModule RealRealBanachAlgebra} i f f' \elim d
+      | inP (r,rq,rd) => inP (r, \lam s => RealBanachAlgebra_*r *> rq s, \lam x a => rd x a *> inv RealBanachAlgebra_*r)

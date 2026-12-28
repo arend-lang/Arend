@@ -97,6 +97,52 @@
       => <=<-conv-aux So (unfolds x<=<U)
   }
 
+{- | A cover map {g} whose image lies locally (on the members of a Cauchy cover) in sets rather below an open set {U} factors through {OpenCoverSpace}.
+ -
+ -   For every cover `D` in the regular closure of `{U}` and every `T <=< U`, there are Cauchy-many `W` such that `W ⊆ V` for some `V ∈ D` if `W` meets `T`.
+ -   Since `W` may be empty, `V` is chosen first; see {openCover-regular-lift.regularClosure-cauchy}.
+ -}
+\func openCover-regular-lift {X Y : CoverSpace} {U : Set Y} (Uo : isOpen U) (g : CoverMap X Y) (gU : \Pi (x : X) -> U (g x))
+                            {C : Set (Set X)} (Cc : X.isCauchy C) (CT : ∀ {V : C} ∃ (T : Set Y) (T <=< U) ∀ {x : V} (T (g x)))
+  : CoverMap X (OpenCoverSpace Uo) (\lam x => (g x, gU x)) \cowith
+  | func-cover Dc => ClosurePrecoverSpace.closure-univ-cover {_} {OpenCoverSpace.isBasicCover} (\lam {C'} (inP (D,e,p)) => \case \elim e \with {
+    | byLeft Dc' => cauchy-subset (g.func-cover Dc') \lam {W} (inP (V,DV,q)) => inP $ later (restrict V, rewrite p $ inP (V, DV, idp), q)
+    | byRight Dr => cauchy-glue-refine Cc \lam {A} CA => \case CT CA \with {
+      | inP (T,w,AT) => cauchy-subset (g.func-cover (regularClosure-cauchy w Dr)) \lam {_} (inP (W, inP (V,DV,h), idp)) =>
+          inP $ later (_, inP (restrict V, rewrite p $ inP (V, DV, idp), idp), \lam {x} s => h (g x, (AT s.1, s.2)) s.2)
+    }
+  }) (unfolds in Dc)
+  \where {
+    \open OpenCoverSpace (RegularClosure,regular-closure,regular-closure-extends)
+
+    \lemma regularClosure-cauchy {Y : CoverSpace} {U T : Set Y} (w : T <=< U) {D : Set (Set Y)} (Dr : RegularClosure (single (single U)) D)
+      : isCauchy \lam W => ∃ (V : D) (Given (T ∧ W) -> W ⊆ V) \elim Dr
+      | regular-closure p => cauchy-subset (unfolds in w) \lam {W} h => inP $ later (U, rewriteI p idp, h)
+      | regular-closure-extends Dr p => cauchy-subset (isRegular (regularClosure-cauchy w Dr)) \lam {W} (inP (W', inP (V,DV,h), W<=<W')) =>
+          inP $ later (\lam y => \Sigma (W y) (∃ (T ∧ W)), rewrite p $ inP $ later (V, DV, cauchy-subset (unfolds in W<=<W') \lam {A} c => later \lam (y,((Wy,t),Ay)) => \case t \with {
+            | inP (z,(Tz,Wz)) => c (y, (Wy, Ay)) <=∘ h (z, (Tz, <=<_<= W<=<W' Wz))
+          }), \lam g Wy => (Wy, inP g))
+  }
+
+-- | If {W} is rather below an open set {U}, then the inclusion of {W} with the subspace structure into {OpenCoverSpace} is a cover map.
+\lemma openCover-restrict {X : CoverSpace} {U W : Set X} (Uo : isOpen U) (w : W <=< U) : CoverMap (CoverSub W) (OpenCoverSpace Uo) (\lam x => (x.1, <=<_<= w x.2))
+  => openCover-regular-lift {CoverSub W} Uo (CoverTransfer-map __.1) (\lam x => <=<_<= w x.2) (cauchy-top {CoverSub W}) \lam _ => inP (W, w, \lam {x} _ => x.2)
+
+{- | A version of {cauchy-glue-refine} for open covers:
+ -   if {E} is refined by a Cauchy cover of {OpenCoverSpace} on every element of a Cauchy cover {C} by open sets, then {E} is a Cauchy cover.
+ -}
+\lemma cauchy-glue-open {X : CoverSpace} {C E : Set (Set X)} (Cc : isCauchy C) (Co : ∀ {U : C} (isOpen U))
+                       (Ec : \Pi {U : Set X} (CU : C U) -> isCauchy {OpenCoverSpace (Co CU)} \lam V => ∃ (W : E) (extend V ⊆ W)) : isCauchy E
+  => cauchy-glue-refine (isRegular Cc) \lam {T} (inP (U,CU,T<=<U)) =>
+      cauchy-subset (CoverMap.func-cover {openCover-restrict (Co CU) T<=<U} (Ec CU)) \lam {V'} (inP (_, inP (V, inP (W,EW,VW), idp), q)) =>
+        inP $ later (W, EW, \lam {x} (Tx,V'x) => VW (<=<_<= T<=<U Tx, q {x,Tx} V'x))
+
+-- | Cauchy covers of the elements of a Cauchy cover by open sets together form a Cauchy cover.
+\lemma openCover-patch {X : CoverSpace} {C : Set (Set X)} (Cc : isCauchy C) (Co : ∀ {U : C} (isOpen U))
+                      {D : \Pi {U : Set X} -> C U -> Set (Set (Total U))} (Dc : \Pi {U : Set X} (CU : C U) -> isCauchy {OpenCoverSpace (Co CU)} (D CU))
+  : isCauchy \lam W => ∃ (U : Set X) (CU : C U) (V : Set (Total U)) (D CU V) (W = extend V)
+  => cauchy-glue-open Cc Co \lam {U} CU => cauchy-subset (Dc CU) \lam {V} DV => inP $ later (extend V, inP (U, CU, V, DV, idp), <=-refl)
+
 \func filter-extend {X : \Set} (U : Set X) (F : SetFilter (Total U)) : SetFilter X \cowith
   | F V => F \lam s => V s.1
   | filter-mono q p => filter-mono q \lam c => p c

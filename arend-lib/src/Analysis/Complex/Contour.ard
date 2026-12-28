@@ -21,7 +21,7 @@
 \import Analysis.Calculus.PathIntegral
 \import Analysis.Complex.Circle
 \import Analysis.Complex.CircleKernel
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.Integration.Interval.Banach
 \import Arith.Complex
 \import Arith.Complex.Banach

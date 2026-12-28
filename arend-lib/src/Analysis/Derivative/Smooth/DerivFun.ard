@@ -1,0 +1,99 @@
+{- | The class `Cⁿ` in terms of derivative functions.
+ -
+ -   Let `f` be a function on a space over a commutative ring `A` with the derivative function `f'` (see {HasDerivFun}).
+ -   * {derivFun-contDiff-segments}, {derivFun-contDiff-convex}: over a real Banach algebra, if {f} is a cover map and `f'` is of class `Cⁿ`, then `f` is of class `Cⁿ⁺¹`
+ -     on every subset such that the segments between its points lie in the domain, and in particular on a convex set.
+ -     The quotient of `f` is `(x,y,h,a) ↦ ∫_0^1 a f'(x + t(y - x)) dt`, which is of class `Cⁿ` by {segmentQuot-contDiff}.
+ -     For several real variables, see {Analysis.Derivative.Smooth.Directional.contDiff-directional}.
+ -   * {contDiff-derivFun}: conversely, a map of class `Cⁿ⁺¹` has a derivative function of class `Cⁿ`.
+ -     This holds over any topological ring if the chains with invertible increments are dense.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Module
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Derivative.Convex
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.ParamIntegral
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Real
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | If {f'} is of class `Cⁿ`, then so is the derivative `(x,a) ↦ a f'(x)` along the direction `a`.
+\lemma contDiff-scaleDir {R : HausdorffTopCRing} {Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S (RingTopLModule R)} {f' : S -> Y} (d : IsContDiff {R} {RingTopLModule R} {Y} n i f')
+  : IsContDiff {R} {ProductTopLModule (RingTopLModule R) (RingTopLModule R)} {Y} {ProductCoverSpace S (RingTopLModule R)} n (ProductCoverSpace.prod i CoverMap.id) (\lam p => p.2 *c f' p.1)
+  => \let | X => RingTopLModule R
+          | P => ProductCoverSpace S X
+          | XX => ProductTopLModule X X
+          | j : CoverMap P XX => ProductCoverSpace.prod i CoverMap.id
+     \in contDiff-*c {R} {XX} {Y} {P} {n} {j}
+          (contDiff-inc {R} {XX} {X} {P} {n} {j} (\new LinearMap { | func p => p.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {X} {X}))
+          (contDiff-comp {R} {XX} {X} {Y} {P} {S} {n} {j} {i} (ProductCoverSpace.proj1 {S} {X})
+            (contDiff-inc {R} {XX} {X} {P} {n} {j} (\new LinearMap { | func p => p.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {X})) d)
+
+{- | Let {B} be a subset of {S} such that the segments with end points in {B} are given by a cover map {sigma} with values in {S}.
+ -   If the derivative function of a cover map {f} is of class `Cⁿ`, then {f} is of class `Cⁿ⁺¹` on {B}.
+ -}
+\lemma derivFun-contDiff-segments {A : RealBanachCAlgebra} {S : CoverSpace} {n : Nat} {i : CoverMap S (RingTopLModule A)} (inj : \Pi {s t : S} -> i s = i t -> s = t)
+                                  {B : Set S} (sigma : CoverMap (ProductCoverSpace (ProductCoverSpace (CoverSub B) (CoverSub B)) (IntervalSpace 0 1)) S)
+                                  (sigma-eq : \Pi (p : \Sigma (\Sigma (Set.Total B) (Set.Total B)) (Set.Total (ClosedInterval 0 1))) -> i (sigma p) = i p.1.1.1 + p.2.1 A.*r (i p.1.2.1 - i p.1.1.1))
+                                  (f : CoverMap S A) {f' : S -> A} (d : HasDerivFun {A} {HausdorffRingTopLModule A} i f f') (d' : IsContDiff {A} {RingTopLModule A} {RingTopLModule A} n i f')
+  : IsContDiff {A} {RingTopLModule A} {RingTopLModule A} {CoverSub B} (suc n) (subInc {RingTopLModule A} i B) (\lam x => f x.1)
+  => \let | X => RingTopLModule A
+          | I => IntervalSpace 0 1
+          | BB => ProductCoverSpace (CoverSub B) (CoverSub B)
+          | j => subInc {X} i B
+          | DS => DerivSpace {A} {X} {CoverSub B} j
+          | w : CoverMap I X (\lam t => t.1 A.*r A.ide) => A.*r-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1) (CoverMap.const A.ide)
+          | Dd => contDiff-scaleDir {A} {X} {S} {n} {i} d'
+          | D : CoverMap (ProductCoverSpace S X) A (\lam p => p.2 * f' p.1) => contDiff-cover {A} {ProductTopLModule X X} {X} {ProductCoverSpace S X} {n} {ProductCoverSpace.prod i CoverMap.id} Dd
+          | G : CoverMap (ProductCoverSpace DS I) A => D CoverMap.∘ segmentDir {A} {X} {S} {i} {B} sigma
+     \in (f CoverMap.∘ CoverTransfer-map __.1,
+          inP (segmentQuot {A} {X} {S} {i} {B} sigma {A} D,
+               \lam s => \let | x => s.1.1
+                              | y => s.1.2.1
+                              | v => i y.1 - i x.1
+                              | gamma : CoverMap I S (\lam t => sigma ((x,y),t)) => sigma CoverMap.∘ ProductCoverSpace.tuple {BB} {I} (CoverMap.const {_} {BB} (x,y)) CoverMap.id
+                              | hG : CoverMap I A (\lam t => v * f' (gamma t)) => A.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const v) (derivFun-cover d CoverMap.∘ gamma)
+                         \in inv (bIntegral-mul-left {0} {1} {A} s.1.2.2.1 {paramSection {DS} {0} {1} {A} G s} {hG} (\lam t => pmap (* _) (pmap (__ - i x.1) s.2 *> equation.abGroup) *> *-assoc))
+                               *> bIntegral-derivFun RealAbGroup.zro<ide hG (hasDerivFun-segment {A} {S} {I} {i} {intervalInc 0 1} d gamma (i x.1) v (\lam t => sigma-eq ((x,y),t))) IntLeft IntRight
+                               *> pmap2 (\lam u v => f u - f v)
+                                    (inj $ sigma-eq ((x,y),IntRight) *> pmap (_ +) A.toRealModule.ide_*c *> equation.abGroup)
+                                    (inj $ sigma-eq ((x,y),IntLeft) *> pmap (_ +) A.toRealModule.*c_zro-left *> zro-right),
+               segmentQuot-contDiff {A} {X} {S} {n} {i} {B} w sigma (\lam p => sigma-eq p *> pmap (_ +) (pmap (p.2.1 A.*r) (inv ide-left) *> A.*r-comm-left)) {A} X D Dd))
+
+-- | If the derivative function of a cover map {f} on a convex set is of class `Cⁿ`, then {f} is of class `Cⁿ⁺¹`.
+\lemma derivFun-contDiff-convex {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) {n : Nat} (f : CoverMap (CoverSub K) A) {f' : Set.Total K -> A}
+                                (d : HasDerivFun {A} {HausdorffRingTopLModule A} (ringSubInc K) f f') (d' : IsContDiff {A} {RingTopLModule A} {RingTopLModule A} {CoverSub K} n (ringSubInc K) f')
+  : IsContDiff {A} {RingTopLModule A} {RingTopLModule A} {CoverSub K} (suc n) (ringSubInc K) f
+  => \let | S => CoverSub K
+          | T : Set S => \lam _ => \Sigma
+          | p : CoverMap (CoverSub {S} T) S __.1 => CoverTransfer-map __.1
+          | sigma => segment-cover Kc CoverMap.∘ ProductCoverSpace.prod {ProductCoverSpace (CoverSub {S} T) (CoverSub {S} T)} {ProductCoverSpace S S} {IntervalSpace 0 1} {IntervalSpace 0 1} (ProductCoverSpace.prod p p) CoverMap.id
+     \in contDiff-pullback {A} {RingTopLModule A} {RingTopLModule A} {CoverSub {S} T} {S} {suc n} {subInc {RingTopLModule A} {S} (ringSubInc K) T} {ringSubInc K}
+           (CoverTransfer-univ {S} {S} {Set.Total T} (\lam x => ((x, ()) : Set.Total T)) __.1 CoverMap.id) (\lam _ => idp) $
+           derivFun-contDiff-segments {A} {S} {n} {ringSubInc K} (\lam p => ext p) {T} sigma (\lam _ => idp) f d d'
+
+-- | Under density, a map of class `Cⁿ⁺¹` has a derivative function of class `Cⁿ`.
+\lemma contDiff-derivFun {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S (RingTopLModule R)} (D : IsDerivDense {R} {RingTopLModule R} i) {f : S -> Y}
+                         (d : IsContDiff {R} {RingTopLModule R} (suc n) i f) : ∃ (f' : S -> Y) (HasDerivFun {R} {Y} i f f') (IsContDiff {R} {RingTopLModule R} n i f')
+  => \let e => contDiff-hasDeriv {R} {RingTopLModule R} {Y} {S} {n} {i} d
+     \in inP (_, hasDeriv->hasDerivFun D e, contDiff-derivAlong {R} {RingTopLModule R} D d e R.ide)

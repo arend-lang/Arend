@@ -6,7 +6,7 @@
 \import Algebra.Monoid
 \import Algebra.Pointed
 \import Analysis.Derivative.RealComp
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Arith.Complex
 \import Arith.Complex.Banach
 \import Arith.Complex.Euler

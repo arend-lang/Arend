@@ -12,7 +12,6 @@
 \import Algebra.Ordered
 \import Algebra.Pointed
 \import Algebra.QModule
-\import Algebra.Semiring
 \import Analysis.Integration.Interval.Grid
 \import Analysis.Limit
 \import Analysis.Series
@@ -38,8 +37,9 @@
 \import Topology.MetricSpace
 \import Topology.MetricSpace.Complete
 \import Topology.NormedAbGroup
-\import Topology.NormedAbGroup.Real
 \import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing
 \import Topology.TopSpace
 \open QModule
 \open AddMonoid
@@ -239,6 +239,15 @@
 \lemma bIntegral-hom {a b : Real} {Y Z : RealBanachSpace} (T : UniformNormedAbGroupMap Y Z) {g : CoverMap (IntervalSpace a b) Y} {h : CoverMap (IntervalSpace a b) Z}
                      (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = T (g t)) {x y : Set.Total (ClosedInterval a b)} : T (bIntegral g x y) = bIntegral h x y
   => pmap T bIntegral-def *> func-*r T *> pmap ((y.1 - x.1) Z.*r) (bMean-hom T p) *> inv bIntegral-def
+
+-- | Multiplication by a scalar of a topological ring acting on {Y} commutes with integrals.
+\lemma bIntegral_*c {R : TopRing} {a b : Real} {Y : RealBanachSpace} (M : TopLModule R { | TopAbGroup => Y }) {c : R} {g h : CoverMap (IntervalSpace a b) Y}
+                    (p : \Pi (t : Set.Total (ClosedInterval a b)) -> h t = c M.*c g t) {x y : Set.Total (ClosedInterval a b)}
+  : bIntegral h x y = c M.*c bIntegral g x y
+  => inv $ bIntegral-hom (\new UniformNormedAbGroupMap Y Y (c M.*c) {
+    | func-+ => M.*c-ldistr
+    | func-cont => ContMap.func-cont {M.*c-cover CoverMap.∘ ProductCoverSpace.tuple {R} {M} {M} (CoverMap.const c) CoverMap.id}
+  }) p
 
 \lemma bIntegral-const {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {c : Y} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> g t = c)
                        {x y : Set.Total (ClosedInterval a b)} : bIntegral g x y = (y.1 - x.1) Y.*r c

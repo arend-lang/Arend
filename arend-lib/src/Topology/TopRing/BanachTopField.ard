@@ -1,9 +1,8 @@
-{- | Commutative real Banach algebras which are topological fields.
+{- | Complete normed topological fields and commutative real Banach algebras which are topological fields.
  -
- -   This is the setting in which analytic functions are smooth without convexity assumptions
- -   (see {Analysis.Analytic.analytic-smooth-field}): power series need the Banach algebra structure,
- -   and gluing of derivatives needs the topological field structure.
- -   Invertible elements are dense, so a {BanachTopField} is a {NearField}.
+ -   {CompleteNormedTopField} is the setting in which analytic functions are smooth (see {Analysis.Analytic.analytic-smooth}):
+ -   power series need a complete normed ring, and gluing of maps of class `Cⁿ` needs the structure of a topological field.
+ -   In a real Banach algebra which is a topological field, invertible elements are dense, so a {BanachTopField} is a {CompleteNormedTopField}.
  -}
 
 \import Algebra.Group
@@ -22,12 +21,14 @@
 \import Topology.MetricSpace
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
-\import Topology.TopRing
 \import Topology.TopRing.TopField
 \import Topology.TopRing.ValuedField
 
+-- | A complete normed ring which is a topological field with dense invertible elements.
+\class CompleteNormedTopField \extends CompleteExNormedCRing, NearTopField
+
 -- | Invertible elements are dense: if `x + t` is not invertible for a small rational `t ≠ 0`, then `x` is invertible.
-\class BanachTopField \extends RealBanachCAlgebra, TopField, NearField
+\class BanachTopField \extends RealBanachCAlgebra, CompleteNormedTopField
   | inv-dense {x} {U} Uo Ux => \case dist_open.1 Uo Ux \with {
     | inP (eps,eps>0,h) =>
       \have t>0 : (0 : Rat) < eps RatField.* ratio 1 2 => linarith

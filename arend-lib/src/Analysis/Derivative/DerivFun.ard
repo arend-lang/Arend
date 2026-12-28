@@ -1,13 +1,11 @@
-{- | Derivatives as functions and smooth functions on cover spaces over a topological ring.
+{- | Derivatives as functions on cover spaces over a topological ring.
  -
  -   * {HasDerivFun} `i g g'`: {g} has a difference quotient whose value on the diagonal `(x,x,0,a)` is `a *c g' x`.
  -   * {hasDerivFun-local}: a global quotient has the derivative function given locally on a Cauchy cover.
- -   * {hasDerivFun-pullback}, {isSmooth-pullback}: derivative functions and smoothness pull back; {hasDerivFun-shift}: shifting by a constant; {hasDeriv->hasDerivFun}: under density, the derivative along `1` is a derivative function.
- -   * {hasDeriv-smooth}: if derivatives of functions with derivative functions have derivatives, then functions with derivatives are smooth.
- -   * {IsSmooth} `i f`: there is a sequence `f = fs 0, fs 1, ...` such that each `fs (suc n)` is the derivative of `fs n`.
- -     {isSmooth->hasDeriv}: smooth functions have derivatives.
+ -   * {hasDerivFun-pullback}: derivative functions pull back; {hasDerivFun-shift}: shifting by a constant; {hasDeriv->hasDerivFun}: under density, the derivative along `1` is a derivative function.
  -   * {DerivFunGlues} `i`: derivative functions given on the elements of a Cauchy cover are global.
  -     This holds over topological fields ({derivFunGlues-field}) and on convex sets ({derivFunGlues-convex}).
+ -   * For the relation between derivative functions and maps of class `Cⁿ`, see {Analysis.Derivative.Smooth.DerivFun}.
  -}
 
 \import Algebra.Group
@@ -22,7 +20,6 @@
 \import Paths
 \import Paths.Meta
 \import Set.Set
-\import Algebra.Pointed
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
@@ -32,10 +29,6 @@
 -- | {g'} is the derivative of {g}: some difference quotient of {g} takes the value `a *c g' x` at `(x,x,0,a)`.
 \type HasDerivFun {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} (i : CoverMap S R) (g g' : S -> Y) : \Prop
   => ∃ (q : CoverMap (DerivSpace i) Y) (IsDerivQuot {R} {RingTopLModule R} {Y} i g q) (\Pi (x : S) (a : R) -> deriv.diag {R} {RingTopLModule R} {Y} q a x = a *c g' x)
-
--- | {f} is smooth: it has derivatives of all orders.
-\type IsSmooth {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} (i : CoverMap S R) (f : S -> Y) : \Prop
-  => ∃ (fs : Nat -> S -> Y) (\Pi (x : S) -> fs 0 x = f x) (\Pi (n : Nat) -> HasDerivFun i (fs n) (fs (suc n)))
 
 -- | A function with a derivative function has a derivative.
 \lemma hasDerivFun->hasDeriv {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {g g' : S -> Y}
@@ -59,16 +52,6 @@
 \lemma derivFun-unique {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i) {g g1 g2 : S -> Y}
                        (d1 : HasDerivFun i g g1) (d2 : HasDerivFun i g g2) (x : S) : g1 x = g2 x
   => inv ide_*c *> inv (deriv-fun D d1 (hasDerivFun->hasDeriv d1) x R.ide) *> deriv-fun D d2 (hasDerivFun->hasDeriv d1) x R.ide *> ide_*c
-
--- | The derivative of a smooth function is smooth.
-\lemma isSmooth-deriv {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {f : S -> Y}
-                      (s : IsSmooth i f) : ∃ (f' : S -> Y) (HasDerivFun i f f') (IsSmooth i f') \elim s
-  | inP (fs,p,d) => inP (fs 1, transport (HasDerivFun i __ (fs 1)) (ext p) (d 0), inP (\lam n => fs (suc n), \lam _ => idp, \lam n => d (suc n)))
-
--- | A smooth function has a derivative.
-\lemma isSmooth->hasDeriv {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {f : S -> Y}
-                          (s : IsSmooth i f) : HasDeriv {R} {RingTopLModule R} {Y} i f \elim s
-  | inP (fs,p,d) => hasDerivFun->hasDeriv (transport (HasDerivFun i __ (fs 1)) (ext p) (d 0))
 
 -- | If {g} has a global quotient and {g'} is its derivative function locally on a Cauchy cover, then {g'} is the derivative function of {g}.
 \lemma hasDerivFun-local {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i) {g g' : S -> Y}
@@ -106,24 +89,6 @@
                              {g : S -> Y} (d : HasDeriv {R} {RingTopLModule R} {Y} i g)
   : HasDerivFun i g (\lam x => deriv {R} {RingTopLModule R} {Y} D g d x R.ide)
   => inP (deriv-quot D g d, deriv-quot.char {R} {RingTopLModule R} {Y}, \lam x a => pmap (deriv D g d x) (inv R.ide-right) *> LinearMap.func-*c {deriv D g d x})
-
--- | Smoothness pulls back: if `j t = i (e t)`, then `f ∘ e` is smooth over {j}.
-\lemma isSmooth-pullback {R : TopRing} {Y : HausdorffTopLModule R} {S T : CoverSpace} {i : CoverMap S R} {j : CoverMap T R}
-                         (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t)) {f : S -> Y} (s : IsSmooth i f) : IsSmooth j (\lam t => f (e t)) \elim s
-  | inP (fs,q,d) => inP (\lam n t => fs n (e t), \lam t => q (e t), \lam n => hasDerivFun-pullback e p (d n))
-
--- | The iterated derivatives of {f} if derivatives of functions with derivative functions again have derivatives.
-\func derivIter {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i)
-                (h : \Pi {g g' : S -> Y} -> HasDerivFun i g g' -> HasDeriv {R} {RingTopLModule R} {Y} i g')
-                {f : S -> Y} (df : HasDeriv {R} {RingTopLModule R} {Y} i f) (n : Nat) : \Sigma (g : S -> Y) (HasDeriv {R} {RingTopLModule R} {Y} i g) \elim n
-  | 0 => (f, df)
-  | suc n => (\lam x => deriv {R} {RingTopLModule R} {Y} D (derivIter D h df n).1 (derivIter D h df n).2 x R.ide, h (hasDeriv->hasDerivFun D (derivIter D h df n).2))
-
--- | If derivatives of functions with derivative functions again have derivatives, then every function with a derivative is smooth.
-\lemma hasDeriv-smooth {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} (D : IsDerivDense {R} {RingTopLModule R} i)
-                       (h : \Pi {g g' : S -> Y} -> HasDerivFun i g g' -> HasDeriv {R} {RingTopLModule R} {Y} i g')
-                       {f : S -> Y} (df : HasDeriv {R} {RingTopLModule R} {Y} i f) : IsSmooth i f
-  => inP (\lam n => (derivIter D h df n).1, \lam _ => idp, \lam n => hasDeriv->hasDerivFun D (derivIter D h df n).2)
 
 -- | A function differing from one with a derivative function by a constant has the same derivative function.
 \lemma hasDerivFun-shift {R : TopRing} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S R} {g h g' : S -> Y} (c : Y) (p : \Pi (x : S) -> h x = g x - c)

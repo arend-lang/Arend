@@ -62,6 +62,9 @@
   }
 }
 
+-- | A topological field with dense invertible elements, that is, a non-discrete one.
+\class NearTopField \extends NearField, TopField
+
 -- | An invertible piece is separated from `0`.
 \lemma invPiece-apart {R : TopField} {P : Set R} (Pp : IsInvPiece P) : ∃ (M : isOpen) (M 0) ∀ {k : M} (Not (P k))
   => \case R.topField-sep \with {

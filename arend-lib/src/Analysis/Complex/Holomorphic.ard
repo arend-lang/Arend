@@ -5,7 +5,7 @@
   * {holomorphic-convRadius}: `R` is at most the radius of convergence of `cs`.
   * {holomorphic-ball}: `f(z) = Σ_n cs_n (z - c)ⁿ` on the whole ball.
   It follows that `f` is analytic and smooth on the ball
-  ({Analysis.Complex.HolomorphicExhaustion.holomorphic-analytic}, {Analysis.Complex.HolomorphicSmooth.holomorphic-ball-smooth}).
+  ({Analysis.Complex.HolomorphicExhaustion.holomorphic-analytic}, {Analysis.Complex.HolomorphicEquiv.holomorphic-ball-smooth}).
   On an open set `U ⊆ ℂ`, for `f` with a derivative:
   * {holomorphic-taylor}: if `B(z,R) ⊆ U`, then a power series centred at `z` with radius of convergence at least `R` converges to `f` on `B(z,R)`;
   * {holomorphic-centered}: every point of `U` has a chart centred at it on a neighbourhood.
@@ -21,7 +21,7 @@
 \import Analysis.Complex.CauchyFormula
 \import Analysis.Complex.Contour
 \import Analysis.Derivative.CoverDerivative
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.Unique
 \import Analysis.Series

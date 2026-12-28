@@ -1,0 +1,212 @@
+{- | Fat domains and iterated spaces of arguments of difference quotients.
+ -
+ -   For a cover space `i : S -> X` over a topological module {X}, the space {DerivSpace} `i` is a space over `X × R × X`
+ -   by {derivInc} `(x,y,h,a) ↦ (i x, h, a)`, so the construction can be iterated.
+ -
+ -   * {IsFatMap} `i`: {i} is an injective topological embedding with a fat image (see {IsFatSet}).
+ -     The main examples are {topSub-fatMap}, {fatSub-fatMap}, and {open-fatMap}, that is, open sets, {CoverSub} `Q` for a fat set `Q` and {OpenCoverSpace} over open subsets of it.
+ -   * {fatMap-derivDense}: chains with an invertible increment are dense over fat maps.
+ -   * {fatMap-derivInc}: if {i} is a fat map, then so is {derivInc} `i`. Thus, all iterates have {IsDerivDense}.
+ -   * {convex-fat}: a convex set with an interior point in a real topological vector space is fat;
+ -     this includes the orthants `[0,∞)ⁿ × E` ({orthant-fat}).
+ -
+ -   Both proofs use the dichotomy {TopField.topField-cover}: every `h` is invertible or lies in a given neighborhood of `0`.
+ -   In the second case, all points of the chain (or both points of the argument) are close to each other,
+ -   and they can be moved into the interior together.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Inverse (positive-open)
+\import Topology.TopAbGroup
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.Real
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open ContMap
+\open ProductTopSpace
+
+-- | The module `X × R × X` of points `(x,h,a)`.
+\func DerivModule {R : TopRing} (X : TopLModule R) : TopLModule R (\Sigma X (\Sigma R X))
+  => ProductTopLModule X (ProductTopLModule (RingTopLModule R) X)
+
+-- | The space of arguments of difference quotients over {i} as a space over `X × R × X`.
+\lemma derivInc {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) : CoverMap (DerivSpace i) (DerivModule X) (\lam s => (i s.1.1, s.1.2.2))
+  => ProductCoverSpace.tuple {X} {ProductCoverSpace R X} (i CoverMap.∘ DerivSpace.proj-x i) (ProductCoverSpace.tuple {R} {X} (DerivSpace.proj-h i) (DerivSpace.proj-a i))
+
+-- | {i} is an injective topological embedding with a fat image.
+\type IsFatMap {S X : TopSpace} (i : ContMap S X) : \Prop
+  => \Sigma (\Pi {s t : S} -> i s = i t -> s = t) i.IsTopEmbedding (IsFatSet \lam x => ∃ (s : S) (i s = x))
+
+-- | The inclusion of a fat set.
+\lemma fatSub-fatMap {X : CoverSpace} {Q : Set X} (Qf : IsFatSet Q) : IsFatMap (CoverTransfer-map {Set.Total Q} {X} __.1)
+  => (\lam p => ext p, \lam Uo => Uo, transport IsFatSet (ext \lam x => ext (\lam Qx => inP ((x,Qx), idp), \case __ \with { | inP (s,p) => transport Q p s.2 })) Qf)
+
+-- | The inclusion of an open subset {U} with a topology at least as coarse as the subspace topology (e.g. {OpenCoverSpace} and `ExhaustionCoverSpace`).
+\lemma topSub-fatMap {X : TopSpace} {U : Set X} (Uo : isOpen U) {S : TopSpace (Set.Total U)} (e : ContMap (TopSub U) S (\lam x => x))
+                     {i : ContMap S X} (ip : \Pi (x : Set.Total U) -> i x = x.1) : IsFatMap i
+  => (\lam p => ext (inv (ip _) *> p *> ip _), \lam Oo => \case e.func-cont Oo \with {
+        | inP (V,Vo,p) => inP (V, Vo, p *> ext \lam x => pmap V (inv (ip x)))
+      }, transport IsFatSet (ext \lam x => ext (\lam Ux => inP ((x,Ux), ip _), \case __ \with { | inP (s,p) => transport U (inv (ip s) *> p) s.2 })) (open-fat Uo))
+
+-- | The restriction of a fat map to an open subset with the structure {OpenCoverSpace}.
+\lemma open-fatMap {X S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {U : Set S} (Uo : isOpen U) : IsFatMap (i CoverMap.∘ OpenCoverSpace.func Uo)
+  => topSub-fatMap F Uo
+  \where {
+    \lemma topSub-fatMap {X S : TopSpace} {i : ContMap S X} (F : IsFatMap i) {U : Set S} (Uo : isOpen U) : IsFatMap (i ∘ TopSub-map {S} {U})
+      => (\lam p => ext (F.1 p), \lam (inP (V,Vo,p)) => \case F.2 Vo \with {
+        | inP (O,Oo,q) => inP (O, Oo, p *> pmap Set.restrict q)
+      }, \lam (inP (s,p)) {O} Oo Ox => \case i.topEmbedding-char.1 F.2 Uo s.2 \with {
+        | inP (A,Ao,As,AU) => \case F.3 (inP (s.1, idp)) (open-inter Oo Ao) (transportInv O p Ox, As) \with {
+          | inP (y, (Oy,Ay), inP (B,Bo,By,Bi)) => inP (y, Oy, inP (B ∧ A, open-inter Bo Ao, (By,Ay), \lam {z} (Bz,Az) => \case Bi Bz \with {
+            | inP (t,q) => inP ((t, AU $ transportInv A q Az), q)
+          }))
+        }
+      })
+  }
+
+-- | The restriction of a fat map to an open subset with the induced structure.
+\lemma sub-fatMap {X S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {U : Set S} (Uo : isOpen U) : IsFatMap (i CoverMap.∘ CoverTransfer-map {Set.Total U} {S} __.1)
+  => open-fatMap.topSub-fatMap F Uo
+
+-- | Chains with an invertible increment are dense over a fat map.
+\lemma fatMap-derivDense {R : NearTopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) : IsDerivDense i
+  => \lam {c} {W} (inP (V,Vo,p)) Wc =>
+    \let | (inP (U1,U1o,U1x,V2,V2o,V2r,g1)) => Vo {c.1} (rewrite p in Wc)
+         | (inP (U2,U2o,U2z,V3,V3o,V3r,g2)) => V2o V2r
+         | (inP (U3,U3o,U3y,V4,V4o,V4r,g3)) => V3o V3r
+         | (inP (H,Ho,Hh,Q,Qo,Qab,g4)) => V4o V4r
+         | (inP (A1,A1o,A1x,A1U)) => i.topEmbedding-char.1 F.2 U1o U1x
+         | (inP (A2,A2o,A2z,A2U)) => i.topEmbedding-char.1 F.2 U2o U2z
+         | (inP (A3,A3o,A3y,A3U)) => i.topEmbedding-char.1 F.2 U3o U3y
+         | h => c.1.2.2.2.1
+         | a => c.1.2.2.2.2.1
+         | b => c.1.2.2.2.2.2
+         | l (w v : X) : ContMap R X => +-cont ∘ tuple (const w) (*c-cont ∘ tuple id (const v))
+         | l' (w v : X) : ContMap R X => +-cont ∘ tuple (const w) (negative-cont ∘ (*c-cont ∘ tuple id (const v)))
+         | l0 {w v : X} : w + (0 : R) *c v = w => pmap (w +) X.*c_zro-left *> zro-right
+         | l'0 {w v : X} : w - (0 : R) *c v = w => pmap (w -) X.*c_zro-left *> AddGroup.minus_zro
+         | N => ((\lam t => H (h - t)) ∧ (l' (i c.1.2.1) a ^-1 A2)) ∧ (l' (i c.1.2.2.1) (a + b) ^-1 A3)
+         | No : isOpen N => open-inter (open-inter ((+-cont ∘ tuple (const h) negative-cont).func-cont Ho) ((l' _ a).func-cont A2o)) ((l' _ (a + b)).func-cont A3o)
+         | N0 : N 0 => ((transportInv H AddGroup.minus_zro Hh, transportInv A2 l'0 A2z), transportInv A3 l'0 A3y)
+    \in \case cauchy-cover (R.topField-cover No N0) h \with {
+      | inP (P, byRight Pp, Ph) => inP (c, Pp.1 Ph, Wc)
+      | inP (P, byLeft PN, Ph) =>
+        \have | Nh => PN Ph
+              | H0 : H 0 => transport H negative-right Nh.1.1
+              | A2x : A2 (i c.1.1) => transport A2 (pmap (- _) c.2.1 *> equation.abGroup) Nh.1.2
+              | A3x : A3 (i c.1.1) => transport A3 (pmap (- _) (IsDerivDense.total-eq c) *> equation.abGroup) Nh.2
+        \in \case F.3 (inP (c.1.1, idp)) (open-inter A1o (open-inter A2o A3o)) (A1x,(A2x,A3x)) \with {
+          | inP (x', (A1x',(A2x',A3x')), inP (B,Bo,Bx',Bi)) =>
+            \case R.inv-dense (open-inter Ho (open-inter ((l x' a).func-cont (open-inter A2o Bo)) ((l x' (a + b)).func-cont (open-inter A3o Bo))))
+                    (H0, ((transportInv A2 l0 A2x', transportInv B l0 Bx'), (transportInv A3 l0 A3x', transportInv B l0 Bx'))) \with {
+              | inP (t,ti,(Ht,((A2t,B2t),(A3t,B3t)))) => \case Bi Bx', Bi B2t, Bi B3t \with {
+                | inP (s1,p1), inP (s2,p2), inP (s3,p3) =>
+                  inP (((s1,(s2,(s3,(t,(a,b))))), (p2 *> pmap (+ _) (inv p1), p3 *> pmap (x' +) *c-ldistr *> inv +-assoc *> pmap (+ _) (inv p2))), ti,
+                       rewrite p $ g1 (A1U $ transportInv A1 p1 A1x') $ g2 (A2U $ transportInv A2 p2 A2t) $ g3 (A3U $ transportInv A3 p3 A3t) $ g4 Ht Qab)
+              }
+            }
+        }
+    }
+
+-- | If {i} is a fat map, then so is {derivInc} `i`.
+\lemma fatMap-derivInc {R : NearTopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) : IsFatMap (derivInc i)
+  => (\lam {s} {t} p => ext (ext (F.1 (pmap __.1 p), ext (F.1 (s.2 *> pmap (\lam z => z.1 + z.2.1 *c z.2.2) p *> inv t.2), pmap __.2 p))),
+      (ContMap.topEmbedding-char {derivInc i}).2 \lam {_} (inP (W,Wo,idp)) {s} Ws => \case Wo Ws \with {
+        | inP (U1,U1o,U1x,W2,W2o,W2r,g1) => \case W2o W2r \with {
+          | inP (U2,U2o,U2y,W3,W3o,W3r,g2) => \case i.topEmbedding-char.1 F.2 U1o U1x, i.topEmbedding-char.1 F.2 U2o U2y \with {
+            | inP (A1,A1o,A1x,A1U), inP (A2,A2o,A2y,A2U) =>
+              inP ((proj1 ^-1 A1) ∧ ((endPt {R} {X} ^-1 A2) ∧ (proj2 ^-1 W3)), open-inter {DerivModule X} (proj1.func-cont A1o) (open-inter {DerivModule X} (endPt.func-cont A2o) (ContMap.func-cont {proj2 {X} {ProductTopSpace R X}} {W3} \lam {r} => W3o {r})), (A1x, (transport A2 s.2 A2y, W3r)),
+                   \lam {t} (A1t,(A2t,W3t)) => g1 (A1U A1t) $ g2 (A2U $ transportInv A2 t.2 A2t) W3t)
+          }
+        }
+      },
+      \lam {_} (inP (s,idp)) {O} Oo Os => \case Oo Os \with {
+        | inP (A,Ao,Ax,O2,O2o,O2r,g1) => \case O2o O2r \with {
+          | inP (H,Ho,Hh,Q,Qo,Qa,g2) => \case cauchy-cover (R.topField-cover ((+-cont ∘ tuple (const s.1.2.2.1) negative-cont).func-cont Ho) (transportInv H AddGroup.minus_zro Hh)) s.1.2.2.1 \with {
+            | inP (P, byLeft PN, Ph) => \case F.3 (inP (s.1.1, idp)) Ao Ax \with {
+              | inP (x',Ax',x'i) => inP ((x',(0,s.1.2.2.2)), g1 Ax' $ g2 (transport H negative-right (PN Ph)) Qa,
+                                         interior x'i $ transportInv (IsInteriorPoint _) (pmap (x' +) X.*c_zro-left *> zro-right) x'i)
+            }
+            | inP (P, byRight Pp, Ph) =>
+              \let | hi : Monoid.Inv s.1.2.2.1 => Pp.1 Ph
+                   | m : ContMap (ProductTopSpace X X) X => *c-cont ∘ tuple (const hi.inv) (+-cont ∘ tuple proj2 (negative-cont ∘ proj1))
+                   | e : m (i s.1.1, i s.1.2.1) = s.1.2.2.2 => pmap (hi.inv *c) (pmap (- _) s.2 *> equation.abGroup) *> inv *c-assoc *> pmap (*c _) hi.inv-left *> ide_*c
+              \in \case m.func-cont Qo {i s.1.1, i s.1.2.1} (transportInv Q e Qa) \with {
+                | inP (V1,V1o,V1x,V2,V2o,V2y,g) => \case F.3 (inP (s.1.1, idp)) (open-inter Ao V1o) (Ax,V1x), F.3 (inP (s.1.2.1, idp)) V2o V2y \with {
+                  | inP (x',(Ax',V1x'),x'i), inP (y',V2y',y'i) => inP ((x',(s.1.2.2.1, m (x',y'))), g1 Ax' $ g2 Hh $ g V1x' V2y',
+                      interior x'i $ transportInv (IsInteriorPoint _) (pmap (x' +) (inv *c-assoc *> pmap (*c _) hi.inv-right *> ide_*c) *> equation.abGroup) y'i)
+                }
+              }
+          }
+        }
+      })
+  \where {
+    -- | The map `(x,h,a) ↦ x + h *c a`.
+    \lemma endPt {R : TopRing} {X : TopLModule R} : ContMap (DerivModule X) X (\lam s => s.1 + s.2.1 *c s.2.2)
+      => +-cont ∘ tuple proj1 (*c-cont ∘ proj2)
+
+    -- | If `x` and `x + h *c a` are interior points of the image of {i}, then `(x,h,a)` is an interior point of the image of {derivInc} `i`.
+    \lemma interior {R : TopRing} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} {s : \Sigma X (\Sigma R X)}
+                    (p : IsInteriorPoint (\lam x => ∃ (s : S) (i s = x)) s.1) (q : IsInteriorPoint (\lam x => ∃ (s : S) (i s = x)) (s.1 + s.2.1 *c s.2.2))
+      : IsInteriorPoint {DerivModule X} (\lam x => ∃ (t : DerivSpace i) (derivInc i t = x)) s
+      => inP (_, open-inter (proj1.func-cont IsInteriorPoint.interior-open) (endPt.func-cont IsInteriorPoint.interior-open), (p,q), \lam {t} (p',q') => \case IsInteriorPoint.sub p', IsInteriorPoint.sub q' \with {
+        | inP (x,e), inP (y,e') => inP (((x,(y,t.2)), e' *> pmap (+ _) (inv e)), ext (e, idp))
+      })
+  }
+
+-- | A convex set with an interior point is fat.
+\lemma convex-fat {X : TopLModule RealNearField} {Q : Set X} (Qc : IsConvexSet Q) {c : X} (ci : IsInteriorPoint Q c) : IsFatSet Q \elim ci
+  | inP (B,Bo,Bc,BQ) => \lam {x} Qx {O} Oo Ox =>
+    \let | line : ContMap RealNearField X => +-cont ∘ tuple (const x) (*c-cont ∘ tuple id (const (c - x)))
+         | (inP (eps,eps>0,ball)) => (dist_open {RealNormed}).1 (line.func-cont Oo) (transportInv O (pmap (x +) X.*c_zro-left *> zro-right) Ox)
+         | tq => (eps * ratio 1 2) ∧ 1
+         | tq>0 : 0 < tq => <_meet-univ linarith RatField.zro<ide
+         | tq<eps : tq < eps => meet-left <∘r linarith
+         | t => Real.fromRat tq
+         | t>0 : 0 < t => rat_real_<.1 tq>0
+         | t<=1 : t <= 1 => rat_real_<=.1 meet-right
+         | ti : Monoid.Inv {RealNearField} t => RealField.pos#0 t>0
+         | m : ContMap X X => +-cont ∘ tuple (const x) (*c-cont ∘ tuple (const ti.inv) (+-cont ∘ tuple id (const (negative x))))
+    \in inP (line t, ball {t} $ real_<_U.1 $ convex-derivDense.small t>0 (rat_real_<.1 tq<eps),
+             inP (m ^-1 B, m.func-cont Bo, transportInv B (convex-derivDense.cancel' ti *> equation.abGroup) Bc, \lam {w} Bw => transport Q (convex-derivDense.cancel ti) (Qc Qx (BQ Bw) (<=-less t>0) t<=1)))
+
+-- | The orthant `[0,∞)ⁿ × E` is fat.
+\lemma orthant-fat {n : Nat} {E : TopSpace} : IsFatSet {ProductTopSpace (ArrayTopSpace n RealNearField) E} (Set.Prod (Box {Real} {n} \lam _ x => 0 <= x) top)
+  => prod-fat (box-fat {RealNearField} {n} {\lam _ x => 0 <= x} \lam _ => halfLine-fat) (open-fat open-top)
+  \where {
+    -- | The half-line `[0,∞)` is fat.
+    \lemma halfLine-fat : IsFatSet {RealNearField} (\lam x => 0 <= x)
+      => convex-fat {RealTopLModule} {\lam x => 0 <= x} (\lam {x} {y} x>=0 y>=0 {t} t>=0 t<=1 =>
+            \have | u : 0 <= (1 - t) * x => RealField.<=_*-positive linarith x>=0
+                  | v : 0 <= t * y => RealField.<=_*-positive t>=0 y>=0
+                  | e : (1 - t) * x + t * y = x + t * (y - x) => equation.cRing
+            \in linarith) {1} (inP (_, positive-open, RealAbGroup.zro<ide, \lam {x} x>0 => <=-less x>0))
+  }

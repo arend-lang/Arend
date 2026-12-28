@@ -25,7 +25,7 @@
 \import Algebra.Pointed
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.CoverDerivativeSub
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Function.Meta
 \import Logic
 \import Logic.Meta

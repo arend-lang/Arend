@@ -1,0 +1,257 @@
+{- | Divided differences of power series.
+
+  Let `A` be a complete normed commutative ring ({CompleteExNormedCRing}).
+  For a sequence of coefficients `c` and an array `xs` of points of `A`, consider the series `Σ_n c_n h_n(xs)`, where `h_n` is {homogSum}.
+  For one point `x`, it is the power series `Σ_n c_n x^n`. For `xs = (x_0, ..., x_k)` and the coefficients `c_(n+k)`, it is the `k`-th divided difference of this power series.
+  * {homogSeries-funcConv}: if the points are cover maps on a space {S} bounded locally by numbers below the radius of convergence ({IsLocallyBounded}),
+    then the series converges locally uniformly.
+  * {homogSeries-contDiff}: if the points are of class `Cⁿ`, then so is the sum. In particular, this holds for power series, see {powerSeries-contDiff}.
+
+  Proof of {homogSeries-contDiff}. By {homogSum-incr}, replacing a point `x` by `y` changes the sum by `y - x` times the sum of `Σ_n c_(n+1) h_n(x,y,...)`.
+  Changing the points one by one, we see that the sum has a difference quotient, which is a finite sum of products of quotients of the points
+  and of sums of the same form. By the induction hypothesis, it is of class `Cⁿ⁻¹`.
+-}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.HomogeneousSum
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.FuncLimit
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real.LowerReal
+\import Arith.Real.UpperReal
+\import Data.Array
+\import Data.Array.EPerm
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopSpace
+\open Monoid (pow)
+
+-- | {g} is bounded by numbers below {r} on the elements of a Cauchy cover.
+\type IsLocallyBounded {A : ExPseudoNormedAbGroup} {S : CoverSpace} (r : LowerReal) (g : S -> A) : \Prop
+  => isCauchy \lam U => ∃ (q : r.L) ∀ {s : U} (norm (g s) <= ExUpperReal.fromRat q)
+  \where {
+    \lemma pullback {A : ExPseudoNormedAbGroup} {S T : CoverSpace} {r : LowerReal} {g : S -> A} (b : IsLocallyBounded r g) (e : CoverMap T S) : IsLocallyBounded r (\lam t => g (e t))
+      => cauchy-subset (e.func-cover b) \lam {_} (inP (V, inP (q,qr,h), idp)) => inP $ later (q, qr, \lam {t} Vt => h {e t} Vt)
+
+    -- | A function bounded by a number below {r}.
+    \lemma bounded {A : ExPseudoNormedAbGroup} {S : CoverSpace} {r : LowerReal} {g : S -> A} {q : Rat} (qr : r.L q) (b : \Pi (s : S) -> norm (g s) <= ExUpperReal.fromRat q) : IsLocallyBounded r g
+      => cauchy-subset {S} cauchy-top \lam _ => inP $ later (q, qr, \lam {s} _ => b s)
+
+    -- | A finite family of functions has common bounds.
+    \lemma array {A : ExPseudoNormedAbGroup} {S : CoverSpace} {r : LowerReal} {gs : Array (S -> A)} (b : \Pi (j : Fin gs.len) -> IsLocallyBounded r (gs j))
+      : isCauchy {S} \lam U => ∃ (q : r.L) ∀ {s : U} (j : Fin gs.len) (norm (gs j s) <= ExUpperReal.fromRat q) \elim gs
+      | nil => \case r.L-inh \with {
+        | inP (q,qr) => cauchy-subset cauchy-top \lam _ => inP $ later (q, qr, \lam _ => \case \elim __ \with { | () })
+      }
+      | g :: gs => cauchy-subset {S} (cauchy-inter {S} {\lam U => ∃ (q : r.L) ∀ {s : U} (norm (g s) <= ExUpperReal.fromRat q)} (b 0) (array \lam j => b (suc j))) \lam {_} (inP (V, W, inP (q,qr,h), inP (q',qr',h'), idp)) =>
+          inP $ later (q ∨ q', \case LinearOrder.dec<_<= q q' \with {
+            | inl q<q' => transportInv r.L (RatField.join_<= (<=-less q<q')) qr'
+            | inr q'<=q => transportInv r.L (RatField.join-comm *> RatField.join_<= q'<=q) qr
+          }, \lam (Vs,Ws) => \case \elim __ \with {
+            | 0 => h Vs <=∘ ExUpperReal.<=-rat.1 join-left
+            | suc j => h' Ws j <=∘ ExUpperReal.<=-rat.1 join-right
+          })
+  }
+
+-- | A bound for {homogSum}: if `‖x_j‖ <= r`, `1 <= t`, and `r t + R <= R t`, then `‖h_n(x_1, ..., x_m)‖ <= Rⁿ tᵐ`.
+\lemma homogSum_norm_<= {A : ExPseudoNormedRing} {xs : Array A} {r R t : Rat} (r>=0 : 0 <= r) (R>=0 : 0 <= R) (t>=1 : 1 <= t) (p : r * t + R <= R * t)
+                        (b : \Pi (j : Fin xs.len) -> norm (xs j) <= ExUpperReal.fromRat r) {n : Nat}
+  : norm (homogSum xs n) <= ExUpperReal.fromRat (pow R n * pow t xs.len) \elim xs, n
+  | nil, 0 => norm_ide_<=
+  | nil, suc n => =_<= norm_zro <=∘ ExUpperReal.<=-rat.1 (RatField.<=_*_positive_positive (RatField.pow>=0 {_} {suc n} R>=0) zro<=ide)
+  | x :: xs, 0 => norm_ide_<= <=∘ ExUpperReal.<=-rat.1 (RatField.pow>=1 t>=1 {suc xs.len} <=∘ =_<= (inv ide-left))
+  | x :: xs, suc n =>
+    \have | tm>=0 : 0 <= pow t xs.len => RatField.pow>=0 (zro<=ide <=∘ t>=1)
+          | Rn>=0 : 0 <= pow R n => RatField.pow>=0 R>=0
+    \in norm_+ <=∘ <=_+ (norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (b 0) (homogSum_norm_<= r>=0 R>=0 t>=1 p b {n})) (homogSum_norm_<= r>=0 R>=0 t>=1 p (\lam j => b (suc j)) {suc n})
+          <=∘ =_<= (pmap (`+ _) (ExUpperReal.*-rat r>=0 $ RatField.<=_*_positive_positive Rn>=0 $ RatField.pow>=0 {_} {suc xs.len} (zro<=ide <=∘ t>=1)) *> ExUpperReal.+-rat)
+          <=∘ ExUpperReal.<=-rat.1 (transport2 (<=) equation.cRing equation.cRing $ RatField.<=_*_positive-left p (RatField.<=_*_positive_positive Rn>=0 tm>=0))
+
+-- | {homogSum} of cover maps is a cover map.
+\lemma homogSum-cover {A : ExPseudoNormedRing} {S : CoverSpace} (gs : Array (S -> A)) (gc : \Pi (j : Fin gs.len) -> CoverMap S A (gs j)) (n : Nat)
+  : CoverMap S A (\lam s => homogSum (map (\lam g => g s) gs) n) \elim gs, n
+  | nil, 0 => CoverMap.const 1
+  | nil, suc n => CoverMap.const 0
+  | g :: gs, 0 => CoverMap.const 1
+  | g :: gs, suc n => +-uniform CoverMap.∘ ProductCoverSpace.tuple (*-locally-uniform CoverMap.∘ ProductCoverSpace.tuple (gc 0) (homogSum-cover (g :: gs) gc n)) (homogSum-cover gs (\lam j => gc (suc j)) (suc n))
+
+-- | The series `Σ_n c_n h_n(xs)`.
+\func homogSeries {A : Ring} (cs : Nat -> A) (xs : Array A) (n : Nat) : A
+  => cs n * homogSum xs n
+
+-- | {homogSeries} converges locally uniformly for points bounded locally by numbers below the radius of convergence.
+\lemma homogSeries-funcConv {A : CompleteExNormedCRing} {cs : Nat -> A} {r : LowerReal} (r<=R : r <= convRadius cs) {S : CoverSpace} (gs : Array (S -> A))
+                            (gc : \Pi (j : Fin gs.len) -> CoverMap S A (gs j)) (gb : \Pi (j : Fin gs.len) -> IsLocallyBounded r (gs j))
+  : IsFuncConvergent {_} {S} \lam n s => partialSum (homogSeries cs (map (\lam g => g s) gs)) n
+  => funcCovergent-metric-char {_} {S} {_} {\lam n s => partialSum (homogSeries cs (map (\lam g => g s) gs)) n}
+      (partialSum-cover \lam j => *-locally-uniform CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (cs j)) (homogSum-cover gs gc j))
+      \lam eps>0 => cauchy-subset (IsLocallyBounded.array gb) \lam {U} (inP (q,qr,b)) => \case bounds (r<=R qr) \with {
+        | inP (q',R,t,q<=q',q'>=0,R>=0,t>=1,p,c) => \case upperSeries-rdistr (\lam n => ExUpperRealSemigroup.*_>=0) c {pow t gs.len} ExUpperReal.fromRat-bounded eps>0 \with {
+          | inP (N,h) => inP $ later (N, \lam {s} Us {n} N<=n => rewrite (norm-dist, inv (midSum-diff N<=n)) $ midSum_norm $
+              midSum_<= {ExUpperRealAbMonoid} (\lam {j} _ _ => term-bound {A} {cs} {map (\lam g => g s) gs} q'>=0 R>=0 t>=1 p (\lam k => b Us k <=∘ ExUpperReal.<=-rat.1 q<=q')) (h N<=n))
+        }
+      }
+  \where {
+    -- | Parameters for {homogSum_norm_<=} such that `Σ_n ‖c_n‖ Rⁿ` converges.
+    \lemma bounds {A : ExPseudoNormedRing} {cs : Nat -> A} {q : Rat} (qL : (convRadius cs).L q)
+      : ∃ (r R t : Rat) (q <= r) (0 <= r) (0 <= R) (1 <= t) (r * t + R <= R * t) (IsConvUpperSeries \lam j => norm (cs j) * pow R j)
+      => \case LinearOrder.dec<_<= q 0, qL \with {
+        | inl q<0, _ => inP (0, 0, 1, <=-less q<0, <=-refl, <=-refl, <=-refl, <=-refl, convRadius.powerSeries_0)
+        | inr q>=0, inP (R,q<R,c) =>
+          \have | R-q>0 : (0 : Rat) < R - q => linarith
+                | e : (R - q) * RatField.finv (R - q) = 1 => RatField.finv-right (RatField.>_/= R-q>0)
+                | f>0 => RatField.finv>0 R-q>0
+          \in inP (q, R, R * RatField.finv (R - q), <=-refl, q>=0, q>=0 <=∘ <=-less q<R,
+                  transport (`<= _) e (RatField.<=_*_positive-left linarith (<=-less f>0)),
+                  =_<= $ (equation.cRing : _ = q * (R * RatField.finv (R - q)) + R * 1) *> pmap (\lam z => q * (R * RatField.finv (R - q)) + R * z) (inv e) *> equation.cRing, c)
+      }
+
+    \lemma term-bound {A : ExPseudoNormedRing} {cs : Nat -> A} {xs : Array A} {r R t : Rat} (r>=0 : 0 <= r) (R>=0 : 0 <= R) (t>=1 : 1 <= t) (p : r * t + R <= R * t)
+                      (b : \Pi (j : Fin xs.len) -> norm (xs j) <= ExUpperReal.fromRat r) {n : Nat}
+      : norm (homogSeries cs xs n) <= norm (cs n) * ExUpperReal.fromRat (pow R n) * ExUpperReal.fromRat (pow t xs.len)
+      => norm_*_<= <=∘ ExUpperRealSemigroup.<=_* <=-refl (homogSum_norm_<= r>=0 R>=0 t>=1 p b)
+          <=∘ =_<= (pmap (_ *) (inv $ ExUpperReal.*-rat (RatField.pow>=0 R>=0) (RatField.pow>=0 (zro<=ide <=∘ t>=1))) *> inv ExUpperRealSemigroup.*-assoc)
+  }
+
+-- | The sum of {homogSeries} as a function on a cover space.
+\sfunc homogSeriesSum {A : CompleteExNormedCRing} {cs : Nat -> A} {r : LowerReal} (r<=R : r <= convRadius cs) {S : CoverSpace} (gs : Array (S -> A))
+                      (gc : \Pi (j : Fin gs.len) -> CoverMap S A (gs j)) (gb : \Pi (j : Fin gs.len) -> IsLocallyBounded r (gs j)) (s : S)
+  : \Sigma (a : A) (IsSeriesSum (homogSeries cs (map (\lam g => g s) gs)) a)
+  => (_, seriesConv-sum $ funcConv-pointwise {_} {S} (\lam n s => partialSum (homogSeries cs (map (\lam g => g s) gs)) n) (homogSeries-funcConv r<=R gs gc gb) {s})
+
+-- | The sum of {homogSeries} is a cover map.
+\lemma homogSeries-cover {A : CompleteExNormedCRing} {cs : Nat -> A} {r : LowerReal} (r<=R : r <= convRadius cs) {S : CoverSpace} (gs : Array (S -> A))
+                         (gc : \Pi (j : Fin gs.len) -> CoverMap S A (gs j)) (gb : \Pi (j : Fin gs.len) -> IsLocallyBounded r (gs j))
+                         {f : S -> A} (fs : \Pi (s : S) -> IsSeriesSum (homogSeries cs (map (\lam g => g s) gs)) (f s)) : CoverMap S A f
+  => \have fc => homogSeries-funcConv r<=R gs gc gb
+     \in transport (CoverMap S A) (ext \lam s => A.limit-unique (seriesConv-sum _) (fs s)) $
+          funcLimit {_} {S} (\lam n s => partialSum (homogSeries cs (map (\lam g => g s) gs)) n) fc
+
+-- | The divided differences of {homogSeries}.
+\lemma homogSeries-incr {A : CompleteExNormedCRing} {cs : Nat -> A} {x y : A} {xs : Array A} {a b c : A}
+                        (sa : IsSeriesSum (homogSeries cs (y :: xs)) a) (sb : IsSeriesSum (homogSeries cs (x :: xs)) b)
+                        (sc : IsSeriesSum (homogSeries (\lam n => cs (suc n)) (x :: y :: xs)) c)
+  : a - b = (y - x) * c
+  => A.limit-unique (transport (A.IsLimit __ _) (ext \lam N => partial {A} {cs} {x} {y} {xs} {N}) $ limit-shift1 $ IsSeriesSum_- sa sb)
+                    (cont-limit sc (*-locally-uniform CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (y - x)) CoverMap.id))
+  \where {
+    \lemma limit-shift1 {X : TopSpace} {f : Nat -> X} {l : X} (fl : X.IsLimit f l) : X.IsLimit (\lam n => f (suc n)) l
+      => \lam Uo Ul => TruncP.map (fl Uo Ul) \lam (N,h) => (N, \lam N<=n => h (N<=n <=∘ id<=suc))
+
+    \lemma term {R : CRing} {cs : Nat -> R} {x y : R} {xs : Array R} {n : Nat}
+      : homogSeries cs (y :: xs) (suc n) - homogSeries cs (x :: xs) (suc n) = (y - x) * homogSeries (\lam n => cs (suc n)) (x :: y :: xs) n
+      => inv R.ldistr_- *> pmap (_ *) (inv homogSum-incr) *> equation.cRing
+
+    \lemma partial {R : CRing} {cs : Nat -> R} {x y : R} {xs : Array R} {N : Nat}
+      : partialSum (\lam n => homogSeries cs (y :: xs) n - homogSeries cs (x :: xs) n) (suc N) = (y - x) * partialSum (homogSeries (\lam n => cs (suc n)) (x :: y :: xs)) N \elim N
+      | 0 => partialSum_1 *> negative-right *> inv (pmap (_ *) partialSum-empty *> R.zro_*-right)
+      | suc N => partialSum_suc *> pmap2 (+) partial (term {R} {cs}) *> inv R.ldistr *> pmap (_ *) (inv partialSum_suc)
+  }
+
+-- | The sum of {homogSeries} is of class `Cⁿ` if the points are of class `Cⁿ`.
+\lemma homogSeries-contDiff {A : CompleteExNormedCRing} {cs : Nat -> A} {r : LowerReal} (r<=R : r <= convRadius cs) {X : TopLModule A} {S : CoverSpace} {n : Nat} {i : CoverMap S X}
+                            (gs : Array (S -> A)) (gb : \Pi (j : Fin gs.len) -> IsLocallyBounded r (gs j)) (gd : \Pi (j : Fin gs.len) -> IsContDiff {A} {X} {RingTopLModule A} n i (gs j))
+                            {f : S -> A} (fs : \Pi (s : S) -> IsSeriesSum (homogSeries cs (map (\lam g => g s) gs)) (f s))
+  : IsContDiff {A} {X} {RingTopLModule A} n i f \elim n
+  | 0 => homogSeries-cover r<=R gs gd gb fs
+  | suc n => (homogSeries-cover r<=R gs (\lam j => contDiff-cover {A} {X} {RingTopLModule A} {S} {suc n} {i} (gd j)) gb fs,
+      TruncP.map (change (\lam r<=R gs gb gd fs => homogSeries-contDiff r<=R {DerivModule X} {DerivSpace i} {n} {derivInc i} gs gb gd fs) r<=R nil (\case \elim __ \with { | () }) (\case \elim __ \with { | () }) gs gb gd
+             (\lam s => fs s.1.1) (\lam s => fs s.1.2.1)) \lam (q,qe,qd) => (q, \lam s => qe s, qd))
+  \where {
+    -- | Points change from `g x` to `g y` one by one. The points {ws} do not change.
+    \lemma change {A : CompleteExNormedCRing} {r : LowerReal} {X : TopLModule A} {S : CoverSpace} {n : Nat} {i : CoverMap S X}
+                  (h : \Pi {cs : Nat -> A} -> r <= convRadius cs -> \Pi (gs : Array (DerivSpace i -> A)) -> (\Pi (j : Fin gs.len) -> IsLocallyBounded {A} {DerivSpace i} r (gs j))
+                        -> (\Pi (j : Fin gs.len) -> IsContDiff {A} {DerivModule X} {RingTopLModule A} {DerivSpace i} n (derivInc i) (gs j))
+                        -> \Pi {f : DerivSpace i -> A} -> (\Pi (s : DerivSpace i) -> IsSeriesSum (homogSeries cs (map (\lam g => g s) gs)) (f s))
+                        -> IsContDiff {A} {DerivModule X} {RingTopLModule A} {DerivSpace i} n (derivInc i) f)
+                  {cs : Nat -> A} (r<=R : r <= convRadius cs)
+                  (ws : Array (DerivSpace i -> A)) (wb : \Pi (j : Fin ws.len) -> IsLocallyBounded {A} {DerivSpace i} r (ws j))
+                  (wd : \Pi (j : Fin ws.len) -> IsContDiff {A} {DerivModule X} {RingTopLModule A} {DerivSpace i} n (derivInc i) (ws j))
+                  (gs : Array (S -> A)) (gb : \Pi (j : Fin gs.len) -> IsLocallyBounded r (gs j)) (gd : \Pi (j : Fin gs.len) -> IsContDiff {A} {X} {RingTopLModule A} (suc n) i (gs j))
+                  {fx fy : DerivSpace i -> A}
+                  (fxs : \Pi (s : DerivSpace i) -> IsSeriesSum (homogSeries cs (map (\lam w => w s) ws ++ map (\lam g => g s.1.1) gs)) (fx s))
+                  (fys : \Pi (s : DerivSpace i) -> IsSeriesSum (homogSeries cs (map (\lam w => w s) ws ++ map (\lam g => g s.1.2.1) gs)) (fy s))
+      : ∃ (q : DerivSpace i -> A) (\Pi (s : DerivSpace i) -> s.1.2.2.1 * q s = fy s - fx s) (IsContDiff {A} {DerivModule X} {RingTopLModule A} {DerivSpace i} n (derivInc i) q) \elim gs
+      | nil => inP (\lam _ => 0, \lam s => A.zro_*-right *> inv (pmap (`- _) (A.limit-unique (fys s) (fxs s)) *> negative-right),
+                    contDiff-const {A} {DerivModule X} {RingTopLModule A} {DerivSpace i} {n} {derivInc i} 0)
+      | g :: gs => \case gd 0 \with {
+        | (gc, inP (g',gq,g'd)) =>
+          \let | D => DerivSpace i
+               | gx (s : D) => g s.1.1
+               | gy (s : D) => g s.1.2.1
+               | vs : Array (D -> A) => ws ++ map (\lam g (s : D) => g s.1.2.1) gs
+               | vsm (s : D) : map (\lam v => v s) vs = map (\lam w => w s) ws ++ map (\lam g => g s.1.2.1) gs => map_++ (\lam (v : D -> A) => v s) {ws} {map (\lam g (s : D) => g s.1.2.1) gs}
+               | vb : \Pi (j : Fin vs.len) -> IsLocallyBounded {A} {D} r (vs j) => ++.++-all {D -> A} {IsLocallyBounded {A} {D} r} {ws} {map (\lam g (s : D) => g s.1.2.1) gs} wb \lam j => IsLocallyBounded.pullback (gb (suc j)) (DerivSpace.proj-y i)
+               | vd : \Pi (j : Fin vs.len) -> IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i) (vs j)
+                   => ++.++-all {D -> A} {IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i)} {ws} {map (\lam g (s : D) => g s.1.2.1) gs} wd \lam j => contDiff-projy {A} {X} {RingTopLModule A} {S} {n} {i} (contDiff-pred {A} {X} {RingTopLModule A} {S} {n} {i} (gd (suc j)))
+               | gn => contDiff-pred {A} {X} {RingTopLModule A} {S} {n} {i} (gd 0)
+               | gxb => IsLocallyBounded.pullback (gb 0) (DerivSpace.proj-x i)
+               | gyb => IsLocallyBounded.pullback (gb 0) (DerivSpace.proj-y i)
+               | gxd => contDiff-projx {A} {X} {RingTopLModule A} {S} {n} {i} gn
+               | gyd => contDiff-projy {A} {X} {RingTopLModule A} {S} {n} {i} gn
+               | xvb => all-cons (IsLocallyBounded {A} {D} r) {gx} {vs} gxb vb
+               | xvd => all-cons (IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i)) {gx} {vs} gxd vd
+               | yvb => all-cons (IsLocallyBounded {A} {D} r) {gx} {gy :: vs} gxb (all-cons (IsLocallyBounded {A} {D} r) {gy} {vs} gyb vb)
+               | yvd => all-cons (IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i)) {gx} {gy :: vs} gxd (all-cons (IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i)) {gy} {vs} gyd vd)
+               | cover {u : D -> A} (ud : IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i) u) => contDiff-cover {A} {DerivModule X} {RingTopLModule A} {D} {n} {derivInc i} ud
+               | r<=R' : r <= convRadius (\lam n => cs (suc n)) => \lam c => convRadius-shift1 (r<=R c)
+               | mid => homogSeriesSum r<=R {D} (gx :: vs) (\lam j => cover (xvd j)) xvb
+               | G => homogSeriesSum r<=R' {D} (gx :: gy :: vs) (\lam j => cover (yvd j)) yvb
+          \in \case change h r<=R (gx :: ws) (all-cons (IsLocallyBounded {A} {D} r) {gx} {ws} gxb wb) (all-cons (IsContDiff {A} {DerivModule X} {RingTopLModule A} {D} n (derivInc i)) {gx} {ws} gxd wd)
+                           gs (\lam j => gb (suc j)) (\lam j => gd (suc j)) {fx} {\lam s => (mid s).1}
+                           (\lam s => move (fxs s)) (\lam s => transport (\lam l => IsSeriesSum (homogSeries cs (gx s :: l)) _) (vsm s) (mid s).2) \with {
+            | inP (q,qe,qd) => inP (\lam s => g' s * (G s).1 + q s,
+                \lam s => A.ldistr *> pmap2 (+) (inv A.*-assoc *> pmap (* _) (gq s) *>
+                            inv (homogSeries-incr {A} {cs} {gx s} {gy s} (move (fys s)) (transport (\lam l => IsSeriesSum (homogSeries cs (gx s :: l)) _) (vsm s) (mid s).2)
+                                                                         (transport (\lam l => IsSeriesSum (homogSeries _ (gx s :: gy s :: l)) _) (vsm s) (G s).2))) (qe s) *> equation.abGroup,
+                contDiff-+ {A} {DerivModule X} {RingTopLModule A} {D} {n} {derivInc i}
+                  (contDiff-*c {A} {DerivModule X} {RingTopLModule A} {D} {n} {derivInc i} g'd (h r<=R' (gx :: gy :: vs) yvb yvd (\lam s => (G s).2))) qd)
+          }
+      }
+
+    \lemma move {A : CompleteExNormedCRing} {cs : Nat -> A} {xs ys : Array A} {x a : A} (sa : IsSeriesSum (homogSeries cs (xs ++ x :: ys)) a) : IsSeriesSum (homogSeries cs (x :: xs ++ ys)) a
+      => transport (IsSeriesSum __ a) (ext \lam n => pmap (cs n *) (homogSum-perm EPerm.EPerm_++-swap)) sa
+
+    \lemma all-cons {T : \Type} (P : T -> \Prop) {a : T} {l : Array T} (p : P a) (q : \Pi (j : Fin l.len) -> P (l j)) (j : Fin (suc l.len)) : P ((a :: l) j) \elim j
+      | 0 => p
+      | suc j => q j
+  }
+
+-- | If {g} is of class `Cⁿ`, then so is the sum of the power series `Σ_n c_n (g s)^n`.
+\lemma powerSeries-contDiff {A : CompleteExNormedCRing} {cs : Nat -> A} {X : TopLModule A} {S : CoverSpace} {n : Nat} {i : CoverMap S X}
+                            {g : S -> A} (gb : IsLocallyBounded (convRadius cs) g) (gd : IsContDiff {A} {X} {RingTopLModule A} n i g)
+                            {f : S -> A} (fs : \Pi (s : S) -> IsSeriesSum (powerSeries cs (g s)) (f s))
+  : IsContDiff {A} {X} {RingTopLModule A} n i f
+  => homogSeries-contDiff {A} {cs} {convRadius cs} (\lam c => c) {X} {S} {n} {i} (g :: nil) (\lam (j : Fin 1) => \case \elim j \with { | 0 => gb }) (\lam (j : Fin 1) => \case \elim j \with { | 0 => gd })
+      \lam s => transportInv (IsSeriesSum __ (f s)) (ext \lam k => homogSeries-single) (fs s)
+
+-- | For one point, {homogSeries} is a power series.
+\lemma homogSeries-single {A : CompleteExNormedCRing} {cs : Nat -> A} {x : A} {n : Nat} : homogSeries cs (x :: nil) n = powerSeries cs x n
+  => pmap (_ *) homogSum-single

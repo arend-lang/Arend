@@ -14,7 +14,7 @@
 \import Analysis.Calculus.FundamentalTheorem
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.IntervalDerivative
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.Integration.Interval.Banach
 \import Analysis.Integration.Interval.Grid
 \import Analysis.Integration.Pointwise.IntervalIntegral

@@ -13,7 +13,7 @@
 \import Algebra.Semiring
 \import Analysis.Calculus.BanachFundamentalTheorem
 \import Analysis.Derivative.RealComp
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.Integration.Interval.Banach
 \import Arith.Rat
 \import Arith.Real

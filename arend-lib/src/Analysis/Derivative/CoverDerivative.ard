@@ -72,6 +72,12 @@
     -- | The projection `(x,y,h,a) ↦ a`.
     \lemma proj-a {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) : CoverMap (DerivSpace i) X __.1.2.2.2
       => ProductCoverSpace.proj2 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace R X} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace S (ProductCoverSpace R X)} CoverMap.∘ proj i
+
+    -- | A cover map to {DerivSpace} is determined by its components `x`, `y`, `h`, and `a`.
+    \lemma lift {R : TopRing} {X : TopLModule R} {S Z : CoverSpace} {i : CoverMap S X} (x y : CoverMap Z S) (h : CoverMap Z R) (a : CoverMap Z X)
+                (p : \Pi (z : Z) -> i (y z) = i (x z) + h z *c a z) : CoverMap Z (DerivSpace i) (\lam z => ((x z, (y z, (h z, a z))), p z))
+      => CoverTransfer-univ {Z} {ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))} {Set.Total (DerivSet i)} (\lam z => ((x z, (y z, (h z, a z))), p z)) __.1
+          (ProductCoverSpace.tuple x (ProductCoverSpace.tuple y (ProductCoverSpace.tuple h a)))
   }
 
 -- | {f'} is a difference quotient of {f}: `h *c f' (x,y,h,a) = f y - f x`.

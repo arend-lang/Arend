@@ -5,13 +5,13 @@
   * {IsAnalytic} `i f`: the sets carrying a chart form a Cauchy cover of `S`; {analytic-members}: on exhaustion spaces, it suffices to have charts on the members;
     {analytic-pullback}: analytic functions pull back along cover maps.
   * {Chart.recenter}, {analytic-centered}: charts can be re-centered, so an analytic function has a chart centered at every point;
-    {powerSeriesSum-analytic}: a power series is analytic on its ball of convergence.
+    {powerSeriesSum-analytic}: a power series is analytic on its ball of convergence; {powerSeriesTotal-analytic}: an everywhere convergent one is analytic everywhere.
   * {powerSeriesAt-hasDerivFun}: the derivative function of a shifted power series is the sum of its formal derivative.
   * {analyticDeriv}: the derivative of an analytic function, defined by unique choice from the formal derivatives on chart interiors;
     it is analytic ({analyticDeriv-analytic}) and it is the derivative function if derivative functions glue ({analyticDeriv-hasDerivFun}).
-  * {analytic-smooth}: if derivative functions glue along `i` (see {DerivFunGlues}), analytic functions are smooth.
-    Special cases: topological fields ({analytic-smooth-field}), convex sets ({analytic-smooth-convex}), exhaustion spaces ({analytic-smooth-exhaustion})
-    and open sets ({analytic-open-smooth}).
+  * {analytic-smooth}: over a topological field ({CompleteNormedTopField}), analytic functions are smooth ({IsSmooth}).
+    Special cases: exhaustion spaces ({analytic-smooth-exhaustion}) and open sets ({analytic-open-smooth}).
+  * {analytic-smooth-convex}: over a real Banach algebra, analytic functions on convex sets are smooth.
 -}
 
 \import Algebra.Group
@@ -23,10 +23,16 @@
 \import Analysis.Derivative.CoverDerivativeSub
 \import Analysis.Derivative.Gluing
 \import Analysis.Derivative.GluingExhaustion
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.DerivFun
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Gluing
+\import Analysis.Derivative.Smooth.NearFar
 \import Analysis.PowerSeries
 \import Analysis.PowerSeries.Derivative
 \import Analysis.PowerSeries.DerivQuot
+\import Analysis.PowerSeries.DividedDifference
 \import Analysis.PowerSeries.Recenter
 \import Analysis.Series
 \import Arith.Rat
@@ -51,7 +57,6 @@
 \import Topology.CoverSpace.Product
 \import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
-\import Topology.MetricSpace.DistanceExhaustion
 \import Topology.MetricSpace.OpenBall
 \import Topology.NormedAbGroup
 \import Topology.NormedRing
@@ -202,6 +207,13 @@
   : HasDerivFun {A} {HausdorffRingTopLModule A} (subInc i U) (\lam x => f x.1) g'
   => powerSeriesAt-hasDerivFun (subInc i U) ch.radius<conv (\lam x => ch.chart-bound x.2) (\lam x => ch.chart-sum x.2) gs'
 
+-- | A function is of class `Cⁿ` on each of its charts.
+\lemma chart-contDiff {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U) (n : Nat)
+  : IsContDiff {A} {RingTopLModule A} {RingTopLModule A} {CoverSub U} n (subInc i U) (\lam x => f x.1)
+  => powerSeries-contDiff {A} {ch.coefs} {RingTopLModule A} {CoverSub U} {n} {subInc i U} {\lam x => i x.1 - ch.center}
+      (IsLocallyBounded.bounded {A} {CoverSub U} ch.radius<conv \lam x => ch.chart-bound x.2)
+      (contDiff-minus {A} {RingTopLModule A} {RingTopLModule A} {CoverSub U} {n} {subInc i U} (contDiff-id (subInc i U)) (contDiff-const {A} {RingTopLModule A} {RingTopLModule A} {CoverSub U} {n} {subInc i U} ch.center)) (\lam x => ch.chart-sum x.2)
+
 -- | A function is a cover map on each of its charts.
 \lemma chart-cover {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} {f : S -> A} {U : Set S} (ch : Chart i f U)
   : CoverMap (CoverSub U) A (\lam x => f x.1)
@@ -238,6 +250,12 @@
         | chart-bound d => transport (__ <= _) (inv (norm_dist {A}) *> pmap (norm {A}) (inv (AddGroup.minus_zro {A}))) (ExUpperReal.<_<= d)
         | chart-sum {x} _ => transportInv (\lam y => IsSeriesSum (powerSeries cs y) _) (AddGroup.minus_zro {A}) powerSeriesSum-isSum
       }
+
+-- | An everywhere convergent power series is analytic.
+\lemma powerSeriesTotal-analytic {A : CompleteExNormedCRing} {cs : Nat -> A} (psc : IsPowerSeriesConv cs) {S : CoverSpace} (i : CoverMap S A)
+  : IsAnalytic i (\lam s => powerSeriesSum-total cs psc (i s))
+  => transport (IsAnalytic i) (ext \lam s => inv (\peval powerSeriesSum-total cs psc (i s))) $
+      analytic-pullback {A} {ConvBall cs} {S} {OpenBallCoverSpace.func} {i} (PowerSeriesTotal.toBall-cover psc CoverMap.∘ i) (\lam _ => idp) (powerSeriesSum-analytic cs)
 
 {- | The derivative of an analytic function.
  -   Its value at `x` is the sum of the formal derivative on any chart whose interior contains `x`.
@@ -312,33 +330,35 @@
   | 0 => (f, a)
   | suc n => (analyticDeriv D (analyticIter D a n).2, analyticDeriv-analytic D (analyticIter D a n).2)
 
--- | If derivative functions glue along {i}, then analytic functions are smooth, and all their derivatives are analytic (see {analyticIter}).
-\lemma analytic-smooth {A : CompleteExNormedCRing} {S : CoverSpace} {i : CoverMap S A} (D : IsDerivDense {A} {RingTopLModule A} i)
-                       (G : DerivFunGlues {A} {HausdorffRingTopLModule A} i) {f : S -> A} (a : IsAnalytic i f)
-  : IsSmooth {A} {HausdorffRingTopLModule A} i f
-  => inP (\lam n => (analyticIter D a n).1, \lam _ => idp, \lam n => analyticDeriv-hasDerivFun D G (analyticIter D a n).2)
+{- | Over a topological field, analytic functions are smooth.
+ -   Over other algebras, this fails without additional assumptions: a function equal to `0` and `1` on two disjoint balls in `ℂ²` is analytic,
+ -   but it does not have a difference quotient if some difference of points of these balls is not invertible.
+ -}
+\lemma analytic-smooth {A : CompleteNormedTopField} {S : CoverSpace} {i : CoverMap S A} (F : IsFatMap i) (N : NearFarCauchy {A} {RingTopLModule A} i)
+                       {f : S -> A} (a : IsAnalytic i f) : IsSmooth {A} {RingTopLModule A} {RingTopLModule A} i f
+  => smooth-glue {A} {RingTopLModule A} {HausdorffRingTopLModule A} {S} {i} F N {f} {\lam U => ∃ (Chart i f U)} a \lam {U} (inP ch) => chart-contDiff ch
 
--- | Over a Banach algebra which is a topological field, analytic functions on a cover embedding with {IsDerivDense} are smooth.
-\lemma analytic-smooth-field {A : BanachTopField} {S : CoverSpace} {i : CoverMap S A} (ie : i.IsEmbedding) (D : IsDerivDense {A} {RingTopLModule A} i)
-                             {f : S -> A} (a : IsAnalytic i f) : IsSmooth {A} {HausdorffRingTopLModule A} i f
-  => analytic-smooth D (derivFunGlues-field ie D) a
-
--- | Analytic functions on a convex set with {IsDerivDense} are smooth.
-\lemma analytic-smooth-convex {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (D : IsDerivDense {A} {RingTopLModule A} (ringSubInc K))
-                              {f : Set.Total K -> A} (a : IsAnalytic (ringSubInc K) f) : IsSmooth {A} {HausdorffRingTopLModule A} (ringSubInc K) f
-  => analytic-smooth {A} {CoverSub K} {ringSubInc K} D (derivFunGlues-convex Kc) a
-
--- | Over a Banach algebra which is a topological field, analytic functions on exhaustion spaces with {IsDerivDense} are smooth.
-\lemma analytic-smooth-exhaustion {A : BanachTopField} {S : Set A} {E : Set (Set A)} {Ex : IsExhaustion S E}
-                                  (D : IsDerivDense {A} {RingTopLModule A} (ExhaustionCoverSpace.func {A} {S} {E} {Ex}))
+-- | Over a topological field, analytic functions on exhaustion spaces are smooth.
+\lemma analytic-smooth-exhaustion {A : CompleteNormedTopField} {S : Set A} {E : Set (Set A)} {Ex : IsExhaustion S E}
                                   {f : Set.Total S -> A} (a : IsAnalytic (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f)
-  : IsSmooth {A} {HausdorffRingTopLModule A} (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f
-  => analytic-smooth D (derivFunGlues-exhaustion {A} {HausdorffRingTopLModule A} {S} {E} {Ex} D) a
+  : IsSmooth {A} {RingTopLModule A} {RingTopLModule A} (ExhaustionCoverSpace.func {A} {S} {E} {Ex}) f
+  => analytic-smooth (topSub-fatMap {A} {S} Ex.exhausted-open {ExhaustionCoverSpace Ex} ContMap.id (\lam _ => idp)) (exhaustion-nearFar {A} {RingTopLModule A} Ex) a
 
--- | Over a Banach algebra which is a topological field, analytic functions on open sets are smooth.
-\lemma analytic-open-smooth {A : BanachTopField} {U : Set A} (Uo : A.isOpen U)
+-- | Over a topological field, analytic functions on open sets are smooth.
+\lemma analytic-open-smooth {A : CompleteNormedTopField} {U : Set A} (Uo : A.isOpen U)
                             {f : Set.Total U -> A} (a : IsAnalytic (OpenCoverSpace.func {A} {U} Uo) f)
-  : IsSmooth {A} {HausdorffRingTopLModule A} (OpenCoverSpace.func {A} {U} Uo) f
-  => isSmooth-pullback (DistCoverSpace.fromOpen {A} {U} {Uo}) (\lam _ => idp) $
-      analytic-smooth-exhaustion {A} {U} {_} {distExhaustion Uo} (exhaustion-derivDense {A} (distExhaustion Uo)) $
-        analytic-pullback {A} (DistCoverSpace.toOpen {A} {U} {Uo}) (\lam _ => idp) a
+  : IsSmooth {A} {RingTopLModule A} {RingTopLModule A} (OpenCoverSpace.func {A} {U} Uo) f
+  => analytic-smooth (topSub-fatMap {A} {U} Uo {OpenCoverSpace Uo} ContMap.id (\lam _ => idp)) (nearFar-open {A} {RingTopLModule A} nearFar-id {U} Uo) a
+
+{- | Analytic functions on a convex set with {IsDerivDense} are smooth. This applies to algebras which are not fields.
+ -   By induction on the order of smoothness for all analytic functions, since the derivative of an analytic function is analytic (see {derivFun-contDiff-convex}).
+ -}
+\lemma analytic-smooth-convex {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (D : IsDerivDense {A} {RingTopLModule A} (ringSubInc K))
+                              {f : Set.Total K -> A} (a : IsAnalytic (ringSubInc K) f) : IsSmooth {A} {RingTopLModule A} {RingTopLModule A} {CoverSub K} (ringSubInc K) f
+  => \lam n => contDiff Kc D n a
+  \where
+    \lemma contDiff {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (D : IsDerivDense {A} {RingTopLModule A} (ringSubInc K)) (n : Nat)
+                    {f : Set.Total K -> A} (a : IsAnalytic (ringSubInc K) f) : IsContDiff {A} {RingTopLModule A} {RingTopLModule A} {CoverSub K} n (ringSubInc K) f \elim n
+      | 0 => analytic-cover {A} {CoverSub K} {ringSubInc K} a
+      | suc n => derivFun-contDiff-convex Kc (analytic-cover {A} {CoverSub K} {ringSubInc K} a) (analyticDeriv-hasDerivFun {A} {CoverSub K} {ringSubInc K} D (derivFunGlues-convex Kc) a)
+                  (contDiff Kc D n (analyticDeriv-analytic {A} {CoverSub K} {ringSubInc K} D a))

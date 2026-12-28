@@ -1,0 +1,131 @@
+{- | Smoothness of inversion and of the square root.
+ -
+ -   * {pieceInv-smooth}: inversion is smooth on every invertible piece of a topological field ({IsInvPiece}).
+ -   * {pinv-smooth}, {sqrt-smooth}: `x⁻¹` and `√x` are smooth on positive reals with the structure {OpenCoverSpace}.
+ -
+ -   The quotient of the square root is `a (√x + √y)⁻¹`, so its smoothness follows by induction from {contDiff-inverse}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.Root
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Inverse
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+\import Topology.UniformSpace
+
+-- | Inversion is smooth on invertible pieces.
+\lemma pieceInv-smooth {R : TopField} {P : Set R} (Pp : IsInvPiece P)
+  : IsSmooth {R} {RingTopLModule R} {RingTopLModule R} {CoverSub P} (CoverTransfer-map __.1) (\lam h => Monoid.Inv.inv {Pp.1 h.2})
+  => \lam n => contDiff-inverse {R} {RingTopLModule R} {CoverSub P} {n} {CoverTransfer-map __.1} (contDiff-id {R} {RingTopLModule R} (CoverTransfer-map __.1)) (piece-inv-cover Pp) \lam h => Monoid.Inv.inv-right {Pp.1 h.2}
+
+-- | The inclusion of positive reals with the structure {OpenCoverSpace}.
+\func positiveInc : CoverMap (OpenCoverSpace {RealNormed} positive-open) RealTopLModule __.1
+  => OpenCoverSpace.func {RealNormed} positive-open
+
+-- | Inversion is smooth on positive reals.
+\lemma pinv-smooth : IsSmooth {RealNearField} {RealTopLModule} {RealTopLModule} positiveInc (\lam x => RealField.pinv x.1 x.2)
+  => \lam n => contDiff-inverse {RealValuedField} {RealTopLModule} {OpenCoverSpace {RealNormed} positive-open} {n} {positiveInc} (contDiff-id {RealNearField} {RealTopLModule} positiveInc) pinv-cover \lam x => RealField.pinv-right x.2
+
+-- | The square root is a cover map on non-negative reals.
+\lemma sqrt-cover : CoverMap (CoverSub {RealNormed} (0 <=)) RealNormed (\lam x => sqrt x.1)
+  => metric-coverMap {CoverSub {RealNormed} (0 <=)} {RealNormed} (\lam x => sqrt x.1) \lam {eps} eps>0 =>
+      \have | e>0 : (0 : Real) < eps => rat_real_<.1 eps>0
+            | d>0 : 0 < eps * eps * ratio 1 4 => \have t : 0 < eps * eps => RatField.<_*_positive_positive eps>0 eps>0 \in linarith
+      \in cauchy-subset {RealNormed} (RealNormed.makeCauchy $ RealNormed.metricUniform d>0) \lam {_} (inP (z,idp)) => inP $ later (_, inP (sqrt (z ∨ 0), \lam {x} zx => real_<_U.1 $ est join-right x.2 e>0 $
+              \have | t : RealAbGroup.abs (z - x.1) < eps * eps * ratio 1 4 => real_<_U.2 zx
+                    | t1 => RealAbGroup.abs>=id {z - x.1}
+                    | t2 => RealAbGroup.abs>=neg {z - x.1}
+                    | w : z ∨ 0 <= RealAbGroup.abs (z - x.1) + x.1 => join-univ linarith $ (\have t3 => RealAbGroup.abs>=0 {z - x.1} | t4 => x.2 \in linarith)
+                    | w' : z <= z ∨ 0 => join-left
+                    | e2 : (0 : Real) < Real.fromRat eps * eps => RealField.<_*_positive_positive e>0 e>0
+                    | t' : RealAbGroup.abs (z - x.1) < Real.fromRat eps * eps * ratio 1 4 => transport (_ <) (inv $ pmap (* _) RealField.*-rat *> RealField.*-rat) t
+              \in RealAbGroup.abs_-_< linarith linarith), <=-refl)
+  \where {
+    \lemma est {x y e : Real} (x>=0 : 0 <= x) (y>=0 : 0 <= y) (e>0 : 0 < e) (p : RealAbGroup.abs (x - y) < e * e) : RealAbGroup.abs (sqrt x - sqrt y) < e
+      => RealAbGroup.abs_-_< (half x>=0 y>=0 e>0 $ RealAbGroup.abs>=id <∘r p) (half y>=0 x>=0 e>0 $ RealAbGroup.abs>=id <∘r transport (< _) RealAbGroup.abs_- p)
+
+    \lemma half {x y e : Real} (x>=0 : 0 <= x) (y>=0 : 0 <= y) (e>0 : 0 < e) (p : x - y < e * e) : sqrt x - sqrt y < e
+      => \have | sy => sqrt>=0 {y}
+               | u : 0 <= e * sqrt y => RealField.<=_*-positive (<=-less e>0) sy
+               | q : (sqrt y + e) * (sqrt y + e) = sqrt y * sqrt y + (e * sqrt y + e * sqrt y) + e * e => equation.cRing
+               | r => pow_sqrt y>=0
+               | v : sqrt x < sqrt ((sqrt y + e) * (sqrt y + e)) => sqrt-monotone x>=0 linarith
+               | w : sqrt ((sqrt y + e) * (sqrt y + e)) = sqrt y + e => sqrt_pow linarith
+         \in linarith
+  }
+
+-- | The square root is smooth on positive reals.
+\lemma sqrt-smooth : IsSmooth {RealNearField} {RealTopLModule} {RealTopLModule} positiveInc (\lam x => sqrt x.1)
+  => \lam n => aux n
+  \where \private {
+    \func Pos : CoverSpace => OpenCoverSpace {RealNormed} positive-open
+
+    \lemma cover : CoverMap Pos RealNormed (\lam x => sqrt x.1)
+      => sqrt-cover CoverMap.∘ CoverTransfer-univ {Pos} {RealNormed} {Set.Total {Real} (0 <=)} (\lam x => (x.1, <=-less x.2)) __.1 positiveInc
+
+    \func DS : CoverSpace => DerivSpace {RealNearField} {RealTopLModule} positiveInc
+
+    \func sum (s : DS) : Real => sqrt s.1.1.1 + sqrt s.1.2.1.1
+
+    \lemma sum>0 (s : DS) : 0 < sum s
+      => \have | u => sqrt>0 s.1.1.2 | v => sqrt>0 s.1.2.1.2 \in linarith
+
+    \lemma sum-cover : CoverMap DS RealNormed sum
+      => +-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple (cover CoverMap.∘ DerivSpace.proj-x {RealNearField} {RealTopLModule} positiveInc) (cover CoverMap.∘ DerivSpace.proj-y {RealNearField} {RealTopLModule} positiveInc)
+
+    \lemma sum-lift : CoverMap DS Pos (\lam s => (sum s, sum>0 s))
+      => openCover-regular-lift positive-open sum-cover sum>0
+          (CoverMap.func-cover {DerivSpace.proj-x {RealNearField} {RealTopLModule} positiveInc} $
+             OpenCoverSpace.makeBasicCover {RealNormed} {RealPositive} $ byRight $ OpenCoverSpace.regular-closure-extends (OpenCoverSpace.regular-closure idp) idp)
+          \lam {_} (inP (_, inP (V, inP (_,idp,V<=<P), idp), idp)) => \case positive-<=<-bound V<=<P \with {
+            | inP (d,d>0,Vd) => inP (\lam x => sqrt d <= x, <=*_<=< $ positive-<=* (sqrt>0 d>0), \lam {s} Vs =>
+                \have | dx : d < s.1.1.1 => Vd s.1.1.1 Vs s.1.1.2
+                      | t => sqrt-monotone (<=-less d>0) dx
+                      | v => sqrt>0 s.1.2.1.2
+                \in usingOnly (t,v) linarith)
+          }
+
+    \lemma quot {h a x y x' y' r : Real} (e : y = x + h * a) (ex : x' * x' = x) (ey : y' * y' = y) (er : (x' + y') * r = 1) : h * (a * r) = y' - x'
+      => (equation.cRing : h * (a * r) = ((x + h * a) - x) * r) *> pmap (\lam z => (z - x) * r) (inv e) *> pmap2 (\lam u v => (u - v) * r) (inv ey) (inv ex)
+          *> (equation.cRing : _ = ((x' + y') * r) * (y' - x')) *> pmap (* _) er *> ide-left
+
+    \lemma aux (n : Nat) : IsContDiff {RealNearField} {RealTopLModule} {RealTopLModule} {Pos} n positiveInc (\lam x => sqrt x.1) \elim n
+      | 0 => cover
+      | suc n =>
+        \let | DR => DerivModule RealTopLModule
+             | j : CoverMap DS DR => derivInc {RealNearField} {RealTopLModule} positiveInc
+             | f : IsContDiff {RealNearField} {DR} {RealTopLModule} {DS} n j sum
+                 => contDiff-+ {RealNearField} {DR} {RealTopLModule} {DS} {n} {j} (contDiff-projx {RealNearField} {RealTopLModule} {RealTopLModule} {Pos} {n} {positiveInc} (aux n))
+                                                                                (contDiff-projy {RealValuedField} {RealTopLModule} {RealTopLModule} {Pos} {n} {positiveInc} (aux n))
+             | g => contDiff-inverse {RealValuedField} {DR} {DS} {n} {j} f (pinv-cover CoverMap.∘ sum-lift) (\lam s => RealField.pinv-right (sum>0 s))
+        \in (cover, inP (\lam s => s.1.2.2.2 * RealField.pinv (sum s) (sum>0 s),
+              \lam s => quot s.2 (pow_sqrt $ <=-less s.1.1.2) (pow_sqrt $ <=-less s.1.2.1.2) (RealField.pinv-right (sum>0 s)),
+              contDiff-*c {RealValuedField} {DR} {RealTopLModule} {DS} {n} {j} (contDiff-inca {RealNearField} {RealTopLModule} {Pos} {n} positiveInc) g))
+  }

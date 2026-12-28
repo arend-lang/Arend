@@ -15,7 +15,7 @@
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.CoverDerivativeSub
 \import Analysis.Derivative.GluingExhaustion
-\import Analysis.Derivative.Smooth
+\import Analysis.Derivative.DerivFun
 \import Analysis.Series
 \import Arith.Complex
 \import Arith.Complex.Banach
