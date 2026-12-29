@@ -1,0 +1,72 @@
+{- | Restrictions of differential forms and gluing.
+ -
+ -   * {formRestrict}: the restriction of a form along a cover map over {X}, for example, to an open subset.
+ -   * {extDeriv-restrict}: the exterior derivative commutes with restrictions.
+ -   * {smoothForm-restrict}: smooth functions of a point and `n` vectors restrict.
+ -   * {smoothForm-openGlue}: smooth functions of a point and `n` vectors glue along Cauchy covers by open sets.
+ -}
+
+\import Algebra.Group.AltSum
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Gluing
+\import Analysis.Derivative.Smooth.NearFar
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | Smooth functions of a point and `n` vectors restrict along cover maps over {X}.
+\lemma smoothForm-restrict {R : TopRing} {X Y : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X} (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
+                           {n : Nat} {f : S -> Array X n -> Y} (s : IsSmoothForm i f) : IsSmoothForm j (\lam t => f (e t))
+  => \lam m => contDiff-pullback {R} {ProductTopLModule X (PowerTopLModule n X)} {Y} {ProductCoverSpace S (PowerTopLModule n X)} {ProductCoverSpace T (PowerTopLModule n X)} {m} {vectorsInc i n} {vectorsInc j n}
+                (ProductCoverSpace.prod e CoverMap.id) (\lam t => ext (p t.1, idp)) (s m)
+
+-- | The restriction of a form.
+\func formRestrict {K : NearTopField} {X : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T X} (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
+                   {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) : DiffForm j n Y \cowith
+  | func t => w (e t)
+  | func-alternating t => w.func-alternating (e t)
+  | func-smooth => smoothForm-restrict e p w.func-smooth
+
+-- | The exterior derivative commutes with restrictions.
+\lemma extDeriv-restrict {K : NearTopField} {X : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T X} (G : IsFatMap j) (e : CoverMap T S) (p : \Pi (t : T) -> j t = i (e t))
+                         {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (t : T) (v : Array X (suc n))
+  : extDeriv G (formRestrict e p w) t v = extDeriv F w (e t) v
+  => altSkip-ext {X} {Y} {n} {formDeriv G (formRestrict e p w) t} {formDeriv F w (e t)} (\lam a u => smoothDeriv-pullback F G e p (form-smooth w u) (form-smooth (formRestrict e p w) u) t a) {v}
+
+-- | Smooth functions of a point and `n` vectors glue along Cauchy covers of the ambient space by open sets.
+\lemma smoothForm-openGlue {R : NearTopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {M : CoverSpace} {U : Set M} (Uo : isOpen U) {i : CoverMap (OpenCoverSpace Uo) X}
+                           (F : IsFatMap i) (N : NearFarCauchy i) {n : Nat} {f : Total U -> Array X n -> Y} {C : Set (Set M)} (Cc : isCauchy C) (Co : ∀ {W : C} (isOpen W))
+                           (s : \Pi {W : Set M} (CW : C W) -> IsSmoothForm (openInc Uo i (open-inter Uo (Co CW)) meet-left) (\lam x => f (x.1,x.2.1))) : IsSmoothForm i f
+  => \let | P => PowerTopLModule n X
+          | S => OpenCoverSpace Uo
+          | S' => ProductCoverSpace S P
+          | pr : CoverMap S' S __.1 => ProductCoverSpace.proj1
+     \in smooth-glue {R} {ProductTopLModule X P} {Y} {S'} {vectorsInc i n} (prod-fatMap {X} {P} {S} {P} {i} F {CoverMap.id} id-fatMap) (nearFar-prod {R} {X} {P} {S} {P} {i} N {CoverMap.id} nearFar-id)
+          (pr.func-cover (isRegular {S} ((OpenCoverSpace.func Uo).func-cover Cc))) \lam {_} (inP (T, inP (_, inP (W,CW,idp), T<=<W), idp)) m =>
+            \let | Q => CoverSub {S'} (\lam s => T s.1)
+                 | WS => openInc.restrict-open Uo (Co CW)
+                 | q : CoverMap Q S (\lam s => s.1.1) => pr CoverMap.∘ CoverTransfer-map __.1
+                 | r : CoverMap Q (CoverSub {S} T) (\lam s => (s.1.1,s.2)) => CoverTransfer-univ {Q} {S} {Total T} (\lam s => (s.1.1,s.2)) __.1 q
+                 | t : CoverMap Q (OpenCoverSpace (open-inter Uo (Co CW))) (\lam s => (s.1.1.1, (s.1.1.2, <=<_<= T<=<W s.2)))
+                     => openCover-inclusion (extend-open Uo WS) (open-inter Uo (Co CW)) (\lam {x} (e : \Sigma (Ux : U x) (W x)) => (e.1,e.2)) CoverMap.∘ openCover-fromNested Uo WS CoverMap.∘ openCover-restrict {S} WS T<=<W CoverMap.∘ r
+            \in contDiff-pullback {R} {ProductTopLModule X P} {Y} {ProductCoverSpace (OpenCoverSpace (open-inter Uo (Co CW))) P} {Q} {m} {vectorsInc (openInc Uo i (open-inter Uo (Co CW)) meet-left) n} {subInc {ProductTopLModule X P} {S'} (vectorsInc i n) (\lam s => T s.1)}
+                  (ProductCoverSpace.tuple t (ProductCoverSpace.proj2 CoverMap.∘ CoverTransfer-map {_} {S'} __.1)) (\lam _ => idp) (s CW m)

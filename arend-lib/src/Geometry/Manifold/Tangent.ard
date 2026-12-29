@@ -3,9 +3,10 @@
  -   * {tangentCocycle}: the derivatives of the transition maps at a point.
  -   * {TangentSpace}: the tangent space at a point `x` consists of families of vectors `v_c` indexed by the charts around `x` compatible with these derivatives.
  -     It is a Hausdorff topological module. For every chart around `x`, the map `v ↦ v_c` is an isomorphism to the model,
- -     with the inverse {tangentVector}, see {tangentCoord}, {tangentCoord-equiv}, {tangentCoord-cont}, {tangentVector-cont}.
+ -     with the inverse {tangentVector}, see {tangentCoord}, {tangentCoord-equiv}, {tangentCoord-cont}, {tangentVector-cont}, {tangentVector-linear}.
+ -     The coordinates of a tangent vector in different charts are related by {tangentVector-trans}.
  -   * {tangentMap}: the derivative of a smooth map at a point is a continuous linear map between tangent spaces.
- -     In charts, it is given by the derivative of the map ({tangentMap-coord}).
+ -     In charts, it is given by the derivative of the map ({tangentMap-coord}, {tangentMap-vector}).
  -   * {tangentMap-id}, {tangentMap-chain}: the derivative of the identity map and the chain rule.
  -}
 
@@ -114,6 +115,16 @@
 \lemma tangentVector-cont {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : ContMap B.Space (TangentSpace M x) (tangentVector ca cx)
   => cocycle-lift-cont {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx)
 
+-- | The tangent vector with given coordinates depends on them linearly.
+\func tangentVector-linear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : LinearMap B.Space (TangentSpace M x) (tangentVector ca cx) \cowith
+  | func-+ => cocycleSection-ext {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx) $ LinearMap.func-+ {ModuleCocycle.trans {tangentCocycle M x} (c,ca,cx) (c,ca,cx)}
+  | func-*c => cocycleSection-ext {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx) $ LinearMap.func-*c {ModuleCocycle.trans {tangentCocycle M x} (c,ca,cx) (c,ca,cx)}
+
+-- | Coordinates of a tangent vector in different charts.
+\lemma tangentVector-trans {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c d : Chart B M} (ca : M.atlas c) (cx : c.dom x) (da : M.atlas d) (dx : d.dom x) (v : B.Space)
+  : tangentVector da dx (transDeriv c d (M.atlas-compatible {c} {d} ca da) cx dx v) = tangentVector ca cx v
+  => cocycle-lift_trans {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx) (d,da,dx) v
+
 -- | The tangent space is isomorphic to the model.
 \func tangentCoord-equiv {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : QEquiv {TangentSpace M x} {B.Space} (tangentCoord ca cx) (tangentVector ca cx) \cowith
   | ret_f v => cocycle-lift_comp {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx) v
@@ -166,6 +177,13 @@
                          {T : Set N} (To : isOpen T) (w : T <=< d.dom) (Tfx : T (f.cover x)) (v : TangentSpace M x)
   : tangentCoord da dfx (tangentMap f x v) = smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx (tangentCoord ca cx v)
   => cocycleMap-comp (tangentCocycleMap f x) {c,ca,cx} {d,da,dfx} (T,To,w,Tfx) v
+
+-- | The value of the derivative of a smooth map at a tangent vector with given coordinates.
+\lemma tangentMap-vector {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) {d : Chart B' N} (da : N.atlas d) (dfx : d.dom (f.cover x))
+                          {T : Set N} (To : isOpen T) (w : T <=< d.dom) (Tfx : T (f.cover x)) (v : B.Space)
+  : tangentMap f x (tangentVector ca cx v) = tangentVector da dfx (smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx v)
+  => inv (QEquiv.ret_f {tangentCoord-equiv da dfx} _) *> pmap (tangentVector da dfx) (tangentMap-coord f {x} {c} ca cx {d} da dfx To w Tfx (tangentVector ca cx v) *>
+      pmap (smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx) (QEquiv.f_sec {tangentCoord-equiv ca cx} v))
 
 -- | The derivative of the identity map is the identity map.
 \lemma tangentMap-id {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} (v : TangentSpace M x) : tangentMap smoothMap-id x v = v

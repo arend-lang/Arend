@@ -1,0 +1,189 @@
+{- | Derivatives of smooth maps over fat maps.
+ -
+ -   * {smoothDeriv}: the derivative of a smooth map at a point as a linear map.
+ -   * Rules: {smoothDeriv-ext}, {smoothDeriv-const}, {smoothDeriv-+}, {smoothDeriv-minus}, {smoothDeriv-altSum}, {smoothDeriv-linear}, {smoothDeriv-bilinear}, {smoothDeriv-comp}, {smoothDeriv-symmetric}.
+ -   * {smoothDeriv-pair}, {smoothDeriv-array}: derivatives of maps to products and powers.
+ -   * {smooth-fix1}, {smooth-fix2}: smooth maps of two variables are smooth in each of them.
+ -   * {smoothDeriv-split}: the derivative of a map of two variables is the sum of the partial derivatives.
+ -   * {smooth-partial}: the partial derivative is a smooth function of the point, the direction, and the other variable.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.AltSum
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeRules
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Power
+\import Analysis.Derivative.Smooth.Schwarz
+\import Data.Array
+\import Function.Meta
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+
+-- | The derivative of a smooth map.
+\func smoothDeriv {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Y} (s : IsSmooth i f) (x : S) : LinearMap X Y
+  => deriv (fatMap-derivDense F) f (isSmooth->hasDeriv s) x
+
+\lemma smoothDeriv-ext {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f g : S -> Y} (p : \Pi (x : S) -> f x = g x)
+                       (sf : IsSmooth i f) (sg : IsSmooth i g) (x : S) (a : X) : smoothDeriv F sf x a = smoothDeriv F sg x a
+  => deriv-ext (fatMap-derivDense F) p (isSmooth->hasDeriv sf) (isSmooth->hasDeriv sg) x a
+
+\lemma smoothDeriv-const {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (c : Y) (s : IsSmooth i (\lam _ => c)) (x : S) (a : X)
+  : smoothDeriv F s x a = 0
+  => deriv-const (fatMap-derivDense F) c (isSmooth->hasDeriv s) x a
+
+\lemma smoothDeriv-inc {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (s : IsSmooth i i) (x : S) (a : X) : smoothDeriv F s x a = a
+  => deriv-inc (fatMap-derivDense F) (isSmooth->hasDeriv s) x a
+
+\lemma smoothDeriv-+ {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f g : S -> Y} (sf : IsSmooth i f) (sg : IsSmooth i g)
+                     (s : IsSmooth i (\lam x => f x + g x)) (x : S) (a : X) : smoothDeriv F s x a = smoothDeriv F sf x a + smoothDeriv F sg x a
+  => deriv-+ (fatMap-derivDense F) (isSmooth->hasDeriv sf) (isSmooth->hasDeriv sg) (isSmooth->hasDeriv s) x a
+
+\lemma smoothDeriv-minus {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f g : S -> Y} (sf : IsSmooth i f) (sg : IsSmooth i g)
+                         (s : IsSmooth i (\lam x => f x - g x)) (x : S) (a : X) : smoothDeriv F s x a = smoothDeriv F sf x a - smoothDeriv F sg x a
+  => deriv-minus (fatMap-derivDense F) (isSmooth->hasDeriv sf) (isSmooth->hasDeriv sg) (isSmooth->hasDeriv s) x a
+
+-- | Alternating sums of smooth maps are smooth.
+\lemma smooth-altSum {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (f : Fin n -> S -> Y) (s : \Pi (j : Fin n) -> IsSmooth i (f j)) : IsSmooth i (\lam x => altSum \lam j => f j x)
+  => \lam m => contDiff-altSum f (\lam j => s j m)
+
+\lemma smoothDeriv-altSum {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (F : IsFatMap i) (f : Fin n -> S -> Y) (sf : \Pi (j : Fin n) -> IsSmooth i (f j))
+                          (s : IsSmooth i (\lam x => altSum \lam j => f j x)) (x : S) (a : X) : smoothDeriv F s x a = altSum (\lam j => smoothDeriv F (sf j) x a) \elim n
+  | 0 => smoothDeriv-const F 0 s x a
+  | suc n => \let | g => \lam (j : Fin n) => f (suc j)
+                  | sg => smooth-altSum {K} {X} {Y} {S} {n} {i} g (\lam j => sf (suc j))
+             \in smoothDeriv-minus F (sf 0) sg s x a *> pmap (_ -) (smoothDeriv-altSum F g (\lam j => sf (suc j)) sg x a)
+
+\lemma smoothDeriv-linear {K : NearTopField} {X : TopLModule K} {Y Z : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (T : LinearMap Y Z) (Tc : CoverMap Y Z T)
+                          {f : S -> Y} (sf : IsSmooth i f) (s : IsSmooth i (\lam x => T (f x))) (x : S) (a : X) : smoothDeriv F s x a = T (smoothDeriv F sf x a)
+  => deriv-linear (fatMap-derivDense F) T Tc (isSmooth->hasDeriv sf) (isSmooth->hasDeriv s) x a
+
+\lemma smoothDeriv-*c {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (r : K)
+                      {f : S -> Y} (sf : IsSmooth i f) (s : IsSmooth i (\lam x => r *c f x)) (x : S) (a : X) : smoothDeriv F s x a = r *c smoothDeriv F sf x a
+  => smoothDeriv-linear F (linearMap_*c \new LinearMap { | func y => y | func-+ => idp | func-*c => idp }) (Y.*c-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const r) CoverMap.id) sf s x a
+
+-- | The product rule.
+\lemma smoothDeriv-bilinear {K : NearTopField} {X : TopLModule K} {X1 X2 Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (b : BilinearMap X1 X2 Y)
+                            (bc : CoverMap (ProductCoverSpace X1 X2) Y (\lam s => b s.1 s.2)) {f : S -> X1} {g : S -> X2} (sf : IsSmooth i f) (sg : IsSmooth i g)
+                            (s : IsSmooth i (\lam x => b (f x) (g x))) (x : S) (a : X) : smoothDeriv F s x a = b (smoothDeriv F sf x a) (g x) + b (f x) (smoothDeriv F sg x a)
+  => deriv-bilinear (fatMap-derivDense F) b bc (sf 0) (sg 0) (isSmooth->hasDeriv sf) (isSmooth->hasDeriv sg) (isSmooth->hasDeriv s) x a
+
+-- | The chain rule.
+\lemma smoothDeriv-comp {K : NearTopField} {X : TopLModule K} {Y Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Y} (G : IsFatMap j) (f : CoverMap S T)
+                        (sf : IsSmooth i (\lam x => j (f x))) {g : T -> Z} (sg : IsSmooth j g) (s : IsSmooth i (\lam x => g (f x))) (x : S) (a : X)
+  : smoothDeriv F s x a = smoothDeriv G sg (f x) (smoothDeriv F sf x a)
+  => deriv-comp (fatMap-derivDense F) (fatMap-derivDense G) f (isSmooth->hasDeriv sf) (isSmooth->hasDeriv sg) (isSmooth->hasDeriv s) x a
+
+-- | Derivatives do not change under pullbacks along cover maps over the same module.
+\lemma smoothDeriv-pullback {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T X} (G : IsFatMap j) (e : CoverMap T S)
+                            (p : \Pi (t : T) -> j t = i (e t)) {f : S -> Y} (sf : IsSmooth i f) (s : IsSmooth j (\lam t => f (e t))) (t : T) (a : X) : smoothDeriv G s t a = smoothDeriv F sf (e t) a
+  => deriv-pullback (fatMap-derivDense F) (fatMap-derivDense G) e p (isSmooth->hasDeriv sf) (isSmooth->hasDeriv s) t a
+
+-- | The derivative along {a} is smooth.
+\lemma smooth-derivAlong {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Y} (s : IsSmooth i f) (a : X) : IsSmooth i (\lam x => smoothDeriv F s x a)
+  => \lam n => contDiff-derivAlong {K} {X} {Y} {S} {n} {i} (fatMap-derivDense F) (s (suc n)) (isSmooth->hasDeriv s) a
+
+-- | The second derivative is symmetric.
+\lemma smoothDeriv-symmetric {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Y} (s : IsSmooth i f) (a b : X)
+                             (sa : IsSmooth i \lam z => smoothDeriv F s z a) (sb : IsSmooth i \lam z => smoothDeriv F s z b) (x : S) : smoothDeriv F sa x b = smoothDeriv F sb x a
+  => deriv-symmetric F (s 2) (isSmooth->hasDeriv s) a b (isSmooth->hasDeriv sa) (isSmooth->hasDeriv sb) x
+
+-- | The derivative is a smooth function of the point and the direction.
+\lemma smooth-deriv {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Y} (s : IsSmooth i f)
+  : IsSmooth {K} {ProductTopLModule X X} {Y} {ProductCoverSpace S X} (ProductCoverSpace.prod i CoverMap.id) (\lam t => smoothDeriv F s t.1 t.2)
+  => \lam n => contDiff-deriv {K} {X} {Y} {S} {n} {i} (fatMap-derivDense F) (s (suc n)) (isSmooth->hasDeriv s)
+
+-- | The derivative of a pair.
+\lemma smoothDeriv-pair {K : NearTopField} {X : TopLModule K} {Y Z : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Y} {g : S -> Z} (sf : IsSmooth i f) (sg : IsSmooth i g)
+                        (s : IsSmooth {K} {X} {ProductTopLModule Y Z} i (\lam x => (f x, g x))) (x : S) (a : X)
+  : smoothDeriv {K} {X} {ProductHausdorffTopLModule Y Z} F s x a = (smoothDeriv F sf x a, smoothDeriv F sg x a)
+  => ext (inv $ smoothDeriv-linear {K} {X} {ProductHausdorffTopLModule Y Z} {Y} F (\new LinearMap { | func y => y.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {Y} {Z}) s sf x a,
+          inv $ smoothDeriv-linear {K} {X} {ProductHausdorffTopLModule Y Z} {Z} F (\new LinearMap { | func y => y.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {Y} {Z}) s sg x a)
+
+-- | A smooth map of two variables is smooth in the first one.
+\lemma smooth-fix1 {R : TopRing} {X Z Y : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T Z} {g : (\Sigma S T) -> Y}
+                   (s : IsSmooth {R} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j) g) (t : T) : IsSmooth i (\lam x => g (x,t))
+  => \lam n => contDiff-comp {R} {X} {ProductTopLModule X Z} {Y} {S} {ProductCoverSpace S T} {n} {i} {ProductCoverSpace.prod i j} (ProductCoverSpace.tuple CoverMap.id (CoverMap.const t))
+      (contDiff-pair (contDiff-id i) (contDiff-const (j t))) (s n)
+
+-- | A smooth map of two variables is smooth in the second one.
+\lemma smooth-fix2 {R : TopRing} {X Z Y : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} {j : CoverMap T Z} {g : (\Sigma S T) -> Y}
+                   (s : IsSmooth {R} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j) g) (x : S) : IsSmooth j (\lam t => g (x,t))
+  => \lam n => contDiff-comp {R} {Z} {ProductTopLModule X Z} {Y} {T} {ProductCoverSpace S T} {n} {j} {ProductCoverSpace.prod i j} (ProductCoverSpace.tuple (CoverMap.const x) CoverMap.id)
+      (contDiff-pair (contDiff-const (i x)) (contDiff-id j)) (s n)
+
+-- | The first partial derivative.
+\lemma smoothDeriv-fix1 {K : NearTopField} {X Z Y : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) {g : (\Sigma S T) -> Y}
+                        (s : IsSmooth {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j) g) (x : S) (t : T) (a : X)
+  : smoothDeriv F (smooth-fix1 s t) x a = smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t) (a,0)
+  => \let sp : IsSmooth {K} {X} {ProductTopLModule X Z} i (\lam x => (i x, j t)) => \lam n => contDiff-pair (contDiff-id i) (contDiff-const (j t))
+     \in smoothDeriv-comp {K} {X} {ProductHausdorffTopLModule X Z} {Y} {S} {ProductCoverSpace S T} F {ProductCoverSpace.prod i j} (prod-fatMap F G) (ProductCoverSpace.tuple CoverMap.id (CoverMap.const t)) sp s (smooth-fix1 s t) x a
+          *> pmap (smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t))
+              (smoothDeriv-pair F (\lam n => contDiff-id i) (\lam n => contDiff-const (j t)) sp x a *> ext (smoothDeriv-inc F _ x a, smoothDeriv-const F (j t) _ x a))
+
+-- | The second partial derivative.
+\lemma smoothDeriv-fix2 {K : NearTopField} {X Z Y : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) {g : (\Sigma S T) -> Y}
+                        (s : IsSmooth {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j) g) (x : S) (t : T) (b : Z)
+  : smoothDeriv G (smooth-fix2 s x) t b = smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t) (0,b)
+  => \let sp : IsSmooth {K} {Z} {ProductTopLModule X Z} j (\lam t => (i x, j t)) => \lam n => contDiff-pair (contDiff-const (i x)) (contDiff-id j)
+     \in smoothDeriv-comp {K} {Z} {ProductHausdorffTopLModule X Z} {Y} {T} {ProductCoverSpace S T} G {ProductCoverSpace.prod i j} (prod-fatMap F G) (ProductCoverSpace.tuple (CoverMap.const x) CoverMap.id) sp s (smooth-fix2 s x) t b
+          *> pmap (smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t))
+              (smoothDeriv-pair G (\lam n => contDiff-const (i x)) (\lam n => contDiff-id j) sp t b *> ext (smoothDeriv-const G (i x) _ t b, smoothDeriv-inc G _ t b))
+
+-- | The derivative of a map of two variables is the sum of the partial derivatives.
+\lemma smoothDeriv-split {K : NearTopField} {X Z Y : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) {g : (\Sigma S T) -> Y}
+                         (s : IsSmooth {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j) g) (x : S) (t : T) (a : X) (b : Z)
+  : smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t) (a,b) = smoothDeriv F (smooth-fix1 s t) x a + smoothDeriv G (smooth-fix2 s x) t b
+  => pmap (smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t)) (ext (inv zro-right, inv zro-left))
+      *> LinearMap.func-+ {smoothDeriv {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (prod-fatMap F G) s (x,t)} {a,0} {0,b}
+      *> pmap2 (+) (inv $ smoothDeriv-fix1 F G s x t a) (inv $ smoothDeriv-fix2 F G s x t b)
+
+-- | The partial derivative is a smooth function of the point, the direction, and the other variable.
+\lemma smooth-partial {K : NearTopField} {X Z Y : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) {g : (\Sigma S T) -> Y}
+                      (s : IsSmooth {K} {ProductTopLModule X Z} {Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j) g)
+  : IsSmooth {K} {ProductTopLModule X (ProductTopLModule X Z)} {Y} {ProductCoverSpace S (ProductCoverSpace X T)} (ProductCoverSpace.prod i (ProductCoverSpace.prod CoverMap.id j)) (\lam r => smoothDeriv F (smooth-fix1 s r.2.2) r.1 r.2.1)
+  => \lam n =>
+    \let | ST => ProductCoverSpace S T
+         | XZ => ProductTopLModule X Z
+         | D => ProductCoverSpace S (ProductCoverSpace X T)
+         | M => ProductTopLModule X XZ
+         | k : CoverMap D M => ProductCoverSpace.prod i (ProductCoverSpace.prod CoverMap.id j)
+         | tt : CoverMap D T (\lam r => r.2.2) => ProductCoverSpace.proj2 {X} {T} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace X T}
+         | xx : CoverMap D X (\lam r => r.2.1) => ProductCoverSpace.proj1 {X} {T} CoverMap.∘ ProductCoverSpace.proj2 {S} {ProductCoverSpace X T}
+         | e : CoverMap D (ProductCoverSpace ST XZ) (\lam r => ((r.1,r.2.2),(r.2.1,Z.zro)))
+             => ProductCoverSpace.tuple {ST} {XZ} (ProductCoverSpace.tuple {S} {T} (ProductCoverSpace.proj1 {S} {ProductCoverSpace X T}) tt) (ProductCoverSpace.tuple {X} {Z} xx (CoverMap.const Z.zro))
+         | lin : LinearMap M (ProductTopLModule XZ XZ) => \new LinearMap {
+             | func r => ((r.1,r.2.2),(r.2.1,Z.zro))
+             | func-+ => ext (idp, ext (idp, inv zro-left))
+             | func-*c => ext (idp, ext (idp, inv Z.*c_zro-right))
+           }
+         | linc : CoverMap M (ProductTopLModule XZ XZ) lin
+             => ProductCoverSpace.tuple {XZ} {XZ} (ProductCoverSpace.tuple {X} {Z} (ProductCoverSpace.proj1 {X} {XZ}) (ProductCoverSpace.proj2 {X} {Z} CoverMap.∘ ProductCoverSpace.proj2 {X} {XZ}))
+                                                  (ProductCoverSpace.tuple {X} {Z} (ProductCoverSpace.proj1 {X} {Z} CoverMap.∘ ProductCoverSpace.proj2 {X} {XZ}) (CoverMap.const Z.zro))
+    \in contDiff-ext {K} {M} {Y} {D} {n} {k} (\lam r => inv $ smoothDeriv-fix1 F G s r.1 r.2.2 r.2.1) $
+          contDiff-comp {K} {M} {ProductTopLModule XZ XZ} {Y} {D} {ProductCoverSpace ST XZ} {n} {k} {ProductCoverSpace.prod (ProductCoverSpace.prod i j) CoverMap.id} e
+            (contDiff-inc {K} {M} {ProductTopLModule XZ XZ} {D} {n} {k} lin linc) (smooth-deriv {K} {XZ} {Y} {ST} {ProductCoverSpace.prod i j} (prod-fatMap F G) s n)
+
+-- | The derivative of a map to a power is computed componentwise.
+\lemma smoothDeriv-array {K : NearTopField} {X : TopLModule K} {Y : HausdorffTopLModule K} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (F : IsFatMap i) {f : S -> Array Y n} (sf : \Pi (j : Fin n) -> IsSmooth i (\lam x => f x j))
+                         (s : IsSmooth {K} {X} {PowerTopLModule n Y} i f) (x : S) (a : X) : smoothDeriv {K} {X} {PowerHausdorffTopLModule n Y} F s x a = {Array Y n} (\lam j => smoothDeriv F (sf j) x a)
+  => arrayExt \lam j => inv $ smoothDeriv-linear {K} {X} {PowerHausdorffTopLModule n Y} {Y} F (powerProj {K} {Y} {n} j) (power-proj {K} {Y} {n} j) s (sf j) x a
+
+-- | The derivative of a continuous linear map.
+\lemma smoothDeriv-linearMap {K : NearTopField} {X Y : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (T : LinearMap X Y) (Tc : CoverMap X Y T) (s : IsSmooth i (\lam x => T (i x))) (x : S) (a : X)
+  : smoothDeriv F s x a = T a
+  => smoothDeriv-linear F T Tc (\lam n => contDiff-id i) s x a *> pmap T (smoothDeriv-inc F _ x a)

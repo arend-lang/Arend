@@ -1,6 +1,7 @@
 {- | Near/far covers of iterated spaces of arguments of difference quotients.
  -
  -   * {nearFar-derivInc}: if near/far sets of Cauchy covers are Cauchy for {i} ({NearFarCauchy}), then the same holds for {derivInc} `i`.
+ -   * {nearFar-prod}: {NearFarCauchy} passes to products.
  -   * {nearFar-open}: {NearFarCauchy} passes to open subsets with the structure {OpenCoverSpace};
  -     together with {nearFar-sub}, this covers all relatively open subsets of arbitrary subsets of a topological module.
  -
@@ -146,6 +147,26 @@
             (ProductCoverSpace.tuple (DerivSpace.proj-a i CoverMap.∘ px) (ProductCoverSpace.tuple (DerivSpace.proj-a i CoverMap.∘ py) (ProductCoverSpace.tuple pt pb))))
           (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
   }
+
+-- | Near/far sets of Cauchy covers are Cauchy for products.
+\lemma nearFar-prod {R : TopField} {X Y : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} (N : NearFarCauchy i) {j : CoverMap T Y} (M : NearFarCauchy j)
+  : NearFarCauchy {R} {ProductTopLModule X Y} {ProductCoverSpace S T} (ProductCoverSpace.prod i j)
+  => \let | P => ProductCoverSpace S T
+          | XY => ProductTopLModule X Y
+          | k : CoverMap P XY => ProductCoverSpace.prod i j
+          | px => DerivSpace.proj-x {R} {XY} {P} k
+          | py => DerivSpace.proj-y {R} {XY} {P} k
+          | ph => DerivSpace.proj-h {R} {XY} {P} k
+          | pa => DerivSpace.proj-a {R} {XY} {P} k
+          | near1 : PrecoverMap (NearFarSpace {R} {XY} {P} k) S (\lam s => s.1)
+              => nearFar-transfer {R} {X} {XY} {S} {P} {i} {k} N ProductCoverSpace.proj1
+                  (DerivSpace.lift {R} {X} {S} {DerivSpace {R} {XY} {P} k} {i} (ProductCoverSpace.proj1 CoverMap.∘ px) (ProductCoverSpace.proj1 CoverMap.∘ py) ph (ProductCoverSpace.proj1 CoverMap.∘ pa) (\lam s => pmap __.1 s.2))
+                  (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+          | near2 : PrecoverMap (NearFarSpace {R} {XY} {P} k) T (\lam s => s.2)
+              => nearFar-transfer {R} {Y} {XY} {T} {P} {j} {k} M ProductCoverSpace.proj2
+                  (DerivSpace.lift {R} {Y} {T} {DerivSpace {R} {XY} {P} k} {j} (ProductCoverSpace.proj2 CoverMap.∘ px) (ProductCoverSpace.proj2 CoverMap.∘ py) ph (ProductCoverSpace.proj2 CoverMap.∘ pa) (\lam s => pmap __.2 s.2))
+                  (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+     \in NearFarSpace.fromId {R} {XY} {P} {k} $ ProductCoverSpace.tuple.precover {NearFarSpace {R} {XY} {P} k} {S} {T} near1 near2
 
 -- | Near/far sets of Cauchy covers are Cauchy for open subsets.
 \lemma nearFar-open {R : TopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (N : NearFarCauchy i) {U : Set S} (Uo : isOpen U)

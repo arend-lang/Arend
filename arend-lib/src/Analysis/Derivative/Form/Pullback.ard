@@ -1,0 +1,142 @@
+{- | Pullbacks of differential forms.
+ -
+ -   * {formPullback}: `(f* ω) x v = ω (f x) (df_x v_1, …, df_x v_n)`.
+ -   * {formPullback-id}, {formPullback-comp}: the pullback is functorial.
+ -   * {smoothDeriv-alternating}: the derivative of an alternating map `φ` at {l} along {b} is `Σ (-1)^k φ (b_k, l without l_k)`.
+ -   * {extDeriv-pullback}: `d (f* ω) = f* (d ω)`.
+ -     The derivative of `f* ω` contains terms with the second derivative of {f}. They cancel by {altSkip-symmetric} since the second derivative is symmetric.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.AltSum
+\import Algebra.Module.Alternating
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Power
+\import Data.Array
+\import Function.Meta
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+
+-- | The derivative of an alternating map.
+\lemma smoothDeriv-alternating {K : NearTopField} {X Y : HausdorffTopLModule K} {n : Nat} {f : Array X (suc n) -> Y} (fa : isAlternating f)
+                               (s : IsSmooth {K} {PowerTopLModule (suc n) X} {Y} {PowerTopLModule (suc n) X} CoverMap.id f) (l b : Array X (suc n))
+  : smoothDeriv {K} {PowerTopLModule (suc n) X} {Y} {PowerTopLModule (suc n) X} {CoverMap.id} id-fatMap s l b = altSum (\lam k => f (b k :: skip l k)) \elim l, b
+  | c :: l, b0 :: b =>
+    \let | P => PowerHausdorffTopLModule n X
+         | Ps => PowerHausdorffTopLModule (suc n) X
+         | XP => ProductHausdorffTopLModule X P
+         | k : CoverMap XP XP (\lam r => (r.1,r.2)) => ProductCoverSpace.prod CoverMap.id CoverMap.id
+         | F => prod-fatMap {X} {P} {X} {P} {CoverMap.id} id-fatMap {CoverMap.id} id-fatMap
+         | h : LinearMap XP Ps => \new LinearMap {
+             | func r => r.1 :: r.2
+             | func-+ => arrayExt \case \elim __ \with { | 0 => idp | suc j => idp }
+             | func-*c => arrayExt \case \elim __ \with { | 0 => idp | suc j => idp }
+           }
+         | hc : CoverMap XP Ps (\lam r => r.1 :: r.2) => power-cons {XP} {K} {X} ProductCoverSpace.proj1 ProductCoverSpace.proj2
+         | sh : IsSmooth {K} {XP} {Ps} {XP} k (\lam r => r.1 :: r.2) => \lam m => contDiff-inc {K} {XP} {Ps} {XP} {m} {k} h hc
+         | sfh : IsSmooth {K} {XP} {Y} {XP} k (\lam r => f (r.1 :: r.2)) => \lam m => contDiff-comp {K} {XP} {Ps} {Y} {XP} {Ps} {m} {k} {CoverMap.id} hc (sh m) (s m)
+         | s1 => smooth-fix1 {K} {X} {P} {Y} {X} {P} {CoverMap.id} {CoverMap.id} sfh l
+         | s2 => smooth-fix2 {K} {X} {P} {Y} {X} {P} {CoverMap.id} {CoverMap.id} sfh c
+    \in inv (smoothDeriv-comp {K} {XP} {Ps} {Y} {XP} {Ps} {k} F {CoverMap.id} id-fatMap hc sh s sfh (c,l) (b0,b) *>
+             pmap (smoothDeriv {K} {Ps} {Y} {Ps} {CoverMap.id} id-fatMap s (c :: l)) (smoothDeriv-linearMap {K} {XP} {Ps} {XP} {k} F h hc sh (c,l) (b0,b)))
+        *> smoothDeriv-split {K} {X} {P} {Y} {X} {P} {CoverMap.id} id-fatMap {CoverMap.id} id-fatMap sfh c l b0 b
+        *> pmap2 (+) (smoothDeriv-linearMap {K} {X} {Y} {X} {CoverMap.id} id-fatMap (isMultiLinear.reduce0 f fa.1 {l}) (s1 0) s1 c b0 *> pmap (\lam u => f (b0 :: u)) (inv skip-zero)) (tail-deriv fa c l b s2)
+  \where {
+    \lemma skip-zero {A : \Set} {n : Nat} {a : A} {l : Array A n} : skip (a :: l) 0 = l \elim n
+      | 0 => idp
+      | suc n => idp
+
+    \lemma tail-deriv {K : NearTopField} {X Y : HausdorffTopLModule K} {n : Nat} {f : Array X (suc n) -> Y} (fa : isAlternating f) (c : X) (l b : Array X n)
+                      (s : IsSmooth {K} {PowerTopLModule n X} {Y} {PowerTopLModule n X} CoverMap.id (\lam l => f (c :: l)))
+      : smoothDeriv {K} {PowerTopLModule n X} {Y} {PowerTopLModule n X} {CoverMap.id} id-fatMap s l b = negative (altSum (\lam (k : Fin n) => f (b k :: skip (c :: l) (suc k)))) \elim n
+      | 0 => pmap (smoothDeriv {K} {PowerTopLModule 0 X} {Y} {PowerTopLModule 0 X} {CoverMap.id} id-fatMap s l) (arrayExt {_} {_} {b} {zro {PowerTopLModule 0 X}} \case __ \with {})
+              *> LinearMap.func-zro {smoothDeriv {K} {PowerTopLModule 0 X} {Y} {PowerTopLModule 0 X} {CoverMap.id} id-fatMap s l} *> inv Y.negative_zro
+      | suc n => smoothDeriv-alternating {K} {X} {Y} {n} {\lam l => f (c :: l)} (isAlternating.reduce f fa) s l b
+                  *> altSum-ext {Y} {suc n} {\lam k => f (c :: b k :: skip l k)} {\lam k => negative (f (b k :: c :: skip l k))} (\lam k => alternating-swap {K} {X} {Y} {n} {f} fa)
+                  *> altSum_negative {Y} {\lam (k : Fin (suc n)) => f (b k :: c :: skip l k)}
+  }
+
+-- | The pullback of a form along a smooth map.
+\func formPullback {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x)))
+                   {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm j n Y) : DiffForm i n Y \cowith
+  | func x v => w (f x) (map (smoothDeriv F s x) v)
+  | func-alternating x => isAlternating_linear-left (smoothDeriv F s x) (w.func-alternating (f x))
+  | func-smooth m =>
+    \let | P => PowerTopLModule n X
+         | Q => PowerTopLModule n Z
+         | X' => ProductTopLModule X P
+         | S' => ProductCoverSpace S P
+         | k => vectorsInc i n
+         | dd (l : Fin n) : IsContDiff {K} {X'} {Z} {S'} m k (\lam r => smoothDeriv F s r.1 (r.2 l))
+             => contDiff-comp {K} {X'} {ProductTopLModule X X} {Z} {S'} {ProductCoverSpace S X} {m} {k} {ProductCoverSpace.prod i CoverMap.id} (ProductCoverSpace.prod CoverMap.id (power-proj {K} {X} {n} l))
+                  (contDiff-inc {K} {X'} {ProductTopLModule X X} {S'} {m} {k} (\new LinearMap { | func s => (s.1, s.2 l) | func-+ => idp | func-*c => idp }) (ProductCoverSpace.prod {X} {X} {P} {X} CoverMap.id (power-proj {K} {X} {n} l)))
+                  (smooth-deriv F s m)
+         | da : IsContDiff {K} {X'} {Q} {S'} m k (\lam r => map (smoothDeriv F s r.1) r.2) => contDiff-array {K} {X'} {Z} {S'} {m} {n} {k} dd
+         | jd : IsContDiff {K} {X'} {Z} {S'} m k (\lam r => j (f r.1))
+             => contDiff-comp {K} {X'} {X} {Z} {S'} {S} {m} {k} {i} ProductCoverSpace.proj1 (contDiff-inc {K} {X'} {X} {S'} {m} {k} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {P})) (s m)
+    \in contDiff-comp {K} {X'} {ProductTopLModule Z Q} {Y} {S'} {ProductCoverSpace T Q} {m} {k} {vectorsInc j n} (ProductCoverSpace.tuple (f CoverMap.∘ ProductCoverSpace.proj1) (contDiff-cover {K} {X'} {Q} {S'} {m} {k} da))
+          (contDiff-pair {K} {X'} {Z} {Q} {S'} {m} {k} jd da) (w.func-smooth m)
+
+-- | The pullback along the identity map is the identity.
+\lemma formPullback-id {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (s : IsSmooth i i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (x : S) (v : Array X n)
+  : formPullback F CoverMap.id s w x v = w x v
+  => pmap (w x) $ arrayExt \lam k => smoothDeriv-inc F s x (v k)
+
+-- | The pullback along a composite is the composite of the pullbacks.
+\lemma formPullback-comp {K : NearTopField} {X Z V : HausdorffTopLModule K} {S T U : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) {k : CoverMap U V}
+                         (f : CoverMap S T) (sf : IsSmooth i (\lam x => j (f x))) (g : CoverMap T U) (sg : IsSmooth j (\lam x => k (g x))) (s : IsSmooth i (\lam x => k (g (f x))))
+                         {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm k n Y) (x : S) (v : Array X n)
+  : formPullback F (g CoverMap.∘ f) s w x v = formPullback F f sf (formPullback G g sg w) x v
+  => pmap (w (g (f x))) $ arrayExt \lam l => smoothDeriv-comp F G f sf sg s x (v l)
+
+-- | The exterior derivative commutes with pullbacks.
+\lemma extDeriv-pullback {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x)))
+                         {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm j n Y) (x : S) (v : Array X (suc n))
+  : extDeriv F (formPullback F f s w) x v = formPullback F f s (extDeriv G w) x v
+  => altSkip-ext {X} {Y} {n} {formDeriv F (formPullback F f s w) x} {\lam a u => formDeriv G w (f x) (smoothDeriv F s x a) (map (smoothDeriv F s x) u) + rest F f s w x a u} (\lam a u => deriv-eq a u) {v}
+      *> altSkip_+ {X} {Y} {n} {\lam a u => formDeriv G w (f x) (smoothDeriv F s x a) (map (smoothDeriv F s x) u)} {rest F f s w x} {v}
+      *> pmap2 (+) (inv $ altSkip-map (smoothDeriv F s x) {n} {formDeriv G w (f x)} {v}) (rest-zro F f s w x v) *> zro-right
+  \where {
+    -- | The derivative of the differential of {f} at {x} along {a}, applied to `u`.
+    \func second {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x))) (x : S) (b a : X) : Z
+      => smoothDeriv F (smooth-derivAlong F s b) x a
+
+    -- | The part of the derivative of the pullback that contains the second derivative.
+    \func rest {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x)))
+              {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm j n Y) (x : S) (a : X) (u : Array X n) : Y
+      => smoothDeriv {K} {PowerTopLModule n Z} {Y} {PowerTopLModule n Z} {CoverMap.id} id-fatMap (smooth-fix2 {K} {Z} {PowerTopLModule n Z} {Y} {T} {PowerTopLModule n Z} {j} {CoverMap.id} w.func-smooth (f x)) (map (smoothDeriv F s x) u) (map (second F f s x __ a) u)
+
+    \lemma deriv-eq (a : X) (u : Array X n)
+      : formDeriv F (formPullback F f s w) x a u = formDeriv G w (f x) (smoothDeriv F s x a) (map (smoothDeriv F s x) u) + rest F f s w x a u
+      => \let | Q => PowerHausdorffTopLModule n Z
+              | ZQ => ProductHausdorffTopLModule Z Q
+              | sa : IsSmooth {K} {X} {Q} i (\lam z => map (smoothDeriv F s z) u) => \lam m => contDiff-array {K} {X} {Z} {S} {m} {n} {i} \lam l => smooth-derivAlong F s (u l) m
+              | sp : IsSmooth {K} {X} {ZQ} i (\lam z => (j (f z), map (smoothDeriv F s z) u)) => \lam m => contDiff-pair {K} {X} {Z} {Q} {S} {m} {i} (s m) (sa m)
+              | h : CoverMap S (ProductCoverSpace T Q) (\lam z => (f z, map (smoothDeriv F s z) u)) => ProductCoverSpace.tuple f (sa 0)
+         \in smoothDeriv-comp {K} {X} {ZQ} {Y} {S} {ProductCoverSpace T Q} {i} F {vectorsInc j n} (prod-fatMap {Z} {Q} {T} {Q} {j} G {CoverMap.id} id-fatMap) h sp w.func-smooth (form-smooth (formPullback F f s w) u) x a
+              *> pmap (smoothDeriv {K} {ZQ} {Y} {ProductCoverSpace T Q} {vectorsInc j n} (prod-fatMap {Z} {Q} {T} {Q} {j} G {CoverMap.id} id-fatMap) w.func-smooth (f x, map (smoothDeriv F s x) u))
+                  (smoothDeriv-pair {K} {X} {Z} {Q} F s sa sp x a *> ext (idp, smoothDeriv-array {K} {X} {Z} {S} {n} F (\lam l => smooth-derivAlong F s (u l)) sa x a))
+              *> smoothDeriv-split {K} {Z} {Q} {Y} {T} {Q} {j} G {CoverMap.id} id-fatMap w.func-smooth (f x) (map (smoothDeriv F s x) u) (smoothDeriv F s x a) (map (second F f s x __ a) u)
+
+    \lemma rest-zro {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x)))
+              {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm j n Y) (x : S) (v : Array X (suc n)) : altSkip (rest F f s w x) v = 0 \elim n
+      | 0 => pmap (__ - 0) (pmap (smoothDeriv {K} {PowerTopLModule 0 Z} {Y} {PowerTopLModule 0 Z} {CoverMap.id} id-fatMap _ _) (arrayExt {Z} {0} {_} {zro {PowerTopLModule 0 Z}} \case __ \with {}) *> LinearMap.func-zro {smoothDeriv {K} {PowerTopLModule 0 Z} {Y} {PowerTopLModule 0 Z} {CoverMap.id} id-fatMap _ _}) *> negative-right
+      | suc n => altSkip-ext {X} {Y} {suc n} {rest F f s w x} {\lam a => altSkip \lam b u => w (f x) (second F f s x b a :: map (smoothDeriv F s x) u)}
+                  (\lam a u => smoothDeriv-alternating (w.func-alternating (f x)) _ (map (smoothDeriv F s x) u) (map (second F f s x __ a) u)
+                    *> altSum-ext {Y} {suc n} {\lam k => w (f x) (second F f s x (u k) a :: skip (map (smoothDeriv F s x) u) k)} {\lam k => w (f x) (second F f s x (u k) a :: map (smoothDeriv F s x) (skip u k))}
+                        (\lam k => pmap (\lam l => w (f x) (second F f s x (u k) a :: l)) $ inv $ skip_map (smoothDeriv F s x))) {v}
+                *> altSkip-symmetric {X} {Y} {n} {\lam a b u => w (f x) (second F f s x b a :: map (smoothDeriv F s x) u)}
+                    (\lam a b u => pmap (\lam z => w (f x) (z :: map (smoothDeriv F s x) u)) $ smoothDeriv-symmetric F s b a (smooth-derivAlong F s b) (smooth-derivAlong F s a) x) {v}
+  }

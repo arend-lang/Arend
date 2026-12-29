@@ -1,0 +1,98 @@
+{- | Alternating sums.
+ -
+ -   * {altSum}: the sum `a_0 - a_1 + a_2 - …`.
+ -   * {altSkip}: the sum `G a_0 (a_1, a_2, …) - G a_1 (a_0, a_2, …) + …`, that is, the alternating sum over all ways to choose an element of an array.
+ -   * {pairSum}: the signed sum of `G a_i a_j (…)` over all pairs `i < j`, where the last argument consists of the remaining elements.
+ -   * {altSkip-double}: an iterated sum {altSkip} is the difference of the sums over pairs for {G} and for {G} with the first two arguments exchanged.
+ -     In particular, it is `0` if {G} is symmetric in the first two arguments ({altSkip-symmetric}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Data.Array
+\import Paths
+
+-- | The sum `a_0 - a_1 + a_2 - …`.
+\func altSum {B : AbGroup} (l : Array B) : B \elim l
+  | nil => 0
+  | a :: l => a - altSum l
+
+\lemma altSum-ext {B : AbGroup} {n : Nat} {l l' : Array B n} (p : \Pi (j : Fin n) -> l j = l' j) : altSum l = altSum l'
+  => pmap altSum (arrayExt p)
+
+\lemma altSum_zro {B : AbGroup} {l : Array B} (p : \Pi (j : Fin l.len) -> l j = 0) : altSum l = 0 \elim l
+  | nil => idp
+  | a :: l => pmap2 (-) (p 0) (altSum_zro \lam j => p (suc j)) *> negative-right
+
+\lemma altSum_+ {B : AbGroup} {n : Nat} {l l' : Array B n} : altSum (\lam j => l j + l' j) = altSum l + altSum l' \elim n, l, l'
+  | 0, nil, nil => inv zro-left
+  | suc n, a :: l, a' :: l' => pmap (_ -) altSum_+ *> equation.abGroup
+
+\lemma altSum_negative {B : AbGroup} {l : Array B} : altSum (\lam j => negative (l j)) = negative (altSum l) \elim l
+  | nil => inv B.negative_zro
+  | a :: l => pmap (_ -) altSum_negative *> equation.abGroup
+
+\lemma altSum_minus {B : AbGroup} {n : Nat} {l l' : Array B n} : altSum (\lam j => l j - l' j) = altSum l - altSum l'
+  => altSum_+ *> pmap (_ +) altSum_negative
+
+-- | Maps preserving `0` and `-` preserve alternating sums.
+\lemma altSum-func {B C : AbGroup} (f : AddGroupHom B C) {l : Array B} : f (altSum l) = altSum (map f l) \elim l
+  | nil => f.func-zro
+  | a :: l => f.func-minus *> pmap (_ -) (altSum-func f)
+
+-- | The alternating sum over all ways to choose an element of an array.
+\func altSkip {A : \Type} {B : AbGroup} {n : Nat} (G : A -> Array A n -> B) (l : Array A (suc n)) : B
+  => altSum \lam j => G (l j) (skip l j)
+
+\lemma altSkip-ext {A : \Type} {B : AbGroup} {n : Nat} {G G' : A -> Array A n -> B} (p : \Pi (a : A) (l : Array A n) -> G a l = G' a l) {l : Array A (suc n)} : altSkip G l = altSkip G' l
+  => altSum-ext {B} {suc n} {\lam j => G (l j) (skip l j)} {\lam j => G' (l j) (skip l j)} \lam j => p (l j) (skip l j)
+
+\lemma altSkip-cons {A : \Type} {B : AbGroup} {n : Nat} {G : A -> Array A (suc n) -> B} {a : A} {l : Array A (suc n)}
+  : altSkip G (a :: l) = G a l - altSkip (\lam b l => G b (a :: l)) l
+  => idp
+
+\lemma altSkip_minus {A : \Type} {B : AbGroup} {n : Nat} {G G' : A -> Array A n -> B} {l : Array A (suc n)} : altSkip (\lam a l => G a l - G' a l) l = altSkip G l - altSkip G' l
+  => altSum_minus {B} {suc n} {\lam j => G (l j) (skip l j)} {\lam j => G' (l j) (skip l j)}
+
+\lemma altSkip_+ {A : \Type} {B : AbGroup} {n : Nat} {G G' : A -> Array A n -> B} {l : Array A (suc n)} : altSkip (\lam a l => G a l + G' a l) l = altSkip G l + altSkip G' l
+  => altSum_+ {B} {suc n} {\lam j => G (l j) (skip l j)} {\lam j => G' (l j) (skip l j)}
+
+\lemma altSkip-map {A A' : \Type} {B : AbGroup} (f : A -> A') {n : Nat} {G : A' -> Array A' n -> B} {l : Array A (suc n)} : altSkip G (map f l) = altSkip (\lam a l => G (f a) (map f l)) l
+  => altSum-ext {B} {suc n} {\lam j => G (f (l j)) (skip (map f l) j)} {\lam j => G (f (l j)) (map f (skip l j))} \lam j => pmap (G _) (inv (skip_map f {n} {l} {j}))
+
+-- | The signed sum over all ways to choose two elements of an array, keeping their order.
+\func pairSum {A : \Type} {B : AbGroup} {n : Nat} (G : A -> A -> Array A n -> B) (l : Array A (suc (suc n))) : B \elim n, l
+  | 0, a :: b :: nil => G a b nil
+  | suc n, a :: l => altSkip (G a) l + pairSum (\lam b c l => G b c (a :: l)) l
+
+\lemma pairSum-ext {A : \Type} {B : AbGroup} {n : Nat} {G G' : A -> A -> Array A n -> B} (p : \Pi (a b : A) (l : Array A n) -> G a b l = G' a b l) {l : Array A (suc (suc n))} : pairSum G l = pairSum G' l \elim n, l
+  | 0, a :: b :: nil => p _ _ _
+  | suc n, a :: l => pmap2 (+) (altSkip-ext {A} {B} {suc n} {G a} {G' a} (p a)) (pairSum-ext {A} {B} {n} {\lam b c l => G b c (a :: l)} {\lam b c l => G' b c (a :: l)} \lam b c l => p b c (a :: l))
+
+\lemma pairSum_minus {A : \Type} {B : AbGroup} {n : Nat} {G G' : A -> A -> Array A n -> B} {l : Array A (suc (suc n))} : pairSum (\lam a b l => G a b l - G' a b l) l = pairSum G l - pairSum G' l \elim n, l
+  | 0, a :: b :: nil => idp
+  | suc n, a :: l => pmap2 (+) (altSkip_minus {A} {B} {suc n} {G a} {G' a}) (pairSum_minus {A} {B} {n} {\lam b c l => G b c (a :: l)} {\lam b c l => G' b c (a :: l)}) *> equation.abGroup
+
+-- | Sums over pairs commute with maps of arguments.
+\lemma pairSum-map {A A' : \Type} {B : AbGroup} (f : A -> A') {n : Nat} {G : A' -> A' -> Array A' n -> B} {l : Array A (suc (suc n))} : pairSum G (map f l) = pairSum (\lam a b l => G (f a) (f b) (map f l)) l \elim n, l
+  | 0, a :: b :: nil => idp
+  | suc n, a :: l => pmap2 (+) (altSkip-map {A} {A'} {B} f {suc n} {G (f a)} {l}) (pairSum-map {A} {A'} {B} f {n} {\lam b c l => G b c (f a :: l)} {l})
+
+\lemma pairSum_+ {A : \Type} {B : AbGroup} {n : Nat} {G G' : A -> A -> Array A n -> B} {l : Array A (suc (suc n))} : pairSum (\lam a b l => G a b l + G' a b l) l = pairSum G l + pairSum G' l \elim n, l
+  | 0, a :: b :: nil => idp
+  | suc n, a :: l => pmap2 (+) (altSkip_+ {A} {B} {suc n} {G a} {G' a}) (pairSum_+ {A} {B} {n} {\lam b c l => G b c (a :: l)} {\lam b c l => G' b c (a :: l)}) *> equation.abGroup
+
+-- | An iterated sum is a sum over pairs.
+\lemma altSkip-double {A : \Type} {B : AbGroup} {n : Nat} {G : A -> A -> Array A n -> B} {l : Array A (suc (suc n))}
+  : altSkip (\lam a => altSkip (G a)) l = pairSum G l - pairSum (\lam a b => G b a) l \elim n, l
+  | 0, a :: b :: nil => equation.abGroup
+  | suc n, a :: l =>
+    pmap (altSkip (G a) l -) (altSkip_minus {A} {B} {_} {\lam b l => G b a l} {\lam b => altSkip (\lam c l => G b c (a :: l))} *> pmap (_ -) (altSkip-double {A} {B} {n} {\lam b c l => G b c (a :: l)}))
+      *> equation.abGroup
+
+\lemma altSkip-symmetric {A : \Type} {B : AbGroup} {n : Nat} {G : A -> A -> Array A n -> B} (s : \Pi (a b : A) (l : Array A n) -> G a b l = G b a l) {l : Array A (suc (suc n))}
+  : altSkip (\lam a => altSkip (G a)) l = 0
+  => altSkip-double *> B.toZero (pairSum-ext s)

@@ -1,0 +1,123 @@
+{- | The exterior product of a form of degree 1 and a form of degree `n`.
+ -
+ -   Let {b} be a continuous bilinear map.
+ -   * {wedge}: `(α ∧ ω) x v = Σ (-1)^j b (α x v_j) (ω x (v without v_j))`. For `n = 1`, this is `b (α v) (ω w) - b (α w) (ω v)` ({wedge-one}).
+ -   * {formPullback-wedge}: pullbacks preserve products.
+ -   * {extDeriv-wedge}: `d (α ∧ ω) = dα ∧ ω - α ∧ dω`, where the product with the 2-form `dα` is given by the sum {pairSum} over pairs of vectors.
+ -   * {pairSum-wedge}: the product of a 2-form and a 1-form in terms of {wedge}. So, for forms of degree 1, {extDeriv-wedge} can be stated in terms of {wedge} ({extDeriv-wedge-one}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.AltSum
+\import Algebra.Meta
+\import Algebra.Module.Alternating
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Pullback
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Power
+\import Data.Array
+\import Function.Meta
+\import Paths
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+
+-- | The product of a form of degree `1` and a form of degree {n} with respect to a continuous bilinear map.
+\func wedge {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+            {n : Nat} (w1 : DiffForm i 1 Y1) (w : DiffForm i n Y2) : DiffForm i (suc n) Y \cowith
+  | func x => altSkip \lam a u => b (w1 x (a :: nil)) (w x u)
+  | func-alternating x => altSkip-alternating {K} {X} {Y} {n} {\lam a u => b (w1 x (a :: nil)) (w x u)} (\lam u => b.linear-left LinearMap.∘ isMultiLinear.reduce0 (w1 x) (w1.func-alternating x).1 {nil})
+                      (\lam a => isAlternating_linear-right (w.func-alternating x) b.linear-right)
+  | func-smooth =>
+    \let | Ps => PowerTopLModule (suc n) X
+         | S' => ProductCoverSpace S Ps
+         | X' => ProductTopLModule X Ps
+         | k => vectorsInc i (suc n)
+    \in smooth-altSum {K} {X'} {Y} {S'} {suc n} {k} (\lam j s => b (w1 s.1 (s.2 j :: nil)) (w s.1 (skip s.2 j))) \lam j m =>
+        contDiff-bilinear {K} {X'} {Y1} {Y2} {Y} {S'} {m} {k} b bc
+          (vectors-comp {K} {X} {S} {i} w1 {n} (\lam v => v j :: nil) (power-cons {Ps} {K} {X} (power-proj {K} {X} j) (CoverMap.const nil))
+            (\lam m vd => contDiff-cons {K} {X'} {X} {S'} {m} {0} {k} (contDiff-proj {K} {X'} {X} {S'} {m} {suc n} {k} vd j) (contDiff-const {K} {X'} {PowerTopLModule 0 X} {S'} {m} {k} nil)) m)
+          (vectors-comp {K} {X} {S} {i} w {n} (\lam v => skip v j) (power-skip {Ps} {K} {X} CoverMap.id j) (\lam m vd => contDiff-skip {K} {X'} {X} {S'} {m} {n} {k} vd j) m)
+  \where {
+    -- | The composite of a form with a smooth operation on vectors.
+    \lemma vectors-comp {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y : HausdorffTopLModule K} {k : Nat} (w : DiffForm i k Y) {n : Nat} (f : Array X (suc n) -> Array X k)
+                        (fc : CoverMap (PowerTopLModule (suc n) X) (PowerTopLModule k X) f)
+                        (fd : \Pi (m : Nat) -> IsContDiff {K} {ProductTopLModule X (PowerTopLModule (suc n) X)} {PowerTopLModule (suc n) X} {ProductCoverSpace S (PowerTopLModule (suc n) X)} m (vectorsInc i (suc n)) (\lam s => s.2)
+                                              -> IsContDiff {K} {ProductTopLModule X (PowerTopLModule (suc n) X)} {PowerTopLModule k X} {ProductCoverSpace S (PowerTopLModule (suc n) X)} m (vectorsInc i (suc n)) (\lam s => f s.2))
+      : IsSmoothForm i {suc n} (\lam x v => w x (f v))
+      => \lam m =>
+        \let | Ps => PowerTopLModule (suc n) X
+             | S' => ProductCoverSpace S Ps
+             | X' => ProductTopLModule X Ps
+             | k' => vectorsInc i (suc n)
+        \in contDiff-comp {K} {X'} {ProductTopLModule X (PowerTopLModule k X)} {Y} {S'} {ProductCoverSpace S (PowerTopLModule k X)} {m} {k'} {vectorsInc i k} (ProductCoverSpace.prod CoverMap.id fc)
+              (contDiff-pair {K} {X'} {X} {PowerTopLModule k X} {S'} {m} {k'}
+                (contDiff-inc {K} {X'} {X} {S'} {m} {k'} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {Ps}))
+                (fd m $ contDiff-inc {K} {X'} {Ps} {S'} {m} {k'} (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {X} {Ps})))
+              (w.func-smooth m)
+  }
+
+-- | The product of two forms of degree `1`.
+\lemma wedge-one {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                 (w1 : DiffForm i 1 Y1) (w2 : DiffForm i 1 Y2) (x : S) (a a' : X)
+  : wedge b bc w1 w2 x (a :: a' :: nil) = b (w1 x (a :: nil)) (w2 x (a' :: nil)) - b (w1 x (a' :: nil)) (w2 x (a :: nil))
+  => equation.abGroup
+
+-- | Pullbacks preserve products.
+\lemma formPullback-wedge {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x)))
+                          {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                          {n : Nat} (w1 : DiffForm j 1 Y1) (w : DiffForm j n Y2) (x : S) (v : Array X (suc n))
+  : formPullback F f s (wedge b bc w1 w) x v = wedge b bc (formPullback F f s w1) (formPullback F f s w) x v
+  => altSkip-map (smoothDeriv F s x) {n} {\lam a u => b (w1 (f x) (a :: nil)) (w (f x) u)} {v}
+
+-- | The exterior derivative of a product.
+\lemma extDeriv-wedge {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                      {n : Nat} (w1 : DiffForm i 1 Y1) (w : DiffForm i n Y2) (x : S) (v : Array X (suc (suc n)))
+  : extDeriv F (wedge b bc w1 w) x v = pairSum (\lam a c u => b (extDeriv F w1 x (a :: c :: nil)) (w x u)) v - wedge b bc w1 (extDeriv F w) x v
+  => \let | L a c u => b (formDeriv F w1 x a (c :: nil)) (w x u)
+          | R a c u => b (w1 x (c :: nil)) (formDeriv F w x a u)
+          | sb (c : X) (u : Array X n) : IsSmooth i (\lam z => b (w1 z (c :: nil)) (w z u)) => \lam m => contDiff-bilinear b bc (form-smooth w1 (c :: nil) m) (form-smooth w u m)
+          | p1 : extDeriv F (wedge b bc w1 w) x v = pairSum (\lam a c u => L a c u + R a c u) v - pairSum (\lam a c u => L c a u + R c a u) v
+               => altSkip-ext {X} {Y} {suc n} {formDeriv F (wedge b bc w1 w) x} {\lam a => altSkip \lam c u => L a c u + R a c u}
+                    (\lam a u => smoothDeriv-altSum F (\lam k z => b (w1 z (u k :: nil)) (w z (skip u k))) (\lam k => sb (u k) (skip u k)) (form-smooth (wedge b bc w1 w) u) x a
+                      *> altSum-ext {Y} {suc n} {\lam k => smoothDeriv F (sb (u k) (skip u k)) x a} {\lam k => L a (u k) (skip u k) + R a (u k) (skip u k)}
+                          \lam k => smoothDeriv-bilinear F b bc (form-smooth w1 (u k :: nil)) (form-smooth w (skip u k)) (sb (u k) (skip u k)) x a) {v}
+                  *> altSkip-double {X} {Y} {n} {\lam a c u => L a c u + R a c u} {v}
+          | p2 : wedge b bc w1 (extDeriv F w) x v = pairSum (\lam a c u => R c a u) v - pairSum R v
+               => altSkip-ext {X} {Y} {suc n} {\lam a u => b (w1 x (a :: nil)) (extDeriv F w x u)} {\lam a => altSkip \lam c u => R c a u}
+                    (\lam a u => altSum-func b.linear-right {\lam k => formDeriv F w x (u k) (skip u k)}) {v}
+                  *> altSkip-double {X} {Y} {n} {\lam a c u => R c a u} {v}
+          | p3 : pairSum (\lam a c u => b (extDeriv F w1 x (a :: c :: nil)) (w x u)) v = pairSum L v - pairSum (\lam a c u => L c a u) v
+               => pairSum-ext {X} {Y} {n} {\lam a c u => b (extDeriv F w1 x (a :: c :: nil)) (w x u)} {\lam a c u => L a c u - L c a u}
+                    (\lam a c u => pmap (b __ _) (extDeriv-one F w1 x a c) *> b.linear-left.func-minus) {v}
+                  *> pairSum_minus {X} {Y} {n} {L} {\lam a c u => L c a u} {v}
+     \in p1 *> pmap2 (-) (pairSum_+ {X} {Y} {n} {L} {R} {v}) (pairSum_+ {X} {Y} {n} {\lam a c u => L c a u} {\lam a c u => R c a u} {v}) *> equation.abGroup *> inv (pmap2 (-) p3 p2)
+
+-- | The bilinear map with exchanged arguments.
+\func bilinear-swap {R : TopRing} {Y1 Y2 Y : TopLModule R} (b : BilinearMap Y1 Y2 Y) : BilinearMap Y2 Y1 Y (\lam y2 y1 => b y1 y2) \cowith
+  | linear-left => b.linear-right
+  | linear-right => b.linear-left
+  \where
+    \lemma cover (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2)) : CoverMap (ProductCoverSpace Y2 Y1) Y (\lam s => bilinear-swap b s.1 s.2)
+      => bc CoverMap.∘ ProductCoverSpace.tuple ProductCoverSpace.proj2 ProductCoverSpace.proj1
+
+-- | The product of a form of degree `2` and a form of degree `1`.
+\lemma pairSum-wedge {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                     (w2 : DiffForm i 2 Y1) (w1 : DiffForm i 1 Y2) (x : S) (v : Array X 3)
+  : pairSum (\lam a c u => b (w2 x (a :: c :: nil)) (w1 x u)) v = wedge (bilinear-swap b) (bilinear-swap.cover b bc) w1 w2 x v \elim v
+  | a1 :: a2 :: a3 :: nil => equation.abGroup
+
+-- | The exterior derivative of the product of two forms of degree `1`.
+\lemma extDeriv-wedge-one {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                          (w1 : DiffForm i 1 Y1) (w2 : DiffForm i 1 Y2) (x : S) (v : Array X 3)
+  : extDeriv F (wedge b bc w1 w2) x v = wedge (bilinear-swap b) (bilinear-swap.cover b bc) w2 (extDeriv F w1) x v - wedge b bc w1 (extDeriv F w2) x v
+  => extDeriv-wedge F b bc w1 w2 x v *> pmap (\lam z => z - wedge b bc w1 (extDeriv F w2) x v) (pairSum-wedge b bc (extDeriv F w1) w2 x v)

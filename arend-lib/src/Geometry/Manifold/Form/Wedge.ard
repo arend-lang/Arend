@@ -1,0 +1,104 @@
+{- | The exterior product of a form of degree 1 and a form of degree `n` on a manifold.
+ -
+ -   Let {b} be a continuous bilinear map.
+ -   * {manifoldWedge}: `(α ∧ ω) x v = Σ (-1)^j b (α x v_j) (ω x (v without v_j))`. In charts, it is given by {wedge} ({manifoldWedge-chart}).
+ -   * {manifoldWedge-one}: the product of two forms of degree `1`.
+ -   * {manifoldPullback-wedge}: pullbacks preserve products.
+ -   * {manifoldDeriv-wedge}: `d (α ∧ ω) = dα ∧ ω - α ∧ dω`, where the product with the 2-form `dα` is given by the sum {pairSum} over pairs of vectors.
+ -   * {manifoldDeriv-wedge-one}: the version of this formula for forms of degree `1` stated in terms of {manifoldWedge}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.AltSum
+\import Algebra.Meta
+\import Algebra.Module.Alternating
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Wedge
+\import Analysis.Derivative.Smooth.ContDiff
+\import Data.Array
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+\open Set
+
+-- | The product of a form of degree `1` and a form of degree {n} with respect to a continuous bilinear map.
+\func manifoldWedge {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                    {n : Nat} (w1 : ManifoldForm M 1 Y1) (w : ManifoldForm M n Y2) : ManifoldForm M (suc n) Y \cowith
+  | func x => altSkip \lam (a : TangentSpace M x) u => b (w1 x (a :: nil)) (w x u)
+  | tangent-alternating x => altSkip-alternating {K} {TangentSpace M x} {Y} {n} {\lam a u => b (w1 x (a :: nil)) (w x u)}
+      (\lam u => b.linear-left LinearMap.∘ isMultiLinear.reduce0 {K} {TangentSpace M x} {Y1} (w1 x) (w1.tangent-alternating x).1 {nil})
+      (\lam a => isAlternating_linear-right {K} {n} {TangentSpace M x} {Y2} {Y} (w.tangent-alternating x) b.linear-right)
+  | chart-smooth {c} ca m => contDiff-ext {K} {ProductTopLModule B.Space (PowerTopLModule (suc n) B.Space)} {Y} {ProductCoverSpace (OpenCoverSpace c.dom-open) (PowerTopLModule (suc n) B.Space)} {m} {vectorsInc c.coord (suc n)}
+      (\lam s => inv $ expr-eq b w1 w ca s.1 s.2) (DiffForm.func-smooth {wedge b bc (chartForm w1 ca) (chartForm w ca)} m)
+  \where
+    \lemma expr-eq {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y)
+                   {n : Nat} (w1 : ManifoldForm M 1 Y1) (w : ManifoldForm M n Y2) {c : Chart B M} (ca : M.atlas c) (x : Total c.dom) (v : Array B.Space (suc n))
+      : chartExpr {K} {B} {M} {suc n} {Y} (\lam x => altSkip \lam (a : TangentSpace M x) u => b (w1 x (a :: nil)) (w x u)) ca x v = altSkip (\lam a u => b (chartForm w1 ca x (a :: nil)) (chartForm w ca x u)) v
+      => altSkip-map {B.Space} {TangentSpace M x.1} {Y} (tangentVector ca x.2) {n} {\lam a u => b (w1 x.1 (a :: nil)) (w x.1 u)} {v}
+
+-- | The expression of a product in a chart is the product of the expressions.
+\lemma manifoldWedge-chart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                           {n : Nat} (w1 : ManifoldForm M 1 Y1) (w : ManifoldForm M n Y2) {c : Chart B M} (ca : M.atlas c) (x : Total c.dom) (v : Array B.Space (suc n))
+  : chartForm (manifoldWedge b bc w1 w) ca x v = wedge b bc (chartForm w1 ca) (chartForm w ca) x v
+  => manifoldWedge.expr-eq b w1 w ca x v
+
+-- | The product of two forms of degree `1`.
+\lemma manifoldWedge-one {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                         (w1 : ManifoldForm M 1 Y1) (w2 : ManifoldForm M 1 Y2) (x : M) (a a' : TangentSpace M x)
+  : manifoldWedge b bc w1 w2 x (a :: a' :: nil) = b (w1 x (a :: nil)) (w2 x (a' :: nil)) - b (w1 x (a' :: nil)) (w2 x (a :: nil))
+  => equation.abGroup
+
+-- | Pullbacks preserve products.
+\lemma manifoldPullback-wedge {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                              {n : Nat} (w1 : ManifoldForm N 1 Y1) (w : ManifoldForm N n Y2)
+  : manifoldPullback f (manifoldWedge b bc w1 w) = manifoldWedge b bc (manifoldPullback f w1) (manifoldPullback f w)
+  => manifoldForm-ext \lam x v => altSkip-map {TangentSpace M x} {TangentSpace N (f.cover x)} {Y} (tangentMap f x) {n} {\lam a u => b (w1 (f.cover x) (a :: nil)) (w (f.cover x) u)} {v}
+
+-- | The exterior derivative of a product.
+\lemma manifoldDeriv-wedge {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                           {n : Nat} (w1 : ManifoldForm M 1 Y1) (w : ManifoldForm M n Y2) (x : M) (v : Array (TangentSpace M x) (suc (suc n)))
+  : manifoldDeriv (manifoldWedge b bc w1 w) x v = pairSum (\lam (a c : TangentSpace M x) u => b (manifoldDeriv w1 x (a :: c :: nil)) (w x u)) v - manifoldWedge b bc w1 (manifoldDeriv w) x v
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) =>
+      \let | F => c.coord-fatMap
+           | y : Total c.dom => (x,cx)
+           | u => map (tangentCoord ca cx) v
+           | L => \lam x v => pairSum (\lam (a c : TangentSpace M x) u => b (manifoldDeriv w1 x (a :: c :: nil)) (w x u)) v
+           | p1 : chartForm (manifoldDeriv (manifoldWedge b bc w1 w)) ca y u = extDeriv F (wedge b bc (chartForm w1 ca) (chartForm w ca)) y u
+                => manifoldDeriv-chart (manifoldWedge b bc w1 w) ca y u
+                    *> pmap (\lam (w' : DiffForm c.coord (suc n) Y) => extDeriv F w' y u) (form-ext {K} {B.Space} {_} {c.coord} {suc n} {Y} {chartForm (manifoldWedge b bc w1 w) ca} {wedge b bc (chartForm w1 ca) (chartForm w ca)} (manifoldWedge-chart b bc w1 w ca))
+           | p2 : chartExpr {K} {B} {M} {suc (suc n)} {Y} L ca y u = pairSum (\lam a c' u => b (extDeriv F (chartForm w1 ca) y (a :: c' :: nil)) (chartForm w ca y u)) u
+                => pairSum-map {B.Space} {TangentSpace M x} {Y} (tangentVector ca cx) {n} {\lam a c u => b (manifoldDeriv w1 x (a :: c :: nil)) (w x u)} {u}
+                    *> pairSum-ext {B.Space} {Y} {n} {\lam a c' u => b (chartForm (manifoldDeriv w1) ca y (a :: c' :: nil)) (chartForm w ca y u)} {\lam a c' u => b (extDeriv F (chartForm w1 ca) y (a :: c' :: nil)) (chartForm w ca y u)}
+                        (\lam a c' u => pmap (b __ _) (manifoldDeriv-chart w1 ca y (a :: c' :: nil))) {u}
+           | p3 : chartForm (manifoldWedge b bc w1 (manifoldDeriv w)) ca y u = wedge b bc (chartForm w1 ca) (extDeriv F (chartForm w ca)) y u
+                => manifoldWedge-chart b bc w1 (manifoldDeriv w) ca y u
+                    *> pmap (\lam (w' : DiffForm c.coord (suc n) Y2) => wedge b bc (chartForm w1 ca) w' y u) (form-ext {K} {B.Space} {_} {c.coord} {suc n} {Y2} {chartForm (manifoldDeriv w) ca} {extDeriv F (chartForm w ca)} (manifoldDeriv-chart w ca))
+      \in inv (chartExpr-coord (manifoldDeriv (manifoldWedge b bc w1 w)) ca cx v) *> p1 *> extDeriv-wedge F b bc (chartForm w1 ca) (chartForm w ca) y u *> inv (pmap2 (-) p2 p3)
+            *> pmap2 (-) (chartExpr-coord {K} {B} {M} {suc (suc n)} {Y} L ca cx v) (chartExpr-coord (manifoldWedge b bc w1 (manifoldDeriv w)) ca cx v)
+  }
+
+-- | The exterior derivative of the product of two forms of degree `1`.
+\lemma manifoldDeriv-wedge-one {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y1 Y2 Y : HausdorffTopLModule K} (b : BilinearMap Y1 Y2 Y) (bc : CoverMap (ProductCoverSpace Y1 Y2) Y (\lam s => b s.1 s.2))
+                               (w1 : ManifoldForm M 1 Y1) (w2 : ManifoldForm M 1 Y2) (x : M) (v : Array (TangentSpace M x) 3)
+  : manifoldDeriv (manifoldWedge b bc w1 w2) x v = manifoldWedge (bilinear-swap b) (bilinear-swap.cover b bc) w2 (manifoldDeriv w1) x v - manifoldWedge b bc w1 (manifoldDeriv w2) x v
+  => manifoldDeriv-wedge b bc w1 w2 x v *> pmap (\lam z => z - manifoldWedge b bc w1 (manifoldDeriv w2) x v) (pairs x v)
+  \where
+    \lemma pairs (x : M) (v : Array (TangentSpace M x) 3)
+      : pairSum (\lam (a c : TangentSpace M x) u => b (manifoldDeriv w1 x (a :: c :: nil)) (w2 x u)) v = manifoldWedge (bilinear-swap b) (bilinear-swap.cover b bc) w2 (manifoldDeriv w1) x v \elim v
+      | a1 :: a2 :: a3 :: nil => equation.abGroup

@@ -5,6 +5,7 @@
  -
  -   * {IsFatMap} `i`: {i} is an injective topological embedding with a fat image (see {IsFatSet}).
  -     The main examples are {topSub-fatMap}, {fatSub-fatMap}, and {open-fatMap}, that is, open sets, {CoverSub} `Q` for a fat set `Q` and {OpenCoverSpace} over open subsets of it.
+ -   * {prod-fatMap}: products of fat maps are fat.
  -   * {fatMap-derivDense}: chains with an invertible increment are dense over fat maps.
  -   * {fatMap-derivInc}: if {i} is a fat map, then so is {derivInc} `i`. Thus, all iterates have {IsDerivDense}.
  -   * {convex-fat}: a convex set with an interior point in a real topological vector space is fat;
@@ -99,6 +100,16 @@
 -- | The restriction of a fat map to an open subset with the induced structure.
 \lemma sub-fatMap {X S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {U : Set S} (Uo : isOpen U) : IsFatMap (i CoverMap.∘ CoverTransfer-map {Set.Total U} {S} __.1)
   => open-fatMap.topSub-fatMap F Uo
+
+-- | Products of fat maps are fat maps.
+\lemma prod-fatMap {X Y S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Y} (G : IsFatMap j) : IsFatMap (ProductCoverSpace.prod i j)
+  => (\lam p => ext (F.1 (pmap __.1 p), G.1 (pmap __.2 p)),
+      (ContMap.topEmbedding-char {ProductCoverSpace.prod i j}).2 \lam {W : Set (\Sigma S T)} (Wo : isOpen {ProductCoverSpace S T} W) {s} Ws => \case Wo Ws \with {
+        | inP (U,Uo,Us,V,Vo,Vs,h) => \case i.topEmbedding-char.1 F.2 Uo Us, j.topEmbedding-char.1 G.2 Vo Vs \with {
+          | inP (A,Ao,As,AU), inP (B,Bo,Bs,BV) => inP (Set.Prod A B, Prod-open Ao Bo, (As,Bs), \lam c => h (AU c.1) (BV c.2))
+        }
+      },
+      transport IsFatSet (ext \lam c => ext (\lam (inP (s,p), inP (t,q)) => inP ((s,t), ext (p,q)), \lam (inP (s,p)) => (inP (s.1, pmap __.1 p), inP (s.2, pmap __.2 p)))) (prod-fat F.3 G.3))
 
 -- | Chains with an invertible increment are dense over a fat map.
 \lemma fatMap-derivDense {R : NearTopField} {X : TopLModule R} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) : IsDerivDense i

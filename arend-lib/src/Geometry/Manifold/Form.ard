@@ -1,0 +1,212 @@
+{- | Differential forms on manifolds.
+ -
+ -   * {ManifoldForm}: a differential form of degree `n` on a manifold {M} is a family of alternating maps `ω x` of `n` tangent vectors at {x}
+ -     such that the expression {chartExpr} of `ω` in every chart is smooth.
+ -   * {chartForm}: the expression of a form in a chart as a form on the domain of this chart. Expressions in different charts are related by {chartExpr-trans}.
+ -   * {manifoldForm-ext}, {chartForm-ext}: forms are equal if their values are equal or if their expressions in charts are equal.
+ -   * {formFromCover}: smoothness of a family of alternating maps can be checked on any set of charts of the atlas that covers the manifold.
+ -   * {formFromCharts}: compatible forms {ChartForms} in charts that cover the manifold determine a form with these expressions ({formFromCharts-chart}).
+ -   * {ManifoldFormModule}: forms of a fixed degree form a module.
+ -   * {manifoldFunctionForm}: smooth functions are forms of degree `0`.
+ -   * {spaceForm}: a form on a module as a form on the corresponding manifold.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Pullback
+\import Analysis.Derivative.Form.Restrict
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Data.Array
+\import Equiv
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopModule.Cocycle
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | The expression of a family of functions of tangent vectors in a chart.
+\func chartExpr {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : \Type} (w : \Pi (x : M) -> Array (TangentSpace M x) n -> Y)
+                {c : Chart B M} (ca : M.atlas c) (x : Total c.dom) (v : Array B.Space n) : Y
+  => w x.1 (map (tangentVector ca x.2) v)
+
+-- | A differential form of degree {n} with values in {Y}.
+\record ManifoldForm {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) (n : Nat) (Y : HausdorffTopLModule K) (\coerce func : \Pi (x : M) -> Array (TangentSpace M x) n -> Y)
+  | tangent-alternating (x : M) : isAlternating {K} {n} {TangentSpace M x} {Y} (func x)
+  | chart-smooth {c : Chart B M} (ca : M.atlas c) : IsSmoothForm c.coord (chartExpr func ca)
+
+\lemma manifoldForm-ext {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} {w w' : ManifoldForm M n Y} (p : \Pi (x : M) (v : Array (TangentSpace M x) n) -> w x v = w' x v) : w = w'
+  => exts p
+
+-- | The expressions in different charts are related by the derivatives of the transition maps.
+\lemma chartExpr-trans {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : \Set} (w : \Pi (x : M) -> Array (TangentSpace M x) n -> Y)
+                       {c d : Chart B M} (ca : M.atlas c) (da : M.atlas d) {x : M} (cx : c.dom x) (dx : d.dom x) (v : Array B.Space n)
+  : chartExpr w ca (x,cx) v = chartExpr w da (x,dx) (map (transDeriv c d (M.atlas-compatible {c} {d} ca da) cx dx) v)
+  => pmap (w x) $ arrayExt \lam j => inv $ tangentVector-trans ca cx da dx (v j)
+
+-- | The values of a family of functions are determined by its expression in a chart.
+\lemma chartExpr-coord {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : \Set} (w : \Pi (x : M) -> Array (TangentSpace M x) n -> Y)
+                       {c : Chart B M} (ca : M.atlas c) {x : M} (cx : c.dom x) (v : Array (TangentSpace M x) n) : chartExpr w ca (x,cx) (map (tangentCoord ca cx) v) = w x v
+  => pmap (w x) $ arrayExt \lam j => QEquiv.ret_f {tangentCoord-equiv ca cx} (v j)
+
+-- | The expression of a form in a chart.
+\func chartForm {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) {c : Chart B M} (ca : M.atlas c) : DiffForm c.coord n Y \cowith
+  | func => chartExpr w ca
+  | func-alternating x => isAlternating_linear-left (tangentVector-linear ca x.2) (w.tangent-alternating x.1)
+  | func-smooth => w.chart-smooth ca
+
+-- | Forms are equal if their expressions in charts are equal.
+\lemma chartForm-ext {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} {w w' : ManifoldForm M n Y}
+                     (p : \Pi {c : Chart B M} (ca : M.atlas c) (x : Total c.dom) (v : Array B.Space n) -> chartForm w ca x v = chartForm w' ca x v) : w = w'
+  => manifoldForm-ext \lam x v => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => inv (chartExpr-coord w ca cx v) *> p ca (x,cx) (map (tangentCoord ca cx) v) *> chartExpr-coord w' ca cx v
+  }
+
+-- | A form given by a family of alternating maps which is smooth in charts that cover the manifold.
+\func formFromCover {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : \Pi (x : M) -> Array (TangentSpace M x) n -> Y)
+                    (wa : \Pi (x : M) -> isAlternating {K} {n} {TangentSpace M x} {Y} (w x)) {D : Set (Chart B M)} (Dc : isCauchy \lam U => ∃ (d : D) (U = d.dom)) (Da : D ⊆ M.atlas)
+                    (ws : \Pi {d : Chart B M} (Dd : D d) -> IsSmoothForm d.coord (chartExpr w (Da Dd))) : ManifoldForm M n Y \cowith
+  | func => w
+  | tangent-alternating => wa
+  | chart-smooth {c} ca => smoothForm-openGlue c.dom-open c.coord-fatMap c.coord-nearFar Dc (\lam {_} (inP (d,_,idp)) => d.dom-open) \lam {_} (inP (d,Dd,idp)) m =>
+      \let | da => Da Dd
+           | Ao => open-inter c.dom-open d.dom-open
+           | wd : DiffForm d.coord n Y => \new DiffForm {
+               | func => chartExpr w da
+               | func-alternating y => isAlternating_linear-left {K} {n} {B.Space} {TangentSpace M y.1} {Y} (tangentVector-linear da y.2) (wa y.1)
+               | func-smooth => ws Dd
+             }
+      \in contDiff-ext {K} {ProductTopLModule B.Space (PowerTopLModule n B.Space)} {Y} {ProductCoverSpace (OpenCoverSpace Ao) (PowerTopLModule n B.Space)} {m} {vectorsInc (c.over Ao meet-left) n}
+            (\lam s => inv $ chartExpr-trans w ca da s.1.2.1 s.1.2.2 s.2)
+            (DiffForm.func-smooth {formPullback (openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left) {d.coord} (openCover-inclusion Ao d.dom-open meet-right) (\lam m => M.atlas-compatible {c} {d} ca da m) wd} m)
+
+-- | Compatible forms in charts that cover the manifold.
+\record ChartForms {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) (n : Nat) (Y : HausdorffTopLModule K)
+  | charts : Set (Chart B M)
+  | charts-cover : isCauchy \lam U => ∃ (c : charts) (U = c.dom)
+  | charts-atlas : charts ⊆ M.atlas
+  | form {c : Chart B M} : charts c -> DiffForm c.coord n Y
+  | form-trans {c d : Chart B M} (Cc : charts c) (Cd : charts d) {x : M} (cx : c.dom x) (dx : d.dom x) (v : Array B.Space n)
+    : form Cc (x,cx) v = form Cd (x,dx) (map (transDeriv c d (M.atlas-compatible {c} {d} (charts-atlas Cc) (charts-atlas Cd)) cx dx) v)
+
+-- | The form given by compatible forms in charts.
+\func formFromCharts {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) : ManifoldForm M n Y
+  => formFromCover (value G) (value-alternating G) G.charts-cover G.charts-atlas \lam {c} Cc m =>
+      contDiff-ext {K} {ProductTopLModule B.Space (PowerTopLModule n B.Space)} {Y} {ProductCoverSpace (OpenCoverSpace c.dom-open) (PowerTopLModule n B.Space)} {m} {vectorsInc c.coord n}
+        (\lam s => inv $ value-expr G Cc s.1 s.2) (DiffForm.func-smooth {G.form Cc} m)
+  \where {
+    \lemma chart-point {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) (x : M) : ∃ (c : Chart B M) (G.charts c) (c.dom x)
+      => \case cauchy-cover G.charts-cover x \with {
+        | inP (_, inP (c,Cc,idp), cx) => inP (c, Cc, cx)
+      }
+
+    \lemma coord-eq {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y)
+                    {c d : Chart B M} (Cc : G.charts c) {x : M} (cx : c.dom x) (Cd : G.charts d) (dx : d.dom x) (v : Array (TangentSpace M x) n)
+      : G.form Cc (x,cx) (map (tangentCoord (G.charts-atlas Cc) cx) v) = G.form Cd (x,dx) (map (tangentCoord (G.charts-atlas Cd) dx) v)
+      => G.form-trans Cc Cd cx dx _ *> pmap (G.form Cd (x,dx)) (arrayExt \lam j => CocycleSection.comp-trans {v j} {c, G.charts-atlas Cc, cx} {d, G.charts-atlas Cd, dx})
+
+    \lemma valueData {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) (x : M) (v : Array (TangentSpace M x) n)
+      : \Sigma (y : Y) (∃ (i : \Sigma (c : Chart B M) (G.charts c) (c.dom x)) (G.form i.2 (x,i.3) (map (tangentCoord (G.charts-atlas i.2) i.3) v) = y))
+      => TruncP.rec-set (chart-point G x) (\lam i => G.form i.2 (x,i.3) (map (tangentCoord (G.charts-atlas i.2) i.3) v)) (\lam i j => coord-eq G i.2 i.3 j.2 j.3 v)
+
+    -- | The value of the form can be computed in any chart.
+    \func value {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) (x : M) (v : Array (TangentSpace M x) n) : Y
+      => (valueData G x v).1
+
+    \lemma value-chart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) {c : Chart B M} (Cc : G.charts c) {x : M} (cx : c.dom x) (v : Array (TangentSpace M x) n)
+      : value G x v = G.form Cc (x,cx) (map (tangentCoord (G.charts-atlas Cc) cx) v)
+      => \case (valueData G x v).2 \with {
+        | inP (i,q) => inv q *> coord-eq G i.2 i.3 Cc cx v
+      }
+
+    \lemma value-alternating {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) (x : M) : isAlternating {K} {n} {TangentSpace M x} {Y} (value G x)
+      => \case chart-point G x \with {
+        | inP (c,Cc,cx) => transportInv (isAlternating {K} {n} {TangentSpace M x} {Y}) (ext \lam v => value-chart G Cc cx v) $
+            isAlternating_linear-left {K} {n} {TangentSpace M x} {B.Space} {Y} (tangentCoord (G.charts-atlas Cc) cx) (DiffForm.func-alternating {G.form Cc} (x,cx))
+      }
+
+    \lemma value-expr {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) {c : Chart B M} (Cc : G.charts c) (x : Total c.dom) (v : Array B.Space n)
+      : chartExpr (value G) (G.charts-atlas Cc) x v = G.form Cc x v
+      => value-chart G Cc x.2 (map (tangentVector (G.charts-atlas Cc) x.2) v) *> pmap (G.form Cc x) (arrayExt \lam j => QEquiv.f_sec {tangentCoord-equiv (G.charts-atlas Cc) x.2} (v j))
+  }
+
+-- | The expressions of the form given by compatible forms in charts are these forms.
+\lemma formFromCharts-chart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (G : ChartForms M n Y) {c : Chart B M} (Cc : G.charts c) (x : Total c.dom) (v : Array B.Space n)
+  : chartForm (formFromCharts G) (G.charts-atlas Cc) x v = G.form Cc x v
+  => formFromCharts.value-expr G Cc x v
+
+-- | Forms of a fixed degree form a module.
+\instance ManifoldFormModule {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) (n : Nat) (Y : HausdorffTopLModule K) : LModule K (ManifoldForm M n Y)
+  | zro => \new ManifoldForm {
+    | func _ _ => 0
+    | tangent-alternating x => isAlternating_zro {K} {n} {TangentSpace M x} {Y}
+    | chart-smooth {c} ca => DiffForm.func-smooth {zro {DiffFormModule c.coord n Y}}
+  }
+  | + (w w' : ManifoldForm M n Y) => \new ManifoldForm {
+    | func x v => w x v + w' x v
+    | tangent-alternating x => isAlternating_+ {K} {n} {TangentSpace M x} {Y} (w.tangent-alternating x) (w'.tangent-alternating x)
+    | chart-smooth {c} ca => DiffForm.func-smooth {chartForm w ca + {DiffFormModule c.coord n Y} chartForm w' ca}
+  }
+  | negative (w : ManifoldForm M n Y) => \new ManifoldForm {
+    | func x v => negative (w x v)
+    | tangent-alternating x => isAlternating_negative {K} {n} {TangentSpace M x} {Y} (w.tangent-alternating x)
+    | chart-smooth {c} ca => DiffForm.func-smooth {negative {DiffFormModule c.coord n Y} (chartForm w ca)}
+  }
+  | *c r (w : ManifoldForm M n Y) => \new ManifoldForm {
+    | func x v => r *c w x v
+    | tangent-alternating x => isAlternating_linear-right {K} {n} {TangentSpace M x} {Y} {Y} (w.tangent-alternating x) (DiffFormModule.scaleMap r)
+    | chart-smooth {c} ca => DiffForm.func-smooth {r *c {DiffFormModule c.coord n Y} chartForm w ca}
+  }
+  | zro-left => manifoldForm-ext \lam x v => zro-left
+  | +-assoc => manifoldForm-ext \lam x v => +-assoc
+  | negative-left => manifoldForm-ext \lam x v => negative-left
+  | +-comm => manifoldForm-ext \lam x v => +-comm
+  | *c-assoc => manifoldForm-ext \lam x v => *c-assoc
+  | *c-ldistr => manifoldForm-ext \lam x v => *c-ldistr
+  | *c-rdistr => manifoldForm-ext \lam x v => *c-rdistr
+  | ide_*c => manifoldForm-ext \lam x v => ide_*c
+
+-- | A smooth function as a form of degree `0`.
+\func manifoldFunctionForm {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} {f : M -> Y} (s : ∀ {c : M.atlas} (IsSmooth {K} {B.Space} {Y} c.coord (\lam x => f x.1))) : ManifoldForm M 0 Y \cowith
+  | func x _ => f x
+  | tangent-alternating x => ((), \lam l t => \case t.1)
+  | chart-smooth {c} ca => DiffForm.func-smooth {functionForm (\lam m => s {c} ca m)}
+
+-- | A form on a module as a form on the corresponding manifold.
+\func spaceForm {K : NearTopField} {E : HausdorffTopLModule K} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm (CoverMap.id {E}) n Y) : ManifoldForm (SpaceManifold E) n Y
+  => formFromCharts (chartForms w)
+  \where {
+    \func chartForms {K : NearTopField} {E : HausdorffTopLModule K} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm (CoverMap.id {E}) n Y) : ChartForms (SpaceManifold E) n Y \cowith
+      | charts => Manifold.atlas {SpaceManifold E}
+      | charts-cover => Manifold.atlas-cover {SpaceManifold E}
+      | charts-atlas p => p
+      | form {c} p => expr w {c} p
+      | form-trans {c} {d} p q => expr-trans w {c} {d} p q
+
+    \func expr {K : NearTopField} {E : HausdorffTopLModule K} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm (CoverMap.id {E}) n Y) {c : Chart (spaceModel E) E} (p : c = {Chart (spaceModel E) E} spaceChart E) : DiffForm c.coord n Y \elim c, p
+      | c, idp => formRestrict {K} {E} {E} {OpenCoverSpace {E} open-top} {CoverMap.id} {Chart.coord {spaceChart E}} (OpenCoverSpace.func {E} open-top) (\lam _ => idp) w
+
+    \lemma expr-trans {K : NearTopField} {E : HausdorffTopLModule K} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm (CoverMap.id {E}) n Y) {c d : Chart (spaceModel E) E} (p : c = {Chart (spaceModel E) E} spaceChart E) (q : d = {Chart (spaceModel E) E} spaceChart E)
+                      {x : E} (cx : c.dom x) (dx : d.dom x) (v : Array E n) : expr w p (x,cx) v = expr w q (x,dx) (map (transDeriv c d (Manifold.atlas-compatible {SpaceManifold E} {c} {d} p q) cx dx) v) \elim c, d, p, q
+      | c, d, idp, idp => pmap (w x) $ arrayExt \lam j => inv $ transDeriv-id (spaceChart E) (Manifold.atlas-compatible {SpaceManifold E} {spaceChart E} {spaceChart E} idp idp) cx dx
+  }

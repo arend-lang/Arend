@@ -1,0 +1,129 @@
+{- | The exterior derivative of differential forms on manifolds.
+ -
+ -   * {manifoldDeriv}: the form with the expression `d (ω_c)` in every chart {c} ({manifoldDeriv-chart}).
+ -     These forms are compatible since the exterior derivative commutes with pullbacks along transition maps ({extDeriv-chart}).
+ -   * {manifoldDeriv-square}: `d (d ω) = 0`.
+ -   * {manifoldDeriv-linear}: the exterior derivative is linear.
+ -   * {manifoldDeriv-function}: the exterior derivative of a function is its derivative {tangentMap}.
+ -   * {manifoldDeriv-one}: the exterior derivative of a form of degree `1` in charts.
+ -   * {manifoldDeriv-space}: on a module, it is the exterior derivative of forms on this module.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Pullback
+\import Analysis.Derivative.Form.Restrict
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Data.Array
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Order.Lattice
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Subspace
+\import Topology.RatherBelow
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | The exterior derivatives of the expressions of a form in two charts are related by the derivative of the transition map.
+\lemma extDeriv-chart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y)
+                      {c d : Chart B M} (ca : M.atlas c) (da : M.atlas d) {x : M} (cx : c.dom x) (dx : d.dom x) (v : Array B.Space (suc n))
+  : extDeriv c.coord-fatMap (chartForm w ca) (x,cx) v = extDeriv d.coord-fatMap (chartForm w da) (x,dx) (map (transDeriv c d (M.atlas-compatible {c} {d} ca da) cx dx) v)
+  => \let | Ao => open-inter c.dom-open d.dom-open
+          | F => openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left
+          | e => openCover-inclusion Ao c.dom-open meet-left
+          | h => openCover-inclusion Ao d.dom-open meet-right
+          | s => \lam m => M.atlas-compatible {c} {d} ca da m
+     \in inv (extDeriv-restrict c.coord-fatMap {c.over Ao meet-left} F e (\lam _ => idp) (chartForm w ca) (x,(cx,dx)) v)
+          *> pmap (\lam (w' : DiffForm (c.over Ao meet-left) n Y) => extDeriv F w' (x,(cx,dx)) v)
+              (form-ext {K} {B.Space} {OpenCoverSpace Ao} {c.over Ao meet-left} {n} {Y} {formRestrict {K} {B.Space} {OpenCoverSpace c.dom-open} {OpenCoverSpace Ao} {c.coord} {c.over Ao meet-left} e (\lam _ => idp) (chartForm w ca)} {formPullback F {d.coord} h s (chartForm w da)}
+                \lam y u => chartExpr-trans w ca da y.2.1 y.2.2 u)
+          *> extDeriv-pullback F d.coord-fatMap h s (chartForm w da) (x,(cx,dx)) v
+
+-- | The exterior derivative of a form on a manifold.
+\func manifoldDeriv {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) : ManifoldForm M (suc n) Y
+  => formFromCharts (chartForms w)
+  \where
+    \func chartForms {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) : ChartForms M (suc n) Y \cowith
+      | charts => M.atlas
+      | charts-cover => M.atlas-cover
+      | charts-atlas ca => ca
+      | form {c} ca => extDeriv c.coord-fatMap (chartForm w ca)
+      | form-trans {c} {d} ca da cx dx v => extDeriv-chart w {c} {d} ca da cx dx v
+
+-- | In charts, the exterior derivative is given by the exterior derivative of forms on modules.
+\lemma manifoldDeriv-chart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y)
+                           {c : Chart B M} (ca : M.atlas c) (x : Total c.dom) (v : Array B.Space (suc n)) : chartForm (manifoldDeriv w) ca x v = extDeriv c.coord-fatMap (chartForm w ca) x v
+  => formFromCharts-chart (manifoldDeriv.chartForms w) ca x v
+
+-- | The exterior derivative of the exterior derivative is `0`.
+\lemma manifoldDeriv-square {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) (x : M) (v : Array (TangentSpace M x) (suc (suc n)))
+  : manifoldDeriv (manifoldDeriv w) x v = 0
+  => pmap (\lam (w' : ManifoldForm M (suc (suc n)) Y) => w' x v) $ chartForm-ext {K} {B} {M} {_} {Y} {manifoldDeriv (manifoldDeriv w)} {zro {ManifoldFormModule M (suc (suc n)) Y}} \lam {c} ca y u =>
+      manifoldDeriv-chart (manifoldDeriv w) ca y u
+        *> pmap (\lam (w' : DiffForm c.coord (suc n) Y) => extDeriv c.coord-fatMap w' y u) (form-ext {K} {B.Space} {_} {c.coord} {suc n} {Y} {chartForm (manifoldDeriv w) ca} {extDeriv c.coord-fatMap (chartForm w ca)} (manifoldDeriv-chart w ca))
+        *> extDeriv-square c.coord-fatMap (chartForm w ca) y u
+
+-- | The exterior derivative is linear.
+\func manifoldDeriv-linear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K}
+  : LinearMap (ManifoldFormModule M n Y) (ManifoldFormModule M (suc n) Y) manifoldDeriv \cowith
+  | func-+ {w w' : ManifoldForm M n Y} => chartForm-ext {K} {B} {M} {_} {Y} {manifoldDeriv (w + {ManifoldFormModule M n Y} w')} {manifoldDeriv w + {ManifoldFormModule M (suc n) Y} manifoldDeriv w'} \lam {c} ca x v =>
+      manifoldDeriv-chart (w + {ManifoldFormModule M n Y} w') ca x v
+        *> pmap (\lam (u : DiffForm c.coord (suc n) Y) => u x v) (LinearMap.func-+ {extDeriv-linear c.coord-fatMap} {chartForm w ca} {chartForm w' ca})
+        *> inv (pmap2 (+) (manifoldDeriv-chart w ca x v) (manifoldDeriv-chart w' ca x v))
+  | func-*c {r} {w : ManifoldForm M n Y} => chartForm-ext {K} {B} {M} {_} {Y} {manifoldDeriv (r *c {ManifoldFormModule M n Y} w)} {r *c {ManifoldFormModule M (suc n) Y} manifoldDeriv w} \lam {c} ca x v =>
+      manifoldDeriv-chart (r *c {ManifoldFormModule M n Y} w) ca x v
+        *> pmap (\lam (u : DiffForm c.coord (suc n) Y) => u x v) (LinearMap.func-*c {extDeriv-linear c.coord-fatMap} {r} {chartForm w ca})
+        *> inv (pmap (r *c) (manifoldDeriv-chart w ca x v))
+
+-- | The exterior derivative of a function is its derivative.
+\lemma manifoldDeriv-function {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold Y)) (x : M) (v : TangentSpace M x)
+  : manifoldDeriv (manifoldFunctionForm {K} {B} {M} {Y} {f.cover} (smoothMap-space.1 f.smooth)) x (v :: nil) = tangentCoord {K} {spaceModel Y} {SpaceManifold Y} {f.cover x} {spaceChart Y} idp () (tangentMap f x v)
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) =>
+      \let | w => manifoldFunctionForm {K} {B} {M} {Y} {f.cover} (smoothMap-space.1 f.smooth)
+           | s : IsSmooth {K} {B.Space} {Y} c.coord (\lam x => f.cover x.1) => \lam m => smoothMap-space.1 f.smooth {c} ca m
+           | u => tangentCoord ca cx v
+           | Ao => open-inter c.dom-open (f.cover.func-cont open-top)
+           | tt : top <=< Chart.dom {spaceChart Y} => <=<_top
+      \in inv (chartExpr-coord (manifoldDeriv w) ca cx (v :: nil))
+          *> manifoldDeriv-chart w ca (x,cx) (u :: nil)
+          *> pmap (\lam (w' : DiffForm c.coord 0 Y) => extDeriv c.coord-fatMap w' (x,cx) (u :: nil)) (form-ext {K} {B.Space} {_} {c.coord} {0} {Y} {chartForm w ca} {functionForm s} (\lam _ _ => idp))
+          *> extDeriv-function c.coord-fatMap s (x,cx) u
+          *> inv (smoothDeriv-pullback c.coord-fatMap (openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left) (openCover-inclusion Ao c.dom-open meet-left) (\lam _ => idp) s
+                  (\lam m => f.smooth {c} {spaceChart Y} ca idp open-top tt m) (x,(cx,())) u)
+          *> inv (tangentMap-coord f {x} {c} ca cx {spaceChart Y} idp () open-top tt () v)
+  }
+
+-- | The exterior derivative of a form of degree `1` in charts.
+\lemma manifoldDeriv-one {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} (w : ManifoldForm M 1 Y) {c : Chart B M} (ca : M.atlas c) (x : Total c.dom) (a b : B.Space)
+  : manifoldDeriv w x.1 (tangentVector ca x.2 a :: tangentVector ca x.2 b :: nil) = formDeriv c.coord-fatMap (chartForm w ca) x a (b :: nil) - formDeriv c.coord-fatMap (chartForm w ca) x b (a :: nil)
+  => manifoldDeriv-chart w ca x (a :: b :: nil) *> extDeriv-one c.coord-fatMap (chartForm w ca) x a b
+
+-- | On a module, the exterior derivative is the exterior derivative of forms on this module.
+\lemma manifoldDeriv-space {K : NearTopField} {E : HausdorffTopLModule K} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm (CoverMap.id {E}) n Y) : manifoldDeriv {K} {spaceModel E} {SpaceManifold E} (spaceForm w) = spaceForm (extDeriv {K} {E} {E} {CoverMap.id} id-fatMap w)
+  => chartForm-ext {K} {spaceModel E} {SpaceManifold E} {_} {Y} {manifoldDeriv {K} {spaceModel E} {SpaceManifold E} (spaceForm w)} {spaceForm (extDeriv {K} {E} {E} {CoverMap.id} id-fatMap w)} \lam {c} ca x v =>
+      manifoldDeriv-chart {K} {spaceModel E} {SpaceManifold E} (spaceForm w) {c} ca x v
+        *> pmap (\lam (w' : DiffForm c.coord n Y) => extDeriv c.coord-fatMap w' x v) (form-ext {K} {E} {_} {c.coord} {n} {Y} {chartForm {K} {spaceModel E} {SpaceManifold E} (spaceForm w) {c} ca} {spaceForm.expr w {c} ca} (formFromCharts-chart (spaceForm.chartForms w) {c} ca))
+        *> expr-deriv w {c} ca x v
+        *> inv (formFromCharts-chart (spaceForm.chartForms (extDeriv {K} {E} {E} {CoverMap.id} id-fatMap w)) {c} ca x v)
+  \where
+    \lemma expr-deriv {K : NearTopField} {E : HausdorffTopLModule K} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm (CoverMap.id {E}) n Y) {c : Chart (spaceModel E) E} (p : c = {Chart (spaceModel E) E} spaceChart E) (x : Total c.dom) (v : Array E (suc n))
+      : extDeriv c.coord-fatMap (spaceForm.expr w {c} p) x v = spaceForm.expr (extDeriv {K} {E} {E} {CoverMap.id} id-fatMap w) {c} p x v \elim c, p
+      | c, idp => extDeriv-restrict {K} {E} {E} {OpenCoverSpace {E} open-top} {CoverMap.id} id-fatMap {Chart.coord {spaceChart E}} (Chart.coord-fatMap {spaceChart E}) (OpenCoverSpace.func {E} open-top) (\lam _ => idp) w x v

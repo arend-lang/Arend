@@ -1,0 +1,77 @@
+{- | Constructions of alternating multilinear maps.
+ -
+ -   * {multilinear-cons}, {alternating-cons}: a map is multilinear (alternating) if it is linear in the first argument,
+ -     multilinear (alternating) in the other arguments, and, in the alternating case, equals `0` if the first two arguments are equal.
+ -   * {altSkip-alternating}: if `G a l` is linear in `a` and alternating in `l`, then its alternation {altSkip} is alternating.
+ -   * {alternating-swap}: an alternating map changes the sign if the first two arguments are exchanged.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.AltSum
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Arith.Nat
+\import Data.Array
+\import Function.Meta
+\import Paths
+
+\lemma linearMap_altSum {R : Ring} {A B : LModule R} {n : Nat} (f : Fin n -> A -> B) (fl : \Pi (j : Fin n) -> LinearMap A B (f j)) : LinearMap A B (\lam a => altSum \lam j => f j a) \elim n
+  | 0 => linearMap_zro
+  | suc n => linearMap_+ (fl 0) (linearMap_negative (linearMap_altSum (\lam j => f (suc j)) \lam j => fl (suc j)))
+
+-- | A map is multilinear if it is linear in the first argument and multilinear in the others.
+\lemma multilinear-cons {R : Ring} {A B : LModule R} {n : Nat} {f : Array A (suc n) -> B} (f0 : \Pi (l : Array A n) -> LinearMap A B (\lam a => f (a :: l)))
+                        (fs : \Pi (a : A) -> isMultiLinear (\lam l => f (a :: l))) : isMultiLinear f
+  => \lam l j => aux {R} {A} {B} {n} {f} f0 fs l j
+  \where
+    \private \lemma aux {n : Nat} {f : Array A (suc n) -> B} (f0 : \Pi (l : Array A n) -> LinearMap A B (\lam a => f (a :: l)))
+                        (fs : \Pi (a : A) -> isMultiLinear (\lam l => f (a :: l))) (l : Array A n) (j : Fin (suc n)) : LinearMap A B (\lam x => f (insert x l j)) \elim n, l, j
+      | 0, nil, 0 => f0 nil
+      | suc n, b :: l, 0 => f0 (b :: l)
+      | suc n, b :: l, suc j => fs b l j
+
+-- | A map which is `0` if the first two arguments are equal changes the sign if they are exchanged.
+\lemma swap-negative {R : Ring} {A B : LModule R} {n : Nat} {f : Array A (suc (suc n)) -> B} (f0 : \Pi (l : Array A (suc n)) -> LinearMap A B (\lam a => f (a :: l)))
+                     (f1 : \Pi (a : A) (l : Array A n) -> LinearMap A B (\lam b => f (a :: b :: l))) (fz : \Pi (a : A) (l : Array A n) -> f (a :: a :: l) = 0) {a b : A} {l : Array A n}
+  : f (a :: b :: l) = negative (f (b :: a :: l))
+  => \have | p1 : f (a :: a + b :: l) = f (a :: b :: l) => (f1 a l).func-+ *> pmap (+ _) (fz a l) *> zro-left
+           | p2 : f (b :: a + b :: l) = f (b :: a :: l) => (f1 b l).func-+ *> pmap (_ +) (fz b l) *> zro-right
+           | p3 : f (a :: b :: l) + f (b :: a :: l) = 0 => inv (pmap2 (+) p1 p2) *> inv (f0 (a + b :: l)).func-+ *> fz (a + b) l
+     \in (equation.abGroup : f (a :: b :: l) = f (a :: b :: l) + f (b :: a :: l) - f (b :: a :: l)) *> pmap (\lam z => z - f (b :: a :: l)) p3 *> zro-left
+
+-- | A map is alternating if it is linear in the first argument, alternating in the others, and equals `0` if the first two arguments are equal.
+\lemma alternating-cons {R : Ring} {A B : LModule R} {n : Nat} {f : Array A (suc (suc n)) -> B} (f0 : \Pi (l : Array A (suc n)) -> LinearMap A B (\lam a => f (a :: l)))
+                        (fs : \Pi (a : A) -> isAlternating (\lam l => f (a :: l))) (fz : \Pi (a : A) (l : Array A n) -> f (a :: a :: l) = 0) : isAlternating f
+  => \have sw {a b : A} {l : Array A n} : f (a :: b :: l) = negative (f (b :: a :: l)) => swap-negative {R} {A} {B} {n} {f} f0 (\lam a l => isMultiLinear.reduce0 (\lam l => f (a :: l)) (fs a).1 {l}) fz
+     \in (multilinear-cons {R} {A} {B} {suc n} {f} f0 (\lam a => (fs a).1), \lam l s => aux {R} {A} {B} {n} {f} fs fz sw l s.1 s.2 s.3 s.4)
+  \where
+    \private \lemma aux {n : Nat} {f : Array A (suc (suc n)) -> B} (fs : \Pi (a : A) -> isAlternating (\lam l => f (a :: l))) (fz : \Pi (a : A) (l : Array A n) -> f (a :: a :: l) = 0)
+                        (sw : \Pi {a b : A} {l : Array A n} -> f (a :: b :: l) = negative (f (b :: a :: l)))
+                        (l : Array A (suc (suc n))) (i j : Fin (suc (suc n))) (i<j : i NatSemiring.< j) (p : l i = l j) : f l = 0 \elim l, i, j, i<j
+      | a :: l, suc i, suc j, NatOrder.suc<suc i<j => (fs a).2 l (i,j,i<j,p)
+      | a :: b :: l, 0, 1, _ => pmap (\lam x => f (x :: b :: l)) p *> fz b l
+      | a :: b :: l, 0, suc (suc j), _ => sw *> pmap negative ((fs b).2 (a :: l) (0, suc j, NatOrder.zero<suc, p)) *> B.negative_zro
+
+\lemma alternating-swap {R : Ring} {A B : LModule R} {n : Nat} {f : Array A (suc (suc n)) -> B} (fa : isAlternating f) {a b : A} {l : Array A n} : f (a :: b :: l) = negative (f (b :: a :: l))
+  => swap-negative {R} {A} {B} {n} {f} (\lam l => isMultiLinear.reduce0 f fa.1 {l}) (\lam a l => isMultiLinear.reduce0 (\lam l => f (a :: l)) (isAlternating.reduce f fa).1 {l}) (\lam a l => fa.2 (a :: a :: l) (0, 1, NatOrder.zero<suc, idp))
+
+-- | The alternation of a map which is linear in the first argument and alternating in the others.
+\lemma altSkip-alternating {R : Ring} {A B : LModule R} {n : Nat} {G : A -> Array A n -> B} (G0 : \Pi (l : Array A n) -> LinearMap A B (G __ l)) (Gs : \Pi (a : A) -> isAlternating (G a))
+  : isAlternating (altSkip G) \elim n
+  | 0 => (multilinear-cons {R} {A} {B} {0} {altSkip G} (\lam l => linearMap_+ (G0 l) (linearMap_negative linearMap_zro)) (\lam a => ()), \lam l => \case \elim __ \with {
+    | (0,0,(),_)
+  })
+  | suc n =>
+    \have lin (b : A) (l : Array A n) : LinearMap A B (\lam a => G b (a :: l)) => isMultiLinear.reduce0 (G b) (Gs b).1 {l}
+    \in alternating-cons {R} {A} {B} {n} {altSkip G}
+      (\lam l => linearMap_+ (G0 l) $ linearMap_negative $ linearMap_altSum (\lam j a => G (l j) (a :: skip l j)) (\lam j => lin (l j) (skip l j)))
+      (\lam a => isAlternating_+ (Gs a) $ isAlternating_negative $ altSkip-alternating {_} {_} {_} {_} {\lam b l => G b (a :: l)} (\lam l => G0 (a :: l)) (\lam b => isAlternating.reduce (G b) (Gs b)))
+      (\lam a l => aux Gs a l)
+  \where
+    \private \lemma aux {n : Nat} {G : A -> Array A (suc n) -> B} (Gs : \Pi (a : A) -> isAlternating (G a)) (a : A) (l : Array A n) : altSkip G (a :: a :: l) = 0 \elim n, l
+      | 0, nil => equation.abGroup
+      | suc n, l => pmap (\lam z => G a (a :: l) - (G a (a :: l) - z)) (altSum_zro {B} {\new Array B (suc n) (\lam j => G (l j) (a :: a :: skip l j))} \lam j => (Gs (l j)).2 _ (0, 1, NatOrder.zero<suc, idp)) *> equation.abGroup

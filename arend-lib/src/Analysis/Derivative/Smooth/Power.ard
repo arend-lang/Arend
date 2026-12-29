@@ -1,0 +1,52 @@
+{- | Maps of class `Cⁿ` to powers of topological modules and alternating sums.
+ -
+ -   * {contDiff-array}: a map to a power is of class `Cⁿ` if its components are.
+ -   * {contDiff-cons}, {contDiff-skip}, {contDiff-proj}: operations on arrays.
+ -   * {contDiff-altSum}: alternating sums of maps of class `Cⁿ`.
+ -}
+
+\import Algebra.Group.AltSum
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Data.Array
+\import Logic
+\import Paths
+\import Set.Fin
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing
+
+-- | A map to `Yⁿ` is of class `Cᵐ` if its components are.
+\lemma contDiff-array {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {m n : Nat} {i : CoverMap S X} {f : S -> Array Y n} (d : \Pi (j : Fin n) -> IsContDiff {R} {X} {Y} {S} m i (\lam x => f x j))
+  : IsContDiff {R} {X} {PowerTopLModule n Y} {S} m i f \elim m
+  | 0 => power-tuple {S} {R} {Y} d
+  | suc m => (power-tuple {S} {R} {Y} (\lam j => (d j).1), \case FinSet.finiteAC {n} {\lam j => \Sigma (f' : Set.Total (DerivSet i) -> Y) (IsDerivQuot i (\lam x => f x j) f') (IsContDiff {R} {DerivModule X} {Y} {DerivSpace i} m (derivInc i) f')} (\lam j => \case (d j).2 \with {
+    | inP (f',q,c) => inP (f',q,c)
+  }) \with {
+    | inP g => inP (\lam s j => (g j).1 s, \lam s => arrayExt \lam j => (g j).2 s, contDiff-array {R} {DerivModule X} {Y} {DerivSpace i} {m} {n} {derivInc i} \lam j => (g j).3)
+  })
+
+\lemma contDiff-proj {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {m n : Nat} {i : CoverMap S X} {f : S -> Array Y n} (d : IsContDiff {R} {X} {PowerTopLModule n Y} {S} m i f) (j : Fin n)
+  : IsContDiff {R} {X} {Y} {S} m i (\lam x => f x j)
+  => contDiff-linear {R} {X} {PowerTopLModule n Y} {Y} {S} {m} {i} (powerProj j) (power-proj j) {f} d
+
+\lemma contDiff-cons {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {m n : Nat} {i : CoverMap S X} {f : S -> Y} {g : S -> Array Y n} (df : IsContDiff {R} {X} {Y} {S} m i f) (dg : IsContDiff {R} {X} {PowerTopLModule n Y} {S} m i g)
+  : IsContDiff {R} {X} {PowerTopLModule (suc n) Y} {S} m i (\lam x => f x :: g x)
+  => contDiff-array {R} {X} {Y} {S} {m} {suc n} {i} {\lam x => f x :: g x} \lam j => \case \elim j \with {
+    | 0 => df
+    | suc j => contDiff-proj {R} {X} {Y} {S} {m} {n} {i} {g} dg j
+  }
+
+\lemma contDiff-skip {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {m n : Nat} {i : CoverMap S X} {f : S -> Array Y (suc n)} (d : IsContDiff {R} {X} {PowerTopLModule (suc n) Y} {S} m i f) (k : Fin (suc n))
+  : IsContDiff {R} {X} {PowerTopLModule n Y} {S} m i (\lam x => skip (f x) k)
+  => contDiff-array {R} {X} {Y} {S} {m} {n} {i} \lam j => contDiff-ext {R} {X} {Y} {S} {m} {i} (\lam x => inv (skip-sface (f x) k j)) (contDiff-proj {R} {X} {Y} {S} {m} {suc n} {i} {f} d (sface k j))
+
+\lemma contDiff-altSum {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {m n : Nat} {i : CoverMap S X} (f : Fin n -> S -> Y) (d : \Pi (j : Fin n) -> IsContDiff {R} {X} {Y} {S} m i (f j))
+  : IsContDiff {R} {X} {Y} {S} m i (\lam x => altSum \lam j => f j x) \elim n
+  | 0 => contDiff-const {R} {X} {Y} {S} {m} {i} 0
+  | suc n => contDiff-minus {R} {X} {Y} {S} {m} {i} (d 0) (contDiff-altSum {R} {X} {Y} {S} {m} {n} {i} (\lam j => f (suc j)) \lam j => d (suc j))

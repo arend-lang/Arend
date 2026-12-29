@@ -1,0 +1,92 @@
+{- | Powers of topological modules.
+ -
+ -   * {ArrayTopAbGroup}, {PowerTopLModule}: the power `Xⁿ` with the cover structure of the product.
+ -   * {power-tuple}, {power-proj}, {power-cons}, {power-skip}: maps to and from powers.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.Product
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Data.Array
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\import Topology.UniformSpace.Product
+
+-- | The product of `n` copies of a topological abelian group.
+\func ArrayTopAbGroup (n : Nat) (X : TopAbGroup) : TopAbGroup (Array X n) \cowith
+  | UniformSpace => ArrayUniformSpace n X
+  | AbGroup => ArrayAbGroup n X
+  | +-cont => ArrayCoverSpace.tuple {ProductCoverSpace (ArrayCoverSpace n X) (ArrayCoverSpace n X)} {n} {X} \lam j =>
+      +-uniform CoverMap.∘ ProductCoverSpace.tuple (ArrayCoverSpace.proj {n} {X} j CoverMap.∘ ProductCoverSpace.proj1) (ArrayCoverSpace.proj {n} {X} j CoverMap.∘ ProductCoverSpace.proj2)
+  | negative-cont => ArrayCoverSpace.tuple {ArrayCoverSpace n X} {n} {X} \lam j => negative-topAbMap CoverMap.∘ ArrayCoverSpace.proj {n} {X} j
+  | neighborhood-uniform {E} =>
+    (\lam (inP (C,Cu,r)) => \case FinSet.finiteAC {n} {\lam j => \Sigma (U : Set X) (isOpen U) (U 0) (\Pi (x : X) -> ∃ (V : C j) ∀ {y} (U (negative x + y)) (U (y - x)) (V y))} (\lam j => \case X.neighborhood-uniform.1 (Cu j) \with {
+      | inP (U,Uo,U0,h) => inP (U, Uo, U0, h)
+    }) \with {
+      | inP g => inP (Box (\lam j => (g j).1), Box-open {n} {X} {\lam j => (g j).1} (\lam j => (g j).2), \lam j => (g j).3, \lam x => \case FinSet.finiteAC (\lam j => (g j).4 (x j)) \with {
+        | inP f => \case r (inP (\lam j => (f j).1, \lam j => (f j).2, idp)) \with {
+          | inP (W,EW,p) => inP (W, EW, \lam u v => p \lam j => (f j).3 (u j) (v j))
+        }
+      })
+    }, \lam (inP (W,Wo,W0,h)) => \case Wo W0 \with {
+      | inP (U,Uo,U0,q) => inP (\lam j V => ∃ (x : X) (V = \lam y => \Sigma (U j (negative x + y)) (U j (y - x))), \lam j => X.topAddUniform (Uo j) (U0 j), \lam {_} (inP (V,hV,idp)) => \case FinSet.finiteAC {n} {\lam j => \Sigma (x : X) (V j = \lam y => \Sigma (U j (negative x + y)) (U j (y - x)))} hV \with {
+        | inP f => \case h (\lam j => (f j).1) \with {
+          | inP (T,ET,p) => inP (T, ET, \lam {y} Vy => p (q \lam j => (transport (__ (y j)) (f j).2 (Vy j)).1) (q \lam j => (transport (__ (y j)) (f j).2 (Vy j)).2))
+        }
+      })
+    })
+
+-- | The power `Xⁿ` of a topological module.
+\func PowerTopLModule {R : TopRing} (n : Nat) (X : TopLModule R) : TopLModule R (Array X n) \cowith
+  | TopAbGroup => ArrayTopAbGroup n X
+  | LModule => ArrayLModule n X
+  | *c-cont => ArrayCoverSpace.tuple {ProductCoverSpace R (ArrayCoverSpace n X)} {n} {X} \lam j =>
+      X.*c-cover CoverMap.∘ ProductCoverSpace.tuple ProductCoverSpace.proj1 (ArrayCoverSpace.proj {n} {X} j CoverMap.∘ ProductCoverSpace.proj2)
+
+-- | A map to `Xⁿ` is a cover map if its components are.
+\lemma power-tuple {S : CoverSpace} {R : TopRing} {X : TopLModule R} {n : Nat} {f : S -> Array X n} (fc : \Pi (j : Fin n) -> CoverMap S X (\lam s => f s j)) : CoverMap S (PowerTopLModule n X) f
+  => ArrayCoverSpace.tuple {S} {n} {X} \lam j => fc j
+
+\lemma power-proj {R : TopRing} {X : TopLModule R} {n : Nat} (j : Fin n) : CoverMap (PowerTopLModule n X) X (__ j)
+  => ArrayCoverSpace.proj j
+
+-- | The projection to a coordinate as a linear map.
+\func powerProj {R : TopRing} {X : TopLModule R} {n : Nat} (j : Fin n) : LinearMap (PowerTopLModule n X) X (__ j) \cowith
+  | func-+ => idp
+  | func-*c => idp
+
+-- | Adding an element to an array is a cover map.
+\lemma power-cons {S : CoverSpace} {R : TopRing} {X : TopLModule R} {n : Nat} {f : S -> X} {g : S -> Array X n} (fc : CoverMap S X f) (gc : CoverMap S (PowerTopLModule n X) g)
+  : CoverMap S (PowerTopLModule (suc n) X) (\lam s => f s :: g s)
+  => power-tuple \lam j => \case \elim j \with {
+    | 0 => fc
+    | suc j => power-proj j CoverMap.∘ gc
+  }
+
+-- | Forgetting an element of an array is a cover map.
+\lemma power-skip {S : CoverSpace} {R : TopRing} {X : TopLModule R} {n : Nat} {f : S -> Array X (suc n)} (fc : CoverMap S (PowerTopLModule (suc n) X) f) (k : Fin (suc n))
+  : CoverMap S (PowerTopLModule n X) (\lam s => skip (f s) k)
+  => power-tuple \lam j => transportInv (CoverMap S X) (ext \lam s => skip-sface (f s) k j) (power-proj (sface k j) CoverMap.∘ fc)
+
+-- | The power `Xⁿ` of a Hausdorff topological module.
+\func PowerHausdorffTopLModule {R : TopRing} (n : Nat) (X : HausdorffTopLModule R) : HausdorffTopLModule R (Array X n) \cowith
+  | TopLModule => PowerTopLModule n X
+  | isSeparatedCoverSpace c => arrayExt \lam j => X.isSeparatedCoverSpace \lam Cc => \case c ((power-proj {R} {X} {n} j).func-cover Cc) \with {
+    | inP (_, inP (U,CU,idp), xU) => inP (U, CU, xU)
+  }

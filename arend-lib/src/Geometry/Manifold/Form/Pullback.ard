@@ -1,0 +1,104 @@
+{- | Pullbacks of differential forms along smooth maps of manifolds.
+ -
+ -   * {manifoldPullback}: `(f* ω) x v = ω (f x) (df_x v_1, …, df_x v_n)`.
+ -     In charts, it is given by the pullback of forms on open subsets of modules ({manifoldPullback-chart}).
+ -   * {manifoldPullback-id}, {manifoldPullback-comp}, {manifoldPullback-linear}: the pullback is functorial and linear.
+ -   * {manifoldPullback-deriv}: `d (f* ω) = f* (d ω)`.
+ -}
+
+\import Algebra.Module.LinearMap
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Pullback
+\import Analysis.Derivative.Form.Restrict
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Data.Array
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Order.Lattice
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | The restriction of a smooth map to `c.dom ∩ f⁻¹ T` as a map to the domain of {d}.
+\func chartMap {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) (f : CoverMap M N) {T : Set N} (To : isOpen T) (w : T <=< d.dom)
+  : CoverMap (OpenCoverSpace (open-inter c.dom-open (f.func-cont To))) (OpenCoverSpace d.dom-open) (\lam x => (f x.1, <=<_<= w x.2.2))
+  => openCover-below-lift d.dom-open w (f CoverMap.∘ OpenCoverSpace.func (open-inter c.dom-open (f.func-cont To))) (\lam x => x.2.2) (\lam x => <=<_<= w x.2.2)
+
+-- | The pullback of a form given in the chart {d} to `c.dom ∩ f⁻¹ T`.
+\func chartPullback {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) (f : CoverMap M N) (s : IsSmoothIn c d f) {T : Set N} (To : isOpen T) (w : T <=< d.dom)
+                    {n : Nat} {Y : HausdorffTopLModule K} (u : DiffForm d.coord n Y) : DiffForm (c.over (open-inter c.dom-open (f.func-cont To)) meet-left) n Y
+  => formPullback (openInc-fatMap c.dom-open c.coord-fatMap (open-inter c.dom-open (f.func-cont To)) meet-left) {d.coord} (chartMap c d f To w) (\lam m => s To w m) u
+
+-- | The expression of a pullback in a chart is the pullback of the expression.
+\lemma chartExpr-pullback {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {n : Nat} {Y : \Set} (u : \Pi (y : N) -> Array (TangentSpace N y) n -> Y)
+                          {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d) {T : Set N} (To : isOpen T) (w : T <=< d.dom) {x : M} (cx : c.dom x) (Tfx : T (f.cover x)) (v : Array B.Space n)
+  : chartExpr {K} {B} {M} {n} {Y} (\lam x v => u (f.cover x) (map {TangentSpace M x} {TangentSpace N (f.cover x)} (tangentMap f x) v)) ca (x,cx) v
+      = chartExpr u da (f.cover x, <=<_<= w Tfx) (map (smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx) v)
+  => pmap (u (f.cover x)) $ arrayExt \lam j => tangentMap-vector f {x} {c} ca cx {d} da (<=<_<= w Tfx) To w Tfx (v j)
+
+-- | The pullback of a form along a smooth map.
+\func manifoldPullback {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm N n Y) : ManifoldForm M n Y \cowith
+  | func x v => w (f.cover x) (map {TangentSpace M x} {TangentSpace N (f.cover x)} (tangentMap f x) v)
+  | tangent-alternating x => isAlternating_linear-left {K} {n} {TangentSpace M x} {TangentSpace N (f.cover x)} {Y} (tangentMap f x) (w.tangent-alternating (f.cover x))
+  | chart-smooth {c} ca => smoothForm-openGlue c.dom-open c.coord-fatMap c.coord-nearFar (f.cover.func-cover (open-below-cauchy N.atlas-cover)) (\lam {_} (inP (T,(To,_),idp)) => f.cover.func-cont To)
+      \lam {_} (inP (T, (To, inP (_, inP (d,da,idp), Td)), idp)) m =>
+        \let Ao => open-inter c.dom-open (f.cover.func-cont To)
+        \in contDiff-ext {K} {ProductTopLModule B.Space (PowerTopLModule n B.Space)} {Y} {ProductCoverSpace (OpenCoverSpace Ao) (PowerTopLModule n B.Space)} {m} {vectorsInc (c.over Ao meet-left) n}
+              (\lam s => inv $ chartExpr-pullback f w ca da To Td s.1.2.1 s.1.2.2 s.2) (DiffForm.func-smooth {chartPullback c d f.cover (f.smooth {c} {d} ca da) To Td (chartForm w da)} m)
+
+-- | In charts, the pullback is given by the pullback of forms on open subsets of modules.
+\lemma manifoldPullback-chart {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm N n Y)
+                              {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d) {T : Set N} (To : isOpen T) (Td : T <=< d.dom) (x : Total (c.dom ∧ f.cover ^-1 T)) (v : Array B.Space n)
+  : chartForm (manifoldPullback f w) ca (x.1,x.2.1) v = chartPullback c d f.cover (f.smooth {c} {d} ca da) To Td (chartForm w da) x v
+  => chartExpr-pullback f w ca da To Td x.2.1 x.2.2 v
+
+-- | The pullback along the identity map is the identity.
+\lemma manifoldPullback-id {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) : manifoldPullback smoothMap-id w = w
+  => manifoldForm-ext \lam x v => pmap (w x) $ arrayExt \lam j => tangentMap-id (v j)
+
+-- | The pullback along a composite is the composite of the pullbacks.
+\lemma manifoldPullback-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {M : Manifold B} {N : Manifold B1} {P : Manifold B'} (g : SmoothMap N P) (f : SmoothMap M N) {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm P n Y)
+  : manifoldPullback (smoothMap-comp g f) w = manifoldPullback f (manifoldPullback g w)
+  => manifoldForm-ext \lam x v => pmap (w (g.cover (f.cover x))) $ arrayExt \lam j => tangentMap-chain g f (v j)
+
+-- | The pullback is linear.
+\func manifoldPullback-linear {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {n : Nat} {Y : HausdorffTopLModule K}
+  : LinearMap (ManifoldFormModule N n Y) (ManifoldFormModule M n Y) (manifoldPullback f) \cowith
+  | func-+ => manifoldForm-ext \lam x v => idp
+  | func-*c => manifoldForm-ext \lam x v => idp
+
+-- | The exterior derivative commutes with pullbacks.
+\lemma manifoldPullback-deriv {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm N n Y)
+  : manifoldDeriv (manifoldPullback f w) = manifoldPullback f (manifoldDeriv w)
+  => chartForm-ext {K} {B} {M} {suc n} {Y} {manifoldDeriv (manifoldPullback f w)} {manifoldPullback f (manifoldDeriv w)} \lam {c} ca (x,cx) v => \case N.atlas-point (f.cover x) \with {
+    | inP (d,da,dfx) => \case open-below-point d.dom-open dfx \with {
+      | inP (T,To,Td,Tfx) =>
+        \let | Ao => open-inter c.dom-open (f.cover.func-cont To)
+             | F => openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left
+             | s => f.smooth {c} {d} ca da
+             | e => openCover-inclusion Ao c.dom-open meet-left
+             | y : Total (c.dom ∧ f.cover ^-1 T) => (x,(cx,Tfx))
+        \in manifoldDeriv-chart (manifoldPullback f w) ca (x,cx) v
+              *> inv (extDeriv-restrict c.coord-fatMap {c.over Ao meet-left} F e (\lam _ => idp) (chartForm (manifoldPullback f w) ca) y v)
+              *> pmap (\lam (w' : DiffForm (c.over Ao meet-left) n Y) => extDeriv F w' y v)
+                  (form-ext {K} {B.Space} {OpenCoverSpace Ao} {c.over Ao meet-left} {n} {Y} {formRestrict {K} {B.Space} {OpenCoverSpace c.dom-open} {OpenCoverSpace Ao} {c.coord} {c.over Ao meet-left} e (\lam _ => idp) (chartForm (manifoldPullback f w) ca)} {chartPullback c d f.cover s To Td (chartForm w da)}
+                    (manifoldPullback-chart f w ca da To Td))
+              *> extDeriv-pullback F d.coord-fatMap (chartMap c d f.cover To Td) (\lam m => s To Td m) (chartForm w da) y v
+              *> inv (manifoldPullback-chart f (manifoldDeriv w) ca da To Td y v *> manifoldDeriv-chart w da (f.cover x, <=<_<= Td Tfx) (map (smoothInDeriv c d f.cover s To Td cx Tfx) v))
+    }
+  }

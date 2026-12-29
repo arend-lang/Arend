@@ -1,0 +1,204 @@
+{- | Differential forms on spaces over topological modules.
+ -
+ -   Let `i : S -> X` be a fat map ({IsFatMap}), for example, the inclusion of a relatively open subset of a fat subset of {X}.
+ -   * {DiffForm} `i n Y`: a smooth function `ω x v` of a point {x} of {S} and an array {v} of `n` vectors of {X} with values in {Y}, which is multilinear and alternating in {v}.
+ -   * {formDeriv} `ω x a v`: the derivative of `z ↦ ω z v` at {x} along {a}.
+ -   * {extDeriv}: the exterior derivative `dω x v = Σ (-1)^j ∂_{v_j} ω x (v without v_j)`.
+ -   * {extDeriv-square}: `d (d ω) = 0`. Indeed, it is the sum {altSkip-double} for the function `∂_a ∂_b ω x v`, which is symmetric in {a} and {b}.
+ -   * {functionForm}, {oneForm}: functions as 0-forms and forms of degree 1; {extDeriv-function}, {extDeriv-one}: the exterior derivative in low degrees.
+ -   * {formMap}: the composite of a form with a continuous linear map.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.AltSum
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.Alternating
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Power
+\import Data.Array
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+
+-- | The space `S × Xⁿ` of points with `n` vectors as a space over `X × Xⁿ`.
+\func vectorsInc {R : TopRing} {X : TopLModule R} {S : CoverSpace} (i : CoverMap S X) (n : Nat) : CoverMap (ProductCoverSpace S (PowerTopLModule n X)) (ProductTopLModule X (PowerTopLModule n X)) (\lam s => (i s.1, s.2))
+  => ProductCoverSpace.prod i CoverMap.id
+
+-- | The function {f} is a smooth function of a point and `n` vectors.
+\type IsSmoothForm {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} (i : CoverMap S X) {n : Nat} (f : S -> Array X n -> Y) : \Prop
+  => IsSmooth {R} {ProductTopLModule X (PowerTopLModule n X)} {Y} {ProductCoverSpace S (PowerTopLModule n X)} (vectorsInc i n) (\lam s => f s.1 s.2)
+
+-- | A differential form of degree {n} with values in {Y}.
+\record DiffForm {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} (i : CoverMap S X) (n : Nat) (Y : HausdorffTopLModule K) (\coerce func : S -> Array X n -> Y)
+  | func-alternating (x : S) : isAlternating (func x)
+  | func-smooth : IsSmoothForm i func
+
+\lemma form-ext {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {n : Nat} {Y : HausdorffTopLModule K} {w w' : DiffForm i n Y} (p : \Pi (x : S) (v : Array X n) -> w x v = w' x v) : w = w'
+  => exts p
+
+-- | A form is smooth as a function of the point.
+\lemma form-smooth {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (v : Array X n) : IsSmooth i (\lam x => w x v)
+  => smooth-fix1 {K} {X} {PowerTopLModule n X} {Y} {S} {PowerTopLModule n X} {i} {CoverMap.id} w.func-smooth v
+
+-- | The derivative of `z ↦ ω z v` at {x} along {a}.
+\func formDeriv {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (x : S) (a : X) (v : Array X n) : Y
+  => smoothDeriv F (form-smooth w v) x a
+  \where {
+    \lemma linear {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (x : S) (v : Array X n)
+      : LinearMap X Y (\lam a => formDeriv F w x a v)
+      => smoothDeriv F (form-smooth w v) x
+
+    \lemma multilinear {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (x : S) (a : X)
+      : isMultiLinear (formDeriv F w x a) \elim n
+      | 0 => ()
+      | suc n => \lam l j =>
+        \let ws (b : X) => form-smooth w (insert b l j)
+        \in \new LinearMap {
+          | func-+ {b} {c} =>
+              \let s => \lam m => contDiff-+ (ws b m) (ws c m)
+              \in smoothDeriv-ext F (\lam z => ((w.func-alternating z).1 l j).func-+) (ws (b + c)) s x a *> smoothDeriv-+ F (ws b) (ws c) s x a
+          | func-*c {r} {b} =>
+              \let s => \lam m => contDiff-*c {K} {X} {Y} {S} {m} {i} {\lam _ => r} (contDiff-const {K} {X} {RingTopLModule K} r) (ws b m)
+              \in smoothDeriv-ext F (\lam z => ((w.func-alternating z).1 l j).func-*c) (ws (r *c b)) s x a *> smoothDeriv-*c F r (ws b) s x a
+        }
+
+    \lemma alternating {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (x : S) (a : X)
+      : isAlternating (formDeriv F w x a)
+      => (multilinear F w x a, \lam l t => smoothDeriv-ext F (\lam z => (w.func-alternating z).2 l t) (form-smooth w l) (\lam m => contDiff-const 0) x a *> smoothDeriv-const F 0 (\lam m => contDiff-const 0) x a)
+
+    -- | The terms of the exterior derivative are smooth.
+    \lemma smooth-skip {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (j : Fin (suc n))
+      : IsSmoothForm i {suc n} (\lam x v => formDeriv F w x (v j) (skip v j))
+      => \lam m =>
+        \let | Pn => PowerHausdorffTopLModule n X
+             | Ps => PowerTopLModule (suc n) X
+             | S' => ProductCoverSpace S Ps
+             | X' => ProductTopLModule X Ps
+             | vv : CoverMap S' Ps (\lam s => s.2) => ProductCoverSpace.proj2
+             | vd : IsContDiff {K} {X'} {Ps} {S'} m (vectorsInc i (suc n)) (\lam s => s.2)
+                 => contDiff-inc {K} {X'} {Ps} {S'} {m} {vectorsInc i (suc n)} (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {X} {Ps})
+             | xd : IsContDiff {K} {X'} {X} {S'} m (vectorsInc i (suc n)) (\lam s => i s.1)
+                 => contDiff-inc {K} {X'} {X} {S'} {m} {vectorsInc i (suc n)} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {Ps})
+        \in contDiff-comp {K} {X'} {ProductTopLModule X (ProductTopLModule X Pn)} {Y} {S'} {ProductCoverSpace S (ProductCoverSpace X Pn)} {m} {vectorsInc i (suc n)} {ProductCoverSpace.prod i (ProductCoverSpace.prod CoverMap.id CoverMap.id)}
+              (ProductCoverSpace.tuple ProductCoverSpace.proj1 (ProductCoverSpace.tuple {X} {Pn} (power-proj {K} {X} j CoverMap.∘ vv) (power-skip {S'} {K} {X} vv j)))
+              (contDiff-pair {K} {X'} {X} {ProductTopLModule X Pn} {S'} {m} {vectorsInc i (suc n)} xd
+                (contDiff-pair {K} {X'} {X} {Pn} {S'} {m} {vectorsInc i (suc n)} (contDiff-proj {K} {X'} {X} {S'} {m} {suc n} {vectorsInc i (suc n)} vd j) (contDiff-skip {K} {X'} {X} {S'} {m} {n} {vectorsInc i (suc n)} vd j)))
+              (smooth-partial {K} {X} {Pn} {Y} {S} {Pn} {i} F {CoverMap.id} id-fatMap w.func-smooth m)
+  }
+
+-- | The exterior derivative.
+\func extDeriv {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) : DiffForm i (suc n) Y \cowith
+  | func x => altSkip (formDeriv F w x)
+  | func-alternating x => altSkip-alternating (formDeriv.linear F w x) (formDeriv.alternating F w x)
+  | func-smooth => smooth-altSum {K} {ProductTopLModule X (PowerTopLModule (suc n) X)} {Y} {ProductCoverSpace S (PowerTopLModule (suc n) X)} {suc n} {vectorsInc i (suc n)}
+                (\lam j s => formDeriv F w s.1 (s.2 j) (skip s.2 j)) (\lam j => formDeriv.smooth-skip F w j)
+
+-- | The exterior derivative of the exterior derivative is `0`.
+\lemma extDeriv-square {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K} (w : DiffForm i n Y) (x : S) (v : Array X (suc (suc n)))
+  : extDeriv F (extDeriv F w) x v = 0
+  => \let along (b : X) (u : Array X n) => smooth-derivAlong F (form-smooth w u) b
+     \in altSkip-ext {X} {Y} {suc n} {formDeriv F (extDeriv F w) x} {\lam a => altSkip \lam b u => smoothDeriv F (along b u) x a}
+           (\lam a u => smoothDeriv-altSum F (\lam j z => formDeriv F w z (u j) (skip u j)) (\lam j => along (u j) (skip u j)) (form-smooth (extDeriv F w) u) x a) {v}
+         *> altSkip-symmetric {X} {Y} {n} {\lam a b u => smoothDeriv F (along b u) x a} (\lam a b u => smoothDeriv-symmetric F (form-smooth w u) b a (along b u) (along a u) x) {v}
+
+-- | Forms of a fixed degree form a module.
+\instance DiffFormModule {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} (i : CoverMap S X) (n : Nat) (Y : HausdorffTopLModule K) : LModule K (DiffForm i n Y)
+  | zro => \new DiffForm {
+    | func _ _ => 0
+    | func-alternating _ => isAlternating_zro
+    | func-smooth m => contDiff-const {K} {ProductTopLModule X (PowerTopLModule n X)} {Y} {ProductCoverSpace S (PowerTopLModule n X)} {m} {vectorsInc i n} 0
+  }
+  | + (w w' : DiffForm i n Y) => \new DiffForm {
+    | func x v => w x v + w' x v
+    | func-alternating x => isAlternating_+ (w.func-alternating x) (w'.func-alternating x)
+    | func-smooth m => contDiff-+ {K} {ProductTopLModule X (PowerTopLModule n X)} {Y} {ProductCoverSpace S (PowerTopLModule n X)} {m} {vectorsInc i n} (w.func-smooth m) (w'.func-smooth m)
+  }
+  | negative (w : DiffForm i n Y) => \new DiffForm {
+    | func x v => negative (w x v)
+    | func-alternating x => isAlternating_negative (w.func-alternating x)
+    | func-smooth m => contDiff-negative {K} {ProductTopLModule X (PowerTopLModule n X)} {Y} {ProductCoverSpace S (PowerTopLModule n X)} {m} {vectorsInc i n} (w.func-smooth m)
+  }
+  | *c r (w : DiffForm i n Y) => \new DiffForm {
+    | func x v => r *c w x v
+    | func-alternating x => isAlternating_linear-right (w.func-alternating x) (scaleMap r)
+    | func-smooth m => contDiff-linear {K} {ProductTopLModule X (PowerTopLModule n X)} {Y} {Y} {ProductCoverSpace S (PowerTopLModule n X)} {m} {vectorsInc i n} (scaleMap r) (scaleMap-cover r) (w.func-smooth m)
+  }
+  | zro-left => form-ext \lam x v => zro-left
+  | +-assoc => form-ext \lam x v => +-assoc
+  | negative-left => form-ext \lam x v => negative-left
+  | +-comm => form-ext \lam x v => +-comm
+  | *c-assoc => form-ext \lam x v => *c-assoc
+  | *c-ldistr => form-ext \lam x v => *c-ldistr
+  | *c-rdistr => form-ext \lam x v => *c-rdistr
+  | ide_*c => form-ext \lam x v => ide_*c
+  \where {
+    \func scaleMap {K : NearTopField} {Y : HausdorffTopLModule K} (r : K) : LinearMap Y Y (r *c) \cowith
+      | func-+ => *c-ldistr
+      | func-*c => inv *c-assoc *> pmap (*c _) *-comm *> *c-assoc
+
+    \lemma scaleMap-cover {K : NearTopField} {Y : HausdorffTopLModule K} (r : K) : CoverMap Y Y (r *c)
+      => Y.*c-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const r) CoverMap.id
+  }
+
+-- | The composite of a form with a continuous linear map.
+\func formMap {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {n : Nat} {Y Z : HausdorffTopLModule K} (T : LinearMap Y Z) (Tc : CoverMap Y Z T) (w : DiffForm i n Y) : DiffForm i n Z \cowith
+  | func x v => T (w x v)
+  | func-alternating x => isAlternating_linear-right (w.func-alternating x) T
+  | func-smooth m => contDiff-linear {K} {ProductTopLModule X (PowerTopLModule n X)} {Y} {Z} {ProductCoverSpace S (PowerTopLModule n X)} {m} {vectorsInc i n} T Tc (w.func-smooth m)
+
+-- | The exterior derivative commutes with continuous linear maps.
+\lemma extDeriv-map {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y Z : HausdorffTopLModule K} (T : LinearMap Y Z) (Tc : CoverMap Y Z T) (w : DiffForm i n Y) (x : S) (v : Array X (suc n))
+  : extDeriv F (formMap T Tc w) x v = T (extDeriv F w x v)
+  => altSkip-ext {X} {Z} {n} {formDeriv F (formMap T Tc w) x} {\lam a u => T (formDeriv F w x a u)} (\lam a u => smoothDeriv-linear F T Tc (form-smooth w u) (form-smooth (formMap T Tc w) u) x a) {v}
+      *> inv (altSum-func T {\lam j => formDeriv F w x (v j) (skip v j)})
+
+-- | The exterior derivative is linear.
+\func extDeriv-linear {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {n : Nat} {Y : HausdorffTopLModule K}
+  : LinearMap (DiffFormModule i n Y) (DiffFormModule i (suc n) Y) (extDeriv F) \cowith
+  | func-+ {w w' : DiffForm i n Y} => form-ext \lam x v =>
+      altSkip-ext {X} {Y} {n} {formDeriv F (w + {DiffFormModule i n Y} w') x} {\lam a u => formDeriv F w x a u + formDeriv F w' x a u}
+        (\lam a u => smoothDeriv-+ F (form-smooth w u) (form-smooth w' u) (form-smooth (w + {DiffFormModule i n Y} w') u) x a) {v} *> altSkip_+ {X} {Y} {n} {formDeriv F w x} {formDeriv F w' x} {v}
+  | func-*c {r} {w : DiffForm i n Y} => form-ext \lam x v => extDeriv-map F (DiffFormModule.scaleMap r) (DiffFormModule.scaleMap-cover r) w x v
+
+-- | A smooth function as a form of degree `0`.
+\func functionForm {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y : HausdorffTopLModule K} {f : S -> Y} (s : IsSmooth i f) : DiffForm i 0 Y \cowith
+  | func x _ => f x
+  | func-alternating x => ((), \lam l t => \case t.1)
+  | func-smooth m => contDiff-comp {K} {ProductTopLModule X (PowerTopLModule 0 X)} {X} {Y} {ProductCoverSpace S (PowerTopLModule 0 X)} {S} {m} {vectorsInc i 0} {i} ProductCoverSpace.proj1
+                  (contDiff-inc {K} {ProductTopLModule X (PowerTopLModule 0 X)} {X} {ProductCoverSpace S (PowerTopLModule 0 X)} {m} {vectorsInc i 0} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {PowerTopLModule 0 X})) (s m)
+
+-- | A form of degree `1` given by a family of linear maps.
+\func oneForm {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y : HausdorffTopLModule K} (f : S -> LinearMap X Y)
+              (s : IsSmooth {K} {ProductTopLModule X X} {Y} {ProductCoverSpace S X} (ProductCoverSpace.prod i CoverMap.id) (\lam s => f s.1 s.2)) : DiffForm i 1 Y \cowith
+  | func x v => f x (v 0)
+  | func-alternating x => (multilinear-cons {K} {X} {Y} {0} {\lam v => f x (v 0)} (\lam _ => f x) (\lam _ => ()), \lam l => \case \elim __ \with {
+    | (0,0,(),_)
+  })
+  | func-smooth m =>
+    \let | P => PowerTopLModule 1 X
+         | X' => ProductTopLModule X P
+         | j => vectorsInc i 1
+    \in contDiff-comp {K} {X'} {ProductTopLModule X X} {Y} {ProductCoverSpace S P} {ProductCoverSpace S X} {m} {j} {ProductCoverSpace.prod i CoverMap.id} (ProductCoverSpace.prod CoverMap.id (power-proj {K} {X} {1} 0))
+          (contDiff-inc {K} {X'} {ProductTopLModule X X} {ProductCoverSpace S P} {m} {j} (\new LinearMap { | func s => (s.1, s.2 0) | func-+ => idp | func-*c => idp }) (ProductCoverSpace.prod {X} {X} {P} {X} CoverMap.id (power-proj {K} {X} {1} 0))) (s m)
+
+-- | The exterior derivative of a function is its derivative.
+\lemma extDeriv-function {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {Y : HausdorffTopLModule K} {f : S -> Y} (s : IsSmooth i f) (x : S) (a : X)
+  : extDeriv F (functionForm s) x (a :: nil) = smoothDeriv F s x a
+  => equation.abGroup
+
+-- | The exterior derivative of a form of degree `1`.
+\lemma extDeriv-one {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {Y : HausdorffTopLModule K} (w : DiffForm i 1 Y) (x : S) (a b : X)
+  : extDeriv F w x (a :: b :: nil) = formDeriv F w x a (b :: nil) - formDeriv F w x b (a :: nil)
+  => equation.abGroup
