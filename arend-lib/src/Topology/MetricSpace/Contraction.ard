@@ -1,0 +1,166 @@
+{- | Fixed points of contractions, and their dependence on parameters.
+ -
+ -   * {contraction-fix}: a `c`-contraction `f` of a complete metric space, with `c < 1`, has a fixed point,
+ -     provided some `b` is at bounded distance from `f b`; {contraction-unique}: it is unique at bounded distance;
+ -   * {contraction-fix-dist}: an estimate of the distance from `b` to the fixed point;
+ -   * {contraction-fix-cover}: the fixed point of `G (p, -)` is a cover map in `p`
+ -     if `G` is one and the distance from `b` to `G (p, b)` is locally bounded.
+ -
+ -   Distances are allowed to be infinite. If they are finite, the bounds are automatic:
+ -   see {contraction-contr} and {contraction-fix-cover-real}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.FuncLimit
+\import Analysis.Limit
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Iterate
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.TopSpace
+\open ProductCoverSpace
+
+-- | {f} multiplies distances by at most {c}.
+\type IsContraction {B : ExPseudoMetricSpace} (c : Rat) (f : B -> B) : \Prop
+  => \Pi (x y : B) -> dist (f x) (f y) <= ExUpperReal.fromRat c * dist x y
+
+\lemma contraction-map {B : ExPseudoMetricSpace} {c : Rat} (c<=1 : c <= 1) {f : B -> B} (fc : IsContraction c f) : MetricMap B B f \cowith
+  | func-dist {x} {y} => fc x y <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<=-rat.1 c<=1) <=-refl <=∘ =_<= (ExUpperRealSemigroup.ide-left dist>=0)
+
+-- | The iterates of a contraction contract distances geometrically.
+\lemma iterr-dist {B : ExPseudoMetricSpace} {c : Rat} (c>=0 : 0 <= c) {f : B -> B} (fc : IsContraction c f) (n : Nat) {x y : B}
+  : dist (iterr f n x) (iterr f n y) <= ExUpperReal.fromRat (RatField.pow c n) * dist x y \elim n
+  | 0 => =_<= $ inv $ ExUpperRealSemigroup.ide-left dist>=0
+  | suc n => fc _ _ <=∘ ExUpperRealSemigroup.<=_* <=-refl (iterr-dist c>=0 fc n) <=∘ =_<= (inv ExUpperRealSemigroup.*-assoc *>
+      pmap (ExUpperRealSemigroup.`* _) (ExUpperReal.*-rat c>=0 (RatField.pow>=0 c>=0) *> pmap ExUpperReal.fromRat RatField.pow-left))
+
+{- | If `d(b, f b) < N` and `N + c K <= K`, then the orbit of {b} stays in the ball of radius {K}.
+ -   For `c < 1` one can take `K = N / (1 - c)`; see {contraction-radius}.
+ -}
+\lemma orbit-bound {B : ExPseudoMetricSpace} {c : Rat} (c>=0 : 0 <= c) {f : B -> B} (fc : IsContraction c f) {b : B} {N K : Rat}
+                   (bN : (dist b (f b)).U N) (K>0 : 0 < K) (NK : N + c * K <= K) (n : Nat) : (dist b (iterr f n b)).U K \elim n
+  | 0 => rewrite dist-refl K>0
+  | suc n => \case U-rounded bN \with {
+    | inP (N',bN',N'<N) => B.halving {b} {f b} {f (iterr f n b)} {N'} {c * K + (N - N')} bN'
+        (fc _ _ $ ExUpperRealSemigroup.<=_* <=-refl (ExUpperReal.<_<= $ orbit-bound c>=0 fc bN K>0 NK n) $
+          transportInv (ExUpperReal.U {__} _) (ExUpperReal.*-rat c>=0 (<=-less K>0)) linarith) linarith
+  }
+
+-- | A radius for {orbit-bound}.
+\lemma contraction-radius {c : Rat} (c<1 : c < 1) {N : Rat} (N>0 : 0 < N) : ∃ (K : Rat) (0 < K) (N + c * K <= K)
+  => \have p : (1 - c) * (N * RatField.finv (1 - c)) = N => *-comm *> *-assoc *> pmap (N *) (RatField.finv-left $ RatField.>_/= linarith) *> ide-right
+     \in inP (N * RatField.finv (1 - c), RatField.<_*_positive_positive N>0 $ RatField.finv>0 linarith, =_<= $ pmap (`+ _) (inv p) *> equation.cRing)
+
+-- | The iterates are uniformly close to each other from a point on that depends only on the bounds.
+\lemma orbit-tail {B : ExPseudoMetricSpace} {c : Rat} (c>=0 : 0 <= c) {f : B -> B} (fc : IsContraction c f) {b : B} {N K : Rat}
+                  (bN : (dist b (f b)).U N) (K>0 : 0 < K) (NK : N + c * K <= K) {eps : Rat} {m : Nat} (p : RatField.pow c m * K < eps)
+                  {n : Nat} (m<=n : m <= n) : (dist (iterr f n b) (iterr f m b)).U eps
+  => rewrite dist-symm $ transport (\lam n => (dist (iterr f m b) (iterr f n b)).U eps) (<=_exists m<=n) $ rewrite iterr_+ $
+      iterr-dist c>=0 fc m $ ExUpperRealSemigroup.<=_* <=-refl (ExUpperReal.<_<= $ orbit-bound c>=0 fc bN K>0 NK (n -' m)) $
+      transportInv (ExUpperReal.U {__} _) (ExUpperReal.*-rat (RatField.pow>=0 c>=0) (<=-less K>0)) p
+
+-- | An index for {orbit-tail}.
+\lemma contraction-index {c : Rat} (c<1 : c < 1) {K : Rat} (K>0 : 0 < K) {eps : Rat} (eps>0 : 0 < eps) : ∃ (m : Nat) (RatField.pow c m * K < eps)
+  => \have R => rat_<1_pow-bound c<1 $ RatField.<_*_positive_positive eps>0 (RatField.finv>0 K>0)
+     \in inP (R.1, RatField.<_rotate-right-conv K>0 R.2)
+
+\lemma orbit-convergent {B : ExPseudoMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
+                        {b : B} (fb : (dist b (f b)).IsBounded) : IsConvergent (iterr f __ b) \elim fb
+  | inP (N,bN) => \have (inP (K,K>0,NK)) => contraction-radius c<1 (dist>=0 bN)
+                  \in convergent-metric-char.2 \lam eps>0 => \case contraction-index c<1 K>0 eps>0 \with {
+                    | inP (m,p) => inP (m, orbit-tail c>=0 fc bN K>0 NK p)
+                  }
+
+-- | The fixed point of a contraction, the limit of the iterates of {b}.
+\func contraction-fix {B : CompleteExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
+                      {b : B} (fb : (dist b (f b)).IsBounded) : B
+  => limit (iterr f __ b) (orbit-convergent c>=0 c<1 fc fb)
+
+\lemma contraction-fix-limit {B : CompleteExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
+                             {b : B} (fb : (dist b (f b)).IsBounded) : B.IsLimit (iterr f __ b) (contraction-fix c>=0 c<1 fc fb)
+  => limit-isLimit
+
+\lemma contraction-fix-fixed {B : CompleteExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
+                             {b : B} (fb : (dist b (f b)).IsBounded) : f (contraction-fix c>=0 c<1 fc fb) = contraction-fix c>=0 c<1 fc fb
+  => \have l => contraction-fix-limit c>=0 c<1 fc fb
+     \in B.limit-unique (cont-limit l (contraction-map (<=-less c<1) fc)) (limit-shift 1 l)
+
+-- | The fixed point is as close to {b} as its orbit.
+\lemma contraction-fix-dist {B : CompleteExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
+                            {b : B} (fb : (dist b (f b)).IsBounded) {N K : Rat} (bN : (dist b (f b)).U N) (K>0 : 0 < K) (NK : N + c * K <= K)
+  : dist b (contraction-fix c>=0 c<1 fc fb) <= K
+  => \lam {q} K<q => \case limit-metric-char.1 (contraction-fix-limit c>=0 c<1 fc fb) {q - K} linarith \with {
+    | inP (n,h) => B.halving-right (orbit-bound c>=0 fc bN K>0 NK n) (h <=-refl) linarith
+  }
+
+-- | Fixed points of a contraction at bounded distance are equal.
+\lemma contraction-unique {B : ExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
+                          {x y : B} (xy : (dist x y).IsBounded) (fx : f x = x) (fy : f y = y) : x = y
+  => B.limit-unique {_} {\lam (n : Nat) => y} (nat-limit-metric xy (ExUpperReal.<=-rat.1 c>=0) c<1 \lam n => transport2 (\lam x' y' => dist x' y' <= ExUpperReal.fromRat c * dist x y) fx fy (fc x y)) const-limit
+
+{- | The fixed point of a contraction depends on parameters by a cover map.
+ -   The distance from {b} to its image must be locally bounded; for finite distances see {contraction-fix-cover-real}.
+ -}
+\lemma contraction-fix-cover {P : CoverSpace} {B : CompleteExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                             (G : CoverMap (P `ProductCoverSpace` B) B) (Gc : \Pi (p : P) -> IsContraction c (\lam x => G (p,x)))
+                             {b : B} (Gb : P.isCauchy \lam U => ∃ (N : Rat) ∀ {p : U} ((dist b (G (p,b))).U N))
+  : CoverMap P B \lam p => contraction-fix c>=0 c<1 (Gc p) (bounded Gb p)
+  => funcLimit (\lam n p => iterr (\lam x => G (p,x)) n b) $ funcCovergent-metric-char (iterr-cover {_} {_} {G}) \lam eps>0 => cauchy-subset Gb \lam {U} (inP (N,h)) =>
+      \have | (inP (K,K>0,NK)) => contraction-radius c<1 {N ∨ 1} (RatField.zro<ide <∘l join-right)
+            | (inP (m,q)) => contraction-index c<1 K>0 eps>0
+      \in inP $ later (m, \lam {p} Up m<=n => orbit-tail c>=0 (Gc p) (ExUpperReal.U_<= (h Up) join-left) K>0 NK q m<=n)
+  \where {
+    \lemma bounded {P : CoverSpace} {B : ExPseudoMetricSpace} {b : B} {g : P -> B}
+                   (gb : P.isCauchy \lam U => ∃ (N : Rat) ∀ {p : U} ((dist b (g p)).U N)) (p : P) : (dist b (g p)).IsBounded
+      => \case cauchy-cover gb p \with {
+        | inP (U, inP (N,h), Up) => inP (N, h Up)
+      }
+
+    \lemma iterr-cover {P B : CoverSpace} {G : CoverMap (P `ProductCoverSpace` B) B} {b : B} (n : Nat) : CoverMap P B (\lam p => iterr (\lam x => G (p,x)) n b) \elim n
+      | 0 => CoverMap.const b
+      | suc n => G CoverMap.∘ tuple CoverMap.id (iterr-cover n)
+  }
+
+-- | Finite distances are bounded.
+\lemma dist-bounded {B : PseudoMetricSpace} {x y : B} : ExUpperReal.IsBounded {B.dist x y}
+  => Real.U-inh {B.dist x y}
+
+-- | **Banach fixed point theorem.**
+\lemma contraction-contr {B : CompleteMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f) (b : B)
+  : Contr (\Sigma (x : B) (f x = x)) \cowith
+  | center => (contraction-fix c>=0 c<1 fc {b} dist-bounded, contraction-fix-fixed c>=0 c<1 fc dist-bounded)
+  | contraction s => ext $ contraction-unique c>=0 c<1 fc dist-bounded (contraction-fix-fixed c>=0 c<1 fc dist-bounded) s.2
+
+-- | If distances are finite, the distance from {b} to its image is locally bounded.
+\lemma contraction-fix-cover-real {P : CoverSpace} {B : CompleteMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                                  (G : CoverMap (P `ProductCoverSpace` B) B) (Gc : \Pi (p : P) -> IsContraction c (\lam x => G (p,x))) {b : B}
+  : CoverMap P B \lam p => contraction-fix c>=0 c<1 (Gc p) {b} dist-bounded
+  => contraction-fix-cover c>=0 c<1 G Gc $ cover-bounded $ G CoverMap.∘ tuple CoverMap.id (CoverMap.const b)
+  \where {
+    \lemma cover-bounded {P : CoverSpace} {B : PseudoMetricSpace} {b : B} (g : CoverMap P B)
+      : P.isCauchy \lam U => ∃ (N : Rat) ∀ {p : U} (ExUpperReal.U {B.dist b (g p)} N)
+      => cauchy-subset (g.func-cover $ B.makeCauchy $ B.metricUniform RatField.zro<ide) \lam {_} (inP (_, inP (y,idp), idp)) =>
+          \case dist-bounded {B} {b} {y} \with {
+            | inP (N,h) => inP $ later (N + 1, \lam d => B.halving h d <=-refl)
+          }
+  }
