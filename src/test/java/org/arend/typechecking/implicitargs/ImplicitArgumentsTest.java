@@ -450,4 +450,27 @@ public class ImplicitArgumentsTest extends TypeCheckingTestCase {
       \\func test.{u} (E : Fam.{u}) {S T : B.{u}} {f : AHom E.R S} (X : E.Ob f) (g : AHom S T) => E.Ch g X
       """);
   }
+
+  @Test
+  public void parameterizedRecordsTest() {
+    typeCheckModule("""
+      \\record R {A : \\Set0} (space : \\Set0)
+      \\data D {A : \\Set0} (r : R {A})
+      \\func wrap {A : \\Set0} (r : R {A}) : R {A} \\cowith
+        | space => r.space
+      \\func foo {A : \\Set0} {r r' : R {A}} (d : D r) (d' : D r') => 0
+      \\func test {A : \\Set0} {r r' : R {A}} (d : D (wrap r)) (d' : D (wrap r')) => foo d d'
+      """);
+  }
+
+  @Test
+  public void parameterizedRecordsTest2() {
+    typeCheckModule("""
+      \\record R (A : \\Set0) (space : \\Set0)
+      \\func wrap {A : \\Set0} (r : R A) : R A \\cowith
+        | space => r.space
+      \\func foo {A : \\Set0} {r r' : R A} (p : r = r) (p' : r' = r') => 0
+      \\func test {A : \\Set0} {r r' : R A} (p : wrap r = wrap r) (p' : wrap r' = wrap r') => foo p p'
+      """);
+  }
 }

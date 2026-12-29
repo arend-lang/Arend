@@ -4,8 +4,8 @@ import org.arend.core.expr.visitor.SizeExpressionVisitor;
 import org.arend.typechecking.TypeCheckingTestCase;
 import org.junit.Test;
 
+import static org.arend.Matchers.argInferenceError;
 import static org.arend.Matchers.goal;
-import static org.arend.Matchers.typeMismatchError;
 import static org.junit.Assert.assertTrue;
 
 public class InferenceTest extends TypeCheckingTestCase {
@@ -193,7 +193,7 @@ public class InferenceTest extends TypeCheckingTestCase {
       \\func lem {X : Site} {RZ : F X.P} {Z : Site X.P RZ} {i : Sub X RZ Z} : Nat => 0
       \\func test {X : Site} {RZ : F X.P} {Z : Site X.P RZ} (i : Sub X RZ Z) => lem {X} {_} {_} {i}
       """, 1);
-    assertThatErrorsAre(typeMismatchError());
+    assertThatErrorsAre(argInferenceError());
   }
 
   // Predicates should not be unfolded when an equation is solved; otherwise, the size of the solution is exponential in this example.

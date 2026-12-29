@@ -465,7 +465,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     if ((stuck1 instanceof InferenceReferenceExpression || stuck2 instanceof InferenceReferenceExpression) && myAllowEquations) {
       InferenceVariable var1 = stuck1 instanceof InferenceReferenceExpression ? ((InferenceReferenceExpression) stuck1).getVariable() : null;
       InferenceVariable var2 = stuck2 instanceof InferenceReferenceExpression ? ((InferenceReferenceExpression) stuck2).getVariable() : null;
-      if (var1 instanceof MetaInferenceVariable || var2 instanceof MetaInferenceVariable || var1 != null && var2 != null && !(expr1 instanceof DefCallExpression && !(expr1 instanceof FieldCallExpression) && expr2 instanceof DefCallExpression && ((DefCallExpression) expr1).getDefinition() == ((DefCallExpression) expr2).getDefinition())) {
+      if (var1 instanceof MetaInferenceVariable || var2 instanceof MetaInferenceVariable || var1 != null && var2 == null && isTypeField(expr1) || var2 != null && var1 == null && isTypeField(expr2) || var1 != null && var2 != null && !(expr1 instanceof DefCallExpression && !(expr1 instanceof FieldCallExpression) && expr2 instanceof DefCallExpression && ((DefCallExpression) expr1).getDefinition() == ((DefCallExpression) expr2).getDefinition())) {
         if (!myEquations.addEquation(expr1, substitute(expr2), type, myCMP, (var1 != null ? var1 : var2).getSourceNode(), var1, var2)) {
           initResult(expr1, expr2);
           return false;
@@ -609,6 +609,27 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
     return funCall != null && funCall.getDefinition().getBody() == null && funCall.getDefinition().getResultType() instanceof ClassCallExpression && ((ClassCallExpression) funCall.getDefinition().getResultType()).isImplemented(fieldCall.getDefinition());
   }
 
+  /**
+   * Checks if {@code expr} is a field of an unsolved variable such that the value of this field is specified in the type of the variable.
+   */
+  private static boolean isTypeField(Expression expr) {
+    if (!(expr instanceof FieldCallExpression fieldCall)) return false;
+    InferenceVariable variable = fieldCall.getArgument().getInferenceVariable();
+    return variable != null && !(variable instanceof TypeClassInferenceVariable) && variable.isFieldImplemented(fieldCall.getDefinition());
+  }
+
+  /**
+   * Checks if an equation between {@code fieldCall1} and {@code fieldCall2} implies that the argument of {@code fieldCall1}, which is a variable, should be solved to the argument of {@code fieldCall2}, which is an instance.
+   * This is not true if both arguments are variables such that the equation follows from their types.
+   * For example, if {@code ?r, ?s : R ?A}, then {@code ?A} is solved to {@code ?r.A} and we get the equation {@code ?s.A == ?r.A}, but this does not imply that {@code ?s == ?r}.
+   * Variables corresponding to class instances are still solved in this way since instances are inferred heuristically anyway.
+   */
+  private static boolean isInstanceEquation(FieldCallExpression fieldCall1, FieldCallExpression fieldCall2) {
+    InferenceVariable variable = fieldCall1.getArgument().getInferenceVariable();
+    if (variable == null || !isInstance(fieldCall2)) return false;
+    return variable instanceof TypeClassInferenceVariable || !(variable.isFieldImplemented(fieldCall1.getDefinition()) && fieldCall2.getArgument() instanceof InferenceReferenceExpression infRef && infRef.isFieldImplemented(fieldCall2.getDefinition()));
+  }
+
   private Boolean compareImmediately(Expression expr1, Expression expr2, Expression type) {
     int n1 = 0;
     Expression e1 = expr1;
@@ -623,7 +644,7 @@ public class CompareVisitor implements ExpressionVisitor2<Expression, Expression
       n2++;
     }
     if (!(n1 == n2 && e1 instanceof FieldCallExpression fieldCall1 && e2 instanceof FieldCallExpression fieldCall2)) return null;
-    if (fieldCall1.getDefinition() == fieldCall2.getDefinition() && (fieldCall1.getArgument().getInferenceVariable() != null && isInstance(fieldCall2) || fieldCall2.getArgument().getInferenceVariable() != null && isInstance(fieldCall1))) {
+    if (fieldCall1.getDefinition() == fieldCall2.getDefinition() && (isInstanceEquation(fieldCall1, fieldCall2) || isInstanceEquation(fieldCall2, fieldCall1))) {
       if (!e1.accept(this, e2, type)) {
         return false;
       }
