@@ -1,0 +1,102 @@
+{- | Smooth maps on open subspaces of a cover space {M}.
+ -
+ -   Let `i : U -> X` be a cover map from an open subspace of {M} to a topological module, for example, the coordinates of a chart.
+ -   * {openInc} `i`: the restriction of {i} to an open subset `A ⊆ U`.
+ -     It is a fat map with {NearFarCauchy} if {i} is ({openInc-fatMap}, {openInc-nearFar}).
+ -   * {smooth-openInc}: smooth maps restrict to smaller open subsets.
+ -   * {smooth-openGlue}, {smooth-openGlue-cover}: smooth maps on open subspaces glue along Cauchy covers by open sets.
+ -}
+
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Gluing
+\import Analysis.Derivative.Smooth.NearFar
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | The composite of a fat map with an isomorphism is a fat map.
+\lemma fatMap-iso {X S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) (e : CoverMap T S) (e' : CoverMap S T) (e'e : \Pi (t : T) -> e' (e t) = t) (ee' : \Pi (s : S) -> e (e' s) = s)
+  : IsFatMap (i CoverMap.∘ e)
+  => (\lam {t} {t'} p => inv (e'e t) *> pmap e' (F.1 p) *> e'e t',
+      \lam {W} Wo => \case F.2 (e'.func-cont Wo) \with {
+        | inP (V,Vo,p) => inP (V, Vo, ext \lam t => pmap W (inv (e'e t)) *> pmap (\lam Z => Z (e t)) p)
+      },
+      transport IsFatSet (ext \lam x => ext (TruncP.map __ \lam s => (e' s.1, pmap i (ee' s.1) *> s.2), TruncP.map __ \lam s => (e s.1, s.2))) F.3)
+
+-- | Near/far sets are Cauchy for the composite with an isomorphism.
+\lemma nearFar-iso {R : TopField} {X : TopLModule R} {S T : CoverSpace} {i : CoverMap S X} (N : NearFarCauchy i) (e : CoverMap T S) (e' : CoverMap S T) (e'e : \Pi (t : T) -> e' (e t) = t)
+  : NearFarCauchy (i CoverMap.∘ e)
+  => \let | j => i CoverMap.∘ e
+          | t => nearFar-transfer {R} {X} {X} {S} {T} {i} {j} N e (pullPt-cover {R} {X} {S} {T} {i} {j} e (\lam _ => idp)) (\lam _ => idp) (\lam _ => idp) (\lam _ => idp)
+     \in NearFarSpace.fromId {R} {X} {T} {j} $ \new PrecoverMap {
+           | func-cover Dc => cauchy-subset {NearFarSpace {R} {X} {T} j} (t.func-cover (e'.func-cover Dc)) \lam {_} (inP (_, inP (V,DV,idp), idp)) => inP $ later (V, DV, ext \lam x => pmap V (e'e x))
+         }
+
+-- | The restriction of {i} to an open subset {A} of its domain.
+\func openInc {X M : CoverSpace} {U : Set M} (Uo : isOpen U) (i : CoverMap (OpenCoverSpace Uo) X) {A : Set M} (Ao : isOpen A) (AU : A ⊆ U)
+  : CoverMap (OpenCoverSpace Ao) X (\lam x => i (x.1, AU x.2))
+  => i CoverMap.∘ openCover-inclusion Ao Uo AU
+  \where {
+    \lemma restrict-open {M : CoverSpace} {U : Set M} (Uo : isOpen U) {A : Set M} (Ao : isOpen A) : isOpen {OpenCoverSpace Uo} (restrict A)
+      => (OpenCoverSpace.func Uo).func-cont Ao
+
+    -- | An open subset of {U} as an open subspace of the open subspace {U}.
+    \lemma toNested {M : CoverSpace} {U : Set M} (Uo : isOpen U) {A : Set M} (Ao : isOpen A) (AU : A ⊆ U)
+      : CoverMap (OpenCoverSpace Ao) (OpenCoverSpace {OpenCoverSpace Uo} (restrict-open Uo Ao)) (\lam x => ((x.1, AU x.2), x.2))
+      => openCover-toNested Uo (restrict-open Uo Ao) CoverMap.∘ openCover-inclusion Ao (extend-open Uo (restrict-open Uo Ao)) (\lam {x} Ax => (AU {x} Ax, Ax))
+
+    \lemma fromNested {M : CoverSpace} {U : Set M} (Uo : isOpen U) {A : Set M} (Ao : isOpen A)
+      : CoverMap (OpenCoverSpace {OpenCoverSpace Uo} (restrict-open Uo Ao)) (OpenCoverSpace Ao) (\lam x => (x.1.1, x.2))
+      => openCover-inclusion (extend-open Uo (restrict-open Uo Ao)) Ao (extend_restrict {M} {U} {A}) CoverMap.∘ openCover-fromNested Uo (restrict-open Uo Ao)
+  }
+
+\lemma openInc-fatMap {X M : CoverSpace} {U : Set M} (Uo : isOpen U) {i : CoverMap (OpenCoverSpace Uo) X} (F : IsFatMap i) {A : Set M} (Ao : isOpen A) (AU : A ⊆ U) : IsFatMap (openInc Uo i Ao AU)
+  => fatMap-iso (open-fatMap {X} {OpenCoverSpace Uo} {i} F {restrict A} (openInc.restrict-open Uo Ao)) (openInc.toNested Uo Ao AU) (openInc.fromNested Uo Ao) (\lam _ => idp) (\lam _ => idp)
+
+\lemma openInc-nearFar {R : TopField} {X : TopLModule R} {M : CoverSpace} {U : Set M} (Uo : isOpen U) {i : CoverMap (OpenCoverSpace Uo) X} (N : NearFarCauchy i)
+                       {A : Set M} (Ao : isOpen A) (AU : A ⊆ U) : NearFarCauchy (openInc Uo i Ao AU)
+  => nearFar-iso {R} {X} {_} {_} {i CoverMap.∘ OpenCoverSpace.func {OpenCoverSpace Uo} {restrict A} (openInc.restrict-open Uo Ao)} (nearFar-open {R} {X} {OpenCoverSpace Uo} {i} N {restrict A} (openInc.restrict-open Uo Ao)) (openInc.toNested Uo Ao AU) (openInc.fromNested Uo Ao) (\lam _ => idp)
+
+-- | Smooth maps restrict to smaller open subsets.
+\lemma smooth-openInc {R : TopRing} {X Y : TopLModule R} {M : CoverSpace} {U : Set M} (Uo : isOpen U) {i : CoverMap (OpenCoverSpace Uo) X}
+                      {A B : Set M} (Ao : isOpen A) (Bo : isOpen B) (AU : A ⊆ U) (BA : B ⊆ A) {f : Total A -> Y} (s : IsSmooth (openInc Uo i Ao AU) f)
+  : IsSmooth (openInc Uo i Bo (BA <=∘ AU)) (\lam x => f (x.1, BA x.2))
+  => \lam n => contDiff-pullback {R} {X} {Y} {OpenCoverSpace Ao} {OpenCoverSpace Bo} {n} {openInc Uo i Ao AU} {openInc Uo i Bo (BA <=∘ AU)} (openCover-inclusion Bo Ao BA) (\lam _ => idp) (s n)
+
+-- | Smooth maps glue along Cauchy covers of an open subspace by open sets.
+\lemma smooth-openGlue {R : NearTopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {M : CoverSpace} {U : Set M} (Uo : isOpen U) {i : CoverMap (OpenCoverSpace Uo) X}
+                       (F : IsFatMap i) (N : NearFarCauchy i) {A : Set M} (Ao : isOpen A) (AU : A ⊆ U) {f : Total A -> Y}
+                       {C : Set (Set (Total A))} (Cc : isCauchy {OpenCoverSpace Ao} C) (Co : ∀ {W : C} (isOpen {OpenCoverSpace Ao} W))
+                       (s : \Pi {W : Set (Total A)} (CW : C W) -> IsSmooth {R} {X} {Y} {OpenCoverSpace (extend-open Ao (Co CW))} (openInc Uo i (extend-open Ao (Co CW)) (extend-sub {M} {A} {W} <=∘ AU)) (\lam x => f (x.1,x.2.1)))
+  : IsSmooth (openInc Uo i Ao AU) f
+  => smooth-glue (openInc-fatMap Uo F Ao AU) (openInc-nearFar Uo N Ao AU) (isRegular {OpenCoverSpace Ao} Cc) \lam {T} (inP (W,CW,T<=<W)) n =>
+      contDiff-pullback {R} {X} {Y} {OpenCoverSpace (extend-open Ao (Co CW))} {CoverSub {OpenCoverSpace Ao} T} {n} {openInc Uo i (extend-open Ao (Co CW)) (extend-sub {M} {A} {W} <=∘ AU)} {subInc {X} {OpenCoverSpace Ao} (openInc Uo i Ao AU) T}
+        (openCover-fromNested Ao (Co CW) CoverMap.∘ openCover-restrict {OpenCoverSpace Ao} (Co CW) T<=<W) (\lam _ => idp) (s CW n)
+
+-- | Smooth maps on open subspaces glue along Cauchy covers of the ambient space by open sets.
+\lemma smooth-openGlue-cover {R : NearTopField} {X : TopLModule R} {Y : HausdorffTopLModule R} {M : CoverSpace} {U : Set M} (Uo : isOpen U) {i : CoverMap (OpenCoverSpace Uo) X}
+                             (F : IsFatMap i) (N : NearFarCauchy i) {A : Set M} (Ao : isOpen A) (AU : A ⊆ U) {f : Total A -> Y}
+                             {C : Set (Set M)} (Cc : isCauchy C) (Co : ∀ {W : C} (isOpen W))
+                             (s : \Pi {W : Set M} (CW : C W) -> IsSmooth {R} {X} {Y} {OpenCoverSpace (open-inter Ao (Co CW))} (openInc Uo i (open-inter Ao (Co CW)) (meet-left <=∘ AU)) (\lam x => f (x.1,x.2.1)))
+  : IsSmooth (openInc Uo i Ao AU) f
+  => smooth-openGlue Uo F N Ao AU ((OpenCoverSpace.func Ao).func-cover Cc) (\lam {_} (inP (W,CW,idp)) => openInc.restrict-open Ao (Co CW)) \lam {_} (inP (W,CW,idp)) =>
+      smooth-openInc Uo (open-inter Ao (Co CW)) (extend-open Ao (openInc.restrict-open Ao (Co CW))) (meet-left <=∘ AU) (\lam {x} e => (e.1,e.2)) (s CW)

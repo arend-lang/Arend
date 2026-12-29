@@ -1,0 +1,332 @@
+{- | Spheres are manifolds without boundary.
+ -
+ -   Let `F ≅ ℝ × E` be a topological module with a chosen axis, where {E} has an inner product ({AxisSplitting}).
+ -   The unit sphere of {F} consists of points `(t,v)` such that `t * t + ⟨v,v⟩ = 1`.
+ -
+ -   * {SphereSpace}: the unit sphere with the structure of a subspace.
+ -   * {sphereChart}: the stereographic projection `(t,v) ↦ (1 - e * t)⁻¹ * v` from the pole `(e,0)`, where `e * e = 1`, that is, `e = 1` or `e = -1`.
+ -     It is an isomorphism between the complement of the pole and {E}.
+ -   * {SphereManifold}: the sphere as a manifold with these two charts.
+ -   * {smoothMap-sphere}: a map to the sphere is smooth if and only if it is smooth as a map to the ambient module.
+ -   * {HilbertSphere}: the unit sphere of `ℝ × E` for a real Hilbert space {E}.
+ -   * {EuclideanSphere}: the sphere `Sⁿ` in `ℝⁿ⁺¹`.
+ -
+ -   The main point is that a set rather below the complement of a pole is bounded away from it ({pole-bound}),
+ -   so the denominator `1 - e * t` is bounded from below on it.
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid.MonoidHom
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Analysis.Derivative.Smooth.ContDiff
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.HilbertSpace
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Inverse
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopModule.InnerProduct
+\import Topology.TopModule.RealN
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.UniformSpace
+\open Set
+
+-- | Points `(t,v)` such that `t * t + ⟨v,v⟩ = 1`.
+\func IsUnitVector {E : InnerProductModule} (F : AxisSplitting E) : Set F.Ambient
+  => \lam x => F.height x * F.height x + E.square (F.base x) = 1
+
+-- | The unit sphere.
+\func SphereSpace {E : InnerProductModule} (F : AxisSplitting E) : SeparatedCoverSpace (Total (IsUnitVector F)) \cowith
+  | CoverSpace => CoverSub {F.Ambient} (IsUnitVector F)
+  | isSeparatedCoverSpace c => Separated-char.fromInj {CoverSub {F.Ambient} (IsUnitVector F)} {F.Ambient} (CoverTransfer-map __.1) (\lam p => ext p) c
+
+\lemma sphereInc {E : InnerProductModule} {F : AxisSplitting E} : CoverMap (SphereSpace F) F.Ambient __.1
+  => CoverTransfer-map {Total (IsUnitVector F)} {F.Ambient} __.1
+
+-- | The expression `1 - e * t`, which is the half of the square of the distance to the pole `(e,0)`.
+\func gap {E : InnerProductModule} {F : AxisSplitting E} (e : Real) (x : SphereSpace F) : Real
+  => 1 - e * F.height x.1
+
+\lemma gap-cover {E : InnerProductModule} {F : AxisSplitting E} {e : Real} : CoverMap (SphereSpace F) RealNormed (gap e)
+  => subtract-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (1 : Real)) (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const e) (F.height-cover CoverMap.∘ sphereInc))
+
+\lemma sphere-square {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) (x : SphereSpace F) : E.square (F.base x.1) = gap e x * (2 - gap e x)
+  => \have p : F.height x.1 * F.height x.1 + E.square (F.base x.1) = 1 => x.2
+     \in aux e2 p
+  \where
+    \private \lemma aux {e t q : Real} (e2 : e * e = 1) (p : t * t + q = 1) : q = (1 - e * t) * (2 - (1 - e * t))
+      => \have | s : (1 - e * t) * (2 - (1 - e * t)) = 1 - (e * e) * (t * t) => equation.cRing
+              | s' : (e * e) * (t * t) = t * t => pmap (* _) e2 *> ide-left
+         \in linarith
+
+-- | The complement of the pole `(e,0)`.
+\func poleCompl {E : InnerProductModule} {F : AxisSplitting E} (e : Real) : Set (SphereSpace F)
+  => \lam x => 0 < gap e x
+
+\lemma poleCompl-open {E : InnerProductModule} {F : AxisSplitting E} {e : Real} : isOpen {SphereSpace F} (poleCompl e)
+  => gap-cover.func-cont positive-open
+
+-- | The pole `(e,0)`.
+\func pole {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) : SphereSpace F
+  => (F.assemble (e,0), pmap2 (\lam a b => a * a + E.square b) F.height-assemble F.base-assemble *> pmap2 (+) e2 (AddMonoidHom.func-zro {E.form.linear-left}) *> zro-right)
+
+-- | Sets rather below the complement of the pole `(e,0)` are bounded away from it.
+\lemma pole-bound {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) {T : Set (SphereSpace F)} (w : T <=< {SphereSpace F} poleCompl e) : ∃ (d : Real) (0 < d) ∀ {x : T} (d <= gap e x)
+  => \case CoverSpace.cauchy-cover {SphereSpace F} (CoverSpace.Interior-cauchy {SphereSpace F} (unfolds in w)) (pole e2) \with {
+    | inP (_, inP (V,h,idp), PV) => \case CoverSpace.interior {SphereSpace F} {V} \with {
+      | inP (V',V'o,q) => \case F.assemble-cover.func-cont V'o {e,0} (rewrite q in PV) \with {
+        | inP (U1,U1o,U1e,U2,U2o,U20,k) => \case (dist_open {RealNormed}).1 U1o U1e, E.form-small U2o U20 \with {
+          | inP (eps,eps>0,b), inP (d,d>0,c) =>
+            \have e>0 : (0 : Real) < eps => rat_real_<.1 eps>0
+            \in inP ((Real.fromRat eps * eps * ratio 1 2) RealAbGroup.∧ (d * ratio 1 2), RealAbGroup.<_meet-univ (\have t => RealField.<_*_positive_positive e>0 e>0 \in linarith) linarith, \lam {x} Tx => \lam p =>
+                 \have | p1 : gap e x < Real.fromRat eps * eps * ratio 1 2 => p <∘l RealAbGroup.meet-left
+                       | p2 : gap e x < d * ratio 1 2 => p <∘l RealAbGroup.meet-right
+                       | sq : E.square (F.base x.1) = gap e x * (2 - gap e x) => sphere-square e2 x
+                       | t1 : RealAbGroup.abs (e - F.height x.1) < eps => RealField.square_<-cancel RealAbGroup.abs>=0 (<=-less e>0) $
+                            =_<= (inv RealField.abs_* *> RealField.abs-ofPos RealField.square_>=0) <∘r near e2 x.2 (E.form>=0 {F.base x.1}) p1
+                       | t2 : E.square (F.base x.1) < d => =_<= sq <∘r small p2
+                       | V'x : V' x.1 => transport V' F.assemble-eta (k (b (real_<_U.1 t1)) (c t2))
+                       | Vx : V x => CoverSpace.Interior-sub {SphereSpace F} (rewrite q V'x)
+                 \in <-irreflexive $ h (x,(Tx,Vx)) (CoverSpace.Interior-sub {SphereSpace F} PV) <∘l =_<= (pmap (\lam a => 1 - e * a) F.height-assemble *> pmap (1 -) e2 *> negative-right))
+        }
+      }
+    }
+  }
+  \where {
+    \lemma near {e t q r : Real} (e2 : e * e = 1) (p : t * t + q = 1) (q>=0 : 0 <= q) (g : 1 - e * t < r * r * ratio 1 2) : (e - t) * (e - t) < r * r
+      => \have s : (e - t) * (e - t) = e * e - 2 * (e * t) + t * t => equation.cRing
+         \in linarith
+
+    \lemma small {g d : Real} (p : g < d * ratio 1 2) : g * (2 - g) < d
+      => \have | s : g * (2 - g) = 2 * g - g * g => equation.cRing
+              | s' : 0 <= g * g => RealField.square_>=0
+         \in linarith
+  }
+
+-- | Conversely, sets bounded away from the pole are rather below its complement.
+\lemma bound-pole {E : InnerProductModule} {F : AxisSplitting E} {e d : Real} (d>0 : 0 < d) : (\lam x => d <= gap {E} {F} e x) <=< {SphereSpace F} poleCompl e
+  => <=<_^-1 {_} {_} {gap-cover {E} {F} {e}} (<=*_<=< (positive-<=* d>0))
+
+-- | The function `(1 - e * t)⁻¹` is a cover map on the complement of the pole.
+\lemma gapInv-cover {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1)
+  : CoverMap (OpenCoverSpace {SphereSpace F} (poleCompl-open {E} {F} {e})) RealNormed (\lam x => RealField.pinv (gap e x.1) x.2)
+  => pinv-cover CoverMap.∘ openCover-regular-lift {OpenCoverSpace {SphereSpace F} (poleCompl-open {E} {F} {e})} {RealNormed} positive-open (gap-cover CoverMap.∘ OpenCoverSpace.func {SphereSpace F} (poleCompl-open {E} {F} {e})) (\lam x => x.2)
+      (openCover-below-cauchy {SphereSpace F} (poleCompl-open {E} {F} {e})) \lam {_} (inP (T,w,idp)) => \case pole-bound e2 w \with {
+        | inP (d,d>0,h) => inP (d <=, <=*_<=< (positive-<=* d>0), \lam {x} Tx => h Tx)
+      }
+
+-- | The stereographic projection.
+\func proj {E : InnerProductModule} {F : AxisSplitting E} (e : Real) (x : Total (poleCompl {E} {F} e)) : E.Vectors
+  => RealField.pinv (gap e x.1) x.2 *c F.base x.1.1
+
+\lemma proj-cover {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) : CoverMap (OpenCoverSpace {SphereSpace F} (poleCompl-open {E} {F} {e})) E.Vectors (proj e)
+  => TopLModule.*c-cover {E.Vectors} CoverMap.∘ ProductCoverSpace.tuple (gapInv-cover e2) (F.base-cover CoverMap.∘ sphereInc CoverMap.∘ OpenCoverSpace.func {SphereSpace F} (poleCompl-open {E} {F} {e}))
+
+-- | The coefficient `2 / (1 + ⟨v,v⟩)`, which is the value of {gap} at the point with the projection {v}.
+\func coef {E : InnerProductModule} (v : E.Vectors) : Real
+  => denInv v + denInv v
+  \where {
+    \lemma den>0 {E : InnerProductModule} (v : E.Vectors) : 0 < 1 + E.square v
+      => linarith (E.form>=0 {v})
+
+    \func denInv {E : InnerProductModule} (v : E.Vectors) : Real
+      => RealField.pinv (1 + E.square v) (den>0 v)
+
+    \lemma denInv-char {E : InnerProductModule} (v : E.Vectors) : denInv v * (1 + E.square v) = 1
+      => RealField.pinv-left _
+
+    \lemma denInv-cover {E : InnerProductModule} : CoverMap E.Vectors RealNormed (denInv {E})
+      => pinv-coverMap (+-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (1 : Real)) E.square-cover) RealAbGroup.zro<ide (\lam v => linarith (E.form>=0 {v}))
+
+    \lemma cover {E : InnerProductModule} : CoverMap E.Vectors RealNormed (coef {E})
+      => +-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple denInv-cover denInv-cover
+  }
+
+\lemma coef>0 {E : InnerProductModule} (v : E.Vectors) : 0 < coef v
+  => \have t : 0 < coef.denInv v => RealField.pinv>0 _ \in linarith
+
+\lemma coef-char {E : InnerProductModule} (v : E.Vectors) : coef v * (1 + E.square v) = 2
+  => rdistr *> pmap2 (+) (coef.denInv-char v) (coef.denInv-char v) *> equation.cRing
+
+-- | The inverse of the stereographic projection.
+\func unproj {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) (v : E.Vectors) : SphereSpace F
+  => (F.assemble (e * (1 - coef v), coef v *c v), pmap2 (\lam a b => a * a + E.square b) F.height-assemble F.base-assemble *> pmap (_ +) E.square_*c *>
+        aux e2 (coef-char v))
+  \where
+    \private \lemma aux {e c q : Real} (e2 : e * e = 1) (p : c * (1 + q) = 2) : e * (1 - c) * (e * (1 - c)) + c * c * q = 1
+      => \have | s1 : e * (1 - c) * (e * (1 - c)) = (e * e) * ((1 - c) * (1 - c)) => equation.cRing
+              | s2 : (e * e) * ((1 - c) * (1 - c)) = (1 - c) * (1 - c) => pmap (* _) e2 *> ide-left
+              | s3 : (1 - c) * (1 - c) + c * c * q = 1 - 2 * c + c * (c * (1 + q)) => equation.cRing
+              | s4 : c * (c * (1 + q)) = c * 2 => pmap (c *) p
+         \in linarith
+
+\lemma gap-unproj {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) (v : E.Vectors) : gap e (unproj {E} {F} e2 v) = coef v
+  => pmap (\lam a => 1 - e * a) F.height-assemble *> (equation.cRing : _ = 1 - (e * e) * (1 - coef v)) *> pmap (\lam z => 1 - z * (1 - coef v)) e2 *> equation.cRing
+
+\lemma unproj-cover {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) : CoverMap E.Vectors (SphereSpace F) (unproj e2)
+  => CoverTransfer-univ {E.Vectors} {F.Ambient} {Total (IsUnitVector F)} (unproj e2) __.1 $ F.assemble-cover CoverMap.∘ ProductCoverSpace.tuple
+      (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const e) (subtract-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (1 : Real)) coef.cover))
+      (TopLModule.*c-cover {E.Vectors} CoverMap.∘ ProductCoverSpace.tuple coef.cover CoverMap.id)
+
+\lemma proj-unproj {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) (v : E.Vectors) (p : poleCompl e (unproj {E} {F} e2 v)) : proj e (unproj {E} {F} e2 v, p) = v
+  => pmap (_ *c) F.base-assemble *> inv *c-assoc *> pmap (*c v) (pmap (_ *) (inv (gap-unproj {E} {F} e2 v)) *> RealField.pinv-left _) *> ide_*c
+
+-- | The coefficient of the projection of a point is the value of {gap} at this point.
+\lemma coef-proj {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) (x : Total (poleCompl {E} {F} e)) : (1 + E.square (proj e x)) * gap e x.1 = 2
+  => pmap (\lam z => (1 + z) * gap e x.1) (E.square_*c *> pmap (_ *) (sphere-square e2 x.1)) *> aux (RealField.pinv-left x.2)
+  \where
+    \private \lemma aux {a b : Real} (p : b * a = 1) : (1 + b * b * (a * (2 - a))) * a = 2
+      => \have | s1 : (1 + b * b * (a * (2 - a))) * a = a + (b * a) * ((b * a) * (2 - a)) => equation.cRing
+              | s2 : (b * a) * ((b * a) * (2 - a)) = 2 - a => pmap (* _) p *> ide-left *> pmap (* _) p *> ide-left
+         \in linarith
+
+\lemma unproj-proj {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) (x : Total (poleCompl {E} {F} e)) : unproj {E} {F} e2 (proj e x) = x.1
+  => \have | s1 : (1 + E.square (proj e x)) * gap e x.1 = 2 => coef-proj e2 x
+          | s2 : coef (proj e x) * (1 + E.square (proj e x)) = 2 => coef-char (proj e x)
+          | s : coef (proj e x) = gap e x.1 => aux1 s1 s2
+     \in ext $ pmap F.assemble (ext (pmap (\lam z => e * (1 - z)) s *> aux2 e2, pmap (*c proj e x) s *> inv *c-assoc *> pmap (*c F.base x.1.1) (RealField.pinv-right x.2) *> ide_*c)) *> F.assemble-eta
+  \where {
+    \private \lemma aux1 {a c d : Real} (p : d * a = 2) (q : c * d = 2) : c = a
+      => \have | s1 : c * (d * a) = c * 2 => pmap (c *) p
+              | s2 : (c * d) * a = 2 * a => pmap (* a) q
+              | s3 : c * (d * a) = (c * d) * a => equation.cRing
+         \in linarith
+
+    \private \lemma aux2 {e t : Real} (e2 : e * e = 1) : e * (1 - (1 - e * t)) = t
+      => (equation.cRing : e * (1 - (1 - e * t)) = (e * e) * t) *> pmap (* t) e2 *> ide-left
+  }
+
+-- | The inverse of the stereographic projection as a map to the complement of the pole.
+\lemma unprojCompl-cover {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1)
+  : CoverMap E.Vectors (OpenCoverSpace {SphereSpace F} (poleCompl-open {E} {F} {e})) (\lam v => (unproj e2 v, transportInv {Real} (0 <) (gap-unproj {E} {F} e2 v) (coef>0 v)))
+  => openCover-regular-lift {E.Vectors} {SphereSpace F} (poleCompl-open {E} {F} {e}) (unproj-cover e2) (\lam v => transportInv {Real} (0 <) (gap-unproj {E} {F} e2 v) (coef>0 v))
+      (E.square-cover.func-cover $ RealNormed.makeCauchy $ RealNormed.metricUniform {1} idp) \lam {_} (inP (_, inP (c,idp), idp)) =>
+        \have | M>0 : 0 < 1 + (RealAbGroup.abs c + 1) => linarith (RealAbGroup.abs>=0 {c})
+              | b>0 : 0 < RealField.pinv (1 + (RealAbGroup.abs c + 1)) M>0 => RealField.pinv>0 _
+        \in inP (_, bound-pole {E} {F} {e} b>0, \lam {v} cv =>
+              \have | cv' : RealAbGroup.abs (c - E.square v) < 1 => real_<_U.2 cv
+                    | l : RealField.pinv (1 + (RealAbGroup.abs c + 1)) M>0 <= coef.denInv v => RealField.pinv_<= _ _ $ linarith (RealAbGroup.abs>=id {c}, RealAbGroup.abs>=neg {c - E.square v})
+                    | p : 0 < coef.denInv v => RealField.pinv>0 _
+              \in transportInv {Real} (_ <=) (gap-unproj {E} {F} e2 v) linarith)
+
+-- | The stereographic projection from the pole `(e,0)` as a chart.
+\func sphereChart {E : InnerProductModule} (F : AxisSplitting E) {e : Real} (e2 : e * e = 1) : Chart (spaceModel E.Vectors) (SphereSpace F)
+  => moduleChart {RealValuedField} {E.Vectors} {SphereSpace F} (poleCompl-open {E} {F} {e}) open-top (openCover-toTop CoverMap.∘ proj-cover e2) (unprojCompl-cover e2 CoverMap.∘ OpenCoverSpace.func open-top)
+      (\lam x => ext (unproj-proj e2 x)) (\lam v => ext (proj-unproj e2 v.1 _))
+
+{- | The stereographic projection of a map {f} to the sphere is smooth if {f} is smooth as a map to the ambient module
+ -   and the function `(1 - e * t)⁻¹` is a cover map on its image.
+ -}
+\lemma proj-smooth {E : InnerProductModule} {F : AxisSplitting E} {e : Real} {X : TopLModule RealValuedField} {S : CoverSpace} {i : CoverMap S X} {f : S -> SphereSpace F}
+                   (s : IsSmooth {RealValuedField} {X} {F.Ambient} i (\lam x => (f x).1)) (fe : \Pi (x : S) -> poleCompl e (f x))
+                   (c : CoverMap S RealNormed (\lam x => RealField.pinv (gap e (f x)) (fe x))) : IsSmooth {RealValuedField} {X} {E.Vectors} i (\lam x => proj e (f x, fe x))
+  => \lam n =>
+      \have | ht : IsContDiff {RealValuedField} {X} {RealTopLModule} n i (\lam x => F.height (f x).1) => contDiff-linear {RealValuedField} {X} {F.Ambient} {RealTopLModule} {S} {n} {i} F.height F.height-cover (s n)
+            | g : IsContDiff {RealValuedField} {X} {RealTopLModule} n i (\lam x => gap e (f x)) =>
+                contDiff-minus {RealValuedField} {X} {RealTopLModule} (contDiff-const {RealValuedField} {X} {RealTopLModule} (1 : Real))
+                  (contDiff-*c {RealValuedField} {X} {RealTopLModule} (contDiff-const {RealValuedField} {X} {RealTopLModule} e) ht)
+      \in contDiff-*c {RealValuedField} {X} {E.Vectors} (contDiff-inverse {RealValuedField} {X} g c (\lam x => RealField.pinv-right _)) (contDiff-linear {RealValuedField} {X} {F.Ambient} {E.Vectors} {S} {n} {i} F.base F.base-cover (s n))
+
+-- | The inverse of the stereographic projection is smooth as a map to the ambient module.
+\lemma unproj-smooth {E : InnerProductModule} (F : AxisSplitting E) {e : Real} (e2 : e * e = 1) : IsSmooth {RealValuedField} {E.Vectors} {F.Ambient} CoverMap.id (\lam v => (unproj {E} {F} e2 v).1)
+  => \lam n =>
+      \have | id : IsContDiff {RealValuedField} {E.Vectors} {E.Vectors} n CoverMap.id (\lam v => v) => contDiff-id {RealValuedField} {E.Vectors} CoverMap.id
+            | den : IsContDiff {RealValuedField} {E.Vectors} {RealTopLModule} n CoverMap.id (\lam v => 1 + E.square v) =>
+                contDiff-+ {RealValuedField} {E.Vectors} {RealTopLModule} (contDiff-const {RealValuedField} {E.Vectors} {RealTopLModule} (1 : Real)) (contDiff-bilinear {RealValuedField} {E.Vectors} {E.Vectors} {E.Vectors} {RealTopLModule} E.form E.form-cover id id)
+            | d : IsContDiff {RealValuedField} {E.Vectors} {RealTopLModule} n CoverMap.id coef.denInv => contDiff-inverse {RealValuedField} {E.Vectors} den coef.denInv-cover (\lam v => RealField.pinv-right _)
+            | c : IsContDiff {RealValuedField} {E.Vectors} {RealTopLModule} n CoverMap.id coef => contDiff-+ {RealValuedField} {E.Vectors} {RealTopLModule} d d
+            | t : IsContDiff {RealValuedField} {E.Vectors} {RealTopLModule} n CoverMap.id (\lam v => e * (1 - coef v)) =>
+                contDiff-*c {RealValuedField} {E.Vectors} {RealTopLModule} (contDiff-const {RealValuedField} {E.Vectors} {RealTopLModule} e)
+                  (contDiff-minus {RealValuedField} {E.Vectors} {RealTopLModule} (contDiff-const {RealValuedField} {E.Vectors} {RealTopLModule} (1 : Real)) c)
+      \in contDiff-linear {RealValuedField} {E.Vectors} {ProductTopLModule RealTopLModule E.Vectors} {F.Ambient} F.assemble F.assemble-cover
+            (contDiff-pair {RealValuedField} {E.Vectors} {RealTopLModule} {E.Vectors} t (contDiff-*c {RealValuedField} {E.Vectors} {E.Vectors} c id))
+
+-- | The inclusion of the sphere into the ambient module is smooth over the charts.
+\lemma sphereInc-smooth {E : InnerProductModule} (F : AxisSplitting E) {e : Real} (e2 : e * e = 1) : IsSmooth {RealValuedField} {E.Vectors} {F.Ambient} (Chart.coord {sphereChart F e2}) (\lam x => x.1.1)
+  => \lam n => contDiff-ext {RealValuedField} {E.Vectors} {F.Ambient} {_} {n} {Chart.coord {sphereChart F e2}} (\lam x => pmap __.1 (unproj-proj e2 x)) $
+      contDiff-pullback {RealValuedField} {E.Vectors} {F.Ambient} {_} {_} {n} {CoverMap.id} {Chart.coord {sphereChart F e2}} (Chart.coord {sphereChart F e2}) (\lam _ => idp) (unproj-smooth F e2 n)
+
+-- | The atlas consisting of the stereographic projections from the poles `(1,0)` and `(-1,0)`.
+\type SphereAtlas {E : InnerProductModule} {F : AxisSplitting E} (c : Chart (spaceModel E.Vectors) (SphereSpace F)) : \Prop
+  => ∃ (e : Real) (e2 : e * e = 1) (c = {Chart (spaceModel E.Vectors) (SphereSpace F)} sphereChart F e2)
+
+\lemma sphereAtlas-cover {E : InnerProductModule} {F : AxisSplitting E} : isCauchy {SphereSpace F} \lam U => ∃ (c : SphereAtlas {E} {F}) (U = c.dom)
+  => cauchy-refine {SphereSpace F} ((F.height-cover CoverMap.∘ sphereInc).func-cover (real-split-cauchy (linarith : (-1 : Real) < 1))) \lam {_} (inP (V, p, idp)) => \case \elim V, \elim p \with {
+    | _, byLeft idp => \have e2 : (-1 : Real) * -1 = 1 => equation.cRing
+                    \in inP (_, inP (sphereChart F e2, inP (-1, e2, idp), idp), \lam {x} (t : -1 < F.height x.1) => (linarith : 0 < 1 - -1 * F.height x.1))
+    | _, byRight idp => \have e2 : (1 : Real) * 1 = 1 => equation.cRing
+                     \in inP (_, inP (sphereChart F e2, inP (1, e2, idp), idp), \lam {x} (t : F.height x.1 < 1) => (linarith : 0 < 1 - 1 * F.height x.1))
+  }
+
+-- | The unit sphere as a manifold without boundary.
+\func SphereManifold {E : InnerProductModule} (F : AxisSplitting E) : Manifold (spaceModel E.Vectors) { | SeparatedCoverSpace => SphereSpace F } \cowith
+  | atlas => SphereAtlas
+  | atlas-cover => sphereAtlas-cover
+  | atlas-compatible {c} {d} (inP (e,e2,p)) (inP (e',e2',q)) => transport2 {Chart (spaceModel E.Vectors) (SphereSpace F)} {Chart (spaceModel E.Vectors) (SphereSpace F)} IsCompatible {sphereChart F e2} {c} {sphereChart F e2'} {d}
+      (inv {Chart (spaceModel E.Vectors) (SphereSpace F)} p) (inv {Chart (spaceModel E.Vectors) (SphereSpace F)} q) (compatible e2 e2')
+  \where
+    \lemma compatible {E : InnerProductModule} {F : AxisSplitting E} {e e' : Real} (e2 : e * e = 1) (e2' : e' * e' = 1) : IsCompatible (sphereChart F e2) (sphereChart F e2')
+      => \let Ao => open-inter {SphereSpace F} (poleCompl-open {E} {F} {e}) (poleCompl-open {E} {F} {e'})
+         \in proj-smooth {E} {F} {e'} {E.Vectors} {OpenCoverSpace {SphereSpace F} Ao} {Chart.over {sphereChart F e2} Ao meet-left} {__.1}
+              (\lam n => contDiff-pullback {RealValuedField} {E.Vectors} {F.Ambient} {_} {_} {n} {Chart.coord {sphereChart F e2}} {Chart.over {sphereChart F e2} Ao meet-left}
+                (openCover-inclusion {SphereSpace F} Ao (poleCompl-open {E} {F} {e}) meet-left) (\lam _ => idp) (sphereInc-smooth F e2 n))
+              __.2.2 (gapInv-cover e2' CoverMap.∘ openCover-inclusion {SphereSpace F} Ao (poleCompl-open {E} {F} {e'}) meet-right)
+
+-- | The inclusion of the sphere into the ambient module.
+\func sphereInclusion {E : InnerProductModule} {F : AxisSplitting E} : SmoothMap (SphereManifold F) (SpaceManifold F.Ambient) \cowith
+  | cover => sphereInc
+  | smooth {c} {d} => (smoothMap-space {RealValuedField} {spaceModel E.Vectors} {SphereManifold F} {F.Ambient} {sphereInc}).2 (\lam {c} ca => aux ca) {c} {d}
+  \where
+    \private \lemma aux {E : InnerProductModule} {F : AxisSplitting E} {c : Chart (spaceModel E.Vectors) (SphereSpace F)} (ca : SphereAtlas c) : IsSmooth {RealValuedField} {E.Vectors} {F.Ambient} c.coord (\lam x => x.1.1) \elim ca
+      | inP (e,e2,p) => transportInv {Chart (spaceModel E.Vectors) (SphereSpace F)} (\lam c => IsSmooth {RealValuedField} {E.Vectors} {F.Ambient} (Chart.coord {c}) (\lam x => x.1.1)) p (sphereInc-smooth F e2)
+
+-- | A map to the sphere is smooth if and only if it is smooth as a map to the ambient module.
+\lemma smoothMap-sphere {E : InnerProductModule} {F : AxisSplitting E} {B : ManifoldModel RealValuedField} {M : Manifold B} {f : CoverMap M (SphereSpace F)}
+  : IsSmoothMap M (SphereManifold F) f <-> IsSmoothMap M (SpaceManifold F.Ambient) (sphereInc CoverMap.∘ f)
+  => (\lam s => SmoothMap.smooth {smoothMap-comp (sphereInclusion {E} {F}) (\new SmoothMap M (SphereManifold F) f s)},
+      \lam s {c} {d} ca (inP (e,e2,p)) => transportInv {Chart (spaceModel E.Vectors) (SphereSpace F)} (IsSmoothIn c __ f) p \lam {T} To w =>
+        \let Ao => open-inter c.dom-open (f.func-cont To)
+        \in proj-smooth {E} {F} {e} {B.Space} {OpenCoverSpace Ao} {c.over Ao meet-left} {\lam x => f x.1}
+              (\lam n => contDiff-pullback {RealValuedField} {B.Space} {F.Ambient} {_} {_} {n} {c.coord} {c.over Ao meet-left} (openCover-inclusion Ao c.dom-open meet-left) (\lam _ => idp)
+                ((smoothMap-space {RealValuedField} {B} {M} {F.Ambient} {sphereInc CoverMap.∘ f}).1 s ca n))
+              (\lam x => <=<_<= w x.2.2) (gapInv-cover e2 CoverMap.∘ openCover-below-lift {_} {SphereSpace F} (poleCompl-open {E} {F} {e}) w (f CoverMap.∘ OpenCoverSpace.func Ao) (\lam x => x.2.2) (\lam x => <=<_<= w x.2.2)))
+
+-- | The unit sphere of `ℝ × E` for a real Hilbert space {E}.
+\func HilbertSphere (E : RealHilbertSpace) : Manifold (spaceModel {RealValuedField} (BanachTopLModule E))
+  => SphereManifold (prodSplitting (hilbertInnerProduct E))
+
+-- | The sphere `Sⁿ` in `ℝⁿ⁺¹`.
+\func EuclideanSphere (n : Nat) : Manifold (spaceModel (RealNModule n))
+  => SphereManifold (realNSplitting n)
+
+\lemma euclideanSphere-char {n : Nat} {x : Array Real (suc n)} : IsUnitVector (realNSplitting n) x <-> RealAbGroup.BigSum (\lam j => x j * x j) = 1
+  => (\lam p => p, \lam p => p)

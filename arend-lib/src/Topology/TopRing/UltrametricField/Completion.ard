@@ -15,8 +15,6 @@
 \import Algebra.Ring
 \import Algebra.Ring.Factor
 \import Algebra.Ring.RingHom
-\import Analysis.Series
-\import Arith.Nat
 \import Arith.Rat
 \import Arith.Real
 \import Arith.Real.Field
@@ -36,31 +34,10 @@
 \import Topology.NormedRing
 \import Topology.NormedRing.Completion
 \import Topology.NormedRing.Ultrametric
+\import Topology.NormedRing.Units
 \import Topology.TopRing.UltrametricField
 \import Topology.TopRing.ValuedField
-\import Topology.TopSpace
-\import Topology.TopSpace.Product
 \open Monoid
-\open ContMap
-\open ProductTopSpace
-
--- | If `|u| < 1` in a complete normed ring, then `1 - u` is invertible
-\lemma one-minus-inv {C : CompleteExNormedCRing} {u : C} (u<1 : (norm u).U 1) : Inv (1 - u)
-  => aux (seriesConv-sum (absConv-isConv (geometric-series-absConv u<1)))
-  \where {
-    \lemma partialSum-left {u : C} {n : Nat} : partialSum (pow u) (suc n) = 1 + u * partialSum (pow u) n \elim n
-      | 0 => partialSum_suc *> pmap (+ _) partialSum-empty *> zro-left *> inv (pmap (1 +) (pmap (u *) partialSum-empty *> C.zro_*-right) *> zro-right)
-      | suc n => partialSum_suc *> pmap (+ _) partialSum-left *> equation.cRing *> inv (pmap (\lam t => 1 + u * t) partialSum_suc)
-
-    \lemma aux {u S : C} (Sl : IsSeriesSum (pow u) S) : Inv (1 - u)
-      => \have | l1 : C.IsLimit (\lam n => partialSum (pow u) (suc n)) S => \lam Uo US => \case Sl Uo US \with {
-                | inP (N, h) => inP (N, \lam p => h (p <=∘ id<=suc))
-              }
-              | l2 : C.IsLimit (\lam n => 1 + u * partialSum (pow u) n) (1 + u * S)
-                => cont-limit Sl (C.+-cont ∘ tuple (const 1) (C.*-cont ∘ tuple (const u) id))
-              | e : S = 1 + u * S => C.limit-unique l1 (limit-transport l2 \lam n => partialSum-left)
-         \in Inv.lmake S $ (equation.cRing : S * (1 - u) = S - u * S) *> pmap (\lam t => t - u * S) e *> equation.cRing
-  }
 
 -- | The completion of an ultrametric valued field
 \func UltrametricFieldCompletion (K : UltrametricValuedField) : CompleteUltrametricField \cowith

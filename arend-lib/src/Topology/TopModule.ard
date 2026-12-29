@@ -55,5 +55,9 @@
     }
   }
 
+\instance ProductHausdorffTopLModule {R : TopRing} (X Y : HausdorffTopLModule R) : HausdorffTopLModule R (\Sigma X Y)
+  | TopLModule => ProductTopLModule X Y
+  | isSeparatedCoverSpace => isSeparatedCoverSpace {ProductSeparatedCoverSpace X Y}
+
 \instance TopLModuleHasProduct.{u} (R : TopRing) : HasProduct (TopLModule.{u} R)
   | Product A B => ProductTopLModule A B

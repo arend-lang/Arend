@@ -4,7 +4,7 @@
  -   * {IsContDiff} `n i f`: `f : S -> Y` is a cover map for `n = 0`, and for `suc n` it is a cover map with a difference quotient of class `Cⁿ`
  -     over {derivInc} `i`. The first condition follows from the second one if {S} is inhabited, see {contDiff-suc}.
  -   * {IsSmooth} `i f`: {f} is of class `Cⁿ` for all `n`. Smooth maps have derivatives ({isSmooth->hasDeriv}).
- -   * Rules: {contDiff-pred}, {contDiff-inc}, {contDiff-const}, {contDiff-pair}, {contDiff-comp}, {contDiff-linear}, {contDiff-bilinear}.
+ -   * Rules: {contDiff-pred}, {contDiff-inc}, {contDiff-const}, {contDiff-pair}, {contDiff-comp}, {contDiff-linear}, {contDiff-bilinear}, {contDiff-inverse}, {contDiff-bilinear-inverse}.
  -   * {contDiff-deriv}: the derivative of a map of class `Cⁿ⁺¹` is of class `Cⁿ` as a function of the point and the direction.
  -
  -   All rules are proved by induction on `n` simultaneously for all spaces, since the domain changes at each step.
@@ -252,3 +252,21 @@
       => \have e3 : h * negative ((x' * y') * c) = negative ((x' * y') * (h * c)) => equation.cRing
          \in e3 *> pmap (\lam z => negative ((x' * y') * z)) e *> (equation.cRing : _ = (x * x') * y' - (y * y') * x') *> pmap2 (\lam u v => u * y' - v * x') ex ey *> pmap2 (-) ide-left ide-left
   }
+
+{- | The inverse rule for a bilinear multiplication {b}, which need not be commutative:
+ -   if {f} is of class `Cⁿ`, {g} is a cover map, and `g x * (f y - f x) * g y = g x - g y`, then {g} is of class `Cⁿ`.
+ -   The equation holds if `g x` is an inverse of `f x`. The quotient of {g} is `- g x * f' (x,y,h,a) * g y`.
+ -}
+\lemma contDiff-bilinear-inverse {R : HausdorffTopCRing} {X A : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (b : BilinearMap A A A)
+                                 (bc : CoverMap (ProductCoverSpace A A) A (\lam s => b s.1 s.2)) {f : S -> A} (d : IsContDiff n i f)
+                                 (g : CoverMap S A) (p : \Pi (x y : S) -> b (b (g x) (f y - f x)) (g y) = g x - g y) : IsContDiff n i g \elim n, d
+  | 0, d => g
+  | suc n, (fc, inP (f',q,d)) =>
+    \have | gn : IsContDiff n i g => contDiff-bilinear-inverse b bc (contDiff-pred (fc, inP (f',q,d))) g p
+          | mul {u v : DerivSpace i -> A} (du : IsContDiff {R} {DerivModule X} {A} {DerivSpace i} n (derivInc i) u) (dv : IsContDiff {R} {DerivModule X} {A} {DerivSpace i} n (derivInc i) v)
+              : IsContDiff {R} {DerivModule X} {A} {DerivSpace i} n (derivInc i) (\lam s => b (u s) (v s))
+              => contDiff-bilinear {R} {DerivModule X} {A} {A} {A} {DerivSpace i} {n} {derivInc i} b bc du dv
+    \in (g, inP (\lam s => negative (b (b (g s.1.1) (f' s)) (g s.1.2.1)),
+          \lam s => A.*c_negative-right *> pmap negative (inv (func-*c {b.linear-left}) *> pmap (b __ _) (inv (func-*c {b.linear-right}) *> pmap (b _) (q s)) *> p s.1.1 s.1.2.1) *> A.negative_-,
+          contDiff-negative {R} {DerivModule X} {A} {DerivSpace i} {n} {derivInc i} $
+            mul (mul (contDiff-projx {R} {X} {A} gn) d) (contDiff-projy {R} {X} {A} gn)))

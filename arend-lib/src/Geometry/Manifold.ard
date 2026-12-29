@@ -1,0 +1,158 @@
+{- | Manifolds with boundary and corners and smooth maps between them.
+ -
+ -   * {Manifold}: a separated cover space with a set of compatible charts whose domains form a Cauchy cover.
+ -     Atlases are not required to be maximal.
+ -   * {IsSmoothMap}: a cover map `f : M -> N` is smooth if, for all charts {c} of {M} and {d} of {N},
+ -     it is smooth in these charts on `c.dom ∩ f⁻¹ T` for every open `T <=< d.dom` ({IsSmoothIn}).
+ -
+ -   We do not require smoothness on the whole of `c.dom ∩ f⁻¹ d.dom`, where {f} may fail to be a cover map to the open subspace `d.dom`.
+ -   For example, let {f} be the inclusion of the subspace `(0,1)` into `ℝ`, and let {d} be the chart `x⁻¹` on `(0,1)`.
+ -   Then `d ∘ f` is not a cover map, even though {f} is smooth in the identity chart of `ℝ`.
+ -   Thus, the stronger condition depends on the atlas and is not closed under composition.
+ -   It always implies {IsSmoothIn} ({smoothIn-fromWhole}), and it is equivalent to it if the sets `c.dom ∩ f⁻¹ T`
+ -   form a Cauchy cover of the open subspace `c.dom ∩ f⁻¹ d.dom` ({smoothIn-whole}), for example, if `d.dom` is the whole of {N} ({smoothIn-global}).
+ -
+ -   Main results:
+ -   * {smoothIn-locally}, {smoothIn-local}: smoothness is a local property, and it can be checked on covers by compatible charts.
+ -   * {smoothMap-id}, {smoothMap-comp}: identity maps and composites are smooth.
+ -}
+
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Function.Meta
+\import Geometry.Manifold.Chart
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.RatherBelow
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+
+-- | A manifold modelled on {B}: a separated cover space with a set of compatible charts that cover it.
+\class Manifold {K : NearTopField} (B : ManifoldModel K) \extends SeparatedCoverSpace {
+  | atlas : Set (Chart B \this)
+  | atlas-cover : isCauchy \lam U => ∃ (c : atlas) (U = c.dom)
+  | atlas-compatible {c d : Chart B \this} : atlas c -> atlas d -> IsCompatible c d
+
+  -- | Every point lies in the domain of a chart.
+  \lemma atlas-point (x : E) : ∃ (c : atlas) (c.dom x)
+    => \case cauchy-cover atlas-cover x \with {
+      | inP (_, inP (c,ca,idp), cx) => inP (c, ca, cx)
+    }
+}
+
+-- | The map {f} is smooth in the charts {c} and {d}, that is, on `c.dom ∩ f⁻¹ T` for every open `T <=< d.dom`.
+\type IsSmoothIn {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) (f : CoverMap M N) : \Prop
+  => \Pi {T : Set N} (To : isOpen T) (w : T <=< d.dom) -> IsSmooth {K} {B.Space} {B'.Space} (c.over (open-inter c.dom-open (f.func-cont To)) meet-left) (\lam x => d.coord (f x.1, <=<_<= w x.2.2))
+
+-- | The map {f} is smooth in all charts.
+\type IsSmoothMap {K : NearTopField} {B B' : ManifoldModel K} (M : Manifold B) (N : Manifold B') (f : CoverMap M N) : \Prop
+  => \Pi {c : Chart B M} {d : Chart B' N} -> M.atlas c -> N.atlas d -> IsSmoothIn c d f
+
+-- | A smooth map between manifolds.
+\record SmoothMap {K : NearTopField} {B B' : ManifoldModel K} (M : Manifold B) (N : Manifold B')
+  | \coerce cover : CoverMap M N
+  | smooth : IsSmoothMap M N cover
+
+-- | Smooth maps are equal if their values are equal.
+\lemma smoothMap-ext {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {f g : SmoothMap M N} (p : \Pi (x : M) -> f.cover x = g.cover x) : f = g
+  => ext SmoothMap { | cover => exts p }
+
+-- | Open sets rather below domains of a Cauchy cover by open sets form a Cauchy cover.
+\lemma open-below-cauchy {X : CoverSpace} {C : Set (Set X)} (Cc : isCauchy C) : isCauchy \lam T => \Sigma (isOpen T) (∃ (U : C) (T <=< U))
+  => cauchy-subset (X.Interior-cauchy (isRegular Cc)) \lam {_} (inP (T, inP (U,CU,T<=<U), idp)) => (X.interior {T}, inP $ later (U, CU, <=<-right X.Interior-sub T<=<U))
+
+{- | The map {f} is smooth on an open set {W} in some charts `c'` and `d'` compatible with {c} and {d},
+ -   and the image of {W} is rather below the domain of `d'`.
+ -}
+\type IsSmoothPatch {K : NearTopField} {B B' : ManifoldModel K} (B1 B1' : ManifoldModel K) {M N : CoverSpace} (f : CoverMap M N) (c : Chart B M) (d : Chart B' N) (W : Set M) : \Prop
+  => ∃ (Wo : isOpen W) (c' : Chart B1 M) (IsCompatible c c') (d' : Chart B1' N) (IsCompatible d' d) (Wc : W ⊆ c'.dom) (T : Set N) (w : T <=< d'.dom) (WT : \Pi {x : M} -> W x -> T (f x))
+       (IsSmooth {K} {B1.Space} {B1'.Space} (c'.over Wo Wc) (\lam x => d'.coord (f x.1, <=<_<= w (WT x.2))))
+  \where {
+    -- | If {f} is smooth in compatible charts {c'} and {d'}, then the sets `c'.dom ∩ f⁻¹ T` for `T <=< d'.dom` are smooth patches.
+    \lemma fromSmoothIn {K : NearTopField} {B B' B1 B1' : ManifoldModel K} {M N : CoverSpace} {f : CoverMap M N} {c : Chart B M} {d : Chart B' N}
+                        {c' : Chart B1 M} (cc' : IsCompatible c c') {d' : Chart B1' N} (dd' : IsCompatible d' d) (s : IsSmoothIn c' d' f) {T : Set N} (To : isOpen T) (w : T <=< d'.dom)
+      : IsSmoothPatch B1 B1' f c d (c'.dom ∧ f ^-1 T)
+      => inP (open-inter c'.dom-open (f.func-cont To), c', cc', d', dd', meet-left, T, w, \lam {x} (a : \Sigma (c'.dom x) (T (f x))) => a.2, s To w)
+  }
+
+-- | Smoothness is a local property.
+\lemma smoothIn-locally {K : NearTopField} {B B' B1 B1' : ManifoldModel K} {M N : CoverSpace} {f : CoverMap M N} {c : Chart B M} {d : Chart B' N}
+                        (h : isCauchy \lam W => IsSmoothPatch B1 B1' f c d W) : IsSmoothIn c d f
+  => \lam {T} To w => smooth-openGlue-cover c.dom-open c.coord-fatMap c.coord-nearFar (open-inter c.dom-open (f.func-cont To)) meet-left h (\lam {_} (inP s) => s.1)
+      \lam {W} (inP (Wo,c',cc',d',dd',Wc,T',w',WT,s)) =>
+        \let | Ao => open-inter (open-inter c.dom-open (f.func-cont To)) Wo
+             | Ac {x : M} (a : ((c.dom ∧ f ^-1 T) ∧ W) x) : c.dom x => a.1.1
+             | Ac' {x : M} (a : ((c.dom ∧ f ^-1 T) ∧ W) x) : c'.dom x => Wc a.2
+             | g => openCover-below-lift (open-inter d'.dom-open d.dom-open) (<=<_meet w' w) (f CoverMap.∘ OpenCoverSpace.func Ao) (\lam x => (WT x.2.2, x.2.1.2)) (\lam x => (<=<_<= w' (WT x.2.2), <=<_<= w x.2.1.2))
+        \in smooth-changeChart cc' Ao (\lam {x} a => Ac {x} a) (\lam {x} a => Ac' {x} a) \lam n =>
+              contDiff-comp {K} {B1.Space} {B1'.Space} {B'.Space} {_} {_} {n} {c'.over Ao (\lam {x} a => Ac' {x} a)} {d'.over (open-inter d'.dom-open d.dom-open) meet-left} g
+                (smooth-openInc c'.dom-open {c'.coord} Wo Ao Wc meet-right s n) (dd' n)
+
+-- | Smoothness does not depend on the choice of charts: it can be checked on compatible charts that cover {M} and {N}.
+\lemma smoothIn-local {K : NearTopField} {B B' B1 B1' : ManifoldModel K} {M N : CoverSpace} {C : Set (Chart B1 M)} (Cc : isCauchy \lam U => ∃ (c' : C) (U = c'.dom))
+                      {D : Set (Chart B1' N)} (Dc : isCauchy \lam V => ∃ (d' : D) (V = d'.dom)) {f : CoverMap M N} (s : ∀ {c' : C} {d' : D} (IsSmoothIn c' d' f))
+                      {c : Chart B M} {d : Chart B' N} (Cp : ∀ {c' : C} (IsCompatible c c')) (Dp : ∀ {d' : D} (IsCompatible d' d)) : IsSmoothIn c d f
+  => smoothIn-locally {K} {B} {B'} {B1} {B1'} $ cauchy-subset (cauchy-inter Cc (f.func-cover (open-below-cauchy Dc))) \lam {_} (inP (_, _, inP (c',Cc',idp), inP (T, (To, inP (_, inP (d',Dd',idp), w)), idp), idp)) =>
+      later $ IsSmoothPatch.fromSmoothIn {K} {B} {B'} {B1} {B1'} {M} {N} {f} {c} {d} {c'} (Cp Cc') {d'} (Dp Dd') (s Cc' Dd') To w
+
+-- | The composite of smooth maps is smooth in the given charts if the charts of {D} cover the middle space.
+\lemma smoothIn-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {M N P : CoverSpace} {c : Chart B M} {e : Chart B' P} {D : Set (Chart B1 N)} (Dc : isCauchy \lam V => ∃ (d : D) (V = d.dom))
+                     {f : CoverMap M N} (sf : ∀ {d : D} (IsSmoothIn c d f)) {g : CoverMap N P} (sg : ∀ {d : D} (IsSmoothIn d e g)) : IsSmoothIn c e (g CoverMap.∘ f)
+  => \lam {T} To w => smooth-openGlue-cover c.dom-open c.coord-fatMap c.coord-nearFar (open-inter c.dom-open (f.func-cont (g.func-cont To))) meet-left
+      {_} {\lam W => ∃ (d : D) (S : Set N) (isOpen S) (S <=< d.dom) (Z : Set P) (isOpen Z) (T' : Set P) (isOpen T') (T ∧ Z <=< T') (T' <=< e.dom) (W = f ^-1 (S ∧ g ^-1 Z))}
+      (cauchy-subset (f.func-cover (cauchy-inter (open-below-cauchy Dc) (g.func-cover (<=<-local-inter w)))) \lam {_} (inP (_, inP (S, _, (So, inP (_, inP (d,Dd,idp), v)), inP (Z, (Zo, inP (T',T'o,w1,w2)), idp), idp), idp)) =>
+        inP $ later (d, Dd, S, So, v, Z, Zo, T', T'o, w1, w2, idp))
+      (\lam {_} (inP (_,_,S,So,_,Z,Zo,_,_,_,_,idp)) => f.func-cont (open-inter So (g.func-cont Zo)))
+      \lam {_} (inP (d,Dd,S,So,v,Z,Zo,T',T'o,w1,w2,idp)) n =>
+        \let | Ao => open-inter (open-inter c.dom-open (f.func-cont (g.func-cont To))) (f.func-cont (open-inter So (g.func-cont Zo)))
+             | Ac {x : M} (a : ((c.dom ∧ f ^-1 (g ^-1 T)) ∧ f ^-1 (S ∧ g ^-1 Z)) x) : c.dom x => a.1.1
+             | Do => open-inter d.dom-open (g.func-cont T'o)
+             | h => openCover-below-lift Do (<=<_meet v (<=<_^-1 {_} {_} {g} w1)) (f CoverMap.∘ OpenCoverSpace.func Ao) (\lam x => (x.2.2.1, (x.2.1.2, x.2.2.2))) (\lam x => (<=<_<= v x.2.2.1, <=<_<= w1 (x.2.1.2, x.2.2.2)))
+        \in contDiff-comp {K} {B.Space} {B1.Space} {B'.Space} {_} {_} {n} {c.over Ao (\lam {x} a => Ac {x} a)} {d.over Do meet-left} h
+              (smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open (f.func-cont So)) Ao meet-left (\lam {x} a => (a.1.1, a.2.1)) (sf Dd So v) n) (sg Dd T'o w2 n)
+
+-- | The identity map is smooth in compatible charts.
+\lemma smoothIn-id {K : NearTopField} {B B' : ManifoldModel K} {M : CoverSpace} {c : Chart B M} {d : Chart B' M} (cd : IsCompatible c d) : IsSmoothIn c d CoverMap.id
+  => \lam {T} To w => smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open d.dom-open) (open-inter c.dom-open To) meet-left (\lam {x} a => (a.1, <=<_<= w a.2)) cd
+
+\func smoothMap-id {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} : SmoothMap M M \cowith
+  | cover => CoverMap.id
+  | smooth {c} {d} ca da => smoothIn-id {K} {B} {B} {M} {c} {d} (atlas-compatible ca da)
+
+\func smoothMap-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {M : Manifold B} {N : Manifold B1} {P : Manifold B'} (g : SmoothMap N P) (f : SmoothMap M N) : SmoothMap M P \cowith
+  | cover => g.cover CoverMap.∘ f.cover
+  | smooth ca ea => smoothIn-comp N.atlas-cover (\lam da => f.smooth ca da) (\lam da => g.smooth da ea)
+
+-- | Smoothness of a map between manifolds can be checked on covers by compatible charts.
+\lemma smoothMap-local {K : NearTopField} {B B' B1 B1' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {C : Set (Chart B1 M)} (Cc : isCauchy \lam U => ∃ (c' : C) (U = c'.dom))
+                       (Cp : ∀ {c : M.atlas} {c' : C} (IsCompatible c c')) {D : Set (Chart B1' N)} (Dc : isCauchy \lam V => ∃ (d' : D) (V = d'.dom)) (Dp : ∀ {d : N.atlas} {d' : D} (IsCompatible d' d))
+                       {f : CoverMap M N} (s : ∀ {c' : C} {d' : D} (IsSmoothIn c' d' f)) : IsSmoothMap M N f
+  => \lam {c} {d} ca da => smoothIn-local {K} {B} {B'} {B1} {B1'} {M} {N} {C} Cc {D} Dc {f} s {c} {d} (Cp ca) (Dp da)
+
+-- | Smoothness on the whole of `c.dom ∩ f⁻¹ d.dom`.
+\type IsSmoothOnWhole {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) (f : CoverMap M N) : \Prop
+  => IsSmooth {K} {B.Space} {B'.Space} (c.over (open-inter c.dom-open (f.func-cont d.dom-open)) meet-left) (\lam x => d.coord (f x.1, x.2.2))
+
+\lemma smoothIn-fromWhole {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} {c : Chart B M} {d : Chart B' N} {f : CoverMap M N} (s : IsSmoothOnWhole c d f) : IsSmoothIn c d f
+  => \lam {T} To w => smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open (f.func-cont d.dom-open)) (open-inter c.dom-open (f.func-cont To)) meet-left (\lam {x} a => (a.1, <=<_<= w a.2)) s
+
+-- | {IsSmoothIn} implies {IsSmoothOnWhole} if the preimages of the open sets rather below the domain of {d} form a Cauchy cover.
+\lemma smoothIn-whole {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} {c : Chart B M} {d : Chart B' N} {f : CoverMap M N}
+                      (h : isCauchy {OpenCoverSpace (open-inter c.dom-open (f.func-cont d.dom-open))} \lam W => ∃ (T : Set N) (isOpen T) (T <=< d.dom) (W = \lam x => T (f x.1)))
+                      (s : IsSmoothIn c d f) : IsSmoothOnWhole c d f
+  => \let Ao => open-inter c.dom-open (f.func-cont d.dom-open)
+     \in \lam n => smooth-openGlue c.dom-open c.coord-fatMap c.coord-nearFar Ao meet-left h (\lam {_} (inP (T,To,_,idp)) => openInc.restrict-open Ao (f.func-cont To)) (\lam {_} (inP (T,To,w,idp)) =>
+          smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open (f.func-cont To)) (extend-open Ao (openInc.restrict-open Ao (f.func-cont To))) meet-left (\lam {x} a => (a.1.1, a.2)) (s To w)) n
+
+-- | If {d} is defined on the whole of {N}, then {IsSmoothIn} is equivalent to {IsSmoothOnWhole}.
+\lemma smoothIn-global {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} {c : Chart B M} {d : Chart B' N} (dt : \Pi (y : N) -> d.dom y) {f : CoverMap M N}
+  : IsSmoothIn c d f <-> IsSmoothOnWhole c d f
+  => (smoothIn-whole $ top-cauchy {OpenCoverSpace (open-inter c.dom-open (f.func-cont d.dom-open))} $ inP $ later (top, open-top, <=<-left <=<_top \lam {y} _ => dt y, idp), smoothIn-fromWhole)

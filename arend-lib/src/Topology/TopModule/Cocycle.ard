@@ -1,0 +1,159 @@
+{- | Topological modules of compatible families.
+ -
+ -   * {ModuleCocycle}: a family of continuous linear automorphisms `trans i j : E -> E` with `trans i i = id` and `trans j k ∘ trans i j = trans i k`.
+ -   * {CocycleSection}: a family of vectors `v_i` with `trans i j v_i = v_j`.
+ -   * {CocycleModule}: compatible families form a Hausdorff topological module if the set of indices is inhabited.
+ -     For every index {i}, the map `v ↦ v_i` is an isomorphism to {E} ({cocycle-comp}, {cocycle-lift}).
+ -   * {CocycleMap}, {CocycleMap.func}: maps between modules of compatible families given by compatible families of continuous linear maps.
+ -     They are linear ({cocycleMap-linear}) and continuous ({cocycleMap-cont}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.TopModule
+\import Topology.TopRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open ContMap
+
+-- | A cocycle of continuous linear automorphisms of {E}.
+\record ModuleCocycle {K : TopRing} (E : HausdorffTopLModule K) (J : \Set)
+  | trans : J -> J -> LinearMap E E
+  | trans-cont (i j : J) : ContMap E E (trans i j)
+  | trans-id {i : J} {v : E} : trans i i v = v
+  | trans-comp {i j k : J} {v : E} : trans j k (trans i j v) = trans i k v
+
+-- | A family of vectors compatible with a cocycle.
+\record CocycleSection {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} (T : ModuleCocycle E J)
+  | comp : J -> E
+  | comp-trans {i j : J} : T.trans i j (comp i) = comp j
+
+\lemma cocycleSection-ext {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} {T : ModuleCocycle E J} {s t : CocycleSection T} (i : J) (p : s.comp i = t.comp i) : s = t
+  => ext CocycleSection { | comp => ext \lam j => inv s.comp-trans *> pmap (T.trans i j) p *> t.comp-trans }
+
+-- | The family with the given value at an index.
+\func cocycle-lift {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} (T : ModuleCocycle E J) (i : J) (v : E) : CocycleSection T \cowith
+  | comp j => T.trans i j v
+  | comp-trans => T.trans-comp
+
+\lemma cocycle-lift_comp {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} {T : ModuleCocycle E J} (i : J) (s : CocycleSection T) : cocycle-lift T i (s.comp i) = s
+  => cocycleSection-ext i T.trans-id
+
+\lemma cocycle-lift_trans {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} {T : ModuleCocycle E J} (i j : J) (v : E) : cocycle-lift T j (T.trans i j v) = cocycle-lift T i v
+  => ext CocycleSection { | comp => ext \lam k => T.trans-comp }
+
+-- | The topology in which `v ↦ v_i` is a homeomorphism for every `i`.
+\func CocycleTopSpace {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} (T : ModuleCocycle E J) : TopSpace (CocycleSection T) \cowith
+  | isOpen U => \Pi (i : J) -> E.isOpen \lam v => U (cocycle-lift T i v)
+  | open-top _ => open-top
+  | open-inter Uo Vo i => open-inter (Uo i) (Vo i)
+  | open-Union {S} So i => E.cover-open {\lam v => Set.Union S (cocycle-lift T i v)} \lam {v} => \case __ \with {
+    | inP (U,SU,Uv) => inP (_, So SU i, Uv, \lam {w} Uw => inP (U,SU,Uw))
+  }
+
+\lemma cocycle-lift-cont {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} {T : ModuleCocycle E J} (i : J) : ContMap E (CocycleTopSpace T) (cocycle-lift T i) \cowith
+  | func-cont Uo => Uo i
+
+\lemma cocycle-comp-cont {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} {T : ModuleCocycle E J} (i : J) : ContMap (CocycleTopSpace T) E (\lam s => s.comp i) \cowith
+  | func-cont Uo j => ContMap.func-cont {T.trans-cont j i} Uo
+
+-- | Compatible families form a topological module.
+\func CocycleTopLModule {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} (T : ModuleCocycle E J) (i0 : ∃ J) : TopLModule K (CocycleSection T) \cowith
+  | TopSpace => CocycleTopSpace T
+  | zro => \new CocycleSection { | comp _ => 0 | comp-trans => AddGroupHom.func-zro {T.trans _ _} }
+  | + s t => \new CocycleSection { | comp i => s.comp i + t.comp i | comp-trans => LinearMap.func-+ {T.trans _ _} *> pmap2 (+) s.comp-trans t.comp-trans }
+  | zro-left => ext CocycleSection { | comp => ext \lam _ => zro-left }
+  | +-assoc => ext CocycleSection { | comp => ext \lam _ => +-assoc }
+  | +-comm => ext CocycleSection { | comp => ext \lam _ => +-comm }
+  | negative s => \new CocycleSection { | comp i => negative (s.comp i) | comp-trans => AddGroupHom.func-negative {T.trans _ _} *> pmap negative s.comp-trans }
+  | negative-left => ext CocycleSection { | comp => ext \lam _ => negative-left }
+  | *c a s => \new CocycleSection { | comp i => a *c s.comp i | comp-trans => LinearMap.func-*c {T.trans _ _} *> pmap (a *c) s.comp-trans }
+  | *c-assoc => ext CocycleSection { | comp => ext \lam _ => *c-assoc }
+  | *c-ldistr => ext CocycleSection { | comp => ext \lam _ => *c-ldistr }
+  | *c-rdistr => ext CocycleSection { | comp => ext \lam _ => *c-rdistr }
+  | ide_*c => ext CocycleSection { | comp => ext \lam _ => ide_*c }
+  | +-cont => \case i0 \with {
+    | inP i => transport (ContMap (ProductTopSpace (CocycleTopSpace T) (CocycleTopSpace T)) (CocycleTopSpace T)) (ext \lam s => cocycleSection-ext i T.trans-id) $
+        cocycle-lift-cont i ∘ E.+-cont ∘ ProductTopSpace.tuple (cocycle-comp-cont i ∘ ProductTopSpace.proj1) (cocycle-comp-cont i ∘ ProductTopSpace.proj2)
+  }
+  | *c-cont => \case i0 \with {
+    | inP i => transport (ContMap (ProductTopSpace K (CocycleTopSpace T)) (CocycleTopSpace T)) (ext \lam s => cocycleSection-ext i T.trans-id) $
+        cocycle-lift-cont i ∘ E.*c-cont ∘ ProductTopSpace.tuple ProductTopSpace.proj1 (cocycle-comp-cont i ∘ ProductTopSpace.proj2)
+  }
+
+-- | The components of compatible families are linear.
+\func cocycle-comp-linear {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} {T : ModuleCocycle E J} (i0 : ∃ J) (i : J) : LinearMap (CocycleTopLModule T i0) E (\lam s => s.comp i) \cowith
+  | func-+ => idp
+  | func-*c => idp
+
+-- | The module of compatible families is Hausdorff.
+\func CocycleModule {K : TopRing} {E : HausdorffTopLModule K} {J : \Set} (T : ModuleCocycle E J) (i0 : ∃ J) : HausdorffTopLModule K (CocycleSection T) \cowith
+  | TopLModule => CocycleTopLModule T i0
+  | isHausdorff p => \case i0 \with {
+    | inP i => cocycleSection-ext i $ E.isHausdorff \lam Uo Vo Ux Vy => \case p (ContMap.func-cont {cocycle-comp-cont i} Uo) (ContMap.func-cont {cocycle-comp-cont i} Vo) Ux Vy \with {
+      | inP (s,q) => inP (s.comp i, q)
+    }
+  }
+
+{- | A map between modules of compatible families given by continuous linear maps `maps w : E -> E'` for some pairs of indices.
+ -   A pair of indices may have several witnesses, but the maps do not depend on them.
+ -}
+\record CocycleMap {K : TopRing} {E E' : HausdorffTopLModule K} {J J' : \Set} (T : ModuleCocycle E J) (T' : ModuleCocycle E' J') {
+  | wit : J -> J' -> \Set
+  | wit-exists (j : J') : ∃ (i : J) (wit i j)
+  | maps {i : J} {j : J'} : wit i j -> LinearMap E E'
+  | maps-cont {i : J} {j : J'} (w : wit i j) : ContMap E E' (maps w)
+  | maps-trans {i i' : J} {j j' : J'} (w : wit i j) (w' : wit i' j') {v : E} : maps w' (T.trans i i' v) = T'.trans j j' (maps w v)
+
+  \lemma maps-const (s : CocycleSection T) {j : J'} (p p' : \Sigma (i : J) (wit i j)) : maps p.2 (s.comp p.1) = maps p'.2 (s.comp p'.1)
+    => inv $ pmap (maps p'.2) (inv s.comp-trans) *> maps-trans p.2 p'.2 *> T'.trans-id
+
+  \func func (s : CocycleSection T) : CocycleSection T' \cowith
+    | comp j => (TruncP.rec-set (wit-exists j) (\lam p => maps p.2 (s.comp p.1)) (maps-const s)).1
+    | comp-trans {j} {j'} => \case wit-exists j, wit-exists j' \with {
+      | inP (i,w), inP (i',w') => pmap (T'.trans j j') (func-eval' w) *> inv (maps-trans w w') *> pmap (maps w') s.comp-trans *> inv (func-eval' w')
+    }
+    \where
+      \lemma func-eval' {s : CocycleSection T} {i : J} {j : J'} (w : wit i j) : (TruncP.rec-set (wit-exists j) (\lam p => maps p.2 (s.comp p.1)) (maps-const s)).1 = maps w (s.comp i)
+        => \case (TruncP.rec-set (wit-exists j) (\lam p => maps p.2 (s.comp p.1)) (maps-const s)).2 \with {
+          | inP (p,q) => inv q *> maps-const s p (i,w)
+        }
+}
+
+-- | The value of a map of modules of compatible families can be computed for any pair of indices.
+\lemma cocycleMap-comp {K : TopRing} {E E' : HausdorffTopLModule K} {J J' : \Set} {T : ModuleCocycle E J} {T' : ModuleCocycle E' J'} (f : CocycleMap T T') {i : J} {j : J'} (w : f.wit i j) (s : CocycleSection T)
+  : CocycleSection.comp {f.func s} j = f.maps w (s.comp i)
+  => CocycleMap.func.func-eval' {f} w
+
+-- | Maps between modules of compatible families are linear and continuous.
+\func cocycleMap-linear {K : TopRing} {E E' : HausdorffTopLModule K} {J J' : \Set} {T : ModuleCocycle E J} {T' : ModuleCocycle E' J'} (f : CocycleMap T T') (i0 : ∃ J) (j0 : ∃ J')
+  : LinearMap (CocycleModule T i0) (CocycleModule T' j0) f.func \cowith
+  | func-+ {s} {t} => \case j0 \with {
+    | inP j => \case f.wit-exists j \with {
+      | inP (i,w) => cocycleSection-ext j $ cocycleMap-comp f w _ *> LinearMap.func-+ {f.maps w} *> inv (pmap2 (+) (cocycleMap-comp f w s) (cocycleMap-comp f w t))
+    }
+  }
+  | func-*c {a} {s} => \case j0 \with {
+    | inP j => \case f.wit-exists j \with {
+      | inP (i,w) => cocycleSection-ext j $ cocycleMap-comp f w _ *> LinearMap.func-*c {f.maps w} *> inv (pmap (a *c) (cocycleMap-comp f w s))
+    }
+  }
+
+\lemma cocycleMap-cont {K : TopRing} {E E' : HausdorffTopLModule K} {J J' : \Set} {T : ModuleCocycle E J} {T' : ModuleCocycle E' J'} (f : CocycleMap T T') (i0 : ∃ J) (j0 : ∃ J')
+  : ContMap (CocycleModule T i0) (CocycleModule T' j0) f.func
+  => \case j0 \with {
+    | inP j => \case f.wit-exists j \with {
+      | inP (i,w) => transport (ContMap (CocycleTopSpace T) (CocycleTopSpace T')) (ext \lam s => cocycleSection-ext j $ T'.trans-id *> inv (cocycleMap-comp f w s)) $
+          cocycle-lift-cont j ∘ f.maps-cont w ∘ cocycle-comp-cont i
+    }
+  }

@@ -129,6 +129,29 @@
         }
       }
 
+-- | A version of {<=<-local-ball} for subspaces of metric spaces.
+\lemma coverSub-local-ball {X : ExPseudoMetricSpace} {Q : Set X} {V S : Set (Total Q)} (V<=<S : V <=< {CoverSub Q} S)
+  : ∃ (D : isCauchy {CoverSub Q}) ∀ {W : D} ∃ (eps : Rat) (0 < eps) ∀ {y : V ∧ W} {z : Total Q} (OBall eps y.1 z.1) (S z)
+  => inP (_, PrecoverTransfer.makeCauchy {Total Q} {X} {__.1} (X.<=*-cauchy-regular (unfolds in V<=<S)), \lam {_} (inP (W, inP (U, inP (U',g,p), W<=*U), idp)) => \case <=*-ball W<=*U \with {
+    | inP (eps,eps>0,h) => inP (eps, eps>0, \lam {y} (Vy,Wy) {z} yz => g (y, (Vy, p $ h Wy (OBall-center eps>0))) (p $ h Wy yz))
+  })
+
+{- | An open subset {U} of a subspace {Q} of a metric space has a Cauchy cover by sets of diameter less than `eps`
+ -   such that {U} contains the ball in {Q} of radius `eps` around every point of the set.
+ -}
+\lemma coverSub-ball-pieces {X : ExPseudoMetricSpace} {Q : Set X} {U : Set (Total Q)} (Uo : isOpen {CoverSub Q} U)
+  : isCauchy {OpenCoverSpace {CoverSub Q} Uo} \lam M => ∃ (eps : Rat) (0 < eps) (∀ {x : M} {z : Total Q} (OBall eps x.1.1 z.1) (U z)) ∀ {x y : M} (OBall eps x.1.1 y.1.1)
+  => \let O => OpenCoverSpace {CoverSub Q} Uo
+     \in cauchy-glue-refine {O} (OpenCoverSpace.makeBasicCover {CoverSub Q} {U} $ byRight $ regular-closure-extends (regular-closure idp) idp) \lam {_} (inP (V, inP (_,idp,V<=<U), idp)) =>
+      \case coverSub-local-ball V<=<U \with {
+        | inP (D,Dc,h) => cauchy-glue-refine {O} ((OpenCoverSpace.func {CoverSub Q} Uo).func-cover Dc) \lam {_} (inP (W,DW,idp)) => \case h DW \with {
+          | inP (eps,eps>0,g) => cauchy-subset {O} ((CoverTransfer-map {Total Q} {X} __.1 CoverMap.∘ OpenCoverSpace.func {CoverSub Q} Uo).func-cover $ X.makeCauchy $ X.metricUniform {eps * ratio 1 2} positivity) \lam {_} (inP (_, inP (e,idp), idp)) =>
+              inP $ later (restrict W ∧ (\lam x => OBall (eps * ratio 1 2) e x.1.1),
+                inP $ later (restrict V ∧ (restrict W ∧ (\lam x => OBall (eps * ratio 1 2) e x.1.1)),
+                  inP (eps, eps>0, \lam {x} s {z} d => g (s.1,s.2.1) d, \lam {x} {y} s t => X.halving1/2 {x.1.1} {e} {y.1.1} s.2.2 t.2.2), <=-refl), <=-refl)
+        }
+      }
+
 -- | A cover map whose image lies in a set uniformly rather below an open set {U} factors through {OpenCoverSpace}.
 \func openCover-lift {X : CoverSpace} {Y : UniformSpace} {U T : Set Y} (Uo : isOpen U) (w : T <=* U) (g : CoverMap X Y) (gT : \Pi (x : X) -> T (g x))
   : CoverMap X (OpenCoverSpace Uo) (\lam x => (g x, <=<_<= (<=*_<=< w) (gT x))) \cowith

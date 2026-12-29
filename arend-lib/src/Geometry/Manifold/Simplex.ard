@@ -1,0 +1,208 @@
+{- | Simplices are manifolds with corners.
+ -
+ -   * {OrthantModel}: the model given by the orthant `[0,∞)ⁿ` in `ℝⁿ`.
+ -   * {Simplex}: the simplex `Δⁿ` consists of points `x` of `ℝⁿ⁺¹` such that `x_i >= 0` and `Σ x_i = 1`.
+ -   * {simplexChart}: the chart on `{ x_i > 0 }` that forgets the coordinate `x_i`; its image is `{ y | Σ y_j < 1 }`.
+ -   * {SimplexManifold}: the simplex as a manifold with these charts.
+ -
+ -   The charts are restrictions of globally defined maps: the map `x ↦ (x_j)_{j ≠ i}` from the simplex to the orthant
+ -   has a left inverse {fromOrthant}, which maps `y` to `(m - Σ y, y) / m`, where `m = max(1, Σ y)`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Array
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.FatSet
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Functions
+\import Topology.NormedAbGroup.Real.Inverse
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopModule.RealN
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Set
+
+-- | The model of manifolds with corners given by the orthant `[0,∞)ⁿ`.
+\func OrthantModel (n : Nat) : ManifoldModel RealValuedField \cowith
+  | Space => RealNModule n
+  | region => Box {Real} {n} \lam _ x => 0 <= x
+  | region-fat => box-fat {RealNormed} {n} {\lam _ x => 0 <= x} (\lam _ => orthant-fat.halfLine-fat)
+
+-- | The simplex.
+\func Simplex (n : Nat) (x : Array Real (suc n)) : \Prop
+  => \Sigma (\Pi (j : Fin (suc n)) -> 0 <= x j) (RealAbGroup.BigSum x = 1)
+
+\func SimplexSpace (n : Nat) : SeparatedCoverSpace (Total (Simplex n)) \cowith
+  | CoverSpace => CoverSub {RealNModule (suc n)} (Simplex n)
+  | isSeparatedCoverSpace c => Separated-char.fromInj {CoverSub {RealNModule (suc n)} (Simplex n)} {RealNModule (suc n)} (CoverTransfer-map __.1) (\lam p => ext p) c
+
+-- | The point of the orthant obtained by forgetting a coordinate.
+\func toOrthant {n : Nat} (i : Fin (suc n)) (x : Total (Simplex n)) : Total (ManifoldModel.region {OrthantModel n})
+  => (skip x.1 i, \lam j => transportInv (0 <=) (skip-sface x.1 i j) (x.2.1 (sface i j)))
+
+\lemma toOrthant-cover {n : Nat} (i : Fin (suc n)) : CoverMap (SimplexSpace n) (ManifoldModel.Region {OrthantModel n}) (toOrthant i)
+  => CoverTransfer-univ {SimplexSpace n} {RealNModule n} {Total (ManifoldModel.region {OrthantModel n})} (toOrthant i) __.1 (realN-skip i CoverMap.∘ simplexInc)
+
+-- | The inclusion of the simplex.
+\lemma simplexInc {n : Nat} : CoverMap (SimplexSpace n) (RealNModule (suc n)) __.1
+  => CoverTransfer-map {Total (Simplex n)} {RealNModule (suc n)} __.1
+
+\lemma skip-sum {n : Nat} (i : Fin (suc n)) (x : Total (Simplex n)) : RealAbGroup.BigSum (skip x.1 i) = 1 - x.1 i
+  => \have p : x.1 i + RealAbGroup.BigSum (skip x.1 i) = 1 => inv BigSum_insert *> RealAbGroup.BigSum-ext {suc n} {insert (x.1 i) (skip x.1 i) i} {x.1} (\lam j => insert_skip-same j) *> x.2.2
+     \in linarith
+
+-- | The denominator `max(1, Σ y)`.
+\func denom {n : Nat} (y : Array Real n) : Real
+  => 1 ∨ RealAbGroup.BigSum y
+
+\lemma denom>=1 {n : Nat} {y : Array Real n} : 1 <= denom y
+  => join-left {_} {(1 : Real)} {RealAbGroup.BigSum y}
+
+\lemma denom>=sum {n : Nat} {y : Array Real n} : RealAbGroup.BigSum y <= denom y
+  => join-right
+
+\lemma denom_1 {n : Nat} {y : Array Real n} (p : RealAbGroup.BigSum y <= 1) : denom y = 1
+  => <=-antisymmetric (join-univ <=-refl p) denom>=1
+
+\lemma denom_sub {n : Nat} {y : Array Real n} (p : RealAbGroup.BigSum y <= 1) : denom y - RealAbGroup.BigSum y = 1 - RealAbGroup.BigSum y
+  => pmap (\lam d => d - RealAbGroup.BigSum y) (denom_1 p)
+
+\func denomInv {n : Nat} (y : Array Real n) : Real
+  => RealField.pinv (denom y) (RealAbGroup.zro<ide <∘l denom>=1)
+
+\lemma denomInv-left {n : Nat} {y : Array Real n} : denomInv y * denom y = 1
+  => RealField.pinv-left _
+
+\lemma denomInv>0 {n : Nat} {y : Array Real n} : 0 < denomInv y
+  => RealField.pinv>0 _
+
+\lemma denomInv_1 {n : Nat} {y : Array Real n} (p : RealAbGroup.BigSum y <= 1) : denomInv y = 1
+  => inv RealField.ide-right *> pmap (_ *) (inv (denom_1 p)) *> denomInv-left
+
+-- | The left inverse of {toOrthant}.
+\func fromOrthant {n : Nat} (i : Fin (suc n)) (y : Total (ManifoldModel.region {OrthantModel n})) : Total (Simplex n)
+  => (\lam j => denomInv y.1 * insert (denom y.1 - RealAbGroup.BigSum y.1) y.1 i j,
+      (\lam j => RealField.<=_*_positive_positive (<=-less denomInv>0) $ insert-elim (0 <=) (linarith denom>=sum) y.2 j,
+       inv (RealField.BigSum-ldistr {denomInv y.1} {insert (denom y.1 - RealAbGroup.BigSum y.1) y.1 i}) *> pmap (_ *) (BigSum_insert *> linarith) *> denomInv-left))
+
+\lemma fromOrthant-cover {n : Nat} (i : Fin (suc n)) : CoverMap (ManifoldModel.Region {OrthantModel n}) (SimplexSpace n) (fromOrthant i)
+  => \let | R => ManifoldModel.Region {OrthantModel n}
+          | inc : CoverMap R (RealNModule n) __.1 => ManifoldModel.regionInc {OrthantModel n}
+          | sumc : CoverMap R RealNormed (\lam y => RealAbGroup.BigSum y.1) => realN-sum CoverMap.∘ inc
+          | dc : CoverMap R RealNormed (\lam y => denom y.1) => real-join-uniform CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (1 : Real)) sumc
+          | ic : CoverMap R RealNormed (\lam y => denomInv y.1) => pinv-coverMap dc RealAbGroup.zro<ide (\lam y => denom>=1 {n} {y.1})
+          | insc => realN-insert (subtract-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple dc sumc) inc i
+     \in CoverTransfer-univ {R} {RealNModule (suc n)} {Total (Simplex n)} (fromOrthant i) __.1 $
+          TopLModule.*c-cover {RealNModule (suc n)} CoverMap.∘ ProductCoverSpace.tuple ic insc
+
+-- | The chart on the set of points with a positive `i`-th coordinate.
+\func simplexChart {n : Nat} (i : Fin (suc n)) : Chart (OrthantModel n) (SimplexSpace n) \cowith
+  | dom x => 0 < x.1 i
+  | dom-open => dom-isOpen i
+  | image y => RealAbGroup.BigSum y.1 < 1
+  | image-open => image-isOpen
+  | toModel => openCover-local (toOrthant-cover i) (fromOrthant-cover i) (dom-isOpen i) image-isOpen (\lam {x} => to-image i x) (\lam {y} => from-dom' i y) (\lam {x} _ => from-to i x)
+  | fromModel => openCover-local (fromOrthant-cover i) (toOrthant-cover i) image-isOpen (dom-isOpen i) (\lam {y} => from-dom i y) (\lam {x} => to-image' i x) (\lam {y} => to-from i y)
+  | from-to {x} => ext (from-to i x.1)
+  | to-from {y} => ext (to-from i y.1 y.2)
+  \where {
+    \lemma dom-isOpen {n : Nat} (i : Fin (suc n)) : isOpen {SimplexSpace n} (\lam x => 0 < x.1 i)
+      => (realN-proj i CoverMap.∘ simplexInc).func-cont positive-open
+
+    \lemma image-isOpen {n : Nat} : isOpen {ManifoldModel.Region {OrthantModel n}} (\lam y => RealAbGroup.BigSum y.1 < 1)
+      => (realN-sum CoverMap.∘ ManifoldModel.regionInc {OrthantModel n}).func-cont real-below-open
+
+    \lemma to-image {n : Nat} (i : Fin (suc n)) (x : Total (Simplex n)) (p : 0 < x.1 i) : RealAbGroup.BigSum (skip x.1 i) < 1
+      => rewrite (skip-sum i x) linarith
+
+    \lemma to-image' {n : Nat} (i : Fin (suc n)) (x : Total (Simplex n)) (p : RealAbGroup.BigSum (skip x.1 i) < 1) : 0 < x.1 i
+      => \have q => rewrite (skip-sum i x) in p \in linarith
+
+    \lemma from-index {n : Nat} (i : Fin (suc n)) (y : Total (ManifoldModel.region {OrthantModel n})) : (fromOrthant i y).1 i = denomInv y.1 * (denom y.1 - RealAbGroup.BigSum y.1)
+      => pmap (_ *) insert-index
+
+    \lemma from-dom {n : Nat} (i : Fin (suc n)) (y : Total (ManifoldModel.region {OrthantModel n})) (p : RealAbGroup.BigSum y.1 < 1) : 0 < (fromOrthant i y).1 i
+      => transportInv {Real} (0 <) (from-index i y) $ RealField.<_*_positive_positive denomInv>0 $ transportInv (0 <) (denom_sub (<=-less p)) linarith
+
+    \lemma from-dom' {n : Nat} (i : Fin (suc n)) (y : Total (ManifoldModel.region {OrthantModel n})) (p : 0 < (fromOrthant i y).1 i) : RealAbGroup.BigSum y.1 < 1
+      => \have q : RealAbGroup.BigSum y.1 < denom y.1 => \have t => RealField.<_*_positive-cancel-left (<=-less denomInv>0) (transport2 (<) (inv RealField.zro_*-right) (from-index i y) p) \in linarith
+         \in \case RealAbGroup.<-comparison 1 q \with {
+           | byLeft s => s
+           | byRight s => absurd $ <-irreflexive (<_join-univ s q)
+         }
+
+    \lemma sub-sub (a : Real) : 1 - (1 - a) = a
+      => linarith
+
+    \lemma from-to {n : Nat} (i : Fin (suc n)) (x : Total (Simplex n)) : fromOrthant i (toOrthant i x) = x
+      => \have p : RealAbGroup.BigSum (skip x.1 i) <= 1 => rewrite (skip-sum i x) $ linarith (x.2.1 i)
+         \in ext $ arrayExt \lam j => pmap2 (*) (denomInv_1 p) (pmap (\lam z => insert z (skip x.1 i) i j) (denom_sub p *> pmap (\lam (z : Real) => 1 - z) (skip-sum i x) *> sub-sub (x.1 i))) *> RealField.ide-left *> insert_skip-same j
+
+    \lemma to-from {n : Nat} (i : Fin (suc n)) (y : Total (ManifoldModel.region {OrthantModel n})) (p : RealAbGroup.BigSum y.1 < 1) : toOrthant i (fromOrthant i y) = y
+      => ext $ arrayExt \lam j => skip-sface _ i j *> pmap2 (*) (denomInv_1 (<=-less p)) (insert-sface j) *> RealField.ide-left
+  }
+
+-- | The transition maps are affine.
+\lemma simplexChart-compatible {n : Nat} (i j : Fin (suc n)) : IsCompatible (simplexChart i) (simplexChart {n} j)
+  => \let | E => RealNModule n
+          | T : LinearMap E E => \new LinearMap {
+            | func y => skip (insert (negative (RealAbGroup.BigSum y)) y i) j
+            | func-+ {x} {y} => arrayExt \lam k => skip-sface _ j k *> pmap (\lam z => insert z (x + {E} y) i (sface j k)) (pmap negative (RealAbGroup.BigSum_+ {n} {x} {y}) *> RealAbGroup.negative_+ *> RealAbGroup.+-comm)
+                *> insert_zip {Real} {Real} {Real} (+) {n} {_} {_} {x} {y} (sface j k) *> inv (pmap2 (+) (skip-sface _ j k) (skip-sface _ j k))
+            | func-*c {a} {x} => arrayExt \lam k => skip-sface _ j k *> pmap (\lam z => insert z (a *c {E} x) i (sface j k)) (pmap negative (inv RealField.BigSum-ldistr) *> inv RealField.negative_*-right)
+                *> inv (pmap (\lam (l : Array Real (suc n)) => l (sface j k)) (map_insert (a *) {_} {x} {i})) *> inv (pmap (a *) (skip-sface _ j k))
+          }
+          | Tc : CoverMap E E T => realN-skip j CoverMap.∘ realN-insert (negative-topAbMap {RealNormed} CoverMap.∘ realN-sum) CoverMap.id i
+          | e : E => skip (insert 1 (replicate n 0) i) j
+     \in \lam m => contDiff-ext {RealValuedField} {E} {E} {_} {m} {Chart.over {simplexChart i} (open-inter {SimplexSpace n} (simplexChart.dom-isOpen i) (simplexChart.dom-isOpen j)) meet-left}
+          (\lam x => arrayExt \lam k => pmap2 (+) (skip-sface _ j k) (skip-sface _ j k) *> inv (insert_zip {Real} {Real} {Real} (+) {n} {_} {_} {skip x.1.1 i} {replicate n 0} (sface j k)) *> aux i x.1 (sface j k) *> inv (skip-sface _ j k)) (contDiff-+ (contDiff-inc T Tc) (contDiff-const e))
+
+  \where
+    \private \lemma aux {n : Nat} (i : Fin (suc n)) (x : Total (Simplex n)) (k : Fin (suc n))
+      : insert (negative (RealAbGroup.BigSum (skip x.1 i)) + 1) (\lam (j : Fin n) => skip x.1 i j + 0) i k = x.1 k
+      => pmap2 (\lam a (l : Array Real n) => insert a l i k) (pmap (\lam z => negative z + 1) (skip-sum i x) *> linarith) (arrayExt \lam j => RealAbGroup.zro-right) *> insert_skip-same k
+
+-- | The sets `{ x_i > 0 }` cover the simplex.
+\lemma simplexChart-cauchy {n : Nat} : isCauchy {SimplexSpace n} \lam U => ∃ (i : Fin (suc n)) (U = Chart.dom {simplexChart i})
+  => \case realN-small-sum {suc n} RealAbGroup.zro<ide \with {
+    | inP (d,d>0,h) => cauchy-refine {SimplexSpace n} (simplexInc.func-cover $ ArrayCoverSpace.boxCover {suc n} {RealNormed} {\lam _ U => (U = (0 <)) || (U = (`< d))} \lam _ => real-split-cauchy d>0)
+      \lam {_} (inP (_, inP (Us,c,idp), idp)) => \case FinSet.searchFin-or {suc n} {\lam j => Us j = (`< d)} {\lam j => Us j = (0 <)} (\lam j => \case c j \with { | byLeft p => byRight p | byRight p => byLeft p }) \with {
+        | byLeft g => inP (_, inP (0,idp), \lam {x} b => absurd $ <-irreflexive $ transport (`< 1) x.2.2 $ h x.1 \lam j => rewrite (g j) in b j)
+        | byRight (inP (i,p)) => inP (_, inP (i,idp), \lam {x} b => rewrite p in b i)
+      }
+  }
+
+-- | The simplex as a manifold with corners.
+\func SimplexManifold (n : Nat) : Manifold (OrthantModel n) { | SeparatedCoverSpace => SimplexSpace n } \cowith
+  | atlas c => ∃ (i : Fin (suc n)) (c = {Chart (OrthantModel n) (SimplexSpace n)} simplexChart i)
+  | atlas-cover => cauchy-subset {SimplexSpace n} simplexChart-cauchy \lam {_} (inP (i,idp)) => later $ inP (simplexChart i, inP (i,idp), idp)
+  | atlas-compatible {c} {d} (inP (i,p)) (inP (j,q)) => transport2 {Chart (OrthantModel n) (SimplexSpace n)} {Chart (OrthantModel n) (SimplexSpace n)} IsCompatible {simplexChart i} {c} {simplexChart j} {d}
+      (inv {Chart (OrthantModel n) (SimplexSpace n)} p) (inv {Chart (OrthantModel n) (SimplexSpace n)} q) (simplexChart-compatible i j)

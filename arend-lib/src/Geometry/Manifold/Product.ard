@@ -1,0 +1,139 @@
+{- | Products of manifolds.
+ -
+ -   * {ProductModel}, {productChart}: products of models and charts.
+ -   * {ProductManifold}: the product of manifolds. The projections are smooth ({productManifold-proj1}, {productManifold-proj2}),
+ -     and pairs of smooth maps are smooth ({productManifold-tuple}).
+ -}
+
+\import Algebra.Module.LinearMap
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.RatherBelow
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Set
+
+\func ProductModel {K : NearTopField} (B B' : ManifoldModel K) : ManifoldModel K \cowith
+  | Space => ProductHausdorffTopLModule B.Space B'.Space
+  | region => Prod B.region B'.region
+  | region-fat => prod-fat B.region-fat B'.region-fat
+
+-- | The product of charts.
+\func productChart {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) : Chart (ProductModel B B') (ProductCoverSpace M N) \cowith
+  | dom => Prod c.dom d.dom
+  | dom-open => \lam {s} => prodDom-open c d {s}
+  | image => prodImage c d
+  | image-open => prodImage-open c d
+  | toModel => openCover-preimage {ProductCoverSpace B.Region B'.Region} {ManifoldModel.Region {ProductModel B B'}} coverSub-fromProd coverSub-toProd (\lam _ => idp) (\lam _ => idp) (Prod-open {B.Region} {B'.Region} c.image-open d.image-open) (prodImage-open c d) (\lam s => s) (\lam s => s)
+      CoverMap.∘ openCover-prod {B.Region} {B'.Region} c.image-open d.image-open
+      CoverMap.∘ ProductCoverSpace.prod c.toModel d.toModel
+      CoverMap.∘ ProductCoverSpace.tuple (openCover-proj1 c.dom-open d.dom-open) (openCover-proj2 c.dom-open d.dom-open)
+  | fromModel => openCover-prod c.dom-open d.dom-open
+      CoverMap.∘ ProductCoverSpace.prod c.fromModel d.fromModel
+      CoverMap.∘ ProductCoverSpace.tuple (openCover-proj1 {B.Region} {B'.Region} c.image-open d.image-open) (openCover-proj2 {B.Region} {B'.Region} c.image-open d.image-open)
+      CoverMap.∘ openCover-preimage {ManifoldModel.Region {ProductModel B B'}} {ProductCoverSpace B.Region B'.Region} coverSub-toProd coverSub-fromProd (\lam _ => idp) (\lam _ => idp) (prodImage-open c d) (Prod-open {B.Region} {B'.Region} c.image-open d.image-open) (\lam s => s) (\lam s => s)
+  | from-to {x} => ext $ ext (pmap (\lam (z : Total c.dom) => z.1) (c.from-to {x.1.1,x.2.1}), pmap (\lam (z : Total d.dom) => z.1) (d.from-to {x.1.2,x.2.2}))
+  | to-from {y} => ext $ ext $ ext (pmap (\lam (z : Total c.image) => z.1.1) (c.to-from {(y.1.1.1,y.1.2.1),y.2.1}), pmap (\lam (z : Total d.image) => z.1.1) (d.to-from {(y.1.1.2,y.1.2.2),y.2.2}))
+  \where {
+    \lemma prodDom-open {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) : isOpen {ProductCoverSpace M N} (Prod c.dom d.dom)
+      => \lam {s} => Prod-open c.dom-open d.dom-open {s}
+
+    \func prodImage {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) : Set (Total (Prod B.region B'.region))
+      => \lam s => \Sigma (c.image (s.1.1,s.2.1)) (d.image (s.1.2,s.2.2))
+
+    \lemma prodImage-open {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) : isOpen {ManifoldModel.Region {ProductModel B B'}} (prodImage c d)
+      => CoverMap.func-cont {coverSub-toProd} (Prod-open {B.Region} {B'.Region} c.image-open d.image-open)
+  }
+
+-- | A function which is smooth in the first chart and depends only on the first variable is smooth in the product chart.
+\lemma productChart-smooth1 {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} {c : Chart B M} {d : Chart B' N} {A : Set M} (Ao : isOpen A) (Ac : A ⊆ c.dom)
+                            {W : Set (\Sigma M N)} (Wo : isOpen {ProductCoverSpace M N} W) (Wd : W ⊆ Prod c.dom d.dom) (h : CoverMap (OpenCoverSpace {ProductCoverSpace M N} Wo) (OpenCoverSpace Ao)) (p : \Pi (s : Total W) -> (h s).1 = s.1.1)
+                            {Y : TopLModule K} {f : Total A -> Y} (s : IsSmooth (c.over Ao Ac) f) : IsSmooth (Chart.over {productChart c d} Wo Wd) (\lam x => f (h x))
+  => \lam n => contDiff-comp {K} {ProductTopLModule B.Space B'.Space} {B.Space} {Y} {_} {_} {n} {Chart.over {productChart c d} Wo Wd} {c.over Ao Ac} h
+      (contDiff-ext {K} {ProductTopLModule B.Space B'.Space} {B.Space} {_} {n} {Chart.over {productChart c d} Wo Wd} (\lam x => \have q : (x.1.1, (Wd x.2).1) = {Total c.dom} ((h x).1, Ac (h x).2) => ext (inv (p x)) \in pmap (\lam (z : Total c.dom) => c.coord z) q) $
+        contDiff-inc {K} {ProductTopLModule B.Space B'.Space} {B.Space} {_} {n} {Chart.over {productChart c d} Wo Wd} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) ProductCoverSpace.proj1) (s n)
+
+-- | A function which is smooth in the second chart and depends only on the second variable is smooth in the product chart.
+\lemma productChart-smooth2 {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} {c : Chart B M} {d : Chart B' N} {A : Set N} (Ao : isOpen A) (Ad : A ⊆ d.dom)
+                            {W : Set (\Sigma M N)} (Wo : isOpen {ProductCoverSpace M N} W) (Wd : W ⊆ Prod c.dom d.dom) (h : CoverMap (OpenCoverSpace {ProductCoverSpace M N} Wo) (OpenCoverSpace Ao)) (p : \Pi (s : Total W) -> (h s).1 = s.1.2)
+                            {Y : TopLModule K} {f : Total A -> Y} (s : IsSmooth (d.over Ao Ad) f) : IsSmooth (Chart.over {productChart c d} Wo Wd) (\lam x => f (h x))
+  => \lam n => contDiff-comp {K} {ProductTopLModule B.Space B'.Space} {B'.Space} {Y} {_} {_} {n} {Chart.over {productChart c d} Wo Wd} {d.over Ao Ad} h
+      (contDiff-ext {K} {ProductTopLModule B.Space B'.Space} {B'.Space} {_} {n} {Chart.over {productChart c d} Wo Wd} (\lam x => \have q : (x.1.2, (Wd x.2).2) = {Total d.dom} ((h x).1, Ad (h x).2) => ext (inv (p x)) \in pmap (\lam (z : Total d.dom) => d.coord z) q) $
+        contDiff-inc {K} {ProductTopLModule B.Space B'.Space} {B'.Space} {_} {n} {Chart.over {productChart c d} Wo Wd} (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) ProductCoverSpace.proj2) (s n)
+
+-- | Products of compatible charts are compatible.
+\lemma productChart-compatible {K : NearTopField} {B B' B1 B1' : ManifoldModel K} {M N : CoverSpace} {c : Chart B M} {c' : Chart B1 M} (cc' : IsCompatible c c') {d : Chart B' N} {d' : Chart B1' N} (dd' : IsCompatible d d')
+  : IsCompatible (productChart c d) (productChart c' d')
+  => \let | cd => productChart c d
+          | cd' => productChart c' d'
+          | o => open-inter {ProductCoverSpace M N} cd.dom-open cd'.dom-open
+          | e {A : Set M} (Ao : isOpen A) {B : Set N} (Bo : isOpen B) (h : cd.dom ∧ cd'.dom ⊆ Prod A B) => openCover-inclusion {ProductCoverSpace M N} o (\lam {s} => Prod-open Ao Bo {s}) h
+          | co => open-inter c.dom-open c'.dom-open
+          | do => open-inter d.dom-open d'.dom-open
+          | inc => e co do (\lam {s} (a : \Sigma (\Sigma (c.dom s.1) (d.dom s.2)) (\Sigma (c'.dom s.1) (d'.dom s.2))) => ((a.1.1,a.2.1),(a.1.2,a.2.2)))
+     \in \lam n => contDiff-pair {K} {Space {ProductModel B B'}} {B1.Space} {B1'.Space} {_} {n} {cd.over o meet-left}
+          (productChart-smooth1 co meet-left o meet-left (openCover-proj1 co do CoverMap.∘ inc) (\lam _ => idp) cc' n)
+          (productChart-smooth2 do meet-left o meet-left (openCover-proj2 co do CoverMap.∘ inc) (\lam _ => idp) dd' n)
+  \where \open ManifoldModel
+
+-- | The product of manifolds.
+\func ProductManifold {K : NearTopField} {B B' : ManifoldModel K} (M : Manifold B) (N : Manifold B') : Manifold (ProductModel B B') { | SeparatedCoverSpace => ProductSeparatedCoverSpace M N } \cowith
+  | atlas e => ∃ (c : M.atlas) (d : N.atlas) (e = {Chart (ProductModel B B') (ProductCoverSpace M N)} productChart c d)
+  | atlas-cover => cauchy-subset {ProductCoverSpace M N} (ProductCoverSpace.prodCover M.atlas-cover N.atlas-cover) \lam {_} (inP (_, inP (c,ca,idp), _, inP (d,da,idp), idp)) =>
+      inP $ later (productChart c d, inP (c,ca,d,da,idp), idp)
+  | atlas-compatible {e} {e'} (inP (c,ca,d,da,p)) (inP (c',c'a,d',d'a,p')) =>
+      \let C => Chart (ProductModel B B') (ProductCoverSpace M N)
+      \in transport2 {C} {C} IsCompatible {productChart c d} {e} {productChart c' d'} {e'} (inv {C} p) (inv {C} p') $
+            productChart-compatible {K} {B} {B'} {B} {B'} {M} {N} {c} {c'} (M.atlas-compatible {c} {c'} ca c'a) {d} {d'} (N.atlas-compatible {d} {d'} da d'a)
+
+\func productManifold-proj1 {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} : SmoothMap (ProductManifold M N) M \cowith
+  | cover => ProductCoverSpace.proj1
+  | smooth {e} {c'} (inP (c,ca,d,da,p)) c'a => transportInv {Chart (ProductModel B B') (ProductCoverSpace M N)} (IsSmoothIn __ c' ProductCoverSpace.proj1) p \lam {T} To w =>
+      \let | cd => productChart c d
+           | co => open-inter c.dom-open c'.dom-open
+           | o => open-inter {ProductCoverSpace M N} cd.dom-open (CoverMap.func-cont {ProductCoverSpace.proj1 {M} {N}} To)
+           | h => openCover-inclusion {ProductCoverSpace M N} o (\lam {s} => Prod-open co d.dom-open {s}) (\lam {s} (a : \Sigma (\Sigma (c.dom s.1) (d.dom s.2)) (T s.1)) => ((a.1.1, <=<_<= w a.2), a.1.2))
+      \in productChart-smooth1 co meet-left o meet-left (openCover-proj1 co d.dom-open CoverMap.∘ h) (\lam _ => idp) (M.atlas-compatible {c} {c'} ca c'a)
+
+\func productManifold-proj2 {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} : SmoothMap (ProductManifold M N) N \cowith
+  | cover => ProductCoverSpace.proj2
+  | smooth {e} {d'} (inP (c,ca,d,da,p)) d'a => transportInv {Chart (ProductModel B B') (ProductCoverSpace M N)} (IsSmoothIn __ d' ProductCoverSpace.proj2) p \lam {T} To w =>
+      \let | cd => productChart c d
+           | do => open-inter d.dom-open d'.dom-open
+           | o => open-inter {ProductCoverSpace M N} cd.dom-open (CoverMap.func-cont {ProductCoverSpace.proj2 {M} {N}} To)
+           | h => openCover-inclusion {ProductCoverSpace M N} o (\lam {s} => Prod-open c.dom-open do {s}) (\lam {s} (a : \Sigma (\Sigma (c.dom s.1) (d.dom s.2)) (T s.2)) => (a.1.1, (a.1.2, <=<_<= w a.2)))
+      \in productChart-smooth2 do meet-left o meet-left (openCover-proj2 c.dom-open do CoverMap.∘ h) (\lam _ => idp) (N.atlas-compatible {d} {d'} da d'a)
+
+-- | Pairs of smooth maps are smooth.
+\func productManifold-tuple {K : NearTopField} {B B' B1 : ManifoldModel K} {P : Manifold B1} {M : Manifold B} {N : Manifold B'} (f : SmoothMap P M) (g : SmoothMap P N) : SmoothMap P (ProductManifold M N) \cowith
+  | cover => ProductCoverSpace.tuple f.cover g.cover
+  | smooth {e} {cd} ea cda => smoothIn-locally {K} {B1} {ProductModel B B'} {B1} {ProductModel B B'} {P} {ProductCoverSpace M N} {ProductCoverSpace.tuple f.cover g.cover} {e} {cd} $
+      cauchy-subset {P} (cauchy-inter P.atlas-cover (cauchy-inter (f.cover.func-cover (open-below-cauchy M.atlas-cover)) (g.cover.func-cover (open-below-cauchy N.atlas-cover))))
+        \lam {_} (inP (_, _, inP (e',e'a,idp), inP (_, _, inP (T, (To, inP (_, inP (c,ca,idp), w)), idp), inP (T', (T'o, inP (_, inP (d,da,idp), w')), idp), idp), idp)) =>
+          \let | fo => f.cover.func-cont To
+               | go => g.cover.func-cont T'o
+               | o => open-inter e'.dom-open (open-inter fo go)
+               | w'' : Prod T T' <=< {ProductCoverSpace M N} Prod c.dom d.dom => RatherBelow.<=<_meet {RegularRatherBelow {ProductCoverSpace M N}} {\lam s => T s.1} {\lam s => c.dom s.1} {\lam s => T' s.2} {\lam s => d.dom s.2} (<=<_^-1 {_} {_} {ProductCoverSpace.proj1 {M} {N}} w) (<=<_^-1 {_} {_} {ProductCoverSpace.proj2 {M} {N}} w')
+          \in later $ inP (o, e', P.atlas-compatible {e} {e'} ea e'a, productChart c d, Manifold.atlas-compatible {ProductManifold M N} {productChart c d} {cd} (inP (c,ca,d,da,idp)) cda,
+                meet-left, Prod T T', w'', \lam {x} (a : \Sigma (e'.dom x) (\Sigma (T (f x)) (T' (g x)))) => a.2,
+                \lam n => contDiff-pair {K} {B1.Space} {B.Space} {B'.Space} {_} {n} {e'.over o meet-left}
+                  (smooth-openInc e'.dom-open {e'.coord} (open-inter e'.dom-open fo) o meet-left (\lam {x} (a : \Sigma (e'.dom x) (\Sigma (T (f x)) (T' (g x)))) => (a.1,a.2.1)) (f.smooth e'a ca To w) n)
+                  (smooth-openInc e'.dom-open {e'.coord} (open-inter e'.dom-open go) o meet-left (\lam {x} (a : \Sigma (e'.dom x) (\Sigma (T (f x)) (T' (g x)))) => (a.1,a.2.2)) (g.smooth e'a da T'o w') n))

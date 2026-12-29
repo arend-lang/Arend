@@ -1,0 +1,28 @@
+{- | The category of manifolds over a fixed field, with all models.
+ -   It is only a precategory: atlases are not maximal, so isomorphic manifolds are not equal in general.
+ -}
+
+\import Category
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Set.Set
+\import Topology.FatSet
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+
+-- | A manifold together with its model.
+\func ManifoldObject.{u} (K : NearTopField.{u}) : \Type (\suc u)
+  => \Sigma (E : HausdorffTopLModule.{u} K) (Q : \Sigma (Q : Set E) (IsFatSet Q)) (Manifold.{u} (model E Q))
+  \where
+    \func model {K : NearTopField} (E : HausdorffTopLModule K) (Q : \Sigma (Q : Set E) (IsFatSet Q)) : ManifoldModel K \cowith
+      | Space => E
+      | region => Q.1
+      | region-fat => Q.2
+
+\instance ManifoldPrecat.{u} (K : NearTopField.{u}) : Precat (ManifoldObject.{u} K)
+  | Hom M N => SmoothMap {K} {ManifoldObject.model M.1 M.2} {ManifoldObject.model N.1 N.2} M.3 N.3
+  | id {M} => smoothMap-id {K} {ManifoldObject.model M.1 M.2} {M.3}
+  | o {M} {N} {P} => smoothMap-comp {K} {ManifoldObject.model M.1 M.2} {ManifoldObject.model N.1 N.2} {ManifoldObject.model P.1 P.2} {M.3} {N.3} {P.3}
+  | id-left {M} {N} {_} => smoothMap-ext {K} {ManifoldObject.model M.1 M.2} {ManifoldObject.model N.1 N.2} {M.3} {N.3} (\lam _ => idp)
+  | id-right {M} {N} {_} => smoothMap-ext {K} {ManifoldObject.model M.1 M.2} {ManifoldObject.model N.1 N.2} {M.3} {N.3} (\lam _ => idp)
+  | o-assoc {M} {_} {_} {N} {_} {_} {_} => smoothMap-ext {K} {ManifoldObject.model M.1 M.2} {ManifoldObject.model N.1 N.2} {M.3} {N.3} (\lam _ => idp)

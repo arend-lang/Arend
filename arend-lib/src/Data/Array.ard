@@ -697,16 +697,36 @@
   | suc n, b :: l, 0 => idp
   | suc n, b :: l, suc k => cong insert_skip
 
+\func insert_skip-same {A : \Type} {n : Nat} {l : Array A (suc n)} {k : Fin (suc n)} (i : Fin (suc n)) : insert (l k) (skip l k) k i = l i \elim n, l, k, i
+  | 0, b :: nil, 0, 0 => idp
+  | suc n, b :: l, 0, 0 => idp
+  | suc n, b :: l, 0, suc i => idp
+  | suc n, b :: l, suc k, 0 => idp
+  | suc n, b :: l, suc k, suc i => insert_skip-same i
+
 \func skip_insert_= {A : \Type} {n : Nat} {a : A} {l : Array A n} {j : Fin (suc n)} : skip (insert a l j) j = l \elim n, l, j
   | 0, nil, 0 => idp
   | suc n, b :: l, 0 => idp
   | suc n, b :: l, suc j => cong skip_insert_=
+
+\func insert-sface {A : \Type} {n : Nat} {a : A} {l : Array A n} {k : Fin (suc n)} (i : Fin n) : insert a l k (sface k i) = l i
+  => inv (skip-sface (insert a l k) k i) *> pmap (\lam (l' : Array A n) => l' i) (skip_insert_= {A} {n} {a} {l} {k})
 
 \func map_insert {A B : \Type} (f : A -> B) {a : A} {l : Array A} {j : Fin (suc l.len)}
   : map f (insert a l j) = insert (f a) (map f l) j \elim l, j
   | nil, 0 => idp
   | b :: l, 0 => idp
   | b :: l, suc j => path (\lam i => f b :: map_insert f i)
+
+-- | Inserting an element commutes with a pointwise binary operation.
+\func insert_zip {A B C : \Type} (f : A -> B -> C) {n : Nat} {a : A} {b : B} {l : Array A n} {l' : Array B n} {k : Fin (suc n)} (i : Fin (suc n))
+  : insert (f a b) (\lam (j : Fin n) => f (l j) (l' j)) k i = f (insert a l k i) (insert b l' k i) \elim n, l, l', k, i
+  | 0, nil, nil, 0, 0 => idp
+  | suc n, x :: l, y :: l', 0, 0 => idp
+  | suc n, x :: l, y :: l', 0, 1 => idp
+  | suc n, x :: l, y :: l', 0, suc (suc i) => idp
+  | suc n, x :: l, y :: l', suc k, 0 => idp
+  | suc n, x :: l, y :: l', suc k, suc i => insert_zip f i
 
 \func count {A : DecSet} (l : Array A) (a : A) : Nat \elim l
   | nil => 0

@@ -1,0 +1,145 @@
+{- | Models of manifolds and charts.
+ -
+ -   * {ManifoldModel}: a Hausdorff topological module over a non-discrete topological field with a fat subset {ManifoldModel.region}.
+ -     The whole module gives manifolds without boundary, orthants give manifolds with corners.
+ -   * {Chart}: an isomorphism between an open subspace of {M} and an open subspace of the region.
+ -   * {Chart.coord}: the coordinates of a chart as a map to the module. We say that a function on an open `A ⊆ dom` is smooth over the chart
+ -     if it is smooth over {Chart.over} `A`, that is, over the restriction of the coordinates.
+ -     This is equivalent to smoothness of the composite with the inverse of the chart, see {chart-smooth-model}.
+ -   * {chartRestrict}: the restriction of a chart to an open subset.
+ -   * {IsCompatible}: the transition map between two charts is smooth, see also {compatible-model}.
+ -   * {smooth-changeChart}: smoothness over a chart implies smoothness over compatible charts.
+ -}
+
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Gluing
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.NearFar
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Function.Meta
+\import Logic
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | A model of manifolds: a Hausdorff topological module with a fat subset.
+\record ManifoldModel (K : NearTopField) {
+  | Space : HausdorffTopLModule K
+  | region : Set Space
+  | region-fat : IsFatSet region
+
+  -- | The region with the subspace structure.
+  \func Region : CoverSpace (Total region)
+    => CoverSub region
+
+  \func regionInc : CoverMap Region Space __.1
+    => CoverTransfer-map __.1
+}
+
+-- | A chart on a cover space {M}: an isomorphism between open subspaces of {M} and of the region of the model.
+\record Chart {K : NearTopField} (B : ManifoldModel K) (M : CoverSpace) {
+  | dom : Set M
+  | dom-open : isOpen dom
+  | image : Set (Total B.region)
+  | image-open : isOpen {B.Region} image
+  | toModel : CoverMap (OpenCoverSpace dom-open) (OpenCoverSpace {B.Region} image-open)
+  | fromModel : CoverMap (OpenCoverSpace {B.Region} image-open) (OpenCoverSpace dom-open)
+  | from-to {x : Total dom} : fromModel (toModel x) = x
+  | to-from {y : Total image} : toModel (fromModel y) = y
+
+  -- | The inclusion of the image of the chart into the module.
+  \func imageInc : CoverMap (OpenCoverSpace {B.Region} image-open) B.Space (\lam y => y.1.1)
+    => B.regionInc CoverMap.∘ OpenCoverSpace.func {B.Region} image-open
+
+  -- | The coordinates.
+  \func coord : CoverMap (OpenCoverSpace dom-open) B.Space (\lam x => (toModel x).1.1)
+    => imageInc CoverMap.∘ toModel
+
+  -- | The restriction of the coordinates to an open subset.
+  \func over {A : Set M} (Ao : isOpen A) (Ad : A ⊆ dom) : CoverMap (OpenCoverSpace Ao) B.Space (\lam x => coord (x.1, Ad x.2))
+    => openInc dom-open coord Ao Ad
+
+  \lemma image-fatMap : IsFatMap imageInc
+    => open-fatMap {B.Space} {B.Region} {B.regionInc} (fatSub-fatMap B.region-fat) image-open
+
+  \lemma image-nearFar : NearFarCauchy {K} {B.Space} imageInc
+    => nearFar-open {K} {B.Space} {B.Region} {B.regionInc} nearFar-sub image-open
+
+  \lemma coord-fatMap : IsFatMap coord
+    => fatMap-iso image-fatMap toModel fromModel (\lam _ => from-to) (\lam _ => to-from)
+
+  \lemma coord-nearFar : NearFarCauchy {K} {B.Space} coord
+    => nearFar-iso {K} {B.Space} {_} {_} {imageInc} image-nearFar toModel fromModel (\lam _ => from-to)
+
+  \lemma over-derivDense {A : Set M} (Ao : isOpen A) (Ad : A ⊆ dom) : IsDerivDense {K} {B.Space} (over Ao Ad)
+    => fatMap-derivDense (openInc-fatMap dom-open coord-fatMap Ao Ad)
+
+  -- | The coordinates are injective.
+  \lemma coord-inj {x y : Total dom} (p : coord x = coord y) : x = y
+    => inv from-to *> pmap fromModel (ext (ext p)) *> from-to
+}
+
+-- | A function is smooth over a chart if and only if its composite with the inverse of the chart is smooth.
+\lemma chart-smooth-model {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) {Y : TopLModule K} (f : Total c.dom -> Y)
+  : IsSmooth {K} {B.Space} {Y} {OpenCoverSpace c.dom-open} c.coord f <-> IsSmooth {K} {B.Space} {Y} {OpenCoverSpace {B.Region} c.image-open} c.imageInc (\lam y => f (c.fromModel y))
+  => (\lam s n => contDiff-pullback {K} {B.Space} {Y} {_} {_} {n} {c.coord} {c.imageInc} c.fromModel (\lam _ => pmap __.1.1 (inv c.to-from)) (s n),
+      \lam s n => contDiff-ext {K} {B.Space} {Y} {_} {n} {c.coord} (\lam x => pmap f c.from-to) $
+                    contDiff-pullback {K} {B.Space} {Y} {_} {_} {n} {c.imageInc} {c.coord} c.toModel (\lam _ => idp) (s n))
+
+-- | The restriction of a chart to an open subset of its domain.
+\func chartRestrict {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) {A : Set M} (Ao : isOpen A) (Ad : A ⊆ c.dom) : Chart B M \cowith
+  | dom => A
+  | dom-open => Ao
+  | image => extend (preim c A)
+  | image-open => extend-open {B.Region} c.image-open (preim-open c Ao)
+  | toModel => openCover-fromNested {B.Region} c.image-open (preim-open c Ao)
+      CoverMap.∘ openCover-preimage c.toModel c.fromModel (\lam _ => c.from-to) (\lam _ => c.to-from) (openInc.restrict-open c.dom-open Ao) (preim-open c Ao)
+                                    (\lam {x} Ax => transportInv (\lam (z : Total c.dom) => A z.1) c.from-to Ax) (\lam Ay => Ay)
+      CoverMap.∘ openInc.toNested c.dom-open Ao Ad
+  | fromModel => openInc.fromNested c.dom-open Ao
+      CoverMap.∘ openCover-preimage c.fromModel c.toModel (\lam _ => c.to-from) (\lam _ => c.from-to) (preim-open c Ao) (openInc.restrict-open c.dom-open Ao)
+                                    (\lam Ay => Ay) (\lam {x} Ax => transportInv (\lam (z : Total c.dom) => A z.1) c.from-to Ax)
+      CoverMap.∘ openCover-toNested {B.Region} c.image-open (preim-open c Ao)
+  | from-to => ext $ pmap __.1 c.from-to
+  | to-from => ext $ pmap __.1 c.to-from
+  \where {
+    \func preim {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) (A : Set M) : Set (Total c.image)
+      => \lam y => A (c.fromModel y).1
+
+    \lemma preim-open {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) {A : Set M} (Ao : isOpen A) : isOpen {OpenCoverSpace {B.Region} c.image-open} (preim c A)
+      => (OpenCoverSpace.func c.dom-open CoverMap.∘ c.fromModel).func-cont Ao
+  }
+
+-- | The coordinates of the second chart are smooth over the first one.
+\type IsCompatible {K : NearTopField} {B B' : ManifoldModel K} {M : CoverSpace} (c : Chart B M) (d : Chart B' M) : \Prop
+  => IsSmooth {K} {B.Space} {B'.Space} (c.over (open-inter c.dom-open d.dom-open) meet-left) (\lam x => d.coord (x.1, x.2.2))
+
+-- | Charts are compatible if and only if the transition map is smooth as a function on an open subspace of the region.
+\lemma compatible-model {K : NearTopField} {B B' : ManifoldModel K} {M : CoverSpace} {c : Chart B M} {d : Chart B' M}
+  : \let e => chartRestrict c (open-inter c.dom-open d.dom-open) meet-left \in
+    IsCompatible c d <-> IsSmooth {K} {B.Space} {B'.Space} e.imageInc (\lam y => d.coord ((e.fromModel y).1, (e.fromModel y).2.2))
+  => \let | e => chartRestrict c (open-inter c.dom-open d.dom-open) meet-left
+          | t => chart-smooth-model e {B'.Space} (\lam x => d.coord (x.1, x.2.2))
+     \in (\lam s => t.1 (\lam n => s n), \lam s n => t.2 s n)
+
+-- | Every chart is compatible with itself.
+\lemma compatible-refl {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) : IsCompatible c c
+  => \lam n => contDiff-id {K} {B.Space} {_} {n} (c.over (open-inter c.dom-open c.dom-open) meet-left)
+
+-- | Functions smooth over a chart {d} are smooth over every chart {c} such that the coordinates of {d} are smooth over {c}.
+\lemma smooth-changeChart {K : NearTopField} {B B' : ManifoldModel K} {M : CoverSpace} {c : Chart B M} {d : Chart B' M} (cd : IsCompatible c d)
+                          {A : Set M} (Ao : isOpen A) (Ac : A ⊆ c.dom) (Ad : A ⊆ d.dom) {Y : TopLModule K} {f : Total A -> Y} (s : IsSmooth (d.over Ao Ad) f)
+  : IsSmooth (c.over Ao Ac) f
+  => \lam n => contDiff-comp {K} {B.Space} {B'.Space} {Y} {OpenCoverSpace Ao} {OpenCoverSpace Ao} {n} {c.over Ao Ac} {d.over Ao Ad} CoverMap.id
+      (smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open d.dom-open) Ao meet-left (\lam {x} Ax => (Ac Ax, Ad Ax)) cd n) (s n)

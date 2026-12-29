@@ -1,0 +1,173 @@
+{- | The units of a real Banach algebra form a manifold without boundary.
+ -
+ -   * {UnitSpace}: the units of {A} with the structure of the subspace `{ (a,b) | a * b = 1, b * a = 1 }` of `A × A`.
+ -   * {unitChart}: the chart on the open set `{ a | |a⁻¹| < N }`. Its coordinates are given by the inclusion into {A},
+ -     so the transition maps are identities.
+ -   * {UnitManifold}: the manifold of units.
+ -   * {unitInverse}: inversion is a smooth map.
+ -   * {unitInclusion}: the inclusion into {A} is a smooth map.
+ -
+ -   We do not use the structure {OpenCoverSpace} on the set of units, since a bounded set of units can stay far from
+ -   all non-units while the inverses of its elements are unbounded.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Smooth.ContDiff
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.NormedRing.Units
+\import Topology.RatherBelow
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.UniformSpace
+\open Monoid
+\open Set
+
+-- | Pairs consisting of a unit and its inverse.
+\func IsUnitPair {A : RealBanachAlgebra} : Set (\Sigma A A)
+  => \lam s => \Sigma (s.1 * s.2 = 1) (s.2 * s.1 = 1)
+
+-- | The space of units.
+\func UnitSpace (A : RealBanachAlgebra) : SeparatedCoverSpace (Total (IsUnitPair {A})) \cowith
+  | CoverSpace => CoverSub {ProductCoverSpace A A} IsUnitPair
+  | isSeparatedCoverSpace c => Separated-char.fromInj {CoverSub {ProductCoverSpace A A} IsUnitPair} {ProductSeparatedCoverSpace A A} (CoverTransfer-map __.1) (\lam p => ext p) c
+
+-- | The element underlying a unit.
+\func val {A : RealBanachAlgebra} : CoverMap (UnitSpace A) A (\lam x => x.1.1)
+  => ProductCoverSpace.proj1 CoverMap.∘ CoverTransfer-map __.1
+
+-- | The inverse of a unit as an element of {A}.
+\func inv-val {A : RealBanachAlgebra} : CoverMap (UnitSpace A) A (\lam x => x.1.2)
+  => ProductCoverSpace.proj2 CoverMap.∘ CoverTransfer-map __.1
+
+\func isInv {A : RealBanachAlgebra} (x : UnitSpace A) : Inv x.1.1 x.1.2 \cowith
+  | inv-left => x.2.2
+  | inv-right => x.2.1
+
+\func makeUnit {A : RealBanachAlgebra} {a : A} (ai : Inv a) : UnitSpace A
+  => ((a, ai.inv), (ai.inv-right, ai.inv-left))
+
+-- | Cover maps to the space of units are given by pairs of cover maps to {A}.
+\lemma unit-lift {A : RealBanachAlgebra} {X : CoverSpace} {f : X -> UnitSpace A} (fc : CoverMap X A (\lam x => (f x).1.1)) (gc : CoverMap X A (\lam x => (f x).1.2)) : CoverMap X (UnitSpace A) f
+  => CoverTransfer-univ {X} {ProductCoverSpace A A} {Total (IsUnitPair {A})} f __.1 (ProductCoverSpace.tuple fc gc)
+
+-- | Inversion.
+\func invMap {A : RealBanachAlgebra} : CoverMap (UnitSpace A) (UnitSpace A) (\lam x => ((x.1.2,x.1.1),(x.2.2,x.2.1)))
+  => unit-lift inv-val val
+
+-- | Units are equal if the underlying elements are equal.
+\lemma unit-ext {A : RealBanachAlgebra} {x y : UnitSpace A} (p : x.1.1 = y.1.1) : x = y
+  => ext $ ext (p, Inv.inv-isUnique (isInv x) (isInv y) p)
+
+-- | The model of the manifold of units.
+\func unitModel (A : RealBanachAlgebra) : ManifoldModel RealValuedField
+  => spaceModel (BanachTopLModule A)
+
+-- | The chart on the set of units `a` such that `|a⁻¹| < N`.
+\func unitChart (A : RealBanachAlgebra) {N : Rat} (N>0 : 0 < N) : Chart (unitModel A) (UnitSpace A)
+  => moduleChart {RealValuedField} {BanachTopLModule A} {UnitSpace A} (dom-isOpen {A} {N}) (unitsBelow-open {A} {N}) (to N>0) (from N>0) (\lam _ => ext $ unit-ext idp) (\lam _ => ext idp)
+  \where {
+    \func dom {A : RealBanachAlgebra} (N : Rat) : Set (UnitSpace A)
+      => \lam x => (norm x.1.2).U N
+
+    \lemma dom-isOpen {A : RealBanachAlgebra} {N : Rat} : isOpen {UnitSpace A} (dom N)
+      => transport (isOpen {UnitSpace A}) (ext \lam x => pmap (ExUpperReal.U {__} N) (A.dist-symm *> A.norm-dist *> pmap norm (pmap (_ +) A.negative_zro *> zro-right))) $ func-cont {inv-val {A}} (OBall-open {A} {N} {0})
+
+    \lemma dom-below {A : RealBanachAlgebra} {N : Rat} (x : UnitSpace A) : dom N x <-> UnitsBelow N x.1.1
+      => (\lam d => (isInv x, d), \lam u => transport (\lam (z : A) => (norm z).U N) (Inv.inv-isUnique u.1 (isInv x) idp) u.2)
+
+    \lemma from {A : RealBanachAlgebra} {N : Rat} (N>0 : 0 < N) : CoverMap (OpenCoverSpace (unitsBelow-open {A} {N})) (OpenCoverSpace {UnitSpace A} (dom-isOpen {A} {N})) (\lam y => (makeUnit y.2.1, y.2.2))
+      => openCover-regular-lift {OpenCoverSpace (unitsBelow-open {A} {N})} {UnitSpace A} (dom-isOpen {A} {N}) (unitMap N>0 CoverMap.∘ openCover-toSub (unitsBelow-open {A} {N})) (\lam y => y.2.2) (openCover-below-cauchy (unitsBelow-open {A} {N}))
+          \lam {_} (inP (T,w,idp)) => inP (val ^-1 T, <=<-left {RegularRatherBelow {UnitSpace A}} (<=<_^-1 {_} {_} {val} w) (\lam {x} u => (dom-below x).2 u), \lam Ty => Ty)
+
+    \lemma unitMap {A : RealBanachAlgebra} {N : Rat} (N>0 : 0 < N) : CoverMap (CoverSub {A} (UnitsBelow N)) (UnitSpace A) (\lam y => makeUnit y.2.1)
+      => unit-lift (CoverTransfer-map __.1) (unitsBelow-inv-cover N>0)
+
+    {- A set `T <=< dom N` is mapped to a set rather below `UnitsBelow N` in the subspace `UnitsBelow (N * 2)` since inversion is a cover map there.
+       Since `UnitsBelow N` is rather below `UnitsBelow (N * 2)`, this is also true in {A}. -}
+    \lemma to {A : RealBanachAlgebra} {N : Rat} (N>0 : 0 < N) : CoverMap (OpenCoverSpace {UnitSpace A} (dom-isOpen {A} {N})) (OpenCoverSpace (unitsBelow-open {A} {N})) (\lam x => (x.1.1.1, (dom-below x.1).1 x.2))
+      => openCover-regular-lift {OpenCoverSpace {UnitSpace A} (dom-isOpen {A} {N})} {A} (unitsBelow-open {A} {N}) (val CoverMap.∘ OpenCoverSpace.func {UnitSpace A} (dom-isOpen {A} {N})) (\lam x => (dom-below x.1).1 x.2) (openCover-below-cauchy {UnitSpace A} (dom-isOpen {A} {N}))
+          \lam {_} (inP (T,w,idp)) =>
+            \let | N2>0 : (0 : Rat) < N * 2 => linarith
+                 | g => unitMap {A} N2>0
+                 | near : UnitsBelow {A} N <=< UnitsBelow (N * 2) => <=*_<=< (unitsBelow_<=* N>0)
+                 | w' : extend (g ^-1 T) <=< {A} extend (g ^-1 dom N) => extend-sub_<=< near (<=<_^-1 {_} {_} {g} w) \lam {y} Ty => (y.2.1, <=<_<= w Ty)
+            \in inP (extend (g ^-1 T), <=<-left {RegularRatherBelow {A}} w' (\lam {a} (s : \Sigma (ha : UnitsBelow (N * 2) a) (dom N (g (a,ha)))) => (dom-below (g (a,s.1))).1 s.2),
+                    \lam {x} (Tx : T x.1) => (<=<_<= near ((dom-below x.1).1 x.2), transport {UnitSpace A} T {x.1} {g (x.1.1.1, <=<_<= near ((dom-below x.1).1 x.2))} (unit-ext idp) Tx))
+  }
+
+-- | The sets `{ a | |a⁻¹| < N }` cover the space of units.
+\lemma unitChart-cauchy {A : RealBanachAlgebra} : isCauchy {UnitSpace A} \lam U => ∃ (N : Rat) (N>0 : 0 < N) (U = Chart.dom {unitChart A N>0})
+  => cauchy-refine {UnitSpace A} (inv-val.func-cover $ A.makeCauchy $ A.metricUniform {1} idp) \lam {_} (inP (_, inP (c,idp), idp)) => \case A.norm-bounded c \with {
+    | inP (B,cB) => \have N>0 : (0 : Rat) < B + 1 => linarith (norm>=0 cB)
+                   \in inP (_, inP (B + 1, N>0, idp), \lam {x} cx => ExUpperReal.U_<= (ExUpperReal.<=_+-char (norm_dist-left {A} {x.1.2} {c}) (transport (ExUpperReal.U {__} 1) A.dist-symm cx) cB) linarith)
+  }
+
+-- | The atlas of the space of units.
+\type UnitAtlas {A : RealBanachAlgebra} (c : Chart (unitModel A) (UnitSpace A)) : \Prop
+  => ∃ (N : Rat) (N>0 : 0 < N) (c = {Chart (unitModel A) (UnitSpace A)} unitChart A N>0)
+
+-- | The manifold of units.
+\func UnitManifold (A : RealBanachAlgebra) : Manifold (unitModel A) { | SeparatedCoverSpace => UnitSpace A } \cowith
+  | atlas => UnitAtlas
+  | atlas-cover => cauchy-subset {UnitSpace A} unitChart-cauchy \lam {_} (inP (N,N>0,idp)) => later $ inP (unitChart A N>0, inP (N,N>0,idp), idp)
+  | atlas-compatible {c} {d} (inP (N,N>0,p)) (inP (K,K>0,q)) =>
+      transport2 {Chart (unitModel A) (UnitSpace A)} {Chart (unitModel A) (UnitSpace A)} IsCompatible {unitChart A N>0} {c} {unitChart A K>0} {d}
+        (inv {Chart (unitModel A) (UnitSpace A)} p) (inv {Chart (unitModel A) (UnitSpace A)} q)
+        \lam n => contDiff-id {RealValuedField} {BanachTopLModule A} {_} {n} (Chart.over {unitChart A N>0} (open-inter {UnitSpace A} (unitChart.dom-isOpen {A} {N}) (unitChart.dom-isOpen {A} {K})) meet-left)
+
+-- | The inclusion of the units is a smooth map.
+\func unitInclusion {A : RealBanachAlgebra} : SmoothMap (UnitManifold A) (SpaceManifold {RealValuedField} (BanachTopLModule A)) \cowith
+  | cover => val
+  | smooth {c} {d} => (smoothMap-space {RealValuedField} {unitModel A} {UnitManifold A} {BanachTopLModule A} {val}).2 (\lam {c} ca => aux ca) {c} {d}
+  \where
+    \private \lemma aux {A : RealBanachAlgebra} {c : Chart (unitModel A) (UnitSpace A)} (ca : UnitAtlas c) : IsSmooth {RealValuedField} {BanachTopLModule A} {BanachTopLModule A} c.coord (\lam x => x.1.1.1) \elim ca
+      | inP (N,N>0,p) => transportInv {Chart (unitModel A) (UnitSpace A)} (\lam c => IsSmooth {RealValuedField} {BanachTopLModule A} {BanachTopLModule A} (Chart.coord {c}) (\lam x => x.1.1.1)) p
+          \lam n => contDiff-id {RealValuedField} {BanachTopLModule A} {_} {n} (Chart.coord {unitChart A N>0})
+
+-- | Multiplication of a real Banach algebra as a bilinear map.
+\lemma banachMul-bilinear {A : RealBanachAlgebra} : BilinearMap (BanachTopLModule A) (BanachTopLModule A) (BanachTopLModule A) (*) \cowith
+  | linear-left => \new LinearMap {
+    | func-+ => A.rdistr
+    | func-*c => inv A.*r-comm-left
+  }
+  | linear-right => \new LinearMap {
+    | func-+ => A.ldistr
+    | func-*c => inv A.*r-comm-right
+  }
+
+-- | Inversion is smooth. Its derivative at `x` along `a` is `- x⁻¹ * a * x⁻¹`.
+\func unitInverse {A : RealBanachAlgebra} : SmoothMap (UnitManifold A) (UnitManifold A) \cowith
+  | cover => invMap
+  | smooth {c} {d} (inP (N,N>0,p)) (inP (K,K>0,q)) => transport2 {Chart (unitModel A) (UnitSpace A)} {Chart (unitModel A) (UnitSpace A)} (\lam c d => IsSmoothIn c d invMap) {unitChart A N>0} {c} {unitChart A K>0} {d}
+      (inv {Chart (unitModel A) (UnitSpace A)} p) (inv {Chart (unitModel A) (UnitSpace A)} q) $ smoothIn-fromWhole \lam n =>
+        \let Ao => open-inter {UnitSpace A} (unitChart.dom-isOpen {A} {N}) (func-cont {invMap {A}} (unitChart.dom-isOpen {A} {K}))
+        \in contDiff-bilinear-inverse {RealValuedField} {BanachTopLModule A} {BanachTopLModule A} {OpenCoverSpace {UnitSpace A} Ao} {n} banachMul-bilinear *-locally-uniform
+              (contDiff-id {RealValuedField} {BanachTopLModule A} {_} {n} (Chart.over {unitChart A N>0} Ao meet-left))
+              (inv-val CoverMap.∘ OpenCoverSpace.func {UnitSpace A} Ao) (\lam x y => inv (inv-diff (isInv x.1) (isInv y.1)))

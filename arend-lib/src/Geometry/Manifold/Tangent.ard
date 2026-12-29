@@ -1,0 +1,211 @@
+{- | Tangent spaces of manifolds.
+ -
+ -   * {tangentCocycle}: the derivatives of the transition maps at a point.
+ -   * {TangentSpace}: the tangent space at a point `x` consists of families of vectors `v_c` indexed by the charts around `x` compatible with these derivatives.
+ -     It is a Hausdorff topological module. For every chart around `x`, the map `v ↦ v_c` is an isomorphism to the model,
+ -     with the inverse {tangentVector}, see {tangentCoord}, {tangentCoord-equiv}, {tangentCoord-cont}, {tangentVector-cont}.
+ -   * {tangentMap}: the derivative of a smooth map at a point is a continuous linear map between tangent spaces.
+ -     In charts, it is given by the derivative of the map ({tangentMap-coord}).
+ -   * {tangentMap-id}, {tangentMap-chain}: the derivative of the identity map and the chain rule.
+ -}
+
+\import Algebra.Module.LinearMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeRules
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Equiv
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.RatherBelow
+\import Topology.TopModule
+\import Topology.TopModule.Cocycle
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | The derivative in a chart of a function defined on an open subset of the domain of the chart.
+\func chartDeriv {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) {A : Set M} (Ao : isOpen A) (Ad : A ⊆ c.dom)
+                 {Y : HausdorffTopLModule K} {f : Total A -> Y} (s : IsSmooth (c.over Ao Ad) f) (x : Total A) : LinearMap B.Space Y
+  => deriv (c.over-derivDense Ao Ad) f (isSmooth->hasDeriv s) x
+
+\lemma chartDeriv-cont {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) {A : Set M} (Ao : isOpen A) (Ad : A ⊆ c.dom)
+                       {Y : HausdorffTopLModule K} {f : Total A -> Y} (s : IsSmooth (c.over Ao Ad) f) (x : Total A) : ContMap B.Space Y (chartDeriv c Ao Ad s x)
+  => derivMap (c.over-derivDense Ao Ad) f (isSmooth->hasDeriv s) x
+
+-- | The derivative in a chart is local.
+\lemma chartDeriv-restrict {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) {A A' : Set M} (Ao : isOpen A) (Ao' : isOpen A') (Ad : A ⊆ c.dom) (A'A : A' ⊆ A)
+                           {Y : HausdorffTopLModule K} {f : Total A -> Y} (s : IsSmooth (c.over Ao Ad) f) (x : Total A') (v : B.Space)
+  : chartDeriv c Ao' (A'A <=∘ Ad) (smooth-openInc c.dom-open {c.coord} Ao Ao' Ad A'A s) x v = chartDeriv c Ao Ad s (x.1, A'A x.2) v
+  => deriv-pullback (c.over-derivDense Ao Ad) (c.over-derivDense Ao' (A'A <=∘ Ad)) (openCover-inclusion Ao' Ao A'A) (\lam _ => idp) (isSmooth->hasDeriv s) _ x v
+
+-- | The chain rule in charts.
+\lemma chartDeriv-comp {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) {A : Set M} (Ao : isOpen A) (Ad : A ⊆ c.dom) {A' : Set N} (Ao' : isOpen A') (Ad' : A' ⊆ d.dom)
+                       (f : CoverMap (OpenCoverSpace Ao) (OpenCoverSpace Ao')) (sf : IsSmooth {K} {B.Space} {B'.Space} (c.over Ao Ad) (\lam x => d.over Ao' Ad' (f x)))
+                       {Y : HausdorffTopLModule K} {g : Total A' -> Y} (sg : IsSmooth (d.over Ao' Ad') g) (s : IsSmooth (c.over Ao Ad) (\lam x => g (f x))) (x : Total A) (v : B.Space)
+  : chartDeriv c Ao Ad s x v = chartDeriv d Ao' Ad' sg (f x) (chartDeriv c Ao Ad {B'.Space} sf x v)
+  => deriv-comp (c.over-derivDense Ao Ad) (d.over-derivDense Ao' Ad') f (isSmooth->hasDeriv sf) (isSmooth->hasDeriv sg) (isSmooth->hasDeriv s) x v
+
+-- | The derivative of the transition map from {c} to {d}.
+\func transDeriv {K : NearTopField} {B B' : ManifoldModel K} {M : CoverSpace} (c : Chart B M) (d : Chart B' M) (cd : IsCompatible c d) {x : M} (cx : c.dom x) (dx : d.dom x) : LinearMap B.Space B'.Space
+  => chartDeriv c (open-inter c.dom-open d.dom-open) meet-left {B'.Space} (\lam n => cd n) (x,(cx,dx))
+
+\lemma transDeriv-id {K : NearTopField} {B : ManifoldModel K} {M : CoverSpace} (c : Chart B M) (cc : IsCompatible c c) {x : M} (cx cx' : c.dom x) {v : B.Space} : transDeriv c c cc cx cx' v = v
+  => deriv-inc (c.over-derivDense (open-inter c.dom-open c.dom-open) meet-left) (isSmooth->hasDeriv (\lam n => cc n)) (x,(cx,cx')) v
+
+-- | The chain rule for the derivative of a function in different charts.
+\lemma chartDeriv-trans {K : NearTopField} {B B' : ManifoldModel K} {M : CoverSpace} (c : Chart B M) (d : Chart B' M) (cd : IsCompatible c d) {A A' : Set M} (Ao : isOpen A) (Ao' : isOpen A') (Ac : A ⊆ c.dom) (Ad : A' ⊆ d.dom) (AA' : A ⊆ A')
+                        {Y : HausdorffTopLModule K} {g : Total A' -> Y} (sg : IsSmooth (d.over Ao' Ad) g) (s : IsSmooth (c.over Ao Ac) (\lam x => g (x.1, AA' x.2))) {x : M} (Ax : A x) (cx : c.dom x) (dx : d.dom x) (v : B.Space)
+  : chartDeriv c Ao Ac s (x,Ax) v = chartDeriv d Ao' Ad sg (x, AA' Ax) (transDeriv c d cd cx dx v)
+  => chartDeriv-comp c d Ao Ac Ao' Ad (openCover-inclusion Ao Ao' AA') (smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open d.dom-open) Ao meet-left (\lam {x} a => (Ac a, Ad (AA' a))) (\lam n => cd n)) sg s (x,Ax) v
+      *> pmap (chartDeriv d Ao' Ad sg (x, AA' Ax)) (chartDeriv-restrict c (open-inter c.dom-open d.dom-open) Ao meet-left (\lam {x} a => (Ac a, Ad (AA' a))) {B'.Space} (\lam n => cd n) (x,Ax) v)
+
+\lemma transDeriv-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {M : CoverSpace} (c : Chart B M) (d : Chart B1 M) (e : Chart B' M) (cd : IsCompatible c d) (de : IsCompatible d e) (ce : IsCompatible c e)
+                       {x : M} (cx : c.dom x) (dx dx' : d.dom x) (ex ex' : e.dom x) {v : B.Space} : transDeriv d e de dx' ex' (transDeriv c d cd cx dx v) = transDeriv c e ce cx ex v
+  => \let | Do => open-inter d.dom-open e.dom-open
+          | Ao => open-inter c.dom-open Do
+          | r => smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open e.dom-open) Ao meet-left (\lam {x} a => (a.1,a.2.2)) {\lam x => e.coord (x.1,x.2.2)} (\lam n => ce n)
+     \in inv (chartDeriv-trans c d cd Ao Do meet-left meet-left meet-right {B'.Space} (\lam n => de n) r (cx,(dx,ex)) cx dx v)
+          *> chartDeriv-restrict c (open-inter c.dom-open e.dom-open) Ao meet-left (\lam {x} (a : \Sigma (c.dom x) (\Sigma (d.dom x) (e.dom x))) => (a.1,a.2.2)) {B'.Space} (\lam n => ce n) (x,(cx,(dx,ex))) v
+
+-- | Charts around a point.
+\type ChartAt {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) (x : M) : \Set
+  => \Sigma (c : Chart B M) (M.atlas c) (c.dom x)
+
+-- | The derivatives of the transition maps between the charts around a point.
+\func tangentCocycle {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) (x : M) : ModuleCocycle B.Space (ChartAt M x) \cowith
+  | trans (c,ca,cx) (d,da,dx) => transDeriv c d (M.atlas-compatible {c} {d} ca da) cx dx
+  | trans-cont (c,ca,cx) (d,da,dx) => chartDeriv-cont c (open-inter c.dom-open d.dom-open) meet-left {B.Space} (\lam n => M.atlas-compatible {c} {d} ca da n) (x,(cx,dx))
+  | trans-id {(c,ca,cx)} => transDeriv-id c (M.atlas-compatible {c} {c} ca ca) cx cx
+  | trans-comp {(c,ca,cx)} {(d,da,dx)} {(e,ea,ex)} => transDeriv-comp c d e (M.atlas-compatible {c} {d} ca da) (M.atlas-compatible {d} {e} da ea) (M.atlas-compatible {c} {e} ca ea) cx dx dx ex ex
+
+\lemma tangentIndex-point {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} (x : M) : ∃ (ChartAt M x)
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => inP (c,ca,cx)
+  }
+
+-- | The tangent space of {M} at {x}.
+\func TangentSpace {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) (x : M) : HausdorffTopLModule K (CocycleSection (tangentCocycle M x))
+  => CocycleModule (tangentCocycle M x) (tangentIndex-point x)
+
+-- | The coordinates of tangent vectors in a chart.
+\func tangentCoord {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : LinearMap (TangentSpace M x) B.Space (\lam v => CocycleSection.comp {v} (c,ca,cx))
+  => cocycle-comp-linear {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (tangentIndex-point x) (c,ca,cx)
+
+\lemma tangentCoord-cont {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : ContMap (TangentSpace M x) B.Space (tangentCoord ca cx)
+  => cocycle-comp-cont {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx)
+
+-- | The tangent vector with given coordinates.
+\func tangentVector {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) (v : B.Space) : TangentSpace M x
+  => cocycle-lift (tangentCocycle M x) (c,ca,cx) v
+
+\lemma tangentVector-cont {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : ContMap B.Space (TangentSpace M x) (tangentVector ca cx)
+  => cocycle-lift-cont {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx)
+
+-- | The tangent space is isomorphic to the model.
+\func tangentCoord-equiv {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) : QEquiv {TangentSpace M x} {B.Space} (tangentCoord ca cx) (tangentVector ca cx) \cowith
+  | ret_f v => cocycle-lift_comp {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx) v
+  | f_sec v => ModuleCocycle.trans-id {tangentCocycle M x} {c,ca,cx} {v}
+
+-- | The derivative of {f} in charts {c} and {d} at a point {x} such that `f x` lies in an open set `T <=< d.dom`.
+\func smoothInDeriv {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c : Chart B M) (d : Chart B' N) (f : CoverMap M N) (s : IsSmoothIn c d f) {T : Set N} (To : isOpen T) (w : T <=< d.dom) {x : M} (cx : c.dom x) (Tfx : T (f x))
+  : LinearMap B.Space B'.Space
+  => chartDeriv c (open-inter c.dom-open (f.func-cont To)) meet-left {B'.Space} (\lam n => s To w n) (x,(cx,Tfx))
+
+-- | The derivatives in different charts agree up to the derivatives of the transition maps.
+\lemma smoothInDeriv-trans {K : NearTopField} {B B' : ManifoldModel K} {M N : CoverSpace} (c c' : Chart B M) (cc' : IsCompatible c c') (d d' : Chart B' N) (dd' : IsCompatible d d') (f : CoverMap M N) (s : IsSmoothIn c d f) (s' : IsSmoothIn c' d' f)
+                            {T T' : Set N} (To : isOpen T) (T'o : isOpen T') (w : T <=< d.dom) (w' : T' <=< d'.dom) {x : M} (cx : c.dom x) (c'x : c'.dom x) (Tfx : T (f x)) (T'fx : T' (f x)) (dfx : d.dom (f x)) (d'fx : d'.dom (f x)) (v : B.Space)
+  : smoothInDeriv c' d' f s' T'o w' c'x T'fx (transDeriv c c' cc' cx c'x v) = transDeriv d d' dd' dfx d'fx (smoothInDeriv c d f s To w cx Tfx v)
+  => \let | Ao => open-inter c.dom-open (open-inter c'.dom-open (f.func-cont (open-inter To T'o)))
+          | A : Set M => c.dom ∧ (c'.dom ∧ f ^-1 (T ∧ T'))
+          | A1 : A ⊆ c.dom ∧ f ^-1 T => \lam {x} (a : \Sigma (c.dom x) (\Sigma (c'.dom x) (\Sigma (T (f x)) (T' (f x))))) => (a.1,a.2.2.1)
+          | A2 : A ⊆ c'.dom ∧ f ^-1 T' => \lam {x} (a : \Sigma (c.dom x) (\Sigma (c'.dom x) (\Sigma (T (f x)) (T' (f x))))) => (a.2.1,a.2.2.2)
+          | Do => open-inter d.dom-open d'.dom-open
+          | Co => open-inter c.dom-open (f.func-cont To)
+          | Co' => open-inter c'.dom-open (f.func-cont T'o)
+          | h => openCover-below-lift Do (<=<_meet w w') (f CoverMap.∘ OpenCoverSpace.func Ao) (\lam x => x.2.2.2) (\lam x => (<=<_<= w x.2.2.2.1, <=<_<= w' x.2.2.2.2))
+          | sg => smooth-changeChart cc' Ao meet-left (\lam {x} (a : \Sigma (c.dom x) (\Sigma (c'.dom x) (\Sigma (T (f x)) (T' (f x))))) => a.2.1) {B'.Space}
+                    (smooth-openInc c'.dom-open {c'.coord} Co' Ao meet-left A2 {\lam x => d'.coord (f x.1, <=<_<= w' x.2.2)} (s' T'o w'))
+          | y : Total A => (x,(cx,(c'x,(Tfx,T'fx))))
+     \in inv (chartDeriv-trans c c' cc' Ao Co' meet-left meet-left A2 {B'.Space} (\lam n => s' T'o w' n) sg y.2 cx c'x v)
+          *> chartDeriv-comp c d Ao meet-left Do meet-left h (smooth-openInc c.dom-open {c.coord} Co Ao meet-left A1 {\lam x => d.coord (f x.1, <=<_<= w x.2.2)} (s To w)) {B'.Space} (\lam n => dd' n) sg y v
+          *> pmap (transDeriv d d' dd' dfx d'fx) (chartDeriv-restrict c Co Ao meet-left A1 {B'.Space} (\lam n => s To w n) y v)
+
+-- | The derivative of a smooth map at a point as a map of modules of compatible families.
+\func tangentCocycleMap {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) (x : M) : CocycleMap (tangentCocycle M x) (tangentCocycle N (f.cover x)) \cowith
+  | wit _ (d,_,_) => \Sigma (T : Set N) (isOpen T) (T <=< d.dom) (T (f.cover x))
+  | wit-exists (d,da,dfx) => \case tangentIndex-point {_} {_} {M} x, open-below-point d.dom-open dfx \with {
+    | inP i, inP t => inP (i,t)
+  }
+  | maps {(c,ca,cx)} {(d,da,dfx)} (T,To,w,Tfx) => smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx
+  | maps-cont {(c,ca,cx)} {(d,da,dfx)} (T,To,w,Tfx) => chartDeriv-cont c (open-inter c.dom-open (f.cover.func-cont To)) meet-left {B'.Space} (\lam n => f.smooth {c} {d} ca da To w n) (x,(cx,Tfx))
+  | maps-trans {(c,ca,cx)} {(c',ca',c'x)} {(d,da,dfx)} {(d',da',d'fx)} (T,To,w,Tfx) (T',T'o,w',T'fx) {v} =>
+      smoothInDeriv-trans c c' (M.atlas-compatible {c} {c'} ca ca') d d' (N.atlas-compatible {d} {d'} da da') f.cover (f.smooth {c} {d} ca da) (f.smooth {c'} {d'} ca' da') To T'o w w' cx c'x Tfx T'fx dfx d'fx v
+
+-- | The derivative of a smooth map at a point.
+\func tangentMap {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) (x : M) : LinearMap (TangentSpace M x) (TangentSpace N (f.cover x))
+  => cocycleMap-linear (tangentCocycleMap f x) (tangentIndex-point x) (tangentIndex-point (f.cover x))
+
+\lemma tangentMap-cont {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) (x : M) : ContMap (TangentSpace M x) (TangentSpace N (f.cover x)) (tangentMap f x)
+  => cocycleMap-cont (tangentCocycleMap f x) (tangentIndex-point x) (tangentIndex-point (f.cover x))
+
+-- | In charts, the derivative of a smooth map is given by the derivative of its expression in these charts.
+\lemma tangentMap-coord {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) {d : Chart B' N} (da : N.atlas d) (dfx : d.dom (f.cover x))
+                         {T : Set N} (To : isOpen T) (w : T <=< d.dom) (Tfx : T (f.cover x)) (v : TangentSpace M x)
+  : tangentCoord da dfx (tangentMap f x v) = smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx (tangentCoord ca cx v)
+  => cocycleMap-comp (tangentCocycleMap f x) {c,ca,cx} {d,da,dfx} (T,To,w,Tfx) v
+
+-- | The derivative of the identity map is the identity map.
+\lemma tangentMap-id {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {x : M} (v : TangentSpace M x) : tangentMap smoothMap-id x v = v
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => \case open-below-point c.dom-open cx \with {
+      | inP (T,To,w,Tx) => cocycleSection-ext {K} {B.Space} {ChartAt M x} {tangentCocycle M x} (c,ca,cx) $ tangentMap-coord smoothMap-id {x} {c} ca cx {c} ca cx To w Tx v
+          *> deriv-inc (c.over-derivDense (open-inter c.dom-open To) meet-left) (isSmooth->hasDeriv (\lam n => SmoothMap.smooth {smoothMap-id} {c} {c} ca ca To w n)) (x,(cx,Tx)) _
+    }
+  }
+
+-- | The chain rule for derivatives of smooth maps in charts.
+\lemma smoothInDeriv-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {M N P : CoverSpace} (c : Chart B M) (d : Chart B1 N) (e : Chart B' P) (f : CoverMap M N) (g : CoverMap N P)
+                           (sf : IsSmoothIn c d f) (sg : IsSmoothIn d e g) (s : IsSmoothIn c e (g CoverMap.∘ f)) {S : Set N} (So : isOpen S) (v : S <=< d.dom) {T T' : Set P} (To : isOpen T) (T'o : isOpen T') (w : T <=< T') (w' : T' <=< e.dom)
+                           {x : M} (cx : c.dom x) (Sfx : S (f x)) (dfx : d.dom (f x)) (Tx : T (g (f x))) (T'x : T' (g (f x))) (a : B.Space)
+  : smoothInDeriv c e (g CoverMap.∘ f) s To (<=<-right (<=<_<= w) w') cx Tx a = smoothInDeriv d e g sg T'o w' dfx T'x (smoothInDeriv c d f sf So v cx Sfx a)
+  => \let | A : Set M => c.dom ∧ (f ^-1 S ∧ f ^-1 (g ^-1 T))
+          | So' => f.func-cont So
+          | To' => f.func-cont (g.func-cont To)
+          | Ao => open-inter c.dom-open (open-inter So' To')
+          | A1 : A ⊆ c.dom ∧ f ^-1 S => \lam {x} (a : \Sigma (c.dom x) (\Sigma (S (f x)) (T (g (f x))))) => (a.1,a.2.1)
+          | A2 : A ⊆ c.dom ∧ f ^-1 (g ^-1 T) => \lam {x} (a : \Sigma (c.dom x) (\Sigma (S (f x)) (T (g (f x))))) => (a.1,a.2.2)
+          | Do => open-inter d.dom-open (g.func-cont T'o)
+          | h => openCover-below-lift Do (<=<_meet v (<=<_^-1 {_} {_} {g} w)) (f CoverMap.∘ OpenCoverSpace.func Ao) (\lam x => x.2.2) (\lam x => (<=<_<= v x.2.2.1, <=<_<= w x.2.2.2))
+          | w2 => <=<-right (<=<_<= w) w'
+          | r => smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open To') Ao meet-left A2 {\lam x => e.coord (g (f x.1), <=<_<= w2 x.2.2)} (s To w2)
+          | y : Total A => (x,(cx,(Sfx,Tx)))
+     \in inv (chartDeriv-restrict c (open-inter c.dom-open To') Ao meet-left A2 {B'.Space} (\lam n => s To w2 n) y a)
+          *> chartDeriv-comp c d Ao meet-left Do meet-left h (smooth-openInc c.dom-open {c.coord} (open-inter c.dom-open So') Ao meet-left A1 {\lam x => d.coord (f x.1, <=<_<= v x.2.2)} (sf So v)) {B'.Space} (\lam n => sg T'o w' n) r y a
+          *> pmap (smoothInDeriv d e g sg T'o w' dfx T'x) (chartDeriv-restrict c (open-inter c.dom-open So') Ao meet-left A1 {B1.Space} (\lam n => sf So v n) y a)
+
+-- | The chain rule.
+\lemma tangentMap-chain {K : NearTopField} {B B1 B' : ManifoldModel K} {M : Manifold B} {N : Manifold B1} {P : Manifold B'} (g : SmoothMap N P) (f : SmoothMap M N) {x : M} (v : TangentSpace M x)
+  : tangentMap (smoothMap-comp g f) x v = tangentMap g (f.cover x) (tangentMap f x v)
+  => \case M.atlas-point x, N.atlas-point (f.cover x), P.atlas-point (g.cover (f.cover x)) \with {
+    | inP (c,ca,cx), inP (d,da,dfx), inP (e,ea,ex) => \case open-below-point d.dom-open dfx, open-below-point e.dom-open ex \with {
+      | inP (S,So,u,Sfx), inP (T',T'o,w',T'x) => \case open-below-point T'o T'x \with {
+        | inP (T,To,w,Tx) => cocycleSection-ext {K} {B'.Space} {ChartAt P (g.cover (f.cover x))} {tangentCocycle P (g.cover (f.cover x))} (e,ea,ex) $
+            tangentMap-coord (smoothMap-comp g f) {x} {c} ca cx {e} ea ex To (<=<-right (<=<_<= w) w') Tx v
+            *> smoothInDeriv-comp c d e f.cover g.cover (f.smooth {c} {d} ca da) (g.smooth {d} {e} da ea) (SmoothMap.smooth {smoothMap-comp g f} {c} {e} ca ea) So u To T'o w w' cx Sfx dfx Tx T'x (tangentCoord ca cx v)
+            *> inv (tangentMap-coord g {f.cover x} {d} da dfx {e} ea ex T'o w' T'x (tangentMap f x v) *> pmap (smoothInDeriv d e g.cover (g.smooth {d} {e} da ea) T'o w' dfx T'x) (tangentMap-coord f {x} {c} ca cx {d} da dfx So u Sfx v))
+      }
+    }
+  }

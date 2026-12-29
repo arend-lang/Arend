@@ -1,0 +1,57 @@
+{- | Coordinate balls of manifolds modelled on real Banach spaces.
+ -
+ -   * {banachModel}: a model given by a fat subset of a real Banach space.
+ -   * {coordBall}: the preimage under a chart of the ball of the region with a given centre and radius.
+ -     It is a coordinate ball if the ball of the region lies in the image of the chart ({IsCoordBall}).
+ -   * {coordBalls-cauchy}: every manifold has a Cauchy cover every inhabited member of which lies in a coordinate ball.
+ -     Moreover, every point of the member is the centre of such a ball. A member may be empty, and we cannot decide if it is.
+ -   * {coordBall-convex}: if the region is convex, then the images of coordinate balls are convex.
+ -}
+
+\import Algebra.Pointed
+\import Arith.Rat
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Set.Set
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenCover
+\import Topology.TopRing.ValuedField
+\open Set
+
+-- | The model given by a fat subset of a real Banach space.
+\func banachModel (E : RealBanachSpace) {Q : Set E} (Qf : IsFatSet {BanachTopLModule E} Q) : ManifoldModel RealValuedField \cowith
+  | Space => BanachTopLModule E
+  | region => Q
+  | region-fat => Qf
+
+-- | The set of points of a chart whose coordinates lie in the ball of radius {r} around {p}.
+\type coordBall {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) (x : M) : \Prop
+  => \Sigma (cx : c.dom x) (OBall {E} r p.1 (c.coord (x,cx)))
+
+-- | The ball of the region of radius {r} around {p} lies in the image of the chart.
+\type IsCoordBall {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) : \Prop
+  => \Pi {z : Total Q} -> OBall {E} r p.1 z.1 -> c.image z
+
+\lemma coordBalls-cauchy {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (M : Manifold (banachModel E Qf))
+  : isCauchy {M} \lam W => ∃ (c : M.atlas) (Wc : W ⊆ c.dom) (r : Rat) (0 < r) ∀ {x} (Wx : W x) (\Sigma (IsCoordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r) (W ⊆ coordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r))
+  => cauchy-glue-open {M} {\lam U => ∃ (c : M.atlas) (U = c.dom)} M.atlas-cover (\lam {_} (inP (c,_,idp)) => c.dom-open) \lam {_} (inP (c,ca,idp)) =>
+      cauchy-subset {OpenCoverSpace c.dom-open} (c.toModel.func-cover (coverSub-ball-pieces c.image-open)) \lam {_} (inP (W, inP (r,r>0,h,g), idp)) => later $ inP
+        (extend (c.toModel ^-1 W), inP (c, ca, __.1, r, r>0, \lam {x} s => (\lam {z} d => h s.2 d, \lam {y} t => (t.1, g s.2 t.2))), <=-refl)
+
+-- | The image of a coordinate ball in a convex model is convex.
+\lemma coordBall-convex {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) {p : Total Q} {r : Rat} (r>0 : 0 < r)
+  : IsConvexSet {BanachTopLModule E} \lam e => \Sigma (Q e) (OBall {E} r p.1 e)
+  => \lam s t t>=0 t<=1 => (Qc s.1 t.1 t>=0 t<=1, ball-convexSet r>0 s.2 t.2 t>=0 t<=1)

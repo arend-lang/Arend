@@ -1,0 +1,206 @@
+{- | Operations on open subspaces, that is, open subsets of cover spaces with the structure {OpenCoverSpace}.
+ -
+ -   * {openCover-below-cauchy}, {openCover-below2-cauchy}: the traces of the sets (twice) rather below {U} form a Cauchy cover of the open subspace {U}.
+ -   * {openCover-toTop}: the whole space is isomorphic to the open subspace on {top}.
+ -   * {openCover-toNested}, {openCover-fromNested}: open subspaces of open subspaces are open subspaces.
+ -   * {openCover-toSub}: the structure of an open subspace is finer than the structure of a subspace.
+ -   * {extend_<=<}, {extend-sub_<=<}: transfer of the relation `<=<` from open subspaces and subspaces to the ambient space.
+ -   * {openCover-local}, {openCover-preimage}: a cover map with an inverse cover map restricts to open subspaces.
+ -     This fails for arbitrary cover maps: the inclusion of the subspace `(0,1)` of `ℝ` does not factor through {OpenCoverSpace} `(0,1)`.
+ -   * {openCover-proj1}, {openCover-proj2}, {openCover-prod}: the open subspace on `U × V` is the product of the open subspaces on {U} and on {V}.
+ -
+ -   * {coverSub-toProd}, {coverSub-fromProd}: the product of subspaces is a subspace of the product.
+ -   * {<=<-local-inter}: the relation `<=<` can be interpolated locally by open sets.
+ -
+ -   The projections of open subspaces are the only difficult part, since `T <=< U × V` does not imply that the projection of {T} is rather below {U}.
+ -   This holds locally on {T}, see {section-regular}.
+ -}
+
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.RatherBelow
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Set
+\open OpenCoverSpace
+
+-- | The traces of the sets rather below {U} form a Cauchy cover of the open subspace {U}.
+\lemma openCover-below-cauchy {X : CoverSpace} {U : Set X} (Uo : isOpen U) : isCauchy {OpenCoverSpace Uo} \lam W => ∃ (T : Set X) (T <=< U) (W = restrict T)
+  => cauchy-subset {OpenCoverSpace Uo} (OpenCoverSpace.makeBasicCover {X} {U} $ byRight $ regular-closure-extends (regular-closure idp) idp)
+      \lam {_} (inP (T, inP (_,idp,T<=<U), idp)) => inP $ later (T, T<=<U, idp)
+
+-- | The traces of the sets twice rather below {U} form a Cauchy cover of the open subspace {U}.
+\lemma openCover-below2-cauchy {X : CoverSpace} {U : Set X} (Uo : isOpen U) : isCauchy {OpenCoverSpace Uo} \lam W => ∃ (T T' : Set X) (T <=< T') (T' <=< U) (W = restrict T)
+  => cauchy-subset {OpenCoverSpace Uo} (OpenCoverSpace.makeBasicCover {X} {U} $ byRight $ regular-closure-extends (regular-closure-extends (regular-closure idp) idp) idp)
+      \lam {_} (inP (T, inP (T', inP (_,idp,T'<=<U), T<=<T'), idp)) => inP $ later (T, T', T<=<T', T'<=<U, idp)
+
+-- | A cover map with an image in a set rather below an open set {U} factors through the open subspace {U}.
+\lemma openCover-below-lift {X Y : CoverSpace} {U T : Set Y} (Uo : isOpen U) (w : T <=< U) (g : CoverMap X Y) (gT : \Pi (x : X) -> T (g x)) (gU : \Pi (x : X) -> U (g x))
+  : CoverMap X (OpenCoverSpace Uo) (\lam x => (g x, gU x))
+  => openCover-regular-lift Uo g gU cauchy-top \lam _ => inP (T, w, \lam {x} _ => gT x)
+
+-- | The whole space as an open subspace.
+\lemma openCover-toTop {X : CoverSpace} : CoverMap X (OpenCoverSpace {X} {top} open-top) (\lam x => (x,()))
+  => openCover-below-lift {X} {X} {top} {top} open-top <=<_top CoverMap.id (\lam _ => ()) (\lam _ => ())
+
+-- | An open subset of an open subspace is open.
+\lemma extend-open {X : CoverSpace} {U : Set X} (Uo : isOpen U) {W : Set (Total U)} (Wo : isOpen {OpenCoverSpace Uo} W) : isOpen (extend W) \elim Wo
+  | inP (V,Vo,p) => transport X.isOpen (ext \lam x => ext (\lam s => (s.1, transportInv (\lam Z => Z (x,s.1)) p s.2), \lam s => (s.1, transport (\lam Z => Z (x,s.1)) p s.2))) (open-inter Uo Vo)
+
+{- | A set which is rather below {W} in the open subspace {U} is rather below {W} in the ambient space
+ -   after intersecting it with a set rather below {U}.
+ -}
+\lemma extend_<=< {X : CoverSpace} {U : Set X} (Uo : isOpen U) {V W : Set (Total U)} (V<=<W : V <=< {OpenCoverSpace Uo} W)
+                  {T T' : Set X} (T<=<T' : T <=< T') (T'<=<U : T' <=< U) : extend V ∧ T <=< extend W
+  => cauchy-subset (cauchy-inter (CoverMap.func-cover {openCover-restrict Uo T'<=<U} (unfolds in V<=<W)) (unfolds in T<=<T'))
+      \lam {_} (inP (D, D', inP (_, inP (Z,h,idp), q), h', idp)) => later \lam (x,(((Ux,Vx),Tx),(Dx,D'x))) {y} (Dy,D'y) =>
+        \have | s {z : X} (D'z : D' z) : T' z => h' (x, (Tx, D'x)) D'z
+              | Zx : Z (x,Ux) => q {x, s D'x} Dx
+        \in (<=<_<= T'<=<U (s D'y), h ((x,Ux), (Vx, Zx)) (q {y, s D'y} Dy))
+
+-- | The structure of an open subspace is finer than the structure of a subspace.
+\lemma openCover-toSub {X : CoverSpace} {U : Set X} (Uo : isOpen U) : CoverMap (OpenCoverSpace Uo) (CoverSub U) (\lam x => x)
+  => CoverTransfer-univ {OpenCoverSpace Uo} {X} {Total U} (\lam x => x) __.1 (OpenCoverSpace.func Uo)
+
+-- | A set rather below {W} in a subspace {Q} is rather below {W} in the whole space if it lies in a set rather below {Q}.
+\lemma extend-sub_<=< {X : CoverSpace} {P Q : Set X} (P<=<Q : P <=< Q) {V W : Set (Total Q)} (V<=<W : V <=< {CoverSub Q} W) (VP : \Pi {x : Total Q} -> V x -> P x.1)
+  : extend V <=< extend W
+  => cauchy-subset (cauchy-inter (unfolds in V<=<W) (unfolds in P<=<Q)) \lam {_} (inP (Z,D,inP (S,h,q),g,idp)) => later \lam (x,((Qx,Vx),(Zx,Dx))) {y} (Zy,Dy) =>
+      \have Qy : Q y => g (x, (VP {x,Qx} Vx, Dx)) Dy
+      \in (Qy, h ((x,Qx), (Vx, q {x,Qx} Zx)) (q {y,Qy} Zy))
+
+-- | An open subspace of an open subspace {U} is an open subspace of the ambient space.
+\lemma openCover-fromNested {X : CoverSpace} {U : Set X} (Uo : isOpen U) {W : Set (Total U)} (Wo : isOpen {OpenCoverSpace Uo} W)
+  : CoverMap (OpenCoverSpace {OpenCoverSpace Uo} Wo) (OpenCoverSpace (extend-open Uo Wo)) (\lam x => (x.1.1, (x.1.2, x.2)))
+  => \let | S => OpenCoverSpace {OpenCoverSpace Uo} Wo
+          | inc : CoverMap S (OpenCoverSpace Uo) __.1 => OpenCoverSpace.func {OpenCoverSpace Uo} Wo
+     \in openCover-regular-lift {S} {X} (extend-open Uo Wo) (OpenCoverSpace.func Uo CoverMap.∘ inc) (\lam x => (x.1.2, x.2))
+          (cauchy-inter {S} (openCover-below-cauchy {OpenCoverSpace Uo} Wo) (inc.func-cover (openCover-below2-cauchy Uo)))
+          \lam {_} (inP (_, _, inP (V,V<=<W,idp), inP (_, inP (T,T',T<=<T',T'<=<U,idp), idp), idp)) =>
+            inP (extend V ∧ T, extend_<=< Uo V<=<W T<=<T' T'<=<U, \lam {x} (Vx,Tx) => ((x.1.2,Vx),Tx))
+
+-- | The inverse of {openCover-fromNested}.
+\lemma openCover-toNested {X : CoverSpace} {U : Set X} (Uo : isOpen U) {W : Set (Total U)} (Wo : isOpen {OpenCoverSpace Uo} W)
+  : CoverMap (OpenCoverSpace (extend-open Uo Wo)) (OpenCoverSpace {OpenCoverSpace Uo} Wo) (\lam x => ((x.1,x.2.1),x.2.2))
+  => openCover-regular-lift {_} {OpenCoverSpace Uo} Wo (openCover-inclusion (extend-open Uo Wo) Uo (extend-sub {X} {U} {W})) (\lam x => x.2.2)
+      (openCover-below-cauchy (extend-open Uo Wo)) \lam {_} (inP (T,T<=<W,idp)) =>
+        inP (restrict T, cauchy-subset {OpenCoverSpace Uo} ((OpenCoverSpace.func Uo).func-cover (unfolds in T<=<W)) \lam {_} (inP (Z,h,idp)) => later
+              \lam (x,(Tx,Zx)) {y} Zy => transport W (ext idp) (h (x.1,(Tx,Zx)) Zy).2, \lam Tx => Tx)
+
+-- | A cover map {f} restricts to a map between open subsets {U} and {V} if there is a cover map {g} inverse to it on these subsets.
+\lemma openCover-local {X Y : CoverSpace} (f : CoverMap X Y) (g : CoverMap Y X) {U : Set X} (Uo : isOpen U) {V : Set Y} (Vo : isOpen V)
+                       (UV : \Pi {x : X} -> U x -> V (f x)) (UV' : \Pi {y : Y} -> U (g y) -> V y) (gf : \Pi {x : X} -> U x -> g (f x) = x)
+  : CoverMap (OpenCoverSpace Uo) (OpenCoverSpace Vo) (\lam x => (f x.1, UV x.2))
+  => openCover-regular-lift Vo (f CoverMap.∘ OpenCoverSpace.func Uo) (\lam x => UV x.2) (openCover-below-cauchy Uo)
+      \lam {_} (inP (T,T<=<U,idp)) => inP (g ^-1 T, <=<-left (<=<_^-1 {_} {_} {g} T<=<U) (\lam {y} Uy => UV' Uy), \lam {x} Tx => transportInv T (gf x.2) Tx)
+
+-- | A cover map {f} with an inverse cover map restricts to the preimages of open subsets.
+\lemma openCover-preimage {X Y : CoverSpace} (f : CoverMap X Y) (g : CoverMap Y X) (gf : \Pi (x : X) -> g (f x) = x) (fg : \Pi (y : Y) -> f (g y) = y)
+                          {U : Set X} (Uo : isOpen U) {V : Set Y} (Vo : isOpen V) (UV : \Pi {x : X} -> U x -> V (f x))  (VU : \Pi {y : Y} -> V y -> U (g y))
+  : CoverMap (OpenCoverSpace Uo) (OpenCoverSpace Vo) (\lam x => (f x.1, UV x.2))
+  => openCover-local f g Uo Vo UV (\lam {y} Uy => transport V (fg y) (UV Uy)) (\lam {x} _ => gf x)
+
+{- | The members of a Cauchy cover of a product are locally uniform in the first coordinate:
+ -   for every Cauchy cover {C} of `X × Y`, there are Cauchy-many `W` such that for some `Z ∈ C`
+ -   there are Cauchy-many `A ⊆ X` with `A × {y} ⊆ Z` for all points `(x,y)` of `W` with `x ∈ A`.
+ -}
+\lemma section-regular {X Y : CoverSpace} {C : Set (Set (\Sigma X Y))} (Cc : isCauchy {ProductCoverSpace X Y} C)
+  : isCauchy {ProductCoverSpace X Y} \lam W => ∃ (Z : C) (IsSectionBelow W Z)
+  => PrecoverMap.func-cover {ProductCoverSpace.tuple.precover {SectionSpace X Y} {X} {Y} (\new PrecoverMap {
+       | func s => s.1
+       | func-cover {D} Dc => cauchy-subset {ProductCoverSpace X Y} (ProductCoverSpace.proj1.func-cover (isRegular Dc)) \lam {_} (inP (V, inP (U,DU,V<=<U), idp)) =>
+           inP $ later (_, inP (U, DU, idp), cauchy-subset (unfolds in V<=<U) \lam h {s} Vx Ax {a} Aa => h (s.1, (Vx, Ax)) {a} Aa)
+     }) (\new PrecoverMap {
+       | func s => s.2
+       | func-cover {D} Dc => cauchy-subset {ProductCoverSpace X Y} (ProductCoverSpace.proj2.func-cover Dc) \lam {_} (inP (V,DV,idp)) =>
+           inP $ later (_, inP (V, DV, idp), cauchy-subset {X} cauchy-top \lam _ {s} Vy _ {a} _ => Vy)
+     })} Cc |> \lam c => cauchy-subset {ProductCoverSpace X Y} c \lam {W} (inP (Z, inP (Z',CZ',p), h)) => inP $ later (Z', CZ', rewrite p in h)
+  \where {
+    \private \func \infixl 1 |> {A B : \Type} (a : A) (f : A -> B) : B => f a
+
+    \type IsSectionBelow {X Y : CoverSpace} (W Z : Set (\Sigma X Y)) : \Prop
+      => isCauchy {X} \lam A => ∀ {s : W} (A s.1) {a : A} (Z (a,s.2))
+
+    -- | The space of covers satisfying {section-regular}.
+    \func SectionSpace (X Y : CoverSpace) : PrecoverSpace (\Sigma X Y) \cowith
+      | isCauchy C => isCauchy {ProductCoverSpace X Y} \lam W => ∃ (Z : C) (IsSectionBelow W Z)
+      | cauchy-cover Cc s => \case cauchy-cover {ProductCoverSpace X Y} Cc s \with {
+        | inP (W, inP (Z,CZ,h), Ws) => \case cauchy-cover {X} h s.1 \with {
+          | inP (A,g,As) => inP (Z, CZ, g Ws As As)
+        }
+      }
+      | cauchy-top => cauchy-subset {ProductCoverSpace X Y} cauchy-top \lam _ => inP $ later (top, idp, cauchy-subset {X} cauchy-top \lam _ {s} _ _ {a} _ => ())
+      | cauchy-refine Cc e => cauchy-subset {ProductCoverSpace X Y} Cc \lam {W} (inP (Z,CZ,h)) => \case e CZ \with {
+        | inP (Z',DZ',ZZ') => inP $ later (Z', DZ', cauchy-subset (unfolds in h) \lam g {s} Ws As {a} Aa => ZZ' (g Ws As {a} Aa))
+      }
+      | cauchy-glue Cc {D} Dc => cauchy-glue* {ProductCoverSpace X Y} Cc \lam {W} (inP (Z,CZ,h)) => cauchy-subset {ProductCoverSpace X Y} (Dc CZ) \lam {W'} (inP (Z',DZ',h')) =>
+          inP $ later (Z ∧ Z', inP (Z, Z', CZ, DZ', idp), cauchy-subset (cauchy-inter (unfolds in h) (unfolds in h')) \lam {_} (inP (A,A',g,g',idp)) =>
+            later \lam {s} (Ws,W's) (As,A's) {a} (Aa,A'a) => (g Ws As Aa, g' W's A's A'a))
+  }
+
+-- | The first projection restricts to open subspaces.
+\lemma openCover-proj1 {X Y : CoverSpace} {U : Set X} (Uo : isOpen U) {V : Set Y} (Vo : isOpen V)
+  : CoverMap (OpenCoverSpace {ProductCoverSpace X Y} (Prod-open Uo Vo)) (OpenCoverSpace Uo) (\lam s => (s.1.1, s.2.1))
+  => \let UVo => Prod-open {X} {Y} Uo Vo
+     \in openCover-regular-lift {OpenCoverSpace {ProductCoverSpace X Y} UVo} {X} Uo (ProductCoverSpace.proj1 CoverMap.∘ OpenCoverSpace.func {ProductCoverSpace X Y} UVo) (\lam s => s.2.1)
+          (cauchy-glue* {OpenCoverSpace {ProductCoverSpace X Y} UVo} {_} {\lam A => ∃ (T : Set X) (T <=< U) (\Pi {s : Total (Prod U V)} -> A s -> T s.1.1)} (openCover-below-cauchy {ProductCoverSpace X Y} UVo)
+            \lam {_} (inP (T,T<=<UV,idp)) => cauchy-subset {OpenCoverSpace {ProductCoverSpace X Y} UVo}
+              ((OpenCoverSpace.func {ProductCoverSpace X Y} UVo).func-cover (section-regular (unfolds in T<=<UV))) \lam {_} (inP (W, inP (Z,h,g), idp)) =>
+                inP $ later (\lam x => ∃ (y : Y) (T (x,y)) (W (x,y)), cauchy-subset (unfolds in g) \lam {A} c => later
+                  \lam (x, (inP (y,Txy,Wxy), Ax)) {a} Aa => (h ((x,y), (Txy, c Wxy Ax Ax)) (c Wxy Ax Aa)).1, \lam {s} (Ts,Ws) => inP (s.1.2, Ts, Ws)))
+          \lam p => p
+
+-- | The second projection restricts to open subspaces.
+\lemma openCover-proj2 {X Y : CoverSpace} {U : Set X} (Uo : isOpen U) {V : Set Y} (Vo : isOpen V)
+  : CoverMap (OpenCoverSpace {ProductCoverSpace X Y} (Prod-open Uo Vo)) (OpenCoverSpace Vo) (\lam s => (s.1.2, s.2.2))
+  =>  openCover-proj1 Vo Uo CoverMap.∘ openCover-preimage {ProductCoverSpace X Y} {ProductCoverSpace Y X} (ProductCoverSpace.tuple ProductCoverSpace.proj2 ProductCoverSpace.proj1) (ProductCoverSpace.tuple ProductCoverSpace.proj2 ProductCoverSpace.proj1) (\lam _ => idp) (\lam _ => idp)
+          (Prod-open Uo Vo) (Prod-open Vo Uo) (\lam s => (s.2,s.1)) (\lam s => (s.2,s.1))
+
+-- | The product of open subspaces is an open subspace of the product.
+\lemma openCover-prod {X Y : CoverSpace} {U : Set X} (Uo : isOpen U) {V : Set Y} (Vo : isOpen V)
+  : CoverMap (ProductCoverSpace (OpenCoverSpace Uo) (OpenCoverSpace Vo)) (OpenCoverSpace {ProductCoverSpace X Y} (Prod-open Uo Vo)) (\lam s => ((s.1.1,s.2.1), (s.1.2,s.2.2)))
+  => \let P => ProductCoverSpace (OpenCoverSpace Uo) (OpenCoverSpace Vo)
+     \in openCover-regular-lift {P} {ProductCoverSpace X Y} (Prod-open Uo Vo) (ProductCoverSpace.prod (OpenCoverSpace.func Uo) (OpenCoverSpace.func Vo)) (\lam s => (s.1.2,s.2.2))
+          (ProductCoverSpace.prodCover {OpenCoverSpace Uo} {OpenCoverSpace Vo} (openCover-below-cauchy Uo) (openCover-below-cauchy Vo))
+          \lam {_} (inP (_, inP (T,T<=<U,idp), _, inP (T',T'<=<V,idp), idp)) =>
+            inP ((ProductCoverSpace.proj1 {X} {Y} ^-1 T) ∧ (ProductCoverSpace.proj2 {X} {Y} ^-1 T'),
+                 <=<_meet (<=<_^-1 {_} {_} {ProductCoverSpace.proj1 {X} {Y}} T<=<U) (<=<_^-1 {_} {_} {ProductCoverSpace.proj2 {X} {Y}} T'<=<V), \lam s => s)
+
+-- | A neighborhood of a point contains an open neighborhood rather below it.
+\lemma open-below-point {X : CoverSpace} {U : Set X} (Uo : isOpen U) {x : X} (Ux : U x) : ∃ (T : Set X) (isOpen T) (T <=< U) (T x)
+  => \case <=<-inter {X} (PrecoverSpace.open-char.1 Uo Ux) \with {
+    | inP (V,x<=<V,V<=<U) => inP (X.Interior V, X.interior, <=<-right X.Interior-sub V<=<U, x<=<V)
+  }
+
+{- | If `T <=< V`, then there are Cauchy-many open `Z` such that `T ∧ Z <=< T'` and `T' <=< V` for some open `T'`.
+ -   Since `Z` may be disjoint from {T}, the set `T'` consists of the points of a set rather below some `Z0` such that `Z0` meets {T}.
+ -}
+\lemma <=<-local-inter {X : CoverSpace} {T V : Set X} (T<=<V : T <=< V) : isCauchy \lam Z => \Sigma (isOpen Z) (∃ (T' : Set X) (isOpen T') (T ∧ Z <=< T') (T' <=< V))
+  => cauchy-subset (X.Interior-cauchy $ isRegular $ isRegular $ isRegular $ unfolds in T<=<V) \lam {_} (inP (Z, inP (Y, inP (Z', inP (Z0, h, Z'<=<Z0), Y<=<Z'), Z<=<Y), idp)) =>
+      \let T' : Set X => \lam x => \Sigma (X.Interior Z' x) (∃ (T ∧ Z0))
+      \in later (X.interior {Z}, inP (T',
+        X.cover-open {T'} \lam {x} (x<=<Z',t) => inP (X.Interior Z', X.interior, x<=<Z', \lam {y} y<=<Z' => (y<=<Z',t)),
+        cauchy-subset (unfolds in Z<=<Y) \lam {W} g => later \lam (x,((Tx,x<=<Z),Wx)) {y} Wy =>
+          \have Zx => X.Interior-sub x<=<Z \in (<=<-right (single_<= (g (x,(Zx,Wx)) Wy)) Y<=<Z', inP (x, (Tx, <=<_<= Z'<=<Z0 (<=<_<= Y<=<Z' (<=<_<= Z<=<Y Zx))))),
+        cauchy-subset (unfolds in Z'<=<Z0) \lam {W} g => later \lam (x,((x<=<Z', inP t),Wx)) {y} Wy => h t (g (x, (X.Interior-sub x<=<Z', Wx)) Wy)))
+
+-- | The product of subspaces is a subspace of the product.
+\lemma coverSub-toProd {X Y : CoverSpace} {P : Set X} {Q : Set Y} : CoverMap (CoverSub {ProductCoverSpace X Y} (Prod P Q)) (ProductCoverSpace (CoverSub P) (CoverSub Q)) (\lam s => ((s.1.1,s.2.1),(s.1.2,s.2.2)))
+  => \let inc => CoverTransfer-map {Total (Prod P Q)} {ProductCoverSpace X Y} __.1
+     \in ProductCoverSpace.tuple (CoverTransfer-univ {CoverSub {ProductCoverSpace X Y} (Prod P Q)} {X} {Total P} (\lam (s : Total (Prod P Q)) => (s.1.1,s.2.1)) (\lam (x : Total P) => x.1) (ProductCoverSpace.proj1 CoverMap.∘ inc))
+          (CoverTransfer-univ {CoverSub {ProductCoverSpace X Y} (Prod P Q)} {Y} {Total Q} (\lam (s : Total (Prod P Q)) => (s.1.2,s.2.2)) (\lam (y : Total Q) => y.1) (ProductCoverSpace.proj2 CoverMap.∘ inc))
+
+-- | The inverse of {coverSub-toProd}.
+\lemma coverSub-fromProd {X Y : CoverSpace} {P : Set X} {Q : Set Y} : CoverMap (ProductCoverSpace (CoverSub P) (CoverSub Q)) (CoverSub {ProductCoverSpace X Y} (Prod P Q)) (\lam s => ((s.1.1,s.2.1),(s.1.2,s.2.2)))
+  => CoverTransfer-univ {ProductCoverSpace (CoverSub P) (CoverSub Q)} {ProductCoverSpace X Y} {Total (Prod P Q)} (\lam (s : \Sigma (Total P) (Total Q)) => ((s.1.1,s.2.1),(s.1.2,s.2.2))) (\lam (s : Total (Prod P Q)) => s.1)
+      (ProductCoverSpace.prod (CoverTransfer-map {Total P} __.1) (CoverTransfer-map {Total Q} __.1))

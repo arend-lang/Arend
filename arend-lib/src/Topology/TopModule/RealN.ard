@@ -1,0 +1,99 @@
+{- | The topological module `ℝⁿ`.
+ -
+ -   * {RealNModule}: the space `ℝⁿ` as a Hausdorff topological module with the cover structure of the product.
+ -   * {realN-tuple}: maps to `ℝⁿ` are cover maps if their components are.
+ -   * {realN-sum}: the sum of the coordinates is a cover map.
+ -   * {realN-skip}, {realN-insert}: forgetting and inserting a coordinate are cover maps.
+ -   * {realN-small-sum}: the sum of the coordinates is less than `e` if the coordinates are less than some `d` depending only on `n` and `e`.
+ -   * {BigSum_insert}, {insert-elim}: properties of arrays with an inserted element.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Array
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set
+\import Set.Fin
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.NormedProduct
+\import Topology.NormedAbGroup.Real
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+
+-- | The space `ℝⁿ` as a topological module.
+\func RealNModule (n : Nat) : HausdorffTopLModule RealValuedField (Array Real n) \cowith
+  | TopAbGroup => RealN n
+  | isSeparatedCoverSpace => SeparatedCoverSpace.isSeparatedCoverSpace {RealN n}
+  | *c r x j => r * x j
+  | *c-assoc => arrayExt \lam j => RealField.*-assoc
+  | *c-ldistr => arrayExt \lam j => RealField.ldistr
+  | *c-rdistr => arrayExt \lam j => RealField.rdistr
+  | ide_*c => arrayExt \lam j => RealField.ide-left
+  | *c-cont => ArrayCoverSpace.tuple {ProductCoverSpace RealNormed (RealN n)} {n} {RealNormed} \lam j =>
+      TopLModule.*c-cover {RealTopLModule} CoverMap.∘ ProductCoverSpace.tuple ProductCoverSpace.proj1 (ArrayCoverSpace.proj {n} {RealNormed} j CoverMap.∘ ProductCoverSpace.proj2)
+
+-- | A map to `ℝⁿ` is a cover map if its components are cover maps.
+\lemma realN-tuple {X : CoverSpace} {n : Nat} {f : X -> Array Real n} (fc : \Pi (j : Fin n) -> CoverMap X RealNormed (\lam x => f x j)) : CoverMap X (RealNModule n) f
+  => ArrayCoverSpace.tuple {X} {n} {RealNormed} (\lam j => fc j)
+
+\lemma realN-proj {n : Nat} (j : Fin n) : CoverMap (RealNModule n) RealNormed (__ j)
+  => ArrayCoverSpace.proj j
+
+-- | The sum of the coordinates is a cover map.
+\lemma realN-sum {n : Nat} : CoverMap (RealNModule n) RealNormed (\lam x => RealAbGroup.BigSum x)
+  => BigSum-cover {RealNModule n} {RealNormed} (\lam j => realN-proj j)
+
+-- | Forgetting a coordinate is a cover map.
+\lemma realN-skip {n : Nat} (k : Fin (suc n)) : CoverMap (RealNModule (suc n)) (RealNModule n) (skip __ k)
+  => realN-tuple \lam j => transportInv (CoverMap _ RealNormed) (ext \lam x => skip-sface x k j) (realN-proj (sface k j))
+
+-- | To prove a property of all elements of `insert a l k`, it is enough to prove it for {a} and the elements of {l}.
+\lemma insert-elim {A : \Type} {n : Nat} {a : A} {l : Array A n} {k : Fin (suc n)} (P : A -> \Prop) (Pa : P a) (Pl : \Pi (j : Fin n) -> P (l j)) (i : Fin (suc n)) : P (insert a l k i) \elim n, l, k, i
+  | 0, nil, _, 0 => Pa
+  | suc n, b :: l, 0, 0 => Pa
+  | suc n, b :: l, 0, suc i => Pl i
+  | suc n, b :: l, suc k, 0 => Pl 0
+  | suc n, b :: l, suc k, suc i => insert-elim P Pa (\lam j => Pl (suc j)) i
+
+\lemma BigSum_insert {M : AbMonoid} {n : Nat} {a : M} {l : Array M n} {k : Fin (suc n)} : M.BigSum (insert a l k) = a + M.BigSum l \elim n, l, k
+  | 0, nil, _ => idp
+  | suc n, b :: l, 0 => idp
+  | suc n, b :: l, suc k => pmap (b +) BigSum_insert *> equation.abMonoid
+
+-- | Inserting a coordinate is a cover map.
+\lemma realN-insert {X : CoverSpace} {n : Nat} {a : X -> Real} (ac : CoverMap X RealNormed a) {f : X -> Array Real n} (fc : CoverMap X (RealNModule n) f) (k : Fin (suc n))
+  : CoverMap X (RealNModule (suc n)) (\lam x => insert (a x) (f x) k)
+  => realN-tuple \lam i => aux ac (\lam j => realN-proj j CoverMap.∘ fc) i
+  \where
+    \private \lemma aux {X : CoverSpace} {n : Nat} {a : X -> Real} (ac : CoverMap X RealNormed a) {f : X -> Array Real n} (fc : \Pi (j : Fin n) -> CoverMap X RealNormed (\lam x => f x j)) {k : Fin (suc n)} (i : Fin (suc n))
+      : CoverMap X RealNormed (\lam x => insert (a x) (f x) k i)
+      => \case decideEq i k \with {
+           | yes p => transportInv (CoverMap X RealNormed) (ext \lam x => pmap (insert (a x) (f x) k) p *> insert-index) ac
+           | no q => transport (CoverMap X RealNormed) (ext \lam x => inv (pmap (\lam (z : Array Real n) => z (skip.newIndex {n} {k} {i} q)) (skip_insert_= {Real} {n} {a x} {f x} {k})) *> skip-index {_} {_} {insert (a x) (f x) k} {k} {i} {q}) (fc (skip.newIndex {n} {k} {i} q))
+         }
+
+-- | The sum of numbers is small if they are bounded above by a small number.
+\lemma realN-small-sum {n : Nat} {e : Real} (e>0 : 0 < e) : ∃ (d : Real) (0 < d) ∀ (x : Array Real n) (\Pi (j : Fin n) -> x j < d) (RealAbGroup.BigSum x < e) \elim n
+  | 0 => inP (1, RealAbGroup.zro<ide, \lam x _ => \case \elim x \with { | nil => e>0 })
+  | suc n => \have e'>0 : 0 < e * ratio 1 2 => linarith
+             \in \case realN-small-sum {n} e'>0 \with {
+    | inP (d,d>0,h) => inP (d RealAbGroup.∧ (e * ratio 1 2), RealAbGroup.<_meet-univ d>0 e'>0, \lam x xd => \case \elim x, xd \with {
+      | a :: x, xd => \have | u : RealAbGroup.BigSum x < e * ratio 1 2 => h x (\lam j => xd (suc j) <∘l RealAbGroup.meet-left)
+                            | v => xd 0 <∘l RealAbGroup.meet-right
+                      \in linarith (usingOnly (u,v))
+    })
+  }

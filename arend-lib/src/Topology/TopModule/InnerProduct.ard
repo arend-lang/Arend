@@ -1,0 +1,181 @@
+{- | Topological modules over `ℝ` with an inner product.
+ -
+ -   * {InnerProductModule}: a module with a continuous bilinear positive semi-definite form such that the sets `{ v | ⟨v,v⟩ < d }` form a base of neighborhoods of `0`.
+ -     The topology is given in advance, so the module need not be normed by the form.
+ -   * {hilbertInnerProduct}: real Hilbert spaces are examples.
+ -   * {realNInnerProduct}: the module `ℝⁿ` with the product structure and the standard form is an example.
+ -   * {AxisSplitting}: a decomposition of a module into the product of a line and a module with an inner product.
+ -     Examples are {prodSplitting} for `ℝ × E` and {realNSplitting} for `ℝⁿ⁺¹`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Data.Array
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.HilbertSpace
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.NormedProduct
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Functions
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopModule.RealN
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+
+-- | A topological module over `ℝ` with an inner product that determines its topology.
+\record InnerProductModule {
+  | Vectors : HausdorffTopLModule RealValuedField
+  | form : BilinearMap Vectors Vectors RealTopLModule
+  | form-cover : CoverMap (ProductCoverSpace Vectors Vectors) RealNormed (\lam s => form s.1 s.2)
+  | form>=0 {v : Vectors} : (0 : Real) <= form v v
+  | form-small {V : Vectors -> \Prop} : isOpen V -> V 0 -> ∃ (d : Real) (0 < d) ∀ {v : Vectors} (form v v < d -> V v)
+
+  \func square (v : Vectors) : Real
+    => form v v
+
+  \lemma square-cover : CoverMap Vectors RealNormed square
+    => form-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id CoverMap.id
+
+  \lemma square_*c {r : Real} {v : Vectors} : square (r *c v) = r * r * square v
+    => func-*c {form.linear-left} *> pmap (r *) (func-*c {form.linear-right}) *> inv RealField.*-assoc
+}
+
+-- | A real Hilbert space as a topological module with an inner product.
+\func hilbertInnerProduct (E : RealHilbertSpace) : InnerProductModule \cowith
+  | Vectors => BanachTopLModule E
+  | form => bilinear
+  | form-cover => E-inner-cover
+  | form>=0 => E.inner>=0
+  | form-small Vo V0 => \case dist_open.1 Vo V0 \with {
+    | inP (eps,eps>0,h) => 
+      \have e>0 : (0 : Real) < eps => rat_real_<.1 eps>0
+      \in inP (Real.fromRat eps * eps, RealField.<_*_positive_positive e>0 e>0, \lam {v} p => h $ transportInv (ExUpperReal.U {__} eps) (E.dist-symm *> E.norm-dist *> pmap norm (pmap (_ +) E.negative_zro *> zro-right)) $
+            real_<_U.1 $ RealField.square_<-cancel lnorm>=0 (<=-less e>0) $ =_<= E.norm-sq <∘r p)
+  }
+  \where {
+    \lemma polarization {E : RealHilbertSpace} {x y : E} : E.inner x y = Real.fromRat (ratio 1 4) RealField.* (lnorm (x + y) RealField.* lnorm (x + y) - lnorm (x - y) RealField.* lnorm (x - y))
+      => \have | a : lnorm (x + y) * lnorm (x + y) = E.inner x x + E.inner x y + (E.inner x y + E.inner y y) => E.norm-sq *> E.inner-+-left *> pmap2 (+) E.inner-+-right (E.inner-+-right *> pmap (+ _) E.inner-comm)
+               | b : lnorm (x - y) * lnorm (x - y) = E.inner x x - E.inner x y - (E.inner x y - E.inner y y) => E.norm-sq *> E.inner_--left *> pmap2 (\lam s t => s - t) E.inner_--right (E.inner_--right *> pmap (`- _) E.inner-comm)
+         \in linarith
+
+    \lemma E-inner-cover {E : RealHilbertSpace} : CoverMap (ProductCoverSpace E E) RealNormed (\lam s => E.inner s.1 s.2)
+      => \let | sq : CoverMap E RealNormed (\lam x => lnorm x * lnorm x) => transport (CoverMap E RealNormed) (ext \lam x => pmap (\lam z => z * z) (pmap lnorm (pmap (x +) E.negative_zro *> zro-right))) $
+                  RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple norm-map norm-map
+              | c => RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (Real.fromRat (ratio 1 4)))
+                  (subtract-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple (sq CoverMap.∘ +-uniform {E}) (sq CoverMap.∘ subtract-uniform {E}))
+         \in transportInv (CoverMap (ProductCoverSpace E E) RealNormed) (ext \lam s => polarization {E} {s.1} {s.2}) c
+      \where
+        \lemma norm-map {E : RealHilbertSpace} : CoverMap E RealNormed (\lam x => lnorm (x - 0))
+          => transport (CoverMap E RealNormed) (ext \lam x => lnorm-ldist) (ldist-uniform-map CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const 0))
+
+    \lemma inner-scalar {E : RealHilbertSpace} {r : Real} {x y : E} : E.inner (r E.*r x) y = r * E.inner x y
+      => dense-lift-unique rat_real rat_real.dense-coverEmbedding.1
+          (E-inner-cover CoverMap.∘ ProductCoverSpace.tuple (E.*r-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const x)) (CoverMap.const y))
+          (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const (E.inner x y))) (\lam q => pmap (E.inner __ y) E.*r_*q *> E.inner-*q-left) r
+
+    \lemma bilinear {E : RealHilbertSpace} : BilinearMap (BanachTopLModule E) (BanachTopLModule E) RealTopLModule E.inner \cowith
+      | linear-left => \new LinearMap {
+        | func-+ => E.inner-+-left
+        | func-*c => inner-scalar
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => E.inner-+-right
+        | func-*c => E.inner-comm *> inner-scalar *> pmap (_ *) E.inner-comm
+      }
+  }
+
+-- | The module `ℝⁿ` with the standard inner product.
+\func realNInnerProduct (n : Nat) : InnerProductModule \cowith
+  | Vectors => RealNModule n
+  | form => bilinear
+  | form-cover => BigSum-cover {ProductCoverSpace (RealNModule n) (RealNModule n)} {RealNormed} \lam j => RealField.*-cover CoverMap.∘ ProductCoverSpace.prod (realN-proj j) (realN-proj j)
+  | form>=0 => RealAbGroup.BigSum_>=0 \lam j => RealField.square_>=0
+  | form-small {V} Vo V0 => \case (dist_open {RealN n}).1 Vo V0 \with {
+    | inP (eps,eps>0,h) => \case realN-small-sum {n} (rat_real_<.1 eps>0) \with {
+      | inP (d,d>0,g) => inP (d * d, RealField.<_*_positive_positive d>0 d>0, \lam {v} p => h $ real_<_U.1 $ g _ \lam j => RealField.square_<-cancel RealAbGroup.abs>=0 (<=-less d>0) $
+          =_<= (inv RealField.abs_* *> RealField.abs-ofPos RealField.square_>=0 *> (equation.cRing : (0 - v j) * (0 - v j) = v j * v j)) <∘r ((RealAbGroup.BigSum_>=index {\new Array Real n \lam j => v j * v j} (\lam j => RealField.square_>=0) j : v j * v j <= dot v v) <∘r p))
+    }
+  }
+  \where {
+    \func dot {n : Nat} (x y : Array Real n) : Real
+      => RealAbGroup.BigSum (\lam j => x j * y j)
+
+    \lemma bilinear {n : Nat} : BilinearMap (RealNModule n) (RealNModule n) RealTopLModule dot \cowith
+      | linear-left => \new LinearMap {
+        | func-+ => RealAbGroup.BigSum-ext (\lam j => RealField.rdistr) *> RealAbGroup.BigSum_+
+        | func-*c => RealAbGroup.BigSum-ext (\lam j => RealField.*-assoc) *> inv RealField.BigSum-ldistr
+      }
+      | linear-right => \new LinearMap {
+        | func-+ => RealAbGroup.BigSum-ext (\lam j => RealField.ldistr) *> RealAbGroup.BigSum_+
+        | func-*c => RealAbGroup.BigSum-ext (\lam j => equation.cRing) *> inv RealField.BigSum-ldistr
+      }
+  }
+
+-- | A decomposition of a module into the product of a line and a module with an inner product.
+\record AxisSplitting (E : InnerProductModule) {
+  | Ambient : HausdorffTopLModule RealValuedField
+  | height : LinearMap Ambient RealTopLModule
+  | height-cover : CoverMap Ambient RealNormed height
+  | base : LinearMap Ambient E.Vectors
+  | base-cover : CoverMap Ambient E.Vectors base
+  | assemble : LinearMap (ProductTopLModule RealTopLModule E.Vectors) Ambient
+  | assemble-cover : CoverMap (ProductCoverSpace RealNormed E.Vectors) Ambient assemble
+  | height-assemble {t : Real} {v : E.Vectors} : height (assemble (t,v)) = t
+  | base-assemble {t : Real} {v : E.Vectors} : base (assemble (t,v)) = v
+  | assemble-eta {x : Ambient} : assemble (height x, base x) = x
+}
+
+-- | The module `ℝ × E`.
+\func prodSplitting (E : InnerProductModule) : AxisSplitting E \cowith
+  | Ambient => ProductHausdorffTopLModule RealTopLModule E.Vectors
+  | height => \new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }
+  | height-cover => ProductCoverSpace.proj1
+  | base => \new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }
+  | base-cover => ProductCoverSpace.proj2
+  | assemble => \new LinearMap { | func s => s | func-+ => idp | func-*c => idp }
+  | assemble-cover => CoverMap.id
+  | height-assemble => idp
+  | base-assemble => idp
+  | assemble-eta => idp
+
+-- | The module `ℝⁿ⁺¹` with the axis given by the first coordinate.
+\func realNSplitting (n : Nat) : AxisSplitting (realNInnerProduct n) \cowith
+  | Ambient => RealNModule (suc n)
+  | height => \new LinearMap { | func x => x 0 | func-+ => idp | func-*c => idp }
+  | height-cover => realN-proj {suc n} 0
+  | base => \new LinearMap { | func x => taild x | func-+ => idp | func-*c => idp }
+  | base-cover => realN-tuple \lam j => realN-proj {suc n} (suc j)
+  | assemble => \new LinearMap {
+    | func s => s.1 :: s.2
+    | func-+ => arrayExt \case \elim __ \with { | 0 => idp | suc j => idp }
+    | func-*c => arrayExt \case \elim __ \with { | 0 => idp | suc j => idp }
+  }
+  | assemble-cover => realN-tuple \case \elim __ \with {
+    | 0 => ProductCoverSpace.proj1
+    | suc j => realN-proj j CoverMap.∘ ProductCoverSpace.proj2
+  }
+  | height-assemble => idp
+  | base-assemble => idp
+  | assemble-eta => idp

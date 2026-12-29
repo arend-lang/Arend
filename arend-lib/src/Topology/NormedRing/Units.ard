@@ -1,0 +1,173 @@
+{- | Units of complete normed rings.
+ -
+ -   * {one-minus-inv}, {one-minus-inv_norm}: if `|u| < 1`, then `1 - u` is invertible, with a bound on the norm of the inverse.
+ -   * {unit-perturb}: elements close to a unit are units, with a bound on the norms of the inverses.
+ -   * {UnitsBelow}: the set of units `a` such that `|a⁻¹| < N`. It is open ({unitsBelow-open}),
+ -     it is uniformly rather below {UnitsBelow} `(N * 2)` ({unitsBelow_<=*}), and inversion is a cover map on it ({unitsBelow-inv-cover}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\import Topology.UniformSpace
+\open Monoid(Inv,pow)
+\open ContMap
+\open ProductTopSpace
+\open Set
+
+-- | If `|u| < 1` in a complete normed ring, then `1 - u` is invertible.
+\lemma one-minus-inv {A : CompleteExNormedRing} {u : A} (u<1 : (norm u).U 1) : Inv (1 - u)
+  => withValue (geom-sum u<1)
+  \where {
+    \lemma geom-sum {A : CompleteExNormedRing} {u : A} (u<1 : (norm u).U 1) : IsSeriesSum (pow u) (seriesSum (pow u) (absConv-isConv (geometric-series-absConv u<1)))
+      => seriesConv-sum (absConv-isConv (geometric-series-absConv u<1))
+
+    \lemma partialSum-left {R : Ring} {u : R} {n : Nat} : partialSum (pow u) (suc n) = 1 + u * partialSum (pow u) n \elim n
+      | 0 => partialSum_suc *> pmap (+ _) partialSum-empty *> zro-left *> inv (pmap (1 +) (pmap (u *) partialSum-empty *> R.zro_*-right) *> zro-right)
+      | suc n => partialSum_suc *> pmap (+ _) partialSum-left *> +-assoc *> pmap (1 +) (pmap (_ +) (pow-left {_} {u} {n}) *> inv ldistr *> pmap (u *) (inv partialSum_suc))
+
+    \lemma pow-left {R : Monoid} {u : R} {n : Nat} : pow u (suc n) = u * pow u n \elim n
+      | 0 => ide-left *> inv ide-right
+      | suc n => pmap (* u) (pow-left {R} {u} {n}) *> *-assoc
+
+    \lemma partialSum-right {R : Ring} {u : R} {n : Nat} : partialSum (pow u) (suc n) = 1 + partialSum (pow u) n * u \elim n
+      | 0 => partialSum_suc *> pmap (+ _) partialSum-empty *> zro-left *> inv (pmap (1 +) (pmap (* u) partialSum-empty *> R.zro_*-left) *> zro-right)
+      | suc n => partialSum_suc *> pmap (+ _) partialSum-right *> +-assoc *> pmap (1 +) (inv rdistr *> pmap (* u) (inv partialSum_suc))
+
+    \lemma shift-limit {A : CompleteExNormedRing} {u S : A} (Sl : IsSeriesSum (pow u) S) : A.IsLimit (\lam n => partialSum (pow u) (suc n)) S
+      => \lam Uo US => \case Sl Uo US \with {
+        | inP (N, h) => inP (N, \lam p => h (p <=∘ id<=suc))
+      }
+
+    \protected \lemma withValue {A : CompleteExNormedRing} {u S : A} (Sl : IsSeriesSum (pow u) S) : Inv (1 - u) S
+      => \have | l2 : A.IsLimit (\lam n => 1 + u * partialSum (pow u) n) (1 + u * S) => cont-limit Sl (A.+-cont ∘ tuple (const 1) (A.*-cont ∘ tuple (const u) id))
+               | l3 : A.IsLimit (\lam n => 1 + partialSum (pow u) n * u) (1 + S * u) => cont-limit Sl (A.+-cont ∘ tuple (const 1) (A.*-cont ∘ tuple id (const u)))
+               | e : S = 1 + u * S => A.limit-unique (shift-limit Sl) (limit-transport l2 \lam n => partialSum-left)
+               | e' : S = 1 + S * u => A.limit-unique (shift-limit Sl) (limit-transport l3 \lam n => partialSum-right)
+         \in \new Inv {
+           | inv-left => A.ldistr_- *> pmap (- _) ide-right *> pmap (- _) e' *> equation.abGroup
+           | inv-right => A.rdistr_- *> pmap (- _) ide-left *> pmap (- _) e *> equation.abGroup
+         }
+  }
+
+-- | A bound on the norm of the inverse of `1 - u`. The best bound is `1 / (1 - q)`.
+\lemma one-minus-inv_norm {A : CompleteExNormedRing} {u : A} (j : Inv (1 - u)) {q B : Rat} (uq : norm u <= q) (q>=0 : 0 <= q) (q<1 : q < 1) (B>=0 : 0 <= B) (qB : 1 + q * B <= B) : norm j.inv <= B
+  => \have | s => one-minus-inv.geom-sum (uq q<1)
+           | p : j.inv = _ => Inv.inv-isUnique j (one-minus-inv.withValue s) idp
+     \in transportInv {A} (norm __ <= B) p $ seriesSum_norm_<=-sums s (partial-bound uq q>=0 B>=0 qB)
+  \where
+    \lemma partial-bound {A : CompleteExNormedRing} {u : A} {q B : Rat} (uq : norm u <= q) (q>=0 : 0 <= q) (B>=0 : 0 <= B) (qB : 1 + q * B <= B) (N : Nat) : norm (partialSum (pow u) N) <= B \elim N
+      | 0 => =_<= (pmap norm partialSum-empty *> A.norm_zro) <=∘ ExUpperReal.<=-rat.1 B>=0
+      | suc N => =_<= (pmap norm one-minus-inv.partialSum-left) <=∘ A.norm_+ <=∘ ExUpperRealAbMonoid.<=_+ A.norm_ide_<= (A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* uq (partial-bound uq q>=0 B>=0 qB N) <=∘ =_<= (ExUpperReal.*-rat q>=0 B>=0))
+          <=∘ =_<= ExUpperReal.+-rat <=∘ ExUpperReal.<=-rat.1 qB
+
+-- | If {a} is a unit, `|a⁻¹| ≤ c`, `|a - b| ≤ e`, and `c * e < 1`, then {b} is a unit. The best bound on `|b⁻¹|` is `c / (1 - c * e)`.
+\lemma unit-perturb {A : CompleteExNormedRing} {a b : A} (ai : Inv a) {c e B : Rat} (c>0 : 0 < c) (ac : norm ai.inv <= c) (e>=0 : 0 <= e) (ab : norm (a - b) <= e) (B>0 : 0 < B) (cB : c + c * e * B <= B)
+  : ∃ (bi : Inv b) (norm bi.inv <= B)
+  => \have | q>=0 : 0 <= c * e => RatField.<=_*-positive (<=-less c>0) e>=0
+           | q<1 : c * e < 1 => \case LinearOrder.dec<_<= (c * e) 1 \with {
+             | inl s => s
+             | inr r => absurd $ linarith (RatField.<=_*_positive-left r (<=-less B>0))
+           }
+           | uq : norm (ai.inv * (a - b)) <= c * e => A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* ac ab <=∘ =_<= (ExUpperReal.*-rat (<=-less c>0) e>=0)
+           | p : 1 - ai.inv * (a - b) = ai.inv * b => pmap (1 -) (A.ldistr_- *> pmap (- _) ai.inv-left) *> equation.abGroup
+           | w : Inv (1 - ai.inv * (a - b)) => one-minus-inv (uq q<1)
+           | cC : c * (B * RatField.finv c) = B => RatField.*-comm *> *-assoc *> pmap (B *) (RatField.finv-left (RatField.>_/= c>0)) *> ide-right
+           | C>=0 : 0 <= B * RatField.finv c => RatField.<=_*-positive (<=-less B>0) (<=-less $ RatField.finv>0 c>0)
+           | wC : norm w.inv <= B * RatField.finv c => one-minus-inv_norm w uq q>=0 q<1 C>=0 (scale c>0 cC cB)
+           | bi : Inv b => \new Inv {
+             | inv => w.inv * ai.inv
+             | inv-left => *-assoc *> pmap (w.inv *) (inv p) *> w.inv-left
+             | inv-right => inv ide-left *> pmap (* (b * (w.inv * ai.inv))) (inv ai.inv-right) *> (equation.monoid : _ = a * (((ai.inv * b) * w.inv) * ai.inv)) *> pmap (\lam z => a * (z * ai.inv)) (pmap (* w.inv) (inv p) *> w.inv-right) *> pmap (a *) ide-left *> ai.inv-right
+           }
+     \in inP (bi, A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* wC ac <=∘ =_<= (ExUpperReal.*-rat C>=0 (<=-less c>0) *> pmap ExUpperReal.fromRat (RatField.*-comm *> cC)))
+
+  \where
+    \lemma scale {c e B C : Rat} (c>0 : 0 < c) (cC : c * C = B) (cB : c + c * e * B <= B) : 1 + c * e * C <= C
+      => \have p : c + c * e * B = c * (1 + c * e * C) => rewriteI cC equation.cRing
+         \in \case LinearOrder.dec<_<= C (1 + c * e * C) \with {
+        | inl s => absurd $ <-irreflexive $ RatField.<_*_positive-right c>0 s <∘l transport2 (<=) p (inv cC) cB
+        | inr s => s
+      }
+
+-- | The set of units `a` such that `|a⁻¹| < N`.
+\type UnitsBelow {A : CompleteExNormedRing} (N : Rat) (a : A) : \Prop
+  => \Sigma (ai : Inv a) ((norm ai.inv).U N)
+
+\lemma unitsBelow-open {A : CompleteExNormedRing} {N : Rat} : isOpen (UnitsBelow {A} N)
+  => (dist_open {A} {UnitsBelow N}).2 \lam {a} (ai,aN) => \case U-rounded aN \with {
+    | inP (c,ac,c<N) =>
+      \have | c>0 : 0 < c => norm>=0 ac
+            | N2>0 : 0 < N * N => RatField.<_*_positive_positive (c>0 <∘ c<N) (c>0 <∘ c<N)
+            | B>0 : 0 < (c + N) * ratio 1 2 => linarith
+            | e>0 : 0 < ((c + N) * ratio 1 2 - c) * RatField.finv (N * N) => RatField.<_*_positive_positive linarith (RatField.finv>0 N2>0)
+      \in inP (_, e>0, \lam {b} ab => \case unit-perturb ai c>0 (ExUpperReal.<_<= ac) (<=-less e>0) (=_<= (inv A.norm-dist) <=∘ ExUpperReal.<_<= ab) B>0 (aux N2>0 (RatField.<=_*_positive-left (<=-less c<N) (<=-less B>0) <=∘ RatField.<=_*_positive-right (<=-less (c>0 <∘ c<N)) linarith) linarith) \with {
+        | inP (bi,bn) => (bi, bn linarith)
+      })
+  }
+  \where
+    \private \lemma aux {c B M : Rat} (M>0 : 0 < M) (cB : c * B <= M) (c<=B : c <= B) : c + c * ((B - c) * RatField.finv M) * B <= B
+      => \have | t : (c * B) * RatField.finv M <= 1 => RatField.<=_*_positive-left cB (<=-less $ RatField.finv>0 M>0) <=∘ =_<= (RatField.finv-right (RatField.>_/= M>0))
+              | u : (B - c) * ((c * B) * RatField.finv M) <= (B - c) * 1 => RatField.<=_*_positive-right linarith t
+              | e : c * ((B - c) * RatField.finv M) * B = (B - c) * ((c * B) * RatField.finv M) => equation.cRing
+         \in linarith
+
+-- | {UnitsBelow} `N` is uniformly rather below {UnitsBelow} `(N * 2)`.
+\lemma unitsBelow_<=* {A : CompleteExNormedRing} {N : Rat} (N>0 : 0 < N) : UnitsBelow {A} N <=* UnitsBelow (N * 2)
+  => \have r>0 : 0 < ratio 1 3 * RatField.finv N => RatField.<_*_positive_positive idp (RatField.finv>0 N>0)
+     \in ball-<=* {A} {UnitsBelow N} {UnitsBelow (N * 2)} r>0 \lam {a} (ai,aN) {b} ab => \case unit-perturb ai {N} {_} {N * ratio 3 2} N>0 (ExUpperReal.<_<= aN) (<=-less r>0) (=_<= (inv A.norm-dist) <=∘ ExUpperReal.<_<= ab) linarith (aux N>0) \with {
+       | inP (bi,bn) => (bi, bn linarith)
+     }
+  \where
+    \private \lemma aux {N : Rat} (N>0 : 0 < N) : N + N * (ratio 1 3 * RatField.finv N) * (N * ratio 3 2) <= N * ratio 3 2
+      => \have | e1 {f a b : Rat} (p : N * f = 1) : N * (a * f) * (N * b) = N * (a * b) => (equation.cRing : N * (a * f) * (N * b) = (N * f) * (N * (a * b))) *> pmap (* _) p *> ide-left
+              | e : N * (ratio 1 3 * RatField.finv N) * (N * ratio 3 2) = N * ratio 1 2 => e1 (RatField.finv-right (RatField.>_/= N>0))
+         \in linarith
+
+-- | Inversion is a cover map on units with bounded inverses.
+\lemma unitsBelow-inv-cover {A : CompleteExNormedRing} {N : Rat} (N>0 : 0 < N) : CoverMap (CoverSub (UnitsBelow {A} N)) A (\lam x => x.2.1.inv)
+  => \new UniformMetricMap (ExPseudoMetricTransfer {Total (UnitsBelow {A} N)} __.1) A (\lam x => x.2.1.inv) {
+    | func-dist-uniform {eps} eps>0 => inP (eps * RatField.finv (N * N), RatField.<_*_positive_positive eps>0 (RatField.finv>0 $ RatField.<_*_positive_positive N>0 N>0), \lam {x} {y} d => \case U-rounded d \with {
+      | inP (d',dd',d'<) =>
+        \have | xy : norm (y.1 - x.1) <= d' => =_<= (inv A.norm-dist *> A.dist-symm) <=∘ ExUpperReal.<_<= dd'
+              | d'>=0 : 0 <= d' => <=-less (dist>=0 dd')
+              | b : norm (x.2.1.inv - y.2.1.inv) <= N * d' * N => =_<= (pmap norm (inv-diff x.2.1 y.2.1)) <=∘ A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (A.norm_*_<= <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<_<= x.2.2) xy <=∘ =_<= (ExUpperReal.*-rat (<=-less N>0) d'>=0)) (ExUpperReal.<_<= y.2.2) <=∘ =_<= (ExUpperReal.*-rat (RatField.<=_*-positive (<=-less N>0) d'>=0) (<=-less N>0))
+        \in (=_<= A.norm-dist <=∘ b) (aux N>0 d'<)
+    })
+  }
+  \where
+    \private \lemma aux {N d eps : Rat} (N>0 : 0 < N) (p : d < eps * RatField.finv (N * N)) : N * d * N < eps
+      => \have | N2>0 : 0 < N * N => RatField.<_*_positive_positive N>0 N>0
+              | q : d * (N * N) < eps * RatField.finv (N * N) * (N * N) => RatField.<_*_positive-left p N2>0
+              | e : eps * RatField.finv (N * N) * (N * N) = eps => *-assoc *> pmap (eps *) (RatField.finv-left (RatField.>_/= N2>0)) *> ide-right
+              | e' : d * (N * N) = N * d * N => equation.cRing
+         \in linarith
+
+-- | The difference of inverses.
+\lemma inv-diff {R : Ring} {a b : R} (ai : Inv a) (bi : Inv b) : ai.inv - bi.inv = ai.inv * (b - a) * bi.inv
+  => inv $ pmap (* _) R.ldistr_- *> R.rdistr_- *> pmap2 (-) (*-assoc *> pmap (_ *) bi.inv-right *> ide-right) (pmap (* _) ai.inv-left *> ide-left)

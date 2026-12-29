@@ -4,6 +4,8 @@
  -   With the induced structure, `x ↦ 1/x` is not a cover map since its domain would complete to `ℝ`.
  -   With the open-subset structure it is, see {pinv-cover}.
  -   Consequently, `x ↦ 1/d(x)` is a cover map for every cover map `d` bounded below by a positive constant, see {pinv-coverMap}.
+ -
+ -   The module also contains covers of the line by half-lines: {real-split-cauchy}.
  -}
 
 \import Algebra.Group
@@ -51,6 +53,24 @@
   \where
     \lemma ball-positive {a : Rat} {c x y : Real} (a<c : Real.fromRat a < c) (cx : c <= x) (xy : (dist x y).U a) : 0 < y
       => linarith (RealAbGroup.abs>=id {x - y}, real_<_U.2 xy)
+
+-- | If `a < b`, then the half-lines `{ x | a < x }` and `{ x | x < b }` form a Cauchy cover of the line.
+\lemma real-split-cauchy {a b : Real} (a<b : a < b) : isCauchy {RealNormed} \lam U => (U = (a <)) || (U = (`< b))
+  => \case real_<-char.1 (linarith : (0 : Real) < b - a) \with {
+    | inP (q,q>0,q<d) =>
+      \let | r => q * ratio 1 4
+           | r>0 : (0 : Rat) < r => RatField.<_*_positive_positive (rat_real_<.2 q>0) idp
+           | r' : Real => r
+           | r'>0 : (0 : Real) < r' => rat_real_<.1 r>0
+           | q=r => quarter r' idp
+      \in cauchy-refine (RealNormed.makeCauchy $ RealNormed.metricUniform r>0) \lam {_} (inP (x,idp)) => \case RealAbGroup.<-comparison x (linarith : a + r' < a + r' + r') \with {
+        | byLeft s => inP (a <, byLeft idp, \lam {y} xy => linarith (RealAbGroup.abs>=id {x - y}, real_<_U.2 xy))
+        | byRight s => inP (`< b, byRight idp, \lam {y} xy => linarith (RealAbGroup.abs>=neg {x - y}, real_<_U.2 xy))
+      }
+  }
+  \where
+    \lemma quarter {q : Rat} (r : Real) (p : r = Real.fromRat (q * ratio 1 4)) : Real.fromRat q = r + (r + (r + r))
+      => rewrite p $ pmap Real.fromRat (linarith : q = q * ratio 1 4 + (q * ratio 1 4 + (q * ratio 1 4 + q * ratio 1 4))) *> inv RealAbGroup.+-rat *> pmap (_ RealAbGroup.+) (inv RealAbGroup.+-rat *> pmap (_ RealAbGroup.+) (inv RealAbGroup.+-rat))
 
 -- | A set bounded below by a positive constant is uniformly rather below {RealPositive}.
 \lemma positive-<=* {c : Real} (c>0 : 0 < c) : (\lam (x : Real) => c <= x) <=* RealPositive
