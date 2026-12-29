@@ -1,0 +1,203 @@
+{- | The Banach space of bounded cover maps from a cover space `X` to a real Banach space `E` with the sup norm.
+ -
+ -   * {BoundedCoverMap}: cover maps `X -> E` bounded by a rational number.
+ -   * {supNorm}: the infimum of the bounds. It is an upper real, so no supremum has to be located. See {supNorm-point} and {supNorm-char}.
+ -   * {BoundedCoverMapSpace}: bounded cover maps form a real Banach space. Limits are computed pointwise; they are cover maps since the convergence is uniform.
+ -   * {evalMap}: the evaluation at a point is bounded and linear. {eval-cover}: the evaluation `C(X,E) × X -> E` is a cover map.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Data.Or
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.LinearOrder
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Filter
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Complete
+\import Topology.NormedAbGroup
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.UniformSpace
+\open QModule
+\open AddMonoid
+
+-- | A cover map to a Banach space with a bounded image.
+\record BoundedCoverMap \extends CoverMap {
+  \override Cod : RealBanachSpace
+  | func-bounded : ∃ (M : Rat) (0 <= M) (\Pi (x : Dom) -> norm (func x) <= M)
+} \where {
+  \protected \lemma ext {X : CoverSpace} {E : RealBanachSpace} {f g : BoundedCoverMap X E} (p : \Pi (x : X) -> f x = g x) : f = g
+    => Paths.Meta.ext (exts p)
+}
+
+-- | The infimum of the bounds of {f}.
+\func supNorm {X : CoverSpace} {E : RealBanachSpace} (f : BoundedCoverMap X E) : ExUpperReal \cowith
+  | U b => ∃ (C : Rat) (0 <= C) (C < b) (\Pi (x : X) -> norm (f x) <= C)
+  | U-closed (inP (C,C>=0,C<b,p)) b<b' => inP (C, C>=0, C<b <∘ b<b', p)
+  | U-rounded {b} (inP (C,C>=0,C<b,p)) => inP (RatField.mid C b, inP (C, C>=0, RatField.mid>left C<b, p), RatField.mid<right C<b)
+
+-- | The values of {f} are bounded by its norm.
+\lemma supNorm-point {X : CoverSpace} {E : RealBanachSpace} (f : BoundedCoverMap X E) {x : X} : norm (f x) <= supNorm f
+  => \lam (inP (C,_,C<b,p)) => p x C<b
+
+-- | The norm of {f} is at most {M} if and only if all values are bounded by {M}.
+\lemma supNorm-char {X : CoverSpace} {E : RealBanachSpace} {f : BoundedCoverMap X E} {M : Rat} (M>=0 : 0 <= M)
+  : supNorm f <= M <-> (\Pi (x : X) -> norm (f x) <= M)
+  => (\lam p x => supNorm-point f <=∘ p, \lam p {b} M<b => inP (M, M>=0, M<b, p))
+
+-- | The Banach space of bounded cover maps with the sup norm.
+\instance BoundedCoverMapSpace (X : CoverSpace) (E : RealBanachSpace) : RealBanachSpace (BoundedCoverMap X E)
+  | AbGroup => group X E
+  | norm => supNorm
+  | norm_zro => <=-antisymmetric (\lam {b} b>0 => inP (0, <=-refl, b>0, \lam _ => =_<= norm_zro)) (\lam {b} (inP (C,C>=0,C<b,_)) => C>=0 <∘r C<b)
+  | norm_negative => <=-antisymmetric (\lam {b} (inP (C,C>=0,C<b,p)) => inP (C, C>=0, C<b, \lam x => =_<= norm_negative <=∘ p x))
+                                      (\lam {b} (inP (C,C>=0,C<b,p)) => inP (C, C>=0, C<b, \lam x => =_<= (inv norm_negative) <=∘ p x))
+  | norm_+ => \lam {b} u => \case ExUpperReal.+_U.1 u \with {
+    | inP (c, inP (C1,C1>=0,C1<c,p1), d, inP (C2,C2>=0,C2<d,p2), cd<b) => inP (C1 + C2, linarith, linarith, \lam x => bound_+ (p1 x) (p2 x))
+  }
+  | norm-double {f} => \lam {b} (inP (C,C>=0,C<b,p)) =>
+      \have u : (supNorm f).U ((C + b) * ratio 1 4) => inP (C * ratio 1 2, linarith, linarith, \lam x => double-half (norm-double <=∘ p x))
+      \in ExUpperReal.+_U.2 $ inP (_, u, _, u, linarith)
+  | norm-bounded f => \case f.func-bounded \with {
+    | inP (C,C>=0,p) => inP (C + 1, inP (C, C>=0, linarith, p))
+  }
+  | norm-ext {f} p => BoundedCoverMap.ext \lam x => norm-ext $ <=-antisymmetric (supNorm-point f <=∘ =_<= p) norm>=0
+  | isDivisible f {n} n/=0 => inP (div n f, BoundedCoverMap.ext \lam x => apply_*n {X} {E} {n} {div n f} *> inv *q_*n *> inv *q-assoc *> pmap (*q f x) (RatField.finv-right $ natRat/=0 n/=0) *> ide_*q)
+  | isCompleteMetric F Fc => complete F \lam eps>0 => Fc eps>0
+  \where {
+    \lemma bound_+ {E : RealBanachSpace} {u v : E} {C D : Rat} (p : norm u <= C) (q : norm v <= D) : norm (u + v) <= C RatField.+ D
+      => norm_+ <=∘ <=_+ p q <=∘ =_<= ExUpperReal.+-rat
+
+    \lemma double-half {r : ExUpperReal} {C : Rat} (p : r ExUpperReal.+ r <= C) : r <= C * ratio 1 2
+      => \lam {q} C/2<q => \case ExUpperReal.+_U.1 (p (linarith : C < q + q)) \with {
+        | inP (c,rc,d,rd,cd) => \case LinearOrder.dec<_<= c q \with {
+          | inl c<q => r.U-closed rc c<q
+          | inr q<=c => r.U-closed rd linarith
+        }
+      }
+
+    \func fzro {X : CoverSpace} {E : RealBanachSpace} : BoundedCoverMap X E (\lam _ => 0) \cowith
+      | func-cover => CoverMap.func-cover {CoverMap.const (0 : E)}
+      | func-bounded => inP (0, <=-refl, \lam x => =_<= norm_zro)
+
+    \func fadd {X : CoverSpace} {E : RealBanachSpace} (f g : BoundedCoverMap X E) : BoundedCoverMap X E (\lam x => f x + g x) \cowith
+      | func-cover => CoverMap.func-cover {+-uniform CoverMap.∘ ProductCoverSpace.tuple f g}
+      | func-bounded => \case f.func-bounded, g.func-bounded \with {
+        | inP (C,C>=0,p), inP (D,D>=0,q) => inP (C + D, linarith, \lam x => bound_+ (p x) (q x))
+      }
+
+    \func fneg {X : CoverSpace} {E : RealBanachSpace} (f : BoundedCoverMap X E) : BoundedCoverMap X E (\lam x => negative (f x)) \cowith
+      | func-cover => CoverMap.func-cover {negative-uniform CoverMap.∘ f}
+      | func-bounded => \case f.func-bounded \with {
+        | inP (C,C>=0,p) => inP (C, C>=0, \lam x => =_<= norm_negative <=∘ p x)
+      }
+
+    \func group (X : CoverSpace) (E : RealBanachSpace) : AbGroup (BoundedCoverMap X E) \cowith
+      | zro => fzro
+      | + => fadd
+      | zro-left => BoundedCoverMap.ext \lam x => zro-left
+      | +-assoc => BoundedCoverMap.ext \lam x => +-assoc
+      | +-comm => BoundedCoverMap.ext \lam x => +-comm
+      | negative => fneg
+      | negative-left => BoundedCoverMap.ext \lam x => negative-left
+
+    \lemma apply_*n {X : CoverSpace} {E : RealBanachSpace} {n : Nat} {f : BoundedCoverMap X E} {x : X} : ((*n) {group X E} n f).func x = n *n f x \elim n
+      | 0 => idp
+      | suc n => pmap (\lam z => z + f x) (apply_*n {X} {E} {n} {f} {x})
+
+    -- | The function `f / n`.
+    \func div {X : CoverSpace} {E : RealBanachSpace} (n : Nat) (f : BoundedCoverMap X E) : BoundedCoverMap X E (\lam x => RatField.finv n *q f x) \cowith
+      | func-cover => CoverMap.func-cover {E.*q-right-uniform {RatField.finv n} CoverMap.∘ f}
+      | func-bounded => \case f.func-bounded \with {
+        | inP (C,C>=0,p) => inP (RatField.finv n * C, RatField.<=_*_positive_positive finv>=0 C>=0, \lam x =>
+            =_<= (E.norm_*q-ofPos finv>=0) <=∘ ExUpperRealSemigroup.<=_* <=-refl (p x) <=∘ =_<= (ExUpperReal.*-rat finv>=0 C>=0))
+      }
+      \where
+        \lemma finv>=0 {n : Nat} : 0 <= RatField.finv n
+          => RatField.finv>=0 fromNat_>=0
+
+    \lemma point-dist {X : CoverSpace} {E : RealBanachSpace} {f g : BoundedCoverMap X E} {x : X} {eps : Rat} (d : (supNorm (fadd f (fneg g))).U eps) : (dist (f x) (g x)).U eps
+      => rewrite norm-dist $ supNorm-point (fadd f (fneg g)) d
+
+    \lemma complete {X : CoverSpace} {E : RealBanachSpace} (F : ProperFilter (BoundedCoverMap X E))
+                    (Fc : \Pi {eps : Rat} -> 0 < eps -> ∃ (f : BoundedCoverMap X E) (F \lam g => (supNorm (fadd f (fneg g))).U eps))
+      : ∃ (f : BoundedCoverMap X E) (\Pi {eps : Rat} -> 0 < eps -> F \lam g => (supNorm (fadd f (fneg g))).U eps)
+      => inP (lim F Fc, \lam {eps} eps>0 => \case Fc (linarith : 0 < eps * ratio 1 4) \with {
+        | inP (f,Ff) => filter-mono Ff \lam {g} fg => inP (eps * ratio 1 4 + eps * ratio 1 4, linarith, linarith, \lam x =>
+            =_<= (inv norm-dist) <=∘ dist-triang <=∘ <=_+ (lim-near Fc linarith Ff) (ExUpperReal.<_<= (point-dist {X} {E} {f} {g} fg)) <=∘ =_<= ExUpperReal.+-rat)
+      })
+      \where {
+        \func Near {X : CoverSpace} {E : RealBanachSpace} (F : ProperFilter (BoundedCoverMap X E)) (x : X) (a : Rat) : Set E
+          => \lam z => F \lam g => (dist z (g x)).U a
+
+        \lemma near-inh {X : CoverSpace} {E : RealBanachSpace} {F : ProperFilter (BoundedCoverMap X E)}
+                        (Fc : \Pi {eps : Rat} -> 0 < eps -> ∃ (f : BoundedCoverMap X E) (F \lam g => (supNorm (fadd f (fneg g))).U eps)) {x : X} {a : Rat} (a>0 : 0 < a)
+          : ∃ (z : E) (Near F x a z)
+          => \case Fc a>0 \with {
+            | inP (f,Ff) => inP (f x, filter-mono Ff \lam {g} => point-dist {X} {E} {f} {g})
+          }
+
+        \lemma near-close {X : CoverSpace} {E : RealBanachSpace} {F : ProperFilter (BoundedCoverMap X E)} {x : X} {a b : Rat} {y z : E}
+                          (Py : Near F x a y) (Pz : Near F x b z) : dist y z <= a RatField.+ b
+          => \case isProper (filter-meet Py Pz) \with {
+            | inP (g,(yg,zg)) => ExUpperReal.<_<= $ E.halving-right yg zg <=-refl
+          }
+
+        \func limPoint {X : CoverSpace} {E : RealBanachSpace} (F : ProperFilter (BoundedCoverMap X E))
+                       (Fc : \Pi {eps : Rat} -> 0 < eps -> ∃ (f : BoundedCoverMap X E) (F \lam g => (supNorm (fadd f (fneg g))).U eps)) (x : X) : E
+          => family-limit (Near F x) (near-inh Fc) (\lam _ _ => near-close)
+
+        \lemma lim-near {X : CoverSpace} {E : RealBanachSpace} {F : ProperFilter (BoundedCoverMap X E)}
+                        (Fc : \Pi {eps : Rat} -> 0 < eps -> ∃ (f : BoundedCoverMap X E) (F \lam g => (supNorm (fadd f (fneg g))).U eps))
+                        {eps : Rat} (eps>0 : 0 < eps) {f : BoundedCoverMap X E} (Ff : F \lam g => (supNorm (fadd f (fneg g))).U eps) {x : X}
+          : dist (limPoint F Fc x) (f x) <= eps
+          => family-limit.char eps>0 $ later $ filter-mono Ff \lam {g} => point-dist {X} {E} {f} {g}
+
+        \func lim {X : CoverSpace} {E : RealBanachSpace} (F : ProperFilter (BoundedCoverMap X E))
+                  (Fc : \Pi {eps : Rat} -> 0 < eps -> ∃ (f : BoundedCoverMap X E) (F \lam g => (supNorm (fadd f (fneg g))).U eps)) : BoundedCoverMap X E (limPoint F Fc) \cowith
+          | func-cover => CoverMap.func-cover {metric-coverMap (limPoint F Fc) \lam {eps} eps>0 =>
+              \have e>0 : 0 < eps * ratio 1 4 => linarith
+              \in \case Fc e>0 \with {
+                | inP (f,Ff) => cauchy-subset (f.func-cover $ E.makeCauchy $ E.metricUniform e>0) \lam {_} (inP (_, inP (z,idp), idp)) => inP $ later (z, \lam {x} zx =>
+                    E.halving-right zx (lim-near Fc e>0 Ff {x} (linarith : eps * ratio 1 4 < eps * ratio 1 2)) linarith)
+              }}
+          | func-bounded => \case Fc RatField.zro<ide \with {
+            | inP (f,Ff) => \case f.func-bounded \with {
+              | inP (C,C>=0,p) => inP (1 + C, linarith, \lam x => norm_dist-left <=∘ <=_+ (lim-near Fc RatField.zro<ide Ff) (p x) <=∘ =_<= ExUpperReal.+-rat)
+            }
+          }
+      }
+  }
+
+-- | The evaluation at {x} is a bounded linear map of norm at most `1`.
+\func evalMap {X : CoverSpace} (E : RealBanachSpace) (x : X) : BoundedLinearMap (BoundedCoverMapSpace X E) E (\lam f => f x) \cowith
+  | func-+ => idp
+  | isBounded => inP (1, RatField.zro<ide, \lam f => supNorm-point f <=∘ =_<= (inv $ ExUpperRealSemigroup.ide-left $ norm>=0 {BoundedCoverMapSpace X E}))
+
+-- | The evaluation `C(X,E) × X -> E` is a cover map.
+\lemma eval-cover {X : CoverSpace} {E : RealBanachSpace} : CoverMap (ProductCoverSpace (BoundedCoverMapSpace X E) X) E (\lam s => s.1 s.2)
+  => metric-coverMap {ProductCoverSpace (BoundedCoverMapSpace X E) X} {E} (\lam s => s.1 s.2) \lam {eps} eps>0 =>
+      \let C => BoundedCoverMapSpace X E
+      \in \have e>0 : 0 < eps * ratio 1 2 => linarith
+          \in cauchy-glue* {ProductCoverSpace C X} (func-cover {ProductCoverSpace.proj1 {C} {X}} $ C.makeCauchy $ C.metricUniform e>0) \lam {_} (inP (_, inP (f,idp), idp)) =>
+              cauchy-subset {ProductCoverSpace C X} (func-cover {f CoverMap.∘ ProductCoverSpace.proj2 {C} {X}} $ E.makeCauchy $ E.metricUniform e>0) \lam {_} (inP (_, inP (z,idp), idp)) =>
+                inP $ later (z, \lam {s} (fs,zs) => E.halving zs (BoundedCoverMapSpace.point-dist {X} {E} {f} {s.1} fs) linarith)

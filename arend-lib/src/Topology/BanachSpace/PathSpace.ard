@@ -1,0 +1,147 @@
+{- | The Banach space of paths `C([a,b],E)` in a real Banach space `E` with the sup norm.
+ -
+ -   * {PathSpace}: every cover map `[a,b] -> E` is bounded, so paths are the elements of {BoundedCoverMapSpace}; see {makePath}.
+ -     The evaluation at a point is the bounded linear map {evalMap}, and the evaluation in both arguments is a cover map by {eval-cover}.
+ -   * {pathIntegral}: `(Jy)(t) = ∫_a^t y` is a bounded linear map from paths to paths; see {pathPrimitive} and {pathPrimitive-bound}.
+ -   * {path-curry} and {path-uncurry}: cover maps `P -> C([a,b],E)` are the same as cover maps `P × [a,b] -> E` ({path-curry-equiv}).
+ -
+ -   To show that a curried map is a cover map, we need a path which is close to `G(p,-)` for all {p} in a set `U`, even if we do not know that `U` is inhabited.
+ -   The lemma {tube} gives approximate values of `G(p,-)` at finitely many points, and we take the piecewise linear path with these values ({interpolate}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Interpolation
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Fin
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.BoundedCoverMap
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\open Nat (mod)
+
+-- | The space of paths `[a,b] -> E`.
+\func PathSpace (a b : Real) (E : RealBanachSpace) : RealBanachSpace (BoundedCoverMap (IntervalSpace a b) E)
+  => BoundedCoverMapSpace (IntervalSpace a b) E
+
+-- | Every cover map on `[a,b]` is a path.
+\func makePath {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} (g : CoverMap (IntervalSpace a b) E) : BoundedCoverMap (IntervalSpace a b) E g \cowith
+  | func-cover => g.func-cover
+  | func-bounded => \case interval-norm-bounded a<=b g \with {
+    | inP (M,h) => inP (M ∨ 0, join-right, \lam x => ExUpperReal.<_<= (h x) <=∘ ExUpperReal.<=-rat.1 join-left)
+  }
+
+-- | The path `t ↦ ∫_a^t y`.
+\func pathPrimitive {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} (y : CoverMap (IntervalSpace a b) E) : BoundedCoverMap (IntervalSpace a b) E
+  => makePath a<=b (bIntegral-cover a<=b y (a, (<=-refl, a<=b)))
+
+\lemma pathPrimitive-bound {a b : Real} {a<=b : a <= b} {E : RealBanachSpace} (y : BoundedCoverMap (IntervalSpace a b) E)
+  : supNorm (pathPrimitive a<=b y) <= (b - a) ExUpperReal.* supNorm y
+  => \lam {q} u => \case ExUpperReal.*_U.1 u \with {
+    | inP (K,bK,K>0,M,inP (C,C>=0,C<M,p),M>0,KM) => inP (K * C, RatField.<=_*_positive_positive (<=-less K>0) C>=0, RatField.<_*_positive-right K>0 C<M <∘ KM, \lam t =>
+        bIntegral-bound C>=0 (\lam s _ => p s) <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<_<= $ real_<_U.1 $ length t <∘r real_<_U.2 bK) <=-refl <=∘ =_<= (ExUpperReal.*-rat (<=-less K>0) C>=0))
+  }
+  \where
+    \lemma length {a b : Real} (t : Set.Total (ClosedInterval a b)) : RealAbGroup.abs (t.1 - a) <= b - a
+      => \have | t1 => t.2.1
+               | t2 => t.2.2
+         \in RealAbGroup.abs-univ linarith linarith
+
+-- | The integral {pathPrimitive} as a bounded linear map.
+\func pathIntegral {a b : Real} (a<=b : a <= b) (E : RealBanachSpace) : BoundedLinearMap (PathSpace a b E) (PathSpace a b E) (\lam y => pathPrimitive a<=b y) \cowith
+  | func-+ {y} {z} => BoundedCoverMap.ext \lam t => bIntegral_+ {a} {b} {E} {y} {z} {BoundedCoverMapSpace.fadd y z} \lam s => idp
+  | isBounded => \case Real.U-inh_>0 {b - a} \with {
+    | inP (K,bK,K>0) => inP (K, K>0, \lam y => pathPrimitive-bound y <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<_<= bK) <=-refl)
+  }
+
+-- | The cover map `P × [a,b] -> E` corresponding to a family of paths.
+\func path-uncurry {P : CoverSpace} {a b : Real} {E : RealBanachSpace} (h : CoverMap P (PathSpace a b E)) : CoverMap (ProductCoverSpace P (IntervalSpace a b)) E (\lam s => h s.1 s.2) \cowith
+  | func-cover => CoverMap.func-cover {eval-cover {IntervalSpace a b} {E} CoverMap.∘ ProductCoverSpace.prod h (CoverMap.id {IntervalSpace a b})}
+
+-- | The family of paths corresponding to a cover map `P × [a,b] -> E`.
+\func path-curry {P : CoverSpace} {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) E)
+  : CoverMap P (PathSpace a b E) (\lam p => makePath a<=b (paramSection G p)) \cowith
+  | func-cover => CoverMap.func-cover {metric-coverMap {P} {PathSpace a b E} (\lam p => makePath a<=b (paramSection G p)) \lam {eps} eps>0 =>
+      \have e>0 : 0 < eps * ratio 1 4 => linarith
+      \in cauchy-subset {P} (tube a<=b $ G.func-cover $ E.makeCauchy $ E.metricUniform e>0) \lam {U} TU => \case centre a<=b G e>0 TU \with {
+        | inP (z,h) => inP $ later (z, \lam {p} Up => inP (eps * ratio 1 4 + eps * ratio 1 4 + eps * ratio 1 4, linarith, linarith, h Up))
+      }}
+  \where {
+    \open paramMean-cover (BallPullback, tube-ball)
+
+    -- | A path close to all sections of {G} over {U}.
+    \lemma centre {P : CoverSpace} {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) E)
+                  {e : Rat} (e>0 : 0 < e) {U : Set P} (TU : isCauchy {IntervalSpace a b} (TubeCover (BallPullback G e) U))
+      : ∃ (z : BoundedCoverMap (IntervalSpace a b) E) ∀ {p : U} (t : Set.Total (ClosedInterval a b)) (norm (z t - G (p,t)) <= e RatField.+ e RatField.+ e)
+      => \case interval-lebesgue a<=b TU \with {
+        | inP (delta,delta>0,L) =>
+          \let d => delta * ratio 1 2
+          \in \have d>0 : 0 < d => linarith
+          \in \case nodes-cover a b d>0 \with {
+            | inP (n,bn) =>
+              \let pt (k : Nat) : Set.Total (ClosedInterval a b) => clamp a<=b (node a d k)
+              \in \case FinSet.finiteAC {suc n} {\lam k => \Sigma (c : E) (∀ {p : U} ((dist c (G (p, pt k))).U e))} (\lam (k : Fin (suc n)) => \case L {pt k} {pt k} (paramMean-cover.piece.zero-dist {a} {b} {pt k} delta>0) \with {
+                  | inP (V,CV,Vk,_) => \case tube-ball CV \with {
+                    | inP (c,hc) => inP (later (c, \lam {p} Up => hc Up Vk))
+                  }
+                }) \with {
+                | inP w =>
+                  \let c (k : Nat) : E => (w (k mod suc n)).1
+                  \in inP (makePath a<=b (interpolate-cover {E} {a} {d} {n} {c} CoverMap.∘ intervalInc a b), \lam {p} Up t =>
+                    interpolate-near d>0 t.2.1 (t.2.2 <=∘ bn) (linarith : 0 <= e + e + e) \lam {k} k<n near =>
+                      \have | cl : RealAbGroup.abs (t.1 - (pt k).1) < Real.fromRat delta
+                                => transport (\lam s => RealAbGroup.abs (s.1 - (pt k).1) <= _) (clamp-in {_} {_} {a<=b} t.2) (clamp-dist {_} {_} {a<=b}) <∘r transport (_ <) (pmap Real.fromRat linarith) near
+                            | d1 : (dist (c k) (G (p, pt k))).U e => transport (\lam j => (dist (w (k mod suc n)).1 (G (p, pt j))).U e) (mod_< k<n) ((w (k mod suc n)).2 Up)
+                      \in \case L cl \with {
+                        | inP (V,CV,Vt,Vk) => \case tube-ball CV \with {
+                          | inP (c',hc) => =_<= (inv norm-dist) <=∘ dist-triang {_} {_} {G (p, pt k)} <=∘ <=_+ (ExUpperReal.<_<= d1) (dist-triang {_} {_} {c'} <=∘ <=_+ (=_<= dist-symm <=∘ ExUpperReal.<_<= (hc Up Vk)) (ExUpperReal.<_<= (hc Up Vt)) <=∘ =_<= ExUpperReal.+-rat)
+                                              <=∘ =_<= (ExUpperReal.+-rat *> pmap ExUpperReal.fromRat (inv RatField.+-assoc))
+                        }
+                      })
+              }
+          }
+      }
+
+    -- | Finitely many nodes with a positive step cover `[a,b]`.
+    \lemma nodes-cover (a b : Real) {d : Rat} (d>0 : 0 < d) : ∃ (n : Nat) (b <= node a d n)
+      => \case Real.natBounded {(b - a) * Real.fromRat (RatField.finv d)} \with {
+        | inP (n,h) => inP (n,
+          \have | l : (b - a) * Real.fromRat (RatField.finv d) * Real.fromRat d <= Real.fromRat (RatField.natCoef n) * Real.fromRat d
+                    => RealField.<=_*_positive-left (<=-less $ real_<_U.2 h) (rat_real_<=.1 (<=-less d>0))
+                | s : (b - a) * Real.fromRat (RatField.finv d) * Real.fromRat d = b - a
+                    => *-assoc *> pmap ((b - a) *) (RealField.*-rat *> pmap Real.fromRat (RatField.finv-left $ RatField.>_/= d>0)) *> ide-right
+                | r : b - a <= Real.fromRat (RatField.natCoef n * d) => transport2 (<=) s RealField.*-rat l
+          \in usingOnly r linarith)
+      }
+  }
+
+-- | Families of paths are the same as cover maps on `P × [a,b]`.
+\func path-curry-equiv {P : CoverSpace} {a b : Real} (a<=b : a <= b) {E : RealBanachSpace}
+  : QEquiv {CoverMap P (PathSpace a b E)} {CoverMap (ProductCoverSpace P (IntervalSpace a b)) E} path-uncurry (path-curry a<=b) \cowith
+  | ret_f h => exts \lam p => BoundedCoverMap.ext \lam t => idp
+  | f_sec G => exts \lam s => idp

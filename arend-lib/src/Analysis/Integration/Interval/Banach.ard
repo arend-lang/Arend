@@ -38,6 +38,7 @@
 \import Topology.MetricSpace.Complete
 \import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
 \import Topology.TopModule
 \import Topology.TopRing
 \import Topology.TopSpace
@@ -635,6 +636,12 @@
   => square-map-metric a<=b \lam {eps} eps>0 => \case modulus-exists g a<=b (linarith : 0 < eps * ratio 1 4) \with {
     | inP (d,d>0,gm) => inP (d, d>0, \lam dd => bMean-near g (linarith : 0 < eps * ratio 1 4) gm dd {eps} linarith)
   }
+
+-- | The integral `∫_x^t g` is a cover map as a function of `t`.
+\lemma bIntegral-cover {a b : Real} (a<=b : a <= b) {Y : RealBanachSpace} (g : CoverMap (IntervalSpace a b) Y) (x : Set.Total (ClosedInterval a b)) : CoverMap (IntervalSpace a b) Y (bIntegral g x)
+  => transport (CoverMap (IntervalSpace a b) Y) (ext \lam t => inv bIntegral-def) $
+      Y.*r-cover CoverMap.∘ ProductCoverSpace.tuple (+-uniform CoverMap.∘ ProductCoverSpace.tuple (intervalInc a b) (CoverMap.const (negative x.1)))
+                                                    (bMeanSquare a<=b g CoverMap.∘ ProductCoverSpace.tuple {IntervalSpace a b} {IntervalSpace a b} {IntervalSpace a b} (CoverMap.const {IntervalSpace a b} {IntervalSpace a b} x) CoverMap.id)
 
 -- | The mean is close to {c} if {g} is close to {c} on the segment.
 \lemma bMean-near-const {a b : Real} {Y : RealBanachSpace} {g : CoverMap (IntervalSpace a b) Y} {x y : Set.Total (ClosedInterval a b)} {c : Y} {M : Rat} (M>=0 : 0 <= M)

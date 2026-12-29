@@ -1,0 +1,147 @@
+{- | Piecewise linear interpolation in Banach spaces.
+ -
+ -   For `d > 0`, the function {interpolate} takes the value `c_k` at the node `a + k d` for `k <= n`, and is linear between the nodes.
+ -   It is the sum of the values `c_k` with weights {hat} divided by `d`.
+ -   * {interpolate-cover}: it is a cover map.
+ -   * {interpolate-near}: if the values at the nodes close to {t} are within {e} of {v}, then so is the value at {t}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.QModule
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Series
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Functions
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\open QModule (*q, *q-assoc, ide_*q)
+\open bIntegral-additive (partialSum-sub, sum-le, rscale, rmul)
+
+-- | The `k`-th node `a + k d`.
+\func node (a : Real) (d : Rat) (k : Nat) : Real
+  => a + Real.fromRat (RatField.natCoef k * d)
+
+\lemma node-zero {a : Real} {d : Rat} : node a d 0 = a
+  => pmap (\lam q => a + Real.fromRat q) RatField.zro_*-left *> zro-right
+
+\lemma node-suc {a : Real} {d : Rat} {k : Nat} : node a d (suc k) = node a d k + Real.fromRat d
+  => pmap (\lam q => a + Real.fromRat q) (pmap (* d) (RatField.natCoefSuc k) *> RatField.rdistr *> pmap (_ +) RatField.ide-left) *> pmap (a +) (inv RealAbGroup.+-rat) *> inv +-assoc
+
+-- | The number {x} cut off at `0` and {D}.
+\func ramp (D x : Real) : Real
+  => (x ∨ 0) ∧ D
+  \where {
+    \lemma low {D x : Real} (D>=0 : 0 <= D) (x<=0 : x <= 0) : ramp D x = 0
+      => pmap (∧ D) (RealAbGroup.join_<= x<=0) *> RealAbGroup.meet_<= D>=0
+
+    \lemma high {D x : Real} (D<=x : D <= x) : ramp D x = D
+      => RealAbGroup.meet-comm *> RealAbGroup.meet_<= (D<=x <=∘ join-left)
+
+    \lemma mono {D x y : Real} (x<=y : x <= y) : ramp D x <= ramp D y
+      => RealAbGroup.meet-monotone (RealAbGroup.join-monotone x<=y <=-refl) <=-refl
+
+    \lemma cover {D : Real} : CoverMap RealNormed RealNormed (ramp D)
+      => real-meet-uniform CoverMap.∘ ProductCoverSpace.tuple (real-join-uniform CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const (0 : Real))) (CoverMap.const D)
+  }
+
+-- | The piecewise linear function with the value {D} at `0` which vanishes outside of `[-D,D]`.
+\func hat (D x : Real) : Real
+  => ramp D (x + D) - ramp D x
+  \where {
+    \lemma >=0 {D x : Real} (D>=0 : 0 <= D) : 0 <= hat D x
+      => \have m => ramp.mono {D} {x} {x + D} linarith
+         \in usingOnly m linarith
+
+    \lemma right-zero {D x : Real} (D>=0 : 0 <= D) (D<=x : D <= x) : hat D x = 0
+      => pmap2 (-) (ramp.high {D} {x + D} linarith) (ramp.high D<=x) *> negative-right
+
+    \lemma left-zero {D x : Real} (D>=0 : 0 <= D) (x<=-D : x + D <= 0) : hat D x = 0
+      => pmap2 (-) (ramp.low {D} {x + D} D>=0 x<=-D) (ramp.low {D} {x} D>=0 linarith) *> negative-right
+
+    \lemma cover {D : Real} : CoverMap RealNormed RealNormed (hat D)
+      => +-uniform CoverMap.∘ ProductCoverSpace.tuple (ramp.cover {D} CoverMap.∘ (+-uniform CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const D))) (negative-uniform CoverMap.∘ ramp.cover {D})
+
+    -- | The hats at the nodes sum up to {d} on `[a, a + n d]`.
+    \lemma sum {a : Real} {d : Rat} (d>=0 : 0 <= d) {n : Nat} {t : Real} (a<=t : a <= t) (t<= : t <= node a d n)
+      : partialSum (\lam k => hat (Real.fromRat d) (t - node a d k)) (suc n) = Real.fromRat d
+      => \let | D => Real.fromRat d
+              | u (k : Nat) : Real => negative (ramp D (t - node a d k + D))
+         \in \have | D>=0 : 0 <= D => rat_real_<=.1 d>=0
+                   | e {k : Nat} : t - node a d (suc k) + D = t - node a d k => pmap (t - __ + D) node-suc *> equation.abGroup
+                   | swap {x y : Real} : x - y = negative y - negative x => equation.abGroup
+                   | step {k : Nat} : hat D (t - node a d k) = u (suc k) - u k
+                       => swap *> pmap (\lam z => negative (ramp D z) - u k) (inv $ e {k})
+                   | last : ramp D (t - node a d (suc n) + D) = 0 => pmap (ramp D) (e {n}) *> ramp.low D>=0 linarith
+                   | first : ramp D (t - node a d 0 + D) = D => ramp.high $ transportInv (\lam z => D <= t - z + D) (node-zero {a} {d}) linarith
+             \in partialSum-ext-< {RealAbGroup} (\lam {k} _ => step {k})
+                  *> partialSum-telescope {RealAbGroup} u (suc n)
+                  *> pmap2 (\lam (p q : Real) => negative p - negative q) last first *> equation.abGroup
+  }
+
+-- | The piecewise linear function with the values {c} at the nodes.
+\func interpolate {E : RealBanachSpace} (a : Real) (d : Rat) (n : Nat) (c : Nat -> E) (t : Real) : E
+  => RatField.finv d *q partialSum (\lam k => hat (Real.fromRat d) (t - node a d k) E.*r c k) (suc n)
+
+\lemma interpolate-cover {E : RealBanachSpace} {a : Real} {d : Rat} {n : Nat} {c : Nat -> E} : CoverMap RealNormed E (interpolate a d n c)
+  => E.*q-right-uniform {RatField.finv d} CoverMap.∘ partialSum-cover (\lam k => \new CoverMap RealNormed E (\lam t => hat (Real.fromRat d) (t - node a d k) E.*r c k) {
+      | func-cover => CoverMap.func-cover {E.*r-cover CoverMap.∘ ProductCoverSpace.tuple (hat.cover {Real.fromRat d} CoverMap.∘ (+-uniform CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const (negative (node a d k))))) (CoverMap.const (c k))}
+    }) (suc n)
+
+-- | The value at {t} is within {e} of {v} if the values at the nodes close to {t} are.
+\lemma interpolate-near {E : RealBanachSpace} {a : Real} {d : Rat} (d>0 : 0 < d) {n : Nat} {c : Nat -> E} {t : Real} (a<=t : a <= t) (t<= : t <= node a d n)
+                        {v : E} {e : Rat} (e>=0 : 0 <= e)
+                        (h : \Pi {k : Nat} -> k < suc n -> RealAbGroup.abs (t - node a d k) < Real.fromRat (d + d) -> norm (c k - v) <= e)
+  : norm (interpolate a d n c t - v) <= e
+  => \let | D => Real.fromRat d
+          | w (k : Nat) => hat D (t - node a d k)
+          | T => partialSum (\lam k => w k E.*r c k) (suc n)
+     \in \have | D>=0 : 0 <= D => rat_real_<=.1 (<=-less d>0)
+               | f>=0 : 0 <= RatField.finv d => RatField.finv>=0 (<=-less d>0)
+               | sum-w : partialSum w (suc n) = D => hat.sum (<=-less d>0) a<=t t<=
+               | fd : RatField.finv d * d = 1 => RatField.finv-left (RatField.>_/= d>0)
+               | sum-v : partialSum (\lam k => w k E.*r v) (suc n) = d *q v => inv (partialSum_hom (rscale v) {w}) *> pmap (E.*r v) sum-w *> E.*r_*q
+               | ident : interpolate a d n c t - v = RatField.finv d *q partialSum (\lam k => w k E.*r (c k - v)) (suc n)
+                   => pmap (_ -) (inv ide_*q *> pmap (*q v) (inv fd) *> *q-assoc) *> inv E.toRatModule.*c-ldistr_-
+                       *> pmap (RatField.finv d *q) (pmap (T -) (inv sum-v) *> inv partialSum-sub *> pmap (partialSum __ (suc n)) (ext \lam k => inv E.toRealModule.*c-ldistr_-))
+               | term {k : Nat} (k<n : k < suc n) : norm (w k E.*r (c k - v)) <= w k * Real.fromRat e
+                   => near-term (rat_real_<.1 d>0) e>=0 \lam p => h k<n $ transport (_ <) RealAbGroup.+-rat p
+               | bound : norm (partialSum (\lam k => w k E.*r (c k - v)) (suc n)) <= Real.fromRat (d * e)
+                   => partialSum_norm_<= <=∘ sum-le {_} {\lam k => w k * Real.fromRat e} (\lam k<n => term k<n)
+                        <=∘ =_<= (inv (partialSum_hom real-upperReal {\lam k => w k * Real.fromRat e}) *> pmap (\lam (r : Real) => r)
+                             (inv (partialSum_hom (rmul (Real.fromRat e)) {w}) *> pmap (* _) sum-w *> RealField.*-rat))
+         \in =_<= (pmap norm ident *> E.norm_*q-ofPos f>=0) <=∘ ExUpperRealSemigroup.<=_* <=-refl bound
+              <=∘ =_<= (ExUpperReal.*-rat f>=0 (RatField.<=_*_positive_positive (<=-less d>0) e>=0) *> pmap ExUpperReal.fromRat (inv *-assoc *> pmap (* e) fd *> ide-left))
+  \where
+    \lemma near-term {E : RealBanachSpace} {D x : Real} (D>0 : 0 < D) {y : E} {e : Rat} (e>=0 : 0 <= e) (h : RealAbGroup.abs x < D + D -> norm y <= e)
+      : norm (hat D x E.*r y) <= hat D x * Real.fromRat e
+      => \have | zero-case (z : hat D x = 0) : norm (hat D x E.*r y) <= hat D x * Real.fromRat e
+                   => =_<= (pmap (\lam r => norm (r E.*r y)) z *> pmap norm E.toRealModule.*c_zro-left *> norm_zro)
+                        <=∘ Real.<=-upper.1 (RealField.<=_*_positive_positive (hat.>=0 (<=-less D>0)) (rat_real_<=.1 e>=0))
+                 | D<2D : D < D + D => linarith
+         \in \case real-located {x} D<2D, real-located {negative x} D<2D \with {
+           | byLeft p, _ => zero-case $ hat.right-zero (<=-less D>0) (<=-less p)
+           | _, byLeft q => zero-case $ hat.left-zero (<=-less D>0) linarith
+           | byRight p, byRight q => =_<= E.norm_*r <=∘ ExUpperRealSemigroup.<=_* (Real.<=-upper.1 $ =_<= $ RealAbGroup.abs-ofPos $ hat.>=0 (<=-less D>0)) (h $ RealAbGroup.<_join-univ p q)
+               <=∘ =_<= {ExUpperRealAbMonoid} (inv $ RealField.*-upper (hat.>=0 (<=-less D>0)) (rat_real_<=.1 e>=0))
+         }
