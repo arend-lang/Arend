@@ -1,0 +1,152 @@
+{- | Superposition operators on spaces of paths.
+ -
+ -   * {along-curry}: a map `g : P × [a,b] -> E` of class `Cⁿ` along {P} corresponds to a map `P -> C([a,b],E)` of class `Cⁿ`.
+ -   * {PathsIn}: the set `C([a,b],V)` of paths having a neighbourhood of a positive radius in {V}. It is open ({pathsIn-open}).
+ -     Pointwise membership is not enough, since a positive function on `[a,b]` may fail to have a positive lower bound constructively.
+ -   * {superposition}: if `f : (V × S) × [a,b] -> E'` is of class `Cⁿ` along `V × S`, then so is the map `(y,q) ↦ (t ↦ f ((y t, q), t))` from `C([a,b],V) × S` to `C([a,b],E')`.
+ -     In particular, this holds if {f} is of class `Cⁿ` in all variables; see {contDiff-along}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.Along
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.BoundedCoverMap
+\import Topology.BanachSpace.PathSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenCover
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopSpace
+
+-- | The curried map of a map of class `Cⁿ` along {P} is of class `Cⁿ`.
+\lemma along-curry {X : TopLModule RealNearField} {P : CoverSpace} {n : Nat} {i : CoverMap P X} {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} (G : CoverMap (ProductCoverSpace P (IntervalSpace a b)) E)
+                   (d : IsContDiffAlong {_} {X} {BanachTopLModule E} {P} {IntervalSpace a b} n i G) : IsContDiff {_} {X} {BanachTopLModule (PathSpace a b E)} n i (path-curry a<=b G) \elim n, d
+  | 0, d => path-curry a<=b G
+  | suc n, (_, inP (G',q,d)) =>
+    \let Q : CoverMap (ProductCoverSpace (DerivSpace i) (IntervalSpace a b)) E G' => along-cover {_} {DerivModule X} {BanachTopLModule E} {DerivSpace i} {IntervalSpace a b} {n} {derivInc i} d
+    \in (path-curry a<=b G, inP (path-curry {DerivSpace i} {a} {b} a<=b {E} Q, \lam s => BoundedCoverMap.ext \lam t => func-*r (evalMap {IntervalSpace a b} E t) {s.1.2.2.1} {path-curry {DerivSpace i} {a} {b} a<=b {E} Q s} *> q s t,
+          along-curry {DerivModule X} {DerivSpace i} {n} {derivInc i} {a} {b} a<=b {E} Q d))
+
+-- | The paths having a neighbourhood of a positive radius in {V}.
+\func PathsIn (a b : Real) {E : RealBanachSpace} (V : Set E) : Set (PathSpace a b E)
+  => \lam y => ∃ (eps : Rat) (0 < eps) ∀ t (OBall {E} eps (y t) ⊆ V)
+
+\lemma pathsIn-value {a b : Real} {E : RealBanachSpace} {V : Set E} {y : PathSpace a b E} (yV : PathsIn a b V y) (t : Set.Total (ClosedInterval a b)) : V (y t) \elim yV
+  | inP (eps,eps>0,h) => h t (OBall-center eps>0)
+
+-- | The distance between values is at most the distance between paths.
+\lemma path-dist {a b : Real} {E : RealBanachSpace} {y z : PathSpace a b E} {t : Set.Total (ClosedInterval a b)} : dist {E} (y t) (z t) <= dist {PathSpace a b E} y z
+  => =_<= norm-dist <=∘ supNorm-point (y - z) <=∘ =_<= (inv norm-dist)
+
+\lemma pathsIn-open {a b : Real} {E : RealBanachSpace} {V : Set E} : isOpen {PathSpace a b E} (PathsIn a b {E} V)
+  => (dist_open {PathSpace a b E} {PathsIn a b {E} V}).2 $ later \lam {y} (inP (eps,eps>0,h)) => inP (eps * ratio 1 2, linarith, \lam {z} yz => inP (eps * ratio 1 2, linarith, \lam t {v} zv =>
+      h t $ E.halving {y t} {z t} {v} (path-dist {a} {b} {E} {y} {z} {t} yz) zv linarith))
+
+-- | The space of paths in {V} with the structure {OpenCoverSpace}.
+\func OpenPaths (a b : Real) {E : RealBanachSpace} (V : Set E) : CoverSpace (Set.Total (PathsIn a b {E} V))
+  => OpenCoverSpace {PathSpace a b E} (pathsIn-open {a} {b} {E} {V})
+
+\func openPathsInc (a b : Real) {E : RealBanachSpace} (V : Set E) : CoverMap (OpenPaths a b {E} V) (PathSpace a b E) __.1
+  => OpenCoverSpace.func {PathSpace a b E} (pathsIn-open {a} {b} {E} {V})
+
+-- | The value of a path in {V}.
+\func openPaths-point {a b : Real} {E : RealBanachSpace} {V : Set E} (y : Set.Total (PathsIn a b {E} V)) (t : Set.Total (ClosedInterval a b)) : Set.Total V
+  => (y.1 t, pathsIn-value y.2 t)
+
+-- | If a ball around {y} consists of paths in {V}, then the balls of the same radius around the values of {y} are in {V}.
+\lemma pathsIn-ball {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} {V : Set E} {y : PathSpace a b E} {eps : Rat} (h : OBall {PathSpace a b E} eps y ⊆ PathsIn a b {E} V) (t : Set.Total (ClosedInterval a b))
+  : OBall {E} eps (y t) ⊆ V
+  => \lam {v} yv =>
+      \let | PE => PathSpace a b E
+           | w : PE => makePath a<=b (CoverMap.const (y t - v))
+           | wn : (norm {PE} w).U eps => \case (norm (y t - v)).U-rounded (transport (ExUpperReal.U {__} eps) norm-dist yv) \with {
+               | inP (C,Cn,C<eps) => inP (C, <=-less (norm>=0 {E} Cn), C<eps, \lam _ => ExUpperReal.<_<= Cn)
+             }
+           | z : PE => y - {PE} w
+           | yz : (dist {PE} y z).U eps => transportInv (ExUpperReal.U {__} eps) (norm-dist {PE} {y} {z} *> pmap (norm {PE}) (equation.abGroup : y - {PE} (y - {PE} w) = w)) wn
+      \in transport V (equation.abGroup : y t - (y t - v) = v) $ pathsIn-value {a} {b} {E} {V} {z} (h {z} yz) t
+
+-- | The evaluation of paths in {V} is a cover map to {V} with the structure {OpenCoverSpace}.
+\lemma pathsIn-eval {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} {V : Set E} (Vo : isOpen V)
+  : CoverMap (ProductCoverSpace (OpenPaths a b {E} V) (IntervalSpace a b)) (OpenCoverSpace Vo) (\lam s => openPaths-point s.1 s.2)
+  => \let | PV => OpenPaths a b {E} V
+          | I => IntervalSpace a b
+     \in openCover-local-lift Vo (eval-cover {I} {E} CoverMap.∘ ProductCoverSpace.prod {PV} {PathSpace a b E} {I} {I} (openPathsInc a b {E} V) CoverMap.id) (\lam s => pathsIn-value s.1.2 s.2)
+          (CoverMap.func-cover {ProductCoverSpace.proj1 {PV} {I}} (openCover-uniform-pieces {PathSpace a b E} (pathsIn-open {a} {b} {E} {V}))) \lam {_} (inP (M, inP (eps,eps>0,h), idp)) =>
+            inP (\lam z => OBall {E} eps z ⊆ V, ball-<=* eps>0 \lam q => q, \lam {s} Ms => pathsIn-ball a<=b {E} {V} {s.1.1} (h Ms) s.2)
+
+{- | Superposition operators are of class `Cⁿ`.
+ -   The map {f} may depend on the time by any cover map; it has to be of class `Cⁿ` in the state and the parameters only.
+ -}
+\lemma superposition {X : TopLModule RealNearField} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {a b : Real} (a<=b : a <= b) {E E' : RealBanachSpace} {V : Set E} (Vo : isOpen V)
+                     (f : CoverMap (ProductCoverSpace (ProductCoverSpace (OpenCoverSpace Vo) S) (IntervalSpace a b)) E')
+                     (d : IsContDiffAlong {_} {ProductTopLModule (BanachTopLModule E) X} {BanachTopLModule E'} {ProductCoverSpace (OpenCoverSpace Vo) S} {IntervalSpace a b} n
+                                          (ProductCoverSpace.prod (OpenCoverSpace.func Vo) i) f)
+  : IsContDiff {_} {ProductTopLModule (BanachTopLModule (PathSpace a b E)) X} {BanachTopLModule (PathSpace a b E')} {ProductCoverSpace (OpenPaths a b {E} V) S}
+               n (ProductCoverSpace.prod (openPathsInc a b {E} V) i) (superpose a<=b Vo f)
+  => \let | BE => BanachTopLModule E
+          | BP => BanachTopLModule (PathSpace a b E)
+          | PV => OpenPaths a b {E} V
+          | I => IntervalSpace a b
+          | P => ProductCoverSpace PV S
+          | W => ProductTopLModule BP X
+          | k : CoverMap P W => ProductCoverSpace.prod (openPathsInc a b {E} V) i
+     \in along-curry {W} {P} {n} {k} {a} {b} a<=b {E'} (f CoverMap.∘ superpose.graph a<=b Vo) $
+          along-comp {_} {W} {ProductTopLModule BE X} {BanachTopLModule E'} {P} {ProductCoverSpace (OpenCoverSpace Vo) S} {I} {n} {k} {ProductCoverSpace.prod (OpenCoverSpace.func Vo) i}
+            (superpose.state a<=b Vo)
+            (along-linear {_} {W} {ProductTopLModule BE X} {P} {I} {n} {k} (\lam t => \new LinearMap {
+              | func s => (s.1 t, s.2)
+              | func-+ => idp
+              | func-*c {r} {s} => ext (func-*r (evalMap {I} E t) {r} {s.1}, idp)
+            }) (ProductCoverSpace.tuple {E} {X} {ProductCoverSpace W I}
+                  (eval-cover {I} {E} CoverMap.∘ ProductCoverSpace.tuple {PathSpace a b E} {I} (ProductCoverSpace.proj1 {PathSpace a b E} {X} CoverMap.∘ ProductCoverSpace.proj1 {W} {I}) (ProductCoverSpace.proj2 {W} {I}))
+                  (ProductCoverSpace.proj2 {PathSpace a b E} {X} CoverMap.∘ ProductCoverSpace.proj1 {W} {I}))) d
+
+-- | The map `(y,q) ↦ (t ↦ f ((y t, q), t))`.
+\func superpose {S : CoverSpace} {a b : Real} (a<=b : a <= b) {E E' : RealBanachSpace} {V : Set E} (Vo : isOpen V)
+                (f : CoverMap (ProductCoverSpace (ProductCoverSpace (OpenCoverSpace Vo) S) (IntervalSpace a b)) E')
+  : CoverMap (ProductCoverSpace (OpenPaths a b {E} V) S) (PathSpace a b E')
+  => path-curry {ProductCoverSpace (OpenPaths a b {E} V) S} {a} {b} a<=b {E'} (f CoverMap.∘ graph a<=b Vo)
+  \where {
+    \lemma state {S : CoverSpace} {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} {V : Set E} (Vo : isOpen V)
+      : CoverMap (ProductCoverSpace (ProductCoverSpace (OpenPaths a b {E} V) S) (IntervalSpace a b)) (ProductCoverSpace (OpenCoverSpace Vo) S)
+                 (\lam s => (openPaths-point s.1.1 s.2, s.1.2))
+      => \let | PV => OpenPaths a b {E} V
+              | I => IntervalSpace a b
+              | P => ProductCoverSpace PV S
+              | ps : CoverMap (ProductCoverSpace P I) P __.1 => ProductCoverSpace.proj1 {P} {I}
+         \in ProductCoverSpace.tuple (pathsIn-eval a<=b Vo CoverMap.∘ ProductCoverSpace.tuple {PV} {I} (ProductCoverSpace.proj1 {PV} {S} CoverMap.∘ ps) (ProductCoverSpace.proj2 {P} {I})) (ProductCoverSpace.proj2 {PV} {S} CoverMap.∘ ps)
+
+    \lemma graph {S : CoverSpace} {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} {V : Set E} (Vo : isOpen V)
+      : CoverMap (ProductCoverSpace (ProductCoverSpace (OpenPaths a b {E} V) S) (IntervalSpace a b)) (ProductCoverSpace (ProductCoverSpace (OpenCoverSpace Vo) S) (IntervalSpace a b))
+                 (\lam s => ((openPaths-point s.1.1 s.2, s.1.2), s.2))
+      => ProductCoverSpace.tuple (state a<=b Vo) (ProductCoverSpace.proj2 {ProductCoverSpace (OpenPaths a b {E} V) S} {IntervalSpace a b})
+  }

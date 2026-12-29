@@ -141,7 +141,7 @@
   => denseSet-lift-unique (derivDense-inv D) f'1 f'2 (\lam {s} si => Y.cancel si (q1 s *> inv (q2 s)))
 
 -- | The unique difference quotient.
-\sfunc deriv-quot {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) (f : S -> Y) (d : HasDeriv i f) : CoverMap (DerivSpace i) Y
+\sfunc deriv-quot {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (\property D : IsDerivDense i) (f : S -> Y) (\property d : HasDeriv i f) : CoverMap (DerivSpace i) Y
   => (deriv-tuple d).1
   \where {
     \private \lemma deriv-tuple (d : HasDeriv i f)
@@ -195,6 +195,12 @@
   => \let | P => ProductCoverSpace S (ProductCoverSpace S (ProductCoverSpace R X))
           | t : CoverMap S P (\lam x => (x,(x,(R.zro,a)))) => ProductCoverSpace.tuple CoverMap.id (ProductCoverSpace.tuple CoverMap.id (ProductCoverSpace.tuple (CoverMap.const R.zro) (CoverMap.const a)))
      \in deriv-quot D f d CoverMap.∘ CoverTransfer-univ {S} {P} {Set.Total (DerivSet i)} (\lam x => ((x,(x,(R.zro,a))), deriv.zro-eq)) __.1 t
+
+-- | The derivative of {f} at {x} as a morphism of topological groups.
+\func derivMap {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) (f : S -> Y) (d : HasDeriv i f) (x : S)
+  : TopAbGroupMap X Y (deriv D f d x) \cowith
+  | func-+ => LinearMap.func-+ {deriv D f d x}
+  | func-cont => ContMap.func-cont {deriv-quot D f d ∘ TopTransfer-lift (tuple (const x) (tuple (const x) (tuple (const R.zro) id))) (\lam a => deriv.zro-eq {R} {X} {i x} {a})}
 
 -- | The derivative is the value of any difference quotient on the diagonal.
 \lemma deriv-char {R : TopRing} {X : TopLModule R} {Y : HausdorffTopLModule R} {S : CoverSpace} {i : CoverMap S X} (D : IsDerivDense i) {f : S -> Y} (d : HasDeriv i f)

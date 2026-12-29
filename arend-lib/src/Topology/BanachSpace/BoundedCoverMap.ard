@@ -64,6 +64,14 @@
   : supNorm f <= M <-> (\Pi (x : X) -> norm (f x) <= M)
   => (\lam p x => supNorm-point f <=∘ p, \lam p {b} M<b => inP (M, M>=0, M<b, p))
 
+-- | A pointwise bound `|f x| <= K * |g x|` gives the same bound for the norms.
+\lemma supNorm-scale {X : CoverSpace} {E E' : RealBanachSpace} {f : BoundedCoverMap X E} {g : BoundedCoverMap X E'} {K : Rat} (K>=0 : 0 <= K) (p : \Pi (x : X) -> norm (f x) <= ExUpperReal.fromRat K ExUpperReal.* norm (g x))
+  : supNorm f <= ExUpperReal.fromRat K ExUpperReal.* supNorm g
+  => \lam {q} u => \case ExUpperReal.*_U.1 u \with {
+    | inP (K',K<K',K'>0,M,inP (C,C>=0,C<M,h),M>0,KM<q) => inP (K * C, RatField.<=_*_positive_positive K>=0 C>=0, RatField.<=_*_positive-left (<=-less K<K') C>=0 <∘r (RatField.<_*_positive-right K'>0 C<M <∘ KM<q), \lam x =>
+        p x <=∘ ExUpperRealSemigroup.<=_* <=-refl (h x) <=∘ =_<= (ExUpperReal.*-rat K>=0 C>=0))
+  }
+
 -- | The Banach space of bounded cover maps with the sup norm.
 \instance BoundedCoverMapSpace (X : CoverSpace) (E : RealBanachSpace) : RealBanachSpace (BoundedCoverMap X E)
   | AbGroup => group X E

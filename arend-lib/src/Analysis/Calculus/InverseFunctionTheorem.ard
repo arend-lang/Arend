@@ -1,0 +1,251 @@
+{- | The implicit function theorem and the inverse function theorem in real Banach spaces.
+ -
+ -   Let `B` be the open ball of radius {r} around {x0} in {E}.
+ -   * {ImplicitEquation}: the equation `g (q,x) = 0`, where `g : S × B -> E'` is a cover map and {S} is any cover space,
+ -     such that the maps `g (q,-) - L` have the Lipschitz constant {ImplicitEquation.variation} on `B` and `|g (q,x0)| <= bound`.
+ -     Here `L` is a linear map with an inverse of norm at most `A` and `A * (bound + variation * r) < r`.
+ -     Such an equation has a unique solution {ImplicitEquation.solution} in `B` for every {q},
+ -     which is a cover map in {q} and is of class `Cⁿ` if {g} is ({ImplicitEquation.solution-contDiff}).
+ -   * {LocalInverse}: a map {g} on an open set containing `B` such that the derivative of {g} differs from a fixed invertible `L` by at most {LocalInverse.variation} on `B`.
+ -     It has an inverse on the ball of radius {LocalInverse.valueBound} around `g x0` with values in `B`, which is of class `Cⁿ` if {g} is.
+ -   * {inverseFunction}: the inverse function theorem. If `L = dg_{x0}` has an inverse of norm at most `A` and `|dg_x - dg_{x0}| <= C * |x - x0|` on `B`,
+ -     where `4 * A * C * r <= 1`, then this applies to the ball of radius `r / 2A` around `g x0`.
+ -
+ -   Proof. The solution is the fixed point of the contraction `x ↦ x - L⁻¹ (g (q,x))` of `B`; see {contDiff-ballFix}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Ordered
+\import Algebra.Pointed
+\import Analysis.Calculus.DerivativeBound
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeRules
+\import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Smooth.ContDiff
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopSpace
+
+-- | A linear map with the norm at most {A} which is inverse to {L}.
+\record BoundedInverse {E E' : RealBanachSpace} (L : E -> E') (A : Rat) \extends TopAbGroupMap {
+  | Dom => E'
+  | Cod => E
+  | inverse-left (x : E) : func (L x) = x
+  | inverse-right (y : E') : L (func y) = y
+  | inverse-bound (y : E') : norm {E} (func y) <= ExUpperReal.fromRat A ExUpperReal.* norm {E'} y
+}
+
+{- | An invertible linear map {linearPart} with the constants of the contraction `x ↦ x - L⁻¹ (g x)` of the open ball of radius {r} around {x0}.
+ -   Here {variation} is a Lipschitz constant of `g - L`, and {valueBound} is a bound of `g` at the centre of the ball.
+ -}
+\record InvertibleApprox (E E' : RealBanachSpace) (x0 : E) (r : Rat) {
+  | ball-radius>0 : 0 < r
+  | linearPart : TopAbGroupMap E E'
+  | inverseNorm : Rat
+  | inverseNorm>=0 : 0 <= inverseNorm
+  | linearInverse : BoundedInverse linearPart inverseNorm
+  | variation : Rat
+  | variation>=0 : 0 <= variation
+  | valueBound : Rat
+  | valueBound>=0 : 0 <= valueBound
+  | radius-bound : inverseNorm * (valueBound + variation * r) < r
+
+  \lemma const>=0 : 0 <= inverseNorm * variation
+    => RatField.<=_*_positive_positive inverseNorm>=0 variation>=0
+
+  \lemma const<1 : inverseNorm * variation < 1
+    => \have | Ab>=0 => RatField.<=_*_positive_positive inverseNorm>=0 valueBound>=0
+             | p : inverseNorm * variation * r < 1 * r => \have e : inverseNorm * (valueBound + variation * r) = inverseNorm * valueBound + inverseNorm * variation * r => equation.cRing \in linarith (rewrite e in radius-bound)
+       \in RatField.<_*_positive-cancel-right (<=-less ball-radius>0) p
+
+  \func centre : Set.Total (OBall {E} r x0)
+    => (x0, OBall-center ball-radius>0)
+}
+
+-- | The equation `g (q,x) = 0` for `x` in the open ball of radius {r} around {x0}, where `g` is {implicitFun}, which is close to an invertible linear map in `x`.
+\record ImplicitEquation \extends InvertibleApprox {
+  | Params : CoverSpace
+  | implicitFun : CoverMap (ProductCoverSpace Params (BallSpace {E} r x0)) E'
+  | near-linear (q : Params) (s t : Set.Total (OBall {E} r x0)) : norm {E'} (implicitFun (q,s) - implicitFun (q,t) - linearPart (s.1 - t.1)) <= ExUpperReal.fromRat variation ExUpperReal.* norm {E} (s.1 - t.1)
+  | centre-bound (q : Params) : norm {E'} (implicitFun (q, centre)) <= valueBound
+
+  -- | The solutions are the fixed points of this map.
+  \func step (s : \Sigma Params (Set.Total (OBall {E} r x0))) : E
+    => s.2.1 - linearInverse (implicitFun s)
+
+  \lemma step-diff (q : Params) (s t : Set.Total (OBall {E} r x0)) : norm {E} (step (q,s) - step (q,t)) <= ExUpperReal.fromRat (inverseNorm * variation) ExUpperReal.* norm {E} (s.1 - t.1)
+    => =_<= (pmap norm (inv $ pmap negative (linearInverse.func-minus *> pmap2 (-) linearInverse.func-minus (linearInverse.inverse-left (s.1 - t.1))) *> equation.abGroup) *> norm_negative)
+        <=∘ linearInverse.inverse-bound _ <=∘ ExUpperRealSemigroup.<=_* <=-refl (near-linear q s t)
+        <=∘ =_<= (inv ExUpperRealSemigroup.*-assoc *> pmap (ExUpperReal.* _) (ExUpperReal.*-rat inverseNorm>=0 variation>=0))
+
+  \lemma step-contraction (q : Params) : IsContractionOn {E} (inverseNorm * variation) (\lam t => step (q,t))
+    => \lam s t => transport2 (\lam x y => x <= ExUpperReal.fromRat (inverseNorm * variation) ExUpperReal.* y) (inv norm-dist) (inv norm-dist) (step-diff q s t)
+
+  \lemma step-bound (q : Params) (t : Set.Total (OBall {E} r x0)) : dist {E} x0 (step (q,t)) <= inverseNorm * (valueBound + variation * r)
+    => =_<= (norm-dist *> pmap norm (equation.abGroup : x0 - step (q,t) = (step (q, centre) - step (q,t)) + linearInverse (implicitFun (q, centre)))) <=∘ norm_+
+        <=∘ <=_+ (step-diff q centre t <=∘ ExUpperRealSemigroup.<=_* <=-refl (=_<= (inv norm-dist) <=∘ ExUpperReal.<_<= t.2) <=∘ =_<= (ExUpperReal.*-rat const>=0 (<=-less ball-radius>0)))
+                 (linearInverse.inverse-bound _ <=∘ ExUpperRealSemigroup.<=_* <=-refl (centre-bound q) <=∘ =_<= (ExUpperReal.*-rat inverseNorm>=0 valueBound>=0))
+        <=∘ =_<= (ExUpperReal.+-rat *> pmap ExUpperReal.fromRat (equation.cRing : inverseNorm * variation * r + inverseNorm * valueBound = inverseNorm * (valueBound + variation * r)))
+
+  -- | The solution of the equation.
+  \func solution (q : Params) : Set.Total (OBall {E} r x0)
+    => ballFix {E} ball-radius>0 radius-bound const>=0 const<1 (step-bound q) (step-contraction q)
+
+  \lemma solution-eq (q : Params) : implicitFun (q, solution q) = 0
+    => \have | e : step (q, solution q) = (solution q).1 => ballFix-fixed {E} ball-radius>0 radius-bound const>=0 const<1 (step-bound q) (step-contraction q)
+             | z : linearInverse (implicitFun (q, solution q)) = 0 => (equation.abGroup : _ = (solution q).1 - step (q, solution q)) *> pmap (_ -) e *> negative-right
+       \in inv (linearInverse.inverse-right _) *> pmap linearPart (z *> inv linearInverse.func-zro) *> linearInverse.inverse-right 0
+
+  \lemma solution-unique (q : Params) {t : Set.Total (OBall {E} r x0)} (p : implicitFun (q,t) = 0) : t = solution q
+    => ballFix-unique {E} const>=0 const<1 (step-contraction q) (pmap (\lam z => t.1 - linearInverse z) p *> pmap (t.1 -) linearInverse.func-zro *> equation.abGroup)
+        (ballFix-fixed {E} ball-radius>0 radius-bound const>=0 const<1 (step-bound q) (step-contraction q))
+
+  \lemma step-cover : CoverMap (ProductCoverSpace Params (BallSpace {E} r x0)) E step
+    => subtract-uniform {E} CoverMap.∘ ProductCoverSpace.tuple (ballInc {E} r x0 CoverMap.∘ ProductCoverSpace.proj2 {Params} {BallSpace {E} r x0}) (linearInverse CoverMap.∘ implicitFun)
+
+  -- | The solution depends on the parameters by a cover map.
+  \lemma solution-cover : CoverMap Params (BallSpace {E} r x0) solution
+    => ballFix-cover {Params} {E} ball-radius>0 radius-bound const>=0 const<1 step-cover step-bound step-contraction
+
+  -- | The **implicit function theorem**: if {implicitFun} is of class `Cⁿ`, then so is the solution.
+  \lemma solution-contDiff {X : TopLModule RealNearField} {n : Nat} {i : CoverMap Params X}
+                           (d : IsContDiff {_} {ProductTopLModule X (BanachTopLModule E)} {BanachTopLModule E'} {ProductCoverSpace Params (BallSpace {E} r x0)} n (ProductCoverSpace.prod i (ballInc {E} r x0)) implicitFun)
+    : IsContDiff {_} {X} {BanachTopLModule E} n i (\lam q => (solution q).1)
+    => \let | XE => ProductTopLModule X (BanachTopLModule E)
+            | P => ProductCoverSpace Params (BallSpace {E} r x0)
+            | k : CoverMap P XE => ProductCoverSpace.prod i (ballInc {E} r x0)
+       \in contDiff-ballFix {X} {Params} {n} {i} {E} ball-radius>0 radius-bound {step}
+            (contDiff-minus {_} {XE} {BanachTopLModule E} {P} {n} {k}
+              (contDiff-inc {_} {XE} {BanachTopLModule E} {P} {n} {k} (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {X} {E}))
+              (contDiff-linear {_} {XE} {BanachTopLModule E'} {BanachTopLModule E} {P} {n} {k} (banachLinear linearInverse) linearInverse d))
+            const>=0 const<1 step-bound step-contraction
+}
+
+-- | A map on an open set whose derivative on the open ball of radius {r} around {x0} is close to an invertible linear map.
+\record LocalInverse \extends InvertibleApprox {
+  | Domain : Set E
+  | domain-open : E.isOpen Domain
+  | localMap : Set.Total Domain -> E'
+  | localMap-deriv : HasDeriv {_} {BanachTopLModule E} {BanachTopLModule E'} (OpenCoverSpace.func domain-open) localMap
+  | ball-inside : OBall {E} r x0 ⊆ Domain
+  | deriv-near (t : Set.Total (OBall {E} r x0)) (a : E)
+    : norm {E'} (deriv {_} {_} {BanachTopLModule E'} (open-derivDense {RealNearField} {BanachTopLModule E} domain-open) localMap localMap-deriv (t.1, ball-inside t.2) a - linearPart a) <= ExUpperReal.fromRat variation ExUpperReal.* norm {E} a
+
+  \func inclusion : CoverMap (BallSpace {E} r x0) (OpenCoverSpace domain-open) (\lam t => (t.1, ball-inside t.2))
+    => openCover-inclusion {E} OBall-open domain-open ball-inside
+
+  \lemma localMap-cover : CoverMap (OpenCoverSpace domain-open) E' localMap
+    => hasDeriv-cover {_} {_} {BanachTopLModule E'} localMap-deriv (inclusion centre)
+
+  \lemma localMap-near-linear (s t : Set.Total (OBall {E} r x0)) : norm {E'} (localMap (inclusion s) - localMap (inclusion t) - linearPart (s.1 - t.1)) <= ExUpperReal.fromRat variation ExUpperReal.* norm {E} (s.1 - t.1)
+    => \let | BE => BanachTopLModule E
+            | BE' => BanachTopLModule E'
+            | T => BallSpace {E} r x0
+            | j : CoverMap T BE => ballInc {E} r x0
+            | dg : HasDeriv {_} {BE} {BE'} {T} j (\lam t => localMap (inclusion t)) => hasDeriv-pullback inclusion (\lam _ => idp) localMap-deriv
+            | dj : HasDeriv {_} {BE} {BE} {T} j j => hasDeriv-inc j
+            | dL : HasDeriv {_} {BE} {BE'} {T} j (\lam t => linearPart (j t)) => hasDeriv-linear {_} {BE} {BE} {BE'} {T} {j} (banachLinear linearPart) linearPart dj
+            | df : HasDeriv {_} {BE} {BE'} {T} j (\lam t => localMap (inclusion t) - linearPart (j t)) => hasDeriv-minus dg dL
+            | D : IsDerivDense {_} {BE} {T} j => ball-derivDense
+       \in =_<= (pmap norm (pmap (localMap (inclusion s) - localMap (inclusion t) -) linearPart.func-minus *> equation.abGroup)) <=∘ deriv-lipschitz {E} {E'} {T} {j} D (ballSegment {E} ball-radius>0 x0) df (\lam t a =>
+              =_<= (pmap norm (deriv-minus D dg dL df t a *> pmap2 (-) (deriv-pullback {_} {BE} {BE'} {OpenCoverSpace domain-open} {T} {OpenCoverSpace.func domain-open} {j} (open-derivDense {RealNearField} {BE} domain-open) D inclusion (\lam _ => idp) localMap-deriv dg t a)
+                                                                         (deriv-linear {_} {BE} {BE} {BE'} {T} {j} D (banachLinear linearPart) linearPart dj dL t a *> pmap linearPart (deriv-inc D dj t a)))) <=∘ deriv-near t a) s t
+
+  -- | The ball on which the inverse is defined.
+  \func Target : CoverSpace (Set.Total (OBall {E'} valueBound (localMap (inclusion centre))))
+    => BallSpace {E'} valueBound (localMap (inclusion centre))
+
+  -- | The equation `localMap x = y`.
+  \func inverseEquation : ImplicitEquation E E' x0 r \cowith
+    | InvertibleApprox => \this
+    | Params => Target
+    | implicitFun => subtract-uniform {E'} CoverMap.∘ ProductCoverSpace.tuple (localMap-cover CoverMap.∘ inclusion CoverMap.∘ ProductCoverSpace.proj2 {Target} {BallSpace {E} r x0})
+              (ballInc {E'} valueBound (localMap (inclusion centre)) CoverMap.∘ ProductCoverSpace.proj1 {Target} {BallSpace {E} r x0})
+    | near-linear q s t => =_<= (pmap norm equation.abGroup) <=∘ localMap-near-linear s t
+    | centre-bound q => =_<= (inv norm-dist) <=∘ ExUpperReal.<_<= q.2
+
+  -- | The inverse of {localMap}.
+  \func inverseMap (y : Target) : Set.Total (OBall {E} r x0)
+    => inverseEquation.solution y
+
+  \lemma localMap-inverse (y : Target) : localMap (inclusion (inverseMap y)) = y.1
+    => AddGroup.fromZero (inverseEquation.solution-eq y)
+
+  \lemma inverse-unique {t : Set.Total (OBall {E} r x0)} {y : Target} (p : localMap (inclusion t) = y.1) : t = inverseMap y
+    => inverseEquation.solution-unique y (AddGroup.toZero p)
+
+  \lemma inverse-cover : CoverMap Target (BallSpace {E} r x0) inverseMap
+    => inverseEquation.solution-cover
+
+  -- | If {localMap} is of class `Cⁿ`, then so is its inverse.
+  \lemma inverse-contDiff {n : Nat} (d : IsContDiff {_} {BanachTopLModule E} {BanachTopLModule E'} n (OpenCoverSpace.func domain-open) localMap)
+    : IsContDiff {_} {BanachTopLModule E'} {BanachTopLModule E} n (ballInc {E'} valueBound (localMap (inclusion centre))) (\lam y => (inverseMap y).1)
+    => \let | BE => BanachTopLModule E
+            | BE' => BanachTopLModule E'
+            | W => ProductTopLModule BE' BE
+            | T => BallSpace {E} r x0
+            | P => ProductCoverSpace Target T
+            | k : CoverMap P W => ProductCoverSpace.prod (ballInc {E'} valueBound (localMap (inclusion centre))) (ballInc {E} r x0)
+       \in inverseEquation.solution-contDiff {BE'} {n} {ballInc {E'} valueBound (localMap (inclusion centre))} $
+            contDiff-minus {_} {W} {BE'} {P} {n} {k}
+              (contDiff-comp {_} {W} {BE} {BE'} {P} {OpenCoverSpace domain-open} {n} {k} {OpenCoverSpace.func domain-open} (inclusion CoverMap.∘ ProductCoverSpace.proj2 {Target} {T})
+                (contDiff-inc {_} {W} {BE} {P} {n} {k} (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {E'} {E})) d)
+              (contDiff-inc {_} {W} {BE'} {P} {n} {k} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {E'} {E}))
+}
+
+{- | The **inverse function theorem**.
+ -   If the derivative of {f} at {x0} has an inverse of norm at most {A} and the derivative of {f} on the ball of radius {r} is Lipschitz at {x0} with the constant {C},
+ -   where `4 * A * C * r <= 1`, then {f} has an inverse on the ball of radius `r / 2A` around `f x0` with values in the ball of radius {r} around {x0}.
+ -}
+\func inverseFunction {E E' : RealBanachSpace} {U : Set E} (Uo : isOpen U) {f : Set.Total U -> E'} (d : HasDeriv {_} {BanachTopLModule E} {BanachTopLModule E'} (OpenCoverSpace.func Uo) f)
+                      {x0 : E} {r : Rat} (r>0 : 0 < r) (rU : OBall {E} r x0 ⊆ U) {A : Rat} (A>0 : 0 < A)
+                      (inverse : BoundedInverse {E} {E'} (deriv {_} {BanachTopLModule E} {BanachTopLModule E'} (open-derivDense {RealNearField} {BanachTopLModule E} Uo) f d (x0, rU (OBall-center r>0))) A)
+                      {C : Rat} (C>=0 : 0 <= C) (ACr : (4 : Rat) * A * C * r <= 1)
+                      (dC : \Pi (t : Set.Total (OBall {E} r x0)) (a : E) -> norm {E'} (deriv {_} {BanachTopLModule E} {BanachTopLModule E'} (open-derivDense {RealNearField} {BanachTopLModule E} Uo) f d (t.1, rU t.2) a
+                                                                                        - deriv {_} {BanachTopLModule E} {BanachTopLModule E'} (open-derivDense {RealNearField} {BanachTopLModule E} Uo) f d (x0, rU (OBall-center r>0)) a)
+                                                              <= ExUpperReal.fromRat C ExUpperReal.* norm {E} (t.1 - x0) ExUpperReal.* norm {E} a)
+  : LocalInverse E E' x0 r { | ball-radius>0 => r>0 | Domain => U | domain-open => Uo | localMap => f | localMap-deriv => d | ball-inside => rU } \cowith
+  | linearPart => derivMap {_} {BanachTopLModule E} {BanachTopLModule E'} (open-derivDense {RealNearField} {BanachTopLModule E} Uo) f d (x0, rU (OBall-center r>0))
+  | inverseNorm => A
+  | inverseNorm>=0 => <=-less A>0
+  | linearInverse => inverse
+  | variation => C * r
+  | variation>=0 => RatField.<=_*_positive_positive C>=0 (<=-less r>0)
+  | valueBound => r * RatField.finv ((2 : Rat) * A)
+  | valueBound>=0 => <=-less (RatField.<_*_positive_positive r>0 (RatField.finv>0 (RatField.<_*_positive_positive idp A>0)))
+  | radius-bound => radius-lemma r>0 A>0 ACr
+  | deriv-near t a => dC t a <=∘ ExUpperRealSemigroup.<=_* (ExUpperRealSemigroup.<=_* <=-refl (=_<= (inv $ dist-symm *> norm-dist) <=∘ ExUpperReal.<_<= t.2) <=∘ =_<= (ExUpperReal.*-rat C>=0 (<=-less r>0))) <=-refl
+  \where {
+    \lemma radius-lemma {A C r : Rat} (r>0 : 0 < r) (A>0 : 0 < A) (ACr : (4 : Rat) * A * C * r <= 1) : A * (r * RatField.finv ((2 : Rat) * A) + C * r * r) < r
+      => \let v => RatField.finv ((2 : Rat) * A)
+         \in \have | v1 : (2 : Rat) * A * v = 1 => RatField.finv-right $ RatField.>_/= $ RatField.<_*_positive_positive idp A>0
+                   | e : (4 : Rat) * (A * (r * v + C * r * r)) = (2 : Rat) * ((2 : Rat) * A * v * r) + (4 : Rat) * A * C * r * r => equation.cRing
+                   | e1 : (2 : Rat) * A * v * r = r => pmap (* r) v1 *> ide-left
+                   | p : (4 : Rat) * A * C * r * r <= 1 * r => RatField.<=_*_positive-left ACr (<=-less r>0)
+             \in linarith
+  }

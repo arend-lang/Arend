@@ -1,0 +1,51 @@
+{- | Fixed points of contractions in Banach spaces.
+ -
+ -   Distances in a Banach space are bounded, so a contraction has a unique fixed point ({banachFix}),
+ -   and it depends on parameters by a cover map ({banachFix-cover}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Topology.BanachSpace
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+
+\lemma norm-dist-bounded {E : BoundedExPseudoNormedAbGroup} {x y : E} : (dist x y).IsBounded
+  => transportInv {ExUpperReal} (\lam z => z.IsBounded) norm-dist (norm-bounded (x - y))
+
+-- | A cover map to a normed group is locally bounded.
+\lemma cover-locally-bounded {P : CoverSpace} {E : BoundedExPseudoNormedAbGroup} (g : CoverMap P E) {b : E}
+  : P.isCauchy \lam U => ∃ (N : Rat) ∀ {p : U} ((dist b (g p)).U N)
+  => cauchy-subset (g.func-cover $ E.makeCauchy $ E.metricUniform RatField.zro<ide) \lam {_} (inP (_, inP (y,idp), idp)) => \case norm-dist-bounded {E} {b} {y} \with {
+    | inP (N,h) => inP $ later (N + 1, \lam d => E.halving h d <=-refl)
+  }
+
+-- | The fixed point of a contraction of a Banach space.
+\func banachFix {B : BanachSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f) : B
+  => contraction-fix c>=0 c<1 fc {0} norm-dist-bounded
+
+\lemma banachFix-fixed {B : BanachSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f) : f (banachFix c>=0 c<1 fc) = banachFix c>=0 c<1 fc
+  => contraction-fix-fixed c>=0 c<1 fc norm-dist-bounded
+
+\lemma banachFix-unique {B : BanachSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f) {x y : B} (fx : f x = x) (fy : f y = y) : x = y
+  => contraction-unique c>=0 c<1 fc norm-dist-bounded fx fy
+
+-- | The fixed point depends on parameters by a cover map.
+\lemma banachFix-cover {P : CoverSpace} {B : BanachSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                       (G : CoverMap (P `ProductCoverSpace` B) B) (Gc : \Pi (p : P) -> IsContraction c (\lam x => G (p,x)))
+  : CoverMap P B \lam p => banachFix c>=0 c<1 (Gc p)
+  => contraction-fix-cover c>=0 c<1 G Gc $ cover-locally-bounded $ G CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const 0)

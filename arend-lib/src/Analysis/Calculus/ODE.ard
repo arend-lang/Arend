@@ -1,0 +1,202 @@
+{- | Ordinary differential equations in real Banach spaces.
+ -
+ -   Let `B` be the open ball of radius {r} around {x0} in {E}, let {S} be a space of parameters, and let `f : (B × S) × [a,b] -> E` be a cover map with `|f| <= M`
+ -   and with the Lipschitz constant `K` in the first argument, where `(b - a) * M < r` and `(b - a) * K < 1`; see {InitialValueProblem}.
+ -   Then for every {q} there is a unique path `y : [a,b] -> B` such that `y t = x0 + ∫_a^t f ((y s, q), s) ds`
+ -   ({InitialValueProblem.solution}, {InitialValueProblem.solution-eq}, {InitialValueProblem.solution-unique}).
+ -   It satisfies `y a = x0` and the derivative of {y} is `f ((y t, q), t)`; see {InitialValueProblem.solution-start} and {InitialValueProblem.solution-deriv}.
+ -
+ -   The solution depends on {q} by a cover map. If {f} is of class `Cⁿ` along `B × S`, then the solution is of class `Cⁿ` in {q}
+ -   as an element of the space of paths ({InitialValueProblem.solution-contDiff}) and so are its values ({InitialValueProblem.value-contDiff}).
+ -   No differentiability of {f} in time is required.
+ -
+ -   Proof. The solution is the fixed point of `y ↦ x0 + ∫_a f ((y, q), -)`, which is a contraction of a ball in the space of paths.
+ -   This map is of class `Cⁿ` by {superposition}, so {contDiff-ballFix} applies.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeRules
+\import Analysis.Derivative.Smooth.Along
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Superposition
+\import Analysis.Integration.Interval.Banach
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.BoundedCoverMap
+\import Topology.BanachSpace.PathSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+
+-- | The equation `y t = x0 + ∫_a^t f ((y s, q), s) ds` on `[a,b]` with the bounds {field-bound} and {field-lipschitz} of {f}.
+\record InitialValueProblem {a b : Real} (a<=b : a <= b) {E : RealBanachSpace} (x0 : E) {r : Rat} (r>0 : 0 < r) {S : CoverSpace}
+                            (f : CoverMap (ProductCoverSpace (ProductCoverSpace (BallSpace {E} r x0) S) (IntervalSpace a b)) E) {
+  | timeBound : Rat
+  | timeBound>=0 : 0 <= timeBound
+  | duration : b - a <= timeBound
+  | fieldNorm : Rat
+  | fieldNorm>=0 : 0 <= fieldNorm
+  | field-bound (s : \Sigma (\Sigma (Set.Total (OBall {E} r x0)) S) (Set.Total (ClosedInterval a b))) : norm (f s) <= fieldNorm
+  | stays-inside : timeBound * fieldNorm < r
+  | lipConst : Rat
+  | lipConst>=0 : 0 <= lipConst
+  | field-lipschitz (x y : Set.Total (OBall {E} r x0)) (q : S) (t : Set.Total (ClosedInterval a b)) : norm (f ((x,q),t) - f ((y,q),t)) <= ExUpperReal.fromRat lipConst ExUpperReal.* norm {E} (x.1 - y.1)
+  | contracts : timeBound * lipConst < 1
+
+  \func Paths : RealBanachSpace
+    => PathSpace a b E
+
+  \func ball : Set E
+    => OBall {E} r x0
+
+  \lemma ball-open : E.isOpen ball
+    => OBall-open {E} {r} {x0}
+
+  \func centre : Paths
+    => makePath a<=b (CoverMap.const x0)
+
+  -- | The integral operator `y ↦ (t ↦ ∫_a^t f ((y s, q), s) ds)`.
+  \func integralOp (y : Set.Total (PathsIn a b {E} ball)) (q : S) : Paths
+    => pathPrimitive a<=b (superpose a<=b ball-open f (y,q))
+
+  \lemma pathsBall {y : Paths} (yb : OBall {Paths} r centre y) : PathsIn a b {E} ball y
+    => \case (dist {Paths} centre y).U-rounded yb \with {
+      | inP (C,yC,C<r) => inP (r - C, linarith, \lam t {v} yv => E.halving (path-dist {a} {b} {E} {centre} {y} {t} yC) yv linarith)
+    }
+
+  \lemma pathsBall-cover : CoverMap (BallSpace {Paths} r centre) (OpenPaths a b {E} ball) (\lam y => (y.1, pathsBall y.2))
+    => openCover-inclusion {Paths} (OBall-open {Paths} {r} {centre}) (pathsIn-open {a} {b} {E} {ball}) (\lam {y} => pathsBall {_} {y})
+
+  -- | The solutions are the fixed points of this map.
+  \func step (s : \Sigma S (Set.Total (OBall {Paths} r centre))) : Paths
+    => centre + {Paths} integralOp (s.2.1, pathsBall s.2.2) s.1
+
+  \lemma primitive-bound (y : Paths) : norm {Paths} (pathPrimitive a<=b y) <= ExUpperReal.fromRat timeBound ExUpperReal.* norm {Paths} y
+    => pathPrimitive-bound y <=∘ ExUpperRealSemigroup.<=_* (Real.<=-upper.1 duration) <=-refl
+
+  \lemma integralOp-bound (y : Set.Total (PathsIn a b {E} ball)) (q : S) : norm {Paths} (integralOp y q) <= timeBound * fieldNorm
+    => primitive-bound _ <=∘ ExUpperRealSemigroup.<=_* <=-refl ((supNorm-char {_} {_} {superpose a<=b ball-open f (y,q)} fieldNorm>=0).2 \lam t => field-bound _) <=∘ =_<= (ExUpperReal.*-rat timeBound>=0 fieldNorm>=0)
+
+  \lemma step-bound (q : S) (y : Set.Total (OBall {Paths} r centre)) : dist {Paths} centre (step (q,y)) <= timeBound * fieldNorm
+    => \let u : Paths => integralOp (y.1, pathsBall y.2) q
+       \in =_<= (norm-dist {Paths} {centre} {step (q,y)} *> norm_- {Paths} {centre} {step (q,y)} *> pmap (norm {Paths}) (equation.abGroup : (centre + {Paths} u) - {Paths} centre = u)) <=∘ integralOp-bound (y.1, pathsBall y.2) q
+
+  \lemma integralOp-lipschitz (y z : Set.Total (PathsIn a b {E} ball)) (q : S) : norm {Paths} (integralOp y q - {Paths} integralOp z q) <= ExUpperReal.fromRat (timeBound * lipConst) ExUpperReal.* norm {Paths} (y.1 - {Paths} z.1)
+    => =_<= (pmap (norm {Paths}) (inv (AddGroupHom.func-minus {pathIntegral a<=b E}))) <=∘ primitive-bound _
+        <=∘ ExUpperRealSemigroup.<=_* <=-refl (supNorm-scale {IntervalSpace a b} {E} {E} {superpose a<=b ball-open f (y,q) - {Paths} superpose a<=b ball-open f (z,q)} {y.1 - {Paths} z.1} lipConst>=0 \lam t =>
+              field-lipschitz (openPaths-point {a} {b} {E} {ball} y t) (openPaths-point {a} {b} {E} {ball} z t) q t)
+        <=∘ =_<= (inv ExUpperRealSemigroup.*-assoc *> pmap (ExUpperReal.* _) (ExUpperReal.*-rat timeBound>=0 lipConst>=0))
+
+  \lemma step-contraction (q : S) : IsContractionOn {Paths} (timeBound * lipConst) (\lam y => step (q,y))
+    => \lam y z =>
+        \let | u : Paths => integralOp (y.1, pathsBall y.2) q
+             | v : Paths => integralOp (z.1, pathsBall z.2) q
+        \in =_<= (norm-dist {Paths} {step (q,y)} {step (q,z)} *> pmap (norm {Paths}) (equation.abGroup : (centre + {Paths} u) - {Paths} (centre + {Paths} v) = u - {Paths} v))
+              <=∘ integralOp-lipschitz (y.1, pathsBall y.2) (z.1, pathsBall z.2) q <=∘ =_<= (pmap (_ ExUpperReal.*) (inv (norm-dist {Paths} {y.1} {z.1})))
+
+  \lemma const>=0 : 0 <= timeBound * lipConst
+    => RatField.<=_*_positive_positive timeBound>=0 lipConst>=0
+
+  \func solutionBall (q : S) : Set.Total (OBall {Paths} r centre)
+    => ballFix {Paths} r>0 stays-inside const>=0 contracts (step-bound q) (step-contraction q)
+
+  -- | The solution of the equation.
+  \func solution (q : S) : Set.Total (PathsIn a b {E} ball)
+    => ((solutionBall q).1, pathsBall (solutionBall q).2)
+
+  -- | The solution satisfies the equation `y t = x0 + ∫_a^t f ((y s, q), s) ds`.
+  \lemma solution-eq (q : S) (t : Set.Total (ClosedInterval a b)) : (solution q).1 t = x0 + integralOp (solution q) q t
+    => inv $ pmap (\lam (y : Paths) => y t) $ ballFix-fixed {Paths} r>0 stays-inside const>=0 contracts (step-bound q) (step-contraction q)
+
+  -- | The solution is unique among all paths in the ball.
+  \lemma solution-unique (q : S) {y : Set.Total (PathsIn a b {E} ball)} (p : \Pi (t : Set.Total (ClosedInterval a b)) -> y.1 t = x0 + integralOp y q t) : y = solution q
+    => \let | u : Paths => integralOp y q
+            | e : y.1 = centre + {Paths} u => BoundedCoverMap.ext p
+            | yb : dist {Paths} centre y.1 <= timeBound * fieldNorm
+                => =_<= (norm-dist {Paths} {centre} {y.1} *> norm_- {Paths} {centre} {y.1} *> pmap (norm {Paths}) (pmap (\lam z => z - {Paths} centre) e *> (equation.abGroup : (centre + {Paths} u) - {Paths} centre = u))) <=∘ integralOp-bound y q
+            | s : Set.Total (OBall {Paths} r centre) => (y.1, yb stays-inside)
+       \in ext $ pmap __.1 $ ballFix-unique {Paths} const>=0 contracts (step-contraction q) {s} {solutionBall q} (inv e) (ballFix-fixed {Paths} r>0 stays-inside const>=0 contracts (step-bound q) (step-contraction q))
+
+  -- | The initial condition.
+  \lemma solution-start (q : S) : (solution q).1 (a, (<=-refl, a<=b)) = x0
+    => solution-eq q _ *> pmap (x0 +) bIntegral-same *> zro-right
+
+  \lemma solution-hasDeriv (q : S) : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule E} (intervalInc a b) (solution q).1
+    => transportInv (HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule E} (intervalInc a b)) (ext (solution-eq q)) (primitive-hasDeriv q)
+
+  -- | The derivative of the solution at {t} is `f ((y t, q), t)`.
+  \lemma solution-deriv (a<b : a < b) (q : S) (t : Set.Total (ClosedInterval a b))
+    : deriv {RealNearField} {RealTopLModule} {BanachTopLModule E} (interval-derivDense a<b) (solution q).1 (solution-hasDeriv q) t 1 = f ((openPaths-point {a} {b} {E} {ball} (solution q) t, q), t)
+    => \let | D => interval-derivDense a<b
+            | dc : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule E} (intervalInc a b) (\lam _ => x0) => hasDeriv-const {_} {_} {BanachTopLModule E} x0
+            | dp : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule E} (intervalInc a b) (integralOp (solution q) q) => bPrimitive-hasDeriv a<=b (superpose a<=b ball-open f (solution q, q)) (a, (<=-refl, a<=b))
+       \in deriv-ext {_} {_} {BanachTopLModule E} D (solution-eq q) (solution-hasDeriv q) (primitive-hasDeriv q) t 1
+            *> deriv-+ {_} {_} {BanachTopLModule E} D dc dp (primitive-hasDeriv q) t 1
+            *> pmap2 (+) (deriv-const {_} {_} {BanachTopLModule E} D x0 dc t 1) (bPrimitive-deriv a<b (superpose a<=b ball-open f (solution q, q)) (a, (<=-refl, a<=b)) dp t)
+            *> zro-left
+
+  \lemma primitive-hasDeriv (q : S) : HasDeriv {RealNearField} {RealTopLModule} {BanachTopLModule E} (intervalInc a b) (\lam t => x0 + integralOp (solution q) q t)
+    => hasDeriv-+ {_} {_} {BanachTopLModule E} (hasDeriv-const {_} {_} {BanachTopLModule E} x0) (bPrimitive-hasDeriv a<=b (superpose a<=b ball-open f (solution q, q)) (a, (<=-refl, a<=b)))
+
+  \lemma swap-cover : CoverMap (ProductCoverSpace S (BallSpace {Paths} r centre)) (ProductCoverSpace (OpenPaths a b {E} ball) S) (\lam s => ((s.2.1, pathsBall s.2.2), s.1))
+    => ProductCoverSpace.tuple (pathsBall-cover CoverMap.∘ ProductCoverSpace.proj2 {S} {BallSpace {Paths} r centre}) (ProductCoverSpace.proj1 {S} {BallSpace {Paths} r centre})
+
+  \lemma step-cover : CoverMap (ProductCoverSpace S (BallSpace {Paths} r centre)) Paths step
+    => +-uniform {Paths} CoverMap.∘ ProductCoverSpace.tuple {Paths} {Paths} (CoverMap.const centre) (pathIntegral a<=b E CoverMap.∘ superpose a<=b ball-open f CoverMap.∘ swap-cover)
+
+  -- | The solution depends on the parameters by a cover map.
+  \lemma solution-cover : CoverMap S (OpenPaths a b {E} ball) solution
+    => pathsBall-cover CoverMap.∘ ballFix-cover {S} {Paths} r>0 stays-inside const>=0 contracts step-cover step-bound step-contraction
+
+  -- | If {f} is of class `Cⁿ` in the state and the parameters, then the solution is of class `Cⁿ` as an element of the space of paths.
+  \lemma solution-contDiff {X : TopLModule RealNearField} {n : Nat} {i : CoverMap S X}
+                           (d : IsContDiffAlong {_} {ProductTopLModule (BanachTopLModule E) X} {BanachTopLModule E} {ProductCoverSpace (BallSpace {E} r x0) S} {IntervalSpace a b} n (ProductCoverSpace.prod (ballInc {E} r x0) i) f)
+    : IsContDiff {_} {X} {BanachTopLModule Paths} n i (\lam q => (solution q).1)
+    => \let | BP => BanachTopLModule Paths
+            | W => ProductTopLModule X BP
+            | W' => ProductTopLModule BP X
+            | P => ProductCoverSpace S (BallSpace {Paths} r centre)
+            | P' => ProductCoverSpace (OpenPaths a b {E} ball) S
+            | k : CoverMap P W => ProductCoverSpace.prod i (ballInc {Paths} r centre)
+            | k' : CoverMap P' W' => ProductCoverSpace.prod (openPathsInc a b {E} ball) i
+       \in contDiff-ballFix {X} {S} {n} {i} {Paths} r>0 stays-inside {step}
+            (contDiff-+ {_} {W} {BP} {P} {n} {k} (contDiff-const {_} {W} {BP} {P} {n} {k} centre) $
+              contDiff-linear {_} {W} {BP} {BP} {P} {n} {k} (banachLinear (pathIntegral a<=b E)) (pathIntegral a<=b E) $
+                contDiff-comp {_} {W} {W'} {BP} {P} {P'} {n} {k} {k'} swap-cover
+                  (contDiff-inc {_} {W} {W'} {P} {n} {k} (\new LinearMap { | func s => (s.2,s.1) | func-+ => idp | func-*c => idp }) (ProductCoverSpace.tuple {Paths} {X} (ProductCoverSpace.proj2 {X} {Paths}) (ProductCoverSpace.proj1 {X} {Paths})))
+                  (superposition {X} {S} {n} {i} a<=b ball-open f d))
+            const>=0 contracts step-bound step-contraction
+
+  -- | The values of the solution are of class `Cⁿ` in the parameters.
+  \lemma value-contDiff {X : TopLModule RealNearField} {n : Nat} {i : CoverMap S X}
+                        (d : IsContDiffAlong {_} {ProductTopLModule (BanachTopLModule E) X} {BanachTopLModule E} {ProductCoverSpace (BallSpace {E} r x0) S} {IntervalSpace a b} n (ProductCoverSpace.prod (ballInc {E} r x0) i) f)
+                        (t : Set.Total (ClosedInterval a b)) : IsContDiff {_} {X} {BanachTopLModule E} n i (\lam q => (solution q).1 t)
+    => contDiff-linear {_} {X} {BanachTopLModule Paths} {BanachTopLModule E} {S} {n} {i} (banachLinear (evalMap {IntervalSpace a b} E t)) (evalMap {IntervalSpace a b} E t) (solution-contDiff d)
+}

@@ -119,6 +119,16 @@
     }
   }
 
+-- | An open subset {U} of a metric space has a Cauchy cover by sets the points of which have balls of a common radius inside {U}.
+\lemma openCover-uniform-pieces {X : ExPseudoMetricSpace} {U : Set X} (Uo : isOpen U)
+  : isCauchy {OpenCoverSpace Uo} \lam M => ∃ (eps : Rat) (0 < eps) ∀ {x : M} (OBall eps x.1 ⊆ U)
+  => cauchy-glue-refine {OpenCoverSpace Uo} (OpenCoverSpace.makeBasicCover {X} {U} $ byRight $ regular-closure-extends (regular-closure idp) idp) \lam {_} (inP (V, inP (_,idp,V<=<U), idp)) =>
+      \case <=<-local-ball V<=<U \with {
+        | inP (D,Dc,h) => cauchy-subset {OpenCoverSpace Uo} ((OpenCoverSpace.func Uo).func-cover Dc) \lam {_} (inP (W,DW,idp)) => \case h DW \with {
+          | inP (eps,eps>0,g) => inP $ later (restrict (V ∧ W), inP (eps, eps>0, \lam {x} VWx => g VWx), \lam s => s)
+        }
+      }
+
 -- | A cover map whose image lies in a set uniformly rather below an open set {U} factors through {OpenCoverSpace}.
 \func openCover-lift {X : CoverSpace} {Y : UniformSpace} {U T : Set Y} (Uo : isOpen U) (w : T <=* U) (g : CoverMap X Y) (gT : \Pi (x : X) -> T (g x))
   : CoverMap X (OpenCoverSpace Uo) (\lam x => (g x, <=<_<= (<=*_<=< w) (gT x))) \cowith

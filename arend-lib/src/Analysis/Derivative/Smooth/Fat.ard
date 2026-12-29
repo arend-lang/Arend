@@ -69,6 +69,10 @@
 \lemma fatSub-fatMap {X : CoverSpace} {Q : Set X} (Qf : IsFatSet Q) : IsFatMap (CoverTransfer-map {Set.Total Q} {X} __.1)
   => (\lam p => ext p, \lam Uo => Uo, transport IsFatSet (ext \lam x => ext (\lam Qx => inP ((x,Qx), idp), \case __ \with { | inP (s,p) => transport Q p s.2 })) Qf)
 
+-- | The identity map is a fat map.
+\lemma id-fatMap {X : CoverSpace} : IsFatMap (CoverMap.id {X})
+  => (\lam p => p, \lam {U} Uo => inP (U, Uo, idp), \lam {x} _ {O} Oo Ox => inP (x, Ox, inP (top, open-top, (), \lam {y} _ => inP (y, idp))))
+
 -- | The inclusion of an open subset {U} with a topology at least as coarse as the subspace topology (e.g. {OpenCoverSpace} and `ExhaustionCoverSpace`).
 \lemma topSub-fatMap {X : TopSpace} {U : Set X} (Uo : isOpen U) {S : TopSpace (Set.Total U)} (e : ContMap (TopSub U) S (\lam x => x))
                      {i : ContMap S X} (ip : \Pi (x : Set.Total U) -> i x = x.1) : IsFatMap i

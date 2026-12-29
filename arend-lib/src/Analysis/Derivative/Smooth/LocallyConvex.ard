@@ -2,6 +2,7 @@
  -
  -   * {IsLocallyConvex}: convex open neighborhoods of `0` form a base.
  -   * {real-locallyConvex}, {banach-locallyConvex}: `ℝ` and real Banach spaces are locally convex.
+ -   * {ball-convexSet}: balls in Banach spaces are convex.
  -}
 
 \import Algebra.Group
@@ -83,3 +84,10 @@
           \in b $ <_join-univ (<_join-univ q1<eps q2<eps) eps>0
       }
   }
+
+-- | Balls in Banach spaces are convex.
+\lemma ball-convexSet {E : RealBanachSpace} {x0 : E} {r : Rat} (r>0 : 0 < r) : IsConvexSet {BanachTopLModule E} (OBall {E} r x0)
+  => \lam {x} {y} xb yb {t} t>=0 t<=1 =>
+      \have | to {z : E} : dist x0 z = norm (z - x0) => norm-dist *> norm_-
+            | b => banach-locallyConvex.ball-convex {E} r>0 (transport (ExUpperReal.U {__} r) to xb) (transport (ExUpperReal.U {__} r) to yb) t>=0 t<=1
+      \in transport (ExUpperReal.U {__} r) (pmap norm (pmap (\lam v => x - x0 + t E.*r v) (equation.abGroup : y - x0 - (x - x0) = y - x) *> equation.abGroup) *> inv to) b

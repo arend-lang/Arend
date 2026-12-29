@@ -1,0 +1,124 @@
+{- | Bounds of derivatives and Lipschitz conditions for maps between real Banach spaces.
+ -
+ -   The domain is a space `j : T -> E` over a Banach space, e.g. a convex open subset with the structure {OpenCoverSpace}.
+ -   * {integral-segmentDeriv}: `g y - g x` is the integral of the derivative of {g} along the segment from `x` to `y`.
+ -   * {deriv-lipschitz}: a bound of the derivative is a Lipschitz constant.
+ -   * {lipschitz-quot}: conversely, a Lipschitz constant is a bound of all difference quotients, and in particular of the derivative.
+ -   * {linear-locally-bounded}: a family of linear maps `D p`, given by a cover map `(p,a) ↦ D p a`, is uniformly bounded on the elements of a Cauchy cover.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.Directional
+\import Analysis.Integration.Interval.Banach
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopRing.Real
+\import Topology.TopSpace
+
+-- | {c} is a Lipschitz constant of {g} with respect to the distances in {E}.
+\type IsLipschitz {E Y : ExPseudoNormedAbGroup} {T : \Set} (c : Rat) (j : T -> E) (g : T -> Y) : \Prop
+  => \Pi (s t : T) -> norm (g s - g t) <= ExUpperReal.fromRat c ExUpperReal.* norm (j s - j t)
+
+-- | A Lipschitz constant is a bound of difference quotients.
+\lemma lipschitz-quot {E Y : RealBanachSpace} {T : CoverSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) {c : Rat} {g : T -> Y} (gc : IsLipschitz {E} {Y} c j g)
+                      (g' : CoverMap (DerivSpace j) (BanachTopLModule Y)) (q : IsDerivQuot {_} {_} {BanachTopLModule Y} j g g') (s : DerivSpace j)
+  : norm {Y} (g' s) <= ExUpperReal.fromRat c ExUpperReal.* norm {E} s.1.2.2.2
+  => \lam {r} u => \case ExUpperReal.*_U.1 u \with {
+    | inP (K,cK,K>0,M,aM,M>0,KM<r) =>
+      \let m => RatField.mid (K * M) r
+      \in \have | eps>0 : 0 < (r - m) * ratio 1 2 => linarith (RatField.mid<right KM<r)
+                | near => open-inter {DerivSpace j} (ContMap.func-cont {DerivSpace.proj-a j} $ OBall-open {E} {M} {0}) (g'.func-cont $ OBall-open {Y} {(r - m) * ratio 1 2} {g' s})
+          \in \case derivDense-inv D {s} near (transport (ExUpperReal.U {__} M) norm_dist aM, OBall-center {Y} eps>0) \with {
+            | inP (t,ti,(ta,tg)) =>
+              \have tn : (norm {Y} (g' t)).U m => inverse gc g' q t ti $ ExUpperReal.*_U.2 $ inP (K, cK, K>0, M, transportInv (ExUpperReal.U {__} M) (norm_dist {E}) ta, M>0, RatField.mid>left KM<r)
+              \in norm_dist-left {Y} {g' s} {g' t} $ ExUpperReal.+_U.2 $ inP ((r - m) * ratio 1 2, tg, m, tn, linarith (RatField.mid<right KM<r))
+          }
+  }
+  \where {
+    \lemma cancel {Z : RealBanachSpace} {h : Real} (hi : Monoid.Inv {RealNearField} h) {z : Z} : hi.inv Z.*r (h Z.*r z) = z
+      => inv Z.toRealModule.*c-assoc *> pmap (Z.*r z) hi.inv-left *> Z.toRealModule.ide_*c
+
+    \lemma inverse {E Y : RealBanachSpace} {T : CoverSpace} {j : CoverMap T (BanachTopLModule E)} {c : Rat} {g : T -> Y} (gc : IsLipschitz {E} {Y} c j g)
+                   (g' : Set.Total (DerivSet j) -> Y) (q : IsDerivQuot {_} {_} {BanachTopLModule Y} j g g') (s : DerivSpace j) (si : Monoid.Inv {RealNearField} s.1.2.2.1)
+      : norm (g' s) <= ExUpperReal.fromRat c ExUpperReal.* norm {E} s.1.2.2.2
+      => \let | h => s.1.2.2.1
+              | a : E => s.1.2.2.2
+         \in =_<= (pmap norm (inv (cancel {Y} si) *> pmap (si.inv Y.*r) (q s)) *> Y.norm_*r)
+              <=∘ ExUpperRealSemigroup.<=_* <=-refl (gc s.1.2.1 s.1.1)
+              <=∘ =_<= (pmap (\lam z => _ ExUpperReal.* (_ ExUpperReal.* norm {E} z)) (pmap (\lam z => z - j s.1.1) s.2 *> equation.abGroup) *> pmap (_ ExUpperReal.*) (pmap (_ ExUpperReal.*) E.norm_*r)
+                        *> (inv ExUpperRealSemigroup.*-assoc *> pmap (ExUpperReal.* _) ExUpperRealSemigroup.*-comm *> ExUpperRealSemigroup.*-assoc) *> pmap (_ ExUpperReal.*) (pmap (_ ExUpperReal.*) (inv E.norm_*r) *> inv E.norm_*r *> pmap norm (cancel {E} si)))
+  }
+
+-- | The increment of {g} along a segment is the integral of its derivative.
+\lemma integral-segmentDeriv {E Y : RealBanachSpace} {T : CoverSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j) {g : T -> Y}
+                             (d : HasDeriv {_} {_} {BanachTopLModule Y} j g) {x y : T} (h : CoverMap (IntervalSpace 0 1) Y)
+                             (hp : \Pi (t : Set.Total (ClosedInterval 0 1)) -> h t = deriv {_} {_} {BanachTopLModule Y} D g d (sg.segment ((x,y),t)) (j y - j x))
+  : bIntegral h IntLeft IntRight = g y - g x
+  => bIntegral-derivFun {0} {1} RealAbGroup.zro<ide h (transportInv (HasDerivFun {RealNearField} {BanachTopLModule Y} (intervalInc 0 1) _) (ext hp) $
+        hasDeriv->segmentDeriv D d RealAbGroup.zro<ide (sg.path x y) (j x) (j y - j x) (sg.segment-eq x y)) IntLeft IntRight
+      *> pmap2 (\lam u v => g u - g v) sg.segment-right sg.segment-left
+
+-- | A bound of the derivative is a Lipschitz constant.
+\lemma deriv-lipschitz {E Y : RealBanachSpace} {T : CoverSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j) {g : T -> Y}
+                       (d : HasDeriv {_} {_} {BanachTopLModule Y} j g) {c : Rat}
+                       (dc : \Pi (x : T) (a : E) -> norm {Y} (deriv {_} {_} {BanachTopLModule Y} D g d x a) <= ExUpperReal.fromRat c ExUpperReal.* norm {E} a)
+  : IsLipschitz {E} {Y} c j g
+  => \lam y x =>
+      \let h : CoverMap (IntervalSpace 0 1) Y => deriv-cover {_} {_} {BanachTopLModule Y} D g d (j y - j x) CoverMap.∘ sg.path x y
+      \in transport (norm __ <= _) (integral-segmentDeriv D sg d h \lam _ => idp) $ bIntegral-unit-bound-upper {Y} {h} \lam t => dc _ _
+
+-- | A family of linear maps given by a cover map is locally uniformly bounded.
+\lemma linear-locally-bounded {P : CoverSpace} {E Y : RealBanachSpace} (D : P -> LinearMap (BanachTopLModule E) (BanachTopLModule Y)) (Dc : CoverMap (ProductCoverSpace P E) Y (\lam s => D s.1 s.2))
+  : P.isCauchy \lam V => ∃ (N : Rat) (0 < N) ∀ {p : V} (a : E) (norm {Y} (D p a) <= ExUpperReal.fromRat N ExUpperReal.* norm a)
+  => \let | swap : CoverMap (ProductCoverSpace E P) Y (\lam s => D s.2 s.1) => Dc CoverMap.∘ ProductCoverSpace.tuple (ProductCoverSpace.proj2 {E} {P}) (ProductCoverSpace.proj1 {E} {P})
+          | half>0 : 0 < ratio 1 2 => idp
+     \in cauchy-subset (pointTube {E} {P} (swap.func-cover $ Y.makeCauchy $ Y.metricUniform half>0) 0) \lam {V} (inP (H, zH, _, inP (_, inP (z,idp), idp), near)) => \case <=<-ball zH \with {
+       | inP (delta,delta>0,HB) => inP $ later (RatField.finv delta, RatField.finv>0 delta>0, \lam {p} Vp a {r} u => \case ExUpperReal.*_U.1 u \with {
+         | inP (K,NK,K>0,M,aM,M>0,KM<r) =>
+           \let | q => delta * RatField.finv M
+                | q>0 : 0 < q => RatField.<_*_positive_positive delta>0 (RatField.finv>0 M>0)
+                | qM : q * M = delta => *-assoc *> pmap (delta *) (RatField.finv-left $ RatField.>_/= M>0) *> ide-right
+                | small : (norm (q E.*q a)).U delta => \case (norm {E} a).U-rounded aM \with {
+                    | inP (M',aM',M'<M) => transportInv (ExUpperReal.U {__} delta) (E.norm_*q-ofPos $ <=-less q>0) $ ExUpperReal.*_U_<.2 $
+                        inP (q, <=-refl, <=-less q>0, M' ∨ 0, ExUpperReal.<_<= aM' <=∘ ExUpperReal.<=-rat.1 join-left, join-right, transport (_ <) qM $ RatField.<_*_positive-right q>0 $ <_join-univ M'<M M>0)
+                  }
+                | dz (b : E) (bs : (norm b).U delta) : (dist z (D p b)).U (ratio 1 2) => near (HB $ transport (ExUpperReal.U {__} delta) norm_dist bs) Vp
+                | near0 : (dist z 0).U (ratio 1 2) => transport (\lam y => (dist z y).U (ratio 1 2)) (LinearMap.func-zro {D p}) $ dz 0 $ transportInv (ExUpperReal.U {__} delta) norm_zro delta>0
+                | near1 : (norm (q Y.*q D p a)).U 1 => transport (\lam y => (norm y).U 1) (pmap (D p) (inv E.*r_*q) *> LinearMap.func-*c {D p} *> Y.*r_*q) $
+                    transportInv (ExUpperReal.U {__} 1) norm_dist $ Y.halving-left near0 (dz _ small) <=-refl
+           \in \case ExUpperReal.*_U.1 $ transport (ExUpperReal.U {__} 1) (Y.norm_*q-ofPos $ <=-less q>0) near1 \with {
+             | inP (K',qK',_,M',vM',M'>0,KM'<1) => ExUpperReal.U_<= vM' $ <=-less $ (\have | u1 : q * M' * M < 1 * M => RatField.<_*_positive-left (RatField.<_*_positive-left qK' M'>0 <∘ KM'<1) M>0
+                     | u2 : M' * delta < M => transport2 (<) (pmap (* M) *-comm *> *-assoc *> pmap (M' *) qM) ide-left u1
+                 \in RatField.<_rotate-right delta>0 u2 <∘ transport (< _) *-comm (RatField.<_*_positive-left NK M>0)) <∘ KM<r
+           }
+       })
+     }

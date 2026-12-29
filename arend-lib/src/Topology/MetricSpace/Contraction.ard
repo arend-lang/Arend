@@ -4,7 +4,9 @@
  -     provided some `b` is at bounded distance from `f b`; {contraction-unique}: it is unique at bounded distance;
  -   * {contraction-fix-dist}: an estimate of the distance from `b` to the fixed point;
  -   * {contraction-fix-cover}: the fixed point of `G (p, -)` is a cover map in `p`
- -     if `G` is one and the distance from `b` to `G (p, b)` is locally bounded.
+ -     if `G` is one and the distance from `b` to `G (p, b)` is locally bounded;
+ -   * {ballFix}, {ballFix-cover}: the same for contractions defined only on an open ball of radius `r`
+ -     with values in a ball of radius `r' < r` with the same centre.
  -
  -   Distances are allowed to be infinite. If they are finite, the bounds are automatic:
  -   see {contraction-contr} and {contraction-fix-cover-real}.
@@ -33,10 +35,13 @@
 \import Order.StrictOrder
 \import Paths
 \import Paths.Meta
+\import Set.Set
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
+\import Topology.MetricSpace.OpenCover
 \import Topology.TopSpace
 \open ProductCoverSpace
 
@@ -163,4 +168,98 @@
           \case dist-bounded {B} {b} {y} \with {
             | inP (N,h) => inP $ later (N + 1, \lam d => B.halving h d <=-refl)
           }
+  }
+
+-- | {f} multiplies distances between points of the subset {U} by at most {c}.
+\type IsContractionOn {B : ExPseudoMetricSpace} (c : Rat) {U : Set B} (f : Set.Total U -> B) : \Prop
+  => \Pi (s t : Set.Total U) -> dist (f s) (f t) <= ExUpperReal.fromRat c * dist s.1 t.1
+
+{- | The fixed point of a contraction defined on the open ball of radius {r} around {x0} with values in the closed ball of radius `r' < r`.
+ -   It is the limit of the iterates of {x0}.
+ -}
+\func ballFix {B : CompleteExMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+              {f : Set.Total (OBall r x0) -> B} (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (fc : IsContractionOn c f) : Set.Total (OBall r x0)
+  => (limit (orbit r>0 r'<r fb) (convergent r>0 r'<r c>=0 c<1 fb fc), limit-near r>0 r'<r fb limit-isLimit r'<r)
+  \where {
+    \func Ball {B : ExPseudoMetricSpace} (r : Rat) (x0 : B) : ExPseudoMetricSpace (Set.Total (OBall r x0))
+      => ExPseudoMetricTransfer __.1
+
+    \func step {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r'<r : r' < r) {f : Set.Total (OBall r x0) -> B} (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r')
+               (t : Set.Total (OBall r x0)) : Set.Total (OBall r x0)
+      => (f t, fb t r'<r)
+
+    \func start {B : ExPseudoMetricSpace} {x0 : B} {r : Rat} (r>0 : 0 < r) : Set.Total (OBall r x0)
+      => (x0, OBall-center r>0)
+
+    \func orbit {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {f : Set.Total (OBall r x0) -> B}
+                (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (n : Nat) : B
+      => (iterr (step r'<r fb) n (start r>0)).1
+
+    \lemma step-contraction {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r'<r : r' < r) {c : Rat} {f : Set.Total (OBall r x0) -> B}
+                            (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (fc : IsContractionOn c f) : IsContraction {Ball r x0} c (step r'<r fb)
+      => \lam s t => fc s t
+
+    -- | The orbit converges uniformly in {f}.
+    \lemma tail {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {eps : Rat} (eps>0 : 0 < eps)
+      : ∃ (m : Nat) ∀ {f : Set.Total (OBall r x0) -> B} (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (fc : IsContractionOn c f)
+          {n : Nat} (m <= n) ((dist (orbit r>0 r'<r fb n) (orbit r>0 r'<r fb m)).U eps)
+      => \have | (inP (K,K>0,NK)) => contraction-radius c<1 r>0
+               | (inP (m,q)) => contraction-index c<1 K>0 eps>0
+         \in inP (m, \lam fb fc m<=n => orbit-tail {Ball r x0} c>=0 (step-contraction r'<r fb fc) {start r>0} (fb _ r'<r) K>0 NK q m<=n)
+
+    \lemma convergent {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                      {f : Set.Total (OBall r x0) -> B} (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (fc : IsContractionOn c f) : IsConvergent (orbit r>0 r'<r fb)
+      => convergent-metric-char.2 \lam eps>0 => \case tail {B} {x0} r>0 r'<r c>=0 c<1 eps>0 \with {
+        | inP (m,h) => inP (m, h fb fc)
+      }
+
+    \lemma limit-near {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {f : Set.Total (OBall r x0) -> B}
+                      (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') {x : B} (l : B.IsLimit (orbit r>0 r'<r fb) x) : dist x0 x <= r'
+      => \lam {q} r'<q => \case limit-metric-char.1 l {(q - r') * ratio 1 2} linarith \with {
+        | inP (n,h) => B.halving-right (fb _ {r' + (q - r') * ratio 1 2} linarith) (h {suc n} (<=-less id<suc)) linarith
+      }
+  }
+
+\lemma ballFix-fixed {B : CompleteExMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                     {f : Set.Total (OBall r x0) -> B} (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (fc : IsContractionOn c f)
+  : f (ballFix r>0 r'<r c>=0 c<1 fb fc) = (ballFix r>0 r'<r c>=0 c<1 fb fc).1
+  => \let l : B.IsLimit (ballFix.orbit r>0 r'<r fb) (ballFix r>0 r'<r c>=0 c<1 fb fc).1 => limit-isLimit
+     \in B.limit-unique (limit-metric-char.2 \lam {eps} eps>0 => \case limit-metric-char.1 l eps>0 \with {
+       | inP (n,h) => inP (n, \lam p => (fc _ _ <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<=-rat.1 $ <=-less c<1) <=-refl <=∘ =_<= (ExUpperRealSemigroup.ide-left dist>=0)) (h p))
+     }) (limit-shift 1 l)
+
+-- | {ballFix} is the only fixed point in the ball.
+\lemma ballFix-unique {B : ExMetricSpace} {x0 : B} {r : Rat} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : Set.Total (OBall r x0) -> B} (fc : IsContractionOn c f)
+                      {s t : Set.Total (OBall r x0)} (fs : f s = s.1) (ft : f t = t.1) : s = t
+  => ext $ B.limit-unique {_} {\lam (n : Nat) => t.1} (nat-limit-metric (inP (r + r, B.halving-left s.2 t.2 <=-refl)) (ExUpperReal.<=-rat.1 c>=0) c<1
+      \lam n => transport2 (\lam x y => dist x y <= ExUpperReal.fromRat c * dist s.1 t.1) fs ft (fc s t)) const-limit
+
+-- | {ballFix} is in the closed ball of radius {r'}.
+\lemma ballFix-dist {B : CompleteExMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                    {f : Set.Total (OBall r x0) -> B} (fb : \Pi (t : Set.Total (OBall r x0)) -> dist x0 (f t) <= r') (fc : IsContractionOn c f)
+  : dist x0 (ballFix r>0 r'<r c>=0 c<1 fb fc).1 <= r'
+  => transport (dist x0 __ <= _) (ballFix-fixed r>0 r'<r c>=0 c<1 fb fc) (fb _)
+
+-- | The open ball with the structure {OpenCoverSpace}.
+\func BallSpace {B : ExPseudoMetricSpace} (r : Rat) (x0 : B) : CoverSpace (Set.Total (OBall r x0))
+  => OpenCoverSpace (OBall-open {B} {r} {x0})
+
+-- | A cover map with values in a smaller ball is a cover map to {BallSpace}.
+\lemma ballSpace-lift {P : CoverSpace} {B : ExPseudoMetricSpace} {x0 : B} {r r' : Rat} (r'<r : r' < r) (g : CoverMap P B) (gb : \Pi (p : P) -> dist x0 (g p) <= r')
+  : CoverMap P (BallSpace r x0) (\lam p => (g p, gb p r'<r))
+  => openCover-lift (OBall-open {B} {r} {x0}) (OBall_<=* (RatField.mid<right r'<r)) g \lam p => gb p (RatField.mid>left r'<r)
+
+-- | {ballFix} depends on parameters by a cover map.
+\lemma ballFix-cover {P : CoverSpace} {B : CompleteExMetricSpace} {x0 : B} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r) {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1)
+                     (G : CoverMap (ProductCoverSpace P (BallSpace r x0)) B) (Gb : \Pi (p : P) (t : Set.Total (OBall r x0)) -> dist x0 (G (p,t)) <= r')
+                     (Gc : \Pi (p : P) -> IsContractionOn c (\lam t => G (p,t)))
+  : CoverMap P (BallSpace r x0) (\lam p => ballFix r>0 r'<r c>=0 c<1 (Gb p) (Gc p))
+  => ballSpace-lift r'<r (funcLimit (\lam n p => ballFix.orbit r>0 r'<r (Gb p) n) $ funcCovergent-metric-char (\lam n => OpenCoverSpace.func (OBall-open {B} {r} {x0}) CoverMap.∘ orbit-cover n) \lam eps>0 =>
+      \case ballFix.tail {B} {x0} r>0 r'<r c>=0 c<1 eps>0 \with {
+        | inP (m,h) => top-cauchy $ inP $ later (m, \lam {p} _ => h (Gb p) (Gc p))
+      }) (\lam p => ballFix-dist r>0 r'<r c>=0 c<1 (Gb p) (Gc p))
+  \where {
+    \lemma orbit-cover (n : Nat) : CoverMap P (BallSpace r x0) (\lam p => iterr (ballFix.step r'<r (Gb p)) n (ballFix.start r>0)) \elim n
+      | 0 => CoverMap.const {_} {BallSpace r x0} (ballFix.start r>0)
+      | suc n => ballSpace-lift r'<r (G CoverMap.∘ tuple CoverMap.id (orbit-cover n)) (\lam p => Gb p _)
   }

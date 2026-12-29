@@ -1,0 +1,104 @@
+{- | Spaces over a topological vector space containing the segments between their points.
+ -
+ -   {SegmentMap} `j`: the segments between the points of {T} lie in {T} and depend on the end points by a cover map.
+ -   The main examples are the whole space ({fullSegment}) and convex open subsets of Banach spaces with the structure {OpenCoverSpace} ({openSegment}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenCover
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopSpace
+
+-- | The segments between the points of {T}: `segment ((x,y),t) = x + t (y - x)`.
+\record SegmentMap {X : TopLModule RealNearField} {T : CoverSpace} (j : CoverMap T X) (segment : CoverMap (ProductCoverSpace (ProductCoverSpace T T) (IntervalSpace 0 1)) T) {
+  | segment-eq (x y : T) (t : Set.Total (ClosedInterval 0 1)) : j (segment ((x,y),t)) = j x + t.1 *c (j y - j x)
+  | segment-left {x y : T} : segment ((x,y),IntLeft) = x
+  | segment-right {x y : T} : segment ((x,y),IntRight) = y
+
+  -- | The segment from {x} to {y}.
+  \func path (x y : T) : CoverMap (IntervalSpace 0 1) T (\lam t => segment ((x,y),t))
+    => segment CoverMap.∘ ProductCoverSpace.tuple {ProductCoverSpace T T} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {_} {ProductCoverSpace T T} (x,y)) CoverMap.id
+}
+
+-- | The segments in the whole space.
+\func fullSegment (X : TopLModule RealNearField) : SegmentMap {X} CoverMap.id \cowith
+  | segment => \new CoverMap {
+    | func p => p.1.1 + p.2.1 *c (p.1.2 - p.1.1)
+    | func-cover => CoverMap.func-cover {segment-cover X}
+  }
+  | segment-eq x y t => idp
+  | segment-left => pmap (_ +) X.*c_zro-left *> zro-right
+  | segment-right => pmap (_ +) ide_*c *> equation.abGroup
+  \where {
+    \lemma segment-cover (X : TopLModule RealNearField) : CoverMap (ProductCoverSpace (ProductCoverSpace X X) (IntervalSpace 0 1)) X (\lam p => p.1.1 + p.2.1 *c (p.1.2 - p.1.1))
+      => \let | XX => ProductCoverSpace X X
+              | I => IntervalSpace 0 1
+              | p1 : CoverMap (ProductCoverSpace XX I) X __.1.1 => ProductCoverSpace.proj1 {X} {X} CoverMap.∘ ProductCoverSpace.proj1 {XX} {I}
+              | p2 : CoverMap (ProductCoverSpace XX I) X __.1.2 => ProductCoverSpace.proj2 {X} {X} CoverMap.∘ ProductCoverSpace.proj1 {XX} {I}
+         \in +-uniform {X} CoverMap.∘ ProductCoverSpace.tuple p1 (X.*c-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1 CoverMap.∘ ProductCoverSpace.proj2 {XX} {I}) (subtract-uniform {X} CoverMap.∘ ProductCoverSpace.tuple p2 p1))
+  }
+
+-- | The segments in a convex open subset of a Banach space.
+\func openSegment {E : RealBanachSpace} {U : Set E} (Uo : isOpen U) (Uc : IsConvexSet {BanachTopLModule E} U) : SegmentMap {BanachTopLModule E} (OpenCoverSpace.func Uo) \cowith
+  | segment => openCover-local-lift Uo (fullSegment.segment-cover (BanachTopLModule E) CoverMap.∘ ProductCoverSpace.prod {ProductCoverSpace (OpenCoverSpace Uo) (OpenCoverSpace Uo)} {ProductCoverSpace E E} {IntervalSpace 0 1} {IntervalSpace 0 1} (ProductCoverSpace.prod inc inc) CoverMap.id)
+                 (\lam p => Uc p.1.1.2 p.1.2.2 p.2.2.1 p.2.2.2) (pieces-cauchy Uo Uc) \lam (inP (eps,eps>0,h)) => inP (\lam z => OBall eps z ⊆ U, ball-<=* eps>0 \lam s => s, h)
+  | segment-eq x y t => idp
+  | segment-left => ext $ pmap (_ +) E.toRealModule.*c_zro-left *> zro-right
+  | segment-right => \lam {x} {y} => ext $ pmap (x.1 +) E.toRealModule.ide_*c *> equation.abGroup
+  \where {
+    \func inc : CoverMap (OpenCoverSpace Uo) E => OpenCoverSpace.func Uo
+
+    -- | The balls around the points of the segment are in {U} if the balls around its end points are.
+    \lemma ball-segment (Uc : IsConvexSet {BanachTopLModule E} U) {eps : Rat} {x y : E} (xU : OBall eps x ⊆ U) (yU : OBall eps y ⊆ U) {t : Real} (t>=0 : 0 <= t) (t<=1 : t <= 1)
+      : OBall eps (x + t E.*r (y - x)) ⊆ U
+      => \lam {z} zb =>
+          \let | w => z - (x + t E.*r (y - x))
+               | shift (v : E) : dist v (v + w) = dist (x + t E.*r (y - x)) z => norm-dist *> pmap norm equation.abGroup *> inv norm-dist
+          \in transport U (pmap (\lam v => x + w + t E.*r v) (equation.abGroup : (y + w) - (x + w) = y - x) *> equation.abGroup) $
+                Uc (xU $ transportInv (ExUpperReal.U {__} eps) (shift x) zb) (yU $ transportInv (ExUpperReal.U {__} eps) (shift y) zb) t>=0 t<=1
+
+    \lemma pieces-cauchy (Uo : isOpen U) (Uc : IsConvexSet {BanachTopLModule E} U)
+      : isCauchy {ProductCoverSpace (ProductCoverSpace (OpenCoverSpace Uo) (OpenCoverSpace Uo)) (IntervalSpace 0 1)}
+                 \lam M => ∃ (eps : Rat) (0 < eps) ∀ {p : M} (OBall eps (p.1.1.1 + p.2.1 E.*r (p.1.2.1 - p.1.1.1)) ⊆ U)
+      => \let | T => OpenCoverSpace Uo
+              | TT => ProductCoverSpace T T
+              | P => ProductCoverSpace TT (IntervalSpace 0 1)
+              | p1 : CoverMap P TT __.1 => ProductCoverSpace.proj1 {TT} {IntervalSpace 0 1}
+              | px : CoverMap P T __.1.1 => ProductCoverSpace.proj1 {T} {T} CoverMap.∘ p1
+              | py : CoverMap P T __.1.2 => ProductCoverSpace.proj2 {T} {T} CoverMap.∘ p1
+         \in cauchy-glue-refine {P} (px.func-cover $ openCover-uniform-pieces Uo) \lam {_} (inP (M, inP (eps,eps>0,h), idp)) =>
+              cauchy-subset {P} (py.func-cover $ openCover-uniform-pieces Uo) \lam {_} (inP (M', inP (eps',eps'>0,h'), idp)) =>
+                inP $ later (\lam p => \Sigma (M p.1.1) (M' p.1.2), inP (eps ∧ eps', <_meet-univ eps>0 eps'>0, \lam {p} (Mx,My) =>
+                  ball-segment Uc (\lam d => h Mx $ ExUpperReal.U_<= d meet-left) (\lam d => h' My $ ExUpperReal.U_<= d meet-right) p.2.2.1 p.2.2.2), \lam s => s)
+  }

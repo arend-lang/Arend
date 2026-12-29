@@ -1,7 +1,8 @@
 {- | Integrals with parameters of maps of class `Cⁿ`.
  -
- -   {contDiff-paramIntegral}: if `G : S × [a,b] -> Y` is of class `Cⁿ` over `X × W`, where `[a,b]` is mapped to {W} by any cover map, then `s ↦ ∫_x^y G (s,θ) dθ` is of class `Cⁿ` over {X}.
- -   Its quotient at `(s,t,h,v)` is the integral of the quotient of {G} at `((s,θ), (t,θ), h, (v,0))`.
+ -   {along-paramIntegral}: if `G : S × [a,b] -> Y` is of class `Cⁿ` along {S}, then `s ↦ ∫_x^y G (s,θ) dθ` is of class `Cⁿ`.
+ -   Its quotient is the integral of the quotient of {G} along {S}.
+ -   {contDiff-paramIntegral}: in particular, if `G : S × [a,b] -> Y` is of class `Cⁿ` over `X × W`, where `[a,b]` is mapped to {W} by any cover map, then `s ↦ ∫_x^y G (s,θ) dθ` is of class `Cⁿ` over {X}.
  -   {segmentQuot-contDiff}: if `D : S × X -> Y` is of class `Cⁿ`, then so is `(x,y,h,a) ↦ ∫_0^1 D (x + t(y - x), a) dt`.
  -   This is the difference quotient in {Analysis.Derivative.Smooth.DerivFun} and {Analysis.Derivative.Smooth.Directional}.
  -}
@@ -14,6 +15,7 @@
 \import Algebra.Pointed
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.CoverDerivativeSub
+\import Analysis.Derivative.Smooth.Along
 \import Analysis.Derivative.Smooth.ContDiff
 \import Analysis.Derivative.Smooth.Fat
 \import Analysis.Integration.Interval.Banach
@@ -37,59 +39,29 @@
   : CoverMap (ProductCoverSpace S (IntervalSpace a b)) (ProductTopLModule X W) (\lam p => (i p.1, w p.2))
   => ProductCoverSpace.prod i w
 
-{- | Integrals with parameters of maps of class `Cⁿ` are of class `Cⁿ`.
- -   The scalars may be any topological ring {R} acting on the Banach space {Y}, and the map {w} from the interval to the module {W} is arbitrary.
- -}
-\lemma contDiff-paramIntegral {R : TopRing} {X W : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {a b : Real} (w : CoverMap (IntervalSpace a b) W) {Y : RealBanachSpace} (M : TopLModule R { | TopAbGroup => Y })
-              (G : CoverMap (ProductCoverSpace S (IntervalSpace a b)) Y)
-              (d : IsContDiff {R} {ProductTopLModule X W} {M} {ProductCoverSpace S (IntervalSpace a b)} n (intervalProd i w) G)
-              (x y : Set.Total (ClosedInterval a b))
+-- | If {G} is of class `Cⁿ` along {S}, then its integrals over the interval are of class `Cⁿ`. The scalars may be any topological ring {R} acting on the Banach space {Y}.
+\lemma along-paramIntegral {R : TopRing} {X : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {a b : Real} {Y : RealBanachSpace} (M : TopLModule R { | TopAbGroup => Y })
+              (G : CoverMap (ProductCoverSpace S (IntervalSpace a b)) Y) (d : IsContDiffAlong {R} {X} {M} {S} {IntervalSpace a b} n i G) (x y : Set.Total (ClosedInterval a b))
   : IsContDiff {R} {X} {M} n i (\lam s => bIntegral (paramSection {S} {a} {b} {Y} G s) x y) \elim n, d
   | 0, d => paramIntegral-cover {S} {a} {b} {Y} G x y
   | suc n, (_, inP (G',q,d)) =>
     \let | I => IntervalSpace a b
          | DX => DerivModule X
-         | XR => ProductTopLModule X W
-         | SI => ProductCoverSpace S I
-         | DI => ProductCoverSpace (DerivSpace i) I
-         | j => intervalProd i w
-         | G'c => contDiff-cover {R} {DerivModule XR} {M} {DerivSpace {R} {XR} {SI} j} {n} {derivInc {R} {XR} {SI} j} d
-         | ps : CoverMap DI (DerivSpace i) __.1 => ProductCoverSpace.proj1 {DerivSpace i} {I}
-         | pt : CoverMap DI I __.2 => ProductCoverSpace.proj2 {DerivSpace i} {I}
-         | E : CoverMap DI (DerivSpace {R} {XR} {SI} j) (\lam p => (((p.1.1.1,p.2),((p.1.1.2.1,p.2),(p.1.1.2.2.1,(p.1.1.2.2.2,0)))), point-eq p.1.2))
-             => DerivSpace.lift {R} {XR} {SI} {DI} {j} (ProductCoverSpace.tuple (DerivSpace.proj-x i CoverMap.∘ ps) pt) (ProductCoverSpace.tuple (DerivSpace.proj-y i CoverMap.∘ ps) pt)
-                  (DerivSpace.proj-h i CoverMap.∘ ps) (ProductCoverSpace.tuple {X} {W} (DerivSpace.proj-a i CoverMap.∘ ps) (CoverMap.const {_} {W} 0)) (\lam p => point-eq p.1.2)
-         | Q : CoverMap DI Y => G'c CoverMap.∘ E
-         | Qd : IsContDiff {R} {ProductTopLModule DX W} {M} {DI} n (intervalProd {R} {DX} {W} {DerivSpace i} (derivInc i) w) Q
-             => contDiff-comp {R} {ProductTopLModule DX W} {DerivModule XR} {M} {DI} {DerivSpace {R} {XR} {SI} j} {n} {intervalProd {R} {DX} {W} {DerivSpace i} (derivInc i) w} {derivInc {R} {XR} {SI} j} E
-                  (contDiff-inc {R} {ProductTopLModule DX W} {DerivModule XR} {DI} {n} {intervalProd {R} {DX} {W} {DerivSpace i} (derivInc i) w} (shuffle X W) shuffle-cover) d
+         | Q : CoverMap (ProductCoverSpace (DerivSpace i) I) Y G' => along-cover {R} {DX} {M} {DerivSpace i} {I} {n} {derivInc i} d
     \in (paramIntegral-cover {S} {a} {b} {Y} G x y,
          inP (\lam s => bIntegral (paramSection {DerivSpace i} {a} {b} {Y} Q s) x y,
               \lam s => \let hQ : CoverMap I Y (\lam u => s.1.2.2.1 M.*c Q (s,u)) => M.*c-cover CoverMap.∘ ProductCoverSpace.tuple {R} {M} {I} (CoverMap.const s.1.2.2.1) (paramSection {DerivSpace i} {a} {b} {Y} Q s)
                         \in inv (bIntegral_*c M {s.1.2.2.1} {paramSection {DerivSpace i} {a} {b} {Y} Q s} {hQ} (\lam u => idp))
-                             *> inv (pmap (__ - _) (bIntegral_+ {a} {b} {Y} {paramSection {S} {a} {b} {Y} G s.1.1} {hQ} {paramSection {S} {a} {b} {Y} G s.1.2.1} (\lam u => inv (pmap (_ +) (q (E (s,u))) *> equation.abGroup))) *> equation.abGroup),
-              contDiff-paramIntegral {R} {DX} {W} {DerivSpace i} {n} {derivInc i} {a} {b} w {Y} M Q Qd x y))
-  \where {
-    \lemma point-eq {R : TopRing} {X W : TopLModule R} {x y v : X} {h : R} {t : W} (p : y = x + h *c v) : (y,t) = {ProductTopLModule X W} (x,t) + h *c {ProductTopLModule X W} (v,(0 : W))
-      => ext (p, inv $ pmap (t +) W.*c_zro-right *> zro-right)
+                             *> inv (pmap (__ - _) (bIntegral_+ {a} {b} {Y} {paramSection {S} {a} {b} {Y} G s.1.1} {hQ} {paramSection {S} {a} {b} {Y} G s.1.2.1} (\lam u => inv (pmap (_ +) (q s u) *> equation.abGroup))) *> equation.abGroup),
+              along-paramIntegral {R} {DX} {DerivSpace i} {n} {derivInc i} {a} {b} {Y} M Q d x y))
 
-    -- | The linear map `((u,h,v),θ) ↦ ((u,θ),h,(v,0))`.
-    \func shuffle {R : TopRing} (X W : TopLModule R) : LinearMap (ProductTopLModule (DerivModule X) W) (DerivModule (ProductTopLModule X W)) \cowith
-      | func p => ((p.1.1,p.2),(p.1.2.1,(p.1.2.2,0)))
-      | func-+ => ext (idp, ext (idp, ext (idp, inv zro-left)))
-      | func-*c => ext (idp, ext (idp, ext (idp, inv W.*c_zro-right)))
-
-    \lemma shuffle-cover {R : TopRing} {X W : TopLModule R} : CoverMap (ProductTopLModule (DerivModule X) W) (DerivModule (ProductTopLModule X W)) (shuffle X W)
-      => \let | P => ProductCoverSpace (DerivModule X) W
-              | p1 : CoverMap P (DerivModule X) __.1 => ProductCoverSpace.proj1 {DerivModule X} {W}
-              | p2 : CoverMap P W __.2 => ProductCoverSpace.proj2 {DerivModule X} {W}
-              | r1 : CoverMap (DerivModule X) X __.1 => ProductCoverSpace.proj1 {X} {ProductCoverSpace R X}
-              | r2 : CoverMap (DerivModule X) (ProductCoverSpace R X) __.2 => ProductCoverSpace.proj2 {X} {ProductCoverSpace R X}
-         \in ProductCoverSpace.tuple {ProductCoverSpace X W} {ProductCoverSpace R (ProductCoverSpace X W)}
-              (ProductCoverSpace.tuple {X} {W} (r1 CoverMap.∘ p1) p2)
-              (ProductCoverSpace.tuple {R} {ProductCoverSpace X W} (ProductCoverSpace.proj1 {R} {X} CoverMap.∘ r2 CoverMap.∘ p1)
-                (ProductCoverSpace.tuple {X} {W} (ProductCoverSpace.proj2 {R} {X} CoverMap.∘ r2 CoverMap.∘ p1) (CoverMap.const {_} {W} 0)))
-  }
+-- | Integrals with parameters of maps of class `Cⁿ` are of class `Cⁿ`. The map {w} from the interval to the module {W} is arbitrary.
+\lemma contDiff-paramIntegral {R : TopRing} {X W : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {a b : Real} (w : CoverMap (IntervalSpace a b) W) {Y : RealBanachSpace} (M : TopLModule R { | TopAbGroup => Y })
+              (G : CoverMap (ProductCoverSpace S (IntervalSpace a b)) Y)
+              (d : IsContDiff {R} {ProductTopLModule X W} {M} {ProductCoverSpace S (IntervalSpace a b)} n (intervalProd i w) G)
+              (x y : Set.Total (ClosedInterval a b))
+  : IsContDiff {R} {X} {M} n i (\lam s => bIntegral (paramSection {S} {a} {b} {Y} G s) x y)
+  => along-paramIntegral M G (contDiff-along {R} {X} {W} {M} {S} {IntervalSpace a b} {n} {i} w d) x y
 
 {- | Let {B} be a subset of {S} such that the segments with end points in {B} are given by a map {sigma} with values in {S}.
  -   This is the map `((x,y,h,a),t) ↦ (sigma ((x,y),t), a)`.

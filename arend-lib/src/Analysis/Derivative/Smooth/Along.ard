@@ -1,0 +1,136 @@
+{- | Maps on a product that are of class `Cⁿ` in one variable only.
+ -
+ -   Let `i : P -> X` be a cover map to a topological module and {I} any cover space.
+ -   * {IsContDiffAlong} `n i g`: the cover map `g : P × I -> Y` has `n` iterated difference quotients along {P}, all of which are cover maps in both variables.
+ -     No differentiability in {I} is required.
+ -   * {contDiff-along}: a map of class `Cⁿ` on `P × I` is of class `Cⁿ` along {P}.
+ -   * {along-comp}: the chain rule for `(p,t) ↦ g (e (p,t), t)`.
+ -   * {along-linear}, {along-pair}: families of linear maps and pairs.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopRing
+
+-- | {g'} is a difference quotient of `g (-,t)` for every `t`.
+\type IsQuotAlong {R : TopRing} {X Y : TopLModule R} {P : CoverSpace} {I : \Set} (i : CoverMap P X) (g : (\Sigma P I) -> Y) (g' : (\Sigma (Set.Total (DerivSet i)) I) -> Y) : \Prop
+  => \Pi (s : Set.Total (DerivSet i)) (t : I) -> s.1.2.2.1 *c g' (s,t) = g (s.1.2.1,t) - g (s.1.1,t)
+
+-- | {g} is of class `Cⁿ` along {P}.
+\func IsContDiffAlong {R : TopRing} {X Y : TopLModule R} {P I : CoverSpace} (n : Nat) (i : CoverMap P X) (g : (\Sigma P I) -> Y) : \Prop \elim n
+  | 0 => CoverMap (ProductCoverSpace P I) Y g
+  | suc n => \Sigma (CoverMap (ProductCoverSpace P I) Y g)
+                    (∃ (g' : (\Sigma (Set.Total (DerivSet i)) I) -> Y) (IsQuotAlong i g g') (IsContDiffAlong {R} {DerivModule X} {Y} {DerivSpace i} {I} n (derivInc i) g'))
+
+\lemma along-cover {R : TopRing} {X Y : TopLModule R} {P I : CoverSpace} {n : Nat} {i : CoverMap P X} {g : (\Sigma P I) -> Y} (d : IsContDiffAlong n i g) : CoverMap (ProductCoverSpace P I) Y g \elim n
+  | 0 => d
+  | suc n => d.1
+
+-- | Maps of class `Cⁿ⁺¹` along {P} are of class `Cⁿ` along {P}.
+\lemma along-pred {R : TopRing} {X Y : TopLModule R} {P I : CoverSpace} {n : Nat} {i : CoverMap P X} {g : (\Sigma P I) -> Y} (d : IsContDiffAlong (suc n) i g) : IsContDiffAlong n i g \elim n, d
+  | 0, d => d.1
+  | suc n, (gc, inP (g',q,d)) => (gc, inP (g', q, along-pred {R} {DerivModule X} {Y} {DerivSpace i} {I} {n} {derivInc i} d))
+
+-- | A family of linear maps is smooth along the module.
+\lemma along-linear {R : TopRing} {X Y : TopLModule R} {P I : CoverSpace} {n : Nat} {i : CoverMap P X} (T : I -> LinearMap X Y) (Tc : CoverMap (ProductCoverSpace X I) Y (\lam s => T s.2 s.1))
+  : IsContDiffAlong n i (\lam s => T s.2 (i s.1)) \elim n
+  | 0 => Tc CoverMap.∘ ProductCoverSpace.prod i CoverMap.id
+  | suc n => (Tc CoverMap.∘ ProductCoverSpace.prod i CoverMap.id, inP (\lam s => T s.2 s.1.1.2.2.2,
+      \lam s t => inv (T t).func-*c *> pmap (T t) (inv (pmap (- _) s.2 *> equation.abGroup)) *> (T t).func-minus,
+      along-linear {R} {DerivModule X} {Y} {DerivSpace i} {I} {n} {derivInc i} (\lam t => \new LinearMap {
+        | func s => T t s.2.2
+        | func-+ => (T t).func-+
+        | func-*c => (T t).func-*c
+      }) (Tc CoverMap.∘ ProductCoverSpace.prod {DerivModule X} {X} {I} {I} (ProductCoverSpace.proj2 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X}) CoverMap.id)))
+
+-- | Pairs of maps of class `Cⁿ` along {P} are of class `Cⁿ` along {P}.
+\lemma along-pair {R : TopRing} {X Y Z : TopLModule R} {P I : CoverSpace} {n : Nat} {i : CoverMap P X} {f : (\Sigma P I) -> Y} {g : (\Sigma P I) -> Z}
+                  (df : IsContDiffAlong n i f) (dg : IsContDiffAlong n i g) : IsContDiffAlong {R} {X} {ProductTopLModule Y Z} n i (\lam s => (f s, g s)) \elim n, df, dg
+  | 0, df, dg => ProductCoverSpace.tuple df dg
+  | suc n, (fc, inP (f',qf,df)), (gc, inP (g',qg,dg)) =>
+      (ProductCoverSpace.tuple fc gc, inP (\lam s => (f' s, g' s), \lam s t => ext (qf s t, qg s t), along-pair {R} {DerivModule X} {Y} {Z} {DerivSpace i} {I} {n} {derivInc i} df dg))
+
+-- | The chain rule: if `j ∘ e` is of class `Cⁿ` along {P} and {g} is of class `Cⁿ` along {T}, then `(p,t) ↦ g (e (p,t), t)` is of class `Cⁿ` along {P}.
+\lemma along-comp {R : TopRing} {X Y Z : TopLModule R} {P T I : CoverSpace} {n : Nat} {i : CoverMap P X} {j : CoverMap T Y} (e : CoverMap (ProductCoverSpace P I) T) {g : (\Sigma T I) -> Z}
+                  (de : IsContDiffAlong n i (\lam s => j (e s))) (dg : IsContDiffAlong n j g) : IsContDiffAlong n i (\lam s => g (e s, s.2)) \elim n, de, dg
+  | 0, de, dg => dg CoverMap.∘ ProductCoverSpace.tuple e ProductCoverSpace.proj2
+  | suc n, (ec, inP (e',q,de)), (gc, inP (g',q',dg)) =>
+    \let | DP => DerivSpace i
+         | DI => ProductCoverSpace DP I
+         | DX => DerivModule X
+         | ps : CoverMap DI DP __.1 => ProductCoverSpace.proj1 {DP} {I}
+         | pt : CoverMap DI I __.2 => ProductCoverSpace.proj2 {DP} {I}
+         | e'c : CoverMap DI Y e' => along-cover {R} {DX} {Y} {DP} {I} {n} {derivInc i} de
+         | E : CoverMap DI (DerivSpace j) (\lam s => ((e (s.1.1.1,s.2), (e (s.1.1.2.1,s.2), (s.1.1.2.2.1, e' s))), inv $ pmap (_ +) (q s.1 s.2) *> equation.abGroup))
+             => DerivSpace.lift (e CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-x i CoverMap.∘ ps) pt) (e CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-y i CoverMap.∘ ps) pt)
+                                (DerivSpace.proj-h i CoverMap.∘ ps) e'c (\lam s => inv $ pmap (_ +) (q s.1 s.2) *> equation.abGroup)
+    \in (gc CoverMap.∘ ProductCoverSpace.tuple e ProductCoverSpace.proj2, inP (\lam s => g' (E s, s.2), \lam s t => q' (E (s,t)) t,
+          along-comp {R} {DX} {DerivModule Y} {Z} {DP} {DerivSpace j} {I} {n} {derivInc i} {derivInc j} E
+            (along-pair {R} {DX} {Y} {ProductTopLModule (RingTopLModule R) Y} {DP} {I} {n} {derivInc i}
+              (along-comp {R} {DX} {X} {Y} {DP} {P} {I} {n} {derivInc i} {i} (DerivSpace.proj-x i CoverMap.∘ ps)
+                (along-linear {R} {DX} {X} {DP} {I} {n} {derivInc i} (\lam _ => \new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp })
+                  (ProductCoverSpace.proj1 {X} {ProductCoverSpace R X} CoverMap.∘ ProductCoverSpace.proj1 {DX} {I}))
+                (along-pred {R} {X} {Y} {P} {I} {n} {i} (ec, inP (e',q,de))))
+              (along-pair {R} {DX} {RingTopLModule R} {Y} {DP} {I} {n} {derivInc i}
+                (along-linear {R} {DX} {RingTopLModule R} {DP} {I} {n} {derivInc i} (\lam _ => \new LinearMap { | func s => s.2.1 | func-+ => idp | func-*c => idp })
+                  (ProductCoverSpace.proj1 {R} {X} CoverMap.∘ ProductCoverSpace.proj2 {X} {ProductCoverSpace R X} CoverMap.∘ ProductCoverSpace.proj1 {DX} {I}))
+                de)) dg))
+
+-- | A map of class `Cⁿ` on `P × I`, where {I} is mapped to a module {W} by any cover map, is of class `Cⁿ` along {P}.
+\lemma contDiff-along {R : TopRing} {X W Y : TopLModule R} {P I : CoverSpace} {n : Nat} {i : CoverMap P X} (w : CoverMap I W) {g : (\Sigma P I) -> Y}
+                      (d : IsContDiff {R} {ProductTopLModule X W} {Y} {ProductCoverSpace P I} n (ProductCoverSpace.prod i w) g) : IsContDiffAlong n i g \elim n, d
+  | 0, d => d
+  | suc n, (gc, inP (g',q,d)) =>
+    \let | DX => DerivModule X
+         | XW => ProductTopLModule X W
+         | PI => ProductCoverSpace P I
+         | DI => ProductCoverSpace (DerivSpace i) I
+         | j : CoverMap PI XW => ProductCoverSpace.prod i w
+         | ps : CoverMap DI (DerivSpace i) __.1 => ProductCoverSpace.proj1 {DerivSpace i} {I}
+         | pt : CoverMap DI I __.2 => ProductCoverSpace.proj2 {DerivSpace i} {I}
+         | E : CoverMap DI (DerivSpace {R} {XW} {PI} j) (\lam p => (((p.1.1.1,p.2),((p.1.1.2.1,p.2),(p.1.1.2.2.1,(p.1.1.2.2.2,0)))), point-eq p.1.2))
+             => DerivSpace.lift {R} {XW} {PI} {DI} {j} (ProductCoverSpace.tuple (DerivSpace.proj-x i CoverMap.∘ ps) pt) (ProductCoverSpace.tuple (DerivSpace.proj-y i CoverMap.∘ ps) pt)
+                  (DerivSpace.proj-h i CoverMap.∘ ps) (ProductCoverSpace.tuple {X} {W} (DerivSpace.proj-a i CoverMap.∘ ps) (CoverMap.const {_} {W} 0)) (\lam p => point-eq p.1.2)
+         | k : CoverMap DI (ProductTopLModule DX W) => ProductCoverSpace.prod {DerivSpace i} {DX} {I} {W} (derivInc i) w
+    \in (gc, inP (\lam s => g' (E s), \lam s t => q (E (s,t)),
+          contDiff-along {R} {DX} {W} {Y} {DerivSpace i} {I} {n} {derivInc i} w $
+            contDiff-comp {R} {ProductTopLModule DX W} {DerivModule XW} {Y} {DI} {DerivSpace {R} {XW} {PI} j} {n} {k} {derivInc {R} {XW} {PI} j} E
+              (contDiff-inc {R} {ProductTopLModule DX W} {DerivModule XW} {DI} {n} {k} (shuffle X W) shuffle-cover) d))
+  \where {
+    \lemma point-eq {R : TopRing} {X W : TopLModule R} {x y v : X} {h : R} {t : W} (p : y = x + h *c v) : (y,t) = {ProductTopLModule X W} (x,t) + h *c {ProductTopLModule X W} (v,(0 : W))
+      => ext (p, inv $ pmap (t +) W.*c_zro-right *> zro-right)
+
+    -- | The linear map `((u,h,v),θ) ↦ ((u,θ),h,(v,0))`.
+    \func shuffle {R : TopRing} (X W : TopLModule R) : LinearMap (ProductTopLModule (DerivModule X) W) (DerivModule (ProductTopLModule X W)) \cowith
+      | func p => ((p.1.1,p.2),(p.1.2.1,(p.1.2.2,0)))
+      | func-+ => ext (idp, ext (idp, ext (idp, inv zro-left)))
+      | func-*c => ext (idp, ext (idp, ext (idp, inv W.*c_zro-right)))
+
+    \lemma shuffle-cover {R : TopRing} {X W : TopLModule R} : CoverMap (ProductTopLModule (DerivModule X) W) (DerivModule (ProductTopLModule X W)) (shuffle X W)
+      => \let | P => ProductCoverSpace (DerivModule X) W
+              | p1 : CoverMap P (DerivModule X) __.1 => ProductCoverSpace.proj1 {DerivModule X} {W}
+              | p2 : CoverMap P W __.2 => ProductCoverSpace.proj2 {DerivModule X} {W}
+              | r1 : CoverMap (DerivModule X) X __.1 => ProductCoverSpace.proj1 {X} {ProductCoverSpace R X}
+              | r2 : CoverMap (DerivModule X) (ProductCoverSpace R X) __.2 => ProductCoverSpace.proj2 {X} {ProductCoverSpace R X}
+         \in ProductCoverSpace.tuple {ProductCoverSpace X W} {ProductCoverSpace R (ProductCoverSpace X W)}
+              (ProductCoverSpace.tuple {X} {W} (r1 CoverMap.∘ p1) p2)
+              (ProductCoverSpace.tuple {R} {ProductCoverSpace X W} (ProductCoverSpace.proj1 {R} {X} CoverMap.∘ r2 CoverMap.∘ p1)
+                (ProductCoverSpace.tuple {X} {W} (ProductCoverSpace.proj2 {R} {X} CoverMap.∘ r2 CoverMap.∘ p1) (CoverMap.const {_} {W} 0)))
+  }

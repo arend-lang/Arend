@@ -128,6 +128,12 @@
 \lemma openCover-restrict {X : CoverSpace} {U W : Set X} (Uo : isOpen U) (w : W <=< U) : CoverMap (CoverSub W) (OpenCoverSpace Uo) (\lam x => (x.1, <=<_<= w x.2))
   => openCover-regular-lift {CoverSub W} Uo (CoverTransfer-map __.1) (\lam x => <=<_<= w x.2) (cauchy-top {CoverSub W}) \lam _ => inP (W, w, \lam {x} _ => x.2)
 
+-- | The inclusion of open subsets is a cover map.
+\lemma openCover-inclusion {X : CoverSpace} {S U : Set X} (So : isOpen S) (Uo : isOpen U) (SU : S ⊆ U) : CoverMap (OpenCoverSpace So) (OpenCoverSpace Uo) (\lam x => (x.1, SU x.2))
+  => openCover-regular-lift {OpenCoverSpace So} Uo (OpenCoverSpace.func So) (\lam x => SU x.2)
+      (OpenCoverSpace.makeBasicCover {X} {S} $ byRight $ OpenCoverSpace.regular-closure-extends (OpenCoverSpace.regular-closure idp) idp)
+      \lam {_} (inP (V, inP (_,idp,V<=<S), idp)) => inP (V, <=<-left V<=<S SU, \lam Vx => Vx)
+
 {- | A version of {cauchy-glue-refine} for open covers:
  -   if {E} is refined by a Cauchy cover of {OpenCoverSpace} on every element of a Cauchy cover {C} by open sets, then {E} is a Cauchy cover.
  -}

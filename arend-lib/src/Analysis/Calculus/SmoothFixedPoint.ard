@@ -1,0 +1,312 @@
+{- | Fixed points of contractions depend smoothly on parameters.
+ -
+ -   {contDiff-fix}: let `G : S × T -> E` be of class `Cⁿ`, where {S} is a space over a module and `j : T -> E` is a space over a Banach space
+ -   containing the segments between its points ({SegmentMap}). If the maps `G (q,-)` have a common Lipschitz constant `c < 1`,
+ -   then a cover map `u : S -> T` with `G (q, u q) = u q` is of class `Cⁿ`.
+ -
+ -   {contDiff-ballFix}: this applies to the fixed points constructed in {ballFix}, where {T} is an open ball.
+ -
+ -   Proof. By induction on `n` for all data. Let `(x,y,h,a)` be a point of {DerivSpace} `i`, `v = u x`, and `v' = u y`. Then
+ -   `v' - v = (G (y,v') - G (x,v')) + (G (x,v') - G (x,v)) = h A + M (v' - v)`,
+ -   where `A` is the quotient of {G} in the first argument and `M w = ∫_0^1 d₂G (x, v + t (v' - v)) w dt` ({meanDeriv}).
+ -   The linear equation `z = A + M z` depends on the parameters `((x,y,h,a),(v,v'))`, and its right hand side is a `c`-contraction in `z ∈ E`,
+ -   so it has a unique solution, which is a cover map by {contraction-fix-cover}, and of class `Cⁿ` by the induction hypothesis with `T = E`.
+ -   Since `h z` and `v' - v` solve the equation `w = h A + M w`, they are equal. Thus `z` is a quotient of {u}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.DerivativeBound
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Analysis.Derivative.Smooth.ParamIntegral
+\import Analysis.Integration.Interval.Banach
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.Contraction
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+
+-- | If a family of contractions {G} is of class `Cⁿ` and {u} is a cover map such that `u q` is a fixed point of `G (q,-)`, then {u} is of class `Cⁿ`.
+\lemma contDiff-fix {X : TopLModule RealNearField} {S T : CoverSpace} {n : Nat} {i : CoverMap S X} {E : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                    {G : (\Sigma S T) -> E} (d : IsContDiff {_} {ProductTopLModule X (BanachTopLModule E)} {BanachTopLModule E} {ProductCoverSpace S T} n (ProductCoverSpace.prod i j) G)
+                    {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) (Gc : \Pi (q : S) -> IsLipschitz {E} {E} c j \lam t => G (q,t))
+                    (u : CoverMap S T) (fix : \Pi (q : S) -> G (q, u q) = j (u q))
+  : IsContDiff {_} {X} {BanachTopLModule E} n i (\lam q => j (u q)) \elim n, d
+  | 0, d => j CoverMap.∘ u
+  | suc n, (Gn, inP (G',r,d)) =>
+    \let | BE => BanachTopLModule E
+         | LS => LinSpace i T
+         | Q : CoverMap (PairSpace i j) E G' => contDiff-cover {_} {DerivModule (PairModule X E)} {BE} {PairSpace i j} {n} {derivInc {_} {PairModule X E} (prodInc i j)} d
+         | A (p : LS) : E => G' (first i j (p.1, p.2.2))
+         | F : CoverMap (ProductCoverSpace LS E) E (linMap sg Q) => contDiff-cover {_} {PairModule (LinModule X E) E} {BE} {ProductCoverSpace LS E} {n} {prodInc {LinModule X E} {LS} {E} (linInc i j) CoverMap.id} (linMap-contDiff sg Q d)
+         | Lc (p : LS) (b : E) => meanDeriv-contraction {X} {S} {T} {i} {E} {j} D sg {G} {Q} r Gc (p.1.1.1,p.2) b
+         | Kc (p : LS) (b : E) : IsContraction c (\lam w => b + meanDeriv sg Q ((p.1.1.1,p.2),w)) => \lam z z' => transport2 (\lam x y => x <= ExUpperReal.fromRat c ExUpperReal.* y) (inv norm-dist) (inv norm-dist) (Lc p b z z')
+         | Fc (p : LS) : IsContraction c (\lam z => linMap sg Q (p,z)) => Kc p (A p)
+         | Z : CoverMap LS E (\lam p => banachFix c>=0 c<1 (Fc p)) => banachFix-cover c>=0 c<1 F Fc
+         | Zn : IsContDiff {_} {LinModule X E} {BE} {LS} n (linInc i j) Z
+             => contDiff-fix {LinModule X E} {LS} {E} {n} {linInc i j} {E} {CoverMap.id} (fatMap-derivDense {RealValuedField} {BE} {BE} {CoverMap.id} (id-fatMap {BE})) (fullSegment BE) (linMap-contDiff sg Q d) c>=0 c<1 (\lam p => Lc p (A p)) Z (\lam p => banachFix-fixed c>=0 c<1 (Fc p))
+         | un : IsContDiff {_} {X} {BE} n i (\lam q => j (u q)) => contDiff-fix D sg (contDiff-pred {_} {PairModule X E} {BE} {ProductCoverSpace S T} {n} {prodInc i j} {G} (Gn, inP (G',r,d))) c>=0 c<1 Gc u fix
+         | e : CoverMap (DerivSpace i) LS (\lam s => (s,(u s.1.1, u s.1.2.1))) => ProductCoverSpace.tuple CoverMap.id (ProductCoverSpace.tuple (u CoverMap.∘ DerivSpace.proj-x i) (u CoverMap.∘ DerivSpace.proj-y i))
+    \in (j CoverMap.∘ u, inP (\lam s => Z (e s), \lam s =>
+            \let | h => s.1.2.2.1
+                 | v => u s.1.1
+                 | v' => u s.1.2.1
+                 | q : \Sigma S (\Sigma T T) => (s.1.1,(v,v'))
+            \in banachFix-unique c>=0 c<1 (Kc (e s) (h E.*r A (e s)))
+                  (inv (pmap (h E.*r) (inv $ banachFix-fixed c>=0 c<1 (Fc (e s))) *> E.toRealModule.*c-ldistr *> pmap (_ +) (inv $ meanDeriv_*r {X} {S} {T} {i} {E} {E} {j} D sg {G} {Q} r q)))
+                  (pmap2 (+) (r (first i j (s,v'))) (meanDeriv-incr {X} {S} {T} {i} {E} {E} {j} D sg {G} {Q} r s.1.1 v v') *> equation.abGroup *> pmap2 (-) (fix s.1.2.1) (fix s.1.1)),
+          contDiff-comp {_} {DerivModule X} {LinModule X E} {BE} {DerivSpace i} {LS} {n} {derivInc i} {linInc i j} e
+            (contDiff-pair {_} {DerivModule X} {DerivModule X} {ProductTopLModule BE BE} {DerivSpace i} {n} {derivInc i} (contDiff-id (derivInc i)) $
+              contDiff-pair {_} {DerivModule X} {BE} {BE} {DerivSpace i} {n} {derivInc i} (contDiff-projx {_} {X} {BE} {S} {n} {i} un) (contDiff-projy {RealValuedField} {X} {BE} {S} {n} {i} un)) Zn))
+  \where {
+    -- | The base of `S × T`.
+    \lemma prodInc {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E))
+      : CoverMap (ProductCoverSpace S T) (PairModule X E) (\lam p => (i p.1, j p.2))
+      => ProductCoverSpace.prod i j
+
+    \func PairModule (X : TopLModule RealNearField) (E : RealBanachSpace) : TopLModule RealNearField
+      => ProductTopLModule X (BanachTopLModule E)
+
+    -- | The space of arguments of a quotient of a map on `S × T`.
+    \func PairSpace {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E)) : CoverSpace
+      => DerivSpace {_} {PairModule X E} {ProductCoverSpace S T} (prodInc i j)
+
+    -- | The points `((q,x),(q,y),h,(0,a))` give the quotient of `G (q,-)`.
+    \lemma second {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E)) (q : S)
+      : CoverMap (DerivSpace j) (PairSpace i j) (\lam s => (((q,s.1.1),((q,s.1.2.1),(s.1.2.2.1,(X.zro,s.1.2.2.2)))), second-eq s.2))
+      => DerivSpace.lift {_} {PairModule X E} {ProductCoverSpace S T} {DerivSpace j} {prodInc i j}
+          (ProductCoverSpace.tuple (CoverMap.const q) (DerivSpace.proj-x j)) (ProductCoverSpace.tuple (CoverMap.const q) (DerivSpace.proj-y j))
+          (DerivSpace.proj-h j) (ProductCoverSpace.tuple {X} {E} (CoverMap.const 0) (DerivSpace.proj-a j)) (\lam s => second-eq s.2)
+
+    \lemma second-eq {X Y : TopLModule RealNearField} {x : X} {y y' a : Y} {h : Real} (p : y' = y + h *c a) : (x,y') = {ProductTopLModule X Y} (x,y) + h *c {ProductTopLModule X Y} (0,a)
+      => ext (inv $ pmap (x +) X.*c_zro-right *> zro-right, p)
+
+    \lemma first-eq {X Y : TopLModule RealNearField} {x x' a : X} {y : Y} {h : Real} (p : x' = x + h *c a) : (x',y) = {ProductTopLModule X Y} (x,y) + h *c {ProductTopLModule X Y} (a,0)
+      => ext (p, inv $ pmap (y +) Y.*c_zro-right *> zro-right)
+
+    -- | The points `((x,v),(y,v),h,(a,0))` give the quotient of `G (-,v)`.
+    \lemma first {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E))
+      : CoverMap (ProductCoverSpace (DerivSpace i) T) (PairSpace i j) (\lam p => (((p.1.1.1,p.2),((p.1.1.2.1,p.2),(p.1.1.2.2.1,(p.1.1.2.2.2,E.zro)))), first-eq p.1.2))
+      => \let | p1 : CoverMap (ProductCoverSpace (DerivSpace i) T) (DerivSpace i) __.1 => ProductCoverSpace.proj1 {DerivSpace i} {T}
+              | p2 : CoverMap (ProductCoverSpace (DerivSpace i) T) T __.2 => ProductCoverSpace.proj2 {DerivSpace i} {T}
+         \in DerivSpace.lift {_} {PairModule X E} {ProductCoverSpace S T} {ProductCoverSpace (DerivSpace i) T} {prodInc i j}
+              (ProductCoverSpace.tuple (DerivSpace.proj-x i CoverMap.∘ p1) p2) (ProductCoverSpace.tuple (DerivSpace.proj-y i CoverMap.∘ p1) p2)
+              (DerivSpace.proj-h i CoverMap.∘ p1) (ProductCoverSpace.tuple {X} {E} (DerivSpace.proj-a i CoverMap.∘ p1) (CoverMap.const {_} {E} 0)) (\lam p => first-eq p.1.2)
+
+    -- | The space of parameters `((q,(v,v')),w)`.
+    \func MeanSpace (S T : CoverSpace) (E : RealBanachSpace) : CoverSpace
+      => ProductCoverSpace (ProductCoverSpace S (ProductCoverSpace T T)) E
+
+    \func MeanModule (X : TopLModule RealNearField) (E : RealBanachSpace) : TopLModule RealNearField
+      => ProductTopLModule (ProductTopLModule X (ProductTopLModule (BanachTopLModule E) (BanachTopLModule E))) (BanachTopLModule E)
+
+    \lemma meanInc {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E))
+      : CoverMap (MeanSpace S T E) (MeanModule X E)
+                 (\lam p => ((i p.1.1, (j p.1.2.1, j p.1.2.2)), p.2))
+      => ProductCoverSpace.prod (ProductCoverSpace.prod i (ProductCoverSpace.prod j j)) (CoverMap.id {E})
+
+    -- | The points `((q,s),(q,s),0,(0,w))`, where `s` is the point of the segment from `v` to `v'` with the parameter `t`.
+    \lemma diagonal {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E)) (sg : SegmentMap j)
+      : CoverMap (ProductCoverSpace (MeanSpace S T E) (IntervalSpace 0 1)) (PairSpace i j)
+                 (\lam p => (((p.1.1.1,sg.segment (p.1.1.2,p.2)),((p.1.1.1,sg.segment (p.1.1.2,p.2)),(RealNearField.zro,(X.zro,p.1.2)))), deriv.zro-eq {_} {PairModule X E} {i p.1.1.1, j (sg.segment (p.1.1.2,p.2))} {X.zro,p.1.2}))
+      => \let | I => IntervalSpace 0 1
+              | TT => ProductCoverSpace T T
+              | Q => ProductCoverSpace S TT
+              | P => MeanSpace S T E
+              | p1 : CoverMap (ProductCoverSpace P I) P __.1 => ProductCoverSpace.proj1 {P} {I}
+              | pq : CoverMap (ProductCoverSpace P I) Q __.1.1 => ProductCoverSpace.proj1 {Q} {E} CoverMap.∘ p1
+              | pt : CoverMap (ProductCoverSpace P I) (ProductCoverSpace S T) (\lam p => (p.1.1.1,sg.segment (p.1.1.2,p.2)))
+                  => ProductCoverSpace.tuple (ProductCoverSpace.proj1 {S} {TT} CoverMap.∘ pq) (sg.segment CoverMap.∘ ProductCoverSpace.tuple {TT} {I} (ProductCoverSpace.proj2 {S} {TT} CoverMap.∘ pq) (ProductCoverSpace.proj2 {P} {I}))
+         \in DerivSpace.lift {_} {PairModule X E} {ProductCoverSpace S T} {ProductCoverSpace P I} {prodInc i j} pt pt (CoverMap.const RealNearField.zro)
+              (ProductCoverSpace.tuple {X} {E} (CoverMap.const {_} {X} 0) (ProductCoverSpace.proj2 {Q} {E} CoverMap.∘ p1)) (\lam p => deriv.zro-eq {_} {PairModule X E} {i p.1.1.1, j (sg.segment (p.1.1.2,p.2))} {X.zro,p.1.2})
+
+    \func integrand {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (sg : SegmentMap j)
+                    (G' : CoverMap (PairSpace i j) Y) (p : MeanSpace S T E) : CoverMap (IntervalSpace 0 1) Y
+      => paramSection {MeanSpace S T E} {0} {1} {Y} (G' CoverMap.∘ diagonal i j sg) p
+
+    -- | The mean derivative `∫_0^1 d₂G (q, v + t (v' - v)) w dt`, where {G'} is a quotient of {G}.
+    \func meanDeriv {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (sg : SegmentMap j)
+                    (G' : CoverMap (PairSpace i j) Y) (p : MeanSpace S T E) : Y
+      => bIntegral (integrand sg G' p) IntLeft IntRight
+
+    \lemma meanDeriv-contDiff {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (sg : SegmentMap j) {n : Nat}
+                              (G' : CoverMap (PairSpace i j) Y) (d : IsContDiff {_} {DerivModule (PairModule X E)} {BanachTopLModule Y} {PairSpace i j} n (derivInc {_} {PairModule X E} (prodInc i j)) G')
+      : IsContDiff {_} {MeanModule X E} {BanachTopLModule Y} {MeanSpace S T E} n (meanInc i j) (meanDeriv sg G')
+      => \let | I => IntervalSpace 0 1
+              | BE => BanachTopLModule E
+              | PM => MeanModule X E
+              | W => ProductTopLModule PM RealTopLModule
+              | P => MeanSpace S T E
+              | PI => ProductCoverSpace P I
+              | k : CoverMap PI W => intervalProd {_} {PM} {RealTopLModule} {P} (meanInc i j) (intervalInc 0 1)
+              | q1 : CoverMap W PM __.1 => ProductCoverSpace.proj1 {PM} {RealTopLModule}
+              | r1 : CoverMap PM (ProductTopLModule X (ProductTopLModule BE BE)) __.1 => ProductCoverSpace.proj1 {ProductTopLModule X (ProductTopLModule BE BE)} {BE}
+              | r2 : CoverMap PM BE __.2 => ProductCoverSpace.proj2 {ProductTopLModule X (ProductTopLModule BE BE)} {BE}
+              | s1 : CoverMap (ProductTopLModule X (ProductTopLModule BE BE)) X __.1 => ProductCoverSpace.proj1 {X} {ProductTopLModule BE BE}
+              | s2 : CoverMap (ProductTopLModule X (ProductTopLModule BE BE)) (ProductTopLModule BE BE) __.2 => ProductCoverSpace.proj2 {X} {ProductTopLModule BE BE}
+              | dq : IsContDiff {_} {W} {X} {PI} n k (\lam p => i p.1.1.1) => contDiff-inc {_} {W} {X} {PI} {n} {k} (\new LinearMap { | func p => p.1.1.1 | func-+ => idp | func-*c => idp }) (s1 CoverMap.∘ r1 CoverMap.∘ q1)
+              | dv : IsContDiff {_} {W} {BE} {PI} n k (\lam p => j p.1.1.2.1) => contDiff-inc {_} {W} {BE} {PI} {n} {k} (\new LinearMap { | func p => p.1.1.2.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {BE} {BE} CoverMap.∘ s2 CoverMap.∘ r1 CoverMap.∘ q1)
+              | dv' : IsContDiff {_} {W} {BE} {PI} n k (\lam p => j p.1.1.2.2) => contDiff-inc {_} {W} {BE} {PI} {n} {k} (\new LinearMap { | func p => p.1.1.2.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {BE} {BE} CoverMap.∘ s2 CoverMap.∘ r1 CoverMap.∘ q1)
+              | dw : IsContDiff {_} {W} {BE} {PI} n k (\lam p => p.1.2) => contDiff-inc {_} {W} {BE} {PI} {n} {k} (\new LinearMap { | func p => p.1.2 | func-+ => idp | func-*c => idp }) (r2 CoverMap.∘ q1)
+              | dt : IsContDiff {_} {W} {RealTopLModule} {PI} n k (\lam p => p.2.1) => contDiff-inc {_} {W} {RealTopLModule} {PI} {n} {k} (\new LinearMap { | func p => p.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {PM} {RealTopLModule})
+              | ds : IsContDiff {_} {W} {BE} {PI} n k (\lam p => j (sg.segment (p.1.1.2,p.2)))
+                  => contDiff-ext {_} {W} {BE} {PI} {n} {k} (\lam p => inv $ sg.segment-eq p.1.1.2.1 p.1.1.2.2 p.2) $
+                      contDiff-+ {_} {W} {BE} {PI} {n} {k} dv $ contDiff-*c {RealValuedField} {W} {BE} {PI} {n} {k} dt $ contDiff-minus {_} {W} {BE} {PI} {n} {k} dv' dv
+         \in contDiff-paramIntegral {_} {PM} {RealTopLModule} {P} {n} {meanInc i j} {0} {1} (intervalInc 0 1) {Y} (BanachTopLModule Y) (G' CoverMap.∘ diagonal i j sg)
+              (contDiff-comp {_} {W} {DerivModule (PairModule X E)} {BanachTopLModule Y} {PI} {PairSpace i j} {n} {k} {derivInc {_} {PairModule X E} (prodInc i j)} (diagonal i j sg)
+                (contDiff-pair {_} {W} {PairModule X E} {ProductTopLModule RealTopLModule (PairModule X E)} {PI} {n} {k} (contDiff-pair {_} {W} {X} {BE} {PI} {n} {k} dq ds) $
+                  contDiff-pair {_} {W} {RealTopLModule} {PairModule X E} {PI} {n} {k} (contDiff-const {_} {W} {RealTopLModule} {PI} {n} {k} 0) $ contDiff-pair {_} {W} {X} {BE} {PI} {n} {k} (contDiff-const {_} {W} {X} {PI} {n} {k} 0) dw) d) IntLeft IntRight
+
+    \lemma second-quot {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} {G : (\Sigma S T) -> Y}
+                       {G' : PairSpace i j -> Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G') (q : S)
+      : IsDerivQuot {_} {_} {BanachTopLModule Y} j (\lam t => G (q,t)) (\lam s => G' (second i j q s))
+      => \lam s => r (second i j q s)
+
+    \lemma second-hasDeriv {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} {G : (\Sigma S T) -> Y}
+                           {G' : CoverMap (PairSpace i j) Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G') (q : S)
+      : HasDeriv {_} {_} {BanachTopLModule Y} j (\lam t => G (q,t))
+      => inP (G' CoverMap.∘ second i j q, second-quot r q)
+
+    -- | The integrand of {meanDeriv} is the derivative of `G (q,-)`.
+    \lemma diagonal-deriv {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                          {G : (\Sigma S T) -> Y} {G' : CoverMap (PairSpace i j) Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G')
+                          (p : MeanSpace S T E) (t : Set.Total (ClosedInterval 0 1))
+      : G' (diagonal i j sg (p,t)) = deriv {_} {_} {BanachTopLModule Y} D (\lam t => G (p.1.1,t)) (second-hasDeriv r p.1.1) (sg.segment (p.1.2,t)) p.2
+      => inv $ deriv-char {_} {_} {BanachTopLModule Y} D (second-hasDeriv r p.1.1) (G' CoverMap.∘ second i j p.1.1) (second-quot r p.1.1) _ _
+
+    \lemma meanDeriv-incr {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                          {G : (\Sigma S T) -> Y} {G' : CoverMap (PairSpace i j) Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G') (q : S) (v v' : T)
+      : meanDeriv sg G' ((q,(v,v')), j v' - j v) = G (q,v') - G (q,v)
+      => integral-segmentDeriv {E} {Y} D sg (second-hasDeriv r q) (integrand sg G' ((q,(v,v')), j v' - j v)) (diagonal-deriv D sg r ((q,(v,v')), j v' - j v))
+
+    \lemma meanDeriv_+ {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                       {G : (\Sigma S T) -> Y} {G' : CoverMap (PairSpace i j) Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G')
+                       (q : \Sigma S (\Sigma T T)) {w w' : E} : meanDeriv sg G' (q, w + w') = meanDeriv sg G' (q,w) + meanDeriv sg G' (q,w')
+      => bIntegral_+ {0} {1} {Y} {integrand sg G' (q,w)} {integrand sg G' (q,w')} {integrand sg G' (q,w + w')} \lam t => diagonal-deriv D sg r (q, w + w') t *> LinearMap.func-+ {deriv {_} {_} {BanachTopLModule Y} D _ (second-hasDeriv r q.1) _} *> inv (pmap2 (+) (diagonal-deriv D sg r (q,w) t) (diagonal-deriv D sg r (q,w') t))
+
+    \lemma meanDeriv_*r {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                        {G : (\Sigma S T) -> Y} {G' : CoverMap (PairSpace i j) Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G')
+                        (q : \Sigma S (\Sigma T T)) {h : Real} {w : E} : meanDeriv sg G' (q, h E.*r w) = h Y.*r meanDeriv sg G' (q,w)
+      => bIntegral_*r {0} {1} {Y} {h} {integrand sg G' (q,w)} {integrand sg G' (q, h E.*r w)} \lam t => diagonal-deriv D sg r (q, h E.*r w) t *> LinearMap.func-*c {deriv {_} {_} {BanachTopLModule Y} D _ (second-hasDeriv r q.1) _} *> inv (pmap (h Y.*r) (diagonal-deriv D sg r (q,w) t))
+
+    \lemma meanDeriv-bound {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E Y : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                           {G : (\Sigma S T) -> Y} {G' : CoverMap (PairSpace i j) Y} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule Y} (prodInc i j) G G')
+                           {c : Rat} (Gc : \Pi (q : S) -> IsLipschitz {E} {Y} c j \lam t => G (q,t)) (p : MeanSpace S T E)
+      : norm {Y} (meanDeriv sg G' p) <= ExUpperReal.fromRat c ExUpperReal.* norm {E} p.2
+      => bIntegral-unit-bound-upper {Y} {integrand sg G' p} \lam t => lipschitz-quot {E} {Y} D (Gc p.1.1) (G' CoverMap.∘ second i j p.1.1) (second-quot r p.1.1) ((sg.segment (p.1.2,t),(sg.segment (p.1.2,t),(RealNearField.zro,p.2))), deriv.zro-eq)
+
+    -- | The parameters `((x,y,h,a),(v,v'))` of the linear equation.
+    \func LinSpace {X : TopLModule RealNearField} {S : CoverSpace} (i : CoverMap S X) (T : CoverSpace) : CoverSpace
+      => ProductCoverSpace (DerivSpace i) (ProductCoverSpace T T)
+
+    \func LinModule (X : TopLModule RealNearField) (E : RealBanachSpace) : TopLModule RealNearField
+      => ProductTopLModule (DerivModule X) (ProductTopLModule (BanachTopLModule E) (BanachTopLModule E))
+
+    \lemma linInc {X : TopLModule RealNearField} {S T : CoverSpace} (i : CoverMap S X) {E : RealBanachSpace} (j : CoverMap T (BanachTopLModule E))
+      : CoverMap (LinSpace i T) (LinModule X E) (\lam p => ((i p.1.1.1, p.1.1.2.2), (j p.2.1, j p.2.2)))
+      => ProductCoverSpace.prod (derivInc i) (ProductCoverSpace.prod j j)
+
+    -- | The right hand side `A + M z` of the linear equation.
+    \func linMap {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (sg : SegmentMap j)
+                 (G' : CoverMap (PairSpace i j) E) (p : \Sigma (LinSpace i T) E) : E
+      => G' (first i j (p.1.1, p.1.2.2)) + meanDeriv sg G' ((p.1.1.1.1, p.1.2), p.2)
+
+    \lemma linMap-contDiff {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (sg : SegmentMap j) {n : Nat}
+                           (G' : CoverMap (PairSpace i j) E) (d : IsContDiff {_} {DerivModule (PairModule X E)} {BanachTopLModule E} {PairSpace i j} n (derivInc {_} {PairModule X E} (prodInc i j)) G')
+      : IsContDiff {_} {PairModule (LinModule X E) E} {BanachTopLModule E} {ProductCoverSpace (LinSpace i T) E} n (prodInc {LinModule X E} {LinSpace i T} {E} (linInc i j) CoverMap.id) (linMap sg G')
+      => \let | BE => BanachTopLModule E
+              | LS => LinSpace i T
+              | LM => LinModule X E
+              | W => PairModule LM E
+              | DX => DerivModule X
+              | EE => ProductTopLModule BE BE
+              | P => ProductCoverSpace LS E
+              | k : CoverMap P W => prodInc {LM} {LS} {E} (linInc i j) CoverMap.id
+              | pl : CoverMap P LS __.1 => ProductCoverSpace.proj1 {LS} {E}
+              | pz : CoverMap P E __.2 => ProductCoverSpace.proj2 {LS} {E}
+              | pd : CoverMap P (DerivSpace i) __.1.1 => ProductCoverSpace.proj1 {DerivSpace i} {ProductCoverSpace T T} CoverMap.∘ pl
+              | pv : CoverMap P (ProductCoverSpace T T) __.1.2 => ProductCoverSpace.proj2 {DerivSpace i} {ProductCoverSpace T T} CoverMap.∘ pl
+              | wl : CoverMap W LM __.1 => ProductCoverSpace.proj1 {LM} {BE}
+              | wz : CoverMap W BE __.2 => ProductCoverSpace.proj2 {LM} {BE}
+              | wd : CoverMap W DX __.1.1 => ProductCoverSpace.proj1 {DX} {EE} CoverMap.∘ wl
+              | wv : CoverMap W EE __.1.2 => ProductCoverSpace.proj2 {DX} {EE} CoverMap.∘ wl
+              | wx : CoverMap W X __.1.1.1 => ProductCoverSpace.proj1 {X} {ProductCoverSpace RealNearField X} CoverMap.∘ wd
+              | wha : CoverMap W (ProductCoverSpace RealNearField X) __.1.1.2 => ProductCoverSpace.proj2 {X} {ProductCoverSpace RealNearField X} CoverMap.∘ wd
+         \in contDiff-+ {_} {W} {BE} {P} {n} {k}
+              (contDiff-comp {_} {W} {DerivModule (PairModule X E)} {BE} {P} {PairSpace i j} {n} {k} {derivInc {_} {PairModule X E} (prodInc i j)}
+                (first i j CoverMap.∘ ProductCoverSpace.tuple {DerivSpace i} {T} pd (ProductCoverSpace.proj2 {T} {T} CoverMap.∘ pv))
+                (contDiff-inc {_} {W} {DerivModule (PairModule X E)} {P} {n} {k} (\new LinearMap {
+                  | func p => ((p.1.1.1,p.1.2.2),(p.1.1.2.1,(p.1.1.2.2,0)))
+                  | func-+ => ext (idp, ext (idp, ext (idp, inv zro-left)))
+                  | func-*c => ext (idp, ext (idp, ext (idp, inv E.toRealModule.*c_zro-right)))
+                }) (ProductCoverSpace.tuple {ProductCoverSpace X BE} {ProductCoverSpace RealNearField (ProductCoverSpace X BE)}
+                      (ProductCoverSpace.tuple {X} {BE} wx (ProductCoverSpace.proj2 {BE} {BE} CoverMap.∘ wv))
+                      (ProductCoverSpace.tuple {RealNearField} {ProductCoverSpace X BE} (ProductCoverSpace.proj1 {RealNearField} {X} CoverMap.∘ wha)
+                        (ProductCoverSpace.tuple {X} {BE} (ProductCoverSpace.proj2 {RealNearField} {X} CoverMap.∘ wha) (CoverMap.const {_} {BE} 0))))) d)
+              (contDiff-comp {_} {W} {MeanModule X E} {BE} {P} {MeanSpace S T E} {n} {k} {meanInc i j}
+                (ProductCoverSpace.tuple {ProductCoverSpace S (ProductCoverSpace T T)} {E} (ProductCoverSpace.tuple {S} {ProductCoverSpace T T} (DerivSpace.proj-x i CoverMap.∘ pd) pv) pz)
+                (contDiff-inc {_} {W} {MeanModule X E} {P} {n} {k} (\new LinearMap {
+                  | func p => ((p.1.1.1,p.1.2),p.2)
+                  | func-+ => idp
+                  | func-*c => idp
+                }) (ProductCoverSpace.tuple {ProductCoverSpace X EE} {BE} (ProductCoverSpace.tuple {X} {EE} wx wv) wz)) (meanDeriv-contDiff sg G' d))
+
+    -- | The map `w ↦ b + M w` is a contraction.
+    \lemma meanDeriv-contraction {X : TopLModule RealNearField} {S T : CoverSpace} {i : CoverMap S X} {E : RealBanachSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j)
+                                 {G : (\Sigma S T) -> E} {G' : CoverMap (PairSpace i j) E} (r : IsDerivQuot {_} {PairModule X E} {BanachTopLModule E} (prodInc i j) G G')
+                                 {c : Rat} (Gc : \Pi (q : S) -> IsLipschitz {E} {E} c j \lam t => G (q,t)) (q : \Sigma S (\Sigma T T)) (b : E)
+      : IsLipschitz {E} {E} c (\lam w => w) (\lam w => b + meanDeriv sg G' (q,w))
+      => \lam w w' => \let s : meanDeriv sg G' (q,w) = meanDeriv sg G' (q, w - w') + meanDeriv sg G' (q,w')
+                                 => pmap (\lam z => meanDeriv sg G' (q,z)) (equation.abGroup : w = (w - w') + w') *> meanDeriv_+ D sg r q
+                      \in =_<= (pmap norm $ pmap (\lam m => b + m - _) s *> equation.abGroup) <=∘ meanDeriv-bound D sg r Gc (q, w - w')
+  }
+
+-- | The inclusion of an open ball with the structure {OpenCoverSpace}.
+\func ballInc {E : RealBanachSpace} (r : Rat) (x0 : E) : CoverMap (BallSpace r x0) (BanachTopLModule E) __.1
+  => OpenCoverSpace.func (OBall-open {E} {r} {x0})
+
+\func ballSegment {E : RealBanachSpace} {r : Rat} (r>0 : 0 < r) (x0 : E) : SegmentMap (ballInc r x0)
+  => openSegment (OBall-open {E} {r} {x0}) (ball-convexSet r>0)
+
+\lemma ball-derivDense {E : RealBanachSpace} {r : Rat} {x0 : E} : IsDerivDense (ballInc r x0)
+  => open-derivDense {RealNearField} {BanachTopLModule E} (OBall-open {E} {r} {x0})
+
+-- | If a family of contractions of a ball is of class `Cⁿ`, then so is its fixed point.
+\lemma contDiff-ballFix {X : TopLModule RealNearField} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {E : RealBanachSpace} {x0 : E} {r r' : Rat} (r>0 : 0 < r) (r'<r : r' < r)
+                        {G : (\Sigma S (Set.Total (OBall {E} r x0))) -> E}
+                        (d : IsContDiff {_} {ProductTopLModule X (BanachTopLModule E)} {BanachTopLModule E} {ProductCoverSpace S (BallSpace r x0)} n (ProductCoverSpace.prod i (ballInc r x0)) G)
+                        {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) (Gb : \Pi (q : S) (t : Set.Total (OBall {E} r x0)) -> dist {E} x0 (G (q,t)) <= r')
+                        (Gc : \Pi (q : S) -> IsContractionOn {E} c (\lam t => G (q,t)))
+  : IsContDiff {_} {X} {BanachTopLModule E} n i (\lam q => (ballFix {E} r>0 r'<r c>=0 c<1 (Gb q) (Gc q)).1)
+  => \let G' : CoverMap (ProductCoverSpace S (BallSpace r x0)) E G => contDiff-cover {_} {ProductTopLModule X (BanachTopLModule E)} {BanachTopLModule E} {ProductCoverSpace S (BallSpace r x0)} {n} {ProductCoverSpace.prod i (ballInc r x0)} d
+     \in contDiff-fix {X} {S} {BallSpace r x0} {n} {i} {E} {ballInc r x0} ball-derivDense (ballSegment r>0 x0) {G} d c>=0 c<1
+          (\lam q s t => transport2 (\lam x y => x <= ExUpperReal.fromRat c ExUpperReal.* y) norm-dist norm-dist (Gc q s t))
+          (ballFix-cover {S} {E} r>0 r'<r c>=0 c<1 G' Gb Gc) (\lam q => ballFix-fixed {E} r>0 r'<r c>=0 c<1 (Gb q) (Gc q))

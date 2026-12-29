@@ -1,4 +1,6 @@
+\import Algebra.Module.LinearMap
 \import Topology.BanachSpace
+\import Topology.TopAbGroup
 \import Topology.TopModule
 \import Topology.TopRing.Real
 
@@ -11,3 +13,9 @@
   | *c-rdistr {r} {s} {a} => Y.toRealModule.*c-rdistr {r} {s} {a}
   | ide_*c => Y.toRealModule.ide_*c
   | *c-cont => Y.*r-cover
+
+
+-- | A bounded linear map as a morphism of topological modules.
+\func banachLinear {Y Z : RealBanachSpace} (T : TopAbGroupMap Y Z) : LinearMap (BanachTopLModule Y) (BanachTopLModule Z) T \cowith
+  | func-+ => T.func-+
+  | func-*c => func-*r T

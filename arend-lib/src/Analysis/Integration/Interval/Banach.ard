@@ -298,6 +298,14 @@
   => =_<= (pmap norm bIntegral-def *> pmap (\lam a => norm (a Y.*r bMean g IntLeft IntRight)) (equation.cRing : (1 : Real) - 0 = 1) *> pmap norm Y.toRealModule.ide_*c)
       <=∘ bMean-bound M>=0 (\lam t _ => h t)
 
+-- | A version of {bIntegral-unit-bound} with an upper real as a bound.
+\lemma bIntegral-unit-bound-upper {Y : RealBanachSpace} {g : CoverMap (IntervalSpace 0 1) Y} {M : ExUpperReal}
+                                  (h : \Pi (t : Set.Total (ClosedInterval 0 1)) -> norm (g t) <= M)
+  : norm (bIntegral g IntLeft IntRight) <= M
+  => \lam {r} Mr => \case M.U-rounded Mr \with {
+    | inP (r',Mr',r'<r) => bIntegral-unit-bound {Y} {g} {r'} (<=-less $ norm>=0 $ h IntLeft Mr') (\lam t => ExUpperReal.<_<= $ h t Mr') r'<r
+  }
+
 -- | Means of uniformly close functions are close.
 \lemma bMean-close {a b : Real} {Y : RealBanachSpace} {g h : CoverMap (IntervalSpace a b) Y} {M : Rat} (M>=0 : 0 <= M)
                    (p : \Pi (t : Set.Total (ClosedInterval a b)) -> norm (g t - h t) <= M) {x y : Set.Total (ClosedInterval a b)}
