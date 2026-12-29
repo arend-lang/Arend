@@ -13,8 +13,29 @@ import java.util.Set;
 import static org.arend.ext.prettyprinting.doc.DocFactory.*;
 
 public class RingNFPrettyPrinter implements NFPrettyPrinter<List<Monomial>> {
+  private final boolean isUnital;
+
+  /**
+   * @param isUnital  if false, the multiplication by a coefficient is printed as {@code *n} since there are no numerals in the ring.
+   */
+  public RingNFPrettyPrinter(boolean isUnital) {
+    this.isUnital = isUnital;
+  }
+
+  public RingNFPrettyPrinter() {
+    this(true);
+  }
+
   private void printMonomial(Monomial monomial, List<Pair<String, CoreExpression>> names, StringBuilder builder) {
     List<Integer> elements = monomial.elements();
+    if (!isUnital && !elements.isEmpty() && !monomial.coefficient().abs().equals(BigInteger.ONE)) {
+      boolean isNegative = monomial.coefficient().signum() < 0;
+      builder.append(isNegative ? "-(" : "").append(monomial.coefficient().abs()).append(" *n ").append(elements.size() > 1 ? "(" : "");
+      printMonomial(new Monomial(BigInteger.ONE, elements), names, builder);
+      builder.append(elements.size() > 1 ? ")" : "").append(isNegative ? ")" : "");
+      return;
+    }
+
     if (elements.isEmpty()) {
       builder.append(monomial.coefficient().toString());
     } else {

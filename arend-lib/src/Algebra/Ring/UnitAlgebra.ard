@@ -18,13 +18,16 @@
   | +-assoc => ext (+-assoc, +-assoc)
   | +-comm => ext (+-comm, +-comm)
   | * (a,x) (b,y) => (a * b, a *c y + b *c x + x * y)
-  | *-assoc {x} {y} {z} => ext (*-assoc, rewrite (
-      *c-ldistr, *c-ldistr, *c-ldistr, *c-ldistr, A.ldistr, A.ldistr, A.rdistr, A.rdistr, A.*-assoc,
-      inv *c-assoc, inv *c-assoc, inv *c-assoc, inv *c-assoc,
-      inv *c-comm-left, inv *c-comm-left, inv *c-comm-right, inv *c-comm-right,
-      R.*-comm {z.1} {x.1}, R.*-comm {z.1} {y.1}) equation.abGroup)
-  | ldistr => ext (R.ldistr, rewrite (A.ldistr,*c-ldistr,*c-rdistr) equation.abGroup)
-  | rdistr => ext (R.rdistr, rewrite (A.rdistr,*c-ldistr,*c-rdistr) equation.abGroup)
+  | *-assoc {x} {y} {z} => ext (*-assoc, rewrite (*c-ldistr, *c-ldistr, *c-ldistr, *c-ldistr) $ equation.pseudoRing {
+      *c-assoc {_} {x.1} {y.1} {z.2},
+      inv *c-assoc *> pmap (*c y.2) R.*-comm *> *c-assoc {_} {x.1} {z.1},
+      inv *c-assoc *> pmap (*c x.2) (R.*-comm {z.1} {y.1}),
+      *c-comm-right {_} {z.1} {x.2} {y.2},
+      inv (*c-comm-left {_} {x.1} {y.2} {z.2}),
+      inv (*c-comm-left {_} {y.1} {x.2} {z.2}) *> *c-comm-right
+    })
+  | ldistr => ext (R.ldistr, rewrite (*c-ldistr,*c-rdistr) equation.pseudoRing)
+  | rdistr => ext (R.rdistr, rewrite (*c-ldistr,*c-rdistr) equation.pseudoRing)
   | negative (a,x) => (negative a, negative x)
   | negative-left => ext (negative-left, negative-left)
   | *c a (b,x) => (a * b, a *c x)

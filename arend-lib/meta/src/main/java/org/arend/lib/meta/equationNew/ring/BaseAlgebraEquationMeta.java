@@ -41,10 +41,19 @@ public abstract class BaseAlgebraEquationMeta extends BaseEquationMeta<List<Mono
   protected abstract boolean isCommutative();
 
   protected abstract @NotNull ArendRef getZroTerm();
-  protected abstract @NotNull ArendRef getIdeTerm();
+
+  /**
+   * @return the term representing the unit or null if the structure does not have a unit.
+   */
+  protected abstract @Nullable ArendRef getIdeTerm();
+
   protected abstract @NotNull ArendRef getAddTerm();
   protected abstract @NotNull ArendRef getMulTerm();
-  protected abstract @NotNull ArendRef getCoefTerm();
+
+  /**
+   * @return the term representing numerals or null if the structure does not have a unit.
+   */
+  protected abstract @Nullable ArendRef getCoefTerm();
 
   protected @Nullable ArendRef getNegativeTerm() {
     return null;
@@ -59,12 +68,16 @@ public abstract class BaseAlgebraEquationMeta extends BaseEquationMeta<List<Mono
     List<TermType> same2 = Arrays.asList(new TermType.OpType(null), new TermType.OpType(null));
     List<TermOperation> result = new ArrayList<>();
     result.add(new TermOperation(getZroTerm(), FunctionMatcher.makeFieldMatcher(instanceType, instance, zro, typechecker, factory, marker, 0), Collections.emptyList()));
-    result.add(new TermOperation(getIdeTerm(), FunctionMatcher.makeFieldMatcher(instanceType, instance, ide, typechecker, factory, marker, 0), Collections.emptyList()));
+    if (getIdeTerm() != null) {
+      result.add(new TermOperation(getIdeTerm(), FunctionMatcher.makeFieldMatcher(instanceType, instance, ide, typechecker, factory, marker, 0), Collections.emptyList()));
+    }
     result.add(new TermOperation(getAddTerm(), FunctionMatcher.makeFieldMatcher(instanceType, instance, add, typechecker, factory, marker, 2), same2));
     result.add(new TermOperation(getMulTerm(), FunctionMatcher.makeFieldMatcher(instanceType, instance, mul, typechecker, factory, marker, 2), same2));
     if (getNegativeTerm() != null && getNegative() != null) {
       result.add(new TermOperation(getNegativeTerm(), FunctionMatcher.makeFieldMatcher(instanceType, instance, getNegative(), typechecker, factory, marker, 1), Collections.singletonList(new TermType.OpType(null))));
     }
+
+    if (getCoefTerm() == null) return result;
 
     if (isIntInstance(instance.getExpression())) {
       TermType natType = new TermType.OpType(Arrays.asList(
@@ -196,7 +209,7 @@ public abstract class BaseAlgebraEquationMeta extends BaseEquationMeta<List<Mono
     return number.equals(BigInteger.ONE) ? factory.ref(ide.getRef()) : factory.app(factory.ref(natCoef.getRef()), true, factory.number(number));
   }
 
-  private ConcreteExpression monomialToConcrete(Monomial monomial, Values<CoreExpression> values, TypedExpression instance, ConcreteFactory factory) {
+  protected ConcreteExpression monomialToConcrete(Monomial monomial, Values<CoreExpression> values, TypedExpression instance, ConcreteFactory factory) {
     BigInteger pos = monomial.coefficient().abs();
     ConcreteExpression result;
     if (monomial.elements().isEmpty()) {

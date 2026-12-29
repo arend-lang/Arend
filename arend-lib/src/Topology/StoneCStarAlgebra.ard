@@ -107,7 +107,7 @@
     }
 }
 
-\class StoneC*PseudoAlgebra \extends RealBanachPseudoAlgebra, CRing {
+\class StoneC*PseudoAlgebra \extends RealBanachPseudoAlgebra, PseudoCRing {
   | c*-sum {a b : E} : norm (a * a) ExUpperReal.<= norm (a * a + b * b)
   | c*-square {a : E} : norm a ExUpperReal.* norm a ExUpperReal.<= norm (a * a)
 

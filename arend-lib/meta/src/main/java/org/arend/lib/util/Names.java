@@ -209,6 +209,14 @@ public class Names {
     return new ModulePath("Algebra", "Ring", "Boolean");
   }
 
+  public static ModulePath getPseudoRingSolverModule() {
+    return new ModulePath("Algebra", "Solver", "PseudoRing");
+  }
+
+  public static ModulePath getPseudoCRingSolverModule() {
+    return new ModulePath("Algebra", "Solver", "PseudoCRing");
+  }
+
   public static ModulePath getBooleanRingSolverModule() {
     return new ModulePath("Algebra", "Solver", "BooleanRing");
   }

@@ -27,10 +27,10 @@
     => coefHom.func-natCoef
 }
 
-\class PseudoCAlgebra \extends PseudoAlgebra, CRing
+\class PseudoCAlgebra \extends PseudoAlgebra, PseudoCRing
   | *c-comm-right => pmap (_ *c) *-comm *> *c-comm-left *> *-comm
 
-\class CAlgebra \extends AAlgebra, PseudoCAlgebra
+\class CAlgebra \extends AAlgebra, PseudoCAlgebra, CRing
 
 \func homAlgebra {R E : CRing} (f : RingHom R E) : CAlgebra \cowith
   | CRing => E

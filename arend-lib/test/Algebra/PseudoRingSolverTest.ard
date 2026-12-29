@@ -1,0 +1,54 @@
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Meta
+
+\lemma pseudoRingTest {R : PseudoRing} (a b c d : R) : a * ((b + c) * d) - (a * b) * d = a * (c * d)
+  => equation.pseudoRing
+
+\lemma jacobiTest {R : PseudoRing} (a b c : R)
+  : (a * b - b * a) * c - c * (a * b - b * a) + ((b * c - c * b) * a - a * (b * c - c * b)) + ((c * a - a * c) * b - b * (c * a - a * c)) = 0
+  => equation.pseudoRing
+
+\lemma zeroTest {R : PseudoRing} (a b : R) : a * 0 + 0 * b - 0 = 0
+  => equation.pseudoRing
+
+\lemma multipleTest {R : PseudoRing} (a b : R) : (2 R.*n a) * b = a * (b + b)
+  => equation.pseudoRing
+
+-- The solver works in rings, but the unit is just a variable
+\lemma unitalTest {R : Ring} (a b : R) : (a + 1) * b = 1 * b + a * b
+  => equation.pseudoRing
+
+\lemma argTest1 {R : PseudoRing} (a b : R) (p : negative (a * b) + b * a = 0) : (a + b) * (a - b) = a * a - b * b
+  => equation.pseudoRing p
+
+\lemma argTest2 {R : PseudoRing} (a : R) (p : negative (2 R.*n a) = 0) : 0 = a + a
+  => equation.pseudoRing p
+
+\lemma argTest3 {R : PseudoRing} (a b : R) (p : 3 R.*n (a * b) = 0) : (a + a) * b + a * b = 0
+  => equation.pseudoRing p
+
+\lemma forwardTest1 {R : PseudoRing} (a b : R) (p : (a + b) * (a - b) = a * a - b * b) : negative (a * b) + b * a = 0
+  => equation.pseudoRing in p
+
+\lemma forwardTest2 {R : PseudoRing} (a b : R) (p : a * b = negative (a * b)) : 2 R.*n (a * b) = 0
+  => equation.pseudoRing in p
+
+\lemma proofTest1 {R : PseudoRing} (a b : R) (p : a * b = b * a) : (a + b) * (a - b) = a * a - b * b
+  => equation.pseudoRing { -1 p}
+
+\lemma proofTest2 {R : PseudoRing} (a b : R) (p : a * a = b * b) : (a + b) * (a - b) = b * a - a * b
+  => equation.pseudoRing {p}
+
+\lemma proofTest3 {R : PseudoRing} (a b : R) (p : a * a = 0) (q : b * b = 0) : (a + b) * (a - b) = b * a - a * b
+  => equation.pseudoRing {p, -1 q}
+
+\lemma proofTest4 {R : PseudoRing} (a b : R) (p : a = b) : a + a = b + b
+  => equation.pseudoRing {2 p}
+
+\lemma proofTest5 {R : PseudoRing} (a b c : R) (p : a = b) (q : a + b = c) : b + b = c
+  => equation.pseudoRing { -1 p, q}

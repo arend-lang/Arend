@@ -1,0 +1,50 @@
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.Boolean
+\import Algebra.Semiring
+\import Meta
+
+\lemma pseudoCRingTest1 {R : PseudoCRing} (a b c : R) : a * b - b * (a + c) + c * b * a = b * c * a - c * b
+  => equation.pseudoCRing
+
+\lemma pseudoCRingTest2 {R : PseudoCRing} (a b : R) : (a + b) * (a - b) = a * a - b * b
+  => equation.pseudoCRing
+
+\lemma booleanTest {R : BooleanRing} (a b : R) : (a + b) * (a - b) = a * a - b * b
+  => equation.pseudoCRing
+
+\lemma argTest1 {R : PseudoCRing} (a b : R) (p : 2 R.*n (a * b) = 0) : (a + b) * (a + b) = a * a + b * b
+  => equation.pseudoCRing p
+
+\lemma argTest2 {R : PseudoCRing} (a : R) (p : negative a = 0) : 0 = a
+  => equation.pseudoCRing p
+
+\lemma argTest3 {R : PseudoCRing} (a b : R) (p : a * a - 2 R.*n (a * b) = 0) : (a - b) * (a - b) = b * b
+  => equation.pseudoCRing p
+
+\lemma forwardTest {R : PseudoCRing} (a b : R) (p : (a + b) * (a + b) = a * a + b * b) : 2 R.*n (a * b) = 0
+  => equation.pseudoCRing in p
+
+\lemma proofTest1 {R : PseudoCRing} (a b : R) (p : a * b = 0) : (a + b) * (a + b) = a * a + b * b
+  => equation.pseudoCRing {p}
+
+\lemma proofTest2 {R : PseudoCRing} (a b : R) (p : b = negative b) : (a + b) * (a + b) = a * a + b * b
+  => equation.pseudoCRing {R.toZero p}
+
+\lemma proofTest3 {R : PseudoCRing} (a b c : R) (p : a = b) : a * c = c * b
+  => equation.pseudoCRing {p}
+
+\lemma proofTest4 {R : PseudoCRing} (a b c : R) (p : a = b) (q : b * c = 0) : a * c = 0
+  => equation.pseudoCRing {p,q}
+
+\lemma proofTest5 {R : PseudoCRing} (a b : R) (p : a = b) : a * a + b * b = a * b + a * b
+  => equation.pseudoCRing {p, R.toZero p}
+
+\lemma coefTest1 {R : PseudoCRing} (a b c : R) (p : a = b) (q : negative a + (a * c + b) = 0) : a * c = 0
+  => equation.pseudoCRing {1 p} q
+
+\lemma coefTest2 {R : PseudoCRing} (a b c : R) (p : a = b) (q : a + (a * c - b) = 0) : a * c = 0
+  => equation.pseudoCRing { -1 p } q

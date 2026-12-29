@@ -1,0 +1,50 @@
+{- | The solver model for commutative pseudorings.
+ -
+ -   * {PseudoCRingSolverModel}: the model for `R`, which is obtained from the model for the commutative ring `ℤ × R`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Solver
+\import Algebra.Solver.CRing
+\import Algebra.Solver.CSemiring
+\import Algebra.Solver.PseudoRing
+\import Algebra.Solver.Semiring
+\import Arith.Int
+\import Data.Array(Big, map)
+\import Data.List(++)
+\import Function.Meta
+\import Paths
+\import Paths.Meta
+\open SemiringSolverModel(NF,multiply)
+\open CSemiringSolverModel(sortMonomials)
+\open PseudoRingSolverModel
+
+-- | The commutative ring obtained from a commutative pseudoring by adjoining a unit.
+\func IntUnitCRing (R : PseudoCRing) : CRing \cowith
+  | Ring => IntUnitRing R
+  | *-comm => ext (*-comm, pmap2 (+) +-comm *-comm)
+
+\func PseudoCRingSolverModel (R : PseudoCRing) : SolverModel R \cowith
+  | Term => Term
+  | NF => NF Int
+  | normalize => normalize
+  | interpret env => interpret env
+  | interpretNF env nf => interpretNF env (sortMonomials nf)
+  | interpretNF-consistent {_} {env} {t} => inv (interpretNF-char env _) *> pmap __.2 (CRingSolverModel (IntUnitCRing R)).interpretNF-consistent *> pmap __.2 (interpret-char env t)
+  \where {
+    \lemma interpretNF_minus (env : Array R) (t s : Term env.len) : interpretNF env (sortMonomials (normalize (t :_+ :negative s))) = interpret env t - interpret env s
+      => (PseudoCRingSolverModel R).interpretNF-consistent {_} {env} {t :_+ :negative s}
+
+    \lemma terms-equality (env : Array R) (t s : Term env.len) (p : interpretNF env (sortMonomials (normalize (t :_+ :negative s))) = 0) : interpret env t = interpret env s
+      => R.fromZero $ inv (interpretNF_minus env t s) *> p
+
+    \lemma terms-equality-conv (env : Array R) (t s : Term env.len) (p : interpret env t = interpret env s) : interpretNF env (sortMonomials (normalize (t :_+ :negative s))) = 0
+      => interpretNF_minus env t s *> R.toZero p
+
+    \lemma apply-axioms (env : Array R) (l : Array (\Sigma (NF Int env.len) (t s : Term env.len) (p : interpret env t = interpret env s))) (add : NF Int env.len)
+      : interpretNF env (sortMonomials (Big (++) add (map (\lam s => multiply s.1 (normalize (s.2 :_+ :negative s.3))) l))) = interpretNF' env add
+      => inv (interpretNF-char env _) *> pmap __.2 (CRingSolverModel.apply-axioms {IntUnitCRing R} (unitEnv env) (unitAxioms l) add) *> interpretNF'-char env add
+  }

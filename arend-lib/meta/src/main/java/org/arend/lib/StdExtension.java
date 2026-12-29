@@ -289,6 +289,8 @@ public class StdExtension implements ArendExtension {
     contributor.declare(algebra, Names.getCSemigroupSolverModule());
     contributor.declare(algebra, Names.getBooleanRingModule());
     contributor.declare(algebra, Names.getBooleanRingSolverModule());
+    contributor.declare(algebra, Names.getPseudoRingSolverModule(), "PseudoRingSolverModel");
+    contributor.declare(algebra, Names.getPseudoCRingSolverModule(), "PseudoCRingSolverModel");
     contributor.declare(algebra, Names.getIntModule());
     contributor.declare(algebra, Names.getNatModule());
     contributor.declare(algebra, Names.getRatModule());
@@ -519,6 +521,28 @@ public class StdExtension implements ArendExtension {
         Several hypotheses are applied sequentially.
         For example, if `p : a = b`, `q : b * c = 0`, and the goal is `a * c = 0`, then `cRing {p,q}` proves the goal.
         """), makeDef(equation.getRef(), "cRing", new DependencyMetaTypechecker(CRingEquationMeta.class, () -> new DeferredMetaDefinition(new CRingEquationMeta(), true))));
+    contributor.declare(multiline("""
+        The pseudoring solver solves goals of the form `e1 = {R} e2` for some pseudoring `R`, that is, a ring which does not necessarily have a unit.
+        It works in the same way as {ring}, but it does not recognize `1` and numerals.
+        For example, {pseudoRing} proves the following equality: `(a + b) * (a - b) = a * a - a * b + b * a - b * b`.
+        
+        Since there are no numerals in a pseudoring, coefficients in canonical forms are represented by the function `AddMonoid.*n`.
+        For example, if the goal is `(a + a) * b = 0`, then the subgoal in `pseudoRing {?}` is `2 *n (a * b) = 0`.
+        
+        Hypotheses are applied in the same way as in {ring}.
+        For example, if `p : b * a = a * b` and the goal is `(a + b) * (a - b) = a * a - b * b`, then `pseudoRing { -1 p }` proves the goal.
+        """), makeDef(equation.getRef(), "pseudoRing", new DependencyMetaTypechecker(PseudoRingEquationMeta.class, () -> new DeferredMetaDefinition(new PseudoRingEquationMeta(), true))));
+    contributor.declare(multiline("""
+        The commutative pseudoring solver solves goals of the form `e1 = {R} e2` for some commutative pseudoring `R`, that is, a commutative ring which does not necessarily have a unit.
+        It works in the same way as {cRing}, but it does not recognize `1` and numerals.
+        For example, {pseudoCRing} proves the following equality: `(a + b) * (a - b) = a * a - b * b`.
+        
+        Since there are no numerals in a pseudoring, coefficients in canonical forms are represented by the function `AddMonoid.*n`.
+        For example, if the goal is `(a + b) * (a + b) = a * a + b * b`, then the subgoal in `pseudoCRing {?}` is `2 *n (a * b) = 0`.
+        
+        Hypotheses are applied in the same way as in {cRing}.
+        For example, if `p : a * b = 0` and the goal is `(a + b) * (a + b) = a * a + b * b`, then `pseudoCRing {p}` proves the goal.
+        """), makeDef(equation.getRef(), "pseudoCRing", new DependencyMetaTypechecker(PseudoCRingEquationMeta.class, () -> new DeferredMetaDefinition(new PseudoCRingEquationMeta(), true))));
     contributor.declare(multiline("""
         `simplify` for discrete fields: it also clears the total inverse `DiscreteField.finv` from an equality.
         The inverse of `x` is cleared only if `x /= 0` is known, so the evidence is given in the implicit argument,

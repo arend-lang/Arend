@@ -62,7 +62,7 @@
     SJoin-univ \lam {a} |a|<=1 => A.norm_*-char =<= SJoin-univ \lam {b} |b|<=1 => pmap A.norm
     (\have | lem1 : x.1 * y.1 A.*r a * b = x.1 A.*r a * (y.1 A.*r b) => inv A.toRealAlgebra.*c-comm-left *> A.toRealAlgebra.*c-assoc *> pmap (_ A.*r) A.toRealAlgebra.*c-comm-right *> A.toRealAlgebra.*c-comm-left
           | lem2 z w c d : z * (c A.*r d * w) = z * (d * (c A.*r w)) => pmap (z *) (inv A.toRealAlgebra.*c-comm-left *> A.toRealAlgebra.*c-comm-right)
-    \in equation.cRing {lem1, lem2 b a x.1 y.2, lem2 a b y.1 x.2}) =<= A.norm_*_<= <=∘ <=_* (SJoin-cond |a|<=1 <=∘ join-right) (SJoin-cond |b|<=1 <=∘ join-right)
+    \in equation.pseudoCRing {lem1, lem2 b a x.1 y.2, lem2 a b y.1 x.2}) =<= A.norm_*_<= <=∘ <=_* (SJoin-cond |a|<=1 <=∘ join-right) (SJoin-cond |b|<=1 <=∘ join-right)
   | norm_ide_<= => join-univ RealStoneC*Algebra.norm_ide_<= $ SJoin-univ \lam |a|<=1 => pmap A.norm (pmap2 (+) A.toRealModule.ide_*c A.zro_*-left *> zro-right) =<= |a|<=1
   | norm-ext {x} p =>
     \have x1=0 => RealAbGroup.abs_zro-ext $ RealAbGroup.<=-antisymmetric ((Real.<=-upper {_} {0}).2 $ join-left ExUpperRealAbMonoid.<=∘ =_<= p) RealAbGroup.abs>=0
@@ -78,14 +78,14 @@
         \lam {z} d => <-rat.1 $ join-univ (<=-less (<-rat.2 d.1) <=∘ ExUpperReal.<=-rat.1 (<=-less $ RatField.half<id $ RatField.half>0 eps>0)) (SJoin-univ $ later \lam {b} |b|<=1 => norm_+ <=∘ <=_+ (A.norm_*r =<= <=_* <=-refl |b|<=1 <=∘ =_<= (ExUpperRealSemigroup.ide-right $ norm>=0 {RealNormed})) (A.norm_*_<= <=∘ <=_* <=-refl |b|<=1 <=∘ =_<= (ExUpperRealSemigroup.ide-right norm>=0 *> inv norm-dist)) <=∘ <=_+ (ExUpperReal.<_<= d.1) (ExUpperReal.<_<= d.2) <=∘ =_<= (ExUpperReal.+-rat *> pmap ExUpperReal.fromRat linarith)) <∘r (<-rat {RatField.half eps}).2 (RatField.half<id eps>0))
     }
   | c*-sum {a} {b} => norm_*_<= <=∘ ExUpperRealLattice.join-square =<= join-univ (RealStoneC*Algebra.c*-square <=∘ RealStoneC*Algebra.c*-sum <=∘ join-left)
-    (ExUpperRealLattice.SJoin-square inhabitted =<= SJoin-univ (later \lam {c} |c|<=1 => A.c*-square <=∘ A.c*-sum {_} {b.1 A.*r c + b.2 * c} <=∘ pmap A.norm (later $ rewrite A.toRealAlgebra.*c-rdistr $ equation.cRing {
+    (ExUpperRealLattice.SJoin-square inhabitted =<= SJoin-univ (later \lam {c} |c|<=1 => A.c*-square <=∘ A.c*-sum {_} {b.1 A.*r c + b.2 * c} <=∘ pmap A.norm (later $ rewrite A.toRealAlgebra.*c-rdistr $ equation.pseudoCRing {
       inv (A.toRealAlgebra.*c-comm-left {a.1} {c} {a.1 A.*r c}) *> A.toRealAlgebra.*c-comm-right *> pmap (_ *) (inv A.toRealAlgebra.*c-assoc),
       inv (A.toRealAlgebra.*c-comm-left {b.1} {c} {b.1 A.*r c}) *> A.toRealAlgebra.*c-comm-right *> pmap (_ *) (inv A.toRealAlgebra.*c-assoc),
       inv (A.toRealAlgebra.*c-comm-left {a.1} {c} {a.2 * c}) *> A.toRealAlgebra.*c-comm-right *> pmap (_ *) A.toRealAlgebra.*c-comm-left,
       inv (A.toRealAlgebra.*c-comm-right {b.1} {c} {b.2}) *> A.toRealAlgebra.*c-comm-left
     }) =<= A.norm_*_<= <=∘ <=_* <=-refl |c|<=1 <=∘ ExUpperRealSemigroup.ide-right norm>=0 =<= SJoin-cond |c|<=1 <=∘ join-right))
   | c*-square {a} => ExUpperRealLattice.join-square =<= join-univ (RealStoneC*Algebra.c*-square <=∘ join-left)
-    (ExUpperRealLattice.SJoin-square inhabitted =<= SJoin-univ (later \lam {b} |b|<=1 => A.c*-square <=∘ pmap A.norm (equation.cRing {
+    (ExUpperRealLattice.SJoin-square inhabitted =<= SJoin-univ (later \lam {b} |b|<=1 => A.c*-square <=∘ pmap A.norm (equation.pseudoCRing {
       inv (A.toRealAlgebra.*c-comm-left {a.1} {b} {a.1 A.*r b}) *> A.toRealAlgebra.*c-comm-right *> pmap (_ *) (inv A.toRealAlgebra.*c-assoc),
       inv (A.toRealAlgebra.*c-comm-left {a.1} {b} {a.2 * b}) *> A.toRealAlgebra.*c-comm-right *> pmap (_ *) A.toRealAlgebra.*c-comm-left
     }) =<= A.norm_*_<= <=∘ <=_* <=-refl |b|<=1 <=∘ ExUpperRealSemigroup.ide-right norm>=0 =<= SJoin-cond |b|<=1 <=∘ join-right))

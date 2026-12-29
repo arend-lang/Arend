@@ -1,0 +1,187 @@
+{- | The solver model for pseudorings.
+ -
+ -   * {IntUnitRing}: the ring `ℤ × R` obtained from a pseudoring `R` by adjoining a unit.
+ -   * {PseudoRingSolverModel}: the model for `R`, which is obtained from the model for the ring `ℤ × R`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Ring.RingHom
+\import Algebra.Semiring
+\import Algebra.Solver
+\import Algebra.Solver.Monoid
+\import Algebra.Solver.Ring
+\import Algebra.Solver.Semiring
+\import Arith.Fin.Order
+\import Arith.Int
+\import Data.Array(Big, map \as arrayMap)
+\import Data.List
+\import Function.Meta
+\import Order.Lexicographical
+\import Paths
+\import Paths.Meta
+\open SemiringSolverModel(NF,multiply,remove0,collapse)
+
+-- | The ring obtained from a pseudoring by adjoining a unit.
+\func IntUnitRing (R : PseudoRing) : Ring (\Sigma Int R) \cowith
+  | zro => (0, 0)
+  | + s t => (s.1 + t.1, s.2 + t.2)
+  | zro-left => ext (zro-left, zro-left)
+  | +-assoc => ext (+-assoc, +-assoc)
+  | +-comm => ext (+-comm, +-comm)
+  | negative s => (negative s.1, negative s.2)
+  | negative-left => ext (negative-left, negative-left)
+  | ide => (1, 0)
+  | * s t => (s.1 * t.1, s.1 R.*i t.2 + t.1 R.*i s.2 + s.2 * t.2)
+  | ide-left {s} => ext (ide-left, pmap2 (+) (pmap2 (+) zro-left *i_zro *> zro-right) R.zro_*-left *> zro-right)
+  | ide-right {s} => ext (ide-right, pmap2 (+) (pmap2 (+) *i_zro zro-left *> zro-left) R.zro_*-right *> zro-right)
+  | *-assoc {s} {t} {r} => ext (*-assoc, rewrite (R.*i-ldistr, R.*i-ldistr, R.*i-ldistr, R.*i-ldistr, R.ldistr, R.ldistr, R.rdistr, R.rdistr, R.*-assoc, R.*i-assoc, R.*i-assoc, inv *i-comm-left, inv *i-comm-left, inv *i-comm-right, inv *i-comm-right) $
+      equation.abGroup {*i-swap {_} {r.1} {s.1}, *i-swap {_} {r.1} {t.1}})
+  | ldistr => ext (ldistr, rewrite (R.*i-ldistr, R.*i-rdistr, R.ldistr) equation.abGroup)
+  | rdistr => ext (rdistr, rewrite (R.*i-ldistr, R.*i-rdistr, R.rdistr) equation.abGroup)
+  \where {
+    \lemma *i_zro {A : AbGroup} {n : Int} : n A.*i 0 = 0 \elim n
+      | pos n => A.*n_zro
+      | neg n => pmap (n A.*n) A.negative_zro *> A.*n_zro
+
+    \lemma *i-comm-left {R : PseudoRing} {n : Int} {x y : R} : n R.*i (x * y) = (n R.*i x) * y
+      => inv $ AddGroupHom.func-*i {*-addGroupHom-right {R} {y}}
+
+    \lemma *i-comm-right {R : PseudoRing} {n : Int} {x y : R} : n R.*i (x * y) = x * (n R.*i y)
+      => inv $ AddGroupHom.func-*i {*-addGroupHom-left {R} {x}}
+
+    \lemma *i-swap {A : AbGroup} {n m : Int} {x : A} : n A.*i (m A.*i x) = m A.*i (n A.*i x)
+      => inv A.*i-assoc *> pmap (A.*i x) IntRing.*-comm *> A.*i-assoc
+  }
+
+\func PseudoRingSolverModel (R : PseudoRing) : SolverModel R \cowith
+  | Term => Term
+  | NF => NF Int
+  | normalize => normalize
+  | interpret env => interpret env
+  | interpretNF env => interpretNF env
+  | interpretNF-consistent {_} {env} {t} => inv (interpretNF-char env _) *> pmap __.2 (RingSolverModel (IntUnitRing R)).interpretNF-consistent *> pmap __.2 (interpret-char env t)
+  \where {
+    \data Term (n : Nat)
+      | var (Fin n)
+      | :zro
+      | :negative (Term n)
+      | \infixl 6 :_+ (t s : Term n)
+      | \infixl 7 :* (t s : Term n)
+
+    \func toRingTerm {n : Nat} (t : Term n) : RingSolverModel.Term Int n \elim t
+      | var v => RingSolverModel.var v
+      | :zro => RingSolverModel.:zro
+      | :negative t => RingSolverModel.:negative (toRingTerm t)
+      | t :_+ s => toRingTerm t RingSolverModel.:_+ toRingTerm s
+      | t :* s => toRingTerm t RingSolverModel.:* toRingTerm s
+
+    \func normalize {n : Nat} (t : Term n) : NF Int n
+      => RingSolverModel.normalize (toRingTerm t)
+
+    \func interpret (env : Array R) (t : Term env.len) : R \elim t
+      | var v => env v
+      | :zro => 0
+      | :negative t => negative (interpret env t)
+      | t :_+ s => interpret env t + interpret env s
+      | t :* s => interpret env t * interpret env s
+
+    -- | The product of a non-empty list. The empty list is interpreted as `0`, which is the component of the unit of {IntUnitRing} in `R`.
+    \func product (env : Array R) (l : List (Fin env.len)) : R \elim l
+      | nil => 0
+      | v :: nil => env v
+      | v :: l => env v * product env l
+
+    -- | The multiplication by an integer, which reduces to the argument if the integer is `1`.
+    \func scale {A : AddGroup} (c : Int) (a : A) : A \elim c
+      | 1 => a
+      | pos n => n A.*n a
+      | neg 1 => negative a
+      | neg (suc _ \as n) => negative (n A.*n a)
+
+    \func interpretNF' (env : Array R) (l : NF Int env.len) : R \elim l
+      | nil => 0
+      | x :: nil => scale x.2 (product env x.1)
+      | x :: l => scale x.2 (product env x.1) + interpretNF' env l
+
+    \func interpretNF (env : Array R) (l : NF Int env.len) : R
+      => interpretNF' env (remove0 (collapse (Sort.RedBlack.sort l)))
+
+    -- | The environment in {IntUnitRing}.
+    \func unitEnv (env : Array R) : Array (IntUnitRing R) env.len
+      => \lam j => (0, env j)
+
+    \lemma interpret-char (env : Array R) (t : Term env.len) : RingSolverModel.interpret {IntUnitRing R} (unitEnv env) (toRingTerm t) = (0, interpret env t) \elim t
+      | var v => idp
+      | :zro => idp
+      | :negative t => pmap (negative {IntUnitRing R}) (interpret-char env t)
+      | t :_+ s => pmap2 (+ {IntUnitRing R}) (interpret-char env t) (interpret-char env s)
+      | t :* s => pmap2 (* {IntUnitRing R}) (interpret-char env t) (interpret-char env s) *> ext (idp, unit-mul)
+
+    \lemma unit-mul {x y : R} : 0 R.*i y + 0 R.*i x + x * y = x * y
+      => pmap (+ _) zro-left *> zro-left
+
+    \lemma product-fst (env : Array R) (v : Fin env.len) (l : List (Fin env.len)) : (MonoidSolverModel.interpretNF {IntUnitRing R} (unitEnv env) (v :: l)).1 = 0 \elim l
+      | nil => idp
+      | w :: l => IntRing.zro_*-left
+
+    \lemma product-char (env : Array R) (l : List (Fin env.len)) : (MonoidSolverModel.interpretNF {IntUnitRing R} (unitEnv env) l).2 = product env l \elim l
+      | nil => idp
+      | v :: nil => idp
+      | v :: w :: l => pmap (\lam n => 0 + n R.*i env v + env v * _) (product-fst env w l) *> unit-mul {R} {env v} {_} *> pmap (env v *) (product-char env (w :: l))
+
+    \func sndHom : AddGroupHom (IntUnitRing R) R \cowith
+      | func s => s.2
+      | func-+ => idp
+
+    \lemma scale-char {S : Ring} {c : Int} {a : S} : S.intCoef c * a = scale c a \elim c
+      | 0 => S.natCoef_*_*n
+      | 1 => S.natCoef_*_*n *> zro-left
+      | pos (suc (suc n)) => S.natCoef_*_*n
+      | neg 1 => S.negative_*-left *> pmap negative (S.natCoef_*_*n *> zro-left)
+      | neg (suc (suc n)) => S.negative_*-left *> pmap negative S.natCoef_*_*n
+
+    \lemma func-scale {A B : AddGroup} (f : AddGroupHom A B) {c : Int} {a : A} : f (scale c a) = scale c (f a) \elim c
+      | 0 => f.func-*n {0} {a}
+      | 1 => idp
+      | pos (suc (suc n)) => f.func-*n {suc (suc n)} {a}
+      | neg 1 => f.func-negative
+      | neg (suc (suc n)) => f.func-negative *> pmap negative (f.func-*n {suc (suc n)} {a})
+
+    \lemma mulCoef-char (env : Array R) {c : Int} {l : List (Fin env.len)} : (RingSolverModel.ringMulCoef {IntUnitRing R} {unitEnv env} c l).2 = scale c (product env l)
+      => pmap __.2 (RingSolverModel.ringMulCoef-correct *> (RingSolverModel.RingData (unitEnv env)).mulCoef-consistent *> pmap (* _) (inv RingSolverModel.intCoef-correct) *> scale-char) *> func-scale sndHom *> pmap (scale c) (product-char env l)
+
+    \lemma interpretNF'-char (env : Array R) (l : NF Int env.len) : (RingSolverModel.ringInterpretNF' {IntUnitRing R} {unitEnv env} l).2 = interpretNF' env l \elim l
+      | nil => idp
+      | x :: nil => mulCoef-char env
+      | x :: y :: l => pmap2 (+) (mulCoef-char env) (interpretNF'-char env (y :: l))
+
+    \lemma interpretNF-char (env : Array R) (l : NF Int env.len) : (RingSolverModel.ringInterpretNF {IntUnitRing R} (unitEnv env) l).2 = interpretNF env l
+      => interpretNF'-char env _
+
+    \lemma toUnit {env : Array R} {t s : Term env.len} (p : interpret env t = interpret env s)
+      : RingSolverModel.interpret {IntUnitRing R} (unitEnv env) (toRingTerm t) = RingSolverModel.interpret (unitEnv env) (toRingTerm s)
+      => interpret-char env t *> pmap {R} {IntUnitRing R} (0, __) p *> inv (interpret-char env s)
+
+    \lemma interpretNF_minus (env : Array R) (t s : Term env.len) : interpretNF env (normalize (t :_+ :negative s)) = interpret env t - interpret env s
+      => (PseudoRingSolverModel R).interpretNF-consistent {_} {env} {t :_+ :negative s}
+
+    \lemma terms-equality (env : Array R) (t s : Term env.len) (p : interpretNF env (normalize (t :_+ :negative s)) = 0) : interpret env t = interpret env s
+      => R.fromZero $ inv (interpretNF_minus env t s) *> p
+
+    \lemma terms-equality-conv (env : Array R) (t s : Term env.len) (p : interpret env t = interpret env s) : interpretNF env (normalize (t :_+ :negative s)) = 0
+      => interpretNF_minus env t s *> R.toZero p
+
+    -- | The terms of axioms in {IntUnitRing}.
+    \func unitAxioms {env : Array R} (l : Array (\Sigma (NF Int env.len) (t s : Term env.len) (interpret env t = interpret env s)))
+      : Array (\Sigma (NF Int env.len) (t s : RingSolverModel.Term Int env.len) (RingSolverModel.interpret {IntUnitRing R} (unitEnv env) t = RingSolverModel.interpret (unitEnv env) s)) l.len
+      => \lam j => ((l j).1, toRingTerm (l j).2, toRingTerm (l j).3, toUnit (l j).4)
+
+    \lemma apply-axioms (env : Array R) (l : Array (\Sigma (NF Int env.len) (t s : Term env.len) (p : interpret env t = interpret env s))) (add : NF Int env.len)
+      : interpretNF env (Big (++) add (arrayMap (\lam s => multiply s.1 (normalize (s.2 :_+ :negative s.3))) l)) = interpretNF' env add
+      => inv (interpretNF-char env _) *> pmap __.2 (RingSolverModel.apply-axioms (unitEnv env) (unitAxioms l) add) *> interpretNF'-char env add
+  }
