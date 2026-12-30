@@ -1,0 +1,206 @@
+{- | Flat sections of local systems on simply connected spaces.
+ -
+ -   * {IsLocallyPathConnected}: for every Cauchy cover `C`, there are Cauchy-many sets such that any two points of such a set are joined by a path in a member of `C`.
+ -     Open subspaces ({locallyPathConnected-open}) and spaces that are covered by such open subspaces ({locallyPathConnected-local}) have this property;
+ -     convex sets are in {Analysis.ConvexSimplyConnected}.
+ -   * {simplyConnected-flatSection}: if `M` is simply connected and locally path-connected, then every element of a fibre of a local system on `M`
+ -     extends to a global flat section. It is unique by {flatAlong-unique}.
+ -     The value of the section at `x` is obtained by transporting the element along a path to `x` ({Transports}).
+ -     It does not depend on the path by {homotopy-extension} ({transports-unique}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.LocalSystem
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Connected
+\import Topology.NormedAbGroup.Real.HomotopyExtension
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedAbGroup.Real.PathHomotopy
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.TopSpace
+\open Set
+
+-- | Points of {M} that are close to each other are joined by small paths.
+\type IsLocallyPathConnected (M : CoverSpace) : \Prop
+  => \Pi {C : Set (Set M)} -> isCauchy C -> isCauchy (IsJoinedIn C)
+
+-- | Any two points of {V} are joined by a path in some member of {C}.
+\type IsJoinedIn {M : CoverSpace} (C : Set (Set M)) (V : Set M) : \Prop
+  => ∃ (U : C) (\Pi {x y : M} -> V x -> V y -> ∃ (f : CoverMap (IntervalSpace 0 1) M) (f IntLeft = x) (f IntRight = y) (\Pi (t : IntervalSpace 0 1) -> U (f t)))
+
+-- | A space is locally path-connected if the elements of a Cauchy cover by open sets are.
+\lemma locallyPathConnected-local {M : CoverSpace} {D : Set (Set M)} (Dc : isCauchy D) (Do : ∀ {W : D} (isOpen W)) (h : \Pi {W : Set M} (DW : D W) -> IsLocallyPathConnected (OpenCoverSpace (Do DW))) : IsLocallyPathConnected M
+  => \lam {C} Cc => cauchy-glue-open Dc Do \lam {W} DW => cauchy-subset {OpenCoverSpace (Do DW)} {IsJoinedIn {OpenCoverSpace (Do DW)} _} (h DW $ CoverMap.func-cover {OpenCoverSpace.func (Do DW)} Cc) \lam {V} (inP (_, inP (U,CU,idp), g)) => later $
+      inP (extend V, inP (U, CU, \lam {x} {y} (Wx,Vx) (Wy,Vy) => \case g Vx Vy \with {
+        | inP (f,f0,f1,fU) => inP (OpenCoverSpace.func (Do DW) CoverMap.∘ f, pmap __.1 f0, pmap __.1 f1, fU)
+      }), <=-refl)
+
+-- | Open subspaces of locally path-connected spaces are locally path-connected.
+\lemma locallyPathConnected-open {M : CoverSpace} (Ml : IsLocallyPathConnected M) {U : Set M} (Uo : isOpen U) : IsLocallyPathConnected (OpenCoverSpace Uo)
+  => \lam {C} Cc => cauchy-glue* {OpenCoverSpace Uo} {_} {IsJoinedIn {OpenCoverSpace Uo} C}
+      (OpenCoverSpace.makeBasicCover {M} {U} $ byRight $ OpenCoverSpace.regular-closure-extends (OpenCoverSpace.regular-closure-extends (OpenCoverSpace.regular-closure idp) idp) idp)
+      \lam {_} (inP (V, inP (V', inP (_,idp,V'<=<U), V<=<V'), idp)) =>
+        \have Dc : isCauchy {M} (\lam S => ∃ (W : C) (\Pi {x : M} (V'x : V' x) -> S x -> W (x, <=<_<= V'<=<U V'x)))
+               => cauchy-subset (unfolds in CoverMap.func-cover {openCover-restrict Uo V'<=<U} Cc) \lam {S} (inP (_, inP (W,CW,idp), q)) => later $ inP (W, CW, \lam {x} V'x Sx => q {x,V'x} Sx)
+        \in cauchy-subset {OpenCoverSpace Uo} (CoverMap.func-cover {OpenCoverSpace.func Uo} $ Ml $ cauchy-inter Dc (unfolds in V<=<V')) \lam {_} (inP (B, inP (_, inP (S,A,inP (W,CW,q),h,idp), joined), idp)) => later $
+          inP (W, CW, \lam {x} {y} (Vx,Bx) (Vy,By) => \case joined Bx By \with {
+            | inP (f,f0,f1,fSA) =>
+              \have fV' (t : IntervalSpace 0 1) : V' (f t) => h (x.1, (Vx, transport A f0 (fSA IntLeft).2)) (fSA t).2
+              \in inP (openCover-regular-lift {IntervalSpace 0 1} {M} {U} Uo f (\lam t => <=<_<= V'<=<U (fV' t)) (cauchy-top {IntervalSpace 0 1}) \lam _ => inP (V', V'<=<U, \lam {t} _ => fV' t),
+                       ext f0, ext f1, \lam t => q (fV' t) (fSA t).1)
+          })
+
+-- | This property is invariant under isomorphisms.
+\lemma locallyPathConnected-iso {M N : CoverSpace} (Ml : IsLocallyPathConnected M) (f : CoverMap M N) (g : CoverMap N M) (fg : \Pi (y : N) -> f (g y) = y) : IsLocallyPathConnected N
+  => \lam {C} Cc => cauchy-subset (g.func-cover $ Ml $ f.func-cover Cc) \lam {_} (inP (V, inP (_, inP (U,CU,idp), h), idp)) => later $
+      inP (U, CU, \lam {x} {y} Vx Vy => \case h Vx Vy \with {
+        | inP (k,k0,k1,kU) => inP (f CoverMap.∘ k, pmap f k0 *> fg x, pmap f k1 *> fg y, kU)
+      })
+
+-- | The element {b} is obtained from {a} by the transport along some path.
+\type Transports {M : CoverSpace} (F : LocalSystem M) (a b : \Sigma (x : M) (F.Fib x)) : \Prop
+  => ∃ (f : CoverMap (IntervalSpace 0 1) M) (s : \Pi (t : IntervalSpace 0 1) -> F.Fib (f t)) (IsFlatAlong {IntervalSpace 0 1} f F s)
+       ((f IntLeft, s IntLeft) = {\Sigma (x : M) (F.Fib x)} a) ((f IntRight, s IntRight) = {\Sigma (x : M) (F.Fib x)} b)
+  \where {
+    \lemma pair-eq {M : \Set} {Fib : M -> \Set} {x : M} {a b : Fib x} (p : a = b) : (x,a) = {\Sigma (x : M) (Fib x)} (x,b) \elim p
+      | idp => idp
+
+    \lemma pair-transport {M : \Set} {Fib : M -> \Set} {x y : M} (p : x = y) {a : Fib x} : (x,a) = {\Sigma (x : M) (Fib x)} (y, transport Fib p a) \elim p
+      | idp => idp
+
+    \lemma pair-second {M : \Set} {Fib : M -> \Set} {a b : \Sigma (x : M) (Fib x)} (e : a = b) (p : a.1 = b.1) : transport Fib p a.2 = b.2 \elim e
+      | idp => pmap (transport Fib __ a.2) (prop-pi {_} {p} {idp})
+
+    -- | If a flat section over a part of a path agrees with a flat section over the whole path at the beginning, then it does at the end.
+    \lemma part {M : CoverSpace} {F : LocalSystem M} (c : CoverMap (IntervalSpace 0 1) M) {l : \Pi (t : IntervalSpace 0 1) -> F.Fib (c t)} (lf : IsFlatAlong {IntervalSpace 0 1} c F l)
+                (u : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)) (f : CoverMap (IntervalSpace 0 1) M) {s : \Pi (t : IntervalSpace 0 1) -> F.Fib (f t)} (sf : IsFlatAlong {IntervalSpace 0 1} f F s)
+                (p : \Pi (t : IntervalSpace 0 1) -> c (u t) = f t) (e : (c (u IntLeft), l (u IntLeft)) = {\Sigma (x : M) (F.Fib x)} (f IntLeft, s IntLeft))
+      : (c (u IntRight), l (u IntRight)) = {\Sigma (x : M) (F.Fib x)} (f IntRight, s IntRight)
+      => pair-transport (p IntRight) *> pair-eq (flatAlong-unique interval-connected f (flatAlong-transport p (flatAlong-comp u lf)) sf {IntLeft} {IntRight} (pair-second e (p IntLeft)))
+
+    -- | Constant sections over constant paths.
+    \lemma const {M : CoverSpace} {F : LocalSystem M} {x : M} (e : F.Fib x) : IsFlatAlong {IntervalSpace 0 1} (\lam _ => x) F (\lam _ => e)
+      => flatAlong-const {IntervalSpace 0 1} {M} {\lam _ => x} (\lam _ => idp) e
+
+    -- | Every element can be transported along every path.
+    \lemma exists {M : CoverSpace} (F : LocalSystem M) (f : CoverMap (IntervalSpace 0 1) M) (a : \Sigma (x : M) (F.Fib x)) (p : f IntLeft = a.1)
+      : ∃ (s : \Pi (t : IntervalSpace 0 1) -> F.Fib (f t)) (IsFlatAlong {IntervalSpace 0 1} f F s) ((f IntLeft, s IntLeft) = {\Sigma (x : M) (F.Fib x)} a)
+      => \case interval-lift f {F} (transport F.Fib (inv p) a.2) \with {
+        | inP (s,sf,q) => inP (s, sf, Transports.pair-eq q *> inv (pair-transport (inv p)))
+      }
+  }
+
+\lemma transports-refl {M : CoverSpace} {F : LocalSystem M} (a : \Sigma (x : M) (F.Fib x)) : Transports F a a
+  => inP (CoverMap.const {IntervalSpace 0 1} {M} a.1, \lam _ => a.2, Transports.const {M} {F} a.2, idp, idp)
+
+\lemma transports-trans {M : CoverSpace} {F : LocalSystem M} {a b d : \Sigma (x : M) (F.Fib x)} (e : Transports F a b) (e' : Transports F b d) : Transports F a d \elim e, e'
+  | inP (f,s,sf,s0,s1), inP (g,t,tf,t0,t1) =>
+    \let | p : f IntRight = g IntLeft => pmap __.1 s1 *> inv (pmap __.1 t0)
+         | c => concat f g p
+    \in \case Transports.exists F c (f IntLeft, s IntLeft) concat.left \with {
+      | inP (l,lf,l0) =>
+        \let | value (r : IntervalSpace 0 1) : \Sigma (x : M) (F.Fib x) => (c r, l r)
+             | u1 => intervalPath IntLeft third
+             | u2 => intervalPath third third'
+             | u3 => intervalPath third' IntRight
+        \in \have | e1 : value (u1 IntRight) = (f IntRight, s IntRight) => Transports.part c lf u1 f sf first-part $ pmap value (intervalSegment.segment-left {IntLeft} {third}) *> l0
+                  | e2 : value (u2 IntRight) = (f IntRight, s IntRight) => Transports.part c lf u2 (CoverMap.const {IntervalSpace 0 1} {M} (f IntRight)) (Transports.const (s IntRight)) middle-part $
+                          pmap value (intervalSegment.segment-left {third} {third'} *> inv (intervalSegment.segment-right {IntLeft} {third})) *> e1
+                  | e3 : value (u3 IntRight) = (g IntRight, t IntRight) => Transports.part c lf u3 g tf second-part $
+                          pmap value (intervalSegment.segment-left {third'} {IntRight} *> inv (intervalSegment.segment-right {third} {third'})) *> e2 *> s1 *> inv t0
+            \in inP (c, l, lf, l0 *> s0, pmap value (inv $ intervalSegment.segment-right {third'} {IntRight}) *> e3 *> t1)
+    }
+  \where {
+    \open concat-cancel(third)
+
+    \func third' : IntervalSpace 0 1
+      => (Real.fromRat (ratio 2 3), (rat_real_<=.1 rat_<=-dec, rat_real_<=.1 rat_<=-dec))
+
+    \lemma scale1 {c t : Real} (e : c * (3 : Real) = 1) : 0 + (0 + t * (c - 0)) * ((3 : Real) - 0) = t
+      => (equation.cRing : _ = t * (c * (3 : Real))) *> pmap (t *) e *> ide-right
+
+    \lemma scale2 {c t d : Real} (e : c * (3 : Real) = (2 : Real)) (p : d = negative (2 : Real)) : d + (c + t * (1 - c)) * ((1 : Real) - d) = t \elim d, p
+      | _, idp => (equation.cRing : _ = negative (2 : Real) + (c * (3 : Real) + t * ((3 : Real) - c * (3 : Real)))) *> pmap (\lam z => negative (2 : Real) + (z + t * ((3 : Real) - z))) e *> equation.cRing
+
+    \lemma first-part {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} (t : IntervalSpace 0 1) : concat f g p (intervalPath IntLeft third t) = f t
+      => \have | t0 => t.2.1
+               | t1 => t.2.2
+         \in concat.first (linarith : 0 + t.1 * (Real.fromRat (ratio 1 3) - 0) <= Real.fromRat (ratio 2 3)) *> pmap f (clampLine.value {0} {3} {intervalPath IntLeft third t} {t} $ scale1 {Real.fromRat (ratio 1 3)} {t.1} linarith)
+
+    \lemma middle-part {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} (t : IntervalSpace 0 1) : concat f g p (intervalPath third third' t) = f IntRight
+      => \have | t0 => t.2.1
+               | t1 => t.2.2
+         \in concat.first (linarith : Real.fromRat (ratio 1 3) + t.1 * (Real.fromRat (ratio 2 3) - Real.fromRat (ratio 1 3)) <= Real.fromRat (ratio 2 3)) *>
+              pmap f (firstPart.right {intervalPath third third' t} (linarith : Real.fromRat (ratio 1 3) <= Real.fromRat (ratio 1 3) + t.1 * (Real.fromRat (ratio 2 3) - Real.fromRat (ratio 1 3))))
+
+    \lemma second-part {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} (t : IntervalSpace 0 1) : concat f g p (intervalPath third' IntRight t) = g t
+      => \have | t0 => t.2.1
+               | t1 => t.2.2
+         \in concat.second (linarith : Real.fromRat (ratio 1 3) <= Real.fromRat (ratio 2 3) + t.1 * (1 - Real.fromRat (ratio 2 3))) *> pmap g (clampLine.value { -2} {1} {intervalPath third' IntRight t} {t} $ scale2 {Real.fromRat (ratio 2 3)} {t.1} { -2} linarith linarith)
+  }
+
+-- | Transport along homotopic paths gives the same result.
+\lemma transport-homotopic {M : CoverSpace} {F : LocalSystem M} {f g : CoverMap (IntervalSpace 0 1) M} (e : PathHomotopic f g)
+                           {s : \Pi (t : IntervalSpace 0 1) -> F.Fib (f t)} (sf : IsFlatAlong {IntervalSpace 0 1} f F s) {s' : \Pi (t : IntervalSpace 0 1) -> F.Fib (g t)} (sf' : IsFlatAlong {IntervalSpace 0 1} g F s')
+                           (p : (f IntLeft, s IntLeft) = {\Sigma (x : M) (F.Fib x)} (g IntLeft, s' IntLeft)) : (f IntRight, s IntRight) = {\Sigma (x : M) (F.Fib x)} (g IntRight, s' IntRight) \elim e
+  | inP (h,h0,h1,hl,hr) =>
+    \let | I => IntervalSpace 0 1
+         | k : CoverMap (ProductCoverSpace I I) M (\lam q => h (q.2,q.1)) => h CoverMap.∘ ProductCoverSpace.tuple (ProductCoverSpace.proj2 {I} {I}) (ProductCoverSpace.proj1 {I} {I})
+         | row (r : I) : CoverMap I (ProductCoverSpace I I) (\lam t => (r,t)) => ProductCoverSpace.tuple (CoverMap.const {I} {I} r) CoverMap.id
+         | end : CoverMap I (ProductCoverSpace I I) (\lam r => (r,IntRight)) => ProductCoverSpace.tuple CoverMap.id (CoverMap.const {I} {I} IntRight)
+    \in \case homotopy-extension {I} {M} k {F} {\lam r => transport F.Fib (inv (hl r)) (s IntLeft)} (flatAlong-const (\lam r => inv (hl r)) (s IntLeft)) \with {
+      | inP (l,lf,l0) =>
+        \have | start (r : I) : (k (r,IntLeft), l (r,IntLeft)) = {\Sigma (x : M) (F.Fib x)} (f IntLeft, s IntLeft) => Transports.pair-eq (l0 r) *> inv (Transports.pair-transport (inv (hl r)))
+              | e0 : (k (IntLeft,IntRight), l (IntLeft,IntRight)) = {\Sigma (x : M) (F.Fib x)} (f IntRight, s IntRight) => Transports.part (k CoverMap.∘ row IntLeft) {\lam t => l (IntLeft,t)} (flatAlong-comp (row IntLeft) lf) CoverMap.id f sf h0 (start IntLeft)
+              | e1 : (k (IntRight,IntRight), l (IntRight,IntRight)) = {\Sigma (x : M) (F.Fib x)} (g IntRight, s' IntRight) => Transports.part (k CoverMap.∘ row IntRight) {\lam t => l (IntRight,t)} (flatAlong-comp (row IntRight) lf) CoverMap.id g sf' h1 (start IntRight *> p)
+              | e2 : (k (IntRight,IntRight), l (IntRight,IntRight)) = {\Sigma (x : M) (F.Fib x)} (f IntRight, s IntRight) => Transports.part (k CoverMap.∘ end) {\lam r => l (r,IntRight)} (flatAlong-comp end lf) CoverMap.id (CoverMap.const {I} {M} (f IntRight)) (Transports.const (s IntRight)) hr e0
+        \in inv e2 *> e1
+    }
+
+-- | On a simply connected space, transport does not depend on the path.
+\lemma transports-unique {M : CoverSpace} (Mc : IsSimplyConnected M) {F : LocalSystem M} {a : \Sigma (x : M) (F.Fib x)} {x : M} {b b' : F.Fib x} (e : Transports F a (x,b)) (e' : Transports F a (x,b')) : b = b' \elim e, e'
+  | inP (f,s,sf,s0,s1), inP (g,t,tf,t0,t1) =>
+    \have p => transport-homotopic (Mc.2 f g (pmap __.1 (s0 *> inv t0)) (pmap __.1 s1 *> inv (pmap __.1 t1))) sf tf (s0 *> inv t0)
+    \in Transports.pair-second {M} {F.Fib} (inv s1 *> p *> t1) idp
+
+-- | On a simply connected and locally path-connected space, every element of a fibre of a local system extends to a global flat section.
+\lemma simplyConnected-flatSection {M : CoverSpace} (Mc : IsSimplyConnected M) (Ml : IsLocallyPathConnected M) (F : LocalSystem M) {x0 : M} (e : F.Fib x0)
+  : ∃ (s : \Pi (x : M) -> F.Fib x) (IsGlobalFlat F s) (s x0 = e)
+  => \have value (x : M) => transported Mc F e x
+     \in inP (\lam x => (value x).1,
+          cauchy-subset (Ml F.dom-cover) \lam {V} (inP (_, inP (i,idp), h)) => later $ inP (i,
+            \lam {y} Vy => \case h Vy Vy \with { | inP (f,f0,_,fi) => transport (F.dom i) f0 (fi IntLeft) },
+            \lam {t} tf {y} {z} yi zi Vy Vz p => \case h Vy Vz \with {
+              | inP (f,f0,f1,fi) => transports-unique Mc (transports-trans (value y).2 $ inP (f, \lam r => t (f r, fi r), flatAlong-section f tf fi,
+                                      point t f0 *> Transports.pair-eq p, point t f1)) (value z).2
+            }),
+          transports-unique Mc (value x0).2 (transports-refl (x0,e)))
+  \where {
+    \lemma point {M : \Set} {Fib : M -> \Set} {U : Set M} (t : \Pi (x : Total U) -> Fib x.1) {x y : M} (p : x = y) {Ux : U x} {Uy : U y} : (x, t (x,Ux)) = {\Sigma (x : M) (Fib x)} (y, t (y,Uy)) \elim p
+      | idp => idp
+
+    \lemma transported {M : CoverSpace} (Mc : IsSimplyConnected M) (F : LocalSystem M) {x0 : M} (e : F.Fib x0) (x : M) : \Sigma (b : F.Fib x) (Transports F (x0,e) (x,b)) \level \lam b b' => ext (transports-unique Mc b.2 b'.2)
+      => TruncP.remove (\lam b b' => ext (transports-unique Mc b.2 b'.2)) \case pathConnected-path Mc.1 x0 x \return ∃ (b : F.Fib x) (Transports F (x0,e) (x,b)) \with {
+        | inP (f,f0,f1) => \case Transports.exists F f (x0,e) f0 \with {
+          | inP (s,sf,s0) => inP (transport F.Fib f1 (s IntRight), inP (f, s, sf, s0, Transports.pair-transport {M} {F.Fib} f1))
+        }
+      }
+  }

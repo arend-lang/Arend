@@ -1,0 +1,247 @@
+{- | Simply connected cover spaces.
+ -
+ -   {IsSimplyConnected} `M`: any two points are joined by a path, and any two paths with the same end points are homotopic relative to them.
+ -
+ -   * {simplyConnected-based}: it is enough to consider paths that start at a fixed point.
+ -   * {simplyConnected-retract}: a retract of a simply connected space is simply connected; in particular, this property is invariant under isomorphisms.
+ -   * {contraction-simplyConnected}: a space with a contraction to a point is simply connected.
+ -     The contraction maps a homotopy of paths in the square `[0,1] × [0,1]` to a homotopy between a path and
+ -     a path that goes along the contraction to the centre, stays there, and goes back along the contraction. The latter depends only on the end points.
+ -   * {simplyConnected-union}: the union of two simply connected open sets with an inhabited path-connected intersection is simply connected.
+ -     Let `z` be a point of the intersection. The proof shows that every path from `z` to a point of either set is homotopic to a path in this set.
+ -     This property of the restriction of a path to `[0,b]` passes between close values of `b`.
+ -   * Convex sets are in {Analysis.ConvexSimplyConnected}, and spheres are in {Geometry.Manifold.SphereConnected}.
+ -   * Flat sections of local systems on simply connected spaces are in {Topology.NormedAbGroup.Real.Monodromy}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.SegmentMap
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.NormedAbGroup.Real.Connected
+\import Topology.NormedAbGroup.Real.Functions
+\import Topology.NormedAbGroup.Real.HomotopyExtension
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedAbGroup.Real.PathHomotopy
+\import Topology.TopRing.Real
+\import Topology.TopSpace
+\open Set
+
+-- | {M} is simply connected: it is path-connected, and paths with the same end points are homotopic.
+\type IsSimplyConnected (M : CoverSpace) : \Prop
+  => \Sigma (IsPathConnected M) (\Pi (f g : CoverMap (IntervalSpace 0 1) M) -> f IntLeft = g IntLeft -> f IntRight = g IntRight -> PathHomotopic f g)
+
+\lemma simplyConnected-connected {M : CoverSpace} (Mc : IsSimplyConnected M) : IsConnected M
+  => pathConnected-connected Mc.1
+
+-- | Points of a path-connected space are joined by cover maps.
+\lemma pathConnected-path {M : CoverSpace} (Mc : IsPathConnected M) (x y : M) : ∃ (f : CoverMap (IntervalSpace 0 1) M) (f IntLeft = x) (f IntRight = y)
+  => \case Mc x y \with {
+    | inP (f,p,q) => inP (\new CoverMap { | func => f | func-cover => f.func-cover }, p, q)
+  }
+
+-- | A space is path-connected if every point is joined to a fixed point {z}.
+\lemma pathConnected-star {M : CoverSpace} (z : M) (h : \Pi (x : M) -> ∃ (f : CoverMap (IntervalSpace 0 1) M) (f IntLeft = z) (f IntRight = x)) : IsPathConnected M
+  => \lam x y => \case h x, h y \with {
+    | inP (f,f0,f1), inP (g,g0,g1) =>
+      \let | f' => f CoverMap.∘ intervalPath IntRight IntLeft
+           | q : f' IntRight = g IntLeft => concat-cancel.rev-left {M} {f} *> f0 *> inv g0
+      \in inP (concat f' g q, concat.left {M} {f'} {g} {q} *> pmap f (SegmentMap.segment-left {intervalSegment} {IntRight} {IntLeft}) *> f1, concat.right {M} {f'} {g} {q} *> g1)
+  }
+
+-- | It is enough to consider paths that start at a fixed point.
+\lemma simplyConnected-based {M : CoverSpace} (Mc : IsPathConnected M) (z : M)
+                             (h : \Pi (f g : CoverMap (IntervalSpace 0 1) M) -> f IntLeft = z -> g IntLeft = z -> f IntRight = g IntRight -> PathHomotopic f g) : IsSimplyConnected M
+  => (Mc, \lam f g p q => \case pathConnected-path Mc z (f IntLeft) \with {
+    | inP (k,k0,k1) => concat-cancel {M} {k} {f} {g} {k1} {k1 *> p} $ h _ _ (concat.left *> k0) (concat.left *> k0) (concat.right *> q *> inv concat.right)
+  })
+
+-- | A retract of a simply connected space is simply connected.
+\lemma simplyConnected-retract {M N : CoverSpace} (Mc : IsSimplyConnected M) (f : CoverMap M N) (g : CoverMap N M) (fg : \Pi (y : N) -> f (g y) = y) : IsSimplyConnected N
+  => (\lam x y => \case pathConnected-path Mc.1 (g x) (g y) \with {
+        | inP (k,k0,k1) => inP (f CoverMap.∘ k, pmap f k0 *> fg x, pmap f k1 *> fg y)
+      },
+      \lam k k' p q => homotopic-trans {N} {k} {f CoverMap.∘ (g CoverMap.∘ k)} (homotopic-eq \lam t => inv (fg _)) $
+                       homotopic-trans {N} {_} {f CoverMap.∘ (g CoverMap.∘ k')} (homotopic-image f $ Mc.2 (g CoverMap.∘ k) (g CoverMap.∘ k') (pmap g p) (pmap g q)) (homotopic-eq \lam t => fg _))
+
+-- | A space with a contraction to a point is path-connected.
+\lemma contraction-pathConnected {M : CoverSpace} (c : CoverMap (ProductCoverSpace M (IntervalSpace 0 1)) M) {x0 : M} (c0 : \Pi (x : M) -> c (x,IntLeft) = x0) (c1 : \Pi (x : M) -> c (x,IntRight) = x) : IsPathConnected M
+  => pathConnected-star x0 \lam x => inP (homotopy-extension.path c x, c0 x, c1 x)
+
+-- | A space with a contraction to a point is simply connected.
+\lemma contraction-simplyConnected {M : CoverSpace} (c : CoverMap (ProductCoverSpace M (IntervalSpace 0 1)) M) {x0 : M} (c0 : \Pi (x : M) -> c (x,IntLeft) = x0) (c1 : \Pi (x : M) -> c (x,IntRight) = x) : IsSimplyConnected M
+  => (contraction-pathConnected c c0 c1, \lam f g p q =>
+      homotopic-trans (around c c1 f) $ homotopic-trans {M} {_} {detour c g} (homotopic-eq (detour-eq c c0 p q)) $ homotopic-inv (around c c1 g))
+  \where {
+    -- | The path parameter: it moves from `0` to `1` on `[2/5,3/5]`.
+    \func along : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)
+      => clampLine -2 3
+
+    -- | The contraction parameter: it goes from `1` to `0` on `[0,1/5]` and back on `[4/5,1]`.
+    \func level : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)
+      => intervalMax CoverMap.∘ ProductCoverSpace.tuple (clampLine 1 -4) (clampLine -4 1)
+      \where {
+        \func intervalMax : CoverMap (ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)) (IntervalSpace 0 1) (\lam p => (p.1.1 ∨ p.2.1, (p.1.2.1 <=∘ join-left, join-univ p.1.2.2 p.2.2.2)))
+          => CoverTransfer-univ {ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)} {RealTopLModule} {Total (ClosedInterval 0 1)} (\lam (p : \Sigma (IntervalSpace 0 1) (IntervalSpace 0 1)) => (p.1.1 ∨ p.2.1, (p.1.2.1 <=∘ join-left, join-univ p.1.2.2 p.2.2.2))) (\lam (t : Total (ClosedInterval 0 1)) => t.1) $
+              real-join-uniform CoverMap.∘ ProductCoverSpace.prod (intervalInc 0 1) (intervalInc 0 1)
+
+        \lemma left : level IntLeft = IntRight
+          => ext $ pmap (\lam (z : IntervalSpace 0 1) => z.1 ∨ _) (clampLine.clamp-right linarith) *> RealAbGroup.join-comm *> RealAbGroup.join_<= (clampLine -4 1 IntLeft).2.2
+
+        \lemma right : level IntRight = IntRight
+          => ext $ pmap (\lam (z : IntervalSpace 0 1) => _ ∨ z.1) (clampLine.clamp-right linarith) *> RealAbGroup.join_<= (clampLine 1 -4 IntRight).2.2
+
+        \lemma middle {t : IntervalSpace 0 1} (l : Real.fromRat (ratio 1 5) <= t.1) (r : t.1 <= Real.fromRat (ratio 4 5)) : level t = IntLeft
+          => ext $ pmap2 (\lam (y z : IntervalSpace 0 1) => y.1 ∨ z.1) (clampLine.clamp-left linarith) (clampLine.clamp-left linarith) *> RealAbGroup.join_<= <=-refl
+      }
+
+    \lemma along-left {t : IntervalSpace 0 1} (l : t.1 <= Real.fromRat (ratio 2 5)) : along t = IntLeft
+      => clampLine.clamp-left linarith
+
+    \lemma along-right {t : IntervalSpace 0 1} (r : Real.fromRat (ratio 3 5) <= t.1) : along t = IntRight
+      => clampLine.clamp-right linarith
+
+    -- | The path that goes along the contraction to the centre and back.
+    \func detour {M : CoverSpace} (c : CoverMap (ProductCoverSpace M (IntervalSpace 0 1)) M) (f : CoverMap (IntervalSpace 0 1) M) : CoverMap (IntervalSpace 0 1) M
+      => c CoverMap.∘ ProductCoverSpace.tuple (f CoverMap.∘ along) level
+
+    -- | It depends only on the end points.
+    \lemma detour-eq {M : CoverSpace} (c : CoverMap (ProductCoverSpace M (IntervalSpace 0 1)) M) {x0 : M} (c0 : \Pi (x : M) -> c (x,IntLeft) = x0)
+                     {f g : CoverMap (IntervalSpace 0 1) M} (p : f IntLeft = g IntLeft) (q : f IntRight = g IntRight) (t : IntervalSpace 0 1) : detour c f t = detour c g t
+      => \have middle (l : Real.fromRat (ratio 1 5) <= t.1) (r : t.1 <= Real.fromRat (ratio 4 5)) : detour c f t = detour c g t
+                => pmap (\lam s => c (f (along t), s)) (level.middle l r) *> c0 _ *> inv (pmap (\lam s => c (g (along t), s)) (level.middle l r) *> c0 _)
+         \in \case real-located {t.1} {ratio 1 5} {ratio 2 5} (rat_real_<.1 idp), real-located {t.1} {ratio 3 5} {ratio 4 5} (rat_real_<.1 idp) \with {
+           | byRight l, _ => pmap (\lam x => c (x, level t)) $ pmap f (along-left (<=-less l)) *> p *> inv (pmap g (along-left (<=-less l)))
+           | _, byLeft r => pmap (\lam x => c (x, level t)) $ pmap f (along-right (<=-less r)) *> q *> inv (pmap g (along-right (<=-less r)))
+           | byLeft l, byRight r => middle (<=-less l) (<=-less r)
+         }
+
+    \lemma around {M : CoverSpace} (c : CoverMap (ProductCoverSpace M (IntervalSpace 0 1)) M) (c1 : \Pi (x : M) -> c (x,IntRight) = x) (f : CoverMap (IntervalSpace 0 1) M) : PathHomotopic f (detour c f)
+      => \let | I => IntervalSpace 0 1
+              | p1 : CoverMap (ProductCoverSpace I I) I __.1 => ProductCoverSpace.proj1 {I} {I}
+              | p2 : CoverMap (ProductCoverSpace I I) I __.2 => ProductCoverSpace.proj2 {I} {I}
+              | move (u v : CoverMap I I) : CoverMap (ProductCoverSpace I I) I (\lam q => intervalSegment.segment ((u q.1, v q.1), q.2))
+                  => intervalSegment.segment CoverMap.∘ ProductCoverSpace.tuple {ProductCoverSpace I I} {I} (ProductCoverSpace.tuple (u CoverMap.∘ p1) (v CoverMap.∘ p1)) p2
+              | const1 : CoverMap I I => CoverMap.const {I} {I} IntRight
+              | h => c CoverMap.∘ ProductCoverSpace.tuple (f CoverMap.∘ move CoverMap.id along) (move const1 level)
+              | a0 : along IntLeft = IntLeft => along-left {IntLeft} (rat_real_<=.1 rat_<=-dec)
+              | a1 : along IntRight = IntRight => along-right {IntRight} (rat_real_<=.1 rat_<=-dec)
+         \in inP (h,
+              \lam t => pmap2 (\lam x s => c (f x, s)) (intervalSegment.segment-left {t} {along t}) (intervalSegment.segment-left {IntRight} {level t}) *> c1 (f t),
+              \lam t => pmap2 (\lam x s => c (f x, s)) (intervalSegment.segment-right {t} {along t}) (intervalSegment.segment-right {IntRight} {level t}),
+              \lam s => pmap2 (\lam x r => c (f x, r)) (pmap (\lam z => intervalSegment.segment ((IntLeft,z),s)) a0 *> reparam-homotopic.segment-const)
+                                                       (pmap (\lam z => intervalSegment.segment ((IntRight,z),s)) level.left *> reparam-homotopic.segment-const) *> c1 _,
+              \lam s => pmap2 (\lam x r => c (f x, r)) (pmap (\lam z => intervalSegment.segment ((IntRight,z),s)) a1 *> reparam-homotopic.segment-const)
+                                                       (pmap (\lam z => intervalSegment.segment ((IntRight,z),s)) level.right *> reparam-homotopic.segment-const) *> c1 _)
+  }
+
+-- | The union of two path-connected open sets with an inhabited intersection is path-connected.
+\lemma pathConnected-union {M : CoverSpace} {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (UV : isCauchy {M} \lam W => (W = U) || (W = V))
+                           (Uc : IsPathConnected (OpenCoverSpace Uo)) (Vc : IsPathConnected (OpenCoverSpace Vo)) (m : ∃ (U ∧ V)) : IsPathConnected M \elim m
+  | inP (z,(Uz,Vz)) => pathConnected-star z \lam x => \case cauchy-cover UV x \with {
+    | inP (_, byLeft idp, Ux) => \case pathConnected-path Uc (z,Uz) (x,Ux) \with {
+      | inP (f,f0,f1) => inP (OpenCoverSpace.func Uo CoverMap.∘ f, pmap __.1 f0, pmap __.1 f1)
+    }
+    | inP (_, byRight idp, Vx) => \case pathConnected-path Vc (z,Vz) (x,Vx) \with {
+      | inP (f,f0,f1) => inP (OpenCoverSpace.func Vo CoverMap.∘ f, pmap __.1 f0, pmap __.1 f1)
+    }
+  }
+
+-- | The union of two simply connected open sets with an inhabited path-connected intersection is simply connected.
+\lemma simplyConnected-union {M : CoverSpace} {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (UV : isCauchy {M} \lam W => (W = U) || (W = V))
+                             (Us : IsSimplyConnected (OpenCoverSpace Uo)) (Vs : IsSimplyConnected (OpenCoverSpace Vo))
+                             (UVc : IsPathConnected (OpenCoverSpace (open-inter Uo Vo))) (m : ∃ (U ∧ V)) : IsSimplyConnected M \elim m
+  | inP (z,(Uz,Vz)) => simplyConnected-based (pathConnected-union Uo Vo UV Us.1 Vs.1 $ inP (z,(Uz,Vz))) z \lam f g f0 g0 p =>
+      \have | ff => inBoth Uo Vo UV Us Vs UVc Uz Vz f f0
+            | gg => inBoth Uo Vo UV Us Vs UVc Uz Vz g g0
+      \in \case cauchy-cover UV (f IntRight) \with {
+        | inP (_, byLeft idp, Ux) => inside-homotopic Uo Us (f0 *> inv g0) p (ff.1 Ux) (gg.1 $ transport U p Ux)
+        | inP (_, byRight idp, Vx) => inside-homotopic Vo Vs (f0 *> inv g0) p (ff.2 Vx) (gg.2 $ transport V p Vx)
+      }
+  \where {
+    -- | The path {f} is homotopic to a path in the open set {U}.
+    \type InsideOpen {M : CoverSpace} {U : Set M} (Uo : isOpen U) (f : CoverMap (IntervalSpace 0 1) M) : \Prop
+      => ∃ (g : CoverMap (IntervalSpace 0 1) (OpenCoverSpace Uo)) (PathHomotopic f (OpenCoverSpace.func Uo CoverMap.∘ g))
+
+    \lemma inside-homotopic {M : CoverSpace} {U : Set M} (Uo : isOpen U) (Us : IsSimplyConnected (OpenCoverSpace Uo)) {f g : CoverMap (IntervalSpace 0 1) M}
+                            (p : f IntLeft = g IntLeft) (q : f IntRight = g IntRight) (fi : InsideOpen Uo f) (gi : InsideOpen Uo g) : PathHomotopic f g \elim fi, gi
+      | inP (f',e), inP (g',e') => homotopic-trans {M} {_} {OpenCoverSpace.func Uo CoverMap.∘ f'} e $ homotopic-trans {M} {_} {OpenCoverSpace.func Uo CoverMap.∘ g'} (homotopic-image (OpenCoverSpace.func Uo) $
+          Us.2 f' g' (ext $ inv (homotopic-left e) *> p *> homotopic-left e') (ext $ inv (homotopic-right e) *> q *> homotopic-right e')) (homotopic-inv e')
+
+    -- | A path in {U} between two points of the intersection is homotopic to a path in {V}.
+    \lemma inside-change {M : CoverSpace} {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (Us : IsSimplyConnected (OpenCoverSpace Uo)) {W : Set M} (Wo : isOpen W) (Wc : IsPathConnected (OpenCoverSpace Wo))
+                         (WU : W ⊆ U) (WV : W ⊆ V) {f : CoverMap (IntervalSpace 0 1) M} (W0 : W (f IntLeft)) (W1 : W (f IntRight)) (fi : InsideOpen Uo f) : InsideOpen Vo f
+      => \case pathConnected-path Wc (_,W0) (_,W1) \with {
+        | inP (k,k0,k1) => inP (openCover-inclusion Wo Vo WV CoverMap.∘ k, inside-homotopic Uo Us {f} {OpenCoverSpace.func Vo CoverMap.∘ (openCover-inclusion Wo Vo WV CoverMap.∘ k)} (inv $ pmap __.1 k0) (inv $ pmap __.1 k1) fi $
+            inP (openCover-inclusion Wo Uo WU CoverMap.∘ k, homotopic-eq \lam t => idp))
+      }
+
+    -- | The restriction of a path to `[0,b]`.
+    \func initial {M : CoverSpace} (f : CoverMap (IntervalSpace 0 1) M) (b : IntervalSpace 0 1) : CoverMap (IntervalSpace 0 1) M
+      => f CoverMap.∘ intervalPath IntLeft b
+
+    -- | If a path is homotopic to a path in {U} on `[0,b]`, then it is on `[0,b']` if the points between {b} and {b'} are mapped to {U}.
+    \lemma step {M : CoverSpace} {U : Set M} (Uo : isOpen U) (f : CoverMap (IntervalSpace 0 1) M) {W : Set M} (WU : W <=< U)
+                {c : IntervalSpace 0 1} {delta : Rat} (fW : \Pi {t : IntervalSpace 0 1} -> IntervalBall c delta t -> W (f t))
+                {b b' : IntervalSpace 0 1} (cb : IntervalBall c delta b) (cb' : IntervalBall c delta b') (fi : InsideOpen Uo (initial f b)) : InsideOpen Uo (initial f b') \elim fi
+      | inP (g,e) =>
+        \let | I => IntervalSpace 0 1
+             | u => intervalPath IntLeft b
+             | v => intervalPath b b'
+             | fv (t : I) : W (f (v t)) => fW (IntervalBall.convex {0} {1} {c} {delta} (b.2,cb) (b'.2,cb') t.2.1 t.2.2).2
+             | k : CoverMap I (OpenCoverSpace Uo) (\lam t => (f (v t), <=<_<= WU (fv t))) => openCover-regular-lift {I} {M} {U} Uo (f CoverMap.∘ v) (\lam t => <=<_<= WU (fv t)) (cauchy-top {I}) \lam _ => inP (W, WU, \lam {t} _ => fv t)
+             | inc => OpenCoverSpace.func Uo
+             | u1 : u IntRight = b => intervalSegment.segment-right {IntLeft} {b}
+             | v0 : v IntLeft = b => intervalSegment.segment-left {b} {b'}
+             | gk : g IntRight = k IntLeft => ext $ inv (homotopic-right e) *> pmap f (u1 *> inv v0)
+        \in \have | s1 : PathHomotopic (initial f b') (concat (f CoverMap.∘ u) (f CoverMap.∘ v) (pmap f (u1 *> inv v0)))
+                      => homotopic-inv $ concat-segments f {u} {v} {intervalPath IntLeft b'} (u1 *> inv v0)
+                          (intervalSegment.segment-left {IntLeft} {b'} *> inv (intervalSegment.segment-left {IntLeft} {b})) (intervalSegment.segment-right {IntLeft} {b'} *> inv (intervalSegment.segment-right {b} {b'}))
+                  | s2 : PathHomotopic (concat (f CoverMap.∘ u) (f CoverMap.∘ v) (pmap f (u1 *> inv v0))) (concat (inc CoverMap.∘ g) (inc CoverMap.∘ k) (pmap inc gk))
+                      => concat-homotopic {M} {f CoverMap.∘ u} {inc CoverMap.∘ g} {f CoverMap.∘ v} {inc CoverMap.∘ k} e (homotopic-eq {M} {f CoverMap.∘ v} {inc CoverMap.∘ k} \lam t => idp)
+                  | s3 : PathHomotopic (concat (inc CoverMap.∘ g) (inc CoverMap.∘ k) (pmap inc gk)) (inc CoverMap.∘ concat g k gk)
+                      => homotopic-inv $ homotopic-eq {M} {inc CoverMap.∘ concat g k gk} $ concat.image inc {g} {k} {gk}
+            \in inP (concat g k gk, homotopic-trans {M} {_} {concat (f CoverMap.∘ u) (f CoverMap.∘ v) (pmap f (u1 *> inv v0))} s1 $ homotopic-trans {M} {_} {concat (inc CoverMap.∘ g) (inc CoverMap.∘ k) (pmap inc gk)} s2 s3)
+
+    -- | A path from a point of the intersection to a point of one of the sets is homotopic to a path in this set.
+    \lemma inBoth {M : CoverSpace} {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (UV : isCauchy {M} \lam W => (W = U) || (W = V))
+                  (Us : IsSimplyConnected (OpenCoverSpace Uo)) (Vs : IsSimplyConnected (OpenCoverSpace Vo)) (UVc : IsPathConnected (OpenCoverSpace (open-inter Uo Vo)))
+                  {z : M} (Uz : U z) (Vz : V z) (f : CoverMap (IntervalSpace 0 1) M) (f0 : f IntLeft = z) : \Sigma (U (f IntRight) -> InsideOpen Uo f) (V (f IntRight) -> InsideOpen Vo f)
+      => \let | I => IntervalSpace 0 1
+              | le01 : (0 : Real) <= 1 => <=-less RealAbGroup.zro<ide
+              | P (b : I) : \Prop => \Sigma (U (f b) -> InsideOpen Uo (initial f b)) (V (f b) -> InsideOpen Vo (initial f b))
+              | start (b : I) : initial f b IntLeft = z => pmap f (intervalSegment.segment-left {IntLeft} {b}) *> f0
+              | end (b : I) : initial f b IntRight = f b => pmap f (intervalSegment.segment-right {IntLeft} {b})
+              | UVo => open-inter Uo Vo
+              | fromU {b : I} (Ub : U (f b)) (i : InsideOpen Uo (initial f b)) : P b => (\lam _ => i, \lam Vb => inside-change Uo Vo Us UVo UVc (\lam {x} (s : \Sigma (U x) (V x)) => s.1) (\lam {x} (s : \Sigma (U x) (V x)) => s.2) (transportInv U (start b) Uz, transportInv V (start b) Vz) (transportInv U (end b) Ub, transportInv V (end b) Vb) i)
+              | fromV {b : I} (Vb : V (f b)) (i : InsideOpen Vo (initial f b)) : P b => (\lam Ub => inside-change Vo Uo Vs UVo UVc (\lam {x} (s : \Sigma (U x) (V x)) => s.2) (\lam {x} (s : \Sigma (U x) (V x)) => s.1) (transportInv U (start b) Uz, transportInv V (start b) Vz) (transportInv U (end b) Ub, transportInv V (end b) Vb) i, \lam _ => i)
+              | const {W : Set M} (Wo : isOpen W) (Wz : W z) : InsideOpen Wo (initial f IntLeft) => inP (CoverMap.const {I} {OpenCoverSpace Wo} (z,Wz), homotopic-eq \lam t => pmap f reparam-homotopic.segment-const *> f0)
+         \in \case IntervalBall.lebesgue le01 (f.func-cover $ isRegular UV) \with {
+           | inP (delta,delta>0,h) =>
+             \have | all : P IntRight => interval-connected (IntervalBall.cover le01 delta>0) P (\lam {_} (inP (c,idp)) {b} {b'} cb cb' Pb => \case h c \with {
+                       | inP (_, inP (W, inP (_, byLeft idp, WU), idp), q) => fromU (<=<_<= WU $ q cb') $ step Uo f WU (\lam ct => q ct) cb cb' $ Pb.1 $ <=<_<= WU $ q cb
+                       | inP (_, inP (W, inP (_, byRight idp, WV), idp), q) => fromV (<=<_<= WV $ q cb') $ step Vo f WV (\lam ct => q ct) cb cb' $ Pb.2 $ <=<_<= WV $ q cb
+                     }) {IntLeft} {IntRight} (\lam _ => const Uo Uz, \lam _ => const Vo Vz)
+                   | whole : PathHomotopic f (initial f IntRight) => homotopic-eq \lam t => pmap f $ ext (equation.cRing : t.1 = 0 + t.1 * (1 - 0))
+                   | back {W : Set M} {Wo : isOpen W} (i : InsideOpen Wo (initial f IntRight)) : InsideOpen Wo f => \case i \with { | inP (g,e) => inP (g, homotopic-trans whole e) }
+             \in (\lam Ux => back (all.1 Ux), \lam Vx => back (all.2 Vx))
+         }
+  }

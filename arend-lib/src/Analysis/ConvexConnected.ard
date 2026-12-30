@@ -8,6 +8,7 @@
   * {star-segment-uniform}: in an open set `U` star-shaped around `c`, the segment from `c` to any `z ∈ U` lies uniformly inside `U`:
     near `c` it is covered by a ball around `c`, and away from `c` by the cone from `c` over a ball around `z`.
     Hence open star-shaped sets are connected ({distCover-star-connected}, {openStar-connected}).
+  * Convex sets in arbitrary real topological modules and Banach spaces are in {Analysis.Calculus.SegmentMap} and {Analysis.ConvexSimplyConnected}.
   * Annuli in `ℂ` are in {Analysis.Complex.AnnulusConnected}.
 -}
 
@@ -15,6 +16,7 @@
 \import Algebra.Meta
 \import Algebra.Module
 \import Algebra.Monoid
+\import Analysis.Calculus.SegmentMap
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.Convex
 \import Arith.Rat
@@ -34,11 +36,11 @@
 \import Paths.Meta
 \import Set.Set
 \import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Connected
 \import Topology.CoverSpace.Exhaustion
-\import Topology.CoverSpace.Product
 \import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
 \import Topology.MetricSpace.DistanceExhaustion
@@ -46,22 +48,10 @@
 \import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real.Connected
 \import Topology.NormedAbGroup.Real.Interval
-\open Set
-
--- | The segment from {x} to {y} in a convex set as a path.
-\func segmentPath {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) (x y : Total K)
-  : CoverMap (IntervalSpace 0 1) (CoverSub K) (segment Kc x y)
-  => segment-cover Kc CoverMap.∘ ProductCoverSpace.tuple {ProductCoverSpace (CoverSub K) (CoverSub K)} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {ProductCoverSpace (CoverSub K) (CoverSub K)} (x,y)) CoverMap.id
-
-\lemma segment-left {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) {x y : Total K} : segment Kc x y IntLeft = x
-  => ext $ pmap (x.1 +) (LModule.*c_zro-left {A.toRealModule}) *> zro-right
-
-\lemma segment-right {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) {x y : Total K} : segment Kc x y IntRight = y
-  => ext $ pmap (x.1 +) (LModule.ide_*c {A.toRealModule}) *> equation.abGroup
 
 -- | Convex sets are path-connected.
 \lemma convex-pathConnected {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) : IsPathConnected (CoverSub K)
-  => \lam x y => inP (segmentPath Kc x y, segment-left Kc, segment-right Kc)
+  => SegmentMap.pathConnected {convexSegment {BanachTopLModule A} Kc}
 
 -- | Convex sets are connected.
 \lemma convex-connected {A : RealBanachCAlgebra} {K : Set A} (Kc : IsConvexSet {A.toRealModule} K) : IsConnected (CoverSub K)
@@ -69,7 +59,7 @@
 
 -- | A commutative real Banach algebra is connected; for example, `ℝ` and `ℂ`.
 \lemma banach-connected {A : RealBanachCAlgebra} : IsConnected A
-  => connected-surj (convex-connected {A} {top} \lam _ _ _ _ => ()) (ringSubInc top) \lam y => inP ((y, ()), idp)
+  => SegmentMap.connected {fullSegment (BanachTopLModule A)}
 
 -- | The segment from {c} to {z} lies in {T}.
 \type SegmentIn {A : RealBanachCAlgebra} (T : Set A) (c z : A) : \Prop
@@ -93,13 +83,13 @@
   \where {
     -- | The segment from {c} to {z}.
     \func radial {A : RealBanachCAlgebra} (c z : A) : CoverMap (IntervalSpace 0 1) A (\lam t => c + t.1 A.*r (z - c))
-      => CoverTransfer-map {Total {A} top} {A} __.1 CoverMap.∘ segmentPath {A} {top} (\lam _ _ _ _ => ()) (c, ()) (z, ())
+      => SegmentMap.path {fullSegment (BanachTopLModule A)} c z
 
     \lemma radial-left {A : RealBanachCAlgebra} {c z : A} : c + IntLeft.1 A.*r (z - c) = c
-      => pmap __.1 (segment-left {A} {top} (\lam _ _ _ _ => ()) {c, ()} {z, ()})
+      => SegmentMap.segment-left {fullSegment (BanachTopLModule A)}
 
     \lemma radial-right {A : RealBanachCAlgebra} {c z : A} : c + IntRight.1 A.*r (z - c) = z
-      => pmap __.1 (segment-right {A} {top} (\lam _ _ _ _ => ()) {c, ()} {z, ()})
+      => SegmentMap.segment-right {fullSegment (BanachTopLModule A)}
   }
 
 -- | Open balls are connected.
@@ -139,7 +129,7 @@
 -- | A convex open set is connected.
 \lemma openConvex-connected {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) (Uc : IsConvexSet {A.toRealModule} U)
   : IsConnected (OpenCoverSpace Uo)
-  => connected-surj (distCover-convex-connected Uo Uc) (DistCoverSpace.toOpen {_} {_} {Uo}) \lam s => inP (s, idp)
+  => SegmentMap.connected {openSegment {A} Uo Uc}
 
 -- | An open set star-shaped around {c} contains the segment from {c} to any of its points uniformly.
 \lemma star-segment-uniform {A : RealBanachCAlgebra} {U : Set A} (Uo : A.isOpen U) {c : A} (st : IsStar U c) {z : A} (Uz : U z)

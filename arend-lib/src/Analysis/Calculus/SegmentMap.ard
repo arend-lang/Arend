@@ -1,7 +1,8 @@
 {- | Spaces over a topological vector space containing the segments between their points.
  -
  -   {SegmentMap} `j`: the segments between the points of {T} lie in {T} and depend on the end points by a cover map.
- -   The main examples are the whole space ({fullSegment}) and convex open subsets of Banach spaces with the structure {OpenCoverSpace} ({openSegment}).
+ -   The main examples are the whole space ({fullSegment}), convex sets with the subspace structure ({convexSegment}),
+ -   and convex open subsets of Banach spaces with the structure {OpenCoverSpace} ({openSegment}).
  -}
 
 \import Algebra.Group
@@ -29,11 +30,13 @@
 \import Topology.BanachSpace.RealTopLModule
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
 \import Topology.CoverSpace.Product
 \import Topology.CoverSpace.Subspace
 \import Topology.MetricSpace
 \import Topology.MetricSpace.OpenCover
 \import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Connected
 \import Topology.NormedAbGroup.Real.Interval
 \import Topology.TopAbGroup.Product
 \import Topology.TopModule
@@ -49,6 +52,12 @@
   -- | The segment from {x} to {y}.
   \func path (x y : T) : CoverMap (IntervalSpace 0 1) T (\lam t => segment ((x,y),t))
     => segment CoverMap.∘ ProductCoverSpace.tuple {ProductCoverSpace T T} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {_} {ProductCoverSpace T T} (x,y)) CoverMap.id
+
+  \lemma pathConnected : IsPathConnected T
+    => \lam x y => inP (path x y, segment-left, segment-right)
+
+  \lemma connected : IsConnected T
+    => pathConnected-connected pathConnected
 }
 
 -- | The segments in the whole space.
@@ -67,6 +76,24 @@
               | p1 : CoverMap (ProductCoverSpace XX I) X __.1.1 => ProductCoverSpace.proj1 {X} {X} CoverMap.∘ ProductCoverSpace.proj1 {XX} {I}
               | p2 : CoverMap (ProductCoverSpace XX I) X __.1.2 => ProductCoverSpace.proj2 {X} {X} CoverMap.∘ ProductCoverSpace.proj1 {XX} {I}
          \in +-uniform {X} CoverMap.∘ ProductCoverSpace.tuple p1 (X.*c-cover CoverMap.∘ ProductCoverSpace.tuple (intervalInc 0 1 CoverMap.∘ ProductCoverSpace.proj2 {XX} {I}) (subtract-uniform {X} CoverMap.∘ ProductCoverSpace.tuple p2 p1))
+  }
+
+-- | The segments in a convex set with the subspace structure.
+\func convexSegment {X : TopLModule RealNearField} {K : Set X} (Kc : IsConvexSet {X} K) : SegmentMap {X} {CoverSub K} (CoverTransfer-map __.1) \cowith
+  | segment => \new CoverMap {
+    | func p => (p.1.1.1 + p.2.1 *c (p.1.2.1 - p.1.1.1), Kc p.1.1.2 p.1.2.2 p.2.2.1 p.2.2.2)
+    | func-cover => CoverMap.func-cover {segment-cover Kc}
+  }
+  | segment-eq x y t => idp
+  | segment-left => ext $ pmap (_ +) X.*c_zro-left *> zro-right
+  | segment-right => \lam {x} {y} => ext $ pmap (x.1 +) ide_*c *> equation.abGroup
+  \where {
+    \lemma segment-cover (Kc : IsConvexSet {X} K)
+      : CoverMap (ProductCoverSpace (ProductCoverSpace (CoverSub K) (CoverSub K)) (IntervalSpace 0 1)) (CoverSub K) (\lam p => (p.1.1.1 + p.2.1 *c (p.1.2.1 - p.1.1.1), Kc p.1.1.2 p.1.2.2 p.2.2.1 p.2.2.2))
+      => \let inc : CoverMap (CoverSub K) X __.1 => CoverTransfer-map __.1
+              | PP => ProductCoverSpace (ProductCoverSpace (CoverSub K) (CoverSub K)) (IntervalSpace 0 1)
+         \in CoverTransfer-univ {PP} {X} {Set.Total K} (\lam (p : PP) => (p.1.1.1 + p.2.1 *c (p.1.2.1 - p.1.1.1), Kc p.1.1.2 p.1.2.2 p.2.2.1 p.2.2.2)) (\lam (x : Set.Total K) => x.1) $
+              fullSegment.segment-cover X CoverMap.∘ ProductCoverSpace.prod {ProductCoverSpace (CoverSub K) (CoverSub K)} {ProductCoverSpace X X} {IntervalSpace 0 1} {IntervalSpace 0 1} (ProductCoverSpace.prod inc inc) CoverMap.id
   }
 
 -- | The segments in a convex open subset of a Banach space.

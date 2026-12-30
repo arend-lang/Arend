@@ -1,0 +1,313 @@
+{- | Homotopies between paths in cover spaces.
+ -
+ -   A path is a cover map from `[0,1]`.
+ -   * {glueInterval}: maps `f` and `g` on `N × [0,1]` such that `f(-,1) = g(-,0)` can be composed along `[0,1]`.
+ -     The composite is `f(-,3t)` for `t ≤ 2/3` and `g(-,3t-2)` for `t ≥ 1/3`, where the second arguments are clamped to `[0,1]`.
+ -     The two parts overlap, so the composite is defined on the whole interval in every cover space:
+ -     we cannot decide if `t ≤ 1/2` or `t ≥ 1/2`.
+ -   * {concat}: the concatenation of paths.
+ -   * {PathHomotopic}: homotopy of paths relative to the end points. It is an equivalence relation, and it is preserved by {concat} and by cover maps.
+ -   * {reparam-homotopic}: reparametrizations with the same end points give homotopic paths.
+ -   * {concat-segments}: a composition of two reparametrizations of a path is homotopic to a reparametrization of this path.
+ -   * {concat-cancel}: concatenation with a path on the left reflects homotopies.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Bool
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.LocalSystem
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedAbGroup.Real.Inverse
+\import Topology.TopRing.Real
+\open Set
+
+\lemma interval-convex {a b : Real} : IsConvexSet {RealTopLModule} (ClosedInterval a b)
+  => \lam Sx Sy t>=0 t<=1 => (interval-derivDense.lower Sx.1 Sy.1 t>=0 t<=1, interval-derivDense.upper Sx.2 Sy.2 t>=0 t<=1)
+
+-- | The segments between the points of `[0,1]`.
+\func intervalSegment : SegmentMap {RealTopLModule} {IntervalSpace 0 1} (intervalInc 0 1)
+  => convexSegment {RealTopLModule} {ClosedInterval 0 1} interval-convex
+
+-- | The segment from {x} to {y} in `[0,1]`.
+\func intervalPath (x y : IntervalSpace 0 1) : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)
+  => SegmentMap.path {intervalSegment} x y
+
+-- | The segment from {a} to {b} clamped to `[0,1]`.
+\func clampLine (a b : Real) : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1) (\lam t => clamp (<=-less RealAbGroup.zro<ide) (a + t.1 * (b - a)))
+  => clampMap (<=-less RealAbGroup.zro<ide) CoverMap.∘ SegmentMap.path {fullSegment RealTopLModule} a b
+  \where {
+    \lemma value {a b : Real} {t u : IntervalSpace 0 1} (p : a + t.1 * (b - a) = u.1) : clampLine a b t = u
+      => pmap (clamp _) p *> clamp-in u.2
+
+    \lemma clamp-left {x : Real} (p : x <= 0) : clamp (<=-less RealAbGroup.zro<ide) x = IntLeft
+      => ext $ RealAbGroup.join-comm *> RealAbGroup.join_<= (meet-left <=∘ p)
+
+    \lemma clamp-right {x : Real} (p : 1 <= x) : clamp (<=-less RealAbGroup.zro<ide) x = IntRight
+      => ext $ pmap (0 ∨) (RealAbGroup.meet-comm *> RealAbGroup.meet_<= p) *> RealAbGroup.join_<= (<=-less RealAbGroup.zro<ide)
+  }
+
+-- | The parameter on the first part of a composite.
+\func firstPart : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)
+  => clampLine 0 3
+  \where {
+    \lemma left : firstPart IntLeft = IntLeft
+      => clampLine.clamp-left linarith
+
+    \lemma right {t : IntervalSpace 0 1} (p : Real.fromRat (ratio 1 3) <= t.1) : firstPart t = IntRight
+      => clampLine.clamp-right linarith
+  }
+
+-- | The parameter on the second part of a composite.
+\func secondPart : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)
+  => clampLine -2 1
+  \where {
+    \lemma left {t : IntervalSpace 0 1} (p : t.1 <= Real.fromRat (ratio 2 3)) : secondPart t = IntLeft
+      => clampLine.clamp-left linarith
+
+    \lemma right : secondPart IntRight = IntRight
+      => clampLine.clamp-right linarith
+  }
+
+\lemma interval-split (t : IntervalSpace 0 1) : (Real.fromRat (ratio 1 3) < t.1) || (t.1 < Real.fromRat (ratio 2 3))
+  => real-located {t.1} {ratio 1 3} {ratio 2 3} (rat_real_<.1 idp)
+
+-- | The composite of {f} and {g} along `[0,1]`.
+\lemma glueInterval {N M : CoverSpace} (f g : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M) (\property p : \Pi (y : N) -> f (y,IntRight) = g (y,IntLeft))
+  : \Sigma (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M)
+           (\Pi (y : N) {t : IntervalSpace 0 1} -> t.1 <= Real.fromRat (ratio 2 3) -> h (y,t) = f (y, firstPart t))
+           (\Pi (y : N) {t : IntervalSpace 0 1} -> Real.fromRat (ratio 1 3) <= t.1 -> h (y,t) = g (y, secondPart t)) \level unique f g
+  => TruncP.remove (unique f g) (glue-exists f g p)
+  \where {
+    \lemma unique {N M : CoverSpace} (f g : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M)
+      : isProp (\Sigma (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M)
+                       (\Pi (y : N) {t : IntervalSpace 0 1} -> t.1 <= Real.fromRat (ratio 2 3) -> h (y,t) = f (y, firstPart t))
+                       (\Pi (y : N) {t : IntervalSpace 0 1} -> Real.fromRat (ratio 1 3) <= t.1 -> h (y,t) = g (y, secondPart t)))
+      => \lam h h' => ext $ exts \lam q => \case interval-split q.2 \with {
+        | byLeft l => h.3 q.1 (<=-less l) *> inv (h'.3 q.1 (<=-less l))
+        | byRight l => h.2 q.1 (<=-less l) *> inv (h'.2 q.1 (<=-less l))
+      }
+
+    \lemma glue-exists {N M : CoverSpace} (f g : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M) (p : \Pi (y : N) -> f (y,IntRight) = g (y,IntLeft))
+      : ∃ (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M)
+          (\Pi (y : N) {t : IntervalSpace 0 1} -> t.1 <= Real.fromRat (ratio 2 3) -> h (y,t) = f (y, firstPart t))
+          (\Pi (y : N) {t : IntervalSpace 0 1} -> Real.fromRat (ratio 1 3) <= t.1 -> h (y,t) = g (y, secondPart t))
+      => \let | I => IntervalSpace 0 1
+              | NI => ProductCoverSpace N I
+              | p1 : CoverMap NI N __.1 => ProductCoverSpace.proj1 {N} {I}
+              | p2 : CoverMap NI I __.2 => ProductCoverSpace.proj2 {N} {I}
+              | L : Set NI => \lam q => q.2.1 < Real.fromRat (ratio 2 3)
+              | R : Set NI => \lam q => Real.fromRat (ratio 1 3) < q.2.1
+              | f' : CoverMap NI M (\lam q => f (q.1, firstPart q.2)) => f CoverMap.∘ ProductCoverSpace.tuple p1 (firstPart CoverMap.∘ p2)
+              | g' : CoverMap NI M (\lam q => g (q.1, secondPart q.2)) => g CoverMap.∘ ProductCoverSpace.tuple p1 (secondPart CoverMap.∘ p2)
+         \in \have | agree (q : NI) (l : q.2.1 <= Real.fromRat (ratio 2 3)) (r : Real.fromRat (ratio 1 3) <= q.2.1) : f' q = g' q
+                       => pmap (\lam t => f (q.1,t)) (firstPart.right r) *> p q.1 *> inv (pmap (\lam t => g (q.1,t)) (secondPart.left l))
+                   | split => (intervalInc 0 1 CoverMap.∘ p2).func-cover (real-split-cauchy (rat_real_<.1 idp : Real.fromRat (ratio 1 3) < Real.fromRat (ratio 2 3)))
+             \in \case glueSections {NI} {\lam _ => M} {Bool} (\lam k => if k L R)
+                         (\lam q => \case interval-split q.2 \with {
+                           | byLeft r => inP (false,r)
+                           | byRight l => inP (true,l)
+                         })
+                         (\case \elim __ \with { | true => \lam q => f' q.1 | false => \lam q => g' q.1 })
+                         (\lam {k} {l} {q} => \case \elim k, \elim l \with {
+                           | true, true => \lam _ _ => idp
+                           | true, false => \lam l r => agree q (<=-less l) (<=-less r)
+                           | false, true => \lam r l => inv $ agree q (<=-less l) (<=-less r)
+                           | false, false => \lam _ _ => idp
+                         }) \with {
+               | inP (h,hs) =>
+                 \have hc : CoverMap NI M h => coverMap-local {NI} {M} {h} split \lam {W} => \case \elim W, \elim __ \with {
+                   | _, inP (_, byLeft idp, idp) => transport (CoverMap (CoverSub {NI} R) M) (ext \lam q => inv (hs false q)) $ g' CoverMap.∘ CoverTransfer-map {Total R} {NI} __.1
+                   | _, inP (_, byRight idp, idp) => transport (CoverMap (CoverSub {NI} L) M) (ext \lam q => inv (hs true q)) $ f' CoverMap.∘ CoverTransfer-map {Total L} {NI} __.1
+                 }
+                 \in inP (hc,
+                     \lam y {t} l => \case interval-split t \with {
+                       | byLeft r => hs false ((y,t),r) *> inv (agree (y,t) l (<=-less r))
+                       | byRight l => hs true ((y,t),l)
+                     },
+                     \lam y {t} r => \case interval-split t \with {
+                       | byLeft r => hs false ((y,t),r)
+                       | byRight l => hs true ((y,t),l) *> agree (y,t) (<=-less l) r
+                     })
+             }
+  }
+
+-- | The concatenation of paths.
+\func concat {M : CoverSpace} (f g : CoverMap (IntervalSpace 0 1) M) (\property p : f IntRight = g IntLeft) : CoverMap (IntervalSpace 0 1) M
+  => (family f g p).1 CoverMap.∘ ProductCoverSpace.tuple {IntervalSpace 0 1} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {IntervalSpace 0 1} IntLeft) CoverMap.id
+  \where {
+    \lemma family {M : CoverSpace} (f g : CoverMap (IntervalSpace 0 1) M) (\property p : f IntRight = g IntLeft)
+      => glueInterval {IntervalSpace 0 1} {M} (f CoverMap.∘ ProductCoverSpace.proj2 {IntervalSpace 0 1} {IntervalSpace 0 1}) (g CoverMap.∘ ProductCoverSpace.proj2 {IntervalSpace 0 1} {IntervalSpace 0 1}) \lam _ => p
+
+    \lemma first {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} {t : IntervalSpace 0 1} (l : t.1 <= Real.fromRat (ratio 2 3)) : concat f g p t = f (firstPart t)
+      => (family f g p).2 IntLeft l
+
+    \lemma second {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} {t : IntervalSpace 0 1} (r : Real.fromRat (ratio 1 3) <= t.1) : concat f g p t = g (secondPart t)
+      => (family f g p).3 IntLeft r
+
+    \lemma left {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} : concat f g p IntLeft = f IntLeft
+      => first (rat_real_<=.1 rat_<=-dec) *> pmap f firstPart.left
+
+    \lemma right {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} : concat f g p IntRight = g IntRight
+      => second (rat_real_<=.1 rat_<=-dec) *> pmap g secondPart.right
+
+    -- | A function with the values of a concatenation is equal to it.
+    \lemma unique {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} (h : IntervalSpace 0 1 -> M)
+                  (h1 : \Pi {t : IntervalSpace 0 1} -> t.1 <= Real.fromRat (ratio 2 3) -> h t = f (firstPart t))
+                  (h2 : \Pi {t : IntervalSpace 0 1} -> Real.fromRat (ratio 1 3) <= t.1 -> h t = g (secondPart t)) (t : IntervalSpace 0 1) : h t = concat f g p t
+      => \case interval-split t \with {
+        | byLeft r => h2 (<=-less r) *> inv (second (<=-less r))
+        | byRight l => h1 (<=-less l) *> inv (first (<=-less l))
+      }
+
+    -- | Cover maps preserve concatenation.
+    \lemma image {M N : CoverSpace} (k : CoverMap M N) {f g : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} (t : IntervalSpace 0 1)
+      : k (concat f g p t) = concat (k CoverMap.∘ f) (k CoverMap.∘ g) (pmap k p) t
+      => unique {N} {k CoverMap.∘ f} {k CoverMap.∘ g} {pmap k p} (\lam t => k (concat f g p t)) (\lam l => pmap k (first l)) (\lam r => pmap k (second r)) t
+  }
+
+-- | Paths {f} and {g} are homotopic relative to the end points.
+\type PathHomotopic {M : CoverSpace} (f g : CoverMap (IntervalSpace 0 1) M) : \Prop
+  => ∃ (h : CoverMap (ProductCoverSpace (IntervalSpace 0 1) (IntervalSpace 0 1)) M)
+       (\Pi (t : IntervalSpace 0 1) -> h (t,IntLeft) = f t) (\Pi (t : IntervalSpace 0 1) -> h (t,IntRight) = g t)
+       (\Pi (s : IntervalSpace 0 1) -> h (IntLeft,s) = f IntLeft) (\Pi (s : IntervalSpace 0 1) -> h (IntRight,s) = f IntRight)
+
+\lemma homotopic-left {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} (e : PathHomotopic f g) : f IntLeft = g IntLeft \elim e
+  | inP (h,_,h1,l,_) => inv (l IntRight) *> h1 IntLeft
+
+\lemma homotopic-right {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} (e : PathHomotopic f g) : f IntRight = g IntRight \elim e
+  | inP (h,_,h1,_,r) => inv (r IntRight) *> h1 IntRight
+
+-- | Equal paths are homotopic.
+\lemma homotopic-eq {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} (p : \Pi (t : IntervalSpace 0 1) -> f t = g t) : PathHomotopic f g
+  => inP (f CoverMap.∘ ProductCoverSpace.proj1 {IntervalSpace 0 1} {IntervalSpace 0 1}, \lam t => idp, p, \lam s => idp, \lam s => idp)
+
+\lemma homotopic-inv {M : CoverSpace} {f g : CoverMap (IntervalSpace 0 1) M} (e : PathHomotopic f g) : PathHomotopic g f
+  => \have | l => homotopic-left e
+           | r => homotopic-right e
+     \in \case \elim e \with {
+       | inP (h,h0,h1,hl,hr) => inP (h CoverMap.∘ ProductCoverSpace.tuple (ProductCoverSpace.proj1 {IntervalSpace 0 1} {IntervalSpace 0 1}) (intervalPath IntRight IntLeft CoverMap.∘ ProductCoverSpace.proj2 {IntervalSpace 0 1} {IntervalSpace 0 1}),
+           \lam t => pmap (\lam s => h (t,s)) (SegmentMap.segment-left {intervalSegment} {IntRight} {IntLeft}) *> h1 t,
+           \lam t => pmap (\lam s => h (t,s)) (SegmentMap.segment-right {intervalSegment} {IntRight} {IntLeft}) *> h0 t,
+           \lam s => hl _ *> l, \lam s => hr _ *> r)
+     }
+
+\lemma homotopic-trans {M : CoverSpace} {f g k : CoverMap (IntervalSpace 0 1) M} (e : PathHomotopic f g) (e' : PathHomotopic g k) : PathHomotopic f k
+  => \have | l => homotopic-left e
+           | r => homotopic-right e
+     \in \case \elim e, \elim e' \with {
+       | inP (h,h0,h1,hl,hr), inP (h',h0',h1',hl',hr') =>
+         \let q => glueInterval {IntervalSpace 0 1} {M} h h' \lam t => h1 t *> inv (h0' t)
+         \in inP (q.1, \lam t => q.2 t (rat_real_<=.1 rat_<=-dec) *> pmap (\lam s => h (t,s)) firstPart.left *> h0 t,
+                       \lam t => q.3 t (rat_real_<=.1 rat_<=-dec) *> pmap (\lam s => h' (t,s)) secondPart.right *> h1' t,
+                       \lam s => \case interval-split s \with {
+                         | byLeft p => q.3 _ (<=-less p) *> hl' _ *> inv l
+                         | byRight p => q.2 _ (<=-less p) *> hl _
+                       },
+                       \lam s => \case interval-split s \with {
+                         | byLeft p => q.3 _ (<=-less p) *> hr' _ *> inv r
+                         | byRight p => q.2 _ (<=-less p) *> hr _
+                       })
+     }
+
+-- | Cover maps preserve homotopies.
+\lemma homotopic-image {M N : CoverSpace} (k : CoverMap M N) {f g : CoverMap (IntervalSpace 0 1) M} (e : PathHomotopic f g) : PathHomotopic (k CoverMap.∘ f) (k CoverMap.∘ g) \elim e
+  | inP (h,h0,h1,l,r) => inP (k CoverMap.∘ h, \lam t => pmap k (h0 t), \lam t => pmap k (h1 t), \lam s => pmap k (l s), \lam s => pmap k (r s))
+
+-- | Reparametrizations with the same end points are homotopic.
+\lemma reparam-homotopic {M : CoverSpace} (f : CoverMap (IntervalSpace 0 1) M) {u v : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)} (l : u IntLeft = v IntLeft) (r : u IntRight = v IntRight)
+  : PathHomotopic (f CoverMap.∘ u) (f CoverMap.∘ v)
+  => \let | I => IntervalSpace 0 1
+          | p1 : CoverMap (ProductCoverSpace I I) I __.1 => ProductCoverSpace.proj1 {I} {I}
+          | p2 : CoverMap (ProductCoverSpace I I) I __.2 => ProductCoverSpace.proj2 {I} {I}
+     \in homotopic-image f $ inP (intervalSegment.segment CoverMap.∘ ProductCoverSpace.tuple {ProductCoverSpace I I} {I} (ProductCoverSpace.tuple (u CoverMap.∘ p1) (v CoverMap.∘ p1)) p2,
+          \lam t => intervalSegment.segment-left, \lam t => intervalSegment.segment-right,
+          \lam s => pmap (\lam z => intervalSegment.segment ((u IntLeft,z),s)) (inv l) *> segment-const,
+          \lam s => pmap (\lam z => intervalSegment.segment ((u IntRight,z),s)) (inv r) *> segment-const)
+  \where
+    \lemma segment-const {x s : IntervalSpace 0 1} : intervalSegment.segment ((x,x),s) = x
+      => ext (equation.cRing : x.1 + s.1 * (x.1 - x.1) = x.1)
+
+-- | Concatenation preserves homotopies.
+\lemma concat-homotopic {M : CoverSpace} {f f' g g' : CoverMap (IntervalSpace 0 1) M} {p : f IntRight = g IntLeft} {p' : f' IntRight = g' IntLeft}
+                        (e : PathHomotopic f f') (e' : PathHomotopic g g') : PathHomotopic (concat f g p) (concat f' g' p') \elim e, e'
+  | inP (h,h0,h1,hl,hr), inP (k,k0,k1,kl,kr) =>
+    \let | I => IntervalSpace 0 1
+         | swap : CoverMap (ProductCoverSpace I I) (ProductCoverSpace I I) (\lam q => (q.2,q.1)) => ProductCoverSpace.tuple (ProductCoverSpace.proj2 {I} {I}) (ProductCoverSpace.proj1 {I} {I})
+         | q => glueInterval {I} {M} (h CoverMap.∘ swap) (k CoverMap.∘ swap) \lam s => hr s *> p *> inv (kl s)
+    \in inP (q.1 CoverMap.∘ swap,
+          concat.unique (\lam t => q.1 (IntLeft,t)) (\lam l => q.2 IntLeft l *> h0 _) (\lam r => q.3 IntLeft r *> k0 _),
+          concat.unique (\lam t => q.1 (IntRight,t)) (\lam l => q.2 IntRight l *> h1 _) (\lam r => q.3 IntRight r *> k1 _),
+          \lam s => q.2 s (rat_real_<=.1 rat_<=-dec) *> pmap (\lam t => h (t,s)) firstPart.left *> hl s *> inv concat.left,
+          \lam s => q.3 s (rat_real_<=.1 rat_<=-dec) *> pmap (\lam t => k (t,s)) secondPart.right *> kr s *> inv concat.right)
+
+-- | The composition of two reparametrizations of a path is homotopic to a reparametrization of this path.
+\lemma concat-segments {M : CoverSpace} (f : CoverMap (IntervalSpace 0 1) M) {u v w : CoverMap (IntervalSpace 0 1) (IntervalSpace 0 1)}
+                       (p : u IntRight = v IntLeft) (l : w IntLeft = u IntLeft) (r : w IntRight = v IntRight)
+  : PathHomotopic (concat (f CoverMap.∘ u) (f CoverMap.∘ v) (pmap f p)) (f CoverMap.∘ w)
+  => homotopic-trans (homotopic-inv $ homotopic-eq {_} {f CoverMap.∘ concat u v p} {concat (f CoverMap.∘ u) (f CoverMap.∘ v) (pmap f p)} $ concat.image f {u} {v} {p}) $ reparam-homotopic f {concat u v p} {w} (concat.left *> inv l) (concat.right *> inv r)
+
+-- | Concatenation with a path on the left reflects homotopies.
+\lemma concat-cancel {M : CoverSpace} {k f g : CoverMap (IntervalSpace 0 1) M} {p : k IntRight = f IntLeft} {q : k IntRight = g IntLeft}
+                     (e : PathHomotopic (concat k f p) (concat k g q)) : PathHomotopic f g
+  => homotopic-trans (homotopic-inv $ back p) $ homotopic-trans (concat-homotopic {_} {rev k} {rev k} {_} {_} {rev-left *> inv concat.left} {rev-left *> inv concat.left} (homotopic-eq \lam t => idp) e) (back q)
+  \where {
+    \func rev {M : CoverSpace} (k : CoverMap (IntervalSpace 0 1) M) : CoverMap (IntervalSpace 0 1) M
+      => k CoverMap.∘ intervalPath IntRight IntLeft
+
+    \lemma rev-left {M : CoverSpace} {k : CoverMap (IntervalSpace 0 1) M} : rev k IntRight = k IntLeft
+      => pmap k (SegmentMap.segment-right {intervalSegment} {IntRight} {IntLeft})
+
+    \func third : IntervalSpace 0 1
+      => (Real.fromRat (ratio 1 3), (rat_real_<=.1 rat_<=-dec, rat_real_<=.1 rat_<=-dec))
+
+    -- | The inverse path of {k} is a part of `concat k f`.
+    \lemma rev-part {M : CoverSpace} {k f : CoverMap (IntervalSpace 0 1) M} {p : k IntRight = f IntLeft} (t : IntervalSpace 0 1) : rev k t = concat k f p (intervalPath third IntLeft t)
+      => \have | t0 => t.2.1
+               | t1 => t.2.2
+               | e : firstPart (intervalPath third IntLeft t) = intervalPath IntRight IntLeft t
+                   => clampLine.value {0} {3} {intervalPath third IntLeft t} {intervalPath IntRight IntLeft t} (scale {Real.fromRat (ratio 1 3)} {t.1} linarith)
+         \in inv $ concat.first (linarith : Real.fromRat (ratio 1 3) + t.1 * (0 - Real.fromRat (ratio 1 3)) <= Real.fromRat (ratio 2 3)) *> pmap k e
+
+    \lemma scale {c t : Real} (e : c * (3 : Real) = 1) : 0 + (c + t * (0 - c)) * ((3 : Real) - 0) = 1 + t * (0 - 1)
+      => (equation.cRing : _ = c * (3 : Real) + t * (0 - c * (3 : Real))) *> pmap (\lam z => z + t * (0 - z)) e
+
+    \lemma back {M : CoverSpace} {k f : CoverMap (IntervalSpace 0 1) M} (p : k IntRight = f IntLeft) : PathHomotopic (concat (rev k) (concat k f p) (rev-left *> inv concat.left)) f
+      => \let | c => concat k f p
+              | u => intervalPath third IntLeft
+              | w => intervalPath third IntRight
+              | ul : u IntLeft = third => SegmentMap.segment-left {intervalSegment} {third} {IntLeft}
+              | ur : u IntRight = IntLeft => SegmentMap.segment-right {intervalSegment} {third} {IntLeft}
+              | wl : w IntLeft = third => SegmentMap.segment-left {intervalSegment} {third} {IntRight}
+              | wr : w IntRight = IntRight => SegmentMap.segment-right {intervalSegment} {third} {IntRight}
+         \in \have | s1 : PathHomotopic (concat (rev k) c (rev-left *> inv concat.left)) (concat (c CoverMap.∘ u) (c CoverMap.∘ CoverMap.id) (pmap c ur))
+                       => concat-homotopic {M} {rev k} {c CoverMap.∘ u} {c} {c CoverMap.∘ CoverMap.id} (homotopic-eq {M} {rev k} {c CoverMap.∘ u} \lam t => rev-part {M} {k} {f} {p} t) (homotopic-eq {M} {c} {c CoverMap.∘ CoverMap.id} \lam t => idp)
+                   | s2 : PathHomotopic (concat (c CoverMap.∘ u) (c CoverMap.∘ CoverMap.id) (pmap c ur)) (c CoverMap.∘ w)
+                       => concat-segments c {u} {CoverMap.id} {w} ur (wl *> inv ul) wr
+                   | s3 : PathHomotopic (c CoverMap.∘ w) (f CoverMap.∘ (secondPart CoverMap.∘ w))
+                       => homotopic-eq \lam t => \have | t0 => t.2.1 | t1 => t.2.2 \in concat.second (linarith : Real.fromRat (ratio 1 3) <= Real.fromRat (ratio 1 3) + t.1 * (1 - Real.fromRat (ratio 1 3)))
+                   | s4 : PathHomotopic (f CoverMap.∘ (secondPart CoverMap.∘ w)) (f CoverMap.∘ CoverMap.id)
+                       => reparam-homotopic f {secondPart CoverMap.∘ w} {CoverMap.id} (pmap secondPart wl *> secondPart.left {third} (rat_real_<=.1 rat_<=-dec)) (pmap secondPart wr *> secondPart.right)
+             \in homotopic-trans {M} {_} {concat (c CoverMap.∘ u) (c CoverMap.∘ CoverMap.id) (pmap c ur)} s1 $ homotopic-trans {M} {_} {c CoverMap.∘ w} s2 $ homotopic-trans {M} {_} {f CoverMap.∘ (secondPart CoverMap.∘ w)} s3 $ homotopic-trans {M} {_} {f CoverMap.∘ CoverMap.id} s4 $ homotopic-eq \lam t => idp
+  }

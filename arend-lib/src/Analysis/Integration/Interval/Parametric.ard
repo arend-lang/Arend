@@ -20,6 +20,7 @@
 \import Arith.Real
 \import Arith.Real.Field
 \import Arith.Real.UpperReal
+\import Function.Meta
 \import Logic
 \import Logic.Meta
 \import Meta
@@ -46,18 +47,25 @@
 \open AddGroup (negative_zro)
 \open Nat (mod)
 
+-- | For every Cauchy cover of `[a,b]`, the balls of some positive radius lie in its members.
+\lemma interval-lebesgueBall {a b : Real} (a<=b : a <= b) {C : Set (Set (Set.Total (ClosedInterval a b)))} (Cc : isCauchy {IntervalSpace a b} C)
+  : ∃ (delta : Rat) (0 < delta) ∀ (s : Set.Total (ClosedInterval a b)) ∃ (V : C) ∀ {t : Set.Total (ClosedInterval a b)} (RealAbGroup.abs (s.1 - t.1) < Real.fromRat delta -> V t)
+  => \case totallyBounded-lebesgue {RealNormed} intervalUniform-totallyBounded.interval-tb ((clampMap a<=b).func-cover Cc) \with {
+    | inP (D,Du,h) => \case Du \with {
+      | inP (eps,eps>0,g) => inP (eps, eps>0, \lam s => \case g s.1, h {s.1} s.2 \with {
+        | inP (V,DV,Vb), inP (_, inP (W,CW,idp), q) =>
+          inP (W, CW, \lam {t} st => transport W (clamp-in t.2) $ q DV (Vb (OBall-center {RealNormed} eps>0)) $ Vb (real_<_U.1 st))
+      })
+    }
+  }
+
 -- | A Lebesgue number of a Cauchy cover of `[a,b]`.
 \lemma interval-lebesgue {a b : Real} (a<=b : a <= b) {C : Set (Set (Set.Total (ClosedInterval a b)))} (Cc : isCauchy {IntervalSpace a b} C)
   : ∃ (delta : Rat) (0 < delta) ∀ {s t : Set.Total (ClosedInterval a b)} (RealAbGroup.abs (s.1 - t.1) < Real.fromRat delta) ∃ (V : C) (V s) (V t)
-  => \case totallyBounded-lebesgue {RealNormed} intervalUniform-totallyBounded.interval-tb ((clampMap a<=b).func-cover Cc) \with {
-    | inP (D,Du,h) => \case Du \with {
-      | inP (eps,eps>0,g) => inP (eps, eps>0, \lam {s} {t} st => \case g s.1, h {s.1} s.2 \with {
-        | inP (V,DV,Vb), inP (_, inP (W,CW,idp), q) =>
-          \have | Vs : V s.1 => Vb (OBall-center {RealNormed} eps>0)
-                | Vt : V t.1 => Vb (real_<_U.1 st)
-          \in inP (W, CW, transport W (clamp-in s.2) (q DV Vs Vs), transport W (clamp-in t.2) (q DV Vs Vt))
-      })
-    }
+  => \case interval-lebesgueBall a<=b Cc \with {
+    | inP (delta,delta>0,h) => inP (delta, delta>0, \lam {s} st => \case h s \with {
+      | inP (V,CV,q) => inP (V, CV, q $ real_<_U.2 $ OBall-center {RealNormed} delta>0, q st)
+    })
   }
 
 -- | The sets `V ⊆ [a,b]` such that `U × V` is contained in an element of {E}.

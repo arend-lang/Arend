@@ -14,6 +14,7 @@
 \import Algebra.Module.BilinearMap
 \import Algebra.Module.LinearMap
 \import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
 \import Algebra.Pointed
 \import Arith.Rat
 \import Arith.Real
@@ -60,6 +61,25 @@
 
   \lemma square_*c {r : Real} {v : Vectors} : square (r *c v) = r * r * square v
     => func-*c {form.linear-left} *> pmap (r *) (func-*c {form.linear-right}) *> inv RealField.*-assoc
+
+  -- | Twice the symmetric part of the form.
+  \func cross (v w : Vectors) : Real
+    => form v w + form w v
+
+  \lemma cross_+ {v w u : Vectors} : cross v (w + u) = cross v w + cross v u
+    => (pmap2 (+) (AddMonoidHom.func-+ {form.linear-right}) (AddMonoidHom.func-+ {form.linear-left}) : _ = (form v w + form v u) + (form w v + form u v)) *> equation.cRing
+
+  \lemma cross_*c {r : Real} {v w : Vectors} : cross v (r *c w) = r * cross v w
+    => pmap2 (+) (func-*c {form.linear-right}) (func-*c {form.linear-left}) *> inv RealField.ldistr
+
+  \lemma cross-comm {v w : Vectors} : cross v w = cross w v
+    => RealAbGroup.+-comm
+
+  \lemma cross-same {v : Vectors} : cross v v = square v + square v
+    => idp
+
+  \lemma square_+ {v w : Vectors} : square (v + w) = square v + cross v w + square w
+    => AddMonoidHom.func-+ {form.linear-left} *> pmap2 (+) (AddMonoidHom.func-+ {form.linear-right}) (AddMonoidHom.func-+ {form.linear-right}) *> equation.cRing
 }
 
 -- | A real Hilbert space as a topological module with an inner product.

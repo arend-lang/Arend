@@ -1,0 +1,183 @@
+{- | Convex sets are simply connected.
+ -
+ -   * {segmentMap-simplyConnected}: a space over a real topological module which contains the segments between its points is simply connected.
+ -     It is also connected ({SegmentMap.connected}).
+ -   * Examples: convex sets with the subspace structure ({convex-simplyConnected}), real topological modules ({module-simplyConnected}),
+ -     and convex open sets in Banach spaces with the structure {OpenCoverSpace} ({openConvex-simplyConnected}).
+ -   * {convex-locallyPathConnected}, {module-locallyPathConnected}: convex sets in locally convex spaces are locally path-connected.
+ -   * {convexBall-connected}, {convexBall-simplyConnected}, {convexBall-locallyPathConnected}: the intersection of an open ball with a convex set `Q ∋ c`, as an open subset of `Q`,
+ -     where `c` is the centre of the ball.
+ -     If the points of `Q` in the `ε`-ball around `x` lie in the ball, then so do the points of `Q` in the `ε/4`-ball around every point of the segment from `c` to `x`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.OpenCover
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedAbGroup.Real.Monodromy
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopSpace
+\import Topology.UniformSpace
+\open Set
+
+-- | A space which contains the segments between its points is simply connected.
+\lemma segmentMap-simplyConnected {X : TopLModule RealNearField} {T : CoverSpace} {j : CoverMap T X} (S : SegmentMap j) : IsSimplyConnected T
+  => (S.pathConnected, \lam f g => (contraction-simplyConnected
+      (S.segment CoverMap.∘ ProductCoverSpace.prod {T} {ProductCoverSpace T T} {IntervalSpace 0 1} {IntervalSpace 0 1} (ProductCoverSpace.tuple (CoverMap.const (f IntLeft)) CoverMap.id) CoverMap.id)
+      (\lam x => S.segment-left) (\lam x => S.segment-right)).2 f g)
+
+-- | A convex set with the subspace structure is simply connected.
+\lemma convex-simplyConnected {X : TopLModule RealNearField} {K : Set X} (Kc : IsConvexSet {X} K) : IsSimplyConnected (CoverSub K)
+  => segmentMap-simplyConnected (convexSegment Kc)
+
+-- | A real topological module is simply connected.
+\lemma module-simplyConnected (X : TopLModule RealNearField) : IsSimplyConnected X
+  => segmentMap-simplyConnected (fullSegment X)
+
+-- | A convex open set in a Banach space is simply connected.
+\lemma openConvex-simplyConnected {E : RealBanachSpace} {U : Set E} (Uo : isOpen U) (Uc : IsConvexSet {BanachTopLModule E} U) : IsSimplyConnected (OpenCoverSpace Uo)
+  => segmentMap-simplyConnected (openSegment Uo Uc)
+
+-- | A convex set in a locally convex space is locally path-connected.
+\lemma convex-locallyPathConnected {X : TopLModule RealNearField} (Xl : IsLocallyConvex X) {K : Set X} (Kc : IsConvexSet {X} K) : IsLocallyPathConnected (CoverSub K)
+  => \lam {C} Cc =>
+      \let | inc : CoverMap (CoverSub K) X (\lam x => x.1) => CoverTransfer-map {Total K} {X} __.1
+      \in cauchy-glue* {CoverSub K} {_} {IsJoinedIn {CoverSub K} C} (inc.func-cover $ X.<=*-cauchy-regular (unfolds in Cc)) \lam {_} (inP (V, inP (S, inP (W,CW,SW), V<=*S), idp)) =>
+        \case X.ab-neighborhood-uniform.1 (<=*-char.1 V<=*S) \with {
+          | inP (N,No,N0,hN) => \case Xl No N0 \with {
+            | inP (P,Po,P0,Pc,PN) => \case X.shrink Po P0 \with {
+              | inP (R,Ro,R0,hR) => cauchy-subset {CoverSub K} (inc.func-cover $ UniformSpace.makeCauchy $ X.topAbUniform Ro R0) \lam {_} (inP (_, inP (c,idp), idp)) => later $
+                  inP (W, CW, \lam {x} {y} (Vx,Rx) (Vy,Ry) => inP (SegmentMap.path {convexSegment Kc} x y, SegmentMap.segment-left {convexSegment Kc}, SegmentMap.segment-right {convexSegment Kc}, \lam t => SW $
+                    \have n : N (x.1 - (x.1 + t.1 *c (y.1 - x.1))) => PN $ transport P (zro-left *> pmap (t.1 *c) (equation.abGroup : x.1 - y.1 - 0 = negative (y.1 - x.1)) *> X.*c_negative-right *> equation.abGroup) $
+                                Pc P0 (transport P (equation.abGroup : (c - y.1) - (c - x.1) = x.1 - y.1) $ hR Ry Rx) t.2.1 t.2.2
+                    \in \case hN x.1 \with {
+                      | inP (A,hA,NA) => hA (x.1, (Vx, NA $ transportInv N negative-right N0)) (NA n)
+                    }))
+            }
+          }
+        }
+
+-- | A locally convex space is locally path-connected.
+\lemma module-locallyPathConnected {X : TopLModule RealNearField} (Xl : IsLocallyConvex X) : IsLocallyPathConnected X
+  => locallyPathConnected-iso (convex-locallyPathConnected Xl {top} \lam _ _ _ _ => ()) (CoverTransfer-map {Total top} {X} __.1)
+      (CoverTransfer-univ {X} {X} {Total top} (\lam x => (x,())) (\lam (t : Total top) => t.1) CoverMap.id) \lam x => idp
+
+-- | The points of {Q} at distance less than {r} from {c}.
+\func RelativeBall {E : RealBanachSpace} {Q : Set E} (c : Total Q) (r : Rat) : Set (Total Q)
+  => \lam x => OBall {E} r c.1 x.1
+
+\lemma relativeBall-open {E : RealBanachSpace} {Q : Set E} {c : Total Q} {r : Rat} : isOpen {CoverSub Q} (RelativeBall c r)
+  => CoverMap.func-cont {CoverTransfer-map {Total Q} {E} __.1} OBall-open
+
+-- | The ball {RelativeBall} as an open subspace of {Q}.
+\func RelativeBallSpace {E : RealBanachSpace} {Q : Set E} (c : Total Q) (r : Rat) : CoverSpace (Total (RelativeBall {E} c r))
+  => OpenCoverSpace {CoverSub Q} {RelativeBall {E} c r} (relativeBall-open {E} {Q} {c} {r})
+
+-- | The intersection of a ball with a convex set containing its centre is simply connected.
+\lemma convexBall-simplyConnected {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (c : Total Q) (r : Rat) : IsSimplyConnected (RelativeBallSpace {E} c r)
+  => (\lam x y => (contracted Qc x).1 x y, \lam f g => (contracted Qc (f IntLeft)).2 f g)
+  \where {
+    \lemma contracted {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) {c : Total Q} {r : Rat} (x : RelativeBallSpace {E} c r) : IsSimplyConnected (RelativeBallSpace {E} c r)
+      => \have r>0 => dist>=0 {E} x.2 \in contraction-simplyConnected {RelativeBallSpace {E} c r} (radial Qc c r>0) (radial-left Qc r>0) (radial-right Qc r>0)
+
+    -- | The segment from the centre to a point.
+    \func point {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (c x : Total Q) (t : IntervalSpace 0 1) : Total Q
+      => (c.1 + t.1 E.*r (x.1 - c.1), Qc c.2 x.2 t.2.1 t.2.2)
+
+    \lemma point-cover {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (c : Total Q)
+      : CoverMap (ProductCoverSpace (CoverSub Q) (IntervalSpace 0 1)) (CoverSub Q) (\lam p => point {E} Qc c p.1 p.2)
+      => SegmentMap.segment {convexSegment {BanachTopLModule E} Qc} CoverMap.∘ ProductCoverSpace.prod {CoverSub Q} {ProductCoverSpace (CoverSub Q) (CoverSub Q)} {IntervalSpace 0 1} {IntervalSpace 0 1}
+          (ProductCoverSpace.tuple {CoverSub Q} {CoverSub Q} {CoverSub Q} (CoverMap.const {CoverSub Q} {CoverSub Q} c) CoverMap.id) CoverMap.id
+
+    \lemma norm-scalar {E : RealBanachSpace} {s : Real} {v : E} {a b : Rat} (a>0 : 0 < a) (b>0 : 0 < b) (sa : RealAbGroup.abs s < Real.fromRat a) (vb : (norm v).U b) : (norm (s E.*r v)).U (a * b)
+      => transportInv (\lam (x : ExUpperReal) => x.U (a * b)) E.norm_*r $ ExUpperReal.*_U_<=.2 $ inP (a, real_<_U.1 sa, a>0, b, vb, b>0, <=-refl)
+
+    -- | The points of {Q} close to the segment from {c} to {x} lie in the ball if the points close to {x} do.
+    \lemma near {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) {c x : Total Q} {r eps : Rat} (r>0 : 0 < r) (eps>0 : 0 < eps) (xr : RelativeBall {E} c r x)
+                (h : \Pi {z : Total Q} -> OBall {E} eps x.1 z.1 -> RelativeBall {E} c r z) (t : IntervalSpace 0 1) {z : Total Q} (tz : OBall {E} (eps * ratio 1 4) (point {E} Qc c x t).1 z.1) : RelativeBall {E} c r z
+      => \let | a => eps * ratio 1 4 * RatField.finv r
+              | d => x.1 - c.1
+         \in \have | a>0 : 0 < a => RatField.<_*_positive_positive linarith (RatField.finv>0 r>0)
+                   | ar : a * r = eps * ratio 1 4 => *-assoc *> pmap (eps * ratio 1 4 *) (RatField.finv-left (RatField.>_/= r>0)) *> ide-right
+                   | dr : (norm d).U r => transport (ExUpperReal.U {__} r) (dist-symm *> norm-dist) xr
+             \in \case real-located {t.1} {1 - a * ratio 3 2} {1 - a} (rat_real_<.1 linarith) \with {
+               | byLeft p =>
+                 \have | t'>=0 : 0 <= 1 - t.1 => linarith t.2.2
+                       | t'<a : 1 - t.1 < Real.fromRat (a * ratio 3 2) => linarith (rewrite (inv RealAbGroup.minus-rat) in p)
+                       | xt : (dist x.1 (point {E} Qc c x t).1).U (a * ratio 3 2 * r) => transport (ExUpperReal.U {__} _) (pmap norm (E.toRealModule.*c-rdistr_- *> pmap (`- _) E.toRealModule.ide_*c *> equation.abGroup) *> inv norm-dist) $
+                               norm-scalar {E} {1 - t.1} linarith r>0 (rewrite (RealAbGroup.abs-ofPos t'>=0) t'<a) dr
+                 \in h $ E.halving xt tz $ arith1 {a} eps>0 ar
+               | byRight p =>
+                 \have | a<1 : 0 < 1 - a => rat_real_<.2 $ t.2.1 <∘r p
+                       | ct : (dist c.1 (point {E} Qc c x t).1).U ((1 - a) * r) => transport (ExUpperReal.U {__} _) (inv norm_negative *> pmap norm equation.abGroup *> inv norm-dist) $
+                               norm-scalar {E} {t.1} a<1 r>0 (rewrite (RealAbGroup.abs-ofPos t.2.1) p) dr
+                 \in E.halving ct tz $ arith2 {a} ar
+             }
+
+    \lemma arith1 {a r eps : Rat} (eps>0 : 0 < eps) (ar : a * r = eps * ratio 1 4) : a * ratio 3 2 * r + eps * ratio 1 4 <= eps
+      => transportInv (\lam x => x + eps * ratio 1 4 <= eps) (equation.cRing : a * ratio 3 2 * r = a * r * ratio 3 2) $ rewrite ar linarith
+
+    \lemma arith2 {a r eps : Rat} (ar : a * r = eps * ratio 1 4) : (1 - a) * r + eps * ratio 1 4 <= r
+      => =_<= $ pmap (_ +) (inv ar) *> equation.cRing
+
+    -- | The contraction of the ball to its centre.
+    \func radial {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (c : Total Q) {r : Rat} (r>0 : 0 < r)
+      : CoverMap (ProductCoverSpace (RelativeBallSpace {E} c r) (IntervalSpace 0 1)) (RelativeBallSpace {E} c r)
+                 (\lam p => (point {E} Qc c p.1.1 p.2, ball-convexSet r>0 (OBall-center r>0) p.1.2 p.2.2.1 p.2.2.2))
+      => \let | B => RelativeBallSpace {E} c r
+              | inc : CoverMap B (CoverSub Q) __.1 => OpenCoverSpace.func {CoverSub Q} {RelativeBall {E} c r} (relativeBall-open {E} {Q} {c} {r})
+         \in openCover-regular-lift {ProductCoverSpace B (IntervalSpace 0 1)} {CoverSub Q} {RelativeBall {E} c r} (relativeBall-open {E} {Q} {c} {r})
+              (point-cover {E} Qc c CoverMap.∘ ProductCoverSpace.prod {B} {CoverSub Q} {IntervalSpace 0 1} {IntervalSpace 0 1} inc CoverMap.id) (\lam p => ball-convexSet r>0 (OBall-center r>0) p.1.2 p.2.2.1 p.2.2.2)
+              (CoverMap.func-cover {ProductCoverSpace.proj1 {B} {IntervalSpace 0 1}} $ coverSub-ball-pieces {E} {Q} {RelativeBall {E} c r} (relativeBall-open {E} {Q} {c} {r}))
+              \lam {_} (inP (V, inP (eps,eps>0,h,_), idp)) => inP (\lam z => \Pi {w : Total Q} -> OBall {E} (eps * ratio 1 4) z.1 w.1 -> RelativeBall {E} c r w,
+                below {E} linarith, \lam {p} Vp {w} pw => near {E} Qc r>0 eps>0 p.1.2 (\lam {z} xz => h Vp xz) p.2 {w} pw)
+
+    \lemma below {E : RealBanachSpace} {Q : Set E} {U : Set (Total Q)} {eps : Rat} (eps>0 : 0 < eps) : (\lam z => \Pi {w : Total Q} -> OBall {E} eps z.1 w.1 -> U w) <=< {CoverSub Q} U
+      => cauchy-subset {CoverSub Q} (CoverMap.func-cover {CoverTransfer-map {Total Q} {E} __.1} $ E.makeCauchy $ E.metricUniform {eps * ratio 1 2} linarith) \lam {_} (inP (_, inP (e,idp), idp)) =>
+          later \lam (z,(Tz,ez)) {w} ew => Tz $ E.halving1/2 ez ew
+
+    \lemma radial-left {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) {c : Total Q} {r : Rat} (r>0 : 0 < r) (x : RelativeBallSpace {E} c r) : radial {E} Qc c r>0 (x,IntLeft) = (c, OBall-center r>0)
+      => ext $ ext $ pmap (_ +) E.toRealModule.*c_zro-left *> zro-right
+
+    \lemma radial-right {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) {c : Total Q} {r : Rat} (r>0 : 0 < r) (x : RelativeBallSpace {E} c r) : radial {E} Qc c r>0 (x,IntRight) = x
+      => ext $ ext $ pmap (_ +) E.toRealModule.ide_*c *> equation.abGroup
+  }
+
+-- | The intersection of a ball with a convex set containing its centre is connected.
+\lemma convexBall-connected {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (c : Total Q) (r : Rat) : IsConnected (RelativeBallSpace {E} c r)
+  => simplyConnected-connected (convexBall-simplyConnected {E} Qc c r)
+
+-- | The intersection of a ball with a convex set is locally path-connected.
+\lemma convexBall-locallyPathConnected {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (c : Total Q) (r : Rat) : IsLocallyPathConnected (RelativeBallSpace {E} c r)
+  => locallyPathConnected-open {CoverSub Q} (convex-locallyPathConnected {BanachTopLModule E} (banach-locallyConvex {E}) Qc) {RelativeBall {E} c r} (relativeBall-open {E} {Q} {c} {r})

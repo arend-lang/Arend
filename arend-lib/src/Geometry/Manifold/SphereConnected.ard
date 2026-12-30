@@ -1,0 +1,274 @@
+{- | Spheres of dimension at least 2 are connected and simply connected.
+ -
+ -   * {sphere-connected}, {sphere-simplyConnected}: the unit sphere of `ℝ × E`, where `E` contains an orthonormal pair ({HasOrthonormalPair}).
+ -     The sphere is the union of the complements of the poles, which are isomorphic to `E`.
+ -     Their intersection is isomorphic to `E ∖ 0`, and it is path-connected ({polesCompl-pathConnected}):
+ -     the segment between two vectors stays away from `0` if their Gram determinant is positive ({segment-square}),
+ -     and for every vector other than `0` its Gram determinant with one of two orthonormal vectors is positive ({gram-orthonormal}).
+ -   * {sphere-locallyPathConnected}: the sphere is locally path-connected. Hence local systems on it have global flat sections ({simplyConnected-flatSection}).
+ -   * Examples: {euclideanSphere-simplyConnected}, {hilbertSphere-simplyConnected}, and the group of unit quaternions ({unitQuaternion-simplyConnected}).
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.SegmentMap
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Geometry.LieGroup.UnitQuaternion
+\import Geometry.Manifold.Sphere
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.HilbertSpace
+\import Topology.NormedAbGroup.Real.Connected
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedAbGroup.Real.Inverse
+\import Topology.NormedAbGroup.Real.Monodromy
+\import Topology.NormedAbGroup.Real.PathHomotopy
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.RatherBelow
+\import Topology.TopModule.InnerProduct
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Set
+
+-- | {E} contains two orthogonal vectors of norm 1.
+\type HasOrthonormalPair (E : InnerProductModule) : \Prop
+  => ∃ (a b : E.Vectors) (E.square a = 1) (E.square b = 1) (E.cross a b = 0)
+
+-- | Four times the Gram determinant of two vectors.
+\func gram {E : InnerProductModule} (v w : E.Vectors) : Real
+  => gramReal (E.square v) (E.square w) (E.cross v w)
+  \where
+    \func gramReal (a b x : Real) : Real => (4 : Real) * (a * b) - x * x
+
+-- | If the Gram determinant of two vectors is positive, then the segment between them stays away from zero.
+\lemma segment-square {E : InnerProductModule} {v w : E.Vectors} (g>0 : 0 < gram v w) : ∃ (d : Real) (0 < d) (\Pi (t : Real) -> d <= E.square (v + t *c (w - v)))
+  => bound (E.form>=0 {w - v}) g>0 \lam t =>
+      (E.form>=0, E.square_+ {v} {t *c (w - v)} *> pmap2 (E.square v + __ + __) E.cross_*c E.square_*c,
+       \have w' : w = v + (w - v) => equation.abGroup
+       \in pmap (gram v) w' *> pmap2 (gram.gramReal (E.square v)) E.square_+ (E.cross_+ *> pmap (`+ _) E.cross-same) *> gram-shift)
+  \where {
+    \open gram(gramReal)
+
+    \lemma gram-shift {V x D : Real} : gramReal V (V + x + D) (V + V + x) = (4 : Real) * (V * D) - x * x
+      => unfold gramReal equation.cRing
+
+    \lemma bound {V x D g : Real} {q : Real -> Real} (D>=0 : 0 <= D) (g>0 : 0 < g) (h : \Pi (t : Real) -> \Sigma (0 <= q t) (q t = V + t * x + t * t * D) (g = (4 : Real) * (V * D) - x * x))
+      : ∃ (d : Real) (0 < d) (\Pi (t : Real) -> d <= q t)
+      => \have s>0 : 0 < (4 : Real) * D + 1 => linarith
+         \in inP (g * RealField.pinv ((4 : Real) * D + 1) s>0, RealField.<_*_positive_positive g>0 (RealField.pinv>0 s>0), \lam t => \lam q<d =>
+              step (h t).1 (h t).2 (h t).3 $ RealField.<_*_positive-left q<d s>0 <∘l =_<= (*-assoc *> pmap (g *) (RealField.pinv-left s>0) *> ide-right))
+
+    \lemma step {V x D g q t : Real} (q>=0 : 0 <= q) (qe : q = V + t * x + t * t * D) (ge : g = (4 : Real) * (V * D) - x * x) (l : q * ((4 : Real) * D + 1) < g) : Empty
+      => \have | sq : 0 <= ((2 : Real) * t * D + x) * ((2 : Real) * t * D + x) => RealField.square_>=0
+              | e : q * ((4 : Real) * D + 1) = g + ((2 : Real) * t * D + x) * ((2 : Real) * t * D + x) + q => rewrite (qe,ge) equation.cRing
+         \in linarith
+  }
+
+-- | A vector other than zero is linearly independent from one of two orthonormal vectors.
+\lemma gram-orthonormal {E : InnerProductModule} {a b v : E.Vectors} (a1 : E.square a = 1) (b1 : E.square b = 1) (ab : E.cross a b = 0) (v>0 : 0 < E.square v) : (0 < gram v a) || (0 < gram v b)
+  => \let | x => E.cross v a
+          | y => E.cross v b
+          | half => Real.fromRat (ratio 1 2)
+          | r => negative (half * x)
+          | s => negative (half * y)
+     \in bessel a1 b1 v>0 $ E.form>=0 {v + r *c a + s *c b} <=∘ =_<= (E.square_+ *> pmap2 (+) (pmap2 (+)
+          (E.square_+ *> pmap2 (E.square v + __ + __) E.cross_*c E.square_*c)
+          (E.cross_*c *> pmap (s *) (E.cross-comm *> E.cross_+ *> pmap2 (+) E.cross-comm (E.cross_*c *> pmap (r *) (E.cross-comm *> ab))))) E.square_*c)
+  \where {
+    \open gram(gramReal)
+
+    \lemma split {g h : Real} (s : 0 < g + h) : (0 < g) || (0 < h)
+      => \case RealField.<-comparison g s \with {
+        | byLeft p => byLeft p
+        | byRight p => byRight linarith
+      }
+
+    \lemma bessel {V x y A B : Real} (a1 : A = 1) (b1 : B = 1) (V>0 : 0 < V)
+                  (p : 0 <= V + negative (Real.fromRat (ratio 1 2) * x) * x + negative (Real.fromRat (ratio 1 2) * x) * negative (Real.fromRat (ratio 1 2) * x) * A
+                          + negative (Real.fromRat (ratio 1 2) * y) * (y + negative (Real.fromRat (ratio 1 2) * x) * 0) + negative (Real.fromRat (ratio 1 2) * y) * negative (Real.fromRat (ratio 1 2) * y) * B)
+      : (0 < gramReal V A x) || (0 < gramReal V B y) \elim A, B, a1, b1
+      | _, _, idp, idp =>
+        \have | p' : 0 <= V - Real.fromRat (ratio 1 4) * (x * x + y * y) => p <=∘ =_<= ((equation.cRing : _ = V - (Real.fromRat (ratio 1 2) - Real.fromRat (ratio 1 2) * Real.fromRat (ratio 1 2)) * (x * x + y * y)) *> pmap (\lam z => V - (Real.fromRat (ratio 1 2) - z) * (x * x + y * y)) RealField.*-rat *> linarith)
+              | s : 0 < gramReal V 1 x + gramReal V 1 y => unfold gramReal linarith
+        \in split s
+  }
+
+-- | The complement of both poles is path-connected.
+\lemma polesCompl-pathConnected {E : InnerProductModule} {F : AxisSplitting E} (ab : HasOrthonormalPair E)
+  : IsPathConnected (OpenCoverSpace {SphereSpace F} (open-inter {SphereSpace F} (poleCompl-open {E} {F} {1}) (poleCompl-open {E} {F} { -1}))) \elim ab
+  | inP (a,b,a1,b1,ab) =>
+    \have | a>0 : 0 < E.square a => transportInv (0 <) a1 RealAbGroup.zro<ide
+          | b>0 : 0 < E.square b => transportInv (0 <) b1 RealAbGroup.zro<ide
+          | gab : 0 < gram a b => transportInv {Real} (0 <) (gram-orthogonal a1 b1 ab) (linarith : 0 < (4 : Real))
+          | fromA {v : E.Vectors} (v>0 : 0 < E.square v) : Joined (point {E} {F} a>0) (point {E} {F} v>0) => \case gram-orthonormal a1 b1 ab v>0 \with {
+              | byLeft g => join a>0 v>0 (gram-comm g)
+              | byRight g => \case join a>0 b>0 gab, join b>0 v>0 (gram-comm g) \with {
+                | inP (f,f0,f1), inP (g,g0,g1) => inP (concat f g (f1 *> inv g0), concat.left *> f0, concat.right *> g1)
+              }
+            }
+    \in pathConnected-star (point {E} {F} a>0) \lam x => transport (Joined (point {E} {F} a>0)) (point-proj x) $ fromA (proj>0 x)
+  \where {
+    \func Both {E : InnerProductModule} (F : AxisSplitting E) : Set (SphereSpace F)
+      => poleCompl {E} {F} 1 ∧ poleCompl {E} {F} -1
+
+    \func BothSpace {E : InnerProductModule} (F : AxisSplitting E) : CoverSpace (Total (Both F))
+      => OpenCoverSpace {SphereSpace F} (open-inter {SphereSpace F} (poleCompl-open {E} {F} {1}) (poleCompl-open {E} {F} { -1}))
+
+    \lemma one-square : (1 : Real) * 1 = 1
+      => ide-left
+
+    \lemma gap-sum {E : InnerProductModule} {F : AxisSplitting E} (x : SphereSpace F) : gap {E} {F} 1 x + gap {E} {F} -1 x = (2 : Real)
+      => equation.cRing
+
+    -- | A lower bound for {gap} at the second pole on vectors whose square is at least {d}.
+    \func lowerBound {d : Real} (d>0 : 0 < d) : Real
+      => 1 - RealField.pinv (1 + d) (den>0 d>0)
+      \where
+        \lemma den>0 {d : Real} (d>0 : 0 < d) : 0 < 1 + d => linarith
+
+    \lemma lowerBound>0 {d : Real} (d>0 : 0 < d) : 0 < lowerBound d>0
+      => \have | s>0 => lowerBound.den>0 d>0
+               | i>0 : 0 < RealField.pinv (1 + d) s>0 => RealField.pinv>0 _
+               | e : RealField.pinv (1 + d) s>0 * (1 + d) = 1 => RealField.pinv-left _
+               | e' : RealField.pinv (1 + d) s>0 * (1 + d) = RealField.pinv (1 + d) s>0 + RealField.pinv (1 + d) s>0 * d => equation.cRing
+               | p : 0 < RealField.pinv (1 + d) s>0 * d => RealField.<_*_positive_positive i>0 d>0
+         \in unfold lowerBound linarith
+
+    \lemma gap-bound {E : InnerProductModule} {F : AxisSplitting E} {d : Real} (d>0 : 0 < d) {v : E.Vectors} (dv : d <= E.square v) : lowerBound d>0 <= gap {E} {F} -1 (unproj {E} {F} one-square v)
+      => \have | l : coef.denInv v <= RealField.pinv (1 + d) (lowerBound.den>0 d>0) => RealField.pinv_<= (lowerBound.den>0 d>0) (coef.den>0 v) linarith
+               | l' : 0 < RealField.pinv (1 + d) (lowerBound.den>0 d>0) => RealField.pinv>0 _
+               | p => lowerBound>0 d>0
+         \in aux l p (gap-unproj {E} {F} one-square v) (gap-sum {E} {F} (unproj {E} {F} one-square v))
+      \where
+        \private \lemma aux {i c g h : Real} (l : c <= i) (p : 0 < 1 - i) (gc : g = c + c) (s : g + h = (2 : Real)) : 1 - i <= h
+          => linarith
+
+    -- | The point with the projection {v}.
+    \func point {E : InnerProductModule} {F : AxisSplitting E} {v : E.Vectors} (v>0 : 0 < E.square v) : Total (Both F)
+      => (unproj {E} {F} one-square v, (transportInv {Real} (0 <) (gap-unproj {E} {F} one-square v) (coef>0 v), lowerBound>0 v>0 <∘l gap-bound {E} {F} v>0 <=-refl))
+
+    \lemma proj>0 {E : InnerProductModule} {F : AxisSplitting E} (x : Total (Both F)) : 0 < E.square (proj {E} {F} 1 (x.1,x.2.1))
+      => aux (coef-proj {E} {F} one-square (x.1,x.2.1)) (gap-sum {E} {F} x.1) x.2.1 x.2.2
+      \where
+        \lemma aux {q g h : Real} (p : (1 + q) * g = (2 : Real)) (s : g + h = (2 : Real)) (g>0 : 0 < g) (h>0 : 0 < h) : 0 < q
+          => \have e : (1 + q) * g = g + q * g => equation.cRing
+             \in (RealField.<_*_positive-dec-right (<=-less g>0) (linarith : 0 < q * g)).1
+
+    \lemma point-proj {E : InnerProductModule} {F : AxisSplitting E} (x : Total (Both F)) : point {E} {F} (proj>0 x) = x
+      => ext (unproj-proj {E} {F} one-square (x.1,x.2.1))
+
+    \lemma gram-orthogonal {E : InnerProductModule} {v w : E.Vectors} (v1 : E.square v = 1) (w1 : E.square w = 1) (vw : E.cross v w = 0) : gram v w = (4 : Real)
+      => unfold gram $ rewrite (v1,w1,vw) $ unfold gram.gramReal equation.cRing
+
+    \lemma gram-comm {E : InnerProductModule} {v w : E.Vectors} (g : 0 < gram v w) : 0 < gram w v
+      => transport (0 <) (pmap2 (\lam a x => (4 : Real) * a - x * x) *-comm E.cross-comm) g
+
+    -- | The points {x} and {y} are joined by a path.
+    \type Joined {E : InnerProductModule} {F : AxisSplitting E} (x y : BothSpace F) : \Prop
+      => ∃ (f : CoverMap (IntervalSpace 0 1) (BothSpace F)) (f IntLeft = x) (f IntRight = y)
+
+    -- | Points can be joined if the Gram determinant of their projections is positive.
+    \lemma join {E : InnerProductModule} {F : AxisSplitting E} {v w : E.Vectors} (v>0 : 0 < E.square v) (w>0 : 0 < E.square w) (g : 0 < gram v w) : Joined (point {E} {F} v>0) (point {E} {F} w>0)
+      => \case segment-square g \with {
+        | inP (d,d>0,h) =>
+          \let | U => poleCompl-open {E} {F} {1}
+               | line : CoverMap (IntervalSpace 0 1) E.Vectors (\lam t => v + t.1 *c (w - v)) => SegmentMap.path {fullSegment E.Vectors} v w
+               | f => unprojCompl-cover {E} {F} one-square CoverMap.∘ line
+          \in inP (openCover-regular-lift {IntervalSpace 0 1} {SphereSpace F} (open-inter {SphereSpace F} U (poleCompl-open {E} {F} { -1}))
+                      (OpenCoverSpace.func {SphereSpace F} U CoverMap.∘ f) (\lam t => ((f t).2, lowerBound>0 d>0 <∘l gap-bound {E} {F} d>0 (h t.1)))
+                      (f.func-cover $ openCover-below-cauchy {SphereSpace F} U) \lam {_} (inP (_, inP (T,Tw,idp), idp)) =>
+                        inP (T ∧ (\lam x => lowerBound d>0 <= gap {E} {F} -1 x), RatherBelow.<=<_meet {RegularRatherBelow {SphereSpace F}} Tw (bound-pole {E} {F} { -1} (lowerBound>0 d>0)), \lam {t} Tt => (Tt, gap-bound {E} {F} d>0 (h t.1))),
+                   ext $ pmap (unproj {E} {F} one-square) $ SegmentMap.segment-left {fullSegment E.Vectors} {v} {w},
+                   ext $ pmap (unproj {E} {F} one-square) $ SegmentMap.segment-right {fullSegment E.Vectors} {v} {w})
+      }
+  }
+
+\lemma polesCompl-cover {E : InnerProductModule} {F : AxisSplitting E} : isCauchy {SphereSpace F} \lam W => (W = poleCompl {E} {F} 1) || (W = poleCompl {E} {F} -1)
+  => cauchy-refine {SphereSpace F} ((F.height-cover CoverMap.∘ sphereInc).func-cover (real-split-cauchy (linarith : (-1 : Real) < 1))) \lam {_} (inP (V, p, idp)) => \case \elim V, \elim p \with {
+    | _, byLeft idp => inP (_, byRight idp, \lam {x} (t : -1 < F.height x.1) => (linarith : 0 < 1 - -1 * F.height x.1))
+    | _, byRight idp => inP (_, byLeft idp, \lam {x} (t : F.height x.1 < 1) => (linarith : 0 < 1 - 1 * F.height x.1))
+  }
+
+\lemma polesCompl-inhabited {E : InnerProductModule} {F : AxisSplitting E} (ab : HasOrthonormalPair E) : ∃ (poleCompl {E} {F} 1 ∧ poleCompl {E} {F} -1) \elim ab
+  | inP (a,b,a1,_,_) => \have p => polesCompl-pathConnected.point {E} {F} {a} (transportInv (0 <) a1 RealAbGroup.zro<ide) \in inP (p.1,p.2)
+
+-- | The complement of a pole is simply connected.
+\lemma poleCompl-simplyConnected {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) : IsSimplyConnected (OpenCoverSpace {SphereSpace F} (poleCompl-open {E} {F} {e}))
+  => simplyConnected-retract (module-simplyConnected E.Vectors) (unprojCompl-cover {E} {F} e2) (proj-cover {E} {F} e2) \lam x => ext (unproj-proj e2 x)
+
+-- | A sphere of dimension at least 2 is simply connected.
+\lemma sphere-simplyConnected {E : InnerProductModule} (F : AxisSplitting E) (ab : HasOrthonormalPair E) : IsSimplyConnected (SphereSpace F)
+  => simplyConnected-union {SphereSpace F} (poleCompl-open {E} {F} {1}) (poleCompl-open {E} {F} { -1}) polesCompl-cover (poleCompl-simplyConnected ide-left) (poleCompl-simplyConnected equation.cRing)
+      (polesCompl-pathConnected ab) (polesCompl-inhabited ab)
+
+-- | A sphere of dimension at least 2 is connected.
+\lemma sphere-connected {E : InnerProductModule} (F : AxisSplitting E) (ab : HasOrthonormalPair E) : IsConnected (SphereSpace F)
+  => simplyConnected-connected (sphere-simplyConnected F ab)
+
+-- | The unit sphere of `ℝ × E` is locally path-connected.
+\lemma sphere-locallyPathConnected {E : InnerProductModule} (F : AxisSplitting E) : IsLocallyPathConnected (SphereSpace F)
+  => locallyPathConnected-local {SphereSpace F} polesCompl-cover (\lam {W} => \case \elim W, __ \with { | _, byLeft idp => poleCompl-open {E} {F} {1} | _, byRight idp => poleCompl-open {E} {F} { -1} }) \lam {W} => \case \elim W, \elim __ \with {
+    | _, byLeft idp => poleCompl-locallyPathConnected ide-left
+    | _, byRight idp => poleCompl-locallyPathConnected equation.cRing
+  }
+  \where
+    \lemma poleCompl-locallyPathConnected {E : InnerProductModule} {F : AxisSplitting E} {e : Real} (e2 : e * e = 1) : IsLocallyPathConnected (OpenCoverSpace {SphereSpace F} (poleCompl-open {E} {F} {e}))
+      => locallyPathConnected-iso (module-locallyPathConnected innerProduct-locallyConvex) (unprojCompl-cover {E} {F} e2) (proj-cover {E} {F} e2) \lam x => ext (unproj-proj e2 x)
+
+-- | The space `ℝⁿ⁺²` contains two orthonormal vectors.
+\lemma realN-orthonormal {n : Nat} : HasOrthonormalPair (realNInnerProduct (suc (suc n)))
+  => inP (1 :: 0 :: zeros, 0 :: 1 :: zeros, compute *> equation.cRing, compute *> equation.cRing, orthogonal)
+  \where {
+    \func zeros {n : Nat} : Array Real n => \lam _ => 0
+
+    \lemma orthogonal {n : Nat} : realNInnerProduct.dot {suc (suc n)} (1 :: 0 :: zeros) (0 :: 1 :: zeros) + realNInnerProduct.dot {suc (suc n)} (0 :: 1 :: zeros) (1 :: 0 :: zeros) = (0 : Real)
+      => (pmap2 (+) compute compute : _ = ((1 : Real) * 0 + (0 : Real) * 1) + ((0 : Real) * 1 + (1 : Real) * 0)) *> equation.cRing
+
+    \lemma compute {n : Nat} {a b c d : Real} : realNInnerProduct.dot {suc (suc n)} (a :: b :: zeros) (c :: d :: zeros) = a * c + b * d
+      => pmap (\lam z => a * c + (b * d + z)) (RealAbGroup.BigSum_zro \lam j => RealField.zro_*-left) *> equation.cRing
+  }
+
+-- | The sphere `Sⁿ` is connected for `n ≥ 2`.
+\lemma euclideanSphere-connected {n : Nat} : IsConnected (EuclideanSphere (suc (suc n)))
+  => sphere-connected (realNSplitting (suc (suc n))) realN-orthonormal
+
+-- | The sphere `Sⁿ` is simply connected for `n ≥ 2`.
+\lemma euclideanSphere-simplyConnected {n : Nat} : IsSimplyConnected (EuclideanSphere (suc (suc n)))
+  => sphere-simplyConnected (realNSplitting (suc (suc n))) realN-orthonormal
+
+-- | The unit sphere of `ℝ × E` is connected if the Hilbert space {E} contains two orthonormal vectors.
+\lemma hilbertSphere-connected {E : RealHilbertSpace} (ab : HasOrthonormalPair (hilbertInnerProduct E)) : IsConnected (HilbertSphere E)
+  => sphere-connected (prodSplitting (hilbertInnerProduct E)) ab
+
+-- | The unit sphere of `ℝ × E` is simply connected if the Hilbert space {E} contains two orthonormal vectors.
+\lemma hilbertSphere-simplyConnected {E : RealHilbertSpace} (ab : HasOrthonormalPair (hilbertInnerProduct E)) : IsSimplyConnected (HilbertSphere E)
+  => sphere-simplyConnected (prodSplitting (hilbertInnerProduct E)) ab
+
+-- | The group of unit quaternions is connected.
+\lemma unitQuaternion-connected : IsConnected UnitQuaternionGroup
+  => euclideanSphere-connected {1}
+
+-- | The group of unit quaternions is simply connected.
+\lemma unitQuaternion-simplyConnected : IsSimplyConnected UnitQuaternionGroup
+  => euclideanSphere-simplyConnected {1}

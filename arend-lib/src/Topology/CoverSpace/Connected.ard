@@ -7,7 +7,7 @@
   * {connected-discrete}: `S` is connected if and only if every cover map into a discrete space is constant.
     For maps into `Bool` this is only classically equivalent.
   * Closure properties: images of connected spaces under cover maps ({connected-transfer}, {connected-surj}),
-    unions through a point ({connected-star}), spaces with a dense connected image ({connected-dense}) and products ({connected-product}).
+    unions through a point ({connected-star}), unions of two open sets ({connected-union}), spaces with a dense connected image ({connected-dense}) and products ({connected-product}).
   * Examples: intervals and paths are in {Topology.NormedAbGroup.Real.Connected}; convex sets, open balls and open star-shaped sets
     are in {Analysis.ConvexConnected}; annuli in `ℂ` are in {Analysis.Complex.AnnulusConnected}.
 -}
@@ -17,12 +17,15 @@
 \import Logic
 \import Logic.Meta
 \import Meta
+\import Order.Lattice
 \import Paths
 \import Paths.Meta
 \import Set.Set
 \import Topology.CoverSpace
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopSpace
 
 -- | {S} is connected: properties saturated with respect to a Cauchy cover are constant.
 \type IsConnected (S : PrecoverSpace) : \Prop
@@ -70,6 +73,21 @@
     | inP (S,Sc,f,s0,s,p0,p), inP (S',Sc',f',s0',s',p0',p') =>
       transport P p' $ connected-transfer Sc' f' Cc Ps $ transportInv P p0' $ transport P p0 $ connected-transfer Sc f Cc Ps $ transportInv P p Px
   }
+
+-- | The union of two connected open sets with an inhabited intersection is connected.
+\lemma connected-union {M : CoverSpace} {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (UV : isCauchy {M} \lam W => (W = U) || (W = V))
+                       (Uc : IsConnected (OpenCoverSpace Uo)) (Vc : IsConnected (OpenCoverSpace Vo)) (m : ∃ (U ∧ V)) : IsConnected M \elim m
+  | inP (x0,(Ux0,Vx0)) => \lam {C} Cc P Ps {x} {y} Px =>
+      \have | Ut {x y : M} (Ux : U x) (Uy : U y) (Px : P x) : P y => connected-transfer Uc (OpenCoverSpace.func Uo) Cc Ps {x,Ux} {y,Uy} Px
+            | Vt {x y : M} (Vx : V x) (Vy : V y) (Px : P x) : P y => connected-transfer Vc (OpenCoverSpace.func Vo) Cc Ps {x,Vx} {y,Vy} Px
+            | P0 : P x0 => \case cauchy-cover UV x \with {
+              | inP (_, byLeft idp, Ux) => Ut Ux Ux0 Px
+              | inP (_, byRight idp, Vx) => Vt Vx Vx0 Px
+            }
+      \in \case cauchy-cover UV y \with {
+        | inP (_, byLeft idp, Uy) => Ut Ux0 Uy P0
+        | inP (_, byRight idp, Vy) => Vt Vx0 Vy P0
+      }
 
 -- | A space with a dense connected image is connected; for example, the completion of a connected space.
 \lemma connected-dense {S : PrecoverSpace} {T : CoverSpace} (Sc : IsConnected S) (f : PrecoverMap S T) (fd : f.IsDense) : IsConnected T

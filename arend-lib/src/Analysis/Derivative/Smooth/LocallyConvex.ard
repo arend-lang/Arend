@@ -2,12 +2,15 @@
  -
  -   * {IsLocallyConvex}: convex open neighborhoods of `0` form a base.
  -   * {real-locallyConvex}, {banach-locallyConvex}: `ℝ` and real Banach spaces are locally convex.
+ -   * {innerProduct-locallyConvex}: modules with an inner product that determines the topology are locally convex.
  -   * {ball-convexSet}: balls in Banach spaces are convex.
  -}
 
 \import Algebra.Group
 \import Algebra.Meta
+\import Algebra.Module
 \import Algebra.Monoid
+\import Algebra.Monoid.MonoidHom
 \import Algebra.Ordered
 \import Algebra.Pointed
 \import Analysis.Derivative.CoverDerivative
@@ -24,6 +27,7 @@
 \import Order.PartialOrder
 \import Order.StrictOrder
 \import Paths
+\import Paths.Meta
 \import Set.Set
 \import Topology.BanachSpace
 \import Topology.BanachSpace.RealTopLModule
@@ -31,6 +35,7 @@
 \import Topology.NormedAbGroup
 \import Topology.NormedAbGroup.Real
 \import Topology.TopModule
+\import Topology.TopModule.InnerProduct
 \import Topology.TopRing.Real
 \import Topology.TopSpace
 
@@ -91,3 +96,20 @@
       \have | to {z : E} : dist x0 z = norm (z - x0) => norm-dist *> norm_-
             | b => banach-locallyConvex.ball-convex {E} r>0 (transport (ExUpperReal.U {__} r) to xb) (transport (ExUpperReal.U {__} r) to yb) t>=0 t<=1
       \in transport (ExUpperReal.U {__} r) (pmap norm (pmap (\lam v => x - x0 + t E.*r v) (equation.abGroup : y - x0 - (x - x0) = y - x) *> equation.abGroup) *> inv to) b
+
+-- | Modules with an inner product are locally convex: the sets `{ v | ⟨v,v⟩ < d }` are convex.
+\lemma innerProduct-locallyConvex {E : InnerProductModule} : IsLocallyConvex E.Vectors
+  => \lam {U} Uo U0 => \case E.form-small Uo U0 \with {
+    | inP (d,d>0,h) => inP $ later (\lam v => \Sigma (-1 < E.square v) (E.square v < d), E.square-cover.func-cont (interval-derivDense.open-interval { -1} {d}),
+        \have z : E.square 0 = (0 : Real) => AddMonoidHom.func-zro {E.form.linear-left} \in transportInv (\lam z => \Sigma (-1 < z) (z < d)) z (linarith, d>0),
+        \lam {x} {y} Vx Vy {t} t>=0 t<=1 => (linarith (E.form>=0 {x + t *c (y - x)}), square-convex {E} {x} {y} t>=0 t<=1 <∘r real-locallyConvex.comb t>=0 t<=1 Vx.2 Vy.2), \lam p => h p.2)
+  }
+  \where {
+    \lemma square-convex {E : InnerProductModule} {x y : E.Vectors} {t : Real} (t>=0 : 0 <= t) (t<=1 : t <= 1) : E.square (x + t *c (y - x)) <= E.square x + t * (E.square y - E.square x)
+      => combine t>=0 t<=1 E.form>=0 (E.square_+ *> pmap2 (E.square x + __ + __) E.cross_*c E.square_*c) (pmap E.square (equation.abGroup : y = x + (y - x)) *> E.square_+)
+
+    \lemma combine {t X Y D C Z : Real} (t>=0 : 0 <= t) (t<=1 : t <= 1) (D>=0 : 0 <= D) (z : Z = X + t * C + t * t * D) (y : Y = X + C + D) : Z <= X + t * (Y - X)
+      => \have | p : 0 <= t * (1 - t) * D => RealField.<=_*_positive_positive (RealField.<=_*_positive_positive t>=0 linarith) D>=0
+              | e : X + t * (Y - X) = Z + t * (1 - t) * D => rewrite (z,y) equation.cRing
+         \in linarith
+  }

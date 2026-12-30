@@ -1,0 +1,117 @@
+{- | Local systems of sets on cover spaces.
+ -
+ -   A {LocalSystem} on `M` is a family of sets with a notion of flat sections, that is, a covering of `M` described by its sections.
+ -   Flat sections are given on the domains of {LocalSystem.Patch}es, which form a Cauchy cover.
+ -
+ -   * {IsFlatAlong} `f F s`: the section `s` of `F` over a map `f : N -> M` is flat, that is, locally it is carried by the flat sections of a patch ({IsFlatOn}).
+ -     The case `f = id` is {IsGlobalFlat}.
+ -   * {flatAlong-unique}: if `N` is connected, then flat sections over a map from `N` which agree at one point are equal.
+ -   * {flatAlong-section}: flat sections on a patch are flat over maps into this patch.
+ -   * {LocalSystem.pullback}: the pullback of a local system along a cover map.
+ -   * {glueSections}: families of sections that agree on intersections can be glued.
+ -
+ -   Constructively, we cannot decide if a member of a Cauchy cover is inhabited.
+ -   This is why the rigidity condition is uniform in flat sections: the cover depends only on the patches.
+ -}
+
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\open Set
+
+-- | A family of sets on {M} with flat sections on the members of a Cauchy cover.
+\record LocalSystem (M : CoverSpace)
+  | Fib : M -> \Set
+  | Patch : \Set
+  | dom : Patch -> Set M
+  -- | Flat sections on a patch.
+  | IsFlat (i : Patch) : (\Pi (x : Total (dom i)) -> Fib x.1) -> \Prop
+  | dom-cover : isCauchy \lam U => ∃ (i : Patch) (U = dom i)
+  -- | Every element of a fibre extends to a flat section.
+  | flat-extend {i : Patch} (x : Total (dom i)) (e : Fib x.1) : ∃ (s : IsFlat i) (s x = e)
+  -- | Flat sections that agree at a point agree nearby, uniformly in these sections.
+  | flat-rigid (i j : Patch) : isCauchy \lam V => \Pi {s : \Pi (x : Total (dom i)) -> Fib x.1} {t : \Pi (x : Total (dom j)) -> Fib x.1} -> IsFlat i s -> IsFlat j t
+                                 -> \Pi {x y : M} (xi : dom i x) (xj : dom j x) (yi : dom i y) (yj : dom j y) -> V x -> V y -> s (x,xi) = t (x,xj) -> s (y,yi) = t (y,yj)
+  \where {
+    -- | The pullback of a local system along a cover map.
+    \func pullback {N M : CoverSpace} (f : CoverMap N M) (F : LocalSystem M) : LocalSystem N \cowith
+      | Fib y => F.Fib (f y)
+      | Patch => F.Patch
+      | dom i => f ^-1 F.dom i
+      | IsFlat i t => ∃ (s : F.IsFlat i) (\Pi (y : Total (f ^-1 F.dom i)) -> t y = s (f y.1, y.2))
+      | dom-cover => cauchy-subset (f.func-cover F.dom-cover) \lam {_} (inP (_, inP (i,idp), idp)) => inP $ later (i, idp)
+      | flat-extend x e => \case F.flat-extend (f x.1, x.2) e \with {
+        | inP (s,sf,p) => inP (\lam y => s (f y.1, y.2), inP (s, sf, \lam _ => idp), p)
+      }
+      | flat-rigid i j => cauchy-subset (f.func-cover (F.flat-rigid i j)) \lam {_} (inP (V,h,idp)) => later \lam (inP (s,sf,p)) (inP (t,tf,q)) xi xj yi yj Vx Vy r =>
+          p _ *> h sf tf xi xj yi yj Vx Vy (inv (p _) *> r *> q _) *> inv (q _)
+  }
+
+-- | A section over {f} is carried by the flat sections of some patch on {Z}.
+\type IsFlatOn {N : \Set} {M : CoverSpace} (f : N -> M) (F : LocalSystem M) (s : \Pi (y : N) -> F.Fib (f y)) (Z : Set N) : \Prop
+  => ∃ (i : F.Patch) (\Pi {y : N} -> Z y -> F.dom i (f y))
+      (\Pi {t : \Pi (x : Total (F.dom i)) -> F.Fib x.1} -> F.IsFlat i t -> \Pi {y z : N} (yi : F.dom i (f y)) (zi : F.dom i (f z)) -> Z y -> Z z -> t (f y, yi) = s y -> t (f z, zi) = s z)
+
+-- | A section over {f} is flat if there are Cauchy-many sets on which it is carried by the flat sections of some patch.
+\type IsFlatAlong {N M : CoverSpace} (f : N -> M) (F : LocalSystem M) (s : \Pi (y : N) -> F.Fib (f y)) : \Prop
+  => isCauchy {N} (IsFlatOn f F s)
+
+-- | Global flat sections.
+\type IsGlobalFlat {M : CoverSpace} (F : LocalSystem M) (s : \Pi (x : M) -> F.Fib x) : \Prop
+  => IsFlatAlong (\lam x => x) F s
+
+-- | Flat sections over a map from a connected space are determined by their values at a point.
+\lemma flatAlong-unique {N M : CoverSpace} (Nc : IsConnected N) (f : CoverMap N M) {F : LocalSystem M}
+                        {s t : \Pi (y : N) -> F.Fib (f y)} (sf : IsFlatAlong f F s) (tf : IsFlatAlong f F t) {y z : N} (p : s y = t y) : s z = t z
+  => Nc {\lam W => \Pi {y z : N} -> W y -> W z -> s y = t y -> s z = t z}
+      (cauchy-glue* (cauchy-inter (unfolds in sf) (unfolds in tf)) \lam {_} (inP (Z, Z', inP (i,Zi,h), inP (j,Z'j,h'), idp)) =>
+        cauchy-subset (f.func-cover (F.flat-rigid i j)) \lam {_} (inP (V,r,idp)) => later \lam {y} {z} ((Zy,Z'y),Vy) ((Zz,Z'z),Vz) p =>
+          \case F.flat-extend (f y, Zi Zy) (s y), F.flat-extend (f y, Z'j Z'y) (t y) \with {
+            | inP (a,af,ap), inP (b,bf,bp) => inv (h af _ _ Zy Zz ap) *> r af bf (Zi Zy) (Z'j Z'y) (Zi Zz) (Z'j Z'z) Vy Vz (ap *> p *> inv bp) *> h' bf _ _ Z'y Z'z bp
+          })
+      (\lam y => s y = t y) (\lam h => h) p
+
+-- | A flat section on a patch is flat over every map into this patch.
+\lemma flatAlong-section {N M : CoverSpace} (f : CoverMap N M) {F : LocalSystem M} {i : F.Patch} {s : \Pi (x : Total (F.dom i)) -> F.Fib x.1} (sf : F.IsFlat i s)
+                         (fi : \Pi (y : N) -> F.dom i (f y)) : IsFlatAlong f F (\lam y => s (f y, fi y))
+  => cauchy-subset (f.func-cover (F.flat-rigid i i)) \lam {_} (inP (V,r,idp)) => later $ inP (i, \lam {y} _ => fi y, \lam tf {y} {z} yi zi Vy Vz p => r tf sf yi (fi y) zi (fi z) Vy Vz p)
+
+-- | Flat sections can be precomposed with cover maps.
+\lemma flatAlong-comp {L N M : CoverSpace} (g : CoverMap L N) {f : N -> M} {F : LocalSystem M} {s : \Pi (y : N) -> F.Fib (f y)} (sf : IsFlatAlong f F s)
+  : IsFlatAlong (\lam z => f (g z)) F (\lam z => s (g z))
+  => cauchy-subset (g.func-cover (unfolds in sf)) \lam {_} (inP (Z, inP (i,Zi,h), idp)) => later $ inP (i, \lam Zy => Zi Zy, \lam tf yi zi Zy Zz p => h tf yi zi Zy Zz p)
+
+-- | Flat sections can be transported along pointwise equalities of maps.
+\lemma flatAlong-transport {N M : CoverSpace} {f g : N -> M} (p : \Pi (y : N) -> f y = g y) {F : LocalSystem M} {s : \Pi (y : N) -> F.Fib (f y)} (sf : IsFlatAlong f F s)
+  : IsFlatAlong g F (\lam y => transport F.Fib (p y) (s y))
+  => cauchy-subset (unfolds in sf) \lam {Z} (inP (i,Zi,h)) => later $ inP (i, \lam {y} Zy => transport (F.dom i) (p y) (Zi Zy), \lam {t} tf {y} {z} yi zi Zy Zz q =>
+      (value {M} {F.Fib} {F.dom i} {t} (p z) (transportInv (F.dom i) (p z) zi) zi).1 $ h tf (transportInv (F.dom i) (p y) yi) (transportInv (F.dom i) (p z) zi) Zy Zz $ (value {M} {F.Fib} {F.dom i} {t} (p y) (transportInv (F.dom i) (p y) yi) yi).2 q)
+  \where
+    \lemma value {M : \Set} {Fib : M -> \Set} {U : Set M} {t : \Pi (x : Total U) -> Fib x.1} {x y : M} (p : x = y) (Ux : U x) (Uy : U y) {e : Fib x}
+      : (t (x,Ux) = e) <-> (t (y,Uy) = transport Fib p e) \elim p
+      | idp => <->refl
+
+-- | Sections of a constant map which are constant are flat.
+\lemma flatAlong-const {N M : CoverSpace} {f : N -> M} {x : M} (p : \Pi (y : N) -> x = f y) {F : LocalSystem M} (e : F.Fib x)
+  : IsFlatAlong f F (\lam y => transport F.Fib (p y) e)
+  => \case cauchy-cover F.dom-cover x \with {
+    | inP (_, inP (i,idp), xi) => flatAlong-transport {N} {M} {\lam _ => x} {f} p {F} {\lam _ => e} $ top-cauchy {N} {IsFlatOn (\lam _ => x) F (\lam _ => e)} $ later $ inP (i, \lam _ => xi, \lam _ _ _ _ _ q => q)
+  }
+
+-- | A global flat section of the pullback is a flat section over the map.
+\lemma pullback-flat {N M : CoverSpace} (f : CoverMap N M) {F : LocalSystem M} {s : \Pi (y : N) -> F.Fib (f y)} (sf : IsGlobalFlat (LocalSystem.pullback f F) s)
+  : IsFlatAlong f F s
+  => cauchy-subset (unfolds in sf) \lam {Z} (inP (i,Zi,h)) => later $ inP (i, \lam Zy => Zi Zy, \lam {t} tf yi zi Zy Zz p => h {\lam y => t (f y.1, y.2)} (inP (t, tf, \lam _ => idp)) yi zi Zy Zz p)
+
+-- | Sections on the members of a pointwise cover that agree on intersections define a unique section.
+\lemma glueSections {X : \Set} {Fib : X -> \Set} {K : \Set} (U : K -> Set X) (cover : \Pi (x : X) -> ∃ (k : K) (U k x)) (s : \Pi (k : K) (x : Total (U k)) -> Fib x.1)
+                    (agree : \Pi {k l : K} {x : X} (xk : U k x) (xl : U l x) -> s k (x,xk) = s l (x,xl))
+  : ∃ (t : \Pi (x : X) -> Fib x) (\Pi (k : K) (x : Total (U k)) -> t x.1 = s k x)
+  => \have h (x : X) => TruncP.rec-set {\Sigma (k : K) (U k x)} (cover x) (\lam q => s q.1 (x,q.2)) (\lam q r => agree q.2 r.2)
+     \in inP (\lam x => (h x).1, \lam k x => \case (h x.1).2 \with { | inP (q,p) => inv p *> agree q.2 x.2 })

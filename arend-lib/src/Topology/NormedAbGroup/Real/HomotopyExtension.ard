@@ -1,0 +1,256 @@
+{- | Flat sections over `[0,1]` and homotopy extension.
+ -
+ -   * {interval-lift}, {interval-lift-right}: an element of the fibre over an end point of a path extends to a flat section over the path.
+ -     The proof shows that the existence of a flat section over `[0,b]` passes between any two close values of `b`.
+ -   * {homotopy-extension}: a flat section over `N × {0}` extends to a flat section over `N × [0,1]`.
+ -     The section is defined on each `{y} × [0,1]` separately.
+ -     To see that it is flat, fix a member `V` of the cover of `N` given by {tube}. The property that the section is flat on `V × {t}` passes between close values of `t`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Integration.Interval.Parametric
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Data.Bool
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.LocalSystem
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Connected
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.NormedAbGroup.Real.Inverse
+\import Topology.NormedAbGroup.Real.PathHomotopy
+\import Topology.TopRing.Real
+\open Set
+
+-- | A convex subset of `[a,b]` is connected.
+\lemma intervalSub-connected {a b : Real} {A : Set (IntervalSpace a b)} (Ac : IsConvexSet {RealTopLModule} (extend A)) : IsConnected (CoverSub {IntervalSpace a b} A)
+  => connected-surj (SegmentMap.connected {convexSegment {RealTopLModule} {extend A} Ac})
+      (CoverTransfer-univ {CoverSub {RealTopLModule} (extend A)} {IntervalSpace a b} {Total A} (\lam x => ((x.1,x.2.1),x.2.2)) (\lam (t : Total A) => t.1) $
+        CoverTransfer-univ {CoverSub {RealTopLModule} (extend A)} {RealTopLModule} {Total (ClosedInterval a b)} (\lam x => (x.1,x.2.1)) (\lam (t : Total (ClosedInterval a b)) => t.1) $ CoverTransfer-map __.1)
+      \lam t => inP ((t.1.1,(t.1.2,t.2)), idp)
+
+-- | The points of `[a,b]` at distance less than {delta} from {c}.
+\func IntervalBall {a b : Real} (c : IntervalSpace a b) (delta : Rat) : Set (IntervalSpace a b)
+  => \lam t => \Sigma (c.1 - Real.fromRat delta < t.1) (t.1 < c.1 + Real.fromRat delta)
+  \where {
+    \lemma convex {a b : Real} {c : IntervalSpace a b} {delta : Rat} : IsConvexSet {RealTopLModule} (extend (IntervalBall c delta))
+      => \lam {x} {y} Sx Sy {t} t>=0 t<=1 => (interval-convex Sx.1 Sy.1 t>=0 t<=1,
+          (above (c.1 - Real.fromRat delta) Sx.2.1 Sy.2.1 t>=0 t<=1, below (c.1 + Real.fromRat delta) Sx.2.2 Sy.2.2 t>=0 t<=1))
+
+    \lemma above (l : Real) {x y t : Real} (lx : l < x) (ly : l < y) (t>=0 : 0 <= t) (t<=1 : t <= 1) : l < x + t * (y - x)
+      => \have p : 0 < x + t * (y - x) - l => transport (0 <) equation.cRing $ combine {x - l} {y - l} linarith linarith t>=0 t<=1
+         \in linarith
+
+    \lemma below (r : Real) {x y t : Real} (xr : x < r) (yr : y < r) (t>=0 : 0 <= t) (t<=1 : t <= 1) : x + t * (y - x) < r
+      => \have p : 0 < r - (x + t * (y - x)) => transport (0 <) equation.cRing $ combine {r - x} {r - y} linarith linarith t>=0 t<=1
+         \in linarith
+
+    \lemma combine {u v t : Real} (u>0 : 0 < u) (v>0 : 0 < v) (t>=0 : 0 <= t) (t<=1 : t <= 1) : 0 < (1 - t) * u + t * v
+      => \have | t'>=0 : 0 <= 1 - t => linarith
+               | a>=0 : 0 <= (1 - t) * u => RealField.<=_*_positive_positive t'>=0 (<=-less u>0)
+               | b>=0 : 0 <= t * v => RealField.<=_*_positive_positive t>=0 (<=-less v>0)
+         \in \case real-located {t} {ratio 1 3} {ratio 1 2} (rat_real_<.1 idp) \with {
+           | byLeft t>0 => \have b>0 : 0 < t * v => RealField.<_*_positive_positive (rat_real_<.1 idp <∘ t>0) v>0 \in linarith
+           | byRight t<1 => \have a>0 : 0 < (1 - t) * u => RealField.<_*_positive_positive (\have t<1' : t < 1 => t<1 <∘ rat_real_<.1 idp \in linarith) u>0 \in linarith
+         }
+
+    \lemma center {a b : Real} {c : IntervalSpace a b} {delta : Rat} (delta>0 : 0 < delta) : IntervalBall c delta c
+      => \have d>0 : 0 < Real.fromRat delta => rat_real_<.1 delta>0
+         \in (linarith, linarith)
+
+    \lemma fromAbs {a b : Real} {c t : IntervalSpace a b} {delta : Rat} (p : RealAbGroup.abs (c.1 - t.1) < Real.fromRat delta) : IntervalBall c delta t
+      => (linarith (RealAbGroup.abs>=id {c.1 - t.1}), linarith (RealAbGroup.abs>=neg {c.1 - t.1}))
+
+    \lemma toAbs {a b : Real} {c t : IntervalSpace a b} {delta : Rat} (p : IntervalBall c delta t) : RealAbGroup.abs (c.1 - t.1) < Real.fromRat delta
+      => RealAbGroup.<_join-univ {c.1 - t.1} {negative (c.1 - t.1)} (linarith p.1) (linarith p.2)
+
+    -- | The balls of a fixed radius form a Cauchy cover.
+    \lemma cover {a b : Real} (a<=b : a <= b) {delta : Rat} (delta>0 : 0 < delta) : isCauchy {IntervalSpace a b} \lam T => ∃ (c : IntervalSpace a b) (T = IntervalBall c delta)
+      => cauchy-refine {IntervalSpace a b} ((intervalInc a b).func-cover $ RealNormed.makeCauchy $ RealNormed.metricUniform {delta} delta>0) \lam {_} (inP (_, inP (r,idp), idp)) =>
+          inP (_, inP (clamp a<=b r, idp), \lam {t} rt => fromAbs {_} {_} {clamp a<=b r} {t} $ transport (\lam x => RealAbGroup.abs ((clamp a<=b r).1 - x) < Real.fromRat delta) (pmap __.1 (clamp-in {a} {b} {a<=b} t.2)) $
+            clamp-dist {a} {b} {a<=b} {r} {t.1} <∘r real_<_U.2 rt)
+
+    -- | For every Cauchy cover, the balls of some radius lie in its members.
+    \lemma lebesgue {a b : Real} (a<=b : a <= b) {C : Set (Set (IntervalSpace a b))} (Cc : isCauchy {IntervalSpace a b} C) : ∃ (delta : Rat) (0 < delta) ∀ (c : IntervalSpace a b) ∃ (V : C) (IntervalBall c delta ⊆ V)
+      => \case interval-lebesgueBall a<=b Cc \with {
+        | inP (delta,delta>0,h) => inP (delta, delta>0, \lam c => \case h c \with {
+          | inP (V,CV,p) => inP (V, CV, \lam ct => p (toAbs ct))
+        })
+      }
+  }
+
+-- | On a convex set of parameters mapped into a patch, a flat section over a path which agrees with a flat section on the patch at one point agrees with it everywhere.
+\lemma intervalSub-agree {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} {A : Set (IntervalSpace 0 1)} (Ac : IsConvexSet {RealTopLModule} (extend A))
+                             {s : \Pi (t : Total A) -> F.Fib (g t.1)} (sf : IsFlatAlong {CoverSub {IntervalSpace 0 1} A} (\lam t => g t.1) F s)
+                             {i : F.Patch} {f : \Pi (x : Total (F.dom i)) -> F.Fib x.1} (ff : F.IsFlat i f) (gi : \Pi (t : Total A) -> F.dom i (g t.1))
+                             (a b : Total A) (p : s a = f (g a.1, gi a)) : s b = f (g b.1, gi b)
+  => \let gA : CoverMap (CoverSub {IntervalSpace 0 1} A) M (\lam t => g t.1) => g CoverMap.∘ CoverTransfer-map {Total A} {IntervalSpace 0 1} __.1
+     \in flatAlong-unique (intervalSub-connected Ac) gA sf (flatAlong-section gA ff gi) {a} {b} p
+
+{- | An element of the fibre over the left end point of a path extends to a flat section over the path.
+ -   The section is unique by {flatAlong-unique} and {interval-connected}.
+ -}
+\lemma interval-lift {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} (e : F.Fib (g IntLeft))
+  : ∃ (s : \Pi (t : IntervalSpace 0 1) -> F.Fib (g t)) (IsFlatAlong {IntervalSpace 0 1} g F s) (s IntLeft = e)
+  => \case IntervalBall.lebesgue (<=-less RealAbGroup.zro<ide) (g.func-cover F.dom-cover) \with {
+    | inP (delta,delta>0,h) => \case interval-connected (IntervalBall.cover (<=-less RealAbGroup.zro<ide) delta>0) (HasLift g e)
+        (\lam {_} (inP (c,idp)) bT b'T l => \case h c \with { | inP (_, inP (_, inP (i,idp), idp), p) => step g {F} {i} (\lam ct => p ct) bT b'T l })
+        {IntLeft} {IntRight} (base g e) \with {
+          | inP (s,sf,p) => inP (\lam t => s (t,t.2.2), flatAlong-comp (CoverTransfer-univ {IntervalSpace 0 1} {IntervalSpace 0 1} {Total (Below IntRight)} (\lam t => (t,t.2.2)) (\lam t => t.1) CoverMap.id) sf, p)
+        }
+  }
+  \where {
+    \func Below (b : IntervalSpace 0 1) : Set (IntervalSpace 0 1)
+      => \lam t => t.1 <= b.1
+
+    -- | The element {e} extends to a flat section over `[0,b]`.
+    \type HasLift {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} (e : F.Fib (g IntLeft)) (b : IntervalSpace 0 1) : \Prop
+      => ∃ (s : \Pi (t : Total (Below b)) -> F.Fib (g t.1)) (IsFlatAlong {CoverSub {IntervalSpace 0 1} (Below b)} (\lam t => g t.1) F s) (s (IntLeft, b.2.1) = e)
+
+    \lemma base {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} (e : F.Fib (g IntLeft)) : HasLift g e IntLeft
+      => \have p (t : Total (Below IntLeft)) : g IntLeft = g t.1 => pmap g $ ext $ <=-antisymmetric t.1.2.1 t.2
+         \in inP (\lam t => transport F.Fib (p t) e, flatAlong-const {CoverSub {IntervalSpace 0 1} (Below IntLeft)} {M} {\lam t => g t.1} p e, pmap (transport F.Fib __ e) (prop-pi {_} {p (IntLeft,IntLeft.2.1)} {idp}))
+
+    \lemma step {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} {i : F.Patch} {c : IntervalSpace 0 1} {delta : Rat} (ci : \Pi {t : IntervalSpace 0 1} -> IntervalBall c delta t -> F.dom i (g t))
+                    {e : F.Fib (g IntLeft)} {b b' : IntervalSpace 0 1} (cb : IntervalBall c delta b) (cb' : IntervalBall c delta b') (l : HasLift g e b) : HasLift g e b' \elim l
+      | inP (s,sf,p) => \case F.flat-extend (g b, ci cb) (s (b,<=-refl)) \with {
+        | inP (f,ff,q) =>
+          \let | I => IntervalSpace 0 1
+               | A : Set I => \lam t => \Sigma (t.1 <= b.1) (IntervalBall c delta t)
+               | L : Set (Total (Below b')) => \lam t => t.1.1 < b.1
+               | R : Set (Total (Below b')) => \lam t => c.1 - Real.fromRat delta < t.1.1
+               | Rb {t : Total (Below b')} (Rt : R t) : IntervalBall c delta t.1 => (Rt, t.2 <∘r cb'.2)
+               | inc : CoverMap (CoverSub {I} (Below b')) I (\lam t => t.1) => CoverTransfer-map {Total (Below b')} {I} __.1
+               | split => (intervalInc 0 1 CoverMap.∘ inc).func-cover (real-split-cauchy cb.1)
+          \in \have | Ac : IsConvexSet {RealTopLModule} (extend A) => \lam Sx Sy t>=0 t<=1 =>
+                        \have r => IntervalBall.convex {0} {1} {c} {delta} (Sx.1,Sx.2.2) (Sy.1,Sy.2.2) t>=0 t<=1
+                        \in (r.1, (interval-derivDense.upper Sx.2.1 Sy.2.1 t>=0 t<=1, r.2))
+                    | agree (t : I) (tb : t.1 <= b.1) (ct : IntervalBall c delta t) : s (t,tb) = f (g t, ci ct)
+                        => intervalSub-agree g {F} {A} Ac {\lam t => s (t.1,t.2.1)}
+                            (flatAlong-comp (CoverTransfer-univ {CoverSub {I} A} {I} {Total (Below b)} (\lam t => (t.1,t.2.1)) (\lam t => t.1) (CoverTransfer-map __.1)) sf) ff (\lam t => ci t.2.2) (b,(<=-refl,cb)) (t,(tb,ct)) (inv q)
+              \in \case glueSections {Total (Below b')} {\lam t => F.Fib (g t.1)} {Bool} (\lam k => if k L R)
+                          (\lam t => \case cauchy-cover {CoverSub {I} (Below b')} split t \with {
+                            | inP (_, inP (_, byLeft idp, idp), Rt) => inP (false,Rt)
+                            | inP (_, inP (_, byRight idp, idp), Lt) => inP (true,Lt)
+                          })
+                          (\case \elim __ \with { | true => \lam t => s (t.1.1, <=-less t.2) | false => \lam t => f (g t.1.1, ci (Rb t.2)) })
+                          (\lam {k} {l} {t} => \case \elim k, \elim l \with {
+                            | true, true => \lam _ _ => idp
+                            | true, false => \lam Lt Rt => agree t.1 (<=-less Lt) (Rb Rt)
+                            | false, true => \lam Rt Lt => inv $ agree t.1 (<=-less Lt) (Rb Rt)
+                            | false, false => \lam _ _ => idp
+                          }) \with {
+                | inP (r,rh) => inP (r, cauchy-glue* {CoverSub {I} (Below b')} split \lam {W} => \case \elim W, \elim __ \with {
+                  | _, inP (_, byLeft idp, idp) => cauchy-subset {CoverSub {I} (Below b')} ((g CoverMap.∘ inc).func-cover (F.flat-rigid i i)) \lam {_} (inP (V,vr,idp)) => later $ inP (i, \lam (Rt,_) => ci (Rb Rt),
+                      \lam {f'} ff' yi zi (Ry,Vy) (Rz,Vz) w => vr ff' ff yi (ci (Rb Ry)) zi (ci (Rb Rz)) Vy Vz (w *> rh false (_,Ry)) *> inv (rh false (_,Rz)))
+                  | _, inP (_, byRight idp, idp) => cauchy-subset {CoverSub {I} (Below b')} (inc.func-cover (unfolds in sf)) \lam {_} (inP (V, inP (Z, inP (j,Zj,zh), VZ), idp)) => later $ inP (j, \lam {t} (Lt,Vt) => Zj {t.1, <=-less Lt} $ VZ {t.1, <=-less Lt} Vt,
+                      \lam {f'} ff' {y} {z} yj zj (Ly,Vy) (Lz,Vz) w => zh ff' {y.1, <=-less Ly} {z.1, <=-less Lz} yj zj (VZ {y.1, <=-less Ly} Vy) (VZ {z.1, <=-less Lz} Vz) (w *> rh true (y,Ly)) *> inv (rh true (z,Lz)))
+                }, \case cauchy-cover {CoverSub {I} (Below b')} split (IntLeft,b'.2.1) \with {
+                  | inP (_, inP (_, byLeft idp, idp), Rt) => rh false (_,Rt) *> inv (agree IntLeft b.2.1 (Rb {IntLeft,b'.2.1} Rt)) *> p
+                  | inP (_, inP (_, byRight idp, idp), Lt) => rh true (_,Lt) *> p
+                })
+              }
+      }
+  }
+
+-- | The version of {interval-lift} for the right end point.
+\lemma interval-lift-right {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} (e : F.Fib (g IntRight))
+  : ∃ (s : \Pi (t : IntervalSpace 0 1) -> F.Fib (g t)) (IsFlatAlong {IntervalSpace 0 1} g F s) (s IntRight = e)
+  => \let | rev => intervalPath IntRight IntLeft
+          | rev-eq (t : IntervalSpace 0 1) : rev (rev t) = t => ext (equation.cRing : 1 + (1 + t.1 * (0 - 1)) * (0 - 1) = t.1)
+          | rev0 : rev IntLeft = IntRight => ext (equation.cRing : 1 + 0 * (0 - 1) = 1)
+          | rev1 : rev IntRight = IntLeft => ext (equation.cRing : 1 + 1 * (0 - 1) = 0)
+          | p (t : IntervalSpace 0 1) : g (rev (rev t)) = g t => pmap g (rev-eq t)
+     \in \case interval-lift (g CoverMap.∘ rev) {F} (transport F.Fib (inv $ pmap g rev0) e) \with {
+       | inP (s,sf,q) => inP (\lam t => transport F.Fib (p t) (s (rev t)), flatAlong-transport p (flatAlong-comp rev sf),
+           value g {F.Fib} {rev} (\lam t => s t) rev1 rev0 (p IntRight) q)
+     }
+  \where {
+    \lemma value {X M : \Set} (g : X -> M) {Fib : M -> \Set} {rev : X -> X} (s : \Pi (t : X) -> Fib (g (rev t))) {a b : X} (rb : rev b = a) (ra : rev a = b)
+                 (p : g (rev (rev b)) = g b) {e : Fib (g b)} (q : s a = transport Fib (inv $ pmap g ra) e) : transport Fib p (s (rev b)) = e
+      => aux g {Fib} {rev} s (inv rb) ra p q
+      \where
+        \lemma aux {X M : \Set} (g : X -> M) {Fib : M -> \Set} {rev : X -> X} (s : \Pi (t : X) -> Fib (g (rev t))) {a a' b : X} (r : a = a') (ra : rev a = b)
+                   (p : g (rev a') = g b) {e : Fib (g b)} (q : s a = transport Fib (inv $ pmap g ra) e) : transport Fib p (s a') = e \elim r, ra
+          | idp, idp => pmap (transport Fib __ (s a)) (prop-pi {_} {p} {idp}) *> q
+  }
+
+-- | Homotopy extension: a flat section over `N × {0}` extends to a flat section over `N × [0,1]`.
+\lemma homotopy-extension {N M : CoverSpace} (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M) {F : LocalSystem M}
+                              {s0 : \Pi (y : N) -> F.Fib (h (y,IntLeft))} (sf0 : IsFlatAlong (\lam y => h (y,IntLeft)) F s0)
+  : ∃ (s : \Pi (p : \Sigma N (IntervalSpace 0 1)) -> F.Fib (h p)) (IsFlatAlong {ProductCoverSpace N (IntervalSpace 0 1)} h F s) (\Pi (y : N) -> s (y,IntLeft) = s0 y)
+  => \have lift (y : N) => liftUnique (path h y) (s0 y)
+     \in inP (\lam p => (lift p.1).1 p.2, flat h (\lam y => (lift y).2) (transport (IsFlatAlong (\lam y => h (y,IntLeft)) F) (ext \lam y => inv (lift y).3) sf0), \lam y => (lift y).3)
+  \where {
+    \func path {N M : CoverSpace} (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M) (y : N) : CoverMap (IntervalSpace 0 1) M (\lam t => h (y,t))
+      => h CoverMap.∘ ProductCoverSpace.tuple {N} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const y) CoverMap.id
+
+    \func slice {N M : CoverSpace} (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M) (t : IntervalSpace 0 1) : CoverMap N M (\lam y => h (y,t))
+      => h CoverMap.∘ ProductCoverSpace.tuple {N} {IntervalSpace 0 1} {N} CoverMap.id (CoverMap.const {N} {IntervalSpace 0 1} t)
+
+    \lemma liftUnique {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} (e : F.Fib (g IntLeft))
+      : \Sigma (s : \Pi (t : IntervalSpace 0 1) -> F.Fib (g t)) (IsFlatAlong {IntervalSpace 0 1} g F s) (s IntLeft = e) \level unique g e
+      => TruncP.remove (unique g e) (interval-lift g e)
+      \where
+        \lemma unique {M : CoverSpace} (g : CoverMap (IntervalSpace 0 1) M) {F : LocalSystem M} (e : F.Fib (g IntLeft))
+          : isProp (\Sigma (s : \Pi (t : IntervalSpace 0 1) -> F.Fib (g t)) (IsFlatAlong {IntervalSpace 0 1} g F s) (s IntLeft = e))
+          => \lam s s' => ext $ ext \lam t => flatAlong-unique interval-connected g s.2 s'.2 {IntLeft} {t} (s.3 *> inv s'.3)
+
+    -- | A section which is flat on {V} near Cauchy-many points is carried there by every patch containing {V}.
+    \lemma carried {N M : CoverSpace} (f : CoverMap N M) {F : LocalSystem M} {s : \Pi (y : N) -> F.Fib (f y)} {V : Set N} (sf : isCauchy {N} \lam W => IsFlatOn f F s (V ∧ W))
+                       {i : F.Patch} (Vi : \Pi {y : N} -> V y -> F.dom i (f y))
+      : isCauchy {N} \lam W => \Pi {t : \Pi (x : Total (F.dom i)) -> F.Fib x.1} -> F.IsFlat i t -> \Pi {y z : N} (Vy : V y) (Vz : V z) -> W y -> W z -> t (f y, Vi Vy) = s y -> t (f z, Vi Vz) = s z
+      => cauchy-glue* sf \lam {W} (inP (j,Wj,h)) => cauchy-subset (f.func-cover (F.flat-rigid i j)) \lam {_} (inP (W',r,idp)) => later \lam {t} tf {y} {z} Vy Vz (Wy,W'y) (Wz,W'z) p =>
+          \case F.flat-extend (f y, Wj (Vy,Wy)) (s y) \with {
+            | inP (t',tf',q) => r tf tf' (Vi Vy) (Wj (Vy,Wy)) (Vi Vz) (Wj (Vz,Wz)) W'y W'z (p *> inv q) *> h tf' _ _ (Vy,Wy) (Vz,Wz) q
+          }
+
+    -- | A section which is flat over every path `{y} × [0,1]` and over `N × {0}` is flat.
+    \lemma flat {N M : CoverSpace} (h : CoverMap (ProductCoverSpace N (IntervalSpace 0 1)) M) {F : LocalSystem M} {s : \Pi (p : \Sigma N (IntervalSpace 0 1)) -> F.Fib (h p)}
+                    (sf : \Pi (y : N) -> IsFlatAlong {IntervalSpace 0 1} (\lam t => h (y,t)) F (\lam t => s (y,t))) (sf0 : IsFlatAlong (\lam y => h (y,IntLeft)) F (\lam y => s (y,IntLeft))) : IsFlatAlong {ProductCoverSpace N (IntervalSpace 0 1)} h F s
+      => \let | I => IntervalSpace 0 1
+              | NI => ProductCoverSpace N I
+              | p1 : CoverMap NI N __.1 => ProductCoverSpace.proj1 {N} {I}
+              | p2 : CoverMap NI I __.2 => ProductCoverSpace.proj2 {N} {I}
+              | le01 : (0 : Real) <= 1 => <=-less RealAbGroup.zro<ide
+         \in cauchy-glue* {NI} (p1.func-cover $ tube le01 $ h.func-cover F.dom-cover) \lam {_} (inP (V,Vc,idp)) => \case IntervalBall.lebesgue le01 Vc \with {
+           | inP (delta,delta>0,b) =>
+             \have | patch (c : I) : ∃ (i : F.Patch) (\Pi {y : N} {t : I} -> V y -> IntervalBall c delta t -> F.dom i (h (y,t)))
+                       => \case b c \with { | inP (_, inP (_, inP (_, inP (i,idp), idp), q), r) => inP (i, \lam Vy ct => q Vy (r ct)) }
+                   | move {c : I} {i : F.Patch} (ih : \Pi {y : N} {t : I} -> V y -> IntervalBall c delta t -> F.dom i (h (y,t))) {f : \Pi (x : Total (F.dom i)) -> F.Fib x.1} (ff : F.IsFlat i f)
+                          {y : N} (Vy : V y) {t t' : I} (ct : IntervalBall c delta t) (ct' : IntervalBall c delta t') (p : f (h (y,t), ih Vy ct) = s (y,t)) : f (h (y,t'), ih Vy ct') = s (y,t')
+                       => inv $ intervalSub-agree (path h y) {F} {IntervalBall c delta} IntervalBall.convex {\lam t => s (y,t.1)} (flatAlong-comp (CoverTransfer-map {Total (IntervalBall c delta)} {I} __.1) (sf y)) ff (\lam t => ih Vy t.2) (t,ct) (t',ct') (inv p)
+                   | all (t : I) : isCauchy {N} \lam W => IsFlatOn (\lam y => h (y,t)) F (\lam y => s (y,t)) (V ∧ W)
+                       => interval-connected (IntervalBall.cover le01 delta>0) (\lam t => isCauchy {N} \lam W => IsFlatOn (\lam y => h (y,t)) F (\lam y => s (y,t)) (V ∧ W))
+                            (\lam {_} (inP (c,idp)) {t} {t'} ct ct' tc => \case patch c \with {
+                              | inP (i,ih) => cauchy-subset (carried (slice h t) tc {i} (\lam Vy => ih Vy ct)) \lam {W} r => later $ inP (i, \lam (Vy,_) => ih Vy ct', \lam ff yi zi (Vy,Wy) (Vz,Wz) p =>
+                                  move ih ff Vz ct ct' $ r ff Vy Vz Wy Wz $ move ih ff Vy ct' ct p)
+                            }) {IntLeft} {t} (cauchy-subset (unfolds in sf0) \lam {Z} (inP (i,Zi,r)) => later $ inP (i, \lam (_,Zy) => Zi Zy, \lam ff yi zi (_,Zy) (_,Zz) p => r ff yi zi Zy Zz p))
+             \in cauchy-glue* {NI} (p2.func-cover $ IntervalBall.cover le01 delta>0) \lam {_} (inP (_, inP (c,idp), idp)) => \case patch c \with {
+               | inP (i,ih) => \have cc => IntervalBall.center {0} {1} {c} delta>0
+                               \in cauchy-subset (p1.func-cover $ carried (slice h c) (all c) {i} (\lam Vy => ih Vy cc)) \lam {_} (inP (W,r,idp)) => later $ inP (i, \lam (Vy,(cy,_)) => ih Vy cy,
+                                    \lam ff yi zi (Vy,(cy,Wy)) (Vz,(cz,Wz)) p => move ih ff Vz cc cz $ r ff Vy Vz Wy Wz $ move ih ff Vy cy cc p)
+             }
+         }
+  }
