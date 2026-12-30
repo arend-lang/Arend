@@ -83,9 +83,10 @@ public class CoreDefinitionChecker extends BaseDefinitionTypechecker {
   private boolean check(FunctionDefinition definition) {
     Body body = definition.getReallyActualBody();
     boolean checkType = true;
-    if (body instanceof NewExpression && ((NewExpression) body).getRenewExpression() == null && definition.getResultType() instanceof ClassCallExpression typeClassCall && definition.getResultTypeLevel() == null) {
+    // If the classes are different, the body is complete and is checked against the result type as usual.
+    if (body instanceof NewExpression newBody && newBody.getRenewExpression() == null && definition.getResultType() instanceof ClassCallExpression typeClassCall && newBody.getClassCall().getDefinition() == typeClassCall.getDefinition() && definition.getResultTypeLevel() == null) {
       Map<ClassField, Expression> newImpls = new LinkedHashMap<>();
-      ClassCallExpression bodyClassCall = ((NewExpression) body).getClassCall();
+      ClassCallExpression bodyClassCall = newBody.getClassCall();
       ClassCallExpression newClassCall = new ClassCallExpression(bodyClassCall.getDefinition(), typeClassCall.getLevels(), newImpls);
       Expression newThisBinding = new ReferenceExpression(newClassCall.getThisBinding());
       boolean ok = true;

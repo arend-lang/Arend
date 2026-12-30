@@ -383,6 +383,50 @@ public class DoubleCheckerRegressionTest extends TypeCheckingTestCase {
     assertFieldParametersScoped("D2");
   }
 
+  @Test
+  public void lemmaSubclassPropertyTest() {
+    typeCheckModule("""
+      \\record R (x : Nat) { | p : x = x }
+      \\record S \\extends R { | q : x = x }
+      \\lemma test (n : Nat) (s : n = n) : R n => \\new S { | p => idp | q => s }
+      """);
+  }
+
+  @Test
+  public void lemmaSubclassDataFieldTest() {
+    typeCheckModule("""
+      \\record R (x : Nat) { | p : x = x }
+      \\record S \\extends R { | y : Nat | q : y = x }
+      \\lemma test (n : Nat) : R n => \\new S { | p => idp | y => n | q => idp }
+      """);
+  }
+
+  @Test
+  public void lemmaSubclassOverriddenFieldTest() {
+    typeCheckModule("""
+      \\class B (E : \\Set)
+      \\class C \\extends B | pt : E
+      \\record R (X : B) (f : X.E -> Nat) { | p : f = f }
+      \\record S \\extends R {
+        \\override X : C
+        | q : f (C.pt {X}) = f (C.pt {X})
+      }
+      \\func mkB (A : \\Set) : B A \\cowith
+      \\func mkC (A : \\Set) (a : A) : C A a \\cowith
+      \\lemma test (A : \\Set) (a : A) (g : A -> Nat) : R (mkB A) g => \\new S (mkC A a) g { | p => idp | q => idp }
+      """);
+  }
+
+  @Test
+  public void sfuncSubclassTest() {
+    typeCheckModule("""
+      \\record R (x : Nat) { | p : x = x }
+      \\record S \\extends R { | y : Nat | q : y = x }
+      \\sfunc test1 (n : Nat) : R n => \\new S { | p => idp | y => n | q => idp }
+      \\sfunc test2 (n : Nat) : R => \\new S { | x => n | p => idp | y => n | q => idp }
+      """);
+  }
+
   /**
    * Checks that the type of every parameter returned by {@link ClassCallExpression#getClassFieldParameters} refers only to preceding parameters.
    */

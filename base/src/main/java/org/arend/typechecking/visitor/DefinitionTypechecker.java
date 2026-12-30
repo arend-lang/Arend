@@ -1466,8 +1466,8 @@ public class DefinitionTypechecker extends BaseDefinitionTypechecker implements 
         bodyIsOK = true;
         if (typedDef.getResultTypeLevel() == null) {
           typedDef.reallyHideBody();
-          if (typedDef.getReallyActualBody() instanceof NewExpression && ((NewExpression) typedDef.getReallyActualBody()).getRenewExpression() == null) {
-            ClassCallExpression bodyClassCall = ((NewExpression) typedDef.getReallyActualBody()).getClassCall();
+          if (typedDef.getReallyActualBody() instanceof NewExpression newBody && newBody.getRenewExpression() == null && newBody.getClassCall().getDefinition() == typeClassCall.getDefinition()) {
+            ClassCallExpression bodyClassCall = newBody.getClassCall();
             Map<ClassField, Expression> newBodyImpls = new LinkedHashMap<>();
             ClassCallExpression newBodyClassCall = new ClassCallExpression(bodyClassCall.getDefinition(), bodyClassCall.getLevels(), newBodyImpls);
             Expression newBodyThisBinding = new ReferenceExpression(newBodyClassCall.getThisBinding());
