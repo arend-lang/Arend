@@ -1,0 +1,136 @@
+{- | The Lie algebra of a Lie group.
+ -
+ -   * {lieBracket}: the bracket `[a,b] = - dθ_1 (a,b)` on the tangent space at `1`, where `θ` is the Maurer–Cartan form.
+ -   * {maurerCartan-structure}: the Maurer–Cartan equation `dθ (v,w) + [θ v, θ w] = 0`. It holds since `dθ` is left invariant.
+ -   * {LieGroupAlgebra}: the tangent space at `1` is a topological Lie algebra.
+ -     The Jacobi identity is the exterior derivative of the Maurer–Cartan equation.
+ -     It involves {manifoldDeriv-bilinear} instead of the product of forms, so we do not divide by `2`.
+ -   * {homDeriv-bracket}, {LieGroupAlgebraHom}: the derivative of a homomorphism preserves the bracket.
+ -   * {bracket-commutative}, {bracket-additive}: the bracket of a commutative Lie group is `0`, in particular, that of the additive group of a module.
+ -}
+
+\import Algebra.Group
+\import Algebra.Lie.LieAlgebra
+\import Algebra.Module.Alternating
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Map
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Tangent.Product
+\import Logic
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopAbGroup
+\import Topology.TopModule
+\import Topology.TopModule.LieAlgebra
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+
+-- | The value of the exterior derivative of the Maurer–Cartan form at `1`.
+\func thetaDeriv {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a b : LieTangent G) : LieTangent G
+  => manifoldDeriv (maurerCartan G) 1 (a :: b :: nil)
+
+\lemma thetaDeriv-bilinear {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} : BilinearMap (LieTangent G) (LieTangent G) (LieTangent G) (thetaDeriv {K} {B} {G})
+  => alternating-bilinear {K} {LieTangent G} {LieTangent G} {manifoldDeriv (maurerCartan G) 1} (ManifoldForm.tangent-alternating {manifoldDeriv (maurerCartan G)} 1)
+
+\lemma thetaDeriv-self {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} {a : LieTangent G} : thetaDeriv {K} {B} {G} a a = 0
+  => alternating-self {K} {LieTangent G} {LieTangent G} {manifoldDeriv (maurerCartan G) 1} (ManifoldForm.tangent-alternating {manifoldDeriv (maurerCartan G)} 1)
+
+\lemma thetaDeriv-cover {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} : CoverMap (ProductCoverSpace (LieTangent G) (LieTangent G)) (LieTangent G) (\lam s => thetaDeriv {K} {B} {G} s.1 s.2)
+  => \let T => LieTangent G
+     \in manifoldForm-cover (manifoldDeriv (maurerCartan G)) 1 CoverMap.∘ power-cons {ProductCoverSpace T T} {K} {T} {1} ProductCoverSpace.proj1 (power-cons {ProductCoverSpace T T} {K} {T} {0} ProductCoverSpace.proj2 (CoverMap.const nil))
+
+-- | The exterior derivative of the Maurer–Cartan form is left invariant.
+\lemma thetaDeriv-left {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} {g : G} (v w : TangentSpace G g) : manifoldDeriv (maurerCartan G) g (v :: w :: nil) = thetaDeriv (thetaMap g v) (thetaMap g w)
+  => \let f => leftMul (G.inverse g)
+     \in pmap (\lam (u : ManifoldForm G 1 (LieTangent G)) => manifoldDeriv u g (v :: w :: nil)) (inv $ maurerCartan-left (G.inverse g))
+          *> pmap (\lam (u : ManifoldForm G 2 (LieTangent G)) => u g (v :: w :: nil)) (manifoldPullback-deriv f (maurerCartan G))
+          *> manifoldPullback-at f (manifoldDeriv (maurerCartan G)) G.inverse-left (v :: w :: nil)
+
+-- | The bracket.
+\func lieBracket {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a b : LieTangent G) : LieTangent G
+  => negative {LieTangent G} (thetaDeriv a b)
+
+-- | The Maurer–Cartan equation.
+\lemma maurerCartan-structure {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} {g : G} (v w : TangentSpace G g)
+  : manifoldDeriv (maurerCartan G) g (v :: w :: nil) + {LieTangent G} lieBracket (thetaMap g v) (thetaMap g w) = zro {LieTangent G}
+  => pmap (+ {LieTangent G} lieBracket (thetaMap g v) (thetaMap g w)) (thetaDeriv-left v w) *> negative-right {LieTangent G}
+
+\lemma thetaDeriv-jacobi {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a b c : LieTangent G)
+  : thetaDeriv (thetaDeriv a b) c + {LieTangent G} thetaDeriv (thetaDeriv b c) a + {LieTangent G} thetaDeriv (thetaDeriv c a) b = zro {LieTangent G}
+  => \let | w => maurerCartan G
+          | T => LieTangent G
+     \in \have q (d : T) : w 1 (d :: nil) = d => maurerCartan-theta {K} {B} {G} {1} {d :: nil} *> theta-ide
+         \in inv (pmap2 (+ {T}) (pmap2 (+ {T}) (pmap (thetaDeriv _) (q c)) (pmap (thetaDeriv _) (q a))) (pmap (thetaDeriv _) (q b)))
+              *> inv (manifoldDeriv-bilinear thetaDeriv-bilinear (\lam {z} => thetaDeriv-self {K} {B} {G} {z}) thetaDeriv-cover w (manifoldDeriv w) (\lam x v v' => thetaDeriv-left v v' *> inv (pmap2 thetaDeriv (maurerCartan-theta {K} {B} {G} {x} {v :: nil}) (maurerCartan-theta {K} {B} {G} {x} {v' :: nil}))) 1 a b c)
+              *> manifoldDeriv-square w 1 (a :: b :: c :: nil)
+
+-- | The Lie algebra of a Lie group.
+\func LieGroupAlgebra {K : NearTopField} {B : ManifoldModel K} (G : LieGroup {K} B) : TopLieAlgebra { | R => K } \cowith
+  | HausdorffTopLModule => LieTangent G
+  | bracket => lieBracket
+  | bracket-bilinear => \new BilinearMap {
+    | linear-left => linearMap_negative thetaDeriv-bilinear.linear-left
+    | linear-right => linearMap_negative thetaDeriv-bilinear.linear-right
+  }
+  | bracket-self => pmap (negative {LieTangent G}) thetaDeriv-self *> AddGroup.negative_zro {LieTangent G}
+  | jacobi {a} {b} {c} => pmap2 (+ {LieTangent G}) (pmap2 (+ {LieTangent G}) (double a b c) (double b c a)) (double c a b) *> thetaDeriv-jacobi a b c
+  | bracket-cover => negative-uniform {LieTangent G} CoverMap.∘ thetaDeriv-cover
+  \where
+    \private \lemma double (a b c : LieTangent G) : lieBracket (lieBracket a b) c = thetaDeriv (thetaDeriv a b) c
+      => pmap (negative {LieTangent G}) (LinearMap.func-negative {thetaDeriv-bilinear.linear-left}) *> AddGroup.negative-isInv {LieTangent G}
+
+-- | The derivative of a homomorphism preserves the bracket.
+\lemma homDeriv-bracket {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) {a b : LieTangent G} : homDeriv f (lieBracket a b) = lieBracket (homDeriv f a) (homDeriv f b)
+  => LinearMap.func-negative {homDeriv f} *> pmap (negative {LieTangent H}) (inv $
+      inv (manifoldPullback-at f.hom (manifoldDeriv (maurerCartan H)) (LieGroupHom.hom-ide f) (a :: b :: nil))
+      *> pmap (\lam (u : ManifoldForm G 2 (LieTangent H)) => u 1 (a :: b :: nil)) (inv $ manifoldPullback-deriv f.hom (maurerCartan H))
+      *> pmap (\lam (u : ManifoldForm G 1 (LieTangent H)) => manifoldDeriv u 1 (a :: b :: nil)) (maurerCartan-hom f)
+      *> pmap (\lam (u : ManifoldForm G 2 (LieTangent H)) => u 1 (a :: b :: nil)) (manifoldDeriv-map (homDeriv f) (homDeriv-cover f) (maurerCartan G)))
+
+-- | The derivative of a homomorphism as a homomorphism of Lie algebras.
+\func LieGroupAlgebraHom {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : LieAlgebraHom (LieGroupAlgebra G) (LieGroupAlgebra H) (homDeriv f) \cowith
+  | func-bracket => homDeriv-bracket f
+
+-- | The bracket of a commutative Lie group is trivial.
+\lemma bracket-commutative {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (comm : \Pi {x y : G} -> x * y = y * x) {a b : LieTangent G} : lieBracket a b = zro {LieTangent G}
+  => \let | GG => ProductLieGroup G G
+          | T => LieTangent G
+          | p1 : LieGroupHom GG G => ProductLieGroup.proj1
+          | p2 : LieGroupHom GG G => ProductLieGroup.proj2
+          -- multiplication is a homomorphism
+          | mm => \new LieGroupHom GG G mulMap { | hom-* {x} {y} => rewrite (G.*-assoc, G.*-assoc) $ pmap (x.1 *) $ inv G.*-assoc *> pmap (* y.2) comm *> G.*-assoc }
+          | i1 => productManifold-tuple {K} {B} {B} {B} {G} {G} {G} smoothMap-id (smoothMap-const 1)
+          | i2 => productManifold-tuple {K} {B} {B} {B} {G} {G} {G} (smoothMap-const 1) smoothMap-id
+          | u : LieTangent GG => tangentMap i1 1 a
+          | v : LieTangent GG => tangentMap i2 1 b
+     \in \have | ua : homDeriv mm u = a => inv (tangentMapTo-comp mm.hom i1 idp (LieGroupHom.hom-ide mm) G.ide-left) *> tangentMapTo-id {K} {B} {G} {smoothMap-comp mm.hom i1} (\lam _ => G.ide-right)
+              | vb : homDeriv mm v = b => inv (tangentMapTo-comp mm.hom i2 idp (LieGroupHom.hom-ide mm) G.ide-left) *> tangentMapTo-id {K} {B} {G} {smoothMap-comp mm.hom i2} (\lam _ => G.ide-left)
+              | v0 : homDeriv p1 v = zro {T} => inv (tangentMapTo-comp p1.hom i2 idp (LieGroupHom.hom-ide p1) idp) *> tangentMapTo-const {K} {B} {B} {G} {G} {smoothMap-comp p1.hom i2} (\lam _ => idp) {1} {idp} {b}
+              | u0 : homDeriv p2 u = zro {T} => inv (tangentMapTo-comp p2.hom i1 idp (LieGroupHom.hom-ide p2) idp) *> tangentMapTo-const {K} {B} {B} {G} {G} {smoothMap-comp p2.hom i1} (\lam _ => idp) {1} {idp} {a}
+              | L => LieGroupAlgebra G
+              | q1 : homDeriv p1 (lieBracket u v) = zro {T} => homDeriv-bracket p1 *> pmap (lieBracket _) v0 *> L.bracket_zro-right
+              | q2 : homDeriv p2 (lieBracket u v) = zro {T} => homDeriv-bracket p2 *> pmap (lieBracket __ _) u0 *> L.bracket_zro-left
+              | q : lieBracket u v = zro {LieTangent GG} => tangentProduct-ext (homMap p1 {idp} *> q1 *> inv (LinearMap.func-zro {tangentMap p1.hom 1})) (homMap p2 {idp} *> q2 *> inv (LinearMap.func-zro {tangentMap p2.hom 1}))
+        \in inv (homDeriv-bracket mm *> pmap2 lieBracket ua vb) *> pmap (homDeriv mm) q *> LinearMap.func-zro {homDeriv mm}
+  \where
+    \lemma homMap {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) {q : f.hom.cover 1 = 1} {v : LieTangent G} : tangentMapTo f.hom q v = homDeriv f v
+      => pmap (\lam (r : f.hom.cover 1 = 1) => tangentMapTo f.hom r v) prop-pi
+
+-- | The bracket of the additive group of a module is trivial.
+\lemma bracket-additive {K : NearTopField} {E : HausdorffTopLModule K} {a b : LieTangent (AdditiveLieGroup E)} : lieBracket {K} {_} {AdditiveLieGroup E} a b = zro {LieTangent (AdditiveLieGroup E)}
+  => bracket-commutative {K} {_} {AdditiveLieGroup E} (\lam {x} {y} => E.+-comm {x} {y})

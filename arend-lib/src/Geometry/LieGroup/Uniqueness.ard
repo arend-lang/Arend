@@ -1,0 +1,52 @@
+{- | Uniqueness of maps to Lie groups with given Darboux derivatives.
+ -
+ -   * {darboux-unique}: let {M} be a connected manifold with a convex Banach model, and let {G} be a Lie group with a Banach model.
+ -     If smooth maps `f₁, f₂ : M -> G` satisfy `f₁^*θ = f₂^*θ` and are equal at some point, then they are equal.
+ -     Indeed, the derivative of `f₁ * f₂⁻¹` is zero by {darboux-div}, so this map is constant by {zeroDeriv-const}.
+ -   * {homDeriv-unique}: a homomorphism from a connected Lie group is determined by its derivative at `1`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.ZeroDerivative
+\import Paths
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Connected
+\import Topology.FatSet
+\import Topology.TopRing.TopField
+
+-- | If the Darboux derivative of a map is zero, then its derivative is zero.
+\lemma darboux-zero {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) {x : M} {v : TangentSpace M x} (p : darboux f x (v :: nil) = zro {LieTangent G})
+  : tangentMap f x v = zro {TangentSpace G (f.cover x)}
+  => \have e => theta-equiv {K} {B} {G} (f.cover x)
+     \in inv (e.ret_f _) *> pmap e.ret (inv (darboux-theta f {x} {v :: nil}) *> p *> inv (LinearMap.func-zro {thetaMap {K} {B} {G} (f.cover x)})) *> e.ret_f _
+
+\lemma darboux-unique {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                      {M : Manifold (banachModel E Qf)} (Mc : IsConnected M) {G : LieGroup (banachModel F Q'f)} (f1 f2 : SmoothMap M G)
+                      (p : \Pi (x : M) (v : TangentSpace M x) -> darboux f1 x (v :: nil) = darboux f2 x (v :: nil)) {x0 : M} (p0 : f1.cover x0 = f2.cover x0) (x : M) : f1.cover x = f2.cover x
+  => \let | k => smoothMul f1 (smoothInverse f2)
+          | T => LieTangent G
+     \in \have q : k.cover x = 1 => zeroDeriv-const {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} Mc {G} k (\lam z v => darboux-zero k $ darboux-div f1 f2 {z} {v :: nil}
+                                      *> pmap (adjointMap (f2.cover z)) (T.toZero (p z v)) *> LinearMap.func-zro {adjointMap {_} {_} {G} (f2.cover z)}) x x0
+                                    *> pmap (* G.inverse (f2.cover x0)) p0 *> G.inverse-right
+        \in G.cancel_*-right (G.inverse (f2.cover x)) (q *> inv G.inverse-right)
+
+-- | A homomorphism from a connected Lie group is determined by its derivative at `1`.
+\lemma homDeriv-unique {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                       {G : LieGroup (banachModel E Qf)} (Gc : IsConnected G) {H : LieGroup (banachModel F Q'f)} (f1 f2 : LieGroupHom G H) (p : \Pi (a : LieTangent G) -> homDeriv f1 a = homDeriv f2 a) (x : G) : f1.hom.cover x = f2.hom.cover x
+  => \have q (f : LieGroupHom G H) (x : G) (v : TangentSpace G x) : darboux f.hom x (v :: nil) = homDeriv f (thetaMap x v) => darboux-theta f.hom {x} {v :: nil} *> theta-hom f idp
+     \in darboux-unique {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} Gc {H} f1.hom f2.hom (\lam x v => q f1 x v *> p _ *> inv (q f2 x v)) {1} (LieGroupHom.hom-ide f1 *> inv (LieGroupHom.hom-ide f2)) x

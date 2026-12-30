@@ -87,6 +87,11 @@
   | 0 => CoverMap.const c
   | suc n => (CoverMap.const c, inP (\lam _ => 0, \lam s => Y.*c_zro-right *> inv negative-right, contDiff-const {R} {DerivModule X} {Y} {DerivSpace i} {n} {derivInc i} 0))
 
+-- | A cover map with equal values is differentiable any number of times, even if its domain may be empty.
+\lemma contDiff-equalValues {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} {f : S -> Y} (fc : CoverMap S Y f) (p : \Pi (x y : S) -> f x = f y) : IsContDiff n i f \elim n
+  | 0 => fc
+  | suc n => (fc, inP (\lam _ => 0, \lam s => Y.*c_zro-right *> inv (Y.toZero (p _ _)), contDiff-const {R} {DerivModule X} {Y} {DerivSpace i} 0))
+
 -- | The restriction `T ∘ i` of a continuous linear map {T} is smooth.
 \lemma contDiff-inc {R : TopRing} {X Y : TopLModule R} {S : CoverSpace} {n : Nat} {i : CoverMap S X} (T : LinearMap X Y) (Tc : CoverMap X Y T) : IsContDiff n i (\lam x => T (i x)) \elim n
   | 0 => Tc CoverMap.∘ i

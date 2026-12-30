@@ -1,0 +1,94 @@
+{- | The Maurer–Cartan form.
+ -
+ -   * {LieTangent}: the tangent space of a Lie group at `1`.
+ -   * {maurerCartan}: the form `θ_g(v) = d(L_{g⁻¹})_g(v)` of degree `1` with values in the tangent space at `1`.
+ -     It is smooth since it is a partial derivative of the map `(h,g) ↦ g⁻¹ * h`, which is `1` on the diagonal ({diagonalForm}).
+ -   * {maurerCartan-left}: `θ` is left invariant.
+ -   * {theta-ide}: `θ` is the identity map at `1`.
+ -   * {theta-equiv}: `θ_g` is an isomorphism for every `g`.
+ -   * {maurerCartan-hom}: `f^*θ_H = df_1 ∘ θ_G` for a homomorphism `f : G -> H`.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Equiv
+\import Geometry.LieGroup
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Diagonal
+\import Geometry.Manifold.Form.Map
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Tangent.Product
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace.Complete
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+
+-- | The tangent space at the identity.
+\func LieTangent {K : NearTopField} {B : ManifoldModel K} (G : LieGroup {K} B) : HausdorffTopLModule K
+  => TangentSpace G 1
+
+-- | The map `(h,g) ↦ g⁻¹ * h`.
+\func divMap {K : NearTopField} {B : ManifoldModel K} (G : LieGroup {K} B) : SmoothMap (ProductManifold G G) G
+  => smoothMul (smoothInverse (productManifold-proj2 {K} {B} {B} {G} {G})) (productManifold-proj1 {K} {B} {B} {G} {G})
+
+-- | The Maurer–Cartan form.
+\func maurerCartan {K : NearTopField} {B : ManifoldModel K} (G : LieGroup {K} B) : ManifoldForm G 1 (LieTangent G)
+  => diagonalForm {K} {B} {B} {G} {G} (divMap G) (\lam x => G.inverse-left {x})
+
+-- | The value of the Maurer–Cartan form is the derivative of the left translation.
+\func thetaMap {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (g : G) : LinearMap (TangentSpace G g) (LieTangent G)
+  => tangentMapTo (leftMul (G.inverse g)) G.inverse-left
+
+\lemma maurerCartan-theta {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} {g : G} {v : Array (TangentSpace G g) 1} : maurerCartan G g v = thetaMap g (v 0)
+  => tangentMapTo-ext {K} {B} {B} {G} {G} {smoothMap-fix1 (divMap G) g} {leftMul (G.inverse g)} (\lam _ => idp)
+
+\lemma thetaMap-cont {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (g : G) : ContMap (TangentSpace G g) (LieTangent G) (thetaMap g)
+  => tangentMapTo-cont (leftMul (G.inverse g)) G.inverse-left
+
+-- | The derivative of {f} followed by the Maurer–Cartan form is the derivative of `z ↦ (f x)⁻¹ * f z` at `x`.
+\lemma theta-comp {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f h : SmoothMap M G) {x : M} {a : G} (p : f.cover x = a) (e : \Pi (z : M) -> G.inverse a * f.cover z = h.cover z) (q : h.cover x = 1) {v : TangentSpace M x}
+  : thetaMap a (tangentMapTo f p v) = tangentMapTo h q v
+  => inv (tangentMapTo-comp (leftMul (G.inverse a)) f p G.inverse-left (pmap (G.inverse a *) p *> G.inverse-left)) *> tangentMapTo-ext {K} {B0} {B} {M} {G} {smoothMap-comp (leftMul (G.inverse a)) f} {h} e
+
+-- | The Maurer–Cartan form is the identity map at `1`.
+\lemma theta-ide {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} {v : LieTangent G} : thetaMap {K} {B} {G} 1 v = v
+  => tangentMapTo-id {K} {B} {G} {leftMul (G.inverse 1)} \lam x => pmap (* x) G.inverse_ide *> G.ide-left
+
+-- | The Maurer–Cartan form is left invariant.
+\lemma theta-left {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a : G) {g h : G} (p : a * g = h) {v : TangentSpace G g} : thetaMap h (tangentMapTo (leftMul a) p v) = thetaMap g v
+  => theta-comp (leftMul a) (leftMul (G.inverse g)) p (\lam z => rewriteI p equation.group) G.inverse-left
+
+-- | The Maurer–Cartan form is an isomorphism at every point.
+\func theta-equiv {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (g : G) : QEquiv {TangentSpace G g} {LieTangent G} (thetaMap g) (tangentMapTo (leftMul g) G.ide-right) \cowith
+  | ret_f v => inv (tangentMapTo-comp (leftMul g) (leftMul (G.inverse g)) G.inverse-left G.ide-right (inv G.*-assoc *> pmap (* g) G.inverse-right *> G.ide-left))
+                *> tangentMapTo-id {K} {B} {G} {smoothMap-comp (leftMul g) (leftMul (G.inverse g))} \lam z => equation.group
+  | f_sec v => theta-left g G.ide-right *> theta-ide
+
+-- | The derivative of a homomorphism at `1`.
+\func homDeriv {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : LinearMap (LieTangent G) (LieTangent H)
+  => tangentMapTo f.hom (LieGroupHom.hom-ide f)
+
+\lemma homDeriv-cover {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : CoverMap (LieTangent G) (LieTangent H) (homDeriv f)
+  => linearMap-cover {K} {LieTangent G} {LieTangent H} (homDeriv f) (tangentMapTo-cont f.hom (LieGroupHom.hom-ide f))
+
+\lemma theta-hom {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) {g : G} {h : H} (p : f.hom.cover g = h) {v : TangentSpace G g} : thetaMap h (tangentMapTo f.hom p v) = homDeriv f (thetaMap g v)
+  => \have q : f.hom.cover (G.inverse g * g) = 1 => pmap f.hom.cover G.inverse-left *> LieGroupHom.hom-ide f
+     \in theta-comp f.hom (smoothMap-comp f.hom (leftMul (G.inverse g))) p (\lam z => inv (f.hom-* *> pmap (* _) (LieGroupHom.hom-inverse f *> pmap H.inverse p))) q
+          *> tangentMapTo-comp f.hom (leftMul (G.inverse g)) G.inverse-left (LieGroupHom.hom-ide f) q
+
+-- | The Maurer–Cartan form is preserved by left translations.
+\lemma maurerCartan-left {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a : G) : manifoldPullback (leftMul a) (maurerCartan G) = maurerCartan G
+  => manifoldForm-ext \lam g v => maurerCartan-theta *> theta-left a idp *> inv maurerCartan-theta
+
+-- | The pullback of the Maurer–Cartan form along a homomorphism.
+\lemma maurerCartan-hom {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : manifoldPullback f.hom (maurerCartan H) = manifoldMap (homDeriv f) (homDeriv-cover f) (maurerCartan G)
+  => manifoldForm-ext \lam g v => maurerCartan-theta *> theta-hom f idp *> inv (pmap (homDeriv f) maurerCartan-theta)

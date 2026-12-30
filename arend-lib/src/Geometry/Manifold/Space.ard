@@ -1,0 +1,140 @@
+{- | Smooth maps to topological modules.
+ -
+ -   * {smoothMap-linear}, {smoothMap-+}, {smoothMap-negative}, {smoothMap-bilinear}: operations on smooth maps from a manifold to modules.
+ -   * {spaceDeriv}: the derivative of a map to a module {E} as a linear map to {E}, together with the usual rules:
+ -     {spaceDeriv-ext}, {spaceDeriv-comp}, {spaceDeriv-const}, {spaceDeriv-linear}, {spaceDeriv-+}, {spaceDeriv-negative}, {spaceDeriv-bilinear}.
+ -   * {spaceTangent}: the tangent spaces of a module {E} are isomorphic to {E}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Equiv
+\import Logic
+\import Paths
+\import Order.Lattice
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.RatherBelow
+
+-- | The composite of a smooth map with a continuous linear map.
+\func smoothMap-linear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {X Y : HausdorffTopLModule K} (T : LinearMap X Y) (Tc : CoverMap X Y T) (f : SmoothMap M (SpaceManifold X)) : SmoothMap M (SpaceManifold Y) \cowith
+  | cover => Tc CoverMap.∘ f.cover
+  | smooth {c} {d} => (smoothMap-space {K} {B} {M} {Y} {Tc CoverMap.∘ f.cover}).2 (\lam {c} ca n => contDiff-linear {K} {B.Space} {X} {Y} T Tc ((smoothMap-space {K} {B} {M} {X} {f.cover}).1 (\lam {c} {d} => f.smooth {c} {d}) ca n)) {c} {d}
+
+-- | The sum of smooth maps.
+\func smoothMap-+ {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} (f g : SmoothMap M (SpaceManifold Y)) : SmoothMap M (SpaceManifold Y) \cowith
+  | cover => +-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple f.cover g.cover
+  | smooth {c} {d} => (smoothMap-space {K} {B} {M} {Y} {+-uniform {Y} CoverMap.∘ ProductCoverSpace.tuple f.cover g.cover}).2 (\lam {c} ca n => contDiff-+ {K} {B.Space} {Y}
+      ((smoothMap-space {K} {B} {M} {Y} {f.cover}).1 (\lam {c} {d} => f.smooth {c} {d}) ca n) ((smoothMap-space {K} {B} {M} {Y} {g.cover}).1 (\lam {c} {d} => g.smooth {c} {d}) ca n)) {c} {d}
+
+\func negative-linear {R : Ring} {Y : LModule R} : LinearMap Y Y negative \cowith
+  | func-+ => equation.abGroup
+  | func-*c => inv Y.*c_negative-right
+
+-- | The negation of a smooth map.
+\func smoothMap-negative {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold Y)) : SmoothMap M (SpaceManifold Y)
+  => smoothMap-linear negative-linear (negative-uniform {Y}) f
+
+-- | The value of a continuous bilinear map at two smooth maps.
+\func smoothMap-bilinear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {X X' Y : HausdorffTopLModule K} {b : X -> X' -> Y} (bb : BilinearMap X X' Y b) (bc : CoverMap (ProductCoverSpace X X') Y (\lam s => b s.1 s.2))
+                         (f : SmoothMap M (SpaceManifold X)) (g : SmoothMap M (SpaceManifold X')) : SmoothMap M (SpaceManifold Y) \cowith
+  | cover => bc CoverMap.∘ ProductCoverSpace.tuple f.cover g.cover
+  | smooth {c} {d} => (smoothMap-space {K} {B} {M} {Y} {bc CoverMap.∘ ProductCoverSpace.tuple f.cover g.cover}).2 (\lam {c} ca n => contDiff-bilinear {K} {B.Space} {X} {X'} {Y} bb bc
+      ((smoothMap-space {K} {B} {M} {X} {f.cover}).1 (\lam {c} {d} => f.smooth {c} {d}) ca n) ((smoothMap-space {K} {B} {M} {X'} {g.cover}).1 (\lam {c} {d} => g.smooth {c} {d}) ca n)) {c} {d}
+
+
+-- | The tangent spaces of {E} are isomorphic to {E}.
+\func spaceTangent {K : NearTopField} {E : HausdorffTopLModule K} (x : E) : LinearMap (TangentSpace (SpaceManifold E) x) E
+  => tangentCoord {K} {spaceModel E} {SpaceManifold E} {x} {spaceChart E} idp ()
+
+\func spaceTangent-equiv {K : NearTopField} {E : HausdorffTopLModule K} (x : E) : QEquiv {TangentSpace (SpaceManifold E) x} {E} (spaceTangent x) (tangentVector {K} {spaceModel E} {SpaceManifold E} {x} {spaceChart E} idp ())
+  => tangentCoord-equiv {K} {spaceModel E} {SpaceManifold E} {x} {spaceChart E} idp ()
+
+-- | The derivative of a map to a module.
+\func spaceDeriv {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold E)) (x : M) : LinearMap (TangentSpace M x) E
+  => LinearMap.compose {K} {TangentSpace M x} {TangentSpace (SpaceManifold E) (f.cover x)} {E} (spaceTangent (f.cover x)) (tangentMap f x)
+
+\lemma spaceDeriv-cont {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold E)) (x : M) : ContMap (TangentSpace M x) E (spaceDeriv f x)
+  => tangentCoord-cont {K} {spaceModel E} {SpaceManifold E} {f.cover x} {spaceChart E} idp () ContMap.∘ tangentMap-cont f x
+
+-- | The derivative of a map to a module in charts.
+\lemma spaceDeriv-chart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold E)) {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) (v : TangentSpace M x)
+  : spaceDeriv f x v = smoothDeriv c.coord-fatMap (chartSmooth f ca) (x,cx) (tangentCoord ca cx v)
+  => \let Ao => open-inter c.dom-open (f.cover.func-cont open-top)
+     \in tangentMap-coord f {x} {c} ca cx {spaceChart E} idp () open-top (<=<-left <=<_top \lam _ => ()) () v
+          *> smoothDeriv-pullback c.coord-fatMap (openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left) (openCover-inclusion Ao c.dom-open meet-left) (\lam _ => idp) (chartSmooth f ca) (f.smooth {c} {spaceChart E} ca idp open-top (<=<-left <=<_top \lam _ => ())) (x,(cx,())) _
+  \where
+    \lemma chartSmooth {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold E)) {c : Chart B M} (ca : M.atlas c) : IsSmooth {K} {B.Space} {E} c.coord (\lam x => f.cover x.1)
+      => (smoothMap-space {K} {B} {M} {E} {f.cover}).1 (\lam {c} {d} => f.smooth {c} {d}) ca
+
+\lemma spaceDeriv-ext {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} {f g : SmoothMap M (SpaceManifold E)} (p : \Pi (x : M) -> f.cover x = g.cover x) {x : M} {v : TangentSpace M x} : spaceDeriv f x v = spaceDeriv g x v
+  => pmap (\lam (h : SmoothMap M (SpaceManifold E)) => spaceDeriv h x v) (smoothMap-ext p)
+
+-- | The chain rule.
+\lemma spaceDeriv-comp {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {E : HausdorffTopLModule K} (g : SmoothMap N (SpaceManifold E)) (f : SmoothMap M N) {x : M} {v : TangentSpace M x}
+  : spaceDeriv (smoothMap-comp g f) x v = spaceDeriv g (f.cover x) (tangentMap f x v)
+  => pmap (spaceTangent (g.cover (f.cover x))) (tangentMap-chain g f v)
+
+-- | The chain rule for a composite with the value at a given point.
+\lemma spaceDeriv-compTo {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {E : HausdorffTopLModule K} (g : SmoothMap N (SpaceManifold E)) (f : SmoothMap M N) {x : M} {y : N} (p : f.cover x = y) {v : TangentSpace M x}
+  : spaceDeriv (smoothMap-comp g f) x v = spaceDeriv g y (tangentMapTo f p v) \elim p
+  | idp => spaceDeriv-comp {K} {B} {B'} {M} {N} {E} g f
+
+\lemma spaceDeriv-id {K : NearTopField} {E : HausdorffTopLModule K} {x : E} {v : TangentSpace (SpaceManifold E) x} : spaceDeriv {K} {spaceModel E} {SpaceManifold E} smoothMap-id x v = spaceTangent x v
+  => pmap (spaceTangent x) (tangentMap-id v)
+
+\lemma spaceDeriv-const {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (y : E) {x : M} {v : TangentSpace M x} : spaceDeriv (smoothMap-const {K} {B} {spaceModel E} {M} {SpaceManifold E} y) x v = 0
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => \let f => smoothMap-const {K} {B} {spaceModel E} {M} {SpaceManifold E} y
+                       \in spaceDeriv-chart f ca cx v *> smoothDeriv-const c.coord-fatMap y (spaceDeriv-chart.chartSmooth f ca) (x,cx) _
+  }
+
+\lemma spaceDeriv-linear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {X Y : HausdorffTopLModule K} (T : LinearMap X Y) (Tc : CoverMap X Y T) (f : SmoothMap M (SpaceManifold X)) {x : M} {v : TangentSpace M x}
+  : spaceDeriv (smoothMap-linear T Tc f) x v = T (spaceDeriv f x v)
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => spaceDeriv-chart (smoothMap-linear T Tc f) ca cx v *> smoothDeriv-linear c.coord-fatMap T Tc (spaceDeriv-chart.chartSmooth f ca) (spaceDeriv-chart.chartSmooth (smoothMap-linear T Tc f) ca) (x,cx) _ *> inv (pmap T $ spaceDeriv-chart f ca cx v)
+  }
+
+\lemma spaceDeriv-+ {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} (f g : SmoothMap M (SpaceManifold Y)) {x : M} {v : TangentSpace M x}
+  : spaceDeriv (smoothMap-+ f g) x v = spaceDeriv f x v + spaceDeriv g x v
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => spaceDeriv-chart (smoothMap-+ f g) ca cx v *> smoothDeriv-+ c.coord-fatMap (spaceDeriv-chart.chartSmooth f ca) (spaceDeriv-chart.chartSmooth g ca) (spaceDeriv-chart.chartSmooth (smoothMap-+ f g) ca) (x,cx) _
+                          *> inv (pmap2 (+) (spaceDeriv-chart f ca cx v) (spaceDeriv-chart g ca cx v))
+  }
+
+\lemma spaceDeriv-negative {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Y : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold Y)) {x : M} {v : TangentSpace M x}
+  : spaceDeriv (smoothMap-negative f) x v = negative (spaceDeriv f x v)
+  => spaceDeriv-linear {K} {B} {M} {Y} {Y} negative-linear (negative-uniform {Y}) f {x} {v}
+
+-- | The Leibniz rule.
+\lemma spaceDeriv-bilinear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {X X' Y : HausdorffTopLModule K} {b : X -> X' -> Y} (bb : BilinearMap X X' Y b) (bc : CoverMap (ProductCoverSpace X X') Y (\lam s => b s.1 s.2))
+                            (f : SmoothMap M (SpaceManifold X)) (g : SmoothMap M (SpaceManifold X')) {x : M} {v : TangentSpace M x}
+  : spaceDeriv (smoothMap-bilinear bb bc f g) x v = b (spaceDeriv f x v) (g.cover x) + b (f.cover x) (spaceDeriv g x v)
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) => spaceDeriv-chart (smoothMap-bilinear bb bc f g) ca cx v
+                          *> smoothDeriv-bilinear c.coord-fatMap bb bc (spaceDeriv-chart.chartSmooth f ca) (spaceDeriv-chart.chartSmooth g ca) (spaceDeriv-chart.chartSmooth (smoothMap-bilinear bb bc f g) ca) (x,cx) _
+                          *> inv (pmap2 (\lam a a' => b a (g.cover x) + b (f.cover x) a') (spaceDeriv-chart f ca cx v) (spaceDeriv-chart g ca cx v))
+  }

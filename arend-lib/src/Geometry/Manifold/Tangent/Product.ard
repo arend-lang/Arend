@@ -1,0 +1,120 @@
+{- | Tangent vectors of products of manifolds.
+ -
+ -   * {tangentProduct-coord1}, {tangentProduct-coord2}: the coordinates of the projections of a tangent vector of `M × N`.
+ -   * {tangentProduct-ext}: a tangent vector of `M × N` is determined by its projections.
+ -   * {smoothMap-fix1}, {smoothMap-fix2}: the maps `F(-,y)` and `F(x,-)` for a smooth map `F` on `M × N`.
+ -   * {tangentProduct-split}: a tangent vector of `M × N` is the sum of vectors tangent to `M × {y}` and `{x} × N`.
+ -   * {tangentMap-split}: the derivative of a map of two variables is the sum of its partial derivatives.
+ -   * {tangentMapTo-split}: the derivative of `z ↦ F (f z) (g z)`.
+ -}
+
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Logic
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopModule.Cocycle
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+
+-- | The product of charts of the atlases belongs to the atlas of the product.
+\lemma productChart-atlas {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d)
+  : Manifold.atlas {ProductManifold M N} (productChart c d)
+  => inP (c,ca,d,da,idp)
+
+-- | The coordinates of the first projection of a tangent vector.
+\lemma tangentProduct-coord1 {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {x : M} {y : N}
+                             {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) {d : Chart B' N} (da : N.atlas d) (dy : d.dom y) (u : TangentSpace (ProductManifold M N) (x,y))
+  : tangentCoord ca cx (tangentMap (productManifold-proj1 {K} {B} {B'} {M} {N}) (x,y) u) = (tangentCoord {K} {ProductModel B B'} {ProductManifold M N} {x,y} {productChart c d} (productChart-atlas ca da) (cx,dy) u).1
+  => \case open-below-point c.dom-open cx \with {
+    | inP (T,To,w,Tx) =>
+      \let | cd => productChart c d
+           | Ao => open-inter {ProductCoverSpace M N} cd.dom-open (CoverMap.func-cont {ProductCoverSpace.proj1 {M} {N}} To)
+      \in tangentMap-coord (productManifold-proj1 {K} {B} {B'} {M} {N}) {x,y} {cd} (productChart-atlas ca da) (cx,dy) {c} ca cx To w Tx u
+            *> smoothDeriv-linearMap {K} {ProductHausdorffTopLModule B.Space B'.Space} {B.Space} (openInc-fatMap {_} {ProductCoverSpace M N} cd.dom-open cd.coord-fatMap Ao meet-left)
+                (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) ProductCoverSpace.proj1
+                (\lam n => SmoothMap.smooth {productManifold-proj1 {K} {B} {B'} {M} {N}} {cd} {c} (productChart-atlas ca da) ca To w n) ((x,y),((cx,dy),Tx)) _
+  }
+
+-- | The coordinates of the second projection of a tangent vector.
+\lemma tangentProduct-coord2 {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {x : M} {y : N}
+                             {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) {d : Chart B' N} (da : N.atlas d) (dy : d.dom y) (u : TangentSpace (ProductManifold M N) (x,y))
+  : tangentCoord da dy (tangentMap (productManifold-proj2 {K} {B} {B'} {M} {N}) (x,y) u) = (tangentCoord {K} {ProductModel B B'} {ProductManifold M N} {x,y} {productChart c d} (productChart-atlas ca da) (cx,dy) u).2
+  => \case open-below-point d.dom-open dy \with {
+    | inP (T,To,w,Ty) =>
+      \let | cd => productChart c d
+           | Ao => open-inter {ProductCoverSpace M N} cd.dom-open (CoverMap.func-cont {ProductCoverSpace.proj2 {M} {N}} To)
+      \in tangentMap-coord (productManifold-proj2 {K} {B} {B'} {M} {N}) {x,y} {cd} (productChart-atlas ca da) (cx,dy) {d} da dy To w Ty u
+            *> smoothDeriv-linearMap {K} {ProductHausdorffTopLModule B.Space B'.Space} {B'.Space} (openInc-fatMap {_} {ProductCoverSpace M N} cd.dom-open cd.coord-fatMap Ao meet-left)
+                (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) ProductCoverSpace.proj2
+                (\lam n => SmoothMap.smooth {productManifold-proj2 {K} {B} {B'} {M} {N}} {cd} {d} (productChart-atlas ca da) da To w n) ((x,y),((cx,dy),Ty)) _
+  }
+
+-- | A tangent vector of a product is determined by its projections.
+\lemma tangentProduct-ext {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {x : M} {y : N} {u v : TangentSpace (ProductManifold M N) (x,y)}
+                          (p : tangentMap (productManifold-proj1 {K} {B} {B'} {M} {N}) (x,y) u = tangentMap (productManifold-proj1 {K} {B} {B'} {M} {N}) (x,y) v)
+                          (q : tangentMap (productManifold-proj2 {K} {B} {B'} {M} {N}) (x,y) u = tangentMap (productManifold-proj2 {K} {B} {B'} {M} {N}) (x,y) v) : u = v
+  => \case M.atlas-point x, N.atlas-point y \with {
+    | inP (c,ca,cx), inP (d,da,dy) => cocycleSection-ext {K} {Space {ProductModel B B'}} {ChartAt (ProductManifold M N) (x,y)} {tangentCocycle (ProductManifold M N) (x,y)} (productChart c d, productChart-atlas ca da, (cx,dy)) $
+        ext (inv (tangentProduct-coord1 ca cx da dy u) *> pmap (tangentCoord ca cx) p *> tangentProduct-coord1 ca cx da dy v,
+             inv (tangentProduct-coord2 ca cx da dy u) *> pmap (tangentCoord da dy) q *> tangentProduct-coord2 ca cx da dy v)
+  }
+  \where \open ManifoldModel
+
+-- | The map `x ↦ F(x,y)`.
+\func smoothMap-fix1 {K : NearTopField} {B B' B1 : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {P : Manifold B1} (F : SmoothMap (ProductManifold M N) P) (y : N) : SmoothMap M P
+  => smoothMap-comp F (productManifold-tuple smoothMap-id (smoothMap-const y))
+
+-- | The map `y ↦ F(x,y)`.
+\func smoothMap-fix2 {K : NearTopField} {B B' B1 : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {P : Manifold B1} (F : SmoothMap (ProductManifold M N) P) (x : M) : SmoothMap N P
+  => smoothMap-comp F (productManifold-tuple (smoothMap-const x) smoothMap-id)
+
+-- | A tangent vector of a product is the sum of its two components.
+\lemma tangentProduct-split {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {x : M} {y : N} (u : TangentSpace (ProductManifold M N) (x,y))
+  : u = tangentMap (productManifold-tuple smoothMap-id (smoothMap-const y)) x (tangentMap (productManifold-proj1 {K} {B} {B'} {M} {N}) (x,y) u)
+          + {TangentSpace (ProductManifold M N) (x,y)} tangentMap (productManifold-tuple (smoothMap-const x) smoothMap-id) y (tangentMap (productManifold-proj2 {K} {B} {B'} {M} {N}) (x,y) u)
+  => \let | p1 => productManifold-proj1 {K} {B} {B'} {M} {N}
+          | p2 => productManifold-proj2 {K} {B} {B'} {M} {N}
+          | i1 => productManifold-tuple {K} {B} {B'} {B} {M} {M} {N} smoothMap-id (smoothMap-const y)
+          | i2 => productManifold-tuple {K} {B} {B'} {B'} {N} {M} {N} (smoothMap-const x) smoothMap-id
+          | v => tangentMap p1 (x,y) u
+          | w => tangentMap p2 (x,y) u
+     \in \have | q11 : tangentMap p1 (x,y) (tangentMap i1 x v) = v => inv (tangentMap-chain p1 i1 v) *> tangentMapTo-id {K} {B} {M} {smoothMap-comp p1 i1} (\lam _ => idp) {x} {idp}
+              | q12 : tangentMap p1 (x,y) (tangentMap i2 y w) = zro {TangentSpace M x} => inv (tangentMap-chain p1 i2 w) *> tangentMapTo-const {K} {B'} {B} {N} {M} {smoothMap-comp p1 i2} {x} (\lam _ => idp) {y} {idp}
+              | q21 : tangentMap p2 (x,y) (tangentMap i1 x v) = zro {TangentSpace N y} => inv (tangentMap-chain p2 i1 v) *> tangentMapTo-const {K} {B} {B'} {M} {N} {smoothMap-comp p2 i1} {y} (\lam _ => idp) {x} {idp}
+              | q22 : tangentMap p2 (x,y) (tangentMap i2 y w) = w => inv (tangentMap-chain p2 i2 w) *> tangentMapTo-id {K} {B'} {N} {smoothMap-comp p2 i2} (\lam _ => idp) {y} {idp}
+        \in tangentProduct-ext (inv $ LinearMap.func-+ {tangentMap p1 (x,y)} *> pmap2 (+ {TangentSpace M x}) q11 q12 *> zro-right)
+                               (inv $ LinearMap.func-+ {tangentMap p2 (x,y)} *> pmap2 (+ {TangentSpace N y}) q21 q22 *> zro-left)
+
+-- | The derivative of a map of two variables is the sum of the partial derivatives.
+\lemma tangentMap-split {K : NearTopField} {B B' B1 : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {P : Manifold B1} (F : SmoothMap (ProductManifold M N) P) {x : M} {y : N} (u : TangentSpace (ProductManifold M N) (x,y))
+  : tangentMap F (x,y) u = tangentMap (smoothMap-fix1 F y) x (tangentMap (productManifold-proj1 {K} {B} {B'} {M} {N}) (x,y) u)
+                            + {TangentSpace P (F.cover (x,y))} tangentMap (smoothMap-fix2 F x) y (tangentMap (productManifold-proj2 {K} {B} {B'} {M} {N}) (x,y) u)
+  => pmap (tangentMap F (x,y)) (tangentProduct-split u) *> LinearMap.func-+ {tangentMap F (x,y)}
+      *> inv (pmap2 (+ {TangentSpace P (F.cover (x,y))}) (tangentMap-chain F (productManifold-tuple smoothMap-id (smoothMap-const y)) _) (tangentMap-chain F (productManifold-tuple (smoothMap-const x) smoothMap-id) _))
+
+-- | The derivative of `z ↦ F (f z) (g z)`.
+\lemma tangentMapTo-split {K : NearTopField} {B0 B B' B1 : ManifoldModel K} {L : Manifold B0} {M : Manifold B} {N : Manifold B'} {P : Manifold B1} (F : SmoothMap (ProductManifold M N) P) (f : SmoothMap L M) (g : SmoothMap L N)
+                          {h : SmoothMap L P} (e : \Pi (z : L) -> h.cover z = F.cover (f.cover z, g.cover z)) {z : L} {x : M} {y : N} (p : f.cover z = x) (q : g.cover z = y) {t : P} (r : F.cover (x,y) = t) (s : h.cover z = t) {v : TangentSpace L z}
+  : tangentMapTo h s v = tangentMapTo (smoothMap-fix1 F y) r (tangentMapTo f p v) + {TangentSpace P t} tangentMapTo (smoothMap-fix2 F x) r (tangentMapTo g q v) \elim p, q, r
+  | idp, idp, idp =>
+    \let k => productManifold-tuple f g
+    \in tangentMapTo-ext {K} {_} {_} {L} {P} {h} {smoothMap-comp F k} e {z} {F.cover (f.cover z, g.cover z)} {s} {idp} *> tangentMap-chain F k v *> tangentMap-split F (tangentMap k z v)
+          *> pmap2 (\lam a b => tangentMap (smoothMap-fix1 F (g.cover z)) (f.cover z) a + {TangentSpace P (F.cover (f.cover z, g.cover z))} tangentMap (smoothMap-fix2 F (f.cover z)) (g.cover z) b)
+              (inv (tangentMap-chain productManifold-proj1 k v) *> tangentMapTo-ext {_} {_} {_} {_} {_} {smoothMap-comp productManifold-proj1 k} {f} (\lam _ => idp) {z} {f.cover z} {idp} {idp})
+              (inv (tangentMap-chain productManifold-proj2 k v) *> tangentMapTo-ext {_} {_} {_} {_} {_} {smoothMap-comp productManifold-proj2 k} {g} (\lam _ => idp) {z} {g.cover z} {idp} {idp})

@@ -1,0 +1,124 @@
+{- | Lie groups.
+ -
+ -   * {LieGroup}: a manifold without boundary with a group structure such that multiplication and inversion are smooth.
+ -     The model can be arbitrary, but its region must be the whole space. We do not require it to be of the form {spaceModel},
+ -     since the model of a product of manifolds is not of this form definitionally.
+ -   * {LieGroupHom}: smooth homomorphisms.
+ -   * {mulMap}, {inverseMap}, {leftMul}, {rightMul}, {conjMap}: multiplication, inversion, translations, and conjugations as smooth maps.
+ -   * {smoothMul}, {smoothInverse}: pointwise operations on smooth maps to a Lie group.
+ -   * {ProductLieGroup}: products of Lie groups.
+ -   * {AdditiveLieGroup}: the additive group of a Hausdorff topological module.
+ -}
+
+\import Algebra.Group
+\import Algebra.Group.GroupHom
+\import Algebra.Group.Product
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent.Product
+\import Paths
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+
+\class LieGroup \extends Manifold, Group
+  | without-boundary (x : B.Space) : B.region x
+  | mul-cover : CoverMap (ProductCoverSpace \this \this) \this (\lam s => s.1 * s.2)
+  | mul-smooth : IsSmoothMap (ProductManifold \this \this) \this mul-cover
+  | inverse-cover : CoverMap \this \this inverse
+  | inverse-smooth : IsSmoothMap \this \this inverse-cover
+
+-- | Multiplication as a smooth map.
+\func mulMap {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} : SmoothMap (ProductManifold G G) G \cowith
+  | cover => G.mul-cover
+  | smooth {c} {d} => G.mul-smooth {c} {d}
+
+-- | Inversion as a smooth map.
+\func inverseMap {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} : SmoothMap G G \cowith
+  | cover => G.inverse-cover
+  | smooth {c} {d} => G.inverse-smooth {c} {d}
+
+-- | The product of smooth maps.
+\func smoothMul {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f g : SmoothMap M G) : SmoothMap M G
+  => smoothMap-comp mulMap (productManifold-tuple f g)
+
+-- | The pointwise inverse of a smooth map.
+\func smoothInverse {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) : SmoothMap M G
+  => smoothMap-comp inverseMap f
+
+-- | The left translation `x ↦ a * x`.
+\func leftMul {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a : G) : SmoothMap G G
+  => smoothMap-fix2 mulMap a
+
+-- | The right translation `x ↦ x * a`.
+\func rightMul {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a : G) : SmoothMap G G
+  => smoothMap-fix1 mulMap a
+
+-- | The conjugation `x ↦ a * x * a⁻¹`.
+\func conjMap {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a : G) : SmoothMap G G
+  => smoothMap-comp (rightMul (G.inverse a)) (leftMul a)
+
+-- | A smooth homomorphism of Lie groups.
+\record LieGroupHom {K : NearTopField} {B B' : ManifoldModel K} (G : LieGroup {K} B) (H : LieGroup {K} B') (\coerce hom : SmoothMap G H)
+  | hom-* {x y : G} : hom.cover (x * y) = hom.cover x * hom.cover y
+  \where {
+    \func toGroupHom {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : GroupHom G H \cowith
+      | func => f.hom.cover
+      | func-* => f.hom-*
+
+    \lemma hom-ide {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : f.hom.cover 1 = 1
+      => GroupHom.func-ide {toGroupHom f}
+
+    \lemma hom-inverse {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) {x : G} : f.hom.cover (G.inverse x) = H.inverse (f.hom.cover x)
+      => GroupHom.func-inverse {toGroupHom f}
+
+    \func id {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} : LieGroupHom G G smoothMap-id \cowith
+      | hom-* => idp
+
+    \func compose {K : NearTopField} {B B1 B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B1} {I : LieGroup {K} B'} (g : LieGroupHom H I) (f : LieGroupHom G H) : LieGroupHom G I (smoothMap-comp g.hom f.hom) \cowith
+      | hom-* => pmap g.hom.cover f.hom-* *> g.hom-*
+  }
+
+-- | The product of Lie groups.
+\func ProductLieGroup {K : NearTopField} {B B' : ManifoldModel K} (G : LieGroup {K} B) (H : LieGroup {K} B') : LieGroup {K} (ProductModel B B') \cowith
+  | Manifold => ProductManifold G H
+  | Group => ProductGroup G H
+  | without-boundary s => (G.without-boundary s.1, H.without-boundary s.2)
+  | mul-cover => SmoothMap.cover {mult G H}
+  | mul-smooth {c} {d} => SmoothMap.smooth {mult G H} {c} {d}
+  | inverse-cover => SmoothMap.cover {inver G H}
+  | inverse-smooth {c} {d} => SmoothMap.smooth {inver G H} {c} {d}
+  \where {
+    \func mult {K : NearTopField} {B B' : ManifoldModel K} (G : LieGroup {K} B) (H : LieGroup {K} B') : SmoothMap (ProductManifold (ProductManifold G H) (ProductManifold G H)) (ProductManifold G H)
+      => \let P => ProductManifold G H
+         \in productManifold-tuple (smoothMul (smoothMap-comp productManifold-proj1 (productManifold-proj1 {K} {_} {_} {P} {P})) (smoothMap-comp productManifold-proj1 (productManifold-proj2 {K} {_} {_} {P} {P})))
+                                   (smoothMul (smoothMap-comp productManifold-proj2 (productManifold-proj1 {K} {_} {_} {P} {P})) (smoothMap-comp productManifold-proj2 (productManifold-proj2 {K} {_} {_} {P} {P})))
+
+    \func inver {K : NearTopField} {B B' : ManifoldModel K} (G : LieGroup {K} B) (H : LieGroup {K} B') : SmoothMap (ProductManifold G H) (ProductManifold G H)
+      => productManifold-tuple (smoothInverse {K} {_} {_} {_} {G} (productManifold-proj1 {K} {B} {B'} {G} {H})) (smoothInverse {K} {_} {_} {_} {H} (productManifold-proj2 {K} {B} {B'} {G} {H}))
+
+    \func proj1 {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} : LieGroupHom (ProductLieGroup G H) G (productManifold-proj1 {K} {B} {B'} {G} {H}) \cowith
+      | hom-* => idp
+
+    \func proj2 {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} : LieGroupHom (ProductLieGroup G H) H (productManifold-proj2 {K} {B} {B'} {G} {H}) \cowith
+      | hom-* => idp
+  }
+
+-- | The additive group of a module as a Lie group.
+\func AdditiveLieGroup {K : NearTopField} (E : HausdorffTopLModule K) : LieGroup {K} (spaceModel E) \cowith
+  | Manifold => SpaceManifold E
+  | Group => AbGroup.toCGroup E
+  | without-boundary _ => ()
+  | mul-cover => SmoothMap.cover {addMap E}
+  | mul-smooth {c} {d} => SmoothMap.smooth {addMap E} {c} {d}
+  | inverse-cover => SmoothMap.cover {smoothMap-negative {K} {spaceModel E} {SpaceManifold E} {E} smoothMap-id}
+  | inverse-smooth {c} {d} => SmoothMap.smooth {smoothMap-negative {K} {spaceModel E} {SpaceManifold E} {E} smoothMap-id} {c} {d}
+  \where
+    \func addMap {K : NearTopField} (E : HausdorffTopLModule K) : SmoothMap (ProductManifold (SpaceManifold E) (SpaceManifold E)) (SpaceManifold E)
+      => smoothMap-+ (productManifold-proj1 {K} {_} {_} {SpaceManifold E} {SpaceManifold E}) (productManifold-proj2 {K} {_} {_} {SpaceManifold E} {SpaceManifold E})

@@ -1,4 +1,5 @@
 \import Algebra.Module
+\import Algebra.Module.LinearMap
 \import Algebra.Monoid
 \import Algebra.Pointed
 \import Algebra.Semiring
@@ -28,6 +29,13 @@
 }
 
 \class HausdorffTopLModule \extends TopLModule, HausdorffTopAbGroup
+
+-- | Continuous linear maps are cover maps.
+\lemma linearMap-cover {R : TopRing} {X Y : TopLModule R} (T : LinearMap X Y) (Tc : ContMap X Y T) : CoverMap X Y T
+  => \new TopAbGroupMap {
+    | func-cont => Tc.func-cont
+    | func-+ => T.func-+
+  }
 
 \class CompleteTopLModule \extends HausdorffTopLModule, CompleteTopAbGroup
 

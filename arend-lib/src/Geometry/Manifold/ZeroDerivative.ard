@@ -1,0 +1,124 @@
+{- | Smooth maps with zero derivative.
+ -
+ -   * {chartSegment}: if {c} is a chart of a manifold with a convex Banach model, then the points of a coordinate ball are joined
+ -     by paths which are segments in the chart.
+ -   * {zeroDeriv-chart}: a smooth map with zero derivative takes equal values at the points of a coordinate ball of a chart
+ -     if it maps the domain of this chart to a single chart of the target.
+ -   * {zeroDeriv-const}: a smooth map with zero derivative from a connected manifold with a convex Banach model to a manifold with a Banach model is constant.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Directional
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.RatherBelow
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.UniformSpace
+\open Set
+
+-- | The points of a coordinate ball are joined with its centre by paths which are segments in the chart.
+\lemma chartSegment {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {M : CoverSpace} (c : Chart (banachModel E Qf) M)
+                    {x y : Total c.dom} {r : Rat} (r>0 : 0 < r) (cr : IsCoordBall {E} {Q} {Qf} c (c.toModel x).1 r) (yr : OBall {E} r (c.coord x) (c.coord y))
+  : ∃ (g : CoverMap (IntervalSpace 0 1) (OpenCoverSpace c.dom-open)) (\Pi (t : IntervalSpace 0 1) -> c.coord (g t) = c.coord x + t.1 E.*r (c.coord y - c.coord x)) (g IntLeft = x) (g IntRight = y)
+  => \case ExUpperReal.U-rounded yr \with {
+    | inP (r',yr',r'<r) =>
+      \let | I => IntervalSpace 0 1
+           | R => ManifoldModel.Region {banachModel E Qf}
+           | X => BanachTopLModule E
+           | r'>0 : 0 < r' => dist>=0 {E} yr'
+           | line : CoverMap I X (\lam t => c.coord x + t.1 E.*r (c.coord y - c.coord x)) => SegmentMap.path {fullSegment X} (c.coord x) (c.coord y)
+           | Ql (t : I) : Q (line t) => Qc (c.toModel x).1.2 (c.toModel y).1.2 t.2.1 t.2.2
+           | seg : CoverMap I R (\lam t => (line t, Ql t)) => CoverTransfer-univ {I} {X} {Total Q} (\lam t => (line t, Ql t)) __.1 line
+           | T : Set (Total Q) => \lam z => OBall {E} r' (c.coord x) z.1
+           | w : T <=< {R} c.image => <=<-left {_} (<=<_^-1 {_} {_} {ManifoldModel.regionInc {banachModel E Qf}} (<=*_<=< {E} (OBall_<=* r'<r))) (\lam {z} zb => cr zb)
+           | sT (t : I) : T (seg t) => ball-convexSet {E} r'>0 (OBall-center r'>0) yr' t.2.1 t.2.2
+           | g => c.fromModel CoverMap.∘ openCover-below-lift {I} {R} c.image-open w seg sT (\lam t => <=<_<= w (sT t))
+      \in \have | gl (t : I) : c.coord (g t) = line t => pmap __.1.1 c.to-from
+                | g0 : line IntLeft = c.coord x => SegmentMap.segment-left {fullSegment X}
+                | g1 : line IntRight = c.coord y => SegmentMap.segment-right {fullSegment X}
+          \in inP (g, gl, c.coord-inj (gl IntLeft *> g0), c.coord-inj (gl IntRight *> g1))
+  }
+
+-- | A smooth map with zero derivative takes equal values at the points of a small coordinate ball.
+\lemma zeroDeriv-chart {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                       {M : Manifold (banachModel E Qf)} {N : Manifold (banachModel F Q'f)} (f : SmoothMap M N) (f0 : \Pi (x : M) (v : TangentSpace M x) -> tangentMap f x v = zro {TangentSpace N (f.cover x)})
+                       {c : Chart (banachModel E Qf) M} (ca : M.atlas c) {d : Chart (banachModel F Q'f) N} (da : N.atlas d) {T : Set N} (To : isOpen T) (w : T <=< d.dom)
+  : \let c' => chartRestrict c (open-inter c.dom-open (f.cover.func-cont To)) meet-left \in
+    \Pi {x y : Total c'.dom} {r : Rat} (r>0 : 0 < r) (cr : IsCoordBall {E} {Q} {Qf} c' (c'.toModel x).1 r) (yr : OBall {E} r (c'.coord x) (c'.coord y)) -> f.cover x.1 = f.cover y.1
+  => \lam {x} {y} r>0 cr yr => \case chartSegment {E} {Q} {Qf} Qc (chartRestrict c (open-inter c.dom-open (f.cover.func-cont To)) meet-left) {x} {y} r>0 cr yr \with {
+    | inP (g,gl,g0,g1) =>
+      \let | Ao => open-inter c.dom-open (f.cover.func-cont To)
+           | X => BanachTopLModule E
+           | Y => BanachTopLModule F
+           | j => c.over Ao meet-left
+           | h (z : Total (c.dom ∧ f.cover ^-1 T)) : F => d.coord (f.cover z.1, <=<_<= w z.2.2)
+           | D => c.over-derivDense Ao meet-left
+           | s : IsSmooth {RealValuedField} {X} {Y} j h => \lam n => f.smooth {c} {d} ca da To w n
+           | hd => isSmooth->hasDeriv s
+      \in \have | z (z : Total (c.dom ∧ f.cover ^-1 T)) (a : E) : deriv {_} {X} {Y} D h hd z a = 0
+                    => pmap (smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w z.2.1 z.2.2) (inv $ QEquiv.f_sec {tangentCoord-equiv {_} {_} {M} {z.1} {c} ca z.2.1} a)
+                        *> inv (tangentMap-coord f {z.1} {c} ca z.2.1 {d} da (<=<_<= w z.2.2) To w z.2.2 (tangentVector ca z.2.1 a))
+                        *> pmap (tangentCoord da (<=<_<= w z.2.2)) (f0 z.1 _) *> LinearMap.func-zro {tangentCoord {_} {_} {N} {f.cover z.1} {d} da (<=<_<= w z.2.2)}
+                | q : h (g IntLeft) = h (g IntRight) => derivFun-zero-const {0} {1} RealAbGroup.zro<ide {F} (transport (HasDerivFun {RealNearField} {Y} (intervalInc 0 1) (\lam t => h (g t))) (ext \lam t => z (g t) _) $
+                    hasDeriv->segmentDeriv {X} {Y} D hd RealAbGroup.zro<ide g (j x) (j y - j x) gl) IntLeft IntRight
+          \in pmap __.1 $ d.coord-inj {f.cover x.1, <=<_<= w x.2.2} {f.cover y.1, <=<_<= w y.2.2} $ inv (pmap h g0) *> q *> pmap h g1
+  }
+
+-- | A smooth map with zero derivative on a connected manifold is constant.
+\lemma zeroDeriv-const {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                       {M : Manifold (banachModel E Qf)} (Mc : IsConnected M) {N : Manifold (banachModel F Q'f)} (f : SmoothMap M N) (f0 : \Pi (x : M) (v : TangentSpace M x) -> tangentMap f x v = zro {TangentSpace N (f.cover x)}) (x y : M)
+  : f.cover x = f.cover y
+  => Mc (chartBalls-cauchy {E} {Q} {Qf} {M} {smallChart f} (smallChart-cauchy f)) (\lam z => f.cover x = f.cover z) (\lam {_} (inP (c,cs,Wc,r,r>0,h)) {z} {z'} Wz Wz' p =>
+      p *> smallChart-const Qc f f0 cs r>0 {z, Wc Wz} {z', Wc Wz'} (h Wz).1 (later (transport (\lam cz => OBall {E} r (Chart.toModel {c} (z, Wc Wz)).1.1 (c.coord (z',cz))) prop-pi ((h Wz).2 Wz').2))) {x} {y} idp
+  \where {
+    -- | The restrictions of the charts of {M} to the preimages of sets rather below the domains of the charts of {N}.
+    \type smallChart {B B' : ManifoldModel RealValuedField} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) (c' : Chart B M) : \Prop
+      => ∃ (c : Chart B M) (ca : M.atlas c) (d : Chart B' N) (da : N.atlas d) (T : Set N) (To : isOpen T) (w : T <=< d.dom) (c' = {Chart B M} chartRestrict c (open-inter c.dom-open (f.cover.func-cont To)) meet-left)
+
+    \lemma smallChart-cauchy {B B' : ManifoldModel RealValuedField} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) : isCauchy {M} \lam U => ∃ (c : smallChart f) (U = Chart.dom {c})
+      => cauchy-subset {M} (cauchy-inter {M} M.atlas-cover (f.cover.func-cover (open-below-cauchy N.atlas-cover))) \lam {_} (inP (_, _, inP (c,ca,idp), inP (T, (To, inP (_, inP (d,da,idp), w)), idp), idp)) =>
+          later $ inP (chartRestrict c (open-inter c.dom-open (f.cover.func-cont To)) meet-left, inP (c,ca,d,da,T,To,w,idp), idp)
+
+    \lemma smallChart-const {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                            {M : Manifold (banachModel E Qf)} {N : Manifold (banachModel F Q'f)} (f : SmoothMap M N) (f0 : \Pi (x : M) (v : TangentSpace M x) -> tangentMap f x v = zro {TangentSpace N (f.cover x)})
+                            {c' : Chart (banachModel E Qf) M} (cs : smallChart f c') {r : Rat} (r>0 : 0 < r) {x y : Total c'.dom} (cr : IsCoordBall {E} {Q} {Qf} c' (c'.toModel x).1 r) (yr : OBall {E} r (c'.coord x) (c'.coord y))
+      : f.cover x.1 = f.cover y.1 \elim cs
+      | inP (c,ca,d,da,T,To,w,p) => transportInv {Chart (banachModel E Qf) M} (\lam c' => \Pi {x y : Total c'.dom} (cr : IsCoordBall {E} {Q} {Qf} c' (Chart.toModel {c'} x).1 r) (yr : OBall {E} r (Chart.coord {c'} x) (Chart.coord {c'} y)) -> f.cover x.1 = f.cover y.1) p
+                                      (\lam {x} {y} cr yr => zeroDeriv-chart {E} {F} {Q} {Qf} Qc f f0 ca da To w {x} {y} r>0 cr yr) {x} {y} cr yr
+  }

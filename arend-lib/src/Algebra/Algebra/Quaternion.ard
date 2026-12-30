@@ -1,0 +1,126 @@
+{- | Hamilton's quaternions over a commutative ring.
+ -
+ -   The quaternion `a + b i + c j + d k` is represented by the array `(a,b,c,d)`.
+ -
+ -   * {QuaternionAlgebra}: the algebra of quaternions. It is not an instance since arrays also have the pointwise multiplication.
+ -   * {quatMul}, {quatOne}, {quatReal}: multiplication, the unit, and the inclusion of the ring.
+ -   * {quatConj}: the conjugation `a + b i + c j + d k ↦ a - b i - c j - d k`.
+ -   * {quatNorm}: the norm `a * a + b * b + c * c + d * d`. It is multiplicative ({quatNorm_*}),
+ -     and the product of a quaternion and its conjugate is the norm ({quat-conj-right}, {quat-conj-left}).
+ -   * {quatMul-bilinear}, {quatConj-linear}: these operations are linear.
+ -}
+
+\import Algebra.Algebra
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Data.Array
+\import Paths
+
+-- | The product of quaternions.
+\func quatMul {R : CRing} (x y : Array R 4) : Array R 4
+  => x 0 * y 0 - x 1 * y 1 - x 2 * y 2 - x 3 * y 3
+  :: x 0 * y 1 + x 1 * y 0 + x 2 * y 3 - x 3 * y 2
+  :: x 0 * y 2 - x 1 * y 3 + x 2 * y 0 + x 3 * y 1
+  :: x 0 * y 3 + x 1 * y 2 - x 2 * y 1 + x 3 * y 0
+  :: nil
+
+-- | Elements of the ring as quaternions.
+\func quatReal {R : CRing} (a : R) : Array R 4
+  => a :: 0 :: 0 :: 0 :: nil
+
+\func quatOne {R : CRing} : Array R 4
+  => quatReal 1
+
+-- | The conjugate quaternion.
+\func quatConj {R : CRing} (x : Array R 4) : Array R 4
+  => x 0 :: negative (x 1) :: negative (x 2) :: negative (x 3) :: nil
+
+-- | The norm of a quaternion, that is, the sum of the squares of its components.
+\func quatNorm {R : CRing} (x : Array R 4) : R
+  => R.BigSum (\lam j => x j * x j)
+
+-- | The quaternions `i` and `j`.
+\func quatI {R : CRing} : Array R 4
+  => 0 :: 1 :: 0 :: 0 :: nil
+
+\func quatJ {R : CRing} : Array R 4
+  => 0 :: 0 :: 1 :: 0 :: nil
+
+-- | To prove a property of the indices of a quaternion, it is enough to prove it for each of them.
+\lemma quat-elim {P : Fin 4 -> \Prop} (p0 : P 0) (p1 : P 1) (p2 : P 2) (p3 : P 3) (j : Fin 4) : P j \elim j
+  | 0 => p0
+  | 1 => p1
+  | 2 => p2
+  | 3 => p3
+
+\lemma quat-ext {R : \Set} {x y : Array R 4} (p0 : x 0 = y 0) (p1 : x 1 = y 1) (p2 : x 2 = y 2) (p3 : x 3 = y 3) : x = y
+  => arrayExt (quat-elim {\lam j => x j = y j} p0 p1 p2 p3)
+
+\lemma quatMul-assoc {R : CRing} {x y z : Array R 4} : quatMul (quatMul x y) z = quatMul x (quatMul y z)
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\lemma quatOne-left {R : CRing} {x : Array R 4} : quatMul quatOne x = x
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\lemma quatOne-right {R : CRing} {x : Array R 4} : quatMul x quatOne = x
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\lemma quatNorm_ide {R : CRing} : quatNorm {R} quatOne = 1
+  => equation.cRing
+
+-- | The norm is multiplicative.
+\lemma quatNorm_* {R : CRing} {x y : Array R 4} : quatNorm (quatMul x y) = quatNorm x * quatNorm y
+  => equation.cRing
+
+\lemma quatNorm_conj {R : CRing} {x : Array R 4} : quatNorm (quatConj x) = quatNorm x
+  => equation.cRing
+
+\lemma quatConj_* {R : CRing} {x y : Array R 4} : quatConj (quatMul x y) = quatMul (quatConj y) (quatConj x)
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\lemma quat-conj-right {R : CRing} {x : Array R 4} : quatMul x (quatConj x) = quatReal (quatNorm x)
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\lemma quat-conj-left {R : CRing} {x : Array R 4} : quatMul (quatConj x) x = quatReal (quatNorm x)
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+-- | The products of `i` and `j` are `k` and `-k`.
+\lemma quat-ij {R : CRing} : quatMul {R} quatI quatJ = {Array R 4} 0 :: 0 :: 0 :: 1 :: nil
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\lemma quat-ji {R : CRing} : quatMul {R} quatJ quatI = {Array R 4} 0 :: 0 :: 0 :: negative 1 :: nil
+  => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+-- | Quaternions as an algebra.
+\func QuaternionAlgebra (R : CRing) : AAlgebra R (Array R 4) \cowith
+  | LModule => ArrayLModule 4 (RingLModule R)
+  | ide => quatOne
+  | * => quatMul
+  | ide-left => quatOne-left
+  | ide-right => quatOne-right
+  | *-assoc => quatMul-assoc
+  | ldistr => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+  | rdistr => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+  | *c-comm-left => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+  | *c-comm-right => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+
+\func quatMul-bilinear {R : CRing} : BilinearMap (ArrayLModule 4 (RingLModule R)) (ArrayLModule 4 (RingLModule R)) (ArrayLModule 4 (RingLModule R)) quatMul \cowith
+  | linear-left => \new LinearMap {
+    | func-+ => (QuaternionAlgebra R).rdistr
+    | func-*c => inv (QuaternionAlgebra R).*c-comm-left
+  }
+  | linear-right => \new LinearMap {
+    | func-+ => (QuaternionAlgebra R).ldistr
+    | func-*c => inv (QuaternionAlgebra R).*c-comm-right
+  }
+
+\func quatConj-linear {R : CRing} : LinearMap (ArrayLModule 4 (RingLModule R)) (ArrayLModule 4 (RingLModule R)) quatConj \cowith
+  | func-+ => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing
+  | func-*c => quat-ext equation.cRing equation.cRing equation.cRing equation.cRing

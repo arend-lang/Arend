@@ -1,0 +1,105 @@
+{- | Forms given by partial derivatives on the diagonal.
+ -
+ -   Let `F : M × M -> N` be a smooth map such that `F (x,x) = y` for all `x`.
+ -   * {diagonalForm}: the form `x ↦ ∂₁F (x,x)` of degree `1` with values in the tangent space of {N} at `y`.
+ -
+ -   To see that it is smooth, we fix a chart {d} of {N} around `y`.
+ -   By {diagonal-near}, the manifold {M} is covered by open sets {W} such that `F (W × W)` lies in the domain of {d}.
+ -   In charts, the form is given on {W} by a partial derivative of a smooth map of two variables, which is smooth by {smooth-partial}.
+ -}
+
+\import Algebra.Module.Alternating
+\import Algebra.Module.LinearMap
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Restrict
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Tangent.Product
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Diagonal
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Set
+
+-- | The partial derivative along the first variable on the diagonal.
+\func diagonalForm {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N) {y : N} (p : \Pi (x : M) -> F.cover (x,x) = y) : ManifoldForm M 1 (TangentSpace N y) \cowith
+  | func x v => tangentMapTo (smoothMap-fix1 F x) (p x) (v 0)
+  | tangent-alternating x => (multilinear-cons {K} {TangentSpace M x} {TangentSpace N y} {0} {\lam v => tangentMapTo (smoothMap-fix1 F x) (p x) (v 0)} (\lam _ => tangentMapTo (smoothMap-fix1 F x) (p x)) (\lam _ => ()), \lam l => \case \elim __ \with {
+    | (0,0,(),_)
+  })
+  | chart-smooth {c} ca => \case N.atlas-point y \with {
+    | inP (d,da,dy) => \case open-below-point d.dom-open dy \with {
+      | inP (T,To,w,Ty) => smoothForm-openGlue c.dom-open c.coord-fatMap c.coord-nearFar (diagonal-near F.cover p To Ty) __.1 \lam {W} (Wo,h) m =>
+          \let | Ao => open-inter c.dom-open Wo
+               | E => TangentSpace N y
+               | P => PowerTopLModule 1 B.Space
+          \in contDiff-ext {K} {ProductTopLModule B.Space P} {E} {ProductCoverSpace (OpenCoverSpace Ao) P} {m} {vectorsInc (c.over Ao meet-left) 1}
+                {\lam s => tangentVector da dy (localForm F ca da To w Wo h s.1 s.2)}
+                (\lam s => inv $ form-value F p ca da dy To w Wo h s.1 (s.2 0))
+                (DiffForm.func-smooth {formMap {K} {B.Space} {OpenCoverSpace Ao} {c.over Ao meet-left} {1} {B'.Space} {E} (tangentVector-linear da dy) (linearMap-cover (tangentVector-linear da dy) (tangentVector-cont da dy)) (localForm F ca da To w Wo h)} m)
+    }
+  }
+  \where {
+    -- | The map {F} in charts.
+    \func localMap {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N) {c : Chart B M} {d : Chart B' N}
+                   {T : Set N} (w : T <=< d.dom) {W : Set M} (h : ∀ {x y : W} (T (F.cover (x,y)))) (s : \Sigma (Total (c.dom ∧ W)) (Total (c.dom ∧ W))) : B'.Space
+      => d.coord (F.cover (s.1.1,s.2.1), <=<_<= w (h s.1.2.2 s.2.2.2))
+
+    \lemma localMap-smooth {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N) {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d)
+                           {T : Set N} (To : isOpen T) (w : T <=< d.dom) {W : Set M} (Wo : isOpen W) (h : ∀ {x y : W} (T (F.cover (x,y))))
+      : \let S => OpenCoverSpace (open-inter c.dom-open Wo) \in
+        IsSmooth {K} {ProductTopLModule B.Space B.Space} {B'.Space} {ProductCoverSpace S S} (ProductCoverSpace.prod (c.over (open-inter c.dom-open Wo) meet-left) (c.over (open-inter c.dom-open Wo) meet-left)) (localMap F {c} {d} w h)
+      => \lam n =>
+        \let | Ao => open-inter c.dom-open Wo
+             | S => OpenCoverSpace Ao
+             | cc => productChart c c
+             | Do => open-inter {ProductCoverSpace M M} cc.dom-open (F.cover.func-cont To)
+             | e => openCover-inclusion {ProductCoverSpace M M} (\lam {s} => Prod-open Ao Ao {s}) Do (\lam {s} (a : \Sigma (\Sigma (c.dom s.1) (W s.1)) (\Sigma (c.dom s.2) (W s.2))) => ((a.1.1,a.2.1), h a.1.2 a.2.2)) CoverMap.∘ openCover-prod Ao Ao
+        \in contDiff-pullback {K} {ProductTopLModule B.Space B.Space} {B'.Space} {OpenCoverSpace {ProductCoverSpace M M} Do} {ProductCoverSpace S S} {n} {cc.over Do meet-left} {ProductCoverSpace.prod (c.over Ao meet-left) (c.over Ao meet-left)} e (\lam _ => idp)
+              (F.smooth {cc} {d} (productChart-atlas ca ca) da To w n)
+
+    -- | The expression of the form in charts.
+    \func localForm {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N) {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d)
+                    {T : Set N} (To : isOpen T) (w : T <=< d.dom) {W : Set M} (Wo : isOpen W) (h : ∀ {x y : W} (T (F.cover (x,y)))) : DiffForm (c.over (open-inter c.dom-open Wo) meet-left) 1 B'.Space
+      => \let | Ao => open-inter c.dom-open Wo
+              | S => OpenCoverSpace Ao
+              | i => c.over Ao meet-left
+              | Fi => openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left
+              | X => B.Space
+              | s => localMap-smooth F ca da To w Wo h
+         \in oneForm (\lam x => smoothDeriv Fi (smooth-fix1 s x) x) \lam n =>
+              contDiff-comp {K} {ProductTopLModule X X} {ProductTopLModule X (ProductTopLModule X X)} {B'.Space} {ProductCoverSpace S X} {ProductCoverSpace S (ProductCoverSpace X S)} {n} {ProductCoverSpace.prod i CoverMap.id} {ProductCoverSpace.prod i (ProductCoverSpace.prod CoverMap.id i)}
+                (ProductCoverSpace.tuple ProductCoverSpace.proj1 (ProductCoverSpace.tuple ProductCoverSpace.proj2 ProductCoverSpace.proj1))
+                (contDiff-inc {K} {ProductTopLModule X X} {ProductTopLModule X (ProductTopLModule X X)} {ProductCoverSpace S X} {n} {ProductCoverSpace.prod i CoverMap.id} (\new LinearMap { | func s => (s.1,(s.2,s.1)) | func-+ => idp | func-*c => idp })
+                  (ProductCoverSpace.tuple (ProductCoverSpace.proj1 {X} {X}) (ProductCoverSpace.tuple (ProductCoverSpace.proj2 {X} {X}) (ProductCoverSpace.proj1 {X} {X}))))
+                (smooth-partial Fi Fi s n)
+
+    \lemma form-value {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N) {y : N} (p : \Pi (x : M) -> F.cover (x,x) = y)
+                      {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d) (dy : d.dom y)
+                      {T : Set N} (To : isOpen T) (w : T <=< d.dom) {W : Set M} (Wo : isOpen W) (h : ∀ {x y : W} (T (F.cover (x,y)))) (x : Total (c.dom ∧ W)) (v : B.Space)
+      : tangentMapTo (smoothMap-fix1 F x.1) (p x.1) (tangentVector ca x.2.1 v) = tangentVector da dy (localForm F ca da To w Wo h x (v :: nil))
+      => \let f => smoothMap-fix1 F x.1
+         \in tangentMapTo-vector f {x.1} {c} ca x.2.1 {d} da dy To w (h x.2.2 x.2.2) (p x.1) v *>
+              pmap (tangentVector da dy) (inv $ chartDeriv-restrict c (open-inter c.dom-open (f.cover.func-cont To)) (open-inter c.dom-open Wo) meet-left (\lam {z} (a : \Sigma (c.dom z) (W z)) => (a.1, h a.2 x.2.2)) {B'.Space}
+                (\lam n => f.smooth {c} {d} ca da To w n) x v)
+  }

@@ -1,0 +1,15 @@
+{- | Topological Lie algebras.
+ -
+ -   * {TopLieAlgebra}: a Hausdorff topological module with a Lie bracket which is a cover map.
+ -}
+
+\import Algebra.Lie.LieAlgebra
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopRing
+
+\class TopLieAlgebra \extends HausdorffTopLModule, LieAlgebra {
+  \override R : HausdorffTopCRing
+  | bracket-cover : CoverMap (ProductCoverSpace \this \this) \this (\lam s => bracket s.1 s.2)
+}

@@ -1,0 +1,79 @@
+{- | Lie algebras over commutative rings.
+ -
+ -   * {LieAlgebra}: a module with an alternating bilinear operation {LieAlgebra.bracket} satisfying the Jacobi identity.
+ -   * {LieAlgebraHom}: linear maps preserving brackets.
+ -   * {IsAbelianLie}: Lie algebras with trivial brackets.
+ -   * {commutatorLieAlgebra}: the bracket `a * b - b * a` of an associative algebra.
+ -}
+
+\import Algebra.Algebra
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Paths
+\import Paths.Meta
+
+\class LieAlgebra \extends LModule {
+  \override R : CRing
+  | bracket : E -> E -> E
+  | bracket-bilinear : BilinearMap \this \this \this bracket
+  | bracket-self {a : E} : bracket a a = 0
+  | jacobi {a b c : E} : bracket (bracket a b) c + bracket (bracket b c) a + bracket (bracket c a) b = 0
+
+  \lemma bracket_zro-left {a : E} : bracket 0 a = 0
+    => bracket-bilinear.linear-left.func-zro
+
+  \lemma bracket_zro-right {a : E} : bracket a 0 = 0
+    => bracket-bilinear.linear-right.func-zro
+
+  \lemma bracket_+-left {a b c : E} : bracket (a + b) c = bracket a c + bracket b c
+    => bracket-bilinear.linear-left.func-+
+
+  \lemma bracket_+-right {a b c : E} : bracket a (b + c) = bracket a b + bracket a c
+    => bracket-bilinear.linear-right.func-+
+
+  \lemma bracket_negative-left {a b : E} : bracket (negative a) b = negative (bracket a b)
+    => bracket-bilinear.linear-left.func-negative
+
+  \lemma bracket_negative-right {a b : E} : bracket a (negative b) = negative (bracket a b)
+    => bracket-bilinear.linear-right.func-negative
+
+  -- | The bracket is antisymmetric.
+  \lemma bracket-swap {a b : E} : bracket a b = negative (bracket b a)
+    => bilinear-swap_negative bracket-bilinear bracket-self
+}
+
+-- | An alternating bilinear map is antisymmetric.
+\lemma bilinear-swap_negative {R : Ring} {A B : LModule R} {f : A -> A -> B} (fb : BilinearMap A A B f) (f0 : \Pi {a : A} -> f a a = 0) {a b : A} : f a b = negative (f b a)
+  => \have p : f a a + f b a + (f a b + f b b) = 0 => inv (fb.linear-right.func-+ *> pmap2 (+) fb.linear-left.func-+ fb.linear-left.func-+) *> f0
+     \in (equation.abGroup : f a b = f a a + f b a + (f a b + f b b) - f a a - f b b - f b a) *> rewrite (p, f0, f0) equation.abGroup
+
+-- | A homomorphism of Lie algebras.
+\record LieAlgebraHom {R : CRing} (A B : LieAlgebra R) (\coerce linear : LinearMap A B)
+  | func-bracket {a b : A} : linear (bracket a b) = bracket (linear a) (linear b)
+
+-- | The Lie algebra {A} is abelian.
+\type IsAbelianLie (A : LieAlgebra) : \Prop
+  => \Pi {a b : A} -> bracket a b = 0
+
+-- | An associative algebra with the commutator bracket.
+\func commutatorLieAlgebra (A : PseudoAlgebra) : LieAlgebra A.R A \cowith
+  | LModule => A
+  | bracket a b => a * b - b * a
+  | bracket-bilinear => \new BilinearMap {
+    | linear-left {b} => \new LinearMap {
+      | func-+ => equation.pseudoRing
+      | func-*c => pmap2 (-) (inv *c-comm-left) (inv *c-comm-right) *> inv A.*c-ldistr_-
+    }
+    | linear-right {a} => \new LinearMap {
+      | func-+ => equation.pseudoRing
+      | func-*c => pmap2 (-) (inv *c-comm-right) (inv *c-comm-left) *> inv A.*c-ldistr_-
+    }
+  }
+  | bracket-self => negative-right
+  | jacobi {a} {b} {c} => equation.pseudoRing

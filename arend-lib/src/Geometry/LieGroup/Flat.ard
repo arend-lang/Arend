@@ -1,0 +1,107 @@
+{- | Flat forms with values in Lie algebras.
+ -
+ -   * {IsFlat}: a form `ω` of degree `1` with values in a topological Lie algebra is flat if `dω (v,w) + [ω v, ω w] = 0`.
+ -   * {maurerCartan-flat}: the Maurer–Cartan form is flat.
+ -   * {flat-pullback}, {flat-map}: pullbacks of flat forms and their images under continuous homomorphisms of Lie algebras are flat.
+ -   * {darboux}: the form `f^*θ` for a smooth map {f} to a Lie group. It is flat ({darboux-flat}).
+ -   * {tangentMul-ide}, {tangentInverse-ide}: at `1`, the derivative of the multiplication is the addition, and the derivative of the inversion is the negation.
+ -   * {adjointMap}, {adjointHom}: the adjoint action `Ad_g`, that is, the derivative of the conjugation by {g}.
+ -   * {darboux-div}: if `k = f₁ * f₂⁻¹`, then `k^*θ = Ad_{f₂} (f₁^*θ - f₂^*θ)`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Lie.LieAlgebra
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Map
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Tangent.Product
+\import Paths
+\import Topology.CoverSpace.Complete
+\import Topology.TopModule.LieAlgebra
+\import Topology.TopRing.TopField
+
+-- | A form is flat if it satisfies the Maurer–Cartan equation.
+\type IsFlat {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {L : TopLieAlgebra { | R => K }} (w : ManifoldForm M 1 L) : \Prop
+  => \Pi (x : M) (v v' : TangentSpace M x) -> manifoldDeriv w x (v :: v' :: nil) + L.bracket (w x (v :: nil)) (w x (v' :: nil)) = 0
+
+\lemma maurerCartan-flat {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} : IsFlat {K} {B} {G} {LieGroupAlgebra G} (maurerCartan G)
+  => \lam g v v' => pmap2 (\lam a b => manifoldDeriv (maurerCartan G) g (v :: v' :: nil) + {LieTangent G} lieBracket a b) (maurerCartan-theta {_} {_} {_} {_} {v :: nil}) (maurerCartan-theta {_} {_} {_} {_} {v' :: nil}) *> maurerCartan-structure v v'
+
+-- | Pullbacks of flat forms are flat.
+\lemma flat-pullback {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {L : TopLieAlgebra { | R => K }} (f : SmoothMap M N) {w : ManifoldForm N 1 L} (wf : IsFlat w) : IsFlat {K} {B} {M} {L} (manifoldPullback f w)
+  => \lam x v v' => pmap (\lam (u : ManifoldForm M 2 L) => u x (v :: v' :: nil) + L.bracket _ _) (manifoldPullback-deriv f w) *> wf (f.cover x) (tangentMap f x v) (tangentMap f x v')
+
+-- | The images of flat forms under continuous homomorphisms of Lie algebras are flat.
+\lemma flat-map {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {L L' : TopLieAlgebra { | R => K }} (f : LieAlgebraHom L L') (fc : CoverMap L L' f.linear) {w : ManifoldForm M 1 L} (wf : IsFlat w) : IsFlat {K} {B} {M} {L'} (manifoldMap f.linear fc w)
+  => \lam x v v' => pmap (\lam (u : ManifoldForm M 2 L') => u x (v :: v' :: nil) + L'.bracket _ _) (manifoldDeriv-map f.linear fc w)
+                      *> pmap (_ +) (inv f.func-bracket) *> inv f.linear.func-+ *> pmap f.linear (wf x v v') *> f.linear.func-zro
+
+-- | The pullback of the Maurer–Cartan form.
+\func darboux {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) : ManifoldForm M 1 (LieTangent G)
+  => manifoldPullback f (maurerCartan G)
+
+\lemma darboux-theta {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) {x : M} {v : Array (TangentSpace M x) 1} : darboux f x v = thetaMap (f.cover x) (tangentMap f x (v 0))
+  => maurerCartan-theta
+
+\lemma darboux-flat {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) : IsFlat {K} {B0} {M} {LieGroupAlgebra G} (darboux f)
+  => flat-pullback {K} {B0} {B} {M} {G} {LieGroupAlgebra G} f maurerCartan-flat
+
+-- | At `1`, the derivative of a product is the sum of the derivatives.
+\lemma tangentMul-ide {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f g : SmoothMap M G) {h : SmoothMap M G} (e : \Pi (z : M) -> h.cover z = f.cover z * g.cover z)
+                      {x : M} (p : f.cover x = 1) (q : g.cover x = 1) (s : h.cover x = 1) {v : TangentSpace M x} : tangentMapTo h s v = tangentMapTo f p v + {LieTangent G} tangentMapTo g q v
+  => tangentMapTo-split {K} {B0} {B} {B} {B} {M} {G} {G} {G} mulMap f g {h} e p q G.ide-left s
+      *> pmap2 (+ {LieTangent G}) (tangentMapTo-id {K} {B} {G} {rightMul 1} (\lam _ => G.ide-right)) (tangentMapTo-id {K} {B} {G} {leftMul 1} (\lam _ => G.ide-left))
+
+-- | At `1`, the derivative of the inverse is the negation of the derivative.
+\lemma tangentInverse-ide {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) {h : SmoothMap M G} (e : \Pi (z : M) -> h.cover z = G.inverse (f.cover z))
+                          {x : M} (p : f.cover x = 1) (s : h.cover x = 1) {v : TangentSpace M x} : tangentMapTo h s v = negative {LieTangent G} (tangentMapTo f p v)
+  => \let T => LieTangent G
+     \in \have q : tangentMapTo f p v + {T} tangentMapTo h s v = zro {T}
+            => inv (tangentMul-ide f h {smoothMap-const 1} (\lam z => inv (pmap (f.cover z *) (e z) *> G.inverse-right)) p s idp) *> tangentMapTo-const {K} {B0} {B} {M} {G} {smoothMap-const 1} {1} (\lam _ => idp) {x} {idp} {v}
+        \in T.fromZero $ pmap (tangentMapTo h s v + {T}) T.negative-isInv *> T.+-comm *> q
+
+-- | Conjugation as a homomorphism.
+\func conjHom {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (g : G) : LieGroupHom G G (conjMap g) \cowith
+  | hom-* {x} {y} => equation.group
+
+-- | The adjoint action.
+\func adjointMap {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (g : G) : LinearMap (LieTangent G) (LieTangent G)
+  => homDeriv (conjHom g)
+
+-- | The adjoint action preserves the bracket.
+\func adjointHom {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (g : G) : LieAlgebraHom (LieGroupAlgebra G) (LieGroupAlgebra G) (adjointMap g)
+  => LieGroupAlgebraHom (conjHom g)
+
+-- | The Darboux derivative of `f₁ * f₂⁻¹`.
+\lemma darboux-div {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f1 f2 : SmoothMap M G) {x : M} {v : Array (TangentSpace M x) 1}
+  : darboux (smoothMul f1 (smoothInverse f2)) x v = adjointMap (f2.cover x) (darboux f1 x v - {LieTangent G} darboux f2 x v)
+  => \let | k => smoothMul f1 (smoothInverse f2)
+          | a => f1.cover x
+          | b => f2.cover x
+          | l1 => smoothMap-comp (leftMul (G.inverse a)) f1
+          | l2 => smoothMap-comp (leftMul (G.inverse b)) f2
+          | i2 => smoothInverse l2
+          | m => smoothMul l1 i2
+          | h => smoothMap-comp (conjMap b) m
+     \in \have | l2x : l2.cover x = 1 => G.inverse-left
+               | i2x : i2.cover x = 1 => pmap G.inverse l2x *> G.inverse_ide
+               | mx : m.cover x = 1 => pmap2 (*) G.inverse-left i2x *> G.ide-left
+               | hx : h.cover x = 1 => pmap (SmoothMap.cover {conjMap b}) mx *> LieGroupHom.hom-ide (conjHom b)
+         \in darboux-theta k *> theta-comp k h idp (\lam z => equation.group) hx
+              *> tangentMapTo-comp (conjMap b) m mx (LieGroupHom.hom-ide (conjHom b)) hx
+              *> pmap (adjointMap b) (tangentMul-ide l1 i2 (\lam _ => idp) G.inverse-left i2x mx
+                  *> pmap2 (+ {LieTangent G}) (inv $ darboux-theta f1 {x} {v} *> theta-comp f1 l1 idp (\lam _ => idp) G.inverse-left)
+                      (tangentInverse-ide {K} {B0} {B} {M} {G} l2 {i2} (\lam _ => idp) l2x i2x {v 0} *> pmap (negative {LieTangent G}) (inv $ darboux-theta f2 {x} {v} *> theta-comp f2 l2 idp (\lam _ => idp) l2x)))

@@ -10,6 +10,7 @@
 \import Algebra.Group.AltSum
 \import Algebra.Meta
 \import Algebra.Module
+\import Algebra.Module.BilinearMap
 \import Algebra.Module.LinearMap
 \import Algebra.Monoid
 \import Algebra.Pointed
@@ -75,3 +76,12 @@
     \private \lemma aux {n : Nat} {G : A -> Array A (suc n) -> B} (Gs : \Pi (a : A) -> isAlternating (G a)) (a : A) (l : Array A n) : altSkip G (a :: a :: l) = 0 \elim n, l
       | 0, nil => equation.abGroup
       | suc n, l => pmap (\lam z => G a (a :: l) - (G a (a :: l) - z)) (altSum_zro {B} {\new Array B (suc n) (\lam j => G (l j) (a :: a :: skip l j))} \lam j => (Gs (l j)).2 _ (0, 1, NatOrder.zero<suc, idp)) *> equation.abGroup
+
+-- | An alternating function of two arguments is bilinear.
+\lemma alternating-bilinear {R : Ring} {A B : LModule R} {f : Array A 2 -> B} (fa : isAlternating f) : BilinearMap A A B (\lam a b => f (a :: b :: nil)) \cowith
+  | linear-left {b} => fa.1 (b :: nil) 0
+  | linear-right {a} => fa.1 (a :: nil) 1
+
+-- | An alternating function of two arguments vanishes on equal arguments.
+\lemma alternating-self {R : Ring} {A B : LModule R} {f : Array A 2 -> B} (fa : isAlternating f) {a : A} : f (a :: a :: nil) = 0
+  => fa.2 (a :: a :: nil) (0, 1, NatSemiring.zro<ide, idp)

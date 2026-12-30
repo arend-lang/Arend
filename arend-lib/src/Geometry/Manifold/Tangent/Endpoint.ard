@@ -1,0 +1,85 @@
+{- | Derivatives of smooth maps with a given value at a point.
+ -
+ -   The derivative {tangentMap} of a map {f} at `x` takes values in the tangent space at `f x`.
+ -   If `f x = y`, but not definitionally, it is convenient to regard it as a map to the tangent space at `y`.
+ -   * {tangentMapTo}: the derivative of {f} at `x` as a continuous linear map to the tangent space at `y`, where `f x = y`.
+ -   * {tangentMapTo-comp}, {tangentMapTo-id}, {tangentMapTo-ext}: the chain rule, the derivative of the identity map, and independence of the presentation of the map.
+ -   * {tangentMapTo-vector}: the derivative in charts.
+ -   * {smoothMap-const}, {tangentMapTo-const}: constant maps and their derivatives.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.ContDiff
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule.Cocycle
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+
+-- | The derivative of {f} at `x` as a map to the tangent space at `y`, where `f x = y`.
+\func tangentMapTo {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {x : M} {y : N} (p : f.cover x = y) : LinearMap (TangentSpace M x) (TangentSpace N y) \elim p
+  | idp => tangentMap f x
+
+\lemma tangentMapTo-cont {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {x : M} {y : N} (p : f.cover x = y) : ContMap (TangentSpace M x) (TangentSpace N y) (tangentMapTo f p) \elim p
+  | idp => tangentMap-cont f x
+
+-- | The chain rule.
+\lemma tangentMapTo-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {M : Manifold B} {N : Manifold B1} {P : Manifold B'} (g : SmoothMap N P) (f : SmoothMap M N)
+                         {x : M} {y : N} {z : P} (p : f.cover x = y) (q : g.cover y = z) (r : g.cover (f.cover x) = z) {v : TangentSpace M x}
+  : tangentMapTo (smoothMap-comp g f) r v = tangentMapTo g q (tangentMapTo f p v) \elim p, q
+  | idp, idp => rewrite (prop-pi {_} {r} {idp}) (tangentMap-chain g f v)
+
+-- | The derivative depends only on the values of the map.
+\lemma tangentMapTo-ext {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {f g : SmoothMap M N} (h : \Pi (x : M) -> f.cover x = g.cover x)
+                        {x : M} {y : N} {p : f.cover x = y} {q : g.cover x = y} {v : TangentSpace M x} : tangentMapTo f p v = tangentMapTo g q v
+  => aux (smoothMap-ext h) p q
+  \where
+    \private \lemma aux {f g : SmoothMap M N} (h : f = g) {x : M} {y : N} (p : f.cover x = y) (q : g.cover x = y) {v : TangentSpace M x} : tangentMapTo f p v = tangentMapTo g q v \elim h
+      | idp => pmap (\lam (r : f.cover x = y) => tangentMapTo f r v) prop-pi
+
+\lemma tangentMapTo-id {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {f : SmoothMap M M} (h : \Pi (x : M) -> f.cover x = x) {x : M} {p : f.cover x = x} {v : TangentSpace M x} : tangentMapTo f p v = v
+  => tangentMapTo-ext {_} {_} {_} {_} {_} {f} {smoothMap-id} h {_} {_} {p} {idp} *> tangentMap-id v
+
+-- | Constant maps are smooth.
+\func smoothMap-const {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (y : N) : SmoothMap M N \cowith
+  | cover => CoverMap.const y
+  | smooth {c} {d} ca da {T} To w n =>
+      \let Ao => open-inter c.dom-open (CoverMap.func-cont {CoverMap.const y} To)
+      \in contDiff-equalValues (d.coord CoverMap.∘ openCover-below-lift d.dom-open w (CoverMap.const {OpenCoverSpace Ao} y) (\lam x => x.2.2) (\lam x => <=<_<= w x.2.2)) (\lam _ _ => idp)
+
+-- | The derivative of a constant map is `0`.
+\lemma tangentMapTo-const {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {f : SmoothMap M N} {y : N} (h : \Pi (x : M) -> f.cover x = y) {x : M} {p : f.cover x = y} {v : TangentSpace M x}
+  : tangentMapTo f p v = zro {TangentSpace N y}
+  => tangentMapTo-ext {_} {_} {_} {_} {_} {f} {smoothMap-const y} h {_} {_} {p} {idp} *> constant y x v
+  \where
+    \private \lemma constant (y : N) (x : M) (v : TangentSpace M x) : tangentMap (smoothMap-const {K} {B} {B'} {M} {N} y) x v = zro {TangentSpace N y}
+      => \case M.atlas-point x, N.atlas-point y \with {
+        | inP (c,ca,cx), inP (d,da,dy) => \case open-below-point d.dom-open dy \with {
+          | inP (T,To,w,Ty) => cocycleSection-ext {K} {B'.Space} {ChartAt N y} {tangentCocycle N y} (d,da,dy) $
+              tangentMap-coord (smoothMap-const {K} {B} {B'} {M} {N} y) {x} {c} ca cx {d} da dy To w Ty v
+                *> deriv-char (c.over-derivDense (open-inter c.dom-open (CoverMap.func-cont {CoverMap.const {M} {N} y} To)) meet-left) {\lam _ => d.coord (y,dy)}
+                    (isSmooth->hasDeriv \lam n => SmoothMap.smooth {smoothMap-const {K} {B} {B'} {M} {N} y} {c} {d} ca da To w n)
+                    (CoverMap.const B'.Space.zro) (\lam s => LModule.*c_zro-right {B'.Space} *> inv (AddGroup.negative-right {B'.Space})) (x,(cx,Ty)) _
+        }
+      }
+
+-- | The value of the derivative at a tangent vector with given coordinates.
+\lemma tangentMapTo-vector {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {x : M} {c : Chart B M} (ca : M.atlas c) (cx : c.dom x) {d : Chart B' N} (da : N.atlas d) {y : N} (dy : d.dom y)
+                            {T : Set N} (To : isOpen T) (w : T <=< d.dom) (Tfx : T (f.cover x)) (p : f.cover x = y) (v : B.Space)
+  : tangentMapTo f p (tangentVector ca cx v) = tangentVector da dy (smoothInDeriv c d f.cover (f.smooth {c} {d} ca da) To w cx Tfx v) \elim p
+  | idp => tangentMap-vector f {x} {c} ca cx {d} da dy To w Tfx v

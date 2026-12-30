@@ -1,0 +1,186 @@
+{- | The Lie group of units of a real Banach algebra.
+ -
+ -   * {smoothMap-unit}: a map to the units is smooth if its composite with the inclusion into the algebra is.
+ -   * {UnitLieGroup}: the Lie group of units.
+ -   * {unitDeriv}: the derivative of the inclusion identifies tangent vectors with elements of the algebra ({unitDeriv-equiv}).
+ -   * {unit-theta}: under this identification, the Maurer–Cartan form is `θ_g(v) = g⁻¹ * v`.
+ -   * {unit-bracket}, {unitDeriv-hom}: the bracket is the commutator `a * b - b * a`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Lie.LieAlgebra
+\import Algebra.Meta
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Arith.Rat
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Map
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Units
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.NormedRing
+\import Topology.TopModule
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Monoid
+\open Set
+
+-- | A map to the space of units is smooth if it is smooth as a map to the algebra.
+\lemma smoothMap-unit {A : RealBanachAlgebra} {B : ManifoldModel RealValuedField} {M : Manifold B} {f : CoverMap M (UnitSpace A)} (s : IsSmoothMap M (SpaceManifold {RealValuedField} (BanachTopLModule A)) (val CoverMap.∘ f)) : IsSmoothMap M (UnitManifold A) f
+  => \lam {c} {d} ca (inP (N,N>0,p)) => transportInv {Chart (unitModel A) (UnitSpace A)} (IsSmoothIn c __ f) p \lam {T} To w =>
+      \let Ao => open-inter c.dom-open (f.func-cont To)
+      \in \lam n => contDiff-pullback {RealValuedField} {B.Space} {BanachTopLModule A} {_} {_} {n} {c.coord} {c.over Ao meet-left} (openCover-inclusion Ao c.dom-open meet-left) (\lam _ => idp) (s' ca n)
+  \where
+    \private \lemma s' {c : Chart B M} (ca : M.atlas c) : IsSmooth {RealValuedField} {B.Space} {BanachTopLModule A} c.coord (\lam x => (f x.1).1.1)
+      => (smoothMap-space {RealValuedField} {B} {M} {BanachTopLModule A} {val CoverMap.∘ f}).1 (\lam {c} {d} => s {c} {d}) ca
+
+-- | The units of a real Banach algebra form a Lie group.
+\func UnitLieGroup (A : RealBanachAlgebra) : LieGroup {RealValuedField} (unitModel A) \cowith
+  | Manifold => UnitManifold A
+  | ide => ((1,1), (A.ide-left, A.ide-left))
+  | * x y => product x y
+  | ide-left => unit-ext A.ide-left
+  | ide-right => unit-ext A.ide-right
+  | *-assoc => unit-ext A.*-assoc
+  | inverse x => ((x.1.2,x.1.1),(x.2.2,x.2.1))
+  | inverse-left {x} => unit-ext x.2.2
+  | inverse-right {x} => unit-ext x.2.1
+  | without-boundary _ => ()
+  | mul-cover => product-cover
+  | mul-smooth {c} {d} => smoothMap-unit {A} {_} {ProductManifold (UnitManifold A) (UnitManifold A)} {product-cover} (\lam {c} {d} => SmoothMap.smooth {productMap} {c} {d}) {c} {d}
+  | inverse-cover => invMap
+  | inverse-smooth {c} {d} => SmoothMap.smooth {unitInverse {A}} {c} {d}
+  \where {
+    \func product {A : RealBanachAlgebra} (x y : UnitSpace A) : UnitSpace A
+      => ((x.1.1 * y.1.1, y.1.2 * x.1.2), (Inv.inv-right {Inv.product.func {A} {isInv x} {isInv y}}, Inv.inv-left {Inv.product.func {A} {isInv x} {isInv y}}))
+
+    \func product-cover {A : RealBanachAlgebra} : CoverMap (ProductCoverSpace (UnitSpace A) (UnitSpace A)) (UnitSpace A) (\lam s => product s.1 s.2)
+      => unit-lift (*-locally-uniform {A} CoverMap.∘ ProductCoverSpace.tuple (val CoverMap.∘ ProductCoverSpace.proj1) (val CoverMap.∘ ProductCoverSpace.proj2)) (*-locally-uniform {A} CoverMap.∘ ProductCoverSpace.tuple (inv-val CoverMap.∘ ProductCoverSpace.proj2) (inv-val CoverMap.∘ ProductCoverSpace.proj1))
+
+    \func productMap {A : RealBanachAlgebra} : SmoothMap (ProductManifold (UnitManifold A) (UnitManifold A)) (SpaceManifold {RealValuedField} (BanachTopLModule A))
+      => \let M => UnitManifold A
+         \in smoothMap-bilinear {RealValuedField} {_} {_} {BanachTopLModule A} {BanachTopLModule A} {BanachTopLModule A} banachMul-bilinear *-locally-uniform
+              (smoothMap-comp unitInclusion (productManifold-proj1 {RealValuedField} {_} {_} {M} {M})) (smoothMap-comp unitInclusion (productManifold-proj2 {RealValuedField} {_} {_} {M} {M}))
+  }
+
+-- | The derivative of the inclusion of units.
+\func unitDeriv {A : RealBanachAlgebra} (x : UnitManifold A) : LinearMap (TangentSpace (UnitManifold A) x) (BanachTopLModule A)
+  => spaceDeriv unitInclusion x
+
+-- | The coordinates of a tangent vector in the charts of the space of units.
+\lemma unitDeriv-coord {A : RealBanachAlgebra} {x : UnitManifold A} {N : Rat} (N>0 : 0 < N) (cx : unitChart.dom N x) (v : TangentSpace (UnitManifold A) x)
+  : unitDeriv x v = tangentCoord {RealValuedField} {unitModel A} {UnitManifold A} {x} {unitChart A N>0} (inP (N,N>0,idp)) cx v
+  => \let | c => unitChart A N>0
+          | ca : Manifold.atlas {UnitManifold A} c => inP (N,N>0,idp)
+     \in spaceDeriv-chart {RealValuedField} {unitModel A} {UnitManifold A} {BanachTopLModule A} unitInclusion {x} {c} ca cx v *> smoothDeriv-inc c.coord-fatMap (spaceDeriv-chart.chartSmooth unitInclusion {c} ca) (x,cx) _
+
+\lemma unitDeriv-cont {A : RealBanachAlgebra} (x : UnitManifold A) : ContMap (TangentSpace (UnitManifold A) x) (BanachTopLModule A) (unitDeriv x)
+  => spaceDeriv-cont unitInclusion x
+
+-- | Tangent vectors of the space of units are elements of the algebra.
+\lemma unitDeriv-equiv {A : RealBanachAlgebra} (x : UnitManifold A) : IsEquiv {TangentSpace (UnitManifold A) x} {A} (unitDeriv x)
+  => \case unit-point x \with {
+    | inP (N,N>0,cx) => \have p : (\lam v => tangentCoord {RealValuedField} {unitModel A} {UnitManifold A} {x} {unitChart A N>0} (inP (N,N>0,idp)) cx v) = {TangentSpace (UnitManifold A) x -> A} (\lam v => unitDeriv x v) => ext \lam v => inv (unitDeriv-coord N>0 cx v)
+                        \in transport (IsEquiv {TangentSpace (UnitManifold A) x} {A}) p $ inP $ tangentCoord-equiv {RealValuedField} {unitModel A} {UnitManifold A} {x} {unitChart A N>0} (inP (N,N>0,idp)) cx
+  }
+
+-- | Every unit lies in the domain of a chart.
+\lemma unit-point {A : RealBanachAlgebra} (x : UnitSpace A) : ∃ (N : Rat) (0 < N) (unitChart.dom N x)
+  => \case cauchy-cover {UnitSpace A} (unitChart-cauchy {A}) x \with {
+    | inP (_, inP (N,N>0,idp), cx) => inP (N,N>0,cx)
+  }
+
+-- | The derivative of the inverse is `- x⁻¹ * v * x⁻¹`.
+\lemma unitInverse-deriv {A : RealBanachAlgebra} (x : UnitManifold A) (v : TangentSpace (UnitManifold A) x)
+  : spaceDeriv (smoothMap-comp unitInclusion unitInverse) x v = A.negative (x.1.2 * unitDeriv x v * x.1.2)
+  => \let | j => smoothMap-comp (unitInclusion {A}) unitInverse
+          | dj => spaceDeriv j x v
+     \in \have p : unitDeriv x v * x.1.2 + x.1.1 * dj = 0
+                 => inv (spaceDeriv-bilinear {RealValuedField} {unitModel A} {UnitManifold A} {BanachTopLModule A} {BanachTopLModule A} {BanachTopLModule A} banachMul-bilinear *-locally-uniform unitInclusion j)
+                      *> spaceDeriv-ext {RealValuedField} {unitModel A} {UnitManifold A} {BanachTopLModule A} {_} {smoothMap-const 1} (\lam y => y.2.1)
+                      *> spaceDeriv-const {RealValuedField} {unitModel A} {UnitManifold A} {BanachTopLModule A} 1
+        \in inv (pmap (* dj) x.2.2 *> A.ide-left) *> A.*-assoc *> pmap (x.1.2 *) ((equation.abGroup : x.1.1 * dj = unitDeriv x v * x.1.2 + x.1.1 * dj - unitDeriv x v * x.1.2) *> pmap (- _) p *> A.zro-left) *> A.negative_*-right *> pmap A.negative (inv A.*-assoc)
+
+-- | The Maurer–Cartan form is `θ_g(v) = g⁻¹ * v`.
+\lemma unit-theta {A : RealBanachAlgebra} (g : UnitLieGroup A) (v : TangentSpace (UnitManifold A) g) : unitDeriv 1 (thetaMap {_} {_} {UnitLieGroup A} g v) = g.1.2 * unitDeriv g v
+  => \let | G => UnitLieGroup A
+          | E => BanachTopLModule A
+          | L => leftMul {_} {_} {G} (G.inverse g)
+     \in inv (spaceDeriv-compTo {RealValuedField} {unitModel A} {unitModel A} {UnitManifold A} {UnitManifold A} {E} unitInclusion L {g} {1} G.inverse-left)
+          *> spaceDeriv-ext {RealValuedField} {unitModel A} {UnitManifold A} {E} {smoothMap-comp unitInclusion L} {smoothMap-linear {RealValuedField} {unitModel A} {UnitManifold A} {E} {E} (BilinearMap.linear-right {banachMul-bilinear} {g.1.2}) (mulLeft-cover g.1.2) unitInclusion} (\lam _ => idp)
+          *> spaceDeriv-linear {RealValuedField} {unitModel A} {UnitManifold A} {E} {E} (BilinearMap.linear-right {banachMul-bilinear} {g.1.2}) (mulLeft-cover g.1.2) unitInclusion
+  \where
+    \lemma mulLeft-cover {A : RealBanachAlgebra} (a : A) : CoverMap A A (a *)
+      => *-locally-uniform {A} CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const a) CoverMap.id
+
+-- | The bracket is the commutator.
+\lemma unit-bracket {A : RealBanachAlgebra} (a b : LieTangent (UnitLieGroup A)) : unitDeriv 1 (lieBracket {_} {_} {UnitLieGroup A} a b) = unitDeriv 1 a * unitDeriv 1 b - unitDeriv 1 b * unitDeriv 1 a
+  => \case unit-point (Pointed.ide {UnitLieGroup A}) \with {
+    | inP (N,N>0,cx) =>
+      \let | G => UnitLieGroup A
+           | E => BanachTopLModule A
+           | T => LieTangent G
+           | c => unitChart A N>0
+           | ca : Manifold.atlas {UnitManifold A} c => inP (N,N>0,idp)
+           | co : LinearMap T E => tangentCoord {RealValuedField} {unitModel A} {G} {1} {c} ca cx
+           | ve (e : E) : T => tangentVector {RealValuedField} {unitModel A} {G} {1} {c} ca cx e
+           | j => smoothMap-comp (unitInclusion {A}) unitInverse
+           | D => unitDeriv {A} 1
+           | w : ManifoldForm G 1 E => manifoldMap {RealValuedField} {unitModel A} {G} {1} {T} {E} D (linearMap-cover {RealValuedField} {T} {E} D (unitDeriv-cont 1)) (maurerCartan G)
+           -- the form `w (-) (e)` in the chart
+           | h (e : E) => smoothMap-bilinear {RealValuedField} {unitModel A} {UnitManifold A} {E} {E} {E} banachMul-bilinear *-locally-uniform j (smoothMap-const e)
+      \in \have
+            | vD (e : E) : D (ve e) = e => unitDeriv-coord N>0 cx (ve e) *> QEquiv.f_sec {tangentCoord-equiv {RealValuedField} {unitModel A} {G} {1} {c} ca cx} e
+            | value (e : E) (x : Total c.dom) : chartForm w ca x (e :: nil) = x.1.1.2 * e
+                => pmap D (maurerCartan-theta {_} {_} {G}) *> unit-theta x.1 _ *> pmap (x.1.1.2 *) (unitDeriv-coord N>0 x.2 (tangentVector {RealValuedField} {unitModel A} {G} {x.1} {c} ca x.2 e) *> QEquiv.f_sec {tangentCoord-equiv {RealValuedField} {unitModel A} {G} {x.1} {c} ca x.2} e)
+            | fd (e e' : E) : formDeriv c.coord-fatMap (chartForm w ca) (1,cx) e (e' :: nil) = A.negative (e * e')
+                => smoothDeriv-ext c.coord-fatMap (value e') (form-smooth (chartForm w ca) (e' :: nil)) (spaceDeriv-chart.chartSmooth (h e') {c} ca) (1,cx) e
+                    *> pmap (smoothDeriv c.coord-fatMap (spaceDeriv-chart.chartSmooth (h e') {c} ca) (1,cx)) (inv $ QEquiv.f_sec {tangentCoord-equiv {RealValuedField} {unitModel A} {G} {1} {c} ca cx} e)
+                    *> inv (spaceDeriv-chart (h e') {1} {c} ca cx (ve e))
+                    *> spaceDeriv-bilinear {RealValuedField} {unitModel A} {UnitManifold A} {E} {E} {E} banachMul-bilinear *-locally-uniform j (smoothMap-const e') {1} {ve e}
+                    *> pmap2 (+) (pmap (* e') (unitInverse-deriv 1 (ve e) *> pmap A.negative (A.ide-right *> A.ide-left *> vD e)) *> A.negative_*-left) (pmap (1 *) (spaceDeriv-const {RealValuedField} {unitModel A} {UnitManifold A} {E} e' {1} {ve e}) *> A.zro_*-right) *> A.zro-right
+            | dw (e e' : E) : D (thetaDeriv {_} {_} {G} (ve e) (ve e')) = A.negative (e * e') - A.negative (e' * e)
+                => inv (pmap (\lam (u : ManifoldForm G 2 E) => u 1 (ve e :: ve e' :: nil)) $ manifoldDeriv-map D (linearMap-cover {RealValuedField} {T} {E} D (unitDeriv-cont 1)) (maurerCartan G))
+                    *> manifoldDeriv-one w {c} ca (1,cx) e e' *> pmap2 (-) (fd e e') (fd e' e)
+            | dc (d : T) : D d = co d => unitDeriv-coord N>0 cx d
+            | vc (d : T) : ve (D d) = d => pmap ve (dc d) *> QEquiv.ret_f {tangentCoord-equiv {RealValuedField} {unitModel A} {G} {1} {c} ca cx} d
+         \in LinearMap.func-negative {D} *> pmap A.negative (inv (pmap2 (\lam d d' => D (thetaDeriv {_} {_} {G} d d')) (vc a) (vc b)) *> dw (D a) (D b)) *> equation.abGroup
+  }
+
+-- | The derivative of the inclusion as a homomorphism to the algebra with the commutator bracket.
+\func unitDeriv-hom {A : RealBanachAlgebra} : LieAlgebraHom (LieGroupAlgebra (UnitLieGroup A)) (commutatorLieAlgebra A.toRealAlgebra) \cowith
+  | linear => \new LinearMap {
+    | func => unitDeriv 1
+    | func-+ => LinearMap.func-+ {unitDeriv {A} 1}
+    | func-*c => LinearMap.func-*c {unitDeriv {A} 1}
+  }
+  | func-bracket {a} {b} => unit-bracket a b

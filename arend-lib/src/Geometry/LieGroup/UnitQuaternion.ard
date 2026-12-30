@@ -1,0 +1,126 @@
+{- | The Lie group of unit quaternions.
+ -
+ -   * {UnitQuaternionGroup}: the sphere `S³` with the multiplication of quaternions of norm `1`.
+ -     Multiplication and inversion are smooth since they are restrictions of a bilinear and a linear map ({smoothMap-sphere}).
+ -     No form of the inverse function theorem is used.
+ -   * {unitQuaternion-noncomm}: this group is not commutative.
+ -}
+
+\import Algebra.Algebra.Quaternion
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Ring
+\import Algebra.Semiring
+\import Arith.Real
+\import Arith.Real.Field
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.Manifold
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Sphere
+\import Logic
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup.Real
+\import Topology.TopAbGroup
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule.InnerProduct
+\import Topology.TopModule.RealN
+\import Topology.TopRing.ValuedField
+
+\lemma quatMul-cover : CoverMap (ProductCoverSpace (RealNModule 4) (RealNModule 4)) (RealNModule 4) (\lam s => quatMul {RealField} s.1 s.2)
+  => realN-tuple $ quat-elim {\lam j => CoverMap QQ RealNormed (\lam s => quatMul {RealField} s.1 s.2 j)}
+      (((prod 0 0 -c prod 1 1) -c prod 2 2) -c prod 3 3)
+      (((prod 0 1 +c prod 1 0) +c prod 2 3) -c prod 3 2)
+      (((prod 0 2 -c prod 1 3) +c prod 2 0) +c prod 3 1)
+      (((prod 0 3 +c prod 1 2) -c prod 2 1) +c prod 3 0)
+  \where \private {
+    \func QQ => ProductCoverSpace (RealNModule 4) (RealNModule 4)
+
+    \lemma prod (i j : Fin 4) : CoverMap QQ RealNormed (\lam s => s.1 i * s.2 j)
+      => RealField.*-cover CoverMap.∘ ProductCoverSpace.prod (realN-proj {4} i) (realN-proj {4} j)
+
+    \lemma \infixl 6 +c {X : CoverSpace} {f g : X -> Real} (fc : CoverMap X RealNormed f) (gc : CoverMap X RealNormed g) : CoverMap X RealNormed (\lam x => f x + g x)
+      => +-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple fc gc
+
+    \lemma \infixl 6 -c {X : CoverSpace} {f g : X -> Real} (fc : CoverMap X RealNormed f) (gc : CoverMap X RealNormed g) : CoverMap X RealNormed (\lam x => f x - g x)
+      => subtract-uniform {RealNormed} CoverMap.∘ ProductCoverSpace.tuple fc gc
+  }
+
+\lemma quatConj-cover : CoverMap (RealNModule 4) (RealNModule 4) (quatConj {RealField})
+  => realN-tuple $ quat-elim {\lam j => CoverMap (RealNModule 4) RealNormed (\lam x => quatConj {RealField} x j)}
+      (realN-proj {4} 0) (neg 1) (neg 2) (neg 3)
+  \where
+    \private \lemma neg (i : Fin 4) : CoverMap (RealNModule 4) RealNormed (\lam x => negative (x i))
+      => negative-uniform {RealNormed} CoverMap.∘ realN-proj {4} i
+
+-- | The group of quaternions of norm `1`.
+\func UnitQuaternionGroup : LieGroup {RealValuedField} (spaceModel (RealNModule 3)) \cowith
+  | Manifold => EuclideanSphere 3
+  | Group => group
+  | without-boundary _ => ()
+  | mul-cover => mult-cover
+  | mul-smooth {c} {d} => (smoothMap-sphere {_} {realNSplitting 3} {_} {ProductManifold S S} {mult-cover}).2 (\lam {c} {d} => SmoothMap.smooth {ambientMul} {c} {d}) {c} {d}
+  | inverse-cover => conj-cover
+  | inverse-smooth {c} {d} => (smoothMap-sphere {_} {realNSplitting 3} {_} {S} {conj-cover}).2 (\lam {c} {d} => SmoothMap.smooth {ambientConj} {c} {d}) {c} {d}
+  \where \private {
+    \func S => EuclideanSphere 3
+
+    \func E => RealNModule 4
+
+    \func mult (x y : S) : S
+      => (quatMul {RealField} x.1 y.1, quatNorm_* {RealField} {x.1} {y.1} *> pmap2 (*) x.2 y.2 *> ide-left)
+
+    \func conj (x : S) : S
+      => (quatConj {RealField} x.1, quatNorm_conj {RealField} {x.1} *> x.2)
+
+    \func group : Group S \cowith
+      | ide => (quatOne {RealField}, quatNorm_ide {RealField})
+      | * => mult
+      | ide-left => ext quatOne-left
+      | ide-right => ext quatOne-right
+      | *-assoc => ext quatMul-assoc
+      | inverse => conj
+      | inverse-left {x} => ext $ quat-conj-left {RealField} *> pmap (quatReal {RealField}) x.2
+      | inverse-right {x} => ext $ quat-conj-right {RealField} *> pmap (quatReal {RealField}) x.2
+
+    -- | The product as a map to the space of all quaternions.
+    \func ambientMul : SmoothMap (ProductManifold S S) (SpaceManifold E)
+      => smoothMap-bilinear {RealValuedField} {_} {ProductManifold S S} {E} {E} {E} (quatMul-bilinear {RealField}) quatMul-cover
+          (smoothMap-comp sphereInclusion (productManifold-proj1 {RealValuedField} {_} {_} {S} {S})) (smoothMap-comp sphereInclusion (productManifold-proj2 {RealValuedField} {_} {_} {S} {S}))
+
+    \func ambientConj : SmoothMap S (SpaceManifold E)
+      => smoothMap-linear {RealValuedField} {_} {S} {E} {E} (quatConj-linear {RealField}) quatConj-cover sphereInclusion
+
+    \lemma mult-cover : CoverMap (ProductCoverSpace S S) S (\lam s => mult s.1 s.2)
+      => CoverTransfer-univ {ProductCoverSpace S S} {E} {S} (\lam s => mult s.1 s.2) __.1 ambientMul.cover
+
+    \lemma conj-cover : CoverMap S S conj
+      => CoverTransfer-univ {S} {E} {S} conj __.1 ambientConj.cover
+  }
+
+-- | The group of unit quaternions is not commutative: `i * j = k` and `j * i = -k`.
+\lemma unitQuaternion-noncomm : Not (\Pi (x y : UnitQuaternionGroup) -> x * {UnitQuaternionGroup} y = y * {UnitQuaternionGroup} x)
+  => \lam c => \have p : (1 : Real) = negative (1 : Real) => pmap {Array Real 4} (__ 3) (inv (quat-ij {RealField}) *> pmap __.1 (c unitI unitJ) *> quat-ji {RealField})
+               \in <-irreflexive {_} {1 : Real} linarith
+  \where {
+    \func unitI : UnitQuaternionGroup
+      => (quatI {RealField}, norm-i {RealField})
+
+    \func unitJ : UnitQuaternionGroup
+      => (quatJ {RealField}, norm-j {RealField})
+
+    \private \lemma norm-i {R : CRing} : quatNorm {R} quatI = 1
+      => equation.cRing
+
+    \private \lemma norm-j {R : CRing} : quatNorm {R} quatJ = 1
+      => equation.cRing
+  }

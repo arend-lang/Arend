@@ -1,0 +1,57 @@
+{- | Cauchy covers of a product near the diagonal.
+ -
+ -   * {diagonal-squares}: for every Cauchy cover {C} of `X × X`, the open sets `W` such that `W × W` lies in an element of {C} form a Cauchy cover of {X}.
+ -   * {diagonal-near}: if {F} is a cover map on `X × X` which is equal to `y0` on the diagonal, then the open sets `W` such that `F (W × W) ⊆ T`
+ -     form a Cauchy cover for every neighbourhood {T} of `y0`.
+ -}
+
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopSpace
+
+\lemma diagonal-squares {X : CoverSpace} {C : Set (Set (\Sigma X X))} (Cc : isCauchy {ProductCoverSpace X X} C) : isCauchy \lam W => \Sigma (isOpen W) (∃ (D : C) ∀ {x y : W} (D (x,y)))
+  => cauchy-subset (X.Interior-cauchy (PrecoverMap.func-cover {ProductCoverSpace.tuple.precover {Squares X} {X} {X} fst snd} Cc).2) \lam {_} (inP (W, inP (_, inP (D,CD,idp), h), idp)) =>
+      later (X.interior, inP (D, CD, \lam Wx Wy => h (X.Interior-sub Wx) (X.Interior-sub Wy)))
+  \where {
+    -- | The covers of `X × X` for which the claim holds form a precover space.
+    \func Squares (X : CoverSpace) : PrecoverSpace (\Sigma X X) \cowith
+      | isCauchy C => \Sigma (\Pi (p : \Sigma X X) -> ∃ (U : C) (U p)) (X.isCauchy \lam W => ∃ (D : C) ∀ {x y : W} (D (x,y)))
+      | cauchy-cover c p => c.1 p
+      | cauchy-top => (\lam p => inP (top, idp, ()), top-cauchy $ inP $ later (top, idp, \lam _ _ => ()))
+      | cauchy-refine c e => (\lam p => \case c.1 p \with {
+        | inP (U,CU,Up) => \case e CU \with {
+          | inP (V,DV,U<=V) => inP (V, DV, U<=V Up)
+        }
+      }, cauchy-subset c.2 \lam {W} (inP (D,CD,h)) => \case e CD \with {
+        | inP (V,DV,D<=V) => inP $ later (V, DV, \lam Wx Wy => D<=V (h Wx Wy))
+      })
+      | cauchy-glue c d => (\lam p => \case c.1 p \with {
+        | inP (U,CU,Up) => \case (d CU).1 p \with {
+          | inP (V,DV,Vp) => inP (U ∧ V, inP (U, V, CU, DV, idp), (Up,Vp))
+        }
+      }, cauchy-glue-refine c.2 \lam {W} (inP (U,CU,h)) => cauchy-subset (d CU).2 \lam {W'} (inP (V,DV,h')) => inP $ later (W ∧ W', inP (U ∧ V, inP (U, V, CU, DV, idp), \lam s t => (h s.1 t.1, h' s.2 t.2)), <=-refl))
+
+    \func fst {X : CoverSpace} : PrecoverMap (Squares X) X __.1 \cowith
+      | func-cover {D} Dc => (\lam p => \case cauchy-cover Dc p.1 \with {
+        | inP (U,DU,Up) => inP (_, inP (U,DU,idp), Up)
+      }, cauchy-subset Dc \lam {W} DW => inP $ later (_, inP (W,DW,idp), \lam Wx _ => Wx))
+
+    \func snd {X : CoverSpace} : PrecoverMap (Squares X) X __.2 \cowith
+      | func-cover {D} Dc => (\lam p => \case cauchy-cover Dc p.2 \with {
+        | inP (U,DU,Up) => inP (_, inP (U,DU,idp), Up)
+      }, cauchy-subset Dc \lam {W} DW => inP $ later (_, inP (W,DW,idp), \lam _ Wy => Wy))
+  }
+
+\lemma diagonal-near {X Y : CoverSpace} (F : CoverMap (ProductCoverSpace X X) Y) {y0 : Y} (p : \Pi (x : X) -> F (x,x) = y0) {T : Set Y} (To : isOpen T) (Ty0 : T y0)
+  : isCauchy \lam W => \Sigma (isOpen W) (∀ {x y : W} (T (F (x,y))))
+  => cauchy-subset (diagonal-squares $ F.func-cover $ Y.cauchy-open.1 To Ty0) \lam {W} (Wo, inP (_, inP (U,h,idp), g)) =>
+      later (Wo, \lam {x} {y} Wx Wy => h (transport U (p x) (g Wx Wx)) (g Wx Wy))

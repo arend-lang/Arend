@@ -1,0 +1,37 @@
+{- | The exterior derivative of the form `β(ω a, ω b)`.
+ -
+ -   Let `β` be a continuous alternating bilinear map and let `ω` be a form of degree `1`.
+ -   Then `(a,b) ↦ β (ω a) (ω b)` is a form of degree `2`. It is half of the product of `ω` with itself,
+ -   but we do not want to divide by `2`, so we compute its exterior derivative directly in {extDeriv-bilinear}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Lie.LieAlgebra
+\import Algebra.Meta
+\import Algebra.Module.BilinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Paths
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+
+-- | If `u (a,b) = β (ω a) (ω b)` for an alternating map `β`, then `du (a,b,c)` is the cyclic sum of `β (dω (a,b)) (ω c)`.
+\lemma extDeriv-bilinear {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {Z Y : HausdorffTopLModule K} {b : Z -> Z -> Y} (bb : BilinearMap Z Z Y b) (b0 : \Pi {z : Z} -> b z z = 0)
+                         (bc : CoverMap (ProductCoverSpace Z Z) Y (\lam s => b s.1 s.2)) (w : DiffForm i 1 Z) (u : DiffForm i 2 Y) (p : \Pi (x : S) (a c : X) -> u x (a :: c :: nil) = b (w x (a :: nil)) (w x (c :: nil))) (x : S) (a1 a2 a3 : X)
+  : extDeriv F u x (a1 :: a2 :: a3 :: nil) = b (extDeriv F w x (a1 :: a2 :: nil)) (w x (a3 :: nil)) + b (extDeriv F w x (a2 :: a3 :: nil)) (w x (a1 :: nil)) + b (extDeriv F w x (a3 :: a1 :: nil)) (w x (a2 :: nil))
+  => \have | s (a c : X) : IsSmooth i (\lam z => b (w z (a :: nil)) (w z (c :: nil))) => \lam m => contDiff-bilinear bb bc (form-smooth w (a :: nil) m) (form-smooth w (c :: nil) m)
+           | D (a c d : X) : formDeriv F u x a (c :: d :: nil) = b (formDeriv F w x a (c :: nil)) (w x (d :: nil)) - b (formDeriv F w x a (d :: nil)) (w x (c :: nil))
+               => smoothDeriv-ext F (\lam z => p z c d) (form-smooth u (c :: d :: nil)) (s c d) x a
+                    *> smoothDeriv-bilinear F bb bc (form-smooth w (c :: nil)) (form-smooth w (d :: nil)) (s c d) x a
+                    *> pmap (_ +) (bilinear-swap_negative bb b0)
+           | E (a c d : X) : b (extDeriv F w x (a :: c :: nil)) (w x (d :: nil)) = b (formDeriv F w x a (c :: nil)) (w x (d :: nil)) - b (formDeriv F w x c (a :: nil)) (w x (d :: nil))
+               => pmap (b __ _) (extDeriv-one F w x a c) *> bb.linear-left.func-minus
+     \in (equation.abGroup : extDeriv F u x (a1 :: a2 :: a3 :: nil) = formDeriv F u x a1 (a2 :: a3 :: nil) - formDeriv F u x a2 (a1 :: a3 :: nil) + formDeriv F u x a3 (a1 :: a2 :: nil))
+          *> pmap2 (+) (pmap2 (-) (D _ _ _) (D _ _ _)) (D _ _ _) *> equation.abGroup *> inv (pmap2 (+) (pmap2 (+) (E _ _ _) (E _ _ _)) (E _ _ _))

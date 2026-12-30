@@ -1,0 +1,78 @@
+{- | Further operations on differential forms on manifolds.
+ -
+ -   * {manifoldForm-cover}: the value of a form at a point is a cover map on arrays of tangent vectors.
+ -   * {manifoldPullback-at}: the pullback along {f} at a point `x` such that `f x = y`.
+ -   * {manifoldMap}: the composite of a form with a continuous linear map. It commutes with pullbacks and exterior derivatives ({manifoldDeriv-map}).
+ -   * {manifoldDeriv-bilinear}: the exterior derivative of the form `β(ω a, ω b)`, where `β` is alternating and bilinear and `ω` is a form of degree `1`.
+ -}
+
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Bilinear
+\import Data.Array
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Logic
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing.TopField
+\open Set
+
+-- | The value of a form at a point is a cover map.
+\lemma manifoldForm-cover {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) (x : M) : CoverMap (PowerTopLModule n (TangentSpace M x)) Y (w x)
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) =>
+      \let | P => PowerTopLModule n B.Space
+           | T => TangentSpace M x
+           | co : CoverMap T B.Space (tangentCoord ca cx) => linearMap-cover {K} {T} {B.Space} (tangentCoord ca cx) (tangentCoord-cont ca cx)
+           | m : CoverMap (PowerTopLModule n T) P (\lam v => map {T} {B.Space} (tangentCoord ca cx) v) => power-tuple {PowerTopLModule n T} {K} {B.Space} {n} \lam j => co CoverMap.∘ power-proj {K} {T} {n} j
+           | g : CoverMap (ProductCoverSpace (OpenCoverSpace c.dom-open) P) Y (\lam s => chartForm w ca s.1 s.2) => DiffForm.func-smooth {chartForm w ca} 0
+      \in transport (CoverMap (PowerTopLModule n T) Y) (ext \lam v => chartExpr-coord w ca cx v) $ g CoverMap.∘ ProductCoverSpace.tuple {OpenCoverSpace c.dom-open} {P} {PowerTopLModule n T} (CoverMap.const {PowerTopLModule n T} {OpenCoverSpace c.dom-open} (x,cx)) m
+  }
+
+\lemma manifoldPullback-at {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (f : SmoothMap M N) {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm N n Y) {x : M} {y : N} (p : f.cover x = y) (v : Array (TangentSpace M x) n)
+  : manifoldPullback f w x v = w y (map {TangentSpace M x} {TangentSpace N y} (tangentMapTo f p) v) \elim p
+  | idp => idp
+
+-- | The composite of a form with a continuous linear map.
+\func manifoldMap {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y Z : HausdorffTopLModule K} (T : LinearMap Y Z) (Tc : CoverMap Y Z T) (w : ManifoldForm M n Y) : ManifoldForm M n Z \cowith
+  | func x v => T (w x v)
+  | tangent-alternating x => isAlternating_linear-right {K} {n} {TangentSpace M x} {Y} {Z} (w.tangent-alternating x) T
+  | chart-smooth {c} ca => DiffForm.func-smooth {formMap T Tc (chartForm w ca)}
+
+-- | The exterior derivative commutes with continuous linear maps.
+\lemma manifoldDeriv-map {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y Z : HausdorffTopLModule K} (T : LinearMap Y Z) (Tc : CoverMap Y Z T) (w : ManifoldForm M n Y)
+  : manifoldDeriv (manifoldMap T Tc w) = manifoldMap T Tc (manifoldDeriv w)
+  => chartForm-ext {K} {B} {M} {suc n} {Z} {manifoldDeriv (manifoldMap T Tc w)} {manifoldMap T Tc (manifoldDeriv w)} \lam {c} ca x v =>
+      manifoldDeriv-chart (manifoldMap T Tc w) ca x v *> extDeriv-map c.coord-fatMap T Tc (chartForm w ca) x v *> inv (pmap T $ manifoldDeriv-chart w ca x v)
+
+-- | If `u (a,b) = β (ω a) (ω b)` for an alternating map `β`, then `du (a,b,c)` is the cyclic sum of `β (dω (a,b)) (ω c)`.
+\lemma manifoldDeriv-bilinear {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {Z Y : HausdorffTopLModule K} {b : Z -> Z -> Y} (bb : BilinearMap Z Z Y b) (b0 : \Pi {z : Z} -> b z z = 0) (bc : CoverMap (ProductCoverSpace Z Z) Y (\lam s => b s.1 s.2))
+                              (w : ManifoldForm M 1 Z) (u : ManifoldForm M 2 Y) (p : \Pi (x : M) (a c : TangentSpace M x) -> u x (a :: c :: nil) = b (w x (a :: nil)) (w x (c :: nil))) (x : M) (v1 v2 v3 : TangentSpace M x)
+  : manifoldDeriv u x (v1 :: v2 :: v3 :: nil) = b (manifoldDeriv w x (v1 :: v2 :: nil)) (w x (v3 :: nil)) + b (manifoldDeriv w x (v2 :: v3 :: nil)) (w x (v1 :: nil)) + b (manifoldDeriv w x (v3 :: v1 :: nil)) (w x (v2 :: nil))
+  => \case M.atlas-point x \with {
+    | inP (c,ca,cx) =>
+      \let | co => tangentCoord ca cx
+           | y : Total c.dom => (x,cx)
+      \in \have d2 (a a' : TangentSpace M x) : extDeriv c.coord-fatMap (chartForm w ca) y (co a :: co a' :: nil) = manifoldDeriv w x (a :: a' :: nil)
+                  => inv (manifoldDeriv-chart w ca y (co a :: co a' :: nil)) *> chartExpr-coord (manifoldDeriv w) ca cx (a :: a' :: nil)
+               | d1 (a : TangentSpace M x) : chartForm w ca y (co a :: nil) = w x (a :: nil) => chartExpr-coord w ca cx (a :: nil)
+          \in inv (chartExpr-coord (manifoldDeriv u) ca cx (v1 :: v2 :: v3 :: nil)) *> manifoldDeriv-chart u ca y (co v1 :: co v2 :: co v3 :: nil)
+                *> extDeriv-bilinear c.coord-fatMap bb b0 bc (chartForm w ca) (chartForm u ca) (\lam z a a' => p z.1 (tangentVector ca z.2 a) (tangentVector ca z.2 a')) y (co v1) (co v2) (co v3)
+                *> pmap2 (+) (pmap2 (+) (pmap2 b (d2 v1 v2) (d1 v3)) (pmap2 b (d2 v2 v3) (d1 v1))) (pmap2 b (d2 v3 v1) (d1 v2))
+  }
