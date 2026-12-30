@@ -3,9 +3,9 @@
  -   * {LieGroup}: a manifold without boundary with a group structure such that multiplication and inversion are smooth.
  -     The model can be arbitrary, but its region must be the whole space. We do not require it to be of the form {spaceModel},
  -     since the model of a product of manifolds is not of this form definitionally.
- -   * {LieGroupHom}: smooth homomorphisms.
+ -   * {LieGroupHom}: smooth homomorphisms. They are equal if they are equal pointwise ({lieGroupHom-ext}).
  -   * {mulMap}, {inverseMap}, {leftMul}, {rightMul}, {conjMap}: multiplication, inversion, translations, and conjugations as smooth maps.
- -   * {smoothMul}, {smoothInverse}: pointwise operations on smooth maps to a Lie group.
+ -   * {smoothMul}, {smoothInverse}: pointwise operations on smooth maps to a Lie group; {powMap}: the powers `x ↦ x^n`.
  -   * {ProductLieGroup}: products of Lie groups.
  -   * {AdditiveLieGroup}: the additive group of a Hausdorff topological module.
  -}
@@ -20,8 +20,10 @@
 \import Geometry.Manifold.Open
 \import Geometry.Manifold.Product
 \import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent.Endpoint
 \import Geometry.Manifold.Tangent.Product
 \import Paths
+\import Paths.Meta
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
 \import Topology.TopModule
@@ -51,6 +53,11 @@
 -- | The pointwise inverse of a smooth map.
 \func smoothInverse {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {G : LieGroup {K} B} (f : SmoothMap M G) : SmoothMap M G
   => smoothMap-comp inverseMap f
+
+-- | The powers `x ↦ x^n` as smooth maps.
+\func powMap {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (n : Nat) : SmoothMap G G \elim n
+  | 0 => smoothMap-const 1
+  | suc n => smoothMul (powMap n) smoothMap-id
 
 -- | The left translation `x ↦ a * x`.
 \func leftMul {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} (a : G) : SmoothMap G G
@@ -84,6 +91,9 @@
     \func compose {K : NearTopField} {B B1 B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B1} {I : LieGroup {K} B'} (g : LieGroupHom H I) (f : LieGroupHom G H) : LieGroupHom G I (smoothMap-comp g.hom f.hom) \cowith
       | hom-* => pmap g.hom.cover f.hom-* *> g.hom-*
   }
+
+\lemma lieGroupHom-ext {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} {f g : LieGroupHom G H} (p : \Pi (x : G) -> f.hom.cover x = g.hom.cover x) : f = g
+  => exts (smoothMap-ext p)
 
 -- | The product of Lie groups.
 \func ProductLieGroup {K : NearTopField} {B B' : ManifoldModel K} (G : LieGroup {K} B) (H : LieGroup {K} B') : LieGroup {K} (ProductModel B B') \cowith

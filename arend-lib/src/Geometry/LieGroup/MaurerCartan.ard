@@ -6,6 +6,7 @@
  -   * {maurerCartan-left}: `θ` is left invariant.
  -   * {theta-ide}: `θ` is the identity map at `1`.
  -   * {theta-equiv}: `θ_g` is an isomorphism for every `g`.
+ -   * {homDeriv}: the derivative of a homomorphism at `1`. It is functorial ({homDeriv-id}, {homDeriv-comp}).
  -   * {maurerCartan-hom}: `f^*θ_H = df_1 ∘ θ_G` for a homomorphism `f : G -> H`.
  -}
 
@@ -79,6 +80,14 @@
 
 \lemma homDeriv-cover {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : CoverMap (LieTangent G) (LieTangent H) (homDeriv f)
   => linearMap-cover {K} {LieTangent G} {LieTangent H} (homDeriv f) (tangentMapTo-cont f.hom (LieGroupHom.hom-ide f))
+
+\lemma homDeriv-id {K : NearTopField} {B : ManifoldModel K} {G : LieGroup {K} B} {a : LieTangent G} : homDeriv {K} {B} {B} {G} {G} LieGroupHom.id a = a
+  => tangentMapTo-id {K} {B} {G} {smoothMap-id} (\lam _ => idp)
+
+-- | The chain rule for homomorphisms.
+\lemma homDeriv-comp {K : NearTopField} {B B1 B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B1} {I : LieGroup {K} B'} (g : LieGroupHom H I) (f : LieGroupHom G H) {a : LieTangent G}
+  : homDeriv (LieGroupHom.compose g f) a = homDeriv g (homDeriv f a)
+  => tangentMapTo-comp g.hom f.hom (LieGroupHom.hom-ide f) (LieGroupHom.hom-ide g) (LieGroupHom.hom-ide (LieGroupHom.compose g f))
 
 \lemma theta-hom {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) {g : G} {h : H} (p : f.hom.cover g = h) {v : TangentSpace G g} : thetaMap h (tangentMapTo f.hom p v) = homDeriv f (thetaMap g v)
   => \have q : f.hom.cover (G.inverse g * g) = 1 => pmap f.hom.cover G.inverse-left *> LieGroupHom.hom-ide f

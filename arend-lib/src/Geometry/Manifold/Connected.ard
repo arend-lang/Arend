@@ -1,0 +1,50 @@
+{- | Connectedness of manifolds with convex models, locally.
+ -
+ -   The model is `(E,Q)`, where `E` is a Banach space and `Q` is a convex set.
+ -
+ -   * {coordBall-connected}: coordinate balls are connected.
+ -   * {connectedNbhd-cauchy}: every Cauchy cover is refined by sets which lie in connected open subsets of its members.
+ -   * {manifold-locallyPathConnected}: the manifold is locally path-connected.
+ -}
+
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Smooth.LocallyConvex
+\import Arith.Rat
+\import Function.Meta
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.NormedAbGroup.Real.Monodromy
+\import Topology.TopSpace
+\open Set
+
+\lemma coordBall-connected {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {M : CoverSpace} (c : Chart (banachModel E Qf) M)
+                           {p : Total Q} {r : Rat} (cr : IsCoordBall {E} {Q} {Qf} c p r) : IsConnected (OpenCoverSpace (coordBall-open {E} {Q} {Qf} c p r))
+  => connected-surj (convexBall-connected {E} Qc p r) (ballInverse {E} {Q} {Qf} c p r cr) \lam x => inP (ballCoord {E} {Q} {Qf} c p r x, ext $ pmap __.1 $ c.from-to {x.1, coordBall-dom {E} {Q} {Qf} c p r x.2})
+
+\lemma connectedNbhd-cauchy {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {M : Manifold (banachModel E Qf)} {C : Set (Set M)} (Cc : M.isCauchy C)
+  : M.isCauchy \lam V => ∃ (Z : C) ∀ {x : V} ∃ (S : Set M) (So : isOpen S) (V ⊆ S) (S ⊆ Z) (IsConnected (OpenCoverSpace So))
+  => \let | D (c' : Chart (banachModel E Qf) M) : \Prop => ∃ (Z : C) (c' .dom ⊆ Z)
+     \in cauchy-subset {M} (chartBalls-cauchy {E} {Q} {Qf} {M} {D} $ cauchy-subset {M} (cauchy-inter {M} M.atlas-cover (open-below-cauchy Cc))
+            \lam {_} (inP (_, T, inP (c,ca,idp), (To, inP (Z,CZ,w)), idp)) => later $ inP (chartRestrict c (open-inter c.dom-open To) meet-left, inP (Z, CZ, \lam s => <=<_<= w s.2), idp))
+          \lam {V} (inP (c, inP (Z,CZ,cZ), Vc, r, r>0, h)) => inP $ later (Z, CZ, \lam {x} Vx =>
+            \let p => (Chart.toModel {c} (x, Vc Vx)).1
+            \in inP (coordBall {E} {Q} {Qf} c p r, coordBall-open {E} {Q} {Qf} c p r, (h Vx).2, \lam {y} s => cZ (coordBall-dom {E} {Q} {Qf} c p r {y} s), coordBall-connected {E} {Q} {Qf} Qc c {p} {r} (h Vx).1))
+
+\lemma manifold-locallyPathConnected {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) (M : Manifold (banachModel E Qf)) : IsLocallyPathConnected M
+  => locallyPathConnected-local M.atlas-cover (\lam (inP (c,ca,p)) => rewrite p c.dom-open) \lam {_} (inP (c,ca,idp)) =>
+      locallyPathConnected-iso (locallyPathConnected-open (convex-locallyPathConnected (banach-locallyConvex {E}) Qc) c.image-open) c.fromModel c.toModel (\lam x => c.from-to)

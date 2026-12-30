@@ -1,0 +1,41 @@
+{- | Restrictions of forms to open submanifolds.
+ -
+ -   * {restrictForm}: the restriction of a form.
+ -   * {manifoldForm-local}: forms are equal if their restrictions to the elements of a Cauchy cover are equal.
+ -}
+
+\import Data.Array
+\import Equiv
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Open
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+
+-- | The restriction of a form to an open submanifold.
+\func restrictForm {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} (w : ManifoldForm M n Y) {U : Set M} (Uo : isOpen U) : ManifoldForm (OpenManifold M Uo) n Y
+  => manifoldPullback (openManifold-inc M Uo) w
+
+-- | Forms are equal if their restrictions to the elements of a Cauchy cover by open sets are equal.
+\lemma manifoldForm-local {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {n : Nat} {Y : HausdorffTopLModule K} {w w' : ManifoldForm M n Y} {C : Set (Set M)} (Cc : isCauchy C) (Co : ∀ {U : C} (isOpen U))
+                          (p : \Pi {U : Set M} (CU : C U) -> restrictForm w (Co CU) = restrictForm w' (Co CU)) : w = w'
+  => manifoldForm-ext \lam x v => \case cauchy-cover Cc x, M.atlas-point x \with {
+    | inP (U,CU,Ux), inP (c,ca,cx) =>
+      \let | Uo => Co CU
+           | N => OpenManifold M Uo
+           | x' : N => (x,Ux)
+           | f : TangentSpace N x' -> TangentSpace M x => tangentMap (openManifold-inc M Uo) x'
+           | u : Array (TangentSpace N x') n => map (\lam a => tangentVector {K} {B} {N} {x'} {OpenManifold.openChart Uo c} (openChart-atlas Uo ca) (cx,Ux) (tangentCoord ca cx a)) v
+      \in \have uv : map f u = v => arrayExt \lam j => tangentOpen-vector Uo x' ca cx (tangentCoord ca cx (v j)) *> QEquiv.ret_f {tangentCoord-equiv ca cx} (v j)
+          \in pmap (w x) (inv uv) *> pmap (\lam (z : ManifoldForm N n Y) => z x' u) (p CU) *> pmap (w' x) uv
+  }

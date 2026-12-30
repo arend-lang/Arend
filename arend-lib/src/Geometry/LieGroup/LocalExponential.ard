@@ -1,0 +1,190 @@
+{- | The exponential map of a Lie group near `0`.
+ -
+ -   Let {G} be a Lie group with a Banach model {F}, and let `A_y` be the inverse of the Maurer–Cartan form in a chart around `1`.
+ -   * {pointMap}: smooth maps to the ball of a {CartanChart} give smooth maps to the group.
+ -   * {SmallExp}: the data for the exponential map on a small ball, which always exist ({smallExp-exists}).
+ -   * {SmallExp.smallExp}: the value at `1` of the solution of the equation `y' = A_y x` with `y 0 = 1`. It is a smooth function of {x} on a ball around `0` in {F}.
+ -   * {SmallExp.smallExp-oneParam}: it is equal to the value at `1` of the one-parameter subgroup with the speed {x}.
+ -     Indeed, the solution for the driver `1 dt` on the real line given by {SmallFlatForm} satisfies the same equation, and one-parameter subgroups are primitives of the same form.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Analysis.Calculus.LinearFieldODE
+\import Analysis.Calculus.ODE (InitialValueProblem)
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.Along
+\import Analysis.Derivative.Smooth.ContDiff
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.Cartan
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.LocalCartan
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.OneParameter
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Connected
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Restrict
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+\open Set
+
+-- | Smooth maps to the ball of a {CartanChart} give smooth maps to the group.
+\func pointMap {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} G)
+               {B : ManifoldModel RealValuedField} {N : Manifold B} (g : CoverMap N (BallSpace {F} C.radius C.origin)) (gs : ∀ {c : N.atlas} (IsSmooth {_} {B.Space} {BanachTopLModule F} c.coord (\lam x => (g x.1).1))) : SmoothMap N G \cowith
+  | cover => OpenCoverSpace.func C.chart.dom-open CoverMap.∘ C.point CoverMap.∘ g
+  | smooth {c1} {d1} c1a d1a =>
+      \let f => OpenCoverSpace.func C.chart.dom-open CoverMap.∘ C.point CoverMap.∘ g
+      \in \have patch {c2 : Chart B N} (c2a : N.atlas c2) : IsSmoothPatch {RealValuedField} {B} {banachModel F Qf} B (banachModel F Qf) {N} {G} f c1 d1 c2.dom
+                  => inP (c2.dom-open, c2, N.atlas-compatible {c1} {c2} c1a c2a, C.chart, G.atlas-compatible {C.chart} {d1} C.chart-atlas d1a, \lam {x} cx => cx, C.below, C.below-chart, \lam {x} _ => C.point-below (g x), \lam n =>
+                          contDiff-ext {_} {B.Space} {BanachTopLModule F} {OpenCoverSpace c2.dom-open} {n} {c2.over c2.dom-open \lam {x} cx => cx} (\lam x => C.point-coord (g x.1)) $
+                            contDiff-pullback {_} {B.Space} {BanachTopLModule F} {OpenCoverSpace c2.dom-open} {OpenCoverSpace c2.dom-open} {n} {c2.coord} {c2.over c2.dom-open \lam {x} cx => cx} CoverMap.id (\lam _ => idp) (gs c2a n))
+          \in smoothIn-locally {RealValuedField} {B} {banachModel F Qf} {B} {banachModel F Qf} {N} {G} {f} {c1} {d1} $ cauchy-subset {N} N.atlas-cover \lam {_} (inP (c2,c2a,idp)) => patch c2a
+
+-- | The data for the exponential map on the ball of radius {expRadius}.
+\record SmallExp {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} G) {
+  | expRadius : Rat
+  | expRadius>0 : 0 < expRadius
+  | exp-inside : C.flatField.fieldConst * (expRadius * 2) < C.radius
+  | exp-contracts : C.flatField.fieldConst * (expRadius * 2) < 1
+  | exp-small : C.flatField.bracketConst * (expRadius * 2) < 1
+
+  \func Dom : Manifold (spaceModel {RealValuedField} (BanachTopLModule F))
+    => OpenManifold (SpaceManifold {RealValuedField} (BanachTopLModule F)) (OBall-open {F} {expRadius} {0})
+
+  \lemma ball-norm (x : BallSpace {F} expRadius 0) : norm {F} x.1 <= expRadius
+    => ExUpperReal.<_<= $ transport (ExUpperReal.U {__} expRadius) (dist-symm *> norm-dist *> pmap norm simplify) x.2
+
+  \lemma const<= : C.flatField.fieldConst * expRadius <= C.flatField.fieldConst * (expRadius * 2)
+    => RatField.<=_*_positive-right (<=-less C.flatField.fieldConst>0) $ linarith expRadius>0
+
+  \func driver : CoverMap (ProductCoverSpace (BallSpace {F} expRadius 0) (IntervalSpace 0 1)) F (\lam s => s.1.1)
+    => ballInc {F} expRadius 0 CoverMap.∘ ProductCoverSpace.proj1 {BallSpace {F} expRadius 0} {IntervalSpace 0 1}
+
+  \func problem : DrivenEquation {F} {F} {C.origin} {C.radius} C.flatField {BallSpace {F} expRadius 0} driver \cowith
+    | driverNorm => expRadius
+    | driverNorm>=0 => <=-less expRadius>0
+    | driver-bound s => ball-norm s.1
+    | driver-inside => const<= <∘r exp-inside
+    | driver-contracts => const<= <∘r exp-contracts
+
+  \lemma value-smooth : IsSmooth {RealValuedField} {BanachTopLModule F} {BanachTopLModule F} (ballInc {F} expRadius 0) (\lam x => (problem.value x IntRight).1)
+    => problem.value-smooth {BanachTopLModule F} {ballInc {F} expRadius 0} (\lam n =>
+        contDiff-along {_} {BanachTopLModule F} {RealTopLModule} {BanachTopLModule F} {BallSpace {F} expRadius 0} {IntervalSpace 0 1} {n} {ballInc {F} expRadius 0} (intervalInc 0 1) $
+          contDiff-inc {_} {ProductTopLModule (BanachTopLModule F) RealTopLModule} {BanachTopLModule F} {ProductCoverSpace (BallSpace {F} expRadius 0) (IntervalSpace 0 1)} {n} {ProductCoverSpace.prod (ballInc {F} expRadius 0) (intervalInc 0 1)}
+            (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {BanachTopLModule F} {RealTopLModule})) IntRight
+
+  -- | The exponential map in the coordinates on the Lie algebra.
+  \func smallExp : SmoothMap Dom G
+    => pointMap {F} {Q} {Qf} {G} C {spaceModel {RealValuedField} (BanachTopLModule F)} {Dom} (problem.value-cover IntRight) \lam {_} (inP (_,idp,idp)) =>
+        \let | X => BanachTopLModule F
+             | B => spaceModel {RealValuedField} X
+             | c1 => OpenManifold.openChart {RealValuedField} {B} {X} (OBall-open {F} {expRadius} {0}) (spaceChart X)
+        \in \lam n =>
+              contDiff-pullback {_} {X} {X} {BallSpace {F} expRadius 0} {OpenCoverSpace {Dom} c1.dom-open} {n} {ballInc {F} expRadius 0} {c1.coord} (OpenCoverSpace.func {Dom} c1.dom-open) (\lam _ => idp) {\lam x => (problem.value x IntRight).1} (value-smooth n)
+
+  -- | The one-parameter subgroup with the speed {x}.
+  \func subgroup (x : BallSpace {F} expRadius 0) : LieGroupHom RealLieGroup G
+    => oneParam {F} {Q} {Qf} {G} (C.algVector x.1)
+
+  \func lineForm (x : BallSpace {F} expRadius 0) : ManifoldForm RealLieGroup 1 (LieTangent G)
+    => darboux {_} {spaceModel RealLine} {banachModel F Qf} {RealLieGroup} {G} (subgroup x).hom
+
+  \lemma lineForm-value (x : BallSpace {F} expRadius 0) (t : Real) (v : TangentSpace RealLieGroup t)
+    : lineForm x t (v :: nil) = spaceTangent {RealValuedField} {RealLine} t v LModule.*c {LieTangent G} C.algVector x.1
+    => darboux-theta {_} {spaceModel RealLine} {banachModel F Qf} {RealLieGroup} {G} (subgroup x).hom {t} {v :: nil} *> theta-hom {_} {spaceModel RealLine} {banachModel F Qf} {RealLieGroup} {G} (subgroup x) idp
+        *> speed-linear {F} {Q} {Qf} {G} (subgroup x) _ *> pmap2 (\lam (c : Real) (a : LieTangent G) => c LModule.*c {LieTangent G} a) (additive-theta {RealValuedField} {RealLine} t) (oneParam-speed {F} {Q} {Qf} {G} (C.algVector x.1))
+
+  \lemma lineForm-chart (x : BallSpace {F} expRadius 0) (t : Total {Real} top) (v : Real) : C.algCoord (chartForm {_} {spaceModel RealLine} {RealLieGroup} (lineForm x) {spaceChart RealLine} idp t (v :: nil)) = v F.*r x.1
+    => \let u : TangentSpace RealLieGroup t.1 => tangentVector {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {t.1} {spaceChart RealLine} idp () v
+       \in pmap C.algCoord (lineForm-value x t.1 u) *> LinearMap.func-*c {C.algCoord} {spaceTangent {RealValuedField} {RealLine} t.1 u} {C.algVector x.1}
+            *> pmap2 (F.*r) (QEquiv.f_sec {spaceTangent-equiv {RealValuedField} {RealLine} t.1} v) (C.coord-vector x.1)
+
+  -- | The form `x dt` is small on the interval `(-2,2)`.
+  \func lineSolution (x : BallSpace {F} expRadius 0)
+    : SmallFlatForm {RealRealBanachAlgebra} {F} {top} {RealLieGroup.region-fat} RealLieGroup.region-convex {Q} {Qf} {G} C {RealLieGroup} (lineForm x) \cowith
+    | form-flat => darboux-flat {_} {spaceModel RealLine} {banachModel F Qf} {RealLieGroup} {G} (subgroup x).hom
+    | domChart => spaceChart RealLine
+    | domChart-atlas => idp
+    | ballCentre => (0,())
+    | ballRadius => 2
+    | ballRadius>0 => linarith
+    | ball-image _ => ()
+    | formNorm => expRadius
+    | formNorm>=0 => <=-less expRadius>0
+    | form-bound z v => =_<= (pmap norm (lineForm-chart x _ v) *> F.norm_*r *> *-comm) <=∘ ExUpperRealSemigroup.<=_* (ball-norm x) <=-refl
+    | form-inside => exp-inside
+    | form-contracts => exp-contracts
+    | form-small => exp-small
+
+  \lemma smallExp-oneParam (x : BallSpace {F} expRadius 0) : smallExp.cover x = (subgroup x).hom.cover (1 : Real)
+    => \let | S => lineSolution x
+            | N => OpenManifold RealLieGroup S.ball-open
+            | gam => smoothMap-comp (subgroup x).hom (openManifold-inc RealLieGroup S.ball-open)
+            | zero : N => ((0 : Real), ((), OBall-center {RealNormed} linarith))
+            | one : N => ((1 : Real), ((), transportInv (ExUpperReal.U {__} 2) (norm-dist *> inv norm_negative *> pmap norm (simplify : RealAbGroup.negative (0 - (1 : Real)) = 1)) $ RealRealBanachAlgebra.norm_ide_<= (linarith : (1 : Rat) < 2)))
+            | z => ballCoord {RealRealBanachAlgebra} {top} {RealLieGroup.region-fat} S.domChart S.ballCentre S.ballRadius one
+            | P => S.flatPrimitive.problem
+       \in \have | e1 : S.solution.cover one = gam.cover one
+                   => primitive-unique {RealRealBanachAlgebra} {F} {top} {RealLieGroup.region-fat} RealLieGroup.region-convex {Q} {Qf} {N} (coordBall-connected {RealRealBanachAlgebra} {top} {RealLieGroup.region-fat} RealLieGroup.region-convex S.domChart {S.ballCentre} {S.ballRadius} S.ball-image) {G} {restrictForm (lineForm x) S.ball-open}
+                        {S.solution} {gam} (smallFlatForm-primitive {RealRealBanachAlgebra} {F} {top} {RealLieGroup.region-fat} RealLieGroup.region-convex {Q} {Qf} {G} {C} {RealLieGroup} {lineForm x} S) (primitive-restrict {_} {spaceModel RealLine} {banachModel F Qf} {RealLieGroup} {G} {lineForm x} {(subgroup x).hom} idp S.ball-open)
+                        {zero} (S.solution-centre zero idp *> inv (LieGroupHom.hom-ide (subgroup x))) one
+                 | dr (t : IntervalSpace 0 1) : S.flatPrimitive.driver (z,t) = x.1
+                   => lineForm-chart x (S.ballInv (S.flatPrimitive.segment (z,t))) ((1 : Real) - 0) *> pmap (F.*r x.1) (simplify : (1 : Real) - 0 = 1) *> F.toRealModule.ide_*c
+                 | e2 => problem.solution-fromDeriv x (P.value-path z) (InitialValueProblem.solution {P.initialProblem} z).2 (P.value-start z)
+                          (transport (HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) _) (ext \lam t => pmap (C.flatField.field (P.value z t)) (dr t)) (P.value-deriv z)) IntRight
+          \in pmap (\lam y => (C.point y).1) (ext $ inv e2) *> e1
+}
+
+-- | Every {CartanChart} has a ball for the exponential map.
+\lemma smallExp-exists {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} G) : ∃ (SmallExp {F} {Q} {Qf} {G} C)
+  => \case smallForm-bound {F} {Q} {Qf} {G} C \with {
+    | inP (k,k>0,h) => \let s => h {k * ratio 1 4 * 2} linarith linarith
+                       \in inP \new SmallExp {
+                         | expRadius => k * ratio 1 4
+                         | expRadius>0 => linarith
+                         | exp-inside => s.1
+                         | exp-contracts => s.2
+                         | exp-small => s.3
+                       }
+  }

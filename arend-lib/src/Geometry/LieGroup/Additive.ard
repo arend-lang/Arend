@@ -1,0 +1,57 @@
+{- | The Maurer–Cartan form of the additive group of a topological module.
+ -
+ -   * {additive-theta}: this form is the identity map, that is, it identifies every tangent space with the module.
+ -   * {additive-darboux}: hence the Darboux derivative of a map to the module is its derivative.
+ -   * {additiveAlgebra-equiv}: the Lie algebra of the additive group is the module.
+ -   * {additiveHom}: continuous linear maps are homomorphisms of additive groups. Such a map is its own derivative ({additiveHom-deriv}).
+ -   * {spaceTangent-mapTo}: the derivative of a map to a module as a map to the tangent space at a given point.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Equiv
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Paths
+\import Topology.CoverSpace.Complete
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+
+\lemma spaceTangent-mapTo {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold E)) {x : M} {y : E} (p : f.cover x = y) {v : TangentSpace M x}
+  : spaceTangent y (tangentMapTo f p v) = spaceDeriv f x v \elim p
+  | idp => idp
+
+\lemma additive-theta {K : NearTopField} {E : HausdorffTopLModule K} (x : E) {v : TangentSpace (SpaceManifold E) x} : spaceTangent 0 (thetaMap {K} {spaceModel E} {AdditiveLieGroup E} x v) = spaceTangent x v
+  => \let | N => SpaceManifold E
+          | c => smoothMap-const {K} {spaceModel E} {spaceModel E} {N} {N} (negative x)
+          | s : SmoothMap N N => smoothMap-+ {K} {spaceModel E} {N} {E} c smoothMap-id
+     \in spaceTangent-mapTo {K} {spaceModel E} {N} {E} (leftMul {K} {spaceModel E} {AdditiveLieGroup E} (negative x)) {x} {0} E.negative-left {v}
+          *> spaceDeriv-ext {K} {spaceModel E} {N} {E} {leftMul {K} {spaceModel E} {AdditiveLieGroup E} (negative x)} {s} (\lam _ => idp)
+          *> spaceDeriv-+ {K} {spaceModel E} {N} {E} c smoothMap-id *> pmap2 (+) (spaceDeriv-const {K} {spaceModel E} {N} {E} (negative x)) spaceDeriv-id *> zro-left
+
+\lemma additive-darboux {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} (f : SmoothMap M (SpaceManifold E)) {x : M} {v : TangentSpace M x}
+  : spaceTangent 0 (darboux {K} {B} {spaceModel E} {M} {AdditiveLieGroup E} f x (v :: nil)) = spaceDeriv f x v
+  => pmap (spaceTangent 0) (darboux-theta {K} {B} {spaceModel E} {M} {AdditiveLieGroup E} f {x} {v :: nil}) *> additive-theta (f.cover x)
+
+-- | The Lie algebra of the additive group is the module.
+\func additiveAlgebra-equiv {K : NearTopField} {E : HausdorffTopLModule K} : QEquiv {LieTangent (AdditiveLieGroup E)} {E} (spaceTangent 0) (tangentVector {K} {spaceModel E} {SpaceManifold E} {0} {spaceChart E} idp ())
+  => spaceTangent-equiv 0
+
+-- | Continuous linear maps are homomorphisms of additive Lie groups.
+\func additiveHom {K : NearTopField} {X Y : HausdorffTopLModule K} (T : LinearMap X Y) (Tc : CoverMap X Y T) : LieGroupHom (AdditiveLieGroup X) (AdditiveLieGroup Y) \cowith
+  | hom => smoothMap-linear {K} {spaceModel X} {SpaceManifold X} {X} {Y} T Tc smoothMap-id
+  | hom-* => T.func-+
+
+\lemma additiveHom-deriv {K : NearTopField} {X Y : HausdorffTopLModule K} (T : LinearMap X Y) (Tc : CoverMap X Y T) (v : LieTangent (AdditiveLieGroup X))
+  : spaceTangent 0 (homDeriv (additiveHom T Tc) v) = T (spaceTangent 0 v)
+  => spaceTangent-mapTo {K} {spaceModel X} {SpaceManifold X} {Y} (LieGroupHom.hom {additiveHom T Tc}) (LieGroupHom.hom-ide (additiveHom T Tc)) {v}
+      *> spaceDeriv-linear {K} {spaceModel X} {SpaceManifold X} {X} {Y} T Tc smoothMap-id {0} {v} *> pmap T (spaceDeriv-id {K} {X} {0} {v})

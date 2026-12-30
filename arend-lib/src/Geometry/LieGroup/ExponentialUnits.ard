@@ -1,0 +1,96 @@
+{- | The exponential map of the group of units of a real Banach algebra {A} is the exponential function of {A}.
+ -
+ -   * {unitCurve-deriv}: if {f} is a one-parameter subgroup of `A^×` with the speed {a}, then `f' = f * a`.
+ -   * {expLie-units}: `exp a = Σ a^n / n!`, where the tangent vectors at `1` are identified with the elements of {A} by {unitDeriv}.
+ -     Indeed, the derivative of `t ↦ f t * exp (-(t a))` is zero.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.DerivativeBound
+\import Analysis.Calculus.SegmentMap
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.CoverDerivativeRules
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Exp
+\import Arith.Exp.Curve
+\import Arith.Real
+\import Equiv
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.Exponential (expLie)
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.OneParameter
+\import Geometry.LieGroup.Units
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Units
+\import Order.Lattice
+\import Paths
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.NormedRing
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+
+-- | The derivative of a homomorphism `f : ℝ -> A^×` is `f * a`, where `a` is the speed of {f}.
+\lemma unitCurve-deriv {A : RealBanachAlgebra} (f : LieGroupHom RealLieGroup (UnitLieGroup A)) (t : Real) (v : TangentSpace RealLieGroup t)
+  : spaceDeriv {RealValuedField} {spaceModel RealLine} {RealLieGroup} (smoothMap-comp unitInclusion f.hom) t v = spaceTangent {RealValuedField} {RealLine} t v A.*r ((f.hom.cover t).1.1 * unitDeriv 1 (homDeriv f unitVector))
+  => \let | G => UnitLieGroup A
+          | g => f.hom.cover t
+          | s => spaceTangent {RealValuedField} {RealLine} t v
+          | w => tangentMap f.hom t v
+          | b => unitDeriv 1 (homDeriv f unitVector)
+     \in \have | e : thetaMap {_} {_} {G} g w = s LModule.*c {LieTangent G} homDeriv f unitVector
+                   => theta-hom {_} {spaceModel RealLine} {unitModel A} {RealLieGroup} {G} f idp *> speed-linear {A} {top} {region-fat} {G} f _ *> pmap (__ LModule.*c {LieTangent G} homDeriv f unitVector) (additive-theta {RealValuedField} {RealLine} t)
+               | e' : g.1.2 * unitDeriv g w = s A.*r b => inv (unit-theta g w) *> pmap (unitDeriv 1) e *> LinearMap.func-*c {unitDeriv {A} 1}
+         \in spaceDeriv-comp {RealValuedField} {spaceModel RealLine} {unitModel A} {RealLieGroup} {G} unitInclusion f.hom {t} {v}
+              *> inv (inv *-assoc *> pmap (* _) g.2.1 *> A.ide-left) *> pmap (g.1.1 *) e' *> inv A.*r-comm-right
+  \where
+    \lemma region-fat {A : RealBanachAlgebra} : IsFatSet {BanachTopLModule A} top
+      => ManifoldModel.region-fat {unitModel A}
+
+\lemma expLie-units {A : RealBanachAlgebra} (a : LieTangent (UnitLieGroup A)) : (expLie {A} {top} {unitCurve-deriv.region-fat} {UnitLieGroup A} a).1.1 = exp (unitDeriv 1 a)
+  => \let | G => UnitLieGroup A
+          | X => RealLine
+          | Y => BanachTopLModule A
+          | f => oneParam {A} {top} {unitCurve-deriv.region-fat} {G} a
+          | b => unitDeriv 1 a
+          | c => A.negative b
+          | ch => spaceChart X
+          | T => OpenCoverSpace {X} ch.dom-open
+          | j : CoverMap T X => ch.coord
+          | D : IsDerivDense {RealNearField} {X} j => fatMap-derivDense {RealValuedField} {X} ch.coord-fatMap
+          | h => smoothMap-comp unitInclusion f.hom
+          | u : CoverMap T A (\lam t => (f.hom.cover t.1).1.1) => h.cover CoverMap.∘ OpenCoverSpace.func {X} ch.dom-open
+          | su : IsSmooth {RealValuedField} {X} {Y} j u => spaceDeriv-chart.chartSmooth {RealValuedField} {spaceModel X} {RealLieGroup} {Y} h {ch} idp
+          | du => isSmooth->hasDeriv {RealValuedField} {X} {Y} su
+          | w => expCurve c j
+          | dw => expCurve-hasDeriv c j
+          | wc : CoverMap T A w => hasDeriv-cover {_} {X} {Y} dw (0,())
+          | dz => hasDeriv-bilinear {_} {X} {Y} {Y} {Y} {T} {j} banachMul-bilinear *-locally-uniform u wc du dw
+     \in \have | du-val (x : T) (s : Real) : deriv {_} {X} {Y} D u du x s = s A.*r (u x * b)
+                   => \let v => tangentVector {RealValuedField} {spaceModel X} {RealLieGroup} {x.1} {ch} idp () s
+                      \in inv (spaceDeriv-chart {RealValuedField} {spaceModel X} {RealLieGroup} {Y} h {x.1} {ch} idp () v *> pmap (smoothDeriv {RealValuedField} {X} {Y} ch.coord-fatMap su x) (QEquiv.f_sec {tangentCoord-equiv {RealValuedField} {spaceModel X} {RealLieGroup} {x.1} {ch} idp ()} s))
+                          *> unitCurve-deriv f x.1 v *> pmap2 (A.*r) (QEquiv.f_sec {spaceTangent-equiv {RealValuedField} {X} x.1} s) (pmap (\lam d => u x * unitDeriv 1 d) (oneParam-speed {A} {top} {unitCurve-deriv.region-fat} {G} a))
+               | z0 (x : T) (s : Real) : deriv {_} {X} {Y} D _ dz x s = 0 => deriv-bilinear {_} {X} {Y} {Y} {Y} {T} {j} D banachMul-bilinear *-locally-uniform u wc du dw dz x s *> pmap2 (A.+) (pmap (* w x) (du-val x s)) (pmap (u x *) (expCurve-deriv c D dw x s)) *> alg s b (u x) (w x)
+               | z : (f.hom.cover (1 : Real)).1.1 * exp ((1 : Real) A.*r c) = (f.hom.cover (0 : Real)).1.1 * exp ((0 : Real) A.*r c)
+                  => deriv-zero-const {RealRealBanachAlgebra} {A} {T} {j} D (openSegment {RealRealBanachAlgebra} {top} ch.dom-open RealLieGroup.region-convex) dz z0 ((1 : Real),()) ((0 : Real),())
+               | z1 : (f.hom.cover (1 : Real)).1.1 * exp c = 1 => pmap (\lam x => (f.hom.cover (1 : Real)).1.1 * exp x) (inv A.toRealModule.ide_*c) *> z
+                  *> pmap2 (*) (pmap (\lam (x : G) => x.1.1) (LieGroupHom.hom-ide f)) (pmap exp A.toRealModule.*c_zro-left *> exp_zro) *> A.ide-left
+         \in inv A.ide-right *> pmap (_ *) (inv exp_negative-left) *> inv *-assoc *> pmap (* exp b) z1 *> A.ide-left
+  \where
+    \lemma alg {A : RealBanachAlgebra} (s : Real) (b u w : A) : (s A.*r (u * b)) * w + u * (s A.*r (A.negative b * w)) = 0
+      => pmap2 (A.+) (inv A.*r-comm-left) (inv A.*r-comm-right) *> inv (LModule.*c-ldistr {A.toRealModule}) *> pmap (s A.*r) equation.ring *> LModule.*c_zro-right {A.toRealModule}

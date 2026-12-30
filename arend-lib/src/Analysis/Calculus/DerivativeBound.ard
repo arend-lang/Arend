@@ -3,12 +3,15 @@
  -   The domain is a space `j : T -> E` over a Banach space, e.g. a convex open subset with the structure {OpenCoverSpace}.
  -   * {integral-segmentDeriv}: `g y - g x` is the integral of the derivative of {g} along the segment from `x` to `y`.
  -   * {deriv-lipschitz}: a bound of the derivative is a Lipschitz constant.
+ -   * {deriv-zero-const}: a function with zero derivative is constant.
  -   * {lipschitz-quot}: conversely, a Lipschitz constant is a bound of all difference quotients, and in particular of the derivative.
  -   * {linear-locally-bounded}: a family of linear maps `D p`, given by a cover map `(p,a) ↦ D p a`, is uniformly bounded on the elements of a Cauchy cover.
+ -     The same holds for families of bilinear maps ({bilinear-locally-bounded}).
  -}
 
 \import Algebra.Group
 \import Algebra.Meta
+\import Algebra.Module.BilinearMap
 \import Algebra.Module.LinearMap
 \import Algebra.Monoid
 \import Algebra.Pointed
@@ -87,6 +90,11 @@
         hasDeriv->segmentDeriv D d RealAbGroup.zro<ide (sg.path x y) (j x) (j y - j x) (sg.segment-eq x y)) IntLeft IntRight
       *> pmap2 (\lam u v => g u - g v) sg.segment-right sg.segment-left
 
+-- | A function with zero derivative is constant.
+\lemma deriv-zero-const {E Y : RealBanachSpace} {T : CoverSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j) {g : T -> Y}
+                        (d : HasDeriv {_} {_} {BanachTopLModule Y} j g) (d0 : \Pi (x : T) (a : E) -> deriv {_} {_} {BanachTopLModule Y} D g d x a = 0) (x y : T) : g x = g y
+  => inv $ AddGroup.fromZero $ inv (integral-segmentDeriv {E} {Y} {T} {j} D sg d {x} {y} (CoverMap.const 0) \lam t => inv $ d0 _ _) *> bIntegral-const (\lam _ => idp) *> Y.toRealModule.*c_zro-right
+
 -- | A bound of the derivative is a Lipschitz constant.
 \lemma deriv-lipschitz {E Y : RealBanachSpace} {T : CoverSpace} {j : CoverMap T (BanachTopLModule E)} (D : IsDerivDense j) (sg : SegmentMap j) {g : T -> Y}
                        (d : HasDeriv {_} {_} {BanachTopLModule Y} j g) {c : Rat}
@@ -107,10 +115,7 @@
            \let | q => delta * RatField.finv M
                 | q>0 : 0 < q => RatField.<_*_positive_positive delta>0 (RatField.finv>0 M>0)
                 | qM : q * M = delta => *-assoc *> pmap (delta *) (RatField.finv-left $ RatField.>_/= M>0) *> ide-right
-                | small : (norm (q E.*q a)).U delta => \case (norm {E} a).U-rounded aM \with {
-                    | inP (M',aM',M'<M) => transportInv (ExUpperReal.U {__} delta) (E.norm_*q-ofPos $ <=-less q>0) $ ExUpperReal.*_U_<.2 $
-                        inP (q, <=-refl, <=-less q>0, M' ∨ 0, ExUpperReal.<_<= aM' <=∘ ExUpperReal.<=-rat.1 join-left, join-right, transport (_ <) qM $ RatField.<_*_positive-right q>0 $ <_join-univ M'<M M>0)
-                  }
+                | small : (norm (q E.*q a)).U delta => scale-small delta>0 M>0 aM
                 | dz (b : E) (bs : (norm b).U delta) : (dist z (D p b)).U (ratio 1 2) => near (HB $ transport (ExUpperReal.U {__} delta) norm_dist bs) Vp
                 | near0 : (dist z 0).U (ratio 1 2) => transport (\lam y => (dist z y).U (ratio 1 2)) (LinearMap.func-zro {D p}) $ dz 0 $ transportInv (ExUpperReal.U {__} delta) norm_zro delta>0
                 | near1 : (norm (q Y.*q D p a)).U 1 => transport (\lam y => (norm y).U 1) (pmap (D p) (inv E.*r_*q) *> LinearMap.func-*c {D p} *> Y.*r_*q) $
@@ -122,3 +127,59 @@
            }
        })
      }
+  \where {
+    -- | A vector of norm less than {M} can be scaled to a vector of norm less than {delta}.
+    \lemma scale-small {E : RealBanachSpace} {delta M : Rat} (delta>0 : 0 < delta) (M>0 : 0 < M) {a : E} (aM : (norm a).U M) : (norm (delta * RatField.finv M E.*q a)).U delta
+      => \have | q>0 : 0 < delta * RatField.finv M => RatField.<_*_positive_positive delta>0 (RatField.finv>0 M>0)
+               | qM : delta * RatField.finv M * M = delta => *-assoc *> pmap (delta *) (RatField.finv-left $ RatField.>_/= M>0) *> ide-right
+         \in \case (norm {E} a).U-rounded aM \with {
+           | inP (M',aM',M'<M) => transportInv (ExUpperReal.U {__} delta) (E.norm_*q-ofPos $ <=-less q>0) $ ExUpperReal.*_U_<.2 $
+               inP (_, <=-refl, <=-less q>0, M' ∨ 0, ExUpperReal.<_<= aM' <=∘ ExUpperReal.<=-rat.1 join-left, join-right, transport (_ <) qM $ RatField.<_*_positive-right q>0 $ <_join-univ M'<M M>0)
+         }
+  }
+
+-- | A family of bilinear maps given by a cover map is locally uniformly bounded.
+\lemma bilinear-locally-bounded {P : CoverSpace} {E1 E2 Y : RealBanachSpace} (D : P -> BilinearMap (BanachTopLModule E1) (BanachTopLModule E2) (BanachTopLModule Y))
+                                (Dc : CoverMap (ProductCoverSpace P (ProductCoverSpace E1 E2)) Y (\lam s => D s.1 s.2.1 s.2.2))
+  : P.isCauchy \lam V => ∃ (N : Rat) (0 < N) ∀ {p : V} (a : E1) (b : E2) (norm {Y} (D p a b) <= ExUpperReal.fromRat N ExUpperReal.* (norm {E1} a ExUpperReal.* norm {E2} b))
+  => \let | EE => ProductCoverSpace E1 E2
+          | swap : CoverMap (ProductCoverSpace EE P) Y (\lam s => D s.2 s.1.1 s.1.2) => Dc CoverMap.∘ ProductCoverSpace.tuple (ProductCoverSpace.proj2 {EE} {P}) (ProductCoverSpace.proj1 {EE} {P})
+     \in cauchy-subset (pointTube {EE} {P} (swap.func-cover $ Y.makeCauchy $ Y.metricUniform (idp : 0 < ratio 1 2)) (0,0)) \lam {V} (inP (H, zH, _, inP (_, inP (z,idp), idp), near)) => \case EE.interior {H} zH \with {
+       | inP (U,Uo,U0,U',U'o,U'0,h) => \case (dist_open {E1}).1 Uo U0, (dist_open {E2}).1 U'o U'0 \with {
+         | inP (delta,delta>0,Ub), inP (delta',delta'>0,U'b) =>
+           \let | s => delta * delta'
+                | s>0 : 0 < s => RatField.<_*_positive_positive delta>0 delta'>0
+           \in inP $ later (RatField.finv s, RatField.finv>0 s>0, \lam {p} Vp a b {r} u => \case ExUpperReal.*_U.1 u \with {
+             | inP (K,NK,K>0,Z,abZ,Z>0,KZ<r) => \case ExUpperReal.*_U.1 abZ \with {
+               | inP (M,aM,M>0,M',bM',M'>0,MM'<Z) =>
+                 \let | q => delta * RatField.finv M
+                      | q' => delta' * RatField.finv M'
+                      | q>0 : 0 < q => RatField.<_*_positive_positive delta>0 (RatField.finv>0 M>0)
+                      | q'>0 : 0 < q' => RatField.<_*_positive_positive delta'>0 (RatField.finv>0 M'>0)
+                      | dz (u : E1) (v : E2) (us : (norm u).U delta) (vs : (norm v).U delta') : (dist z (D p u v)).U (ratio 1 2)
+                          => near (CoverSpace.Interior-sub {EE} (h (Ub $ transport (ExUpperReal.U {__} delta) norm_dist us) (U'b $ transport (ExUpperReal.U {__} delta') norm_dist vs))) Vp
+                      | near0 : (dist z 0).U (ratio 1 2) => transport (\lam y => (dist z y).U (ratio 1 2)) (LinearMap.func-zro {BilinearMap.linear-left {D p}}) $ dz 0 0 (transportInv (ExUpperReal.U {__} delta) norm_zro delta>0) (transportInv (ExUpperReal.U {__} delta') norm_zro delta'>0)
+                      | e : D p (q E1.*q a) (q' E2.*q b) = q * q' Y.*q D p a b
+                          => pmap2 (D p) (inv E1.*r_*q) (inv E2.*r_*q) *> LinearMap.func-*c {BilinearMap.linear-left {D p}} *> pmap (Real.fromRat q Y.*r) (LinearMap.func-*c {BilinearMap.linear-right {D p}}) *> Y.*r_*q *> pmap (q Y.*q) Y.*r_*q *> inv Y.toRatModule.*c-assoc
+                      | near1 : (norm (q * q' Y.*q D p a b)).U 1 => transport (\lam y => (norm y).U 1) e $
+                          transportInv (ExUpperReal.U {__} 1) norm_dist $ Y.halving-left near0 (dz _ _ (linear-locally-bounded.scale-small delta>0 M>0 aM) (linear-locally-bounded.scale-small delta'>0 M'>0 bM')) <=-refl
+                 \in \case ExUpperReal.*_U.1 $ transport (ExUpperReal.U {__} 1) (Y.norm_*q-ofPos $ <=-less $ RatField.<_*_positive_positive q>0 q'>0) near1 \with {
+                   | inP (K',qK',_,M0,vM0,M0>0,KM0<1) => ExUpperReal.U_<= vM0 $ <=-less $ bound s>0 (<=-less NK) (<=-less qK') M>0 M'>0 M0>0 (<=-less MM'<Z) Z>0 KM0<1 KZ<r
+                 }
+             }
+           })
+       }
+     }
+  \where {
+    \lemma bound {d d' M M' M0 K K' Z r : Rat} (s>0 : 0 < d * d') (NK : RatField.finv (d * d') <= K) (qK : d * RatField.finv M * (d' * RatField.finv M') <= K') (M>0 : 0 < M) (M'>0 : 0 < M') (M0>0 : 0 < M0)
+                 (MZ : M * M' <= Z) (Z>0 : 0 < Z) (KM : K' * M0 < 1) (KZ : K * Z < r) : M0 < r
+      => \let | N => RatField.finv (d * d')
+              | MM>0 : 0 < M * M' => RatField.<_*_positive_positive M>0 M'>0
+         \in \have | N>0 : 0 < N => RatField.finv>0 s>0
+                   | u1 : d * RatField.finv M * (d' * RatField.finv M') * M0 < 1 => RatField.<=_*_positive-left qK (<=-less M0>0) <∘r KM
+                   | u2 : N * (d * RatField.finv M * (d' * RatField.finv M') * M0 * (M * M')) < N * (1 * (M * M')) => RatField.<_*_positive-right N>0 (RatField.<_*_positive-left u1 MM>0)
+                   | e : N * (d * RatField.finv M * (d' * RatField.finv M') * M0 * (M * M')) = M0
+                     => (equation.cRing : _ = (N * (d * d')) * (RatField.finv M * M) * (RatField.finv M' * M') * M0)
+                          *> pmap (* M0) (pmap2 (*) (pmap2 (*) (RatField.finv-left $ RatField.>_/= s>0) (RatField.finv-left $ RatField.>_/= M>0)) (RatField.finv-left $ RatField.>_/= M'>0)) *> ide-left
+         \in transport (< _) e u2 <∘ ((=_<= (pmap (N *) ide-left) <=∘ RatField.<=_*_positive-right (<=-less N>0) MZ <=∘ RatField.<=_*_positive-left NK (<=-less Z>0)) <∘r KZ)
+  }

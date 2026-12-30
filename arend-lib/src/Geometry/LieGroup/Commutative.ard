@@ -1,0 +1,101 @@
+{- | Commutative Lie groups with Banach models.
+ -
+ -   Let {G} be a commutative Lie group with a Banach model.
+ -   * {expLie-commutative}, {expHom}: the exponential map is a smooth homomorphism from the additive group of the Lie algebra to {G}.
+ -   * {commutative-iso}: if {G} is simply connected, has dense points, and the region of its model is convex, then the exponential map is an isomorphism.
+ -     Its inverse is the homomorphism with the identity derivative, which exists by {homDeriv-exists} because both Lie algebras are abelian.
+ -}
+
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.CoverDerivative
+\import Arith.Real
+\import Arith.Real.Field
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.Exponential
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.LieSecond
+\import Geometry.LieGroup.LocalCartan
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.OneParameter
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.FatSet
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.TopModule
+\import Topology.TopModule.LieAlgebra
+\import Topology.TopRing.ValuedField
+
+-- | The exponential map of a commutative Lie group is a homomorphism.
+\lemma expLie-commutative {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (comm : \Pi {x y : G} -> x * y = y * x) (a b : LieTangent G) : expLie {F} {Q} {Qf} {G} (a + {LieTangent G} b) = expLie {F} {Q} {Qf} {G} a * expLie {F} {Q} {Qf} {G} b
+  => \let | f => oneParam {F} {Q} {Qf} {G} a
+          | g => oneParam {F} {Q} {Qf} {G} b
+          | h : LieGroupHom RealLieGroup G => \new LieGroupHom {
+            | hom => smoothMul f.hom g.hom
+            | hom-* => pmap2 (*) f.hom-* g.hom-* *> G.*-assoc *> pmap (_ *) (inv G.*-assoc *> pmap (* _) comm *> G.*-assoc) *> inv G.*-assoc
+          }
+     \in \have p : speed {F} {Q} {Qf} {G} h = a + {LieTangent G} b => tangentMul-ide f.hom g.hom {h.hom} (\lam _ => idp) (LieGroupHom.hom-ide f) (LieGroupHom.hom-ide g) (LieGroupHom.hom-ide h) {unitVector}
+                    *> pmap2 (+ {LieTangent G}) (oneParam-speed {F} {Q} {Qf} {G} a) (oneParam-speed {F} {Q} {Qf} {G} b)
+         \in inv $ oneParam-char {F} {Q} {Qf} {G} h (1 : Real) *> pmap (expLie {F} {Q} {Qf} {G}) p
+
+-- | The exponential map of a commutative Lie group as a homomorphism.
+\func expHom {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (comm : \Pi {x y : G} -> x * y = y * x) : LieGroupHom (AdditiveLieGroup {RealValuedField} (LieTangent G)) G \cowith
+  | hom => expMap {F} {Q} {Qf} {G}
+  | hom-* {a} {b} => expLie-commutative {F} {Q} {Qf} {G} comm a b
+
+-- | A simply connected commutative Lie group with dense points is isomorphic to its Lie algebra.
+\lemma commutative-iso {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (Qc : IsConvexSet {BanachTopLModule F} Q) (Gs : IsSimplyConnected G) (Gd : G.HasDensePoints) (comm : \Pi {x y : G} -> x * y = y * x)
+  : ∃ (f : LieGroupHom G (AdditiveLieGroup {RealValuedField} (LieTangent G))) (\Pi (x : G) -> expLie {F} {Q} {Qf} {G} (f.hom.cover x) = x) (\Pi (a : LieTangent G) -> f.hom.cover (expLie {F} {Q} {Qf} {G} a) = a)
+  => \case G.atlas-point 1 \with {
+    | inP (d,da,d1) =>
+      \let | C => \new IdeChart {F} {Q} {Qf} G { | chart => d | chart-atlas => da | chart-ide => d1 }
+           | X => BanachTopLModule F
+           | L => LieTangent G
+           | A => additiveGroup F
+           | st : LinearMap (LieTangent A) X => spaceTangent {RealValuedField} {X} 0
+           | ste => additiveAlgebra-equiv {RealValuedField} {X}
+           | tv : LinearMap X (LieTangent A) => tangentVector-linear {RealValuedField} {spaceModel X} {SpaceManifold X} {0} {spaceChart X} idp ()
+           | T : LinearMap L (LieTangent A) => LinearMap.compose {RealField} {L} {X} {LieTangent A} tv C.algCoord
+           | Tc : CoverMap L (LieTangent A) T => linearMap-cover {RealValuedField} {X} {LieTangent A} tv (tangentVector-cont {RealValuedField} {spaceModel X} {SpaceManifold X} {0} {spaceChart X} idp ()) CoverMap.∘ C.algCoord-cover
+           | Th : TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra G) (LieGroupAlgebra A) => \new TopLieAlgebraHom {
+             | linear => T
+             | func-bracket {a} {b} => pmap T (bracket-commutative comm) *> LinearMap.func-zro {T} *> inv (bracket-commutative {RealValuedField} {spaceModel X} {A} X.+-comm {T a} {T b})
+             | linear-cover => Tc
+           }
+           | ex : LieGroupHom A G => LieGroupHom.compose (expHom {F} {Q} {Qf} {G} comm) (additiveHom {RealValuedField} {X} {L} C.algVector C.algVector-cover)
+      \in \have | exd (v : LieTangent A) : homDeriv ex v = C.algVector (st v)
+                  => homDeriv-comp (expHom {F} {Q} {Qf} {G} comm) (additiveHom {RealValuedField} {X} {L} C.algVector C.algVector-cover) {v} *> expMap-deriv {F} {Q} {Qf} {G} _ *> additiveHom-deriv {RealValuedField} {X} {L} C.algVector C.algVector-cover v
+                | exa (a : L) : ex.hom.cover (C.algCoord a) = expLie {F} {Q} {Qf} {G} a => pmap (expLie {F} {Q} {Qf} {G}) (C.vector-coord a)
+          \in \case homDeriv-exists {F} {F} {Q} {Qf} Qc {top} {region-fat} {G} Gs Gd {A} Th \with {
+            | inP (l,lT) =>
+              \let | f => LieGroupHom.compose (additiveHom {RealValuedField} {X} {L} C.algVector C.algVector-cover) l
+              \in \have lex (x : A) : l.hom.cover (ex.hom.cover x) = x => homDeriv-inverse {F} {F} {top} {region-fat} (\lam _ _ _ _ => ()) {Q} {Qf} {A} (simplyConnected-connected $ module-simplyConnected X) {G} ex l
+                          (\lam v => pmap (homDeriv l) (exd v) *> lT _ *> pmap tv (C.coord-vector (st v)) *> ste.ret_f v) x
+                  \in inP (f, homDeriv-inverse {F} {F} {Q} {Qf} Qc {top} {region-fat} {G} (simplyConnected-connected Gs) {A} l ex (\lam a => pmap (homDeriv ex) (lT a) *> exd _ *> pmap C.algVector (ste.f_sec _) *> C.vector-coord a),
+                              \lam a => pmap (\lam x => C.algVector (l.hom.cover x)) (inv $ exa a) *> pmap C.algVector (lex _) *> C.vector-coord a)
+          }
+  }
+  \where {
+    \lemma region-fat {F : RealBanachSpace} : IsFatSet {BanachTopLModule F} top
+      => ManifoldModel.region-fat {spaceModel {RealValuedField} (BanachTopLModule F)}
+
+    \func additiveGroup (F : RealBanachSpace) : LieGroup (banachModel F {top} region-fat)
+      => AdditiveLieGroup {RealValuedField} (BanachTopLModule F)
+  }

@@ -1,9 +1,12 @@
 {- | Topological Lie algebras.
  -
  -   * {TopLieAlgebra}: a Hausdorff topological module with a Lie bracket which is a cover map.
+ -   * {TopLieAlgebraHom}: homomorphisms of Lie algebras which are cover maps. They are equal if they are equal pointwise ({topLieHom-ext}).
  -}
 
 \import Algebra.Lie.LieAlgebra
+\import Function.Meta
+\import Paths.Meta
 \import Topology.CoverSpace.Complete
 \import Topology.CoverSpace.Product
 \import Topology.TopModule
@@ -12,4 +15,15 @@
 \class TopLieAlgebra \extends HausdorffTopLModule, LieAlgebra {
   \override R : HausdorffTopCRing
   | bracket-cover : CoverMap (ProductCoverSpace \this \this) \this (\lam s => bracket s.1 s.2)
+}
+
+-- | A continuous homomorphism of topological Lie algebras.
+\record TopLieAlgebraHom \extends LieAlgebraHom {
+  \override R : HausdorffTopCRing
+  \override A : TopLieAlgebra R
+  \override B : TopLieAlgebra R
+  | linear-cover : CoverMap A B linear
+} \where {
+  \protected \lemma ext {R : HausdorffTopCRing} {L L' : TopLieAlgebra R} {f g : TopLieAlgebraHom {R} L L'} (p : \Pi (a : L) -> f.linear a = g.linear a) : f = g
+    => exts $ exts p
 }

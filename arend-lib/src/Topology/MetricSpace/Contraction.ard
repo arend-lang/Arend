@@ -118,10 +118,14 @@
     | inP (n,h) => B.halving-right (orbit-bound c>=0 fc bN K>0 NK n) (h <=-refl) linarith
   }
 
+-- | Points at bounded distance are equal if this distance is at most its multiple by a number less than `1`.
+\lemma smallDist-eq {B : ExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {x y : B} (xy : (dist x y).IsBounded) (h : dist x y <= ExUpperReal.fromRat c * dist x y) : x = y
+  => B.limit-unique {_} {\lam (n : Nat) => y} (nat-limit-metric xy (ExUpperReal.<=-rat.1 c>=0) c<1 \lam n => h) const-limit
+
 -- | Fixed points of a contraction at bounded distance are equal.
 \lemma contraction-unique {B : ExMetricSpace} {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) {f : B -> B} (fc : IsContraction c f)
                           {x y : B} (xy : (dist x y).IsBounded) (fx : f x = x) (fy : f y = y) : x = y
-  => B.limit-unique {_} {\lam (n : Nat) => y} (nat-limit-metric xy (ExUpperReal.<=-rat.1 c>=0) c<1 \lam n => transport2 (\lam x' y' => dist x' y' <= ExUpperReal.fromRat c * dist x y) fx fy (fc x y)) const-limit
+  => smallDist-eq c>=0 c<1 xy $ transport2 (\lam x' y' => dist x' y' <= ExUpperReal.fromRat c * dist x y) fx fy (fc x y)
 
 {- | The fixed point of a contraction depends on parameters by a cover map.
  -   The distance from {b} to its image must be locally bounded; for finite distances see {contraction-fix-cover-real}.

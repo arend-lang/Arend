@@ -1,0 +1,46 @@
+{- | Tangent spaces of open submanifolds.
+ -
+ -   * {tangentOpen-vector}: in charts, the derivative of the inclusion of an open submanifold is the identity map.
+ -   * {tangentOpen-lift}: every tangent vector at a point of an open submanifold comes from this submanifold.
+ -}
+
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Equiv
+\import Geometry.Manifold
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Order.Lattice
+\import Paths
+\import Set.Set
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.TopRing.TopField
+\import Topology.TopSpace
+\open Set
+
+-- | A chart of {M} gives a chart of an open submanifold.
+\lemma openChart-atlas {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {W : Set M} (Wo : isOpen W) {c : Chart B M} (ca : M.atlas c) : Manifold.atlas {OpenManifold M Wo} (OpenManifold.openChart Wo c)
+  => inP (c, ca, idp)
+
+-- | The derivative of the inclusion of an open submanifold in charts.
+\lemma tangentOpen-vector {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {W : Set M} (Wo : isOpen W) (x : Total W) {c : Chart B M} (ca : M.atlas c) (cx : c.dom x.1) (v : B.Space)
+  : tangentMap (openManifold-inc M Wo) x (tangentVector {K} {B} {OpenManifold M Wo} {x} {OpenManifold.openChart Wo c} (openChart-atlas Wo ca) (cx,x.2) v) = tangentVector ca cx v
+  => \case open-below-point c.dom-open cx \with {
+    | inP (T,To,w,Tx) =>
+      \let | f => openManifold-inc M Wo
+           | c' => OpenManifold.openChart Wo c
+           | ca' => openChart-atlas Wo ca
+           | Ao => open-inter {OpenManifold M Wo} c'.dom-open (f.cover.func-cont To)
+      \in tangentMap-vector f {x} {c'} ca' (cx,x.2) {c} ca cx To w Tx v
+            *> pmap (tangentVector ca cx) (smoothDeriv-inc {K} {B.Space} {OpenCoverSpace {OpenCoverSpace Wo} Ao} {c'.over Ao meet-left} (openInc-fatMap {B.Space} {OpenCoverSpace Wo} {_} c'.dom-open {c'.coord} c'.coord-fatMap Ao meet-left) (\lam n => f.smooth {c'} {c} ca' ca To w n) (x,((cx,x.2),Tx)) v)
+  }
+
+-- | Every tangent vector at a point of an open submanifold comes from this submanifold.
+\lemma tangentOpen-lift {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {W : Set M} (Wo : isOpen W) (x : Total W) (v : TangentSpace M x.1) : ∃ (u : TangentSpace (OpenManifold M Wo) x) (tangentMap (openManifold-inc M Wo) x u = v)
+  => \case M.atlas-point x.1 \with {
+    | inP (c,ca,cx) => inP (_, tangentOpen-vector Wo x ca cx (tangentCoord ca cx v) *> QEquiv.ret_f {tangentCoord-equiv ca cx} v)
+  }

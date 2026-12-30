@@ -1,0 +1,262 @@
+{- | The fundamental theorem of calculus for maps to Lie groups.
+ -
+ -   Let `M` be a manifold with a convex Banach model, let `H` be a Lie group with a Banach model, and let `w` be a flat form on `M` of degree 1 with values in the Lie algebra of `H`.
+ -
+ -   * {IsPrimitive} `w f`: the Darboux derivative of `f : M -> H` is `w`.
+ -     Primitives can be restricted ({primitive-restrict}, {primitive-sub}) and translated ({primitive-left}), and they are determined by their values at a point ({primitive-unique}).
+ -   * {localPrimitives-cauchy}: `w` has primitives on the inhabited members of a Cauchy cover.
+ -   * {cartanSystem}: the local system of primitives of `w`.
+ -   * {cartan}: if `M` is simply connected and has dense points, then `w` has a primitive with a given value at a given point.
+ -     Dense points are needed since a primitive on an open subset {U} is constructed from a point of {U}, and we cannot decide if {U} is inhabited; see {densePoints-cover}.
+ -     This primitive is unique, so the statement is that the type of such primitives is contractible; {cartan-exists} is the existence without uniqueness.
+ -   * {poincare-one}: a closed form of degree 1 with values in a Banach space is exact under the same assumptions.
+ -}
+
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Analysis.Calculus.FlatForm (form-locally-bounded)
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Form
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.LocalCartan
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.Uniqueness
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Connected
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Map
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Form.Restrict
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Logic.Unique
+\import Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Connected
+\import Topology.CoverSpace.DensePoints
+\import Topology.CoverSpace.LocalSystem (LocalSystem)
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real.Monodromy
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.RatherBelow
+\import Topology.TopModule
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Set
+
+-- | The Darboux derivative of {f} is {w}.
+\type IsPrimitive {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {H : LieGroup {K} B} (w : ManifoldForm M 1 (LieTangent H)) (f : SmoothMap M H) : \Prop
+  => darboux f = w
+
+\lemma primitive-comp {K : NearTopField} {B0 B1 B : ManifoldModel K} {M : Manifold B0} {N : Manifold B1} {H : LieGroup {K} B} {w : ManifoldForm N 1 (LieTangent H)} {f : SmoothMap N H} (p : IsPrimitive w f) (g : SmoothMap M N)
+  : IsPrimitive (manifoldPullback g w) (smoothMap-comp f g)
+  => manifoldPullback-comp f g (maurerCartan H) *> pmap (manifoldPullback g) p
+
+\lemma primitive-restrict {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {H : LieGroup {K} B} {w : ManifoldForm M 1 (LieTangent H)} {f : SmoothMap M H} (p : IsPrimitive w f) {U : Set M} (Uo : isOpen U)
+  : IsPrimitive (restrictForm w Uo) (smoothMap-comp f (openManifold-inc M Uo))
+  => primitive-comp p (openManifold-inc M Uo)
+
+\lemma primitive-sub {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {H : LieGroup {K} B} {w : ManifoldForm M 1 (LieTangent H)} {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (UV : U ⊆ V)
+                     {f : SmoothMap (OpenManifold M Vo) H} (p : IsPrimitive (restrictForm w Vo) f) : IsPrimitive (restrictForm w Uo) (smoothMap-comp f (openManifold-sub M Uo Vo UV))
+  => primitive-comp p (openManifold-sub M Uo Vo UV) *> inv (manifoldPullback-comp (openManifold-inc M Vo) (openManifold-sub M Uo Vo UV) w) *> pmap (manifoldPullback __ w) (smoothMap-ext \lam _ => idp)
+
+-- | Left translations of primitives are primitives.
+\lemma primitive-left {K : NearTopField} {B0 B : ManifoldModel K} {M : Manifold B0} {H : LieGroup {K} B} {w : ManifoldForm M 1 (LieTangent H)} {f : SmoothMap M H} (p : IsPrimitive w f) (a : H)
+  : IsPrimitive w (smoothMap-comp (leftMul a) f)
+  => manifoldPullback-comp (leftMul a) f (maurerCartan H) *> pmap (manifoldPullback f) (maurerCartan-left a) *> p
+
+-- | A primitive on a connected manifold is determined by its value at a point.
+\lemma primitive-unique {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                        {M : Manifold (banachModel E Qf)} (Mc : IsConnected M) {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)} {f1 f2 : SmoothMap M H}
+                        (p1 : IsPrimitive w f1) (p2 : IsPrimitive w f2) {x0 : M} (p0 : f1.cover x0 = f2.cover x0) (x : M) : f1.cover x = f2.cover x
+  => darboux-unique {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} Mc {H} f1 f2 (\lam x v => pmap (\lam (u : ManifoldForm M 1 (LieTangent H)) => u x (v :: nil)) $ p1 *> inv p2) {x0} p0 x
+
+-- | Primitives on open subsets that agree at a point agree on a connected open neighbourhood of this point.
+\lemma primitive-agree {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                       {M : Manifold (banachModel E Qf)} {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)} {U1 U2 S : Set M} (U1o : isOpen U1) (U2o : isOpen U2) (So : isOpen S) (Sc : IsConnected (OpenCoverSpace So))
+                       (S1 : S ⊆ U1) (S2 : S ⊆ U2) {f1 : SmoothMap (OpenManifold M U1o) H} {f2 : SmoothMap (OpenManifold M U2o) H} (p1 : IsPrimitive (restrictForm w U1o) f1) (p2 : IsPrimitive (restrictForm w U2o) f2)
+                       {x y : M} (Sx : S x) (Sy : S y) (p : f1.cover (x, S1 Sx) = f2.cover (x, S2 Sx)) : f1.cover (y, S1 Sy) = f2.cover (y, S2 Sy)
+  => primitive-unique {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {OpenManifold M So} Sc {H} {restrictForm w So} (primitive-sub So U1o S1 p1) (primitive-sub So U2o S2 p2) {x,Sx} p (y,Sy)
+
+\lemma smallFlatForm-primitive {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                      {H : LieGroup (banachModel F Q'f)} {C : CartanChart {F} {Q'} {Q'f} H} {M : Manifold (banachModel E Qf)} {w : ManifoldForm M 1 (LieTangent H)} (S : SmallFlatForm {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {H} C {M} w)
+  : IsPrimitive (restrictForm w S.ball-open) S.solution
+  => \let N => OpenManifold M S.ball-open
+     \in manifoldForm-ext {_} {banachModel E Qf} {N} {1} {LieTangent H} {darboux S.solution} {restrictForm w S.ball-open} \lam x v => S.solution-form x (v 0)
+
+\lemma localPrimitives-cauchy {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                      {M : Manifold (banachModel E Qf)} {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)} (wf : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w)
+  : M.isCauchy \lam W => ∀ {x : W} ∃ (U : Set M) (Uo : isOpen U) (W ⊆ U) (f : SmoothMap (OpenManifold M Uo) H) (IsPrimitive (restrictForm w Uo) f)
+  => \case H.atlas-point 1 \with {
+    | inP (d,da,d1) => \case cartanChart-exists {F} {Q'} {Q'f} {H} (\new IdeChart { | chart => d | chart-atlas => da | chart-ide => d1 }) \with {
+      | inP C => \case smallForm-bound {F} {Q'} {Q'f} {H} C \with {
+        | inP (k,k>0,hk) =>
+          \let | w' {c : Chart (banachModel E Qf) M} (ca : M.atlas c) => formMap {RealValuedField} {BanachTopLModule E} {_} {c.coord} {1} {LieTangent H} {BanachTopLModule F} C.algCoord C.algCoord-cover (chartForm w ca)
+               | P (c' : Chart (banachModel E Qf) M) (r0 : Rat) : \Prop => ∃ (c : Chart (banachModel E Qf) M) (ca : M.atlas c) (A : Set M) (Ao : isOpen A) (Ac : A ⊆ c.dom) (N : Rat) (0 < N) (N * r0 < k)
+                    (∀ {x : Total c.dom} (A x.1) (v : E) (norm {F} (w' ca x (v :: nil)) <= ExUpperReal.fromRat N ExUpperReal.* norm {E} v)) (c' = {Chart (banachModel E Qf) M} chartRestrict c Ao Ac)
+          \in cauchy-subset {M} (chartBalls-bounded {E} {Q} {Qf} {M} {P} $
+                  cauchy-glue-open {M} {\lam U => ∃ (c : M.atlas) (U = c.dom)} M.atlas-cover (\lam {_} (inP (c,_,idp)) => c.dom-open) \lam {_} (inP (c,ca,idp)) =>
+                    cauchy-subset {OpenCoverSpace c.dom-open} (open-below-cauchy {OpenCoverSpace c.dom-open} $ form-locally-bounded {E} {F} {OpenCoverSpace c.dom-open} {c.coord} (w' ca)) \lam {T} (To, inP (V, inP (N,N>0,VN), Tw)) => later
+                      \let | r0 => k * ratio 1 2 * RatField.finv N
+                           | Ao => extend-open {M} c.dom-open {T} To
+                           | Nr : N * r0 = k * ratio 1 2 => *-comm *> *-assoc *> pmap (k * ratio 1 2 *) (RatField.finv-left $ RatField.>_/= N>0) *> ide-right
+                      \in inP (extend T, inP (chartRestrict c {extend T} Ao __.1, r0, RatField.<_*_positive_positive linarith (RatField.finv>0 N>0),
+                                inP (c, ca, extend T, Ao, __.1, N, N>0, rewrite Nr linarith, \lam {x} Ax v => VN (<=<_<= Tw Ax.2) v, idp), idp), <=-refl))
+                \lam {W} (inP (c',r0,Pc,Wc,r,r>0,r<=r0,h)) => later \lam {x} Wx => \case Pc \with {
+                  | inP (c,ca,A,Ao,Ac,N,N>0,Nk,b,c'=) => ball {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} {H} {w} wf C hk ca Ao Ac N>0 b r>0 (RatField.<=_*_positive-right (<=-less N>0) r<=r0 <∘r Nk) {(Chart.toModel {c'} (x,Wc Wx)).1} (transport {Chart (banachModel E Qf) M} (IsCoordBall {E} {Q} {Qf} __ (Chart.toModel {c'} (x,Wc Wx)).1 r) c'= (h Wx).1)
+                       (transport {Chart (banachModel E Qf) M} (\lam c' => W ⊆ coordBall {E} {Q} {Qf} c' _ r) c'= (h Wx).2)
+                }
+      }
+    }
+  }
+  \where
+    -- | A bounded form has a primitive on a coordinate ball in the restriction of a chart if the ball is small.
+    \lemma ball {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                {M : Manifold (banachModel E Qf)} {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)} (wf : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w) (C : CartanChart {F} {Q'} {Q'f} H)
+                {k : Rat} (hk : \Pi {t : Rat} -> 0 <= t -> t < k -> \Sigma (C.flatField.fieldConst * t < C.radius) (C.flatField.fieldConst * t < 1) (C.flatField.bracketConst * t < 1))
+                {c : Chart (banachModel E Qf) M} (ca : M.atlas c) {A : Set M} (Ao : isOpen A) (Ac : A ⊆ c.dom) {N : Rat} (N>0 : 0 < N)
+                (b : \Pi {x : Total c.dom} -> A x.1 -> \Pi (v : E) -> norm {F} (C.algCoord (chartForm w ca x (v :: nil))) <= ExUpperReal.fromRat N ExUpperReal.* norm {E} v)
+                {r : Rat} (r>0 : 0 < r) (Nr : N * r < k) {p : Total Q} (cr : IsCoordBall {E} {Q} {Qf} (chartRestrict c Ao Ac) p r) {W : Set M} (WB : W ⊆ coordBall {E} {Q} {Qf} (chartRestrict c Ao Ac) p r)
+      : ∃ (U : Set M) (Uo : isOpen U) (W ⊆ U) (f : SmoothMap (OpenManifold M Uo) H) (IsPrimitive (restrictForm w Uo) f)
+      => \let | Nr>=0 : 0 <= N * r => <=-less $ RatField.<_*_positive_positive N>0 r>0
+              | S : SmallFlatForm {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {H} C {M} w => \new SmallFlatForm {
+                | form-flat => wf
+                | domChart => c
+                | domChart-atlas => ca
+                | ballCentre => p
+                | ballRadius => r
+                | ballRadius>0 => r>0
+                | ball-image {z} zr => (cr {z} zr).1
+                | formNorm => N
+                | formNorm>=0 => <=-less N>0
+                | form-bound z v => b {ballPoint {E} {Q} {Qf} c p r (\lam {z} zr => (cr {z} zr).1) z} (cr z.2).2 v
+                | form-inside => (hk Nr>=0 Nr).1
+                | form-contracts => (hk Nr>=0 Nr).2
+                | form-small => (hk Nr>=0 Nr).3
+              }
+         \in inP (S.Ball, S.ball-open, \lam {y} Wy => \let s => WB Wy \in (Ac (coordBall-dom {E} {Q} {Qf} (chartRestrict c Ao Ac) p r {y} s), coordBall-ball {E} {Q} {Qf} (chartRestrict c Ao Ac) p r {y} s), S.solution, smallFlatForm-primitive {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {H} {C} {M} {w} S)
+
+-- | The local system of primitives of a flat form.
+\func cartanSystem {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                   {M : Manifold (banachModel E Qf)} (Md : M.HasDensePoints) {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)} (wf : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w) : LocalSystem M \cowith
+  | Fib _ => H
+  | Patch => PrimitivePatch {E} {F} {Q} {Qf} {Q'} {Q'f} {M} {H} w
+  | dom i => i.1
+  | IsFlat i s => ∃ (f : SmoothMap (OpenManifold M i.3) H) (IsPrimitive (restrictForm w i.3) f) (\Pi (x : Total i.1) -> s x = f.cover (x.1, <=<_<= i.4 x.2))
+  | dom-cover => cauchy-subset {M} (open-below-cauchy $ Md $ localPrimitives-cauchy {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} {H} {w} wf) \lam {V} (Vo, inP (W, (g, inP (x,Wx)), VW)) => \case g Wx \with {
+    | inP (U,Uo,WU,f,p) => inP $ later ((V, U, Uo, <=<-left VW WU, inP (f,p)), idp)
+  }
+  | flat-extend {i} x e => \case i.5 \with {
+    | inP (f,p) => \let x' : Total i.2 => (x.1, <=<_<= i.4 x.2)
+                   \in inP (\lam y => e * H.inverse (f.cover x') * f.cover (y.1, <=<_<= i.4 y.2), inP (smoothMap-comp {_} {banachModel E Qf} {banachModel F Q'f} {banachModel F Q'f} {OpenManifold M i.3} {H} {H} (leftMul (e * H.inverse (f.cover x'))) f, primitive-left {_} {banachModel E Qf} {banachModel F Q'f} {OpenManifold M i.3} {H} {restrictForm w i.3} {f} p _, \lam y => idp),
+                             *-assoc *> pmap (e *) H.inverse-left *> ide-right)
+  }
+  | flat-rigid i j => cauchy-subset {M} (connectedNbhd-cauchy {E} {Q} {Qf} Qc {M} $ cauchy-inter {M} (unfolds in i.4) (unfolds in j.4)) \lam {V} (inP (_, inP (Z,Z',Zi,Zj,idp), h)) => later
+      \lam {s} {t} (inP (f,p,fs)) (inP (g,q,gt)) {x} {y} xi xj yi yj Vx Vy r => \case h Vx \with {
+        | inP (S,So,VS,SZ,Sc) => fs (y,yi) *> primitive-agree {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} {H} {w} i.3 j.3 So Sc (\lam {z} Sz => Zi (x, (xi, (SZ {x} (VS {x} Vx)).1)) {z} (SZ {z} Sz).1) (\lam {z} Sz => Zj (x, (xj, (SZ {x} (VS {x} Vx)).2)) {z} (SZ {z} Sz).2) {f} {g} p q (VS {x} Vx) (VS {y} Vy) (inv (fs (x,xi)) *> r *> gt (x,xj)) *> inv (gt (y,yj))
+      }
+  \where {
+    -- | A set `V`, a set `U` such that `V <=< U`, and a primitive on `U`.
+    \type PrimitivePatch {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                         {M : Manifold (banachModel E Qf)} {H : LieGroup (banachModel F Q'f)} (w : ManifoldForm M 1 (LieTangent H)) : \Set
+      => \Sigma (V U : Set M) (Uo : isOpen U) (V <=< U) (∃ (f : SmoothMap (OpenManifold M Uo) H) (IsPrimitive (restrictForm w Uo) f))
+  }
+
+
+-- | A function which is given near every point by primitives is smooth, and it is a primitive.
+\lemma primitive-local {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                       {M : Manifold (banachModel E Qf)} (Md : M.HasDensePoints) {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)} {s : M -> H}
+                       (h : M.isCauchy \lam V => ∀ {x : V} ∃ (Vo : isOpen V) (f : SmoothMap (OpenManifold M Vo) H) (IsPrimitive (restrictForm w Vo) f) (\Pi (y : Total V) -> s y.1 = f.cover y))
+  : ∃ (f : SmoothMap M H) (\Pi (x : M) -> f.cover x = s x) (IsPrimitive w f)
+  => \let | C (V : Set M) : \Prop => ∃ (Vo : isOpen V) (f : SmoothMap (OpenManifold M Vo) H) (IsPrimitive (restrictForm w Vo) f) (\Pi (y : Total V) -> s y.1 = f.cover y)
+          | Cc : M.isCauchy C => cauchy-subset {M} (Md h) \lam {V} (g, inP (x,Vx)) => g Vx
+          | sc : CoverMap M H s => densePoints-cover Md Cc (\lam (inP t) => t.1) \lam {V} (inP (Vo,f,p,sf)) _ => transportInv (CoverMap (OpenCoverSpace Vo) H) (ext sf) f.cover
+          | f : SmoothMap M H => \new SmoothMap {
+              | cover => sc
+              | smooth => smoothMap-openLocal Cc (\lam (inP t) => t.1) \lam {V} (inP (Vo,f,p,sf)) => transport {CoverMap (OpenCoverSpace Vo) H} (\lam g => IsSmoothMap (OpenManifold M Vo) H g) {f.cover} {sc CoverMap.∘ OpenCoverSpace.func Vo} (exts \lam y => inv (sf y)) \lam {c} {d} => f.smooth {c} {d}
+            }
+     \in inP (f, \lam _ => idp, manifoldForm-local {_} {banachModel E Qf} {M} {1} {LieTangent H} {darboux f} {w} Cc (\lam (inP t) => t.1) \lam {V} (inP (Vo,g,p,sg)) =>
+          inv (manifoldPullback-comp f (openManifold-inc M Vo) (maurerCartan H)) *> pmap (manifoldPullback {_} {banachModel E Qf} {banachModel F Q'f} __ (maurerCartan H)) (smoothMap-ext {_} {banachModel E Qf} {banachModel F Q'f} {OpenManifold M Vo} {H} {smoothMap-comp f (openManifold-inc M Vo)} {g} sg) *> p)
+
+-- | Every flat form on a simply connected manifold is the Darboux derivative of a smooth map with a given value at a given point.
+\lemma cartan-exists {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+              {M : Manifold (banachModel E Qf)} (Ms : IsSimplyConnected M) (Md : M.HasDensePoints) {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)}
+              (wf : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w) (x0 : M) (h0 : H)
+  : ∃ (f : SmoothMap M H) (f.cover x0 = h0) (IsPrimitive w f)
+  => \let L => cartanSystem {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} Md {H} {w} wf
+     \in \case simplyConnected-flatSection Ms (manifold-locallyPathConnected {E} {Q} {Qf} Qc M) L {x0} h0 \with {
+       | inP (s,sf,s0) => \case primitive-local {E} {F} {Q} {Qf} {Q'} {Q'f} {M} Md {H} {w} {s} (cauchy-subset {M} (open-below-cauchy (unfolds in sf)) \lam {V} (Vo, inP (Z, inP (i,Zi,g), VZ)) => later \lam {x} Vx =>
+            \have | VZ' => <=<_<= VZ
+                  | Vi {y : M} (Vy : V y) : i.1 y => Zi {y} (VZ' {y} Vy)
+            \in \case L.flat-extend {i} (x, Vi {x} Vx) (s x) \with {
+              | inP (t, inP (f,p,tf), tx) =>
+                \have VU {y : M} (Vy : V y) : i.2 y => <=<_<= i.4 (Vi {y} Vy)
+                \in inP (Vo, smoothMap-comp f (openManifold-sub M Vo i.3 (\lam {y} Vy => VU {y} Vy)), primitive-sub Vo i.3 (\lam {y} Vy => VU {y} Vy) p,
+                         \lam y => inv (g (inP (f,p,tf)) (Vi {x} Vx) (Vi {y.1} y.2) (VZ' {x} Vx) (VZ' {y.1} y.2) tx) *> tf (y.1, Vi {y.1} y.2))
+            }) \with {
+         | inP (f,fs,p) => inP (f, fs x0 *> s0, p)
+       }
+     }
+
+-- | Every flat form on a simply connected manifold is the Darboux derivative of a unique smooth map with a given value at a given point.
+\lemma cartan {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+              {M : Manifold (banachModel E Qf)} (Ms : IsSimplyConnected M) (Md : M.HasDensePoints) {H : LieGroup (banachModel F Q'f)} {w : ManifoldForm M 1 (LieTangent H)}
+              (wf : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w) (x0 : M) (h0 : H)
+  : Contr (\Sigma (f : SmoothMap M H) (f.cover x0 = h0) (IsPrimitive w f))
+  => \case cartan-exists {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} Ms Md {H} {w} wf x0 h0 \with {
+    | inP (f,f0,p) => \new Contr {
+      | center => (f,f0,p)
+      | contraction (g,g0,q) => ext $ smoothMap-ext $ primitive-unique {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {M} (simplyConnected-connected Ms) {H} {w} {f} {g} p q {x0} (f0 *> inv g0)
+    }
+  }
+
+-- | The Poincaré lemma for forms of degree 1: every closed form on a simply connected manifold is the derivative of a function, which is unique up to a constant.
+\lemma poincare-one {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q)
+                    {M : Manifold (banachModel E Qf)} (Ms : IsSimplyConnected M) (Md : M.HasDensePoints) {w : ManifoldForm {RealValuedField} M 1 (BanachTopLModule F)}
+                    (wc : \Pi (x : M) (u v : TangentSpace M x) -> manifoldDeriv w x (u :: v :: nil) = 0) (x0 : M) (y0 : F)
+  : Contr (\Sigma (f : SmoothMap M (SpaceManifold (BanachTopLModule F))) (f.cover x0 = y0) (\Pi (x : M) (v : TangentSpace M x) -> spaceDeriv f x v = w x (v :: nil)))
+  => \let | Y => BanachTopLModule F
+          | H => AdditiveLieGroup {RealValuedField} Y
+          | T : LinearMap Y (LieTangent H) => tangentVector-linear {_} {spaceModel Y} {SpaceManifold Y} {0} {spaceChart Y} idp ()
+          | Tc : CoverMap Y (LieTangent H) T => linearMap-cover {_} {Y} {LieTangent H} T (tangentVector-cont {_} {spaceModel Y} {SpaceManifold Y} {0} {spaceChart Y} idp ())
+          | w' => manifoldMap {_} {banachModel E Qf} {M} {1} {Y} {LieTangent H} T Tc w
+          | A => LieTangent H
+          | eq => additiveAlgebra-equiv {RealValuedField} {Y}
+          | w'f : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w' => \lam x u v => pmap2 (A.+) (pmap (\lam (z : ManifoldForm M 2 A) => z x (u :: v :: nil)) (manifoldDeriv-map T Tc w) *> pmap T (wc x u v) *> T.func-zro) (bracket-additive {RealValuedField} {Y} {T (w x (u :: nil))} {T (w x (v :: nil))}) *> A.zro-left
+          | prim (f : SmoothMap M (SpaceManifold Y)) : IsPrimitive {_} {banachModel E Qf} {_} {M} {H} w' f <-> (\Pi (x : M) (v : TangentSpace M x) -> spaceDeriv f x v = w x (v :: nil))
+             => (\lam p x v => inv (additive-darboux {_} {banachModel E Qf} {M} {Y} f) *> pmap (\lam (z : ManifoldForm M 1 A) => spaceTangent 0 (z x (v :: nil))) p *> eq.f_sec _,
+                 \lam p => manifoldForm-ext {_} {banachModel E Qf} {M} {1} {A} {_} {w'} \lam x v => inv (eq.ret_f _) *> pmap T (additive-darboux {_} {banachModel E Qf} {M} {Y} f {x} {v 0} *> p x (v 0)))
+          | c => cartan {E} {F} {Q} {Qf} Qc {top} {ManifoldModel.region-fat {spaceModel {RealValuedField} Y}} {M} Ms Md {H} {w'} w'f x0 y0
+     \in \new Contr {
+       | center => ((Contr.center {c}).1, (Contr.center {c}).2, (prim (Contr.center {c}).1).1 (Contr.center {c}).3)
+       | contraction (g,g0,q) => ext $ pmap {_} {SmoothMap M (SpaceManifold Y)} (\lam (s : \Sigma (f : SmoothMap M (SpaceManifold Y)) (f.cover x0 = y0) (IsPrimitive {_} {banachModel E Qf} {_} {M} {H} w' f)) => s.1) $ Contr.contraction {c} (g, g0, (prim g).2 q)
+     }

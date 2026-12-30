@@ -149,6 +149,10 @@
   : isCauchy \lam W => ∃ (U : Set X) (CU : C U) (V : Set (Total U)) (D CU V) (W = extend V)
   => cauchy-glue-open Cc Co \lam {U} CU => cauchy-subset (Dc CU) \lam {V} DV => inP $ later (extend V, inP (U, CU, V, DV, idp), <=-refl)
 
+-- | Cover maps glue along a Cauchy cover by open sets.
+\lemma coverMap-openLocal {X Y : CoverSpace} {f : X -> Y} {C : Set (Set X)} (Cc : isCauchy C) (Co : ∀ {U : C} (isOpen U)) (fc : \Pi {U : Set X} (CU : C U) -> CoverMap (OpenCoverSpace (Co CU)) Y \lam x => f x.1) : CoverMap X Y f \cowith
+  | func-cover Dc => cauchy-glue-open Cc Co \lam CU => cauchy-subset {OpenCoverSpace (Co CU)} (CoverMap.func-cover {fc CU} Dc) \lam {_} (inP (V,DV,idp)) => inP $ later (_, inP (V,DV,idp), \lam s => s.2)
+
 \func filter-extend {X : \Set} (U : Set X) (F : SetFilter (Total U)) : SetFilter X \cowith
   | F V => F \lam s => V s.1
   | filter-mono q p => filter-mono q \lam c => p c

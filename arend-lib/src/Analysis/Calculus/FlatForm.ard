@@ -1,0 +1,226 @@
+{- | Local primitives of flat forms.
+ -
+ -   Let {L} be a Banach space with a bilinear operation `[-,-]`. A form `ω` of degree `1` with values in {L} is flat if `dω(u,v) + [ω u, ω v] = 0`.
+ -   * {form-locally-bounded}: forms of degree `1` are locally uniformly bounded.
+ -   * {flatForm-pullback}: pullbacks of flat forms are flat.
+ -   * {FlatField}: a flat form `θ` on a ball `U` of a Banach space {F} such that `θ_y : F -> L` has a right inverse `A_y : L -> F` which depends smoothly on `y`.
+ -     The main example is the Maurer–Cartan form of a Lie group in a chart.
+ -   * {FlatPrimitive}: a small flat form `ω` with values in {L} on the intersection {B} of a convex set {Q} and a ball with the centre {c}.
+ -     Then there is a smooth map `f : B -> U` such that `f c = y0` and `f^*θ = ω`; see {FlatPrimitive.primitive}, {FlatPrimitive.primitive-smooth},
+ -     {FlatPrimitive.primitive-center}, {FlatPrimitive.primitive-form}.
+ -
+ -   Proof. Let `f x = y 1`, where `y` is the solution of the equation `y' t = A_{y t} (ω_{c + t (x - c)} (x - c))`, `y 0 = y0`.
+ -   The solution for the point `c + s (x - c)` is `t ↦ y (s t)`, so `f (c + s (x - c)) = y s` ({FlatPrimitive.value-radial}).
+ -   It follows that `(f^*θ)_x (x - c) = ω_x (x - c)`, so `f^*θ = ω` by {flatForm-radial}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.DerivativeBound
+\import Analysis.Calculus.LinearFieldODE
+\import Analysis.Calculus.ODE (InitialValueProblem)
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Pullback
+\import Analysis.Derivative.Form.Radial
+\import Analysis.Derivative.Smooth.Along
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Directional
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopAbGroup.Product
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+\open Set(Total)
+
+-- | A form of degree `1` with values in a Banach space is locally uniformly bounded.
+\lemma form-locally-bounded {E L : RealBanachSpace} {S : CoverSpace} {i : CoverMap S (BanachTopLModule E)} (w : DiffForm {RealValuedField} i 1 (BanachTopLModule L))
+  : S.isCauchy \lam V => ∃ (N : Rat) (0 < N) ∀ {x : V} (v : E) (norm {L} (w x (v :: nil)) <= ExUpperReal.fromRat N ExUpperReal.* norm {E} v)
+  => linear-locally-bounded {S} {E} {L} (\lam x => form-radialDeriv.form-linear {RealValuedField} {BanachTopLModule E} {S} {i} {BanachTopLModule L} w x) $
+      contDiff-cover {RealValuedField} {ProductTopLModule (BanachTopLModule E) (BanachTopLModule E)} {BanachTopLModule L} {ProductCoverSpace S E} {0} {ProductCoverSpace.prod i CoverMap.id} (form-radialDeriv.smooth-pairForm {RealValuedField} {BanachTopLModule E} {S} {i} {BanachTopLModule L} w 0)
+
+-- | A form of degree `1` is flat with respect to a bilinear operation.
+\type IsFlatForm {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {L : HausdorffTopLModule K} (br : BilinearMap L L L) (w : DiffForm i 1 L) : \Prop
+  => \Pi (x : S) (u v : X) -> extDeriv F w x (u :: v :: nil) + br (w x (u :: nil)) (w x (v :: nil)) = 0
+
+-- | Pullbacks of flat forms are flat.
+\lemma flatForm-pullback {K : NearTopField} {X Z : HausdorffTopLModule K} {S T : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {j : CoverMap T Z} (G : IsFatMap j) (f : CoverMap S T) (s : IsSmooth i (\lam x => j (f x)))
+                         {L : HausdorffTopLModule K} {br : BilinearMap L L L} {w : DiffForm j 1 L} (wf : IsFlatForm G br w) : IsFlatForm F br (formPullback F f s w)
+  => \lam x u v => pmap (+ _) (extDeriv-pullback F G f s w x (u :: v :: nil)) *> wf (f x) (smoothDeriv F s x u) (smoothDeriv F s x v)
+
+-- | The inclusion of {RelativeBallSpace} into the module.
+\func relativeBallInc {E : RealBanachSpace} {Q : Set E} (c : Total Q) (r : Rat) : CoverMap (RelativeBallSpace {E} c r) (BanachTopLModule E) (\lam x => x.1.1)
+  => CoverTransfer-map {Total Q} {E} __.1 CoverMap.∘ OpenCoverSpace.func {CoverSub Q} {RelativeBall {E} c r} (relativeBall-open {E} {Q} {c} {r})
+
+\lemma relativeBallInc-fatMap {E : RealBanachSpace} {Q : Set E} (Qf : IsFatSet {BanachTopLModule E} Q) {c : Total Q} {r : Rat} : IsFatMap (relativeBallInc {E} c r)
+  => open-fatMap (fatSub-fatMap {BanachTopLModule E} Qf) (relativeBall-open {E} {Q} {c} {r})
+
+-- | A flat form on a ball with a smooth family of right inverses.
+\record FlatField \extends LinearField
+  | flatBracket : BilinearMap (BanachTopLModule L) (BanachTopLModule L) (BanachTopLModule L)
+  | bracketConst : Rat
+  | bracketConst>=0 : 0 <= bracketConst
+  | bracket-bound (a b : L) : norm {L} (flatBracket a b) <= ExUpperReal.fromRat bracketConst ExUpperReal.* (norm {L} a ExUpperReal.* norm {L} b)
+  | theta : DiffForm {RealValuedField} {BanachTopLModule F} (ballInc {F} r y0) 1 (BanachTopLModule L)
+  | theta-flat : IsFlatForm {RealValuedField} {BanachTopLModule F} ballInc-fatMap flatBracket theta
+  | theta-field (y : Total (OBall {F} r y0)) (a : L) : theta y (field y a :: nil) = a
+
+-- | A small flat form on a convex set.
+\record FlatPrimitive {L F : RealBanachSpace} {y0 : F} {r : Rat} (A : FlatField L F y0 r) {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) (Qf : IsFatSet {BanachTopLModule E} Q) (c : Total Q) (rho : Rat) {
+  | rho>0 : 0 < rho
+  | flatForm : DiffForm {RealValuedField} {BanachTopLModule E} (relativeBallInc {E} c rho) 1 (BanachTopLModule L)
+  | form-flat : IsFlatForm {RealValuedField} {BanachTopLModule E} (relativeBallInc-fatMap Qf) A.flatBracket flatForm
+  | formNorm : Rat
+  | formNorm>=0 : 0 <= formNorm
+  | form-bound (x : RelativeBallSpace {E} c rho) (v : E) : norm {L} (flatForm x (v :: nil)) <= ExUpperReal.fromRat formNorm ExUpperReal.* norm {E} v
+  | form-inside : A.fieldConst * (formNorm * rho) < r
+  | form-contracts : A.fieldConst * (formNorm * rho) < 1
+  | form-small : A.bracketConst * (formNorm * rho) < 1
+
+  \func Ball : CoverSpace => RelativeBallSpace {E} c rho
+
+  \func inc : CoverMap Ball (BanachTopLModule E) => relativeBallInc {E} c rho
+
+  \lemma inc-fatMap : IsFatMap inc => relativeBallInc-fatMap Qf
+
+  \func center : Ball => (c, OBall-center rho>0)
+
+  -- | The segment from {c} to a point.
+  \func segment : CoverMap (ProductCoverSpace Ball (IntervalSpace 0 1)) Ball
+    => convexBall-simplyConnected.radial {E} Qc c rho>0
+
+  \func radius (x : Ball) : CoverMap (IntervalSpace 0 1) Ball (\lam t => segment (x,t))
+    => segment CoverMap.∘ ProductCoverSpace.tuple {Ball} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {Ball} x) CoverMap.id
+
+  \lemma segment-right {x : Ball} : segment (x,IntRight) = x
+    => convexBall-simplyConnected.radial-right {E} Qc rho>0 x
+
+  \lemma formNorm-rho>=0 : 0 <= formNorm * rho
+    => RatField.<=_*_positive_positive formNorm>=0 (<=-less rho>0)
+
+  \lemma direction-bound (x y : Ball) : norm {L} (flatForm y (inc x - c.1 :: nil)) <= formNorm * rho
+    => form-bound y _ <=∘ ExUpperRealSemigroup.<=_* <=-refl (ExUpperReal.<_<= $ transport (ExUpperReal.U {__} rho) (dist-symm *> norm-dist) x.2) <=∘ =_<= (ExUpperReal.*-rat formNorm>=0 (<=-less rho>0))
+
+  \lemma pairs-smooth (n : Nat) : IsContDiff {RealValuedField} {ProductTopLModule (BanachTopLModule E) RealTopLModule} {ProductTopLModule (BanachTopLModule E) (BanachTopLModule E)} {ProductCoverSpace Ball (IntervalSpace 0 1)} n
+                                             (ProductCoverSpace.prod inc (intervalInc 0 1)) (\lam s => (inc (segment s), inc s.1 - c.1))
+    => \let | X => BanachTopLModule E
+            | I => IntervalSpace 0 1
+            | XR => ProductTopLModule X RealTopLModule
+            | S => ProductCoverSpace Ball I
+            | j : CoverMap S XR => ProductCoverSpace.prod inc (intervalInc 0 1)
+            | dd : IsContDiff {_} {XR} {X} {S} n j (\lam s => inc s.1 - c.1) => contDiff-minus {_} {XR} {X} {S} {n} {j}
+                (contDiff-inc {_} {XR} {X} {S} {n} {j} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {X} {RealTopLModule})) (contDiff-const {_} {XR} {X} {S} {n} {j} c.1)
+            | dt : IsContDiff {_} {XR} {RealTopLModule} {S} n j (\lam s => s.2.1) => contDiff-inc {_} {XR} {RealTopLModule} {S} {n} {j} (\new LinearMap { | func s => s.2 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj2 {X} {RealTopLModule})
+       \in contDiff-pair {_} {XR} {X} {X} {S} {n} {j} (contDiff-+ {_} {XR} {X} {S} {n} {j} (contDiff-const {_} {XR} {X} {S} {n} {j} c.1) (contDiff-*c {RealValuedField} {XR} {X} {S} {n} {j} dt dd)) dd
+
+  \func pairs : CoverMap (ProductCoverSpace Ball (IntervalSpace 0 1)) (ProductCoverSpace Ball E) (\lam s => (segment s, inc s.1 - c.1))
+    => ProductCoverSpace.tuple {Ball} {E} {ProductCoverSpace Ball (IntervalSpace 0 1)} segment
+        (subtract-uniform {E} CoverMap.∘ ProductCoverSpace.tuple {E} {E} {ProductCoverSpace Ball (IntervalSpace 0 1)} (inc CoverMap.∘ ProductCoverSpace.proj1 {Ball} {IntervalSpace 0 1}) (CoverMap.const c.1))
+
+  \func driver : CoverMap (ProductCoverSpace Ball (IntervalSpace 0 1)) L (\lam s => flatForm (segment s) (inc s.1 - c.1 :: nil))
+    => contDiff-cover {RealValuedField} {ProductTopLModule (BanachTopLModule E) (BanachTopLModule E)} {BanachTopLModule L} {ProductCoverSpace Ball E} {0} {ProductCoverSpace.prod inc CoverMap.id} (form-radialDeriv.smooth-pairForm {RealValuedField} {BanachTopLModule E} {Ball} {inc} {BanachTopLModule L} flatForm 0) CoverMap.∘ pairs
+
+  \lemma driver-smooth (n : Nat) : IsContDiffAlong {_} {BanachTopLModule E} {BanachTopLModule L} {Ball} {IntervalSpace 0 1} n inc driver
+    => contDiff-along {_} {BanachTopLModule E} {RealTopLModule} {BanachTopLModule L} {Ball} {IntervalSpace 0 1} {n} {inc} (intervalInc 0 1) $
+        contDiff-comp {_} {ProductTopLModule (BanachTopLModule E) RealTopLModule} {ProductTopLModule (BanachTopLModule E) (BanachTopLModule E)} {BanachTopLModule L} {ProductCoverSpace Ball (IntervalSpace 0 1)} {ProductCoverSpace Ball E} {n}
+          {ProductCoverSpace.prod inc (intervalInc 0 1)} {ProductCoverSpace.prod inc CoverMap.id} pairs (pairs-smooth n) (form-radialDeriv.smooth-pairForm {RealValuedField} {BanachTopLModule E} {Ball} {inc} {BanachTopLModule L} flatForm n)
+
+  \func problem : DrivenEquation {L} {F} {y0} {r} A {Ball} driver \cowith
+    | driverNorm => formNorm * rho
+    | driverNorm>=0 => formNorm-rho>=0
+    | driver-bound s => direction-bound s.1 (segment s)
+    | driver-inside => form-inside
+    | driver-contracts => form-contracts
+
+  -- | The primitive of the flatForm.
+  \func primitive : CoverMap Ball (BallSpace {F} r y0) (\lam x => problem.value x IntRight)
+    => problem.value-cover IntRight
+
+  \lemma primitive-smooth : IsSmooth {RealValuedField} {BanachTopLModule E} {BanachTopLModule F} inc (\lam x => (primitive x).1)
+    => problem.value-smooth driver-smooth IntRight
+
+  -- | The solution for {x} consists of the values of the primitive on the segment from {c} to {x}.
+  \lemma value-radial (x : Ball) (s : IntervalSpace 0 1) : (problem.value x s).1 = (primitive (segment (x,s))).1
+    => \let | I => IntervalSpace 0 1
+            | U => BallSpace {F} r y0
+            | m : CoverMap I I (\lam t => (t.1 * s.1, (RealField.<=_*-positive t.2.1 s.2.1, RealField.<=_*_positive-left t.2.2 s.2.1 <=∘ =_<= ide-left <=∘ s.2.2)))
+                => CoverTransfer-univ {I} {RealTopLModule} {Total (ClosedInterval 0 1)} (\lam t => (t.1 * s.1, (RealField.<=_*-positive t.2.1 s.2.1, RealField.<=_*_positive-left t.2.2 s.2.1 <=∘ =_<= ide-left <=∘ s.2.2))) __.1
+                    (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple {RealNormed} {RealNormed} {I} (intervalInc 0 1) (CoverMap.const {_} {RealNormed} s.1))
+            | y => problem.value-path x CoverMap.∘ m
+            | a : E => inc x - c.1
+            | x' => segment (x,s)
+       \in \have | points (t : I) : segment (x, m t) = segment (x',t) => ext $ ext $ pmap (c.1 +) $ E.toRealModule.*c-assoc *> pmap (t.1 E.*r) (equation.abGroup : s.1 E.*r a = (c.1 + s.1 E.*r a) - c.1)
+                 | dr (t : I) : s.1 L.*r driver (x, m t) = driver (x',t)
+                   => inv (LinearMap.func-*c {form-radialDeriv.form-linear {RealValuedField} {BanachTopLModule E} {Ball} {inc} {BanachTopLModule L} flatForm (segment (x, m t))})
+                        *> pmap2 (\lam z (u : E) => flatForm z (u :: nil)) (points t) equation.abGroup
+                 | yd : HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) (\lam t => (y t).1) (\lam t => A.field (y t) (driver (x',t)))
+                   => transport (HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) _) (ext \lam t => inv (LinearMap.func-*c {A.field (y t)}) *> pmap (A.field (y t)) (dr t)) $
+                        hasDerivFun-scale {BanachTopLModule F} {0} {1} {0} {1} s.1 m (\lam t => idp) (problem.value-deriv x)
+          \in pmap (\lam z => (problem.value x z).1) (inv $ ext ide-left)
+                *> problem.solution-fromDeriv x' y (\case (InitialValueProblem.solution {problem.initialProblem} x).2 \with { | inP (eps,eps>0,h) => inP (eps, eps>0, \lam t => h (m t)) })
+                    (pmap (\lam z => (problem.value x z).1) (ext RealField.zro_*-left) *> problem.value-start x) yd IntRight
+
+  -- | The value of the primitive at {c}.
+  \lemma primitive-center : (primitive center).1 = y0
+    => pmap (\lam x => (primitive x).1) (inv $ convexBall-simplyConnected.radial-left {E} Qc rho>0 center) *> inv (value-radial center IntLeft) *> problem.value-start center
+
+  -- | The derivative of the primitive along the radius.
+  \lemma primitive-radialDeriv (x : Ball) : smoothDeriv {RealValuedField} {BanachTopLModule E} {BanachTopLModule F} inc-fatMap primitive-smooth x (inc x - c.1) = A.field (primitive x) (flatForm x (inc x - c.1 :: nil))
+    => \let | I => IntervalSpace 0 1
+            | X => BanachTopLModule E
+            | Y => BanachTopLModule F
+            | j => intervalInc 0 1
+            | IF : IsFatMap j => interval-fatMap RealAbGroup.zro<ide
+            | gms => segment-smooth {E} {Ball} {inc} (radius x) {c.1} {inc x - c.1} (\lam t => idp)
+            | gfs : IsSmooth {RealValuedField} {RealTopLModule} {Y} j (\lam t => (primitive (radius x t)).1)
+                => \lam n => contDiff-comp {_} {RealTopLModule} {X} {Y} {I} {Ball} {n} {j} {inc} (radius x) (gms n) (primitive-smooth n)
+            | d1 => hasDeriv->hasDerivFun {_} {Y} (fatMap-derivDense {RealValuedField} {RealTopLModule} IF) (isSmooth->hasDeriv {_} {RealTopLModule} {Y} {I} {j} gfs)
+            | d2 => transport (HasDerivFun {RealNearField} {Y} j __ (\lam t => A.field (problem.value x t) (driver (x,t)))) (ext \lam t => value-radial x t) (problem.value-deriv x)
+       \in pmap (\lam z => smoothDeriv {RealValuedField} {X} {Y} inc-fatMap primitive-smooth z (inc x - c.1)) (inv segment-right)
+            *> inv (smoothDeriv-comp {RealValuedField} {RealTopLModule} {X} {Y} {I} {Ball} {j} IF {inc} inc-fatMap (radius x) gms primitive-smooth gfs IntRight 1 *> pmap (smoothDeriv {RealValuedField} {X} {Y} inc-fatMap primitive-smooth (segment (x,IntRight))) (segment-smoothDeriv {E} {Ball} {inc} (radius x) (\lam t => idp) gms IntRight))
+            *> derivFun-unique {RealNearField} {Y} {I} {j} (interval-derivDense RealAbGroup.zro<ide) d1 d2 IntRight
+            *> pmap (\lam z => A.field (primitive x) (flatForm z (inc x - c.1 :: nil))) segment-right
+
+  -- | The primitive pulls the flatForm {FlatField.theta} back to the given flatForm.
+  \lemma primitive-form (x : Ball) (v : E) : formPullback {RealValuedField} {BanachTopLModule E} {BanachTopLModule F} inc-fatMap {ballInc {F} r y0} primitive primitive-smooth A.theta x (v :: nil) = flatForm x (v :: nil)
+    => flatForm-radial {E} {L} {Ball} {inc} inc-fatMap A.flatBracket (formPullback {RealValuedField} {BanachTopLModule E} {BanachTopLModule F} inc-fatMap {ballInc {F} r y0} primitive primitive-smooth A.theta) flatForm
+          (flatForm-pullback {RealValuedField} {BanachTopLModule E} {BanachTopLModule F} inc-fatMap {ballInc {F} r y0} ballInc-fatMap primitive primitive-smooth A.theta-flat) form-flat c.1
+          (\lam y => pmap (\lam u => A.theta (primitive y) (u :: nil)) (primitive-radialDeriv y) *> A.theta-field (primitive y) _)
+          {x} (radius x) (\lam t => idp) segment-right {A.bracketConst * (formNorm * rho)} (RatField.<=_*_positive_positive A.bracketConst>=0 formNorm-rho>=0) form-small
+          (\lam y a => A.bracket-bound _ a <=∘ ExUpperRealSemigroup.<=_* <=-refl (ExUpperRealSemigroup.<=_* (direction-bound x y) <=-refl)
+            <=∘ =_<= (inv ExUpperRealSemigroup.*-assoc *> pmap (ExUpperReal.* _) (ExUpperReal.*-rat A.bracketConst>=0 formNorm-rho>=0))) v
+}

@@ -1,0 +1,103 @@
+{- | The curves `t ↦ exp (t c)` in a real Banach algebra, which is not required to be commutative.
+ -
+ -   * {expQuot}: the sum of the series `x^n / (n + 1)!`. It satisfies `expQuot x * x = exp x - 1` ({expQuot-eq}).
+ -   * {expCurve-hasDeriv}, {expCurve-deriv}: the derivative of `t ↦ exp (t c)` is `c * exp (t c)`.
+ -     Indeed, `exp ((t + h) c) - exp (t c) = (exp (h c) - 1) * exp (t c) = h * (expQuot (h c) * c * exp (t c))`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Module
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.PowerSeries
+\import Analysis.Series
+\import Arith.Exp
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Combinatorics.Factorial
+\import Function.Meta
+\import Logic
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedRing
+\import Topology.TopRing.Real
+\open Monoid (pow)
+
+-- | The sum of the series `x^n / (n + 1)!`.
+\sfunc expQuot {A : RealBanachAlgebra} (x : A) : A
+  => powerSeriesSum-total (coef {A}) coef-conv x
+  \where {
+    \func coef {A : RealBanachAlgebra} (n : Nat) : A
+      => A.fromRat (exp.coef-Rat (suc n))
+
+    \lemma coef-conv {A : RealBanachAlgebra} : IsPowerSeriesConv (coef {A})
+      => \lam {a} a>=0 => series_<= (\lam n => ExUpperRealSemigroup.<=_* {_} {_} {ExUpperReal.fromRat (pow a n)} {ExUpperReal.fromRat (pow a n)} (bound n) ExUpperRealAbMonoid.<=-refl) (exp.ps-conv {A} a>=0)
+      \where
+        \lemma bound {A : RealBanachAlgebra} (n : Nat) : norm (coef {A} n) <= norm (A.fromRat (exp.coef-Rat n))
+          => \have fin>0 (k : Nat) : 0 < exp.coef-Rat k => RatField.finv>0 $ fromInt_< $ pos<pos fac>0
+             \in =_<= (A.norm_*q-ofPos $ <=-less $ fin>0 (suc n)) <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<=-rat.1 $ RatField.finv_<= (fromInt_< $ pos<pos fac>0) $ fromInt_<= $ pos<=pos $ transport (<= _) NatSemiring.ide-left $ NatSemiring.<=_*_positive-left {1} {suc n} {fac n} (suc<=suc zero<=_) zero<=_) <=-refl <=∘ =_<= (inv $ A.norm_*q-ofPos $ <=-less $ fin>0 n)
+  }
+
+\lemma expQuot-cover {A : RealBanachAlgebra} : CoverMap A A expQuot
+  => transportInv (CoverMap A A) (ext \lam x => \peval expQuot x) (powerSeriesSum-total-cover expQuot.coef-conv)
+
+\lemma expQuot-zro {A : RealBanachAlgebra} : expQuot 0 = {A} 1
+  => (\peval expQuot 0) *> A.limit-unique powerSeriesSum-total-isSum powerSeries-zero-sum *> pmap A.fromRat RatField.finv_ide *> A.ide_*q
+
+\lemma expQuot-eq {A : RealBanachAlgebra} (x : A) : expQuot x * x = exp x - 1
+  => \let | S (n : Nat) : A => A.fromRat (exp-1-coef n) * pow x n
+          | s : IsSeriesSum (\lam n => S (1 + n)) (exp x - 1 - partialSum S 1) => seriesSum-shift 1 (exp-1-coef.seriesSum x)
+     \in \have S0 : partialSum S 1 = 0 => partialSum_1 *> pmap (* 1) A.fromRat_zro *> A.zro_*-left
+         \in A.limit-unique
+              (transport (IsSeriesSum __ _) (ext \lam k => *-assoc) $ seriesSum-rmul (transportInv (IsSeriesSum _) (\peval expQuot x) powerSeriesSum-total-isSum) x)
+              (transport (IsSeriesSum _) (pmap (exp x - 1 -) S0 *> pmap (_ +) A.negative_zro *> A.zro-right) s)
+
+-- | The curve `t ↦ exp (t c)` along {i}.
+\func expCurve {A : RealBanachAlgebra} (c : A) {S : CoverSpace} (i : CoverMap S (BanachTopLModule RealRealBanachAlgebra)) (x : S) : A
+  => exp (i x A.*r c)
+  \where {
+    \func quot {A : RealBanachAlgebra} (c : A) {S : CoverSpace} (i : CoverMap S (BanachTopLModule RealRealBanachAlgebra)) (s : DerivSpace {RealNearField} {BanachTopLModule RealRealBanachAlgebra} i) : A
+      => s.1.2.2.2 A.*r (expQuot ((s.1.2.2.1 * s.1.2.2.2) A.*r c) * (c * expCurve c i s.1.1))
+
+    \lemma quot-cover {A : RealBanachAlgebra} (c : A) {S : CoverSpace} (i : CoverMap S (BanachTopLModule RealRealBanachAlgebra)) : CoverMap (DerivSpace {RealNearField} {BanachTopLModule RealRealBanachAlgebra} i) A (quot c i)
+      => \let | X => BanachTopLModule RealRealBanachAlgebra
+              | pa => DerivSpace.proj-a {RealNearField} {X} i
+              | D => DerivSpace {RealNearField} {X} i
+              | scal (r : CoverMap D X) : CoverMap D A (\lam t => r t A.*r c) => A.*r-cover CoverMap.∘ ProductCoverSpace.tuple r (CoverMap.const c)
+              | mul (f g : CoverMap D A) : CoverMap D A (\lam t => f t * g t) => *-locally-uniform CoverMap.∘ ProductCoverSpace.tuple f g
+         \in A.*r-cover CoverMap.∘ ProductCoverSpace.tuple pa (mul (expQuot-cover CoverMap.∘ scal (RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple (DerivSpace.proj-h {RealNearField} {X} i) pa))
+              (mul (CoverMap.const c) (expMap CoverMap.∘ scal (i CoverMap.∘ DerivSpace.proj-x {RealNearField} {X} i))))
+
+    \lemma quot-char {A : RealBanachAlgebra} (c : A) {S : CoverSpace} (i : CoverMap S (BanachTopLModule RealRealBanachAlgebra)) : IsDerivQuot {RealNearField} {BanachTopLModule RealRealBanachAlgebra} {BanachTopLModule A} i (expCurve c i) (quot c i)
+      => \lam ((x,(y,(h,a))),p) =>
+          \let | T => A.toRealModule
+               | r : Real => h * a
+               | X => r A.*r c
+               | w => expCurve c i x
+               | comm : X * (i x A.*r c) = (i x A.*r c) * X => inv A.*r-comm-left *> pmap (r A.*r) (inv A.*r-comm-right) *> inv T.*c-assoc *> pmap (A.*r _) RealField.*-comm *> T.*c-assoc *> pmap (i x A.*r) A.*r-comm-right *> A.*r-comm-left
+               | e : i y = i x + r => p *> pmap (i x +) RealBanachAlgebra_*r
+          \in inv T.*c-assoc *> A.*r-comm-right *> pmap (expQuot X *) A.*r-comm-left *> inv *-assoc *> pmap (* w) (expQuot-eq X) *> A.rdistr_- *> pmap2 (-) (inv (exp_+-noncomm comm) *> pmap exp (+-comm *> inv (pmap (A.*r c) e *> T.*c-rdistr))) A.ide-left
+  }
+
+\lemma expCurve-hasDeriv {A : RealBanachAlgebra} (c : A) {S : CoverSpace} (i : CoverMap S (BanachTopLModule RealRealBanachAlgebra)) : HasDeriv {RealNearField} {BanachTopLModule RealRealBanachAlgebra} {BanachTopLModule A} i (expCurve c i)
+  => inP (expCurve.quot-cover c i, expCurve.quot-char c i)
+
+\lemma expCurve-deriv {A : RealBanachAlgebra} (c : A) {S : CoverSpace} {i : CoverMap S (BanachTopLModule RealRealBanachAlgebra)} (D : IsDerivDense {RealNearField} {BanachTopLModule RealRealBanachAlgebra} i)
+                      (d : HasDeriv {RealNearField} {BanachTopLModule RealRealBanachAlgebra} {BanachTopLModule A} i (expCurve c i)) (x : S) (a : Real)
+  : deriv {RealNearField} {BanachTopLModule RealRealBanachAlgebra} {BanachTopLModule A} D (expCurve c i) d x a = a A.*r (c * expCurve c i x)
+  => deriv-char {RealNearField} {BanachTopLModule RealRealBanachAlgebra} {BanachTopLModule A} D d (expCurve.quot-cover c i) (expCurve.quot-char c i) x a
+      *> pmap (a A.*r) (pmap (* _) (pmap (\lam (r : Real) => expQuot (r A.*r c)) RealField.zro_*-left *> pmap expQuot A.toRealModule.*c_zro-left *> expQuot-zro) *> A.ide-left)

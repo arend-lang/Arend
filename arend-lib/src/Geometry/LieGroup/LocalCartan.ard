@@ -1,0 +1,327 @@
+{- | Flat forms with values in the Lie algebra of a Lie group are locally Darboux derivatives.
+ -
+ -   Let {H} be a Lie group with a Banach model {F}, and let {M} be a manifold with a convex Banach model.
+ -   * {IdeChart}: a chart around `1` and the corresponding coordinates on the Lie algebra.
+ -   * {CartanChart}: such a chart with a ball in which the Maurer–Cartan form has a smooth family of inverses ({FlatField}). It always exists ({cartanChart-exists}).
+ -   * {SmallFlatForm}: a flat form on {M} which is small on a coordinate ball. Then {SmallFlatForm.solution} is a smooth map from this ball to {H}
+ -     such that the pullback of the Maurer–Cartan form is the given form ({SmallFlatForm.solution-form}) and the centre is sent to `1` ({SmallFlatForm.solution-centre}).
+ -   * {smallForm-bound}: the conditions on the size of a form hold for all sufficiently small forms.
+ -   * {flat-chartForm}: the expression of a flat form in a chart is flat.
+ -}
+
+\import Algebra.Lie.LieAlgebra
+\import Algebra.Meta
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.DerivativeBound
+\import Analysis.Calculus.FlatForm
+\import Analysis.Calculus.LinearFieldODE
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Form.Restrict
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Derivative
+\import Geometry.Manifold.Form.Diagonal
+\import Geometry.Manifold.Form.Pullback
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Product
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Tangent.Open
+\import Geometry.Manifold.Tangent.Product
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.TopModule
+\import Topology.TopModule.LieAlgebra
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Set
+
+-- | The expression of a flat form in a chart is flat.
+\lemma flat-chartForm {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {L : TopLieAlgebra { | R => K }} {w : ManifoldForm M 1 L} (wf : IsFlat w) {c : Chart B M} (ca : M.atlas c)
+                      {S : CoverSpace} {j : CoverMap S B.Space} (F : IsFatMap j) (e : CoverMap S (OpenCoverSpace c.dom-open)) (p : \Pi (s : S) -> j s = c.coord (e s))
+                      {Y : HausdorffTopLModule K} (T : LinearMap L Y) (Tc : CoverMap L Y T) (br : BilinearMap Y Y Y) (Tb : \Pi (a b : L) -> br (T a) (T b) = T (L.bracket a b))
+  : IsFlatForm F br (formMap T Tc (formRestrict e p (chartForm w ca)))
+  => \lam s u v =>
+      \let | y => e s
+           | V => tangentVector ca y.2
+      \in pmap2 (+) (extDeriv-map F T Tc (formRestrict e p (chartForm w ca)) s (u :: v :: nil) *> pmap T (extDeriv-restrict c.coord-fatMap F e p (chartForm w ca) s (u :: v :: nil) *> inv (manifoldDeriv-chart w ca y (u :: v :: nil))))
+                    (Tb (w y.1 (V u :: nil)) (w y.1 (V v :: nil)))
+            *> inv T.func-+ *> pmap T (wf y.1 (V u) (V v)) *> LinearMap.func-zro {T}
+
+-- | A chart of a Lie group around `1`.
+\record IdeChart {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} (H : LieGroup (banachModel F Qf)) {
+  | chart : Chart (banachModel F Qf) H
+  | chart-atlas : H.atlas chart
+  | chart-ide : chart.dom 1
+
+  \func origin : F => chart.coord (1,chart-ide)
+
+  -- | The coordinates on the Lie algebra.
+  \func algCoord : LinearMap (LieTangent H) (BanachTopLModule F) => tangentCoord {_} {banachModel F Qf} {H} {1} {chart} chart-atlas chart-ide
+
+  \func algVector : LinearMap (BanachTopLModule F) (LieTangent H) => tangentVector-linear {_} {banachModel F Qf} {H} {1} {chart} chart-atlas chart-ide
+
+  \lemma algCoord-cover : CoverMap (LieTangent H) (BanachTopLModule F) algCoord
+    => linearMap-cover {RealValuedField} {LieTangent H} {BanachTopLModule F} algCoord (tangentCoord-cont {_} {banachModel F Qf} {H} {1} {chart} chart-atlas chart-ide)
+
+  \lemma algVector-cover : CoverMap (BanachTopLModule F) (LieTangent H) algVector
+    => linearMap-cover {RealValuedField} {BanachTopLModule F} {LieTangent H} algVector (tangentVector-cont {_} {banachModel F Qf} {H} {1} {chart} chart-atlas chart-ide)
+
+  \lemma vector-coord (a : LieTangent H) : algVector (algCoord a) = a
+    => QEquiv.ret_f {tangentCoord-equiv {_} {banachModel F Qf} {H} {1} {chart} chart-atlas chart-ide} a
+
+  \lemma coord-vector (a : F) : algCoord (algVector a) = a
+    => QEquiv.f_sec {tangentCoord-equiv {_} {banachModel F Qf} {H} {1} {chart} chart-atlas chart-ide} a
+}
+
+-- | A chart around `1` in which the Maurer–Cartan form has a smooth family of inverses on a ball.
+\record CartanChart \extends IdeChart {
+  | radius : Rat
+  -- | The inverse of the chart on a ball.
+  | point : CoverMap (BallSpace {F} radius origin) (OpenCoverSpace chart.dom-open)
+  | point-coord (y : BallSpace {F} radius origin) : y.1 = chart.coord (point y)
+  | below : Set H
+  | below-open : isOpen below
+  | below-chart : below <=< chart.dom
+  | point-below (y : BallSpace {F} radius origin) : below (point y).1
+  | flatField : FlatField F F origin radius {
+    | theta => formMap {RealValuedField} {BanachTopLModule F} {BallSpace {F} radius origin} {ballInc {F} radius origin} {1} {LieTangent H} {BanachTopLModule F} algCoord algCoord-cover
+                (formRestrict {RealValuedField} {BanachTopLModule F} {OpenCoverSpace chart.dom-open} {BallSpace {F} radius origin} {chart.coord} {ballInc {F} radius origin} point point-coord
+                  (chartForm {_} {banachModel F Qf} {H} {1} {LieTangent H} (maurerCartan H) {chart} chart-atlas))
+  }
+  | bracket-coord (a b : LieTangent H) : flatField.flatBracket (algCoord a) (algCoord b) = algCoord (lieBracket {_} {banachModel F Qf} {H} a b)
+}
+
+-- | Every chart around `1` gives a {CartanChart}.
+\lemma cartanChart-exists {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {H : LieGroup (banachModel F Qf)} (C : IdeChart {F} {Q} {Qf} H) : ∃ (CartanChart { | IdeChart => C })
+  => \case open-below-point C.chart.dom-open C.chart-ide \with {
+    | inP (T,To,w,T1) => \case (SmoothMap.cover {swapMul {F} {Q} {Qf} H}).func-cont To {(1,1)} (transportInv T H.ide-left T1) \with {
+      | inP (U,Uo,U1,U',U'o,U'1,UT) =>
+        \let | W => U ∧ U'
+             | Wo : isOpen W => open-inter Uo U'o
+             | h {x y : H} (Wx : W x) (Wy : W y) : T (SmoothMap.cover {swapMul {F} {Q} {Qf} H} (x,y)) => UT Wx.1 Wy.2
+             | c => C.chart
+             | Ao : isOpen (c.dom ∧ W) => open-inter c.dom-open Wo
+             | c' : Chart (banachModel F Qf) H => chartRestrict c Ao meet-left
+             | V => fullInverse.fullImage {F} {Q} {Qf} c' H.without-boundary
+             | Vo : isOpen V => fullInverse.fullImage-open {F} {Q} {Qf} c' H.without-boundary
+             | one : Total (c.dom ∧ W) => (1, (C.chart-ide, (U1,U'1)))
+        \in \case dist_open.1 Vo (fullInverse.fullImage-coord {F} {Q} {Qf} c' H.without-boundary one) \with {
+          | inP (r,r>0,rV) =>
+            \let | X => BanachTopLModule F
+                 | S => OpenCoverSpace Ao
+                 | i => c.over Ao meet-left
+                 | Fi : IsFatMap i => openInc-fatMap c.dom-open c.coord-fatMap Ao meet-left
+                 | s => diagonalForm.localMap-smooth {RealValuedField} {banachModel F Qf} {banachModel F Qf} {H} {H} (swapMul {F} {Q} {Qf} H) {c} C.chart-atlas {c} C.chart-atlas To w Wo (\lam {x} {y} => h {x} {y})
+                 | pt : CoverMap (BallSpace {F} r C.origin) S (\lam y => c'.fromModel ((y.1, H.without-boundary y.1), rV y.2)) => fullInverse {F} {Q} {Qf} c' H.without-boundary CoverMap.∘ openCover-inclusion {F} OBall-open Vo rV
+                 | pt-coord (y : BallSpace {F} r C.origin) : y.1 = i (pt y) => inv $ fullInverse.inverse-coord {F} {Q} {Qf} c' H.without-boundary (y.1, rV y.2)
+                 | A (y : BallSpace {F} r C.origin) : LinearMap X X => smoothDeriv {RealValuedField} {X} {X} Fi (smooth-fix1 {RealValuedField} {X} {X} {X} {S} {S} {i} {i} s (pt y)) one
+                 | A-smooth : IsSmooth {RealValuedField} {ProductTopLModule X X} {X} {ProductCoverSpace (BallSpace {F} r C.origin) F} (ProductCoverSpace.prod (ballInc {F} r C.origin) CoverMap.id) (\lam z => A z.1 z.2)
+                     => \lam n =>
+                      \let | XX => ProductTopLModule X X
+                           | S' => BallSpace {F} r C.origin
+                           | P => ProductCoverSpace S' F
+                           | jj : CoverMap P XX => ProductCoverSpace.prod (ballInc {F} r C.origin) CoverMap.id
+                      \in contDiff-comp {RealValuedField} {XX} {ProductTopLModule X XX} {X} {P} {ProductCoverSpace S (ProductCoverSpace X S)} {n} {jj} {ProductCoverSpace.prod i (ProductCoverSpace.prod CoverMap.id i)}
+                            (ProductCoverSpace.tuple {S} {ProductCoverSpace X S} {P} (CoverMap.const {P} {S} one) (ProductCoverSpace.tuple {X} {S} {P} (ProductCoverSpace.proj2 {S'} {F}) (pt CoverMap.∘ ProductCoverSpace.proj1 {S'} {F})))
+                            (contDiff-pair {_} {XX} {X} {XX} {P} {n} {jj} (contDiff-const {_} {XX} {X} {P} {n} {jj} (i one)) $
+                              contDiff-ext {_} {XX} {XX} {P} {n} {jj} (\lam z => ext (idp, pt-coord z.1)) $
+                                contDiff-inc {_} {XX} {XX} {P} {n} {jj} (\new LinearMap { | func z => (z.2,z.1) | func-+ => idp | func-*c => idp }) (ProductCoverSpace.tuple {X} {X} {XX} (ProductCoverSpace.proj2 {X} {X}) (ProductCoverSpace.proj1 {X} {X})))
+                            (smooth-partial {RealValuedField} {X} {X} {X} Fi Fi s n)
+                 | L => LieGroupAlgebra H
+                 | br : BilinearMap X X X => \new BilinearMap {
+                   | func u v => C.algCoord (lieBracket {_} {banachModel F Qf} {H} (C.algVector u) (C.algVector v))
+                   | linear-left {v} => LinearMap.compose {_} {X} {L} {X} C.algCoord $ LinearMap.compose {_} {X} {L} {L} (L.bracket-bilinear.linear-left {C.algVector v}) C.algVector
+                   | linear-right {u} => LinearMap.compose {_} {X} {L} {X} C.algCoord $ LinearMap.compose {_} {X} {L} {L} (L.bracket-bilinear.linear-right {C.algVector u}) C.algVector
+                 }
+                 | br-cover : CoverMap (ProductCoverSpace X X) X (\lam z => br z.1 z.2) => C.algCoord-cover CoverMap.∘ L.bracket-cover CoverMap.∘ ProductCoverSpace.prod C.algVector-cover C.algVector-cover
+                 | br-coord (a b : LieTangent H) : br (C.algCoord a) (C.algCoord b) = C.algCoord (lieBracket {_} {banachModel F Qf} {H} a b) => pmap2 (\lam a b => C.algCoord (lieBracket {_} {banachModel F Qf} {H} a b)) (C.vector-coord a) (C.vector-coord b)
+            \in \case linearField-shrink {F} {F} {C.origin} {r} r>0 A A-smooth, F.cauchy-cover (bilinear-locally-bounded {F} {F} {F} {F} (\lam _ => br) (br-cover CoverMap.∘ ProductCoverSpace.proj2)) 0 \with {
+              | inP (r',r'<=r,B,BA), inP (_, inP (N,N>0,bN), V0) => 
+                \let | sub => ballSub {F} {r'} {r} r'<=r {C.origin}
+                     | pt' : CoverMap (BallSpace {F} r' C.origin) (OpenCoverSpace c.dom-open) => openCover-inclusion Ao c.dom-open meet-left CoverMap.∘ pt CoverMap.∘ sub
+                \in inP \new CartanChart {
+                  | IdeChart => C
+                  | radius => r'
+                  | point => pt'
+                  | point-coord y => pt-coord (sub y)
+                  | below => T
+                  | below-open => To
+                  | below-chart => w
+                  | point-below y => transport T H.ide-right $ h {1} {(pt (sub y)).1} one.2.2 (pt (sub y)).2.2
+                  | flatField => \new FlatField {
+                    | LinearField => B
+                    | flatBracket => br
+                    | bracketConst => N
+                    | bracketConst>=0 => <=-less N>0
+                    | bracket-bound a b => bN V0 a b
+                    | theta-flat => flat-chartForm {RealValuedField} {banachModel F Qf} {H} {L} {maurerCartan H} maurerCartan-flat {c} C.chart-atlas {BallSpace {F} r' C.origin} {ballInc {F} r' C.origin} ballInc-fatMap pt' (\lam y => pt-coord (sub y)) {X} C.algCoord C.algCoord-cover br br-coord
+                    | theta-field y a =>
+                      \let | g => pt (sub y)
+                           | f => swapMul {F} {Q} {Qf} H
+                      \in pmap C.algCoord (maurerCartan-theta {_} {banachModel F Qf} {H} {g.1} {tangentVector C.chart-atlas g.2.1 (B.field y a) :: nil}
+                            *> pmap (thetaMap {_} {banachModel F Qf} {H} g.1) (pmap (tangentVector {_} {banachModel F Qf} {H} C.chart-atlas g.2.1) (BA y a)
+                                *> inv (diagonalForm.partial-value {RealValuedField} {banachModel F Qf} {banachModel F Qf} {H} {H} f {c} C.chart-atlas {c} C.chart-atlas To w Wo (\lam {x} {y} => h {x} {y}) one g H.ide-right g.2.1 a)
+                                *> tangentMapTo-ext {_} {_} {_} {H} {H} {smoothMap-fix1 f g.1} {leftMul g.1} (\lam _ => idp))
+                            *> QEquiv.f_sec {theta-equiv {_} {banachModel F Qf} {H} g.1} (C.algVector a)) *> C.coord-vector a
+                  }
+                  | bracket-coord => br-coord
+                }
+            }
+        }
+    }
+  }
+  \where {
+    -- | The map `(x,g) ↦ g * x`.
+    \func swapMul {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} (H : LieGroup (banachModel F Qf)) : SmoothMap (ProductManifold H H) H
+      => \let B => banachModel F Qf \in smoothMul {_} {ProductModel B B} {B} {ProductManifold H H} {H} (productManifold-proj2 {_} {B} {B} {H} {H}) (productManifold-proj1 {_} {B} {B} {H} {H})
+  }
+
+-- | A flat form on a manifold with a convex model which is small on a coordinate ball.
+\record SmallFlatForm {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                      {H : LieGroup (banachModel F Q'f)} (C : CartanChart {F} {Q'} {Q'f} H) {M : Manifold (banachModel E Qf)} (w : ManifoldForm M 1 (LieTangent H)) {
+  | form-flat : IsFlat {_} {banachModel E Qf} {M} {LieGroupAlgebra H} w
+  | domChart : Chart (banachModel E Qf) M
+  | domChart-atlas : M.atlas domChart
+  | ballCentre : Total Q
+  | ballRadius : Rat
+  | ballRadius>0 : 0 < ballRadius
+  | ball-image : IsCoordBall {E} {Q} {Qf} domChart ballCentre ballRadius
+  | formNorm : Rat
+  | formNorm>=0 : 0 <= formNorm
+  | form-bound (z : RelativeBallSpace {E} ballCentre ballRadius) (v : E)
+    : norm {F} (C.algCoord (chartForm w domChart-atlas (ballPoint {E} {Q} {Qf} domChart ballCentre ballRadius ball-image z) (v :: nil))) <= ExUpperReal.fromRat formNorm ExUpperReal.* norm {E} v
+  | form-inside : C.flatField.fieldConst * (formNorm * ballRadius) < C.radius
+  | form-contracts : C.flatField.fieldConst * (formNorm * ballRadius) < 1
+  | form-small : C.flatField.bracketConst * (formNorm * ballRadius) < 1
+
+  \func Ball : Set M => coordBall {E} {Q} {Qf} domChart ballCentre ballRadius
+
+  \lemma ball-open : isOpen Ball => coordBall-open {E} {Q} {Qf} domChart ballCentre ballRadius
+
+  \func ballInv : CoverMap (RelativeBallSpace {E} ballCentre ballRadius) (OpenCoverSpace domChart.dom-open)
+    => ballPoint {E} {Q} {Qf} domChart ballCentre ballRadius ball-image
+
+  \func flatPrimitive : FlatPrimitive {F} {F} {C.origin} {C.radius} C.flatField {E} {Q} Qc Qf ballCentre ballRadius \cowith
+    | rho>0 => ballRadius>0
+    | flatForm => formMap {RealValuedField} {BanachTopLModule E} {RelativeBallSpace {E} ballCentre ballRadius} {relativeBallInc {E} ballCentre ballRadius} {1} {LieTangent H} {BanachTopLModule F} C.algCoord C.algCoord-cover
+                    (formRestrict {RealValuedField} {BanachTopLModule E} {_} {_} {domChart.coord} {relativeBallInc {E} ballCentre ballRadius} ballInv (ballPoint-coord {E} {Q} {Qf} domChart ballCentre ballRadius ball-image) (chartForm w domChart-atlas))
+    | form-flat => flat-chartForm {RealValuedField} {banachModel E Qf} {M} {LieGroupAlgebra H} {w} form-flat domChart-atlas {_} {relativeBallInc {E} ballCentre ballRadius} (relativeBallInc-fatMap Qf) ballInv (ballPoint-coord {E} {Q} {Qf} domChart ballCentre ballRadius ball-image) {BanachTopLModule F} C.algCoord C.algCoord-cover C.flatField.flatBracket C.bracket-coord
+    | formNorm => formNorm
+    | formNorm>=0 => formNorm>=0
+    | form-bound => form-bound
+    | form-inside => form-inside
+    | form-contracts => form-contracts
+    | form-small => form-small
+
+  \func solutionCover : CoverMap (OpenCoverSpace ball-open) H
+    => OpenCoverSpace.func C.chart.dom-open CoverMap.∘ C.point CoverMap.∘ flatPrimitive.primitive CoverMap.∘ ballCoord {E} {Q} {Qf} domChart ballCentre ballRadius
+
+  -- | The solution as a smooth map.
+  \func solution : SmoothMap (OpenManifold M ball-open) H \cowith
+    | cover => solutionCover
+    | smooth {c1} {d1} c1a d1a =>
+      \let | N => OpenManifold M ball-open
+           | c' => OpenManifold.openChart ball-open domChart
+           | c'a : N.atlas c' => openChart-atlas ball-open domChart-atlas
+           | q => ballCoord {E} {Q} {Qf} domChart ballCentre ballRadius
+           | c'd {x : N} : c'.dom x => (x.2.1, x.2)
+           | No : isOpen {N} top => open-top {N}
+           | r : CoverMap (OpenCoverSpace {N} No) (RelativeBallSpace {E} ballCentre ballRadius) => q CoverMap.∘ OpenCoverSpace.func {N} No
+      \in \have patch : IsSmoothPatch {RealValuedField} {banachModel E Qf} {banachModel F Q'f} (banachModel E Qf) (banachModel F Q'f) {N} {H} solutionCover c1 d1 top
+                  => inP (No, c', N.atlas-compatible {c1} {c'} c1a c'a, C.chart, H.atlas-compatible {C.chart} {d1} C.chart-atlas d1a, \lam {x} _ => c'd {x}, C.below, C.below-chart, \lam {x} _ => C.point-below (flatPrimitive.primitive (q x)), \lam n =>
+                          contDiff-ext {_} {BanachTopLModule E} {BanachTopLModule F} {OpenCoverSpace {N} No} {n} {c'.over No \lam {x} _ => c'd {x}} (\lam x => C.point-coord (flatPrimitive.primitive (r x))) $
+                            contDiff-pullback {_} {BanachTopLModule E} {BanachTopLModule F} {RelativeBallSpace {E} ballCentre ballRadius} {OpenCoverSpace {N} No} {n} {relativeBallInc {E} ballCentre ballRadius} {c'.over No \lam {x} _ => c'd {x}} r (\lam _ => idp) {\lam z => (flatPrimitive.primitive z).1} (flatPrimitive.primitive-smooth n))
+          \in smoothIn-locally {RealValuedField} {banachModel E Qf} {banachModel F Q'f} {banachModel E Qf} {banachModel F Q'f} {N} {H} {solutionCover} {c1} {d1} $ top-cauchy {N} patch
+
+  -- | The Darboux derivative of the solution is the restriction of the form.
+  \lemma solution-form (x : OpenManifold M ball-open) (v : TangentSpace (OpenManifold M ball-open) x)
+    : darboux solution x (v :: nil) = w x.1 (tangentMap (openManifold-inc M ball-open) x v :: nil)
+    => \let | N => OpenManifold M ball-open
+            | X => BanachTopLModule E
+            | Y => BanachTopLModule F
+            | c' => OpenManifold.openChart ball-open domChart
+            | c'a : N.atlas c' => openChart-atlas ball-open domChart-atlas
+            | cx : c'.dom x => (x.2.1, x.2)
+            | q => ballCoord {E} {Q} {Qf} domChart ballCentre ballRadius
+            | u => tangentCoord {_} {banachModel E Qf} {N} {x} {c'} c'a cx v
+            | y => flatPrimitive.primitive (q x)
+            | Ao => open-inter {N} c'.dom-open (solutionCover.func-cont C.below-open)
+            | j => c'.over Ao meet-left
+            | G : IsFatMap j => openInc-fatMap {X} {N} {c'.dom} c'.dom-open c'.coord-fatMap Ao meet-left
+            | e : CoverMap (OpenCoverSpace {N} Ao) (RelativeBallSpace {E} ballCentre ballRadius) => q CoverMap.∘ OpenCoverSpace.func {N} Ao
+            | x' : OpenCoverSpace {N} Ao => (x, (cx, C.point-below y))
+            | ss => solution.smooth {c'} {C.chart} c'a C.chart-atlas
+            | a => smoothInDeriv c' C.chart solutionCover ss C.below-open C.below-chart cx (C.point-below y) u
+            | ps : IsSmooth {_} {X} {Y} j (\lam z => (flatPrimitive.primitive (e z)).1) => \lam n => contDiff-pullback {_} {X} {Y} {_} {_} {n} {relativeBallInc {E} ballCentre ballRadius} {j} e (\lam _ => idp) {\lam z => (flatPrimitive.primitive z).1} (flatPrimitive.primitive-smooth n)
+       \in \have | aq : a = smoothDeriv {_} {X} {Y} flatPrimitive.inc-fatMap flatPrimitive.primitive-smooth (q x) u
+                   => smoothDeriv-ext {_} {X} {Y} G (\lam z => inv $ C.point-coord (flatPrimitive.primitive (e z))) (\lam n => ss C.below-open C.below-chart n) ps x' u
+                        *> smoothDeriv-pullback {_} {X} {Y} flatPrimitive.inc-fatMap G e (\lam _ => idp) flatPrimitive.primitive-smooth ps x' u
+                 | l : darboux solution x (v :: nil) = chartForm (maurerCartan H) C.chart-atlas (C.point y) (a :: nil)
+                   => inv (chartExpr-coord {_} {banachModel E Qf} {N} (darboux solution) {c'} c'a {x} cx (v :: nil)) *> manifoldPullback-chart solution (maurerCartan H) {c'} c'a {C.chart} C.chart-atlas C.below-open C.below-chart x' (u :: nil)
+                 | r : w x.1 (tangentMap (openManifold-inc M ball-open) x v :: nil) = chartForm w domChart-atlas (ballInv (q x)) (u :: nil)
+                   => pmap (\lam v => w x.1 (tangentMap (openManifold-inc M ball-open) x v :: nil)) (inv $ QEquiv.ret_f {tangentCoord-equiv {_} {banachModel E Qf} {N} {x} {c'} c'a cx} v)
+                        *> pmap (\lam v => w x.1 (v :: nil)) (tangentOpen-vector ball-open x domChart-atlas x.2.1 u)
+                        *> pmap (\lam z => chartForm w domChart-atlas z (u :: nil)) (inv $ domChart.from-to {x.1,x.2.1})
+          \in l *> inv (C.vector-coord _) *> pmap C.algVector (pmap (\lam a => C.algCoord (chartForm (maurerCartan H) C.chart-atlas (C.point y) (a :: nil))) aq *> flatPrimitive.primitive-form (q x) u) *> C.vector-coord _ *> inv r
+
+  -- | The value of the solution at the centre of the ball.
+  \lemma solution-centre (x : OpenManifold M ball-open) (p : domChart.coord (x.1,x.2.1) = ballCentre.1) : solution.cover x = 1
+    => pmap __.1 $ C.chart.coord-inj {C.point (flatPrimitive.primitive (ballCoord {E} {Q} {Qf} domChart ballCentre ballRadius x))} {1,C.chart-ide} $
+        inv (C.point-coord _) *> pmap (\lam z => (flatPrimitive.primitive z).1) (ext (ext p) : ballCoord {E} {Q} {Qf} domChart ballCentre ballRadius x = flatPrimitive.center) *> flatPrimitive.primitive-center
+}
+
+-- | Conditions on the size of a form in {SmallFlatForm} hold for all sufficiently small numbers.
+\lemma smallForm-bound {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {H : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} H)
+  : ∃ (k : Rat) (0 < k) ∀ {t : Rat} (0 <= t) (t < k) (\Sigma (C.flatField.fieldConst * t < C.radius) (C.flatField.fieldConst * t < 1) (C.flatField.bracketConst * t < 1))
+  => \let | A => C.flatField
+          | b => A.bracketConst + 1
+          | k => RatField.finv A.fieldConst * (C.radius ∧ 1) ∧ RatField.finv b
+     \in \have | a>0 => A.fieldConst>0
+               | b>0 : 0 < b => linarith A.bracketConst>=0
+               | m>0 : 0 < C.radius ∧ 1 => <_meet-univ A.radius>0 RatField.zro<ide
+               | ak : A.fieldConst * (RatField.finv A.fieldConst * (C.radius ∧ 1)) = C.radius ∧ 1 => inv *-assoc *> pmap (* _) (RatField.finv-right $ RatField.>_/= a>0) *> ide-left
+         \in inP (k, <_meet-univ (RatField.<_*_positive_positive (RatField.finv>0 a>0) m>0) (RatField.finv>0 b>0), \lam {t} t>=0 tk =>
+              \have | at : A.fieldConst * t < C.radius ∧ 1 => transport (_ <) ak $ RatField.<_*_positive-right a>0 (tk <∘l meet-left)
+                    | bt : b * t < 1 => transport (_ <) (RatField.finv-right $ RatField.>_/= b>0) $ RatField.<_*_positive-right b>0 (tk <∘l meet-right)
+              \in (at <∘l meet-left, at <∘l meet-right, linarith (transport (< 1) (RatField.rdistr *> pmap (_ +) ide-left) bt)))

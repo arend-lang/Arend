@@ -1,0 +1,92 @@
+{- | Lie's second theorem.
+ -
+ -   Let {G} be a simply connected Lie group with dense points, and let {H} be a Lie group. Both groups have Banach models, and the region of the model of {G} is convex.
+ -
+ -   * {homDeriv-exists}: every continuous homomorphism `φ` from the Lie algebra of {G} to the Lie algebra of {H} is the derivative of a smooth homomorphism `G -> H`.
+ -     Indeed, the form `φ ∘ θ_G` is flat, so {cartan-exists} gives a map {f} such that `f^*θ_H = φ ∘ θ_G` and `f 1 = 1`.
+ -     The maps `g ↦ f (a * g)` and `g ↦ f a * f g` are primitives of this form because `θ_G` and `θ_H` are left invariant, and they are equal at `1`.
+ -   * {lieSecond}: the map which sends a homomorphism to its derivative is an equivalence.
+ -   * {homDeriv-inverse}: homomorphisms are mutually inverse if their derivatives are.
+ -   * {lieGroup-iso}: simply connected Lie groups with isomorphic Lie algebras are isomorphic.
+ -}
+
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Derivative.CoverDerivative
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.Cartan
+\import Geometry.LieGroup.Flat
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.Uniqueness
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Form
+\import Geometry.Manifold.Form.Map
+\import Geometry.Manifold.Form.Pullback
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Connected
+\import Topology.FatSet
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.TopModule.LieAlgebra
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+
+-- | The derivative of a homomorphism as a continuous homomorphism of Lie algebras.
+\func homDeriv-topHom {K : NearTopField} {B B' : ManifoldModel K} {G : LieGroup {K} B} {H : LieGroup {K} B'} (f : LieGroupHom G H) : TopLieAlgebraHom {K} (LieGroupAlgebra G) (LieGroupAlgebra H) \cowith
+  | LieAlgebraHom => LieGroupAlgebraHom f
+  | linear-cover => homDeriv-cover f
+
+\lemma homDeriv-exists {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                       {G : LieGroup (banachModel E Qf)} (Gs : IsSimplyConnected G) (Gd : G.HasDensePoints) {H : LieGroup (banachModel F Q'f)} (T : TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra G) (LieGroupAlgebra H))
+  : ∃ (f : LieGroupHom G H) (\Pi (a : LieTangent G) -> homDeriv f a = T.linear a)
+  => \let | th => maurerCartan G
+          | w => manifoldMap {_} {banachModel E Qf} {G} {1} {LieTangent G} {LieTangent {_} {banachModel F Q'f} H} T.linear T.linear-cover th
+          | wf : IsFlat {_} {banachModel E Qf} {G} {LieGroupAlgebra H} w => flat-map {_} {banachModel E Qf} {G} {LieGroupAlgebra G} {LieGroupAlgebra H} T T.linear-cover {th} maurerCartan-flat
+     \in \case cartan-exists {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} Gs Gd {H} {w} wf 1 1 \with {
+       | inP (f,f1,p) =>
+         \let | wl (a : G) : manifoldPullback (leftMul a) w = w => pmap (manifoldMap {_} {banachModel E Qf} {G} {1} {LieTangent G} {LieTangent {_} {banachModel F Q'f} H} T.linear T.linear-cover) (maurerCartan-left a)
+              | h : LieGroupHom G H => \new LieGroupHom {
+                | hom => f
+                | hom-* {a} {g} => primitive-unique {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} (simplyConnected-connected Gs) {H} {w} {smoothMap-comp f (leftMul a)} {smoothMap-comp {_} {banachModel E Qf} {banachModel F Q'f} {banachModel F Q'f} {G} {H} {H} (leftMul (f.cover a)) f}
+                    (primitive-comp {_} {banachModel E Qf} {banachModel E Qf} {banachModel F Q'f} {G} {G} {H} {w} {f} p (leftMul a) *> wl a) (primitive-left {_} {banachModel E Qf} {banachModel F Q'f} {G} {H} {w} {f} p (f.cover a)) {1} (pmap f.cover G.ide-right *> inv (pmap (f.cover a *) f1 *> H.ide-right)) g
+              }
+         \in inP (h, \lam a => pmap (homDeriv h) (inv theta-ide) *> inv (darboux-theta f {1} {a :: nil} *> theta-hom h idp) *> pmap (\lam (u : ManifoldForm G 1 (LieTangent H)) => u 1 (a :: nil)) p *> pmap T.linear theta-ide)
+     }
+
+-- | Continuous homomorphisms of Lie algebras are the derivatives of unique homomorphisms of Lie groups.
+\lemma lieSecond {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                 {G : LieGroup (banachModel E Qf)} (Gs : IsSimplyConnected G) (Gd : G.HasDensePoints) {H : LieGroup (banachModel F Q'f)}
+  : IsEquiv {LieGroupHom G H} {TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra G) (LieGroupAlgebra H)} homDeriv-topHom
+  => IsEquiv.fromInjSurj
+      (\lam {f} {g} p => lieGroupHom-ext $ homDeriv-unique {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} (simplyConnected-connected Gs) {H} f g \lam a => pmap (\lam (T : TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra G) (LieGroupAlgebra H)) => T.linear a) p)
+      (\lam T => \case homDeriv-exists {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} Gs Gd {H} T \with {
+        | inP (f,p) => inP (f, TopLieAlgebraHom.ext {RealValuedField} {LieGroupAlgebra G} {LieGroupAlgebra H} {homDeriv-topHom f} {T} p)
+      })
+
+-- | If the derivative of {g} at `1` is a left inverse of the derivative of {f}, then {g} is a left inverse of {f}.
+\lemma homDeriv-inverse {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'}
+                        {G : LieGroup (banachModel E Qf)} (Gc : IsConnected G) {H : LieGroup (banachModel F Q'f)} (f : LieGroupHom G H) (g : LieGroupHom H G)
+                        (p : \Pi (a : LieTangent G) -> homDeriv g (homDeriv f a) = a) (x : G) : g.hom.cover (f.hom.cover x) = x
+  => homDeriv-unique {E} {E} {Q} {Qf} Qc {Q} {Qf} {G} Gc {G} (LieGroupHom.compose g f) LieGroupHom.id (\lam a => homDeriv-comp g f *> p a *> inv homDeriv-id) x
+
+-- | Simply connected Lie groups with isomorphic Lie algebras are isomorphic.
+\lemma lieGroup-iso {E F : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qc : IsConvexSet {BanachTopLModule E} Q) {Q' : Set F} {Q'f : IsFatSet {BanachTopLModule F} Q'} (Q'c : IsConvexSet {BanachTopLModule F} Q')
+                    {G : LieGroup (banachModel E Qf)} (Gs : IsSimplyConnected G) (Gd : G.HasDensePoints) {H : LieGroup (banachModel F Q'f)} (Hs : IsSimplyConnected H) (Hd : H.HasDensePoints)
+                    (T : TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra G) (LieGroupAlgebra H)) (S : TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra H) (LieGroupAlgebra G))
+                    (ST : \Pi (a : LieTangent G) -> S.linear (T.linear a) = a) (TS : \Pi (b : LieTangent H) -> T.linear (S.linear b) = b)
+  : ∃ (f : LieGroupHom G H) (g : LieGroupHom H G) (\Pi (x : G) -> g.hom.cover (f.hom.cover x) = x) (\Pi (y : H) -> f.hom.cover (g.hom.cover y) = y) (\Pi (a : LieTangent G) -> homDeriv f a = T.linear a)
+  => \case homDeriv-exists {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} Gs Gd {H} T, homDeriv-exists {F} {E} {Q'} {Q'f} Q'c {Q} {Qf} {H} Hs Hd {G} S \with {
+    | inP (f,fT), inP (g,gS) => inP (f, g,
+        homDeriv-inverse {E} {F} {Q} {Qf} Qc {Q'} {Q'f} {G} (simplyConnected-connected Gs) {H} f g \lam a => pmap (homDeriv g) (fT a) *> gS _ *> ST a,
+        homDeriv-inverse {F} {E} {Q'} {Q'f} Q'c {Q} {Qf} {H} (simplyConnected-connected Hs) {G} g f \lam b => pmap (homDeriv f) (gS b) *> fT _ *> TS b,
+        fT)
+  }

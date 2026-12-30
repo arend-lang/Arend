@@ -1,0 +1,201 @@
+{- | The exponential map of a Lie group.
+ -
+ -   Let {G} be a Lie group with a Banach model.
+ -   * {expLie}: `exp a = γ_a 1`, where `γ_a` is the one-parameter subgroup with the speed {a}. Then `γ_a t = exp (t a)` ({expLie-param}).
+ -   * {expLie-zero}, {expLie-+}: `exp 0 = 1` and `exp ((s + t) a) = exp (s a) * exp (t a)`.
+ -   * {expLie-pow}: `exp (n a) = (exp a)^n`.
+ -   * {expMap}: the exponential map is smooth. It is smooth on a small ball by {SmallExp.smallExp-oneParam}, and `exp a = (exp (a / n))^n`.
+ -   * {expMap-deriv}: the derivative of the exponential map at `0` is the identity map.
+ -   * {expLie-hom}: `f (exp a) = exp (df a)` for a homomorphism {f}.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Arith.Int
+\import Arith.Nat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.LocalCartan
+\import Geometry.LieGroup.LocalExponential
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.OneParameter
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Biordered
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.TopModule
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\open Set
+
+-- | The exponential map.
+\func expLie {F : RealBanachSpace} {Q : Set F} {\property Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) : G
+  => LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} a} (1 : Real)
+
+-- | One-parameter subgroups in terms of the exponential map.
+\lemma expLie-param {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) (t : Real) : LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} a} t = expLie {F} {Q} {Qf} {G} (t LModule.*c {LieTangent G} a)
+  => inv $ oneParam-scale {F} {Q} {Qf} {G} t a (1 : Real) *> pmap (\lam t => LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} a} t) RealField.ide-left
+
+\lemma expLie-zero {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} : expLie {F} {Q} {Qf} {G} (zro {LieTangent G}) = 1
+  => pmap (expLie {F} {Q} {Qf} {G}) (inv $ LModule.*c_zro-left {LieTangent G} {zro {LieTangent G}}) *> inv (expLie-param {F} {Q} {Qf} {G} (zro {LieTangent G}) 0) *> LieGroupHom.hom-ide (oneParam {F} {Q} {Qf} {G} (zro {LieTangent G}))
+
+\lemma expLie-+ {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) (s t : Real)
+  : expLie {F} {Q} {Qf} {G} ((s + t) LModule.*c {LieTangent G} a) = expLie {F} {Q} {Qf} {G} (s LModule.*c {LieTangent G} a) * expLie {F} {Q} {Qf} {G} (t LModule.*c {LieTangent G} a)
+  => inv (expLie-param {F} {Q} {Qf} {G} a (s + t)) *> LieGroupHom.hom-* {oneParam {F} {Q} {Qf} {G} a} *> pmap2 (*) (expLie-param {F} {Q} {Qf} {G} a s) (expLie-param {F} {Q} {Qf} {G} a t)
+
+\lemma expLie-hom {F F' : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {Q' : Set F'} {Q'f : IsFatSet {BanachTopLModule F'} Q'} {H : LieGroup (banachModel F' Q'f)}
+                  (f : LieGroupHom G H) (a : LieTangent G) : f.hom.cover (expLie {F} {Q} {Qf} {G} a) = expLie {F'} {Q'} {Q'f} {H} (homDeriv f a)
+  => oneParam-hom {F} {F'} {Q} {Qf} {G} {Q'} {Q'f} {H} f a (1 : Real)
+
+\lemma expLie-pow {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) (n : Nat) : expLie {F} {Q} {Qf} {G} (natCoef n LModule.*c {LieTangent G} a) = (powMap n).cover (expLie {F} {Q} {Qf} {G} a) \elim n
+  | 0 => pmap (expLie {F} {Q} {Qf} {G}) (LModule.*c_zro-left {LieTangent G}) *> expLie-zero {F} {Q} {Qf} {G}
+  | suc n => pmap (\lam c => expLie {F} {Q} {Qf} {G} (c LModule.*c {LieTangent G} a)) (RealField.natCoefSuc n) *> expLie-+ {F} {Q} {Qf} {G} a (natCoef n) 1 *> pmap2 (*) (expLie-pow {F} {Q} {Qf} {G} a n) (pmap (expLie {F} {Q} {Qf} {G}) $ LModule.ide_*c {LieTangent G})
+
+-- | The exponential map as a smooth map.
+\func expMap {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} : SmoothMap (SpaceManifold {RealValuedField} (LieTangent G)) G \cowith
+  | cover => expMap-cover {F} {Q} {Qf} {G}
+  | smooth {c} {d} ca da => \case data-exists {F} {Q} {Qf} {G} \with {
+    | inP (C,S) => smoothMap-openLocal {_} {spaceModel {RealValuedField} (LieTangent G)} {banachModel F Qf} {SpaceManifold {RealValuedField} (LieTangent G)} {G} (parts-cauchy {F} {Q} {Qf} {G} S) (\lam {_} (inP (n,idp)) => part-open {F} {Q} {Qf} {G} {C} S n) {expMap-cover {F} {Q} {Qf} {G}}
+        (\lam {_} (inP (n,idp)) => transportInv {CoverMap (OpenCoverSpace (part-open {F} {Q} {Qf} {G} {C} S n)) G} (IsSmoothMap (OpenManifold (SpaceManifold {RealValuedField} (LieTangent G)) (part-open {F} {Q} {Qf} {G} {C} S n)) G) {expMap-cover {F} {Q} {Qf} {G} CoverMap.∘ OpenCoverSpace.func (part-open {F} {Q} {Qf} {G} {C} S n)} {SmoothMap.cover {partMap {F} {Q} {Qf} {G} S n}} (exts $ partMap-exp {F} {Q} {Qf} {G} S n) (\lam {c} {d} => SmoothMap.smooth {partMap {F} {Q} {Qf} {G} S n} {c} {d})) {c} {d} ca da
+  }
+  \where {
+    -- | The number `1 / (n + 1)`.
+    \func invNum (n : Nat) : Real => Real.fromRat (RatField.finv (suc n))
+
+    \lemma invNum-inv (n : Nat) : natCoef (suc n) * invNum n = (1 : Real)
+      => pmap (RealField.* invNum n) (inv RealField.coefMap_natCoef) *> RealField.*-rat *> pmap Real.fromRat (RatField.finv-right $ natRat/=0 {suc n} \case __ \with {})
+
+    \lemma scaledBalls-cauchy {E : RealBanachSpace} {r : Rat} (r>0 : 0 < r) : E.isCauchy \lam W => ∃ (n : Nat) (W = \lam x => OBall {E} r 0 (invNum n E.*r x))
+      => cauchy-refine (E.makeCauchy $ E.metricUniform {1} idp) \lam {_} (inP (y,idp)) => \case E.norm-bounded y \with {
+        | inP (B,yB) => \let | (n,h) => rat_natBound ((B + 1) * RatField.finv r)
+                             | c => RatField.finv (suc n)
+                        \in inP (_, inP (n,idp), \lam {z} yz =>
+                              \have | c>0 : 0 < c => RatField.finv>0 $ fromInt_< $ pos<pos NatOrder.zero<suc
+                                    | zB : norm z <= B + 1 => =_<= (pmap norm (equation.abGroup : z = y + negative (y - z))) <=∘ E.norm_+ <=∘ ExUpperRealAbMonoid.<=_+ (ExUpperReal.<_<= yB) (=_<= E.norm_negative <=∘ (ExUpperReal.<_<= $ transport (ExUpperReal.U {__} 1) norm-dist yz)) <=∘ =_<= ExUpperReal.+-rat
+                                    | B>0 : 0 < B => norm>=0 {_} {y} yB
+                                    | B1>0 : 0 < B + 1 => linarith
+                                    | cB : c * (B + 1) < r => transport2 (<) (pmap (c *) (RatField.*-assoc {B + 1} {RatField.finv r} {r} *> pmap ((B + 1) *) (RatField.finv-left $ RatField.>_/= r>0) *> ide-right)) (inv (RatField.*-assoc {c} {suc n} {r}) *> pmap (* r) (RatField.finv-left $ natRat/=0 {suc n} \case __ \with {}) *> ide-left) $
+                                        RatField.<_*_positive-right c>0 $ RatField.<_*_positive-left {(B + 1) * RatField.finv r} {suc n} {r} (h <∘ (fromInt_< $ pos<pos id<suc : (n : Rat) < suc n)) r>0
+                              \in (=_<= (norm-dist *> norm_- *> pmap norm (simplify : _ = c E.*r z) *> pmap norm E.*r_*q *> E.norm_*q-ofPos (<=-less c>0)) <=∘ ExUpperRealSemigroup.<=_* <=-refl zB <=∘ =_<= (ExUpperReal.*-rat (<=-less c>0) (<=-less B1>0))) cB)
+      }
+
+    -- | The map `a ↦ a / (n + 1)` in coordinates.
+    \func scaled {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} G) (n : Nat) : LinearMap (LieTangent G) (BanachTopLModule F) \cowith
+      | func a => invNum n F.*r C.algCoord a
+      | func-+ => pmap (invNum n F.*r) (LinearMap.func-+ {C.algCoord}) *> F.toRealModule.*c-ldistr
+      | func-*c {t} {a} => pmap (invNum n F.*r) (LinearMap.func-*c {C.algCoord} {t} {a}) *> inv F.toRealModule.*c-assoc *> pmap (F.*r _) RealField.*-comm *> F.toRealModule.*c-assoc
+
+    \lemma scaled-cover {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} G) (n : Nat) : CoverMap (LieTangent G) F (scaled {F} {Q} {Qf} {G} C n)
+      => F.*r-cover CoverMap.∘ ProductCoverSpace.tuple (CoverMap.const (invNum n)) C.algCoord-cover
+
+    \func scaledMap {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (C : CartanChart {F} {Q} {Qf} G) (n : Nat) : SmoothMap (SpaceManifold {RealValuedField} (LieTangent G)) (SpaceManifold {RealValuedField} (BanachTopLModule F))
+      => smoothMap-linear {RealValuedField} {_} {_} {LieTangent G} {BanachTopLModule F} (scaled {F} {Q} {Qf} {G} C n) (scaled-cover {F} {Q} {Qf} {G} C n) smoothMap-id
+
+    \func Part {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (n : Nat) : Set (LieTangent G)
+      => \lam a => OBall {F} (S.expRadius * ratio 1 2) 0 (scaled {F} {Q} {Qf} {G} C n a)
+
+    \lemma part-open {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (n : Nat) : isOpen {LieTangent G} (Part {F} {Q} {Qf} {G} {C} S n)
+      => (scaled-cover {F} {Q} {Qf} {G} C n).func-cont (OBall-open {F} {S.expRadius * ratio 1 2} {0})
+
+    \lemma part-ball {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (n : Nat) {a : LieTangent G} (s : Part {F} {Q} {Qf} {G} S n a) : OBall {F} S.expRadius 0 (scaled {F} {Q} {Qf} {G} C n a)
+      => ExUpperReal.U_<= s $ linarith S.expRadius>0
+
+    \lemma parts-cauchy {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) : isCauchy {LieTangent G} \lam W => ∃ (n : Nat) (W = Part {F} {Q} {Qf} {G} {C} S n)
+      => cauchy-subset {LieTangent G} (C.algCoord-cover.func-cover $ scaledBalls-cauchy {F} {S.expRadius * ratio 1 2} $ linarith S.expRadius>0) \lam {_} (inP (_, inP (n,idp), idp)) => inP $ later (n,idp)
+
+    -- | The exponential map on {Part}.
+    \func partMap {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (n : Nat) : SmoothMap (OpenManifold (SpaceManifold {RealValuedField} (LieTangent G)) {Part {F} {Q} {Qf} {G} {C} S n} (part-open {F} {Q} {Qf} {G} {C} S n)) G
+      => \let | X => BanachTopLModule F
+              | M => SpaceManifold {RealValuedField} (LieTangent G)
+              | N => OpenManifold M {Part {F} {Q} {Qf} {G} {C} S n} (part-open {F} {Q} {Qf} {G} {C} S n)
+              | g : SmoothMap N (SpaceManifold {RealValuedField} X) => smoothMap-comp {_} {spaceModel {RealValuedField} (LieTangent G)} {spaceModel {RealValuedField} (LieTangent G)} {spaceModel {RealValuedField} X} (scaledMap {F} {Q} {Qf} {G} C n) (openManifold-inc M {Part {F} {Q} {Qf} {G} {C} S n} (part-open {F} {Q} {Qf} {G} {C} S n))
+              | l : CoverMap N (OpenCoverSpace (OBall-open {F} {S.expRadius} {0})) => openCover-below-lift {N} {F} {OBall {F} S.expRadius 0} {OBall {F} (S.expRadius * ratio 1 2) 0} (OBall-open {F} {S.expRadius} {0}) (OBall_<=< $ linarith S.expRadius>0) g.cover __.2 (\lam x => part-ball {F} {Q} {Qf} {G} S n x.2)
+              | B => spaceModel {RealValuedField} (LieTangent G)
+              | B' => spaceModel {RealValuedField} X
+              | BG => banachModel F Qf
+         \in smoothMap-comp {_} {B} {BG} {BG} (powMap (suc n)) $ smoothMap-comp {_} {B} {B'} {BG} {N} {S.Dom} S.smallExp $ openManifold-lift (SpaceManifold {RealValuedField} X) (OBall-open {F} {S.expRadius} {0}) l \lam {c} {d} => g.smooth {c} {d}
+
+    \lemma partMap-exp {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (n : Nat) (a : Total (Part {F} {Q} {Qf} {G} {C} S n)) : expLie {F} {Q} {Qf} {G} a.1 = (partMap {F} {Q} {Qf} {G} S n).cover a
+      => \let b : LieTangent G => invNum n LModule.*c {LieTangent G} a.1
+         \in \have q : C.algVector (scaled {F} {Q} {Qf} {G} C n a.1) = b => pmap C.algVector (inv $ LinearMap.func-*c {C.algCoord} {invNum n} {a.1}) *> C.vector-coord b
+             \in pmap (expLie {F} {Q} {Qf} {G}) (inv (LModule.ide_*c {LieTangent G}) *> pmap (__ LModule.*c {LieTangent G} a.1) (inv $ invNum-inv n) *> LModule.*c-assoc {LieTangent G}) *> expLie-pow {F} {Q} {Qf} {G} b (suc n)
+              *> pmap (powMap (suc n)).cover (pmap (expLie {F} {Q} {Qf} {G}) (inv q) *> inv (smallExp-expLie {F} {Q} {Qf} {G} S (scaled {F} {Q} {Qf} {G} C n a.1, part-ball {F} {Q} {Qf} {G} S n a.2)))
+
+    \lemma smallExp-expLie {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (x : BallSpace {F} S.expRadius 0)
+      : S.smallExp.cover x = expLie {F} {Q} {Qf} {G} (C.algVector x.1)
+      => S.smallExp-oneParam x
+
+    \lemma data-exists {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} : ∃ (C : CartanChart {F} {Q} {Qf} G) (SmallExp {F} {Q} {Qf} {G} C)
+      => \case G.atlas-point 1 \with {
+        | inP (d,da,d1) => \case cartanChart-exists {F} {Q} {Qf} {G} (\new IdeChart { | chart => d | chart-atlas => da | chart-ide => d1 }) \with {
+          | inP C => \case smallExp-exists {F} {Q} {Qf} {G} C \with {
+            | inP S => inP (C,S)
+          }
+        }
+      }
+
+    \lemma expMap-cover {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} : CoverMap (LieTangent G) G (expLie {F} {Q} {Qf} {G})
+      => \case data-exists {F} {Q} {Qf} {G} \with {
+        | inP (C,S) => coverMap-openLocal {LieTangent G} {G} (parts-cauchy {F} {Q} {Qf} {G} S) (\lam {_} (inP (n,idp)) => part-open {F} {Q} {Qf} {G} S n)
+                          \lam {_} (inP (n,idp)) => transportInv (CoverMap _ G) (ext (partMap-exp {F} {Q} {Qf} {G} S n)) (partMap {F} {Q} {Qf} {G} S n).cover
+      }
+  }
+
+-- | The derivative of the exponential map at `0` is the identity map.
+\lemma expMap-deriv {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (v : TangentSpace (SpaceManifold {RealValuedField} (LieTangent G)) (zro {LieTangent G}))
+  : tangentMapTo (expMap {F} {Q} {Qf} {G}) (expLie-zero {F} {Q} {Qf} {G}) v = spaceTangent {RealValuedField} {LieTangent G} 0 v
+  => \let | T => LieTangent G
+          | M => SpaceManifold {RealValuedField} T
+          | co => spaceTangent {RealValuedField} {T} 0
+          | a : T => co v
+          | gam => oneParam {F} {Q} {Qf} {G} a
+          | l : LinearMap RealLine T => \new LinearMap {
+              | func t => t T.*c a
+              | func-+ => T.*c-rdistr
+              | func-*c => pmap (T.*c a) RealBanachAlgebra_*r *> T.*c-assoc
+            }
+          | lc : CoverMap RealLine T l => linearMap-cover {RealValuedField} {RealLine} {T} l $ T.*c-cont ContMap.∘ ProductTopSpace.tuple ContMap.id (ContMap.const a)
+          | line : SmoothMap RealLieGroup M => smoothMap-linear {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {RealLine} {T} l lc smoothMap-id
+     \in \have | l0 : line.cover 0 = 0 => T.*c_zro-left
+               | lv : tangentMapTo line l0 unitVector = v => QEquiv.isInj {spaceTangent-equiv {RealValuedField} {T} 0} $
+                  spaceTangent-mapTo {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {T} line l0 *> spaceDeriv-linear {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {RealLine} {T} l lc smoothMap-id {0} {unitVector}
+                    *> pmap l (spaceDeriv-id {RealValuedField} {RealLine} {0} {unitVector} *> unitVector-coord) *> T.ide_*c
+         \in pmap (tangentMapTo (expMap {F} {Q} {Qf} {G}) (expLie-zero {F} {Q} {Qf} {G})) (inv lv)
+              *> inv (tangentMapTo-comp (expMap {F} {Q} {Qf} {G}) line l0 (expLie-zero {F} {Q} {Qf} {G}) (pmap (expLie {F} {Q} {Qf} {G}) l0 *> expLie-zero {F} {Q} {Qf} {G}))
+              *> tangentMapTo-ext {RealValuedField} {spaceModel RealLine} {banachModel F Qf} {SpaceManifold RealLine} {G} {smoothMap-comp (expMap {F} {Q} {Qf} {G}) line} {gam.hom} (\lam t => inv $ expLie-param {F} {Q} {Qf} {G} a t) *> oneParam-speed {F} {Q} {Qf} {G} a

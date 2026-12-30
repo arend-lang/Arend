@@ -3,33 +3,49 @@
  -   * {banachModel}: a model given by a fat subset of a real Banach space.
  -   * {coordBall}: the preimage under a chart of the ball of the region with a given centre and radius.
  -     It is a coordinate ball if the ball of the region lies in the image of the chart ({IsCoordBall}).
+ -   * {ballPoint}, {ballCoord}: mutually inverse maps between a coordinate ball and the ball of the region.
+ -   * {chartBalls-bounded}: a version of {chartBalls-cauchy} with an upper bound of the radius.
  -   * {chartBalls-cauchy}: coordinate balls form a Cauchy cover if the domains of the given charts do.
  -   * {coordBalls-cauchy}: in particular, every manifold has a Cauchy cover every inhabited member of which lies in a coordinate ball.
  -     Moreover, every point of the member is the centre of such a ball. A member may be empty, and we cannot decide if it is.
  -   * {coordBall-convex}: if the region is convex, then the images of coordinate balls are convex.
+ -   * {fullInverse}: if the region is the whole space, then the inverse of a chart is defined on an open subset of the space.
  -}
 
+\import Algebra.Meta
+\import Algebra.Monoid
 \import Algebra.Pointed
 \import Arith.Rat
+\import Arith.Real.UpperReal
 \import Function.Meta
 \import Geometry.Manifold
 \import Geometry.Manifold.Chart
 \import Logic
 \import Logic.Meta
 \import Meta
+\import Order.Lattice
+\import Order.Biordered
+\import Algebra.Semiring
+\import Order.LinearOrder
 \import Order.PartialOrder
 \import Order.StrictOrder
+\import Paths
+\import Paths.Meta
 \import Set.Set
+\import Analysis.ConvexSimplyConnected
 \import Analysis.Derivative.CoverDerivative
 \import Analysis.Derivative.Smooth.LocallyConvex
 \import Topology.BanachSpace
 \import Topology.BanachSpace.RealTopLModule
 \import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
 \import Topology.CoverSpace.Subspace
 \import Topology.FatSet
 \import Topology.MetricSpace
 \import Topology.MetricSpace.OpenCover
 \import Topology.TopRing.ValuedField
+\import Topology.TopSpace
 \open Set
 
 -- | The model given by a fat subset of a real Banach space.
@@ -46,12 +62,57 @@
 \type IsCoordBall {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) : \Prop
   => \Pi {z : Total Q} -> OBall {E} r p.1 z.1 -> c.image z
 
+\lemma coordBall-dom {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) {x : M} (s : coordBall {E} {Q} {Qf} c p r x) : c.dom x
+  => s.1
+
+\lemma coordBall-ball {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) {x : M} (s : coordBall {E} {Q} {Qf} c p r x)
+  : OBall {E} r p.1 (c.coord (x, coordBall-dom {E} {Q} {Qf} c p r s))
+  => s.2
+
+\lemma coordBall-open {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) : isOpen (coordBall {E} {Q} {Qf} c p r)
+  => transport isOpen (ext \lam x => ext (\lam s => s, \lam s => s)) $ extend-open c.dom-open (c.coord.func-cont (OBall-open {E} {r} {p.1}))
+
+-- | The inverse of the coordinates on a coordinate ball.
+\func ballPoint {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) (cr : IsCoordBall {E} {Q} {Qf} c p r)
+  : CoverMap (RelativeBallSpace {E} p r) (OpenCoverSpace c.dom-open) (\lam z => c.fromModel (z.1, cr z.2))
+  => c.fromModel CoverMap.∘ openCover-inclusion {CoverSub Q} {RelativeBall {E} p r} {c.image} (relativeBall-open {E} {Q} {p} {r}) c.image-open (\lam {z} zr => cr {z} zr)
+
+\lemma ballPoint-coord {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) (cr : IsCoordBall {E} {Q} {Qf} c p r)
+                      (z : RelativeBallSpace {E} p r) : z.1.1 = c.coord (ballPoint {E} {Q} {Qf} c p r cr z)
+  => inv $ pmap __.1.1 c.to-from
+
+-- | The inverse of the coordinates as a map to the coordinate ball.
+\func ballInverse {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) (cr : IsCoordBall {E} {Q} {Qf} c p r)
+  : CoverMap (RelativeBallSpace {E} p r) (OpenCoverSpace (coordBall-open {E} {Q} {Qf} c p r)) (\lam z => ((c.fromModel (z.1, cr z.2)).1, inBall {E} {Q} {Qf} c p r cr z))
+  => \let c' => chartRestrict c {coordBall {E} {Q} {Qf} c p r} (coordBall-open {E} {Q} {Qf} c p r) (\lam {x} s => coordBall-dom {E} {Q} {Qf} c p r {x} s)
+     \in c'.fromModel CoverMap.∘ openCover-inclusion {CoverSub Q} {RelativeBall {E} p r} {c'.image} (relativeBall-open {E} {Q} {p} {r}) c'.image-open (\lam {z} zr => (cr {z} zr, inBall {E} {Q} {Qf} c p r cr (z,zr)))
+  \where
+    \lemma inBall {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat) (cr : IsCoordBall {E} {Q} {Qf} c p r)
+                  (z : RelativeBallSpace {E} p r) : coordBall {E} {Q} {Qf} c p r (c.fromModel (z.1, cr z.2)).1
+      => ((c.fromModel (z.1, cr z.2)).2, transport (OBall {E} r p.1) (ballPoint-coord {E} {Q} {Qf} c p r cr z) z.2)
+
+-- | The coordinates on a coordinate ball.
+\func ballCoord {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (p : Total Q) (r : Rat)
+  : CoverMap (OpenCoverSpace (coordBall-open {E} {Q} {Qf} c p r)) (RelativeBallSpace {E} p r) (\lam x => ((c.toModel (x.1,x.2.1)).1, x.2.2))
+  => \let c' => chartRestrict c {coordBall {E} {Q} {Qf} c p r} (coordBall-open {E} {Q} {Qf} c p r) (\lam {x} s => coordBall-dom {E} {Q} {Qf} c p r {x} s)
+     \in openCover-inclusion {CoverSub Q} {c'.image} {RelativeBall {E} p r} c'.image-open (relativeBall-open {E} {Q} {p} {r})
+          (\lam {z} s => transport (OBall {E} r p.1) (pmap __.1.1 c.to-from) (coordBall-ball {E} {Q} {Qf} c p r {(c.fromModel (z,s.1)).1} s.2)) CoverMap.∘ c'.toModel
+
+-- | A version of {chartBalls-cauchy} with an upper bound `r0` of the radius for every chart.
+\lemma chartBalls-bounded {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} {P : Chart (banachModel E Qf) M -> Rat -> \Prop}
+                          (Cc : isCauchy {M} \lam U => ∃ (c : Chart (banachModel E Qf) M) (r0 : Rat) (0 < r0) (P c r0) (U = c.dom))
+  : isCauchy {M} \lam W => ∃ (c : Chart (banachModel E Qf) M) (r0 : Rat) (P c r0) (Wc : W ⊆ c.dom) (r : Rat) (0 < r) (r <= r0)
+      ∀ {x} (Wx : W x) (\Sigma (IsCoordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r) (W ⊆ coordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r))
+  => cauchy-glue-open {M} {\lam U => ∃ (c : Chart (banachModel E Qf) M) (r0 : Rat) (0 < r0) (P c r0) (U = c.dom)} Cc (\lam {_} (inP (c,_,_,_,idp)) => c.dom-open) \lam {_} (inP (c,r0,r0>0,Pc,idp)) =>
+      cauchy-subset {OpenCoverSpace c.dom-open} (cauchy-inter {OpenCoverSpace c.dom-open} (c.toModel.func-cover (coverSub-ball-pieces c.image-open)) (c.coord.func-cover $ E.makeCauchy $ E.metricUniform {r0 * ratio 1 2} linarith))
+        \lam {_} (inP (_, _, inP (W, inP (r,r>0,h,g), idp), inP (_, inP (e,idp), idp), idp)) => later $ inP
+          (extend ((c.toModel ^-1 W) ∧ (c.coord ^-1 OBall (r0 * ratio 1 2) e)), inP (c, r0, Pc, __.1, r ∧ r0, <_meet-univ r>0 r0>0, meet-right,
+            \lam {x} s => (\lam {z} d => h s.2.1 (ExUpperReal.U_<= d meet-left), \lam {y} t => (t.1, TotalOrder.meet-prop (\lam q => OBall {E} q (c.toModel (x,s.1)).1.1 (c.coord (y,t.1))) (g s.2.1 t.2.1) (E.halving1/2 {c.coord (x,s.1)} {e} {c.coord (y,t.1)} s.2.2 t.2.2)))), <=-refl)
+
 -- | If the domains of a family of charts form a Cauchy cover, then coordinate balls in these charts also do.
 \lemma chartBalls-cauchy {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} {C : Set (Chart (banachModel E Qf) M)} (Cc : isCauchy {M} \lam U => ∃ (c : C) (U = c.dom))
   : isCauchy {M} \lam W => ∃ (c : C) (Wc : W ⊆ c.dom) (r : Rat) (0 < r) ∀ {x} (Wx : W x) (\Sigma (IsCoordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r) (W ⊆ coordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r))
-  => cauchy-glue-open {M} {\lam U => ∃ (c : C) (U = c.dom)} Cc (\lam {_} (inP (c,_,idp)) => c.dom-open) \lam {_} (inP (c,ca,idp)) =>
-      cauchy-subset {OpenCoverSpace c.dom-open} (c.toModel.func-cover (coverSub-ball-pieces c.image-open)) \lam {_} (inP (W, inP (r,r>0,h,g), idp)) => later $ inP
-        (extend (c.toModel ^-1 W), inP (c, ca, __.1, r, r>0, \lam {x} s => (\lam {z} d => h s.2 d, \lam {y} t => (t.1, g s.2 t.2))), <=-refl)
+  => cauchy-subset {M} (chartBalls-bounded {E} {Q} {Qf} {M} {\lam c _ => C c} $ cauchy-subset {M} Cc \lam {_} (inP (c,Cc,idp)) => inP $ later (c, 1, idp, Cc, idp)) \lam {W} (inP (c,_,Cc,Wc,r,r>0,_,h)) => inP $ later (c, Cc, Wc, r, r>0, h)
 
 \lemma coordBalls-cauchy {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (M : Manifold (banachModel E Qf))
   : isCauchy {M} \lam W => ∃ (c : M.atlas) (Wc : W ⊆ c.dom) (r : Rat) (0 < r) ∀ {x} (Wx : W x) (\Sigma (IsCoordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r) (W ⊆ coordBall {E} {Q} {Qf} c (Chart.toModel {c} (x, Wc Wx)).1 r))
@@ -61,3 +122,26 @@
 \lemma coordBall-convex {E : RealBanachSpace} {Q : Set E} (Qc : IsConvexSet {BanachTopLModule E} Q) {p : Total Q} {r : Rat} (r>0 : 0 < r)
   : IsConvexSet {BanachTopLModule E} \lam e => \Sigma (Q e) (OBall {E} r p.1 e)
   => \lam s t t>=0 t<=1 => (Qc s.1 t.1 t>=0 t<=1, ball-convexSet r>0 s.2 t.2 t>=0 t<=1)
+
+-- | The inverse of the coordinates of a chart if the region is the whole space.
+\lemma fullInverse {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (Qt : \Pi (x : E) -> Q x)
+  : CoverMap (OpenCoverSpace (fullImage-open {E} {Q} {Qf} c Qt)) (OpenCoverSpace c.dom-open) (\lam y => c.fromModel ((y.1, Qt y.1), y.2))
+  => c.fromModel CoverMap.∘ openCover-local {E} {ManifoldModel.Region {banachModel E Qf}} (toRegion {E} {Q} {Qf} Qt) (ManifoldModel.regionInc {banachModel E Qf})
+      {fullImage {E} {Q} {Qf} c Qt} (fullImage-open {E} {Q} {Qf} c Qt) {c.image} c.image-open (\lam Vy => Vy) (\lam {z} Vz => transport (\lam q => c.image (z.1,q)) prop-pi Vz) (\lam _ => idp)
+  \where {
+    \lemma toRegion {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} (Qt : \Pi (x : E) -> Q x) : CoverMap E (ManifoldModel.Region {banachModel E Qf}) (\lam x => (x, Qt x))
+      => CoverTransfer-univ {E} {E} {Total Q} (\lam x => (x, Qt x)) __.1 CoverMap.id
+
+    -- | The coordinates of the points of the chart.
+    \func fullImage {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (Qt : \Pi (x : E) -> Q x) : Set E
+      => \lam y => c.image (y, Qt y)
+
+    \lemma fullImage-open {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (Qt : \Pi (x : E) -> Q x) : isOpen {E} (fullImage {E} {Q} {Qf} c Qt)
+      => (toRegion {E} {Q} {Qf} Qt).func-cont c.image-open
+
+    \lemma fullImage-coord {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (Qt : \Pi (x : E) -> Q x) (x : Total c.dom) : fullImage {E} {Q} {Qf} c Qt (c.coord x)
+      => transport (\lam q => c.image (c.coord x,q)) prop-pi (c.toModel x).2
+
+    \lemma inverse-coord {E : RealBanachSpace} {Q : Set E} {Qf : IsFatSet {BanachTopLModule E} Q} {M : CoverSpace} (c : Chart (banachModel E Qf) M) (Qt : \Pi (x : E) -> Q x) (y : Total (fullImage {E} {Q} {Qf} c Qt)) : c.coord (fullInverse {E} {Q} {Qf} c Qt y) = y.1
+      => pmap __.1.1 c.to-from
+  }

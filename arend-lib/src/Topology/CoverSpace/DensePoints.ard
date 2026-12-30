@@ -1,0 +1,107 @@
+{- | Cover spaces with dense points.
+ -
+ -   A cover space has dense points ({PrecoverSpace.HasDensePoints}) if the inhabited members of every Cauchy cover form a Cauchy cover.
+ -   Constructively, this is not automatic, since we cannot decide if a member of a cover is inhabited.
+ -
+ -   * {densePoints-cover}: a function on such a space is a cover map if it is a cover map on every inhabited member of a Cauchy cover by open sets.
+ -     Without dense points, this is not true: the restriction of a function to a set which may be empty can have values that cannot be approximated until we find a point of this set.
+ -   * {densePoints-retract}, {densePoints-local}: retracts of spaces with dense points and spaces with a Cauchy cover by such open subspaces have dense points.
+ -   * {densePoints-stronglyComplete}: complete strongly regular spaces with dense points are strongly complete.
+ -   * {uniform-densePoints}: strongly regular uniform spaces have dense points if inhabited members of uniform covers form a uniform cover.
+ -   * {metric-densePoints}: spaces with a real-valued metric have dense points.
+ -}
+
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Meta
+\import Order.Lattice
+\import Order.PartialOrder
+\import Paths
+\import Paths.Meta
+\import Set.Filter
+\import Set.Set
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.StronglyComplete
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.TopSpace
+\import Topology.UniformSpace
+\open ClosurePrecoverSpace
+
+-- | On a space with dense points, a function which is a cover map near every point, uniformly in the point, is a cover map.
+\lemma densePoints-cover {M N : CoverSpace} (Md : M.HasDensePoints) {f : M -> N} {C : Set (Set M)} (Cc : isCauchy C) (Co : ∀ {U : C} (isOpen U))
+                         (h : \Pi {U : Set M} (CU : C U) {x : M} (Ux : U x) -> CoverMap (OpenCoverSpace (Co CU)) N (\lam y => f y.1)) : CoverMap M N f \cowith
+  | func-cover Dc => cauchy-glue-open (Md Cc) (\lam CU => Co CU.1) \lam {U} (CU, inP (x,Ux)) => cauchy-subset {OpenCoverSpace (Co CU)} (CoverMap.func-cover {h CU Ux} Dc)
+      \lam {_} (inP (V,DV,idp)) => inP $ later (_, inP (V,DV,idp), \lam s => s.2)
+
+-- | Retracts of spaces with dense points have dense points.
+\lemma densePoints-retract {M N : CoverSpace} (Md : M.HasDensePoints) (f : CoverMap M N) (g : CoverMap N M) (fg : \Pi (y : N) -> f (g y) = y) : N.HasDensePoints
+  => \lam {C} Cc => cauchy-subset (g.func-cover $ Md $ f.func-cover Cc) \lam {_} (inP (_, (inP (U,CU,idp), inP (x,Ux)), idp)) =>
+      transportInv (\lam S => \Sigma (C S) (∃ S)) (ext \lam y => pmap U (fg y)) (CU, inP (f x, Ux))
+
+-- | A space has dense points if the elements of a Cauchy cover by open sets do.
+\lemma densePoints-local {M : CoverSpace} {D : Set (Set M)} (Dc : isCauchy D) (Do : ∀ {W : D} (isOpen W)) (h : \Pi {W : Set M} (DW : D W) -> PrecoverSpace.HasDensePoints {OpenCoverSpace (Do DW)}) : M.HasDensePoints
+  => \lam {C} Cc => cauchy-glue-open Dc Do \lam {W} DW => cauchy-subset {OpenCoverSpace (Do DW)} (h DW $ CoverMap.func-cover {OpenCoverSpace.func (Do DW)} Cc)
+      \lam {_} (inP (U,CU,idp), inP (x,Ux)) => inP $ later (U, (CU, inP (x.1,Ux)), \lam s => s.2)
+
+-- | On a space with dense points, strongly regular weakly Cauchy filters are Cauchy.
+\func densePoints-cauchyFilter {X : StronglyRegularCoverSpace} (Xd : X.HasDensePoints) (F : StronglyRegularCauchyFilter X) : CauchyFilter X \cowith
+  | WeaklyCauchyFilter => F
+  | isProper FU => \case F.isStronglyRegularFilter FU \with {
+    | inP (V,V<=<U,FV) => \case F.isCauchyFilter (Xd V<=<U) \with {
+      | inP (_, (byLeft idp, _), FnV) => absurd $ F.isWeaklyProper $ filter-mono (filter-meet FnV FV) \lam s => absurd $ s.1 s.2
+      | inP (_, (byRight idp, Ui), _) => Ui
+    }
+  }
+
+-- | A complete strongly regular space with dense points is strongly complete.
+\lemma densePoints-stronglyComplete {X : StronglyRegularCoverSpace} (Xd : X.HasDensePoints) (Xc : IsCompleteCoverSpace X) : IsStronglyCompleteCoverSpace X
+  => \lam F => \case Xc (regCF (densePoints-cauchyFilter Xd F)) \with {
+    | inP (x,p) => inP (x, p <=∘ regCF_<= {X} {densePoints-cauchyFilter Xd F})
+  }
+
+{- | A strongly regular space has dense points if inhabited members of its uniform covers form a uniform cover.
+ -   Members of a uniform cover which are strongly rather below its inhabited members form a Cauchy cover.
+ -   This is preserved by the transitivity of covers: if `U'` and `V'` are strongly rather below `U` and `V`, respectively, then inhabited members of
+ -   the uniform cover `{ Compl U' ∧ Compl V', Compl U' ∧ V, U ∧ Compl V', U ∧ V }` form a uniform cover, and only the last one can intersect `U' ∧ V'`.
+ -}
+\lemma uniform-densePoints {X : StronglyRegularPreuniformSpace} (Xp : X.IsProperUniform) : X.HasDensePoints
+  => \lam {C} Cc => cauchy-refine (below-cauchy Xp (uniform-cauchy.1 Cc)) \lam {V} (inP (U,CU,Ui,V<=<U)) => inP (U, (CU,Ui), s<=<_<= $ s<=*_s<=< V<=<U)
+  \where {
+    -- | {V} is strongly rather below an inhabited member of {C}.
+    \type IsBelow {X : PreuniformSpace} (C : Set (Set X)) (V : Set X) : \Prop
+      => ∃ (U : C) (∃ U) (V s<=* U)
+
+    \lemma below-uniform {X : StronglyRegularPreuniformSpace} (Xp : X.IsProperUniform) {C : Set (Set X)} (Cu : X.isUniform C) : X.isCauchy (IsBelow C)
+      => cauchy-subset {X} {_} {IsBelow C} (X.uniform-strongly-regular (Xp Cu)) \lam {V} (inP (U,(CU,Ui),V<=<U)) => inP $ later (U, CU, Ui, V<=<U)
+
+    \lemma empty_s<=* {X : PreuniformSpace} {V U : Set X} (Ve : \Pi {x : X} -> Not (V x)) : V s<=* U
+      => uniform-refine X.uniform-top \lam _ => inP (Compl V, byLeft idp, \lam _ => Ve)
+
+    \lemma below-cauchy {X : StronglyRegularPreuniformSpace} (Xp : X.IsProperUniform) {C : Set (Set X)} (Cc : Closure X.isUniform C) : X.isCauchy (IsBelow C) \elim Cc
+      | closure Cu => below-uniform Xp Cu
+      | closure-top idp => below-uniform Xp X.uniform-top
+      | closure-refine Dc r => cauchy-subset {X} {_} {IsBelow C} (below-cauchy Xp Dc) \lam {V} (inP (U,DU,inP (x,Ux),V<=<U)) => \case r DU \with {
+        | inP (W,CW,U<=W) => inP $ later (W, CW, inP (x, U<=W Ux), StronglyStarRatherBelow.<=<-left V<=<U U<=W)
+      }
+      | closure-trans {D} Dc {E} Ec idp => cauchy-glue* (below-cauchy Xp Dc) \lam {U'} (inP (U,DU,inP (x,Ux),U'<=<U)) =>
+          cauchy-glue* (below-cauchy Xp (Ec DU)) \lam {V'} (inP (V,EV,_,V'<=<V)) =>
+            \have none {S : Set X} (Se : \Pi {y : X} -> Not (S y)) : IsBelow (\lam S => ∃ (U V : Set X) (D U) (E U V) (S = U ∧ V)) S => \case X.cauchy-cover (uniform-cauchy.2 $ Ec DU) x \with {
+              | inP (W,EW,Wx) => inP (U ∧ W, inP (U,W,DU,EW,idp), inP (x,(Ux,Wx)), empty_s<=* Se)
+            }
+            \in cauchy-subset (X.uniform-strongly-regular $ Xp $ X.uniform-inter U'<=<U V'<=<V) \lam {T'} (inP (T,(inP (A,At,B,Bt,T=AB),Ti),T'<=<T)) =>
+              \have T'<=AB : T' ⊆ A ∧ B => transport (T' ⊆) T=AB $ s<=<_<= $ s<=*_s<=< T'<=<T
+              \in \case At, Bt \with {
+                | byLeft A=nU', _ => none {U' ∧ (V' ∧ T')} \lam (U'y,(_,T'y)) => =_<= A=nU' (T'<=AB T'y).1 U'y
+                | _, byLeft B=nV' => none {U' ∧ (V' ∧ T')} \lam (_,(V'y,T'y)) => =_<= B=nV' (T'<=AB T'y).2 V'y
+                | byRight A=U, byRight B=V =>
+                  \have T=UV => T=AB *> pmap2 (∧) A=U B=V
+                  \in inP (U ∧ V, inP (U,V,DU,EV,idp), transport (\lam (S : Set X) => ∃ S) T=UV Ti, StronglyStarRatherBelow.<=<-right (\lam s => s.2.2) $ transport (T' s<=*) T=UV T'<=<T)
+              }
+  }
+
+-- | Spaces with a real-valued metric have dense points.
+\lemma metric-densePoints {X : PseudoMetricSpace} : X.HasDensePoints
+  => uniform-densePoints X.metricProperUniform

@@ -3,8 +3,10 @@
  -   * {chartToOpen}: a chart of {M} with a domain inside an open subset {W} is a chart of the open subspace {W}.
  -   * {OpenManifold}: an open subspace of a manifold is a manifold; its charts are the restrictions of the charts of {M}.
  -     The inclusion is smooth ({openManifold-inc}), and a map to an open submanifold is smooth if and only if it is smooth as a map to {M} ({openManifold-lift}).
+ -     Smoothness can be checked on a Cauchy cover by open submanifolds ({smoothMap-openLocal}).
  -   * {RegionManifold}: the region of a model is a manifold with one chart; {SpaceManifold} is the special case of the whole module.
- -     A map to a module is smooth if and only if it is smooth over every chart ({smoothMap-space}).
+ -     A map to a module is smooth if and only if it is smooth over every chart ({smoothMap-space}),
+ -     and one chart is enough if it is defined everywhere ({smoothMap-spaceChart}).
  -   * {moduleChart}: a chart modelled on a module given by an isomorphism between an open subspace of {M} and an open subspace of the module.
  -}
 
@@ -109,6 +111,26 @@
                 Manifold.atlas-compatible {OpenManifold M Wo} {OpenManifold.openChart Wo d1} {OpenManifold.openChart Wo d} (inP (d1,d1a,idp)) (inP (d,da,idp)),
                 meet-left, \lam x => T x.1, w', \lam {x} (a : \Sigma (c1.dom x) (T (f x).1)) => a.2, s c1a d1a To w)
 
+-- | The inclusion of open submanifolds.
+\func openManifold-sub {K : NearTopField} {B : ManifoldModel K} (M : Manifold B) {U V : Set M} (Uo : isOpen U) (Vo : isOpen V) (UV : U ⊆ V) : SmoothMap (OpenManifold M Uo) (OpenManifold M Vo)
+  => openManifold-lift M Vo (openCover-inclusion Uo Vo UV) (\lam {c} {d} => SmoothMap.smooth {openManifold-inc M Uo} {c} {d})
+
+-- | A map is smooth if its restrictions to the elements of a Cauchy cover by open sets are smooth.
+\lemma smoothMap-openLocal {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} {C : Set (Set M)} (Cc : isCauchy C) (Co : ∀ {V : C} (isOpen V)) {f : CoverMap M N}
+                           (s : \Pi {V : Set M} (CV : C V) -> IsSmoothMap (OpenManifold M (Co CV)) N (f CoverMap.∘ OpenCoverSpace.func (Co CV))) : IsSmoothMap M N f
+  => \lam {c} {d} ca da => smoothIn-locally {K} {B} {B'} {B} {B'} $
+      cauchy-subset {M} (cauchy-inter {M} (cauchy-inter {M} M.atlas-cover Cc) (f.func-cover (open-below-cauchy N.atlas-cover)))
+        \lam {_} (inP (_, _, inP (_, V, inP (c1,c1a,idp), CV, idp), inP (T, (To, inP (_, inP (d1,d1a,idp), w)), idp), idp)) =>
+          \let | Vo => Co CV
+               | e => OpenManifold.openChart Vo c1
+               | Ao => open-inter (open-inter c1.dom-open Vo) (f.func-cont To)
+               | A => (c1.dom ∧ V) ∧ f ^-1 T
+               | A1 {x : M} (a : A x) : c1.dom x => a.1.1
+               | Eo => open-inter {OpenCoverSpace Vo} e.dom-open ((f CoverMap.∘ OpenCoverSpace.func Vo).func-cont To)
+               | g : CoverMap (OpenCoverSpace Ao) (OpenCoverSpace {OpenCoverSpace Vo} Eo) (\lam x => ((x.1,x.2.1.2), ((x.2.1.1,x.2.1.2),x.2.2))) => openCover-inclusion {OpenCoverSpace Vo} (openInc.restrict-open Vo Ao) Eo (\lam {x} a => ((A1 {x.1} a, x.2), a.2)) CoverMap.∘ openInc.toNested Vo {A} Ao (\lam a => a.1.2)
+          \in later $ inP (Ao, c1, M.atlas-compatible {c} {c1} ca c1a, d1, N.atlas-compatible {d1} {d} d1a da, \lam {x} a => A1 {x} a, T, w, \lam {x} (a : A x) => a.2, \lam n =>
+                contDiff-pullback {K} {B.Space} {B'.Space} {_} {_} {n} {e.over Eo meet-left} {c1.over Ao (\lam {x} a => A1 {x} a)} g (\lam _ => idp) (s CV {e} {d1} (inP (c1,c1a,idp)) d1a To w n))
+
 -- | A manifold with one chart defined on the whole space.
 \func ChartManifold {K : NearTopField} {B : ManifoldModel K} {M : SeparatedCoverSpace} (c : Chart B M) (ct : \Pi (x : M) -> c.dom x) : Manifold B { | SeparatedCoverSpace => M } \cowith
   | atlas d => d = {Chart B M} c
@@ -186,3 +208,13 @@
           (s ca idp open-top (<=<-left <=<_top \lam _ => ()) n),
       \lam s {c} {d} ca p => transportInv {Chart (spaceModel E) E} (IsSmoothIn c __ f) p \lam {T} To w n =>
         contDiff-pullback {K} {B.Space} {E} {_} {_} {n} {c.coord} {c.over (open-inter c.dom-open (f.func-cont To)) meet-left} (openCover-inclusion (open-inter c.dom-open (f.func-cont To)) c.dom-open meet-left) (\lam _ => idp) (s ca n))
+
+-- | A map to a module is smooth if it is smooth over one chart defined everywhere.
+\lemma smoothMap-spaceChart {K : NearTopField} {B : ManifoldModel K} {M : Manifold B} {E : HausdorffTopLModule K} {f : CoverMap M E} {c : Chart B M} (ca : M.atlas c) (ct : \Pi (x : M) -> c.dom x)
+                            (s : IsSmooth {K} {B.Space} {E} c.coord (\lam x => f x.1)) : IsSmoothMap M (SpaceManifold E) f
+  => \lam {c1} {d1} c1a d1a =>
+      \let | B' => spaceModel E
+           | patch : IsSmoothPatch {K} {B} {B'} B B' {M} {SpaceManifold E} f c1 d1 c.dom
+              => inP (c.dom-open, c, M.atlas-compatible {c1} {c} c1a ca, spaceChart E, Manifold.atlas-compatible {SpaceManifold E} {spaceChart E} {d1} idp d1a, \lam {x} cx => cx, top, <=<_top, \lam {x} _ => (),
+                      \lam n => contDiff-pullback {K} {B.Space} {E} {OpenCoverSpace c.dom-open} {OpenCoverSpace c.dom-open} {n} {c.coord} {c.over c.dom-open \lam {x} cx => cx} CoverMap.id (\lam _ => idp) (s n))
+      \in smoothIn-locally {K} {B} {B'} {B} {B'} {M} {SpaceManifold E} {f} {c1} {d1} $ top-cauchy {M} $ transport (IsSmoothPatch {K} {B} {B'} B B' {M} {SpaceManifold E} f c1 d1) (ext \lam x => ext (\lam _ => (), \lam _ => ct x)) patch

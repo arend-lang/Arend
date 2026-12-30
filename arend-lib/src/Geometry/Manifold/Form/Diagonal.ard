@@ -94,12 +94,20 @@
                   (ProductCoverSpace.tuple (ProductCoverSpace.proj1 {X} {X}) (ProductCoverSpace.tuple (ProductCoverSpace.proj2 {X} {X}) (ProductCoverSpace.proj1 {X} {X}))))
                 (smooth-partial Fi Fi s n)
 
+    -- | The partial derivative of {F} along the first variable in charts.
+    \lemma partial-value {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N)
+                         {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d) {T : Set N} (To : isOpen T) (w : T <=< d.dom) {W : Set M} (Wo : isOpen W) (h : ∀ {x y : W} (T (F.cover (x,y))))
+                         (x z : Total (c.dom ∧ W)) {y : N} (p : F.cover (x.1,z.1) = y) (dy : d.dom y) (v : B.Space)
+      : tangentMapTo (smoothMap-fix1 F z.1) p (tangentVector ca x.2.1 v)
+          = tangentVector da dy (smoothDeriv (openInc-fatMap c.dom-open c.coord-fatMap (open-inter c.dom-open Wo) meet-left) (smooth-fix1 {K} {B.Space} {B.Space} {B'.Space} {_} {OpenCoverSpace (open-inter c.dom-open Wo)} {c.over (open-inter c.dom-open Wo) meet-left} {c.over (open-inter c.dom-open Wo) meet-left} (localMap-smooth F ca da To w Wo h) z) x v)
+      => \let f => smoothMap-fix1 F z.1
+         \in tangentMapTo-vector f {x.1} {c} ca x.2.1 {d} da dy To w (h x.2.2 z.2.2) p v *>
+              pmap (tangentVector da dy) (inv $ chartDeriv-restrict c (open-inter c.dom-open (f.cover.func-cont To)) (open-inter c.dom-open Wo) meet-left (\lam {u} (a : \Sigma (c.dom u) (W u)) => (a.1, h a.2 z.2.2)) {B'.Space}
+                (\lam n => f.smooth {c} {d} ca da To w n) x v)
+
     \lemma form-value {K : NearTopField} {B B' : ManifoldModel K} {M : Manifold B} {N : Manifold B'} (F : SmoothMap (ProductManifold M M) N) {y : N} (p : \Pi (x : M) -> F.cover (x,x) = y)
                       {c : Chart B M} (ca : M.atlas c) {d : Chart B' N} (da : N.atlas d) (dy : d.dom y)
                       {T : Set N} (To : isOpen T) (w : T <=< d.dom) {W : Set M} (Wo : isOpen W) (h : ∀ {x y : W} (T (F.cover (x,y)))) (x : Total (c.dom ∧ W)) (v : B.Space)
       : tangentMapTo (smoothMap-fix1 F x.1) (p x.1) (tangentVector ca x.2.1 v) = tangentVector da dy (localForm F ca da To w Wo h x (v :: nil))
-      => \let f => smoothMap-fix1 F x.1
-         \in tangentMapTo-vector f {x.1} {c} ca x.2.1 {d} da dy To w (h x.2.2 x.2.2) (p x.1) v *>
-              pmap (tangentVector da dy) (inv $ chartDeriv-restrict c (open-inter c.dom-open (f.cover.func-cont To)) (open-inter c.dom-open Wo) meet-left (\lam {z} (a : \Sigma (c.dom z) (W z)) => (a.1, h a.2 x.2.2)) {B'.Space}
-                (\lam n => f.smooth {c} {d} ca da To w n) x v)
+      => partial-value F ca da To w Wo h x x (p x.1) dy v
   }

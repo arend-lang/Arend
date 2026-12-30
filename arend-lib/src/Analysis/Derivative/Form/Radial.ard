@@ -1,0 +1,171 @@
+{- | Forms of degree `1` on star-shaped sets.
+ -
+ -   Let `i : S -> E` be a space over a Banach space.
+ -   * {form-radialDeriv}: if `γ_x(x - c) = 0` for all `x`, then `(D_v γ)_x(x - c) = - γ_x(v)`.
+ -   * {segment-smooth}, {segment-smoothDeriv}: a segment `t ↦ c + t a` is smooth and its derivative is `a`.
+ -   * {flatForm-radial}: let `α` and `ω` be forms with values in a Banach space with a bilinear operation such that `dα(u,v) + [α u, α v] = 0`, and the same for `ω`.
+ -     If `α_x(x - c) = ω_x(x - c)` for all `x`, and `ω` is small, then `α = ω` at every point `x` such that the segment from `c` to `x` lies in `S`.
+ -
+ -   Proof. Let `γ = α - ω`. Then `(dγ)_x(x - c, v) = -[ω_x(x - c), γ_x(v)]`, so {form-radialDeriv} implies `(D_{x-c} γ)_x(v) = - γ_x(v) - [ω_x(x - c), γ_x(v)]`.
+ -   Hence `h(t) = t γ_{c+t(x-c)}(v)` satisfies `h' = -[ω_{c+t(x-c)}(x - c), h]` and `h(0) = 0`, so `h = 0` by {smallDeriv-zero}.
+ -   This argument works at every point of {S}, so we do not need interior points.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.BilinearMap
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Analysis.Calculus.LinearFieldODE
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Form
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.UpperReal
+\import Data.Array
+\import Function.Meta
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.Product
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopModule.Power
+\import Topology.TopRing.Real
+\import Topology.TopRing.TopField
+\import Topology.TopRing.ValuedField
+
+-- | If a form is zero on the vectors `x - c`, then its derivative along {v} on `x - c` is minus its value on {v}.
+\lemma form-radialDeriv {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} (F : IsFatMap i) {Y : HausdorffTopLModule K} (w : DiffForm i 1 Y) (c : X)
+                        (w0 : \Pi (x : S) -> w x (i x - c :: nil) = 0) (x : S) (v : X) : formDeriv F w x v (i x - c :: nil) + w x (v :: nil) = 0
+  => \let | XX => ProductHausdorffTopLModule X X
+          | T => ProductCoverSpace S X
+          | j : CoverMap T XX => ProductCoverSpace.prod i CoverMap.id
+          | g (s : T) : Y => w s.1 (s.2 :: nil)
+          | gs : IsSmooth {K} {XX} {Y} {T} j g => smooth-pairForm w
+          | is : IsSmooth i i => \lam n => contDiff-id i
+          | es : IsSmooth i (\lam x => i x - c) => \lam n => contDiff-minus (is n) (contDiff-const c)
+          | e : CoverMap S T (\lam x => (x, i x - c)) => ProductCoverSpace.tuple CoverMap.id (es 0)
+          | js : IsSmooth {K} {X} {XX} i (\lam x => (i x, i x - c)) => \lam n => contDiff-pair (is n) (es n)
+          | hs : IsSmooth i (\lam x => g (e x)) => \lam n => contDiff-comp {K} {X} {XX} {Y} {S} {T} {n} {i} {j} e (js n) (gs n)
+          | G : IsFatMap j => prod-fatMap F {CoverMap.id} (id-fatMap {X})
+     \in \have | d1 : smoothDeriv F hs x v = 0 => smoothDeriv-ext F w0 hs (\lam n => contDiff-const 0) x v *> smoothDeriv-const F 0 (\lam n => contDiff-const 0) x v
+               | d2 : smoothDeriv {K} {X} {XX} {S} {i} F js x v = (v,v) => smoothDeriv-pair F is es js x v *> ext (smoothDeriv-inc F is x v,
+                        smoothDeriv-minus F is (\lam n => contDiff-const c) es x v *> pmap2 (-) (smoothDeriv-inc F is x v) (smoothDeriv-const F c (\lam n => contDiff-const c) x v) *> pmap (v +) X.negative_zro *> zro-right)
+               | d3 => smoothDeriv-split {K} {X} {X} {Y} {S} {X} F {CoverMap.id} id-fatMap gs x (i x - c) v v
+               | d4 : smoothDeriv {K} {X} {Y} {X} {CoverMap.id} id-fatMap (smooth-fix2 {K} {X} {X} {Y} {S} {X} {i} {CoverMap.id} gs x) (i x - c) v = w x (v :: nil) => smoothDeriv-linearMap {K} {X} {Y} {X} {CoverMap.id} id-fatMap (form-linear w x) (smooth-fix2 {K} {X} {X} {Y} {S} {X} {i} {CoverMap.id} gs x 0) (smooth-fix2 {K} {X} {X} {Y} {S} {X} {i} {CoverMap.id} gs x) (i x - c) v
+        \in inv (smoothDeriv-comp {K} {X} {XX} {Y} {S} {T} {i} F {j} G e js gs hs x v *> pmap (smoothDeriv {K} {XX} {Y} {T} {j} G gs (x, i x - c)) d2 *> d3 *> pmap (_ +) d4) *> d1
+  \where {
+    \lemma smooth-pairForm {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y : HausdorffTopLModule K} (w : DiffForm i 1 Y)
+      : IsSmooth {K} {ProductTopLModule X X} {Y} {ProductCoverSpace S X} (ProductCoverSpace.prod i CoverMap.id) (\lam s => w s.1 (s.2 :: nil))
+      => \lam m =>
+          \let | P => PowerTopLModule 1 X
+               | XX => ProductTopLModule X X
+               | XP => ProductTopLModule X P
+               | T => ProductCoverSpace S X
+               | j : CoverMap T XX => ProductCoverSpace.prod i CoverMap.id
+               | h : LinearMap XX XP => \new LinearMap {
+                   | func s => (s.1, s.2 :: nil)
+                   | func-+ => ext (idp, arrayExt \case \elim __ \with { | 0 => idp })
+                   | func-*c => ext (idp, arrayExt \case \elim __ \with { | 0 => idp })
+                 }
+               | cons1 : CoverMap X P (\lam v => v :: nil) => power-cons {X} {K} {X} CoverMap.id (CoverMap.const nil)
+          \in contDiff-comp {K} {XX} {XP} {Y} {T} {ProductCoverSpace S P} {m} {j} {vectorsInc i 1} (ProductCoverSpace.prod CoverMap.id cons1)
+                (contDiff-inc {K} {XX} {XP} {T} {m} {j} h (ProductCoverSpace.prod {X} {X} {X} {P} CoverMap.id cons1)) (w.func-smooth m)
+
+    \func form-linear {K : NearTopField} {X : HausdorffTopLModule K} {S : CoverSpace} {i : CoverMap S X} {Y : HausdorffTopLModule K} (w : DiffForm i 1 Y) (x : S) : LinearMap X Y (\lam v => w x (v :: nil))
+      => isMultiLinear.reduce0 (w x) (w.func-alternating x).1 {nil}
+  }
+
+-- | Segments are smooth.
+\lemma segment-smooth {E : RealBanachSpace} {S : CoverSpace} {i : CoverMap S (BanachTopLModule E)} (gamma : CoverMap (IntervalSpace 0 1) S) {c a : E} (p : \Pi (t : IntervalSpace 0 1) -> i (gamma t) = c + t.1 E.*r a)
+  : IsSmooth {RealValuedField} {RealTopLModule} {BanachTopLModule E} (intervalInc 0 1) (\lam t => i (gamma t))
+  => \lam n => contDiff-ext {_} {RealTopLModule} {BanachTopLModule E} {IntervalSpace 0 1} {n} {intervalInc 0 1} (\lam t => inv $ p t) (segment-smooth.line-smooth c a n)
+  \where {
+    \func line {E : RealBanachSpace} (a : E) : LinearMap RealTopLModule (BanachTopLModule E) (\lam t => t E.*r a) \cowith
+      | func-+ => E.toRealModule.*c-rdistr
+      | func-*c => E.toRealModule.*c-assoc
+
+    \lemma line-cover {E : RealBanachSpace} (a : E) : CoverMap RealTopLModule (BanachTopLModule E) (line a)
+      => E.*r-cover CoverMap.∘ ProductCoverSpace.tuple {RealNormed} {E} {RealNormed} CoverMap.id (CoverMap.const a)
+
+    \lemma line-smooth {E : RealBanachSpace} (c a : E) : IsSmooth {RealValuedField} {RealTopLModule} {BanachTopLModule E} (intervalInc 0 1) (\lam t => c + line a t.1)
+      => \lam n => contDiff-+ {_} {RealTopLModule} {BanachTopLModule E} {IntervalSpace 0 1} {n} {intervalInc 0 1} (contDiff-const {_} {RealTopLModule} {BanachTopLModule E} {IntervalSpace 0 1} {n} {intervalInc 0 1} c)
+          (contDiff-inc {_} {RealTopLModule} {BanachTopLModule E} {IntervalSpace 0 1} {n} {intervalInc 0 1} (line a) (line-cover a))
+  }
+
+-- | The derivative of a segment is its direction.
+\lemma segment-smoothDeriv {E : RealBanachSpace} {S : CoverSpace} {i : CoverMap S (BanachTopLModule E)} (gamma : CoverMap (IntervalSpace 0 1) S) {c a : E} (p : \Pi (t : IntervalSpace 0 1) -> i (gamma t) = c + t.1 E.*r a)
+                            (s : IsSmooth {RealValuedField} {RealTopLModule} {BanachTopLModule E} (intervalInc 0 1) (\lam t => i (gamma t))) (t : IntervalSpace 0 1)
+  : smoothDeriv {RealValuedField} {RealTopLModule} {BanachTopLModule E} (interval-fatMap RealAbGroup.zro<ide) s t 1 = a
+  => \let | X => BanachTopLModule E
+          | j => intervalInc 0 1
+          | IF : IsFatMap j => interval-fatMap RealAbGroup.zro<ide
+          | cs : IsSmooth {RealValuedField} {RealTopLModule} {X} j (\lam _ => c) => \lam n => contDiff-const {_} {RealTopLModule} {X} {IntervalSpace 0 1} {n} {j} c
+          | ls : IsSmooth {RealValuedField} {RealTopLModule} {X} j (\lam t => segment-smooth.line a t.1) => \lam n => contDiff-inc {_} {RealTopLModule} {X} {IntervalSpace 0 1} {n} {j} (segment-smooth.line a) (segment-smooth.line-cover a)
+          | cls => segment-smooth.line-smooth c a
+     \in smoothDeriv-ext {RealValuedField} {RealTopLModule} {X} IF p s cls t 1 *> smoothDeriv-+ {RealValuedField} {RealTopLModule} {X} IF cs ls cls t 1
+          *> pmap2 (+) (smoothDeriv-const {RealValuedField} {RealTopLModule} {X} IF c cs t 1) (smoothDeriv-linearMap {RealValuedField} {RealTopLModule} {X} IF (segment-smooth.line a) (segment-smooth.line-cover a) ls t 1 *> E.toRealModule.ide_*c) *> zro-left
+
+{- | Flat forms which agree on the vectors `x - c` are equal, provided one of them is small.
+ -   Here, {gamma} is the segment from {c} to {x}.
+ -}
+\lemma flatForm-radial {E L : RealBanachSpace} {S : CoverSpace} {i : CoverMap S (BanachTopLModule E)} (F : IsFatMap i) (br : BilinearMap (BanachTopLModule L) (BanachTopLModule L) (BanachTopLModule L))
+                       (w w' : DiffForm {RealValuedField} {BanachTopLModule E} {S} i 1 (BanachTopLModule L)) (wf : \Pi (y : S) (u v : E) -> extDeriv {RealValuedField} {BanachTopLModule E} F {1} {BanachTopLModule L} w y (u :: v :: nil) + br (w y (u :: nil)) (w y (v :: nil)) = 0)
+                       (wf' : \Pi (y : S) (u v : E) -> extDeriv {RealValuedField} {BanachTopLModule E} F {1} {BanachTopLModule L} w' y (u :: v :: nil) + br (w' y (u :: nil)) (w' y (v :: nil)) = 0)
+                       (c : E) (r : \Pi (y : S) -> w y (i y - c :: nil) = w' y (i y - c :: nil))
+                       {x : S} (gamma : CoverMap (IntervalSpace 0 1) S) (gamma-eq : \Pi (t : IntervalSpace 0 1) -> i (gamma t) = c + t.1 E.*r (i x - c)) (gamma-right : gamma IntRight = x)
+                       {k : Rat} (k>=0 : 0 <= k) (k<1 : k < 1) (small : \Pi (y : S) (a : L) -> norm {L} (br (w' y (i x - c :: nil)) a) <= ExUpperReal.fromRat k ExUpperReal.* norm {L} a)
+                       (v : E) : w x (v :: nil) = w' x (v :: nil)
+  => \let | I => IntervalSpace 0 1
+          | j => intervalInc 0 1
+          | IF : IsFatMap j => interval-fatMap RealAbGroup.zro<ide
+          | X => BanachTopLModule E
+          | Y => BanachTopLModule L
+          | a => i x - c
+          | W => DiffFormModule {RealValuedField} {X} i 1 Y
+          | d : DiffForm i 1 Y => w - {W} w'
+          | g (y : S) : L => d y (v :: nil)
+          | gs : IsSmooth {RealValuedField} {X} {Y} {S} i g => form-smooth {RealValuedField} {X} {S} {i} {1} {Y} d (v :: nil)
+          | ts : IsSmooth {RealValuedField} {RealTopLModule} {RealTopLModule} j (\lam t => t.1) => \lam n => contDiff-id j
+          | gms => segment-smooth gamma gamma-eq
+          | ggs : IsSmooth {RealValuedField} {RealTopLModule} {Y} j (\lam t => g (gamma t)) => \lam n => contDiff-comp {_} {RealTopLModule} {X} {Y} {I} {S} {n} {j} {i} gamma (gms n) (gs n)
+          | h (t : I) : L => t.1 L.*r g (gamma t)
+          | hs : IsSmooth {RealValuedField} {RealTopLModule} {Y} j h => \lam n => contDiff-*c {RealValuedField} {RealTopLModule} {Y} {I} {n} {j} (ts n) (ggs n)
+          | h' (t : I) : L => negative (br (w' (gamma t) (a :: nil)) (h t))
+     \in \have | g-deriv (y : S) : smoothDeriv {RealValuedField} {X} {Y} F gs y (i y - c) = negative (g y) - br (w' y (i y - c :: nil)) (g y)
+                 => \have | e1 => inv (pmap (+ _) (extDeriv-one {RealValuedField} {X} F {Y} w y (i y - c) v)) *> wf y (i y - c) v
+                          | e2 => inv (pmap (+ _) (extDeriv-one {RealValuedField} {X} F {Y} w' y (i y - c) v)) *> wf' y (i y - c) v
+                          | e3 => inv (pmap (+ g y) $ smoothDeriv-minus {RealValuedField} {X} {Y} F (form-smooth {RealValuedField} {X} {S} {i} {1} {Y} w (i y - c :: nil)) (form-smooth {RealValuedField} {X} {S} {i} {1} {Y} w' (i y - c :: nil)) (form-smooth {RealValuedField} {X} {S} {i} {1} {Y} d (i y - c :: nil)) y v)
+                                    *> form-radialDeriv {RealValuedField} {X} F {Y} d c (\lam y => pmap (- _) (r y) *> negative-right) y v
+                          | e4 : br (w' y (i y - c :: nil)) (g y) = br (w y (i y - c :: nil)) (w y (v :: nil)) - br (w' y (i y - c :: nil)) (w' y (v :: nil))
+                              => br.linear-right.func-minus *> pmap (\lam z => br z (w y (v :: nil)) - _) (inv (r y))
+                    \in smoothDeriv-minus {RealValuedField} {X} {Y} F (form-smooth {RealValuedField} {X} {S} {i} {1} {Y} w (v :: nil)) (form-smooth {RealValuedField} {X} {S} {i} {1} {Y} w' (v :: nil)) gs y (i y - c) *> combine e1 e2 e3 *> pmap (_ -) (inv e4)
+               | gg-deriv (t : I) : smoothDeriv {RealValuedField} {RealTopLModule} {Y} IF ggs t 1 = smoothDeriv {RealValuedField} {X} {Y} F gs (gamma t) a
+                 => smoothDeriv-comp {RealValuedField} {RealTopLModule} {X} {Y} {I} {S} {j} IF {i} F gamma gms gs ggs t 1 *> pmap (smoothDeriv {RealValuedField} {X} {Y} F gs (gamma t)) (segment-smoothDeriv gamma gamma-eq gms t)
+               | h-deriv (t : I) : smoothDeriv {RealValuedField} {RealTopLModule} {Y} IF hs t 1 = h' t
+                 => \have q : t.1 E.*r a = i (gamma t) - c => (equation.abGroup : t.1 E.*r a = (c + t.1 E.*r a) - c) *> pmap (- c) (inv (gamma-eq t))
+                    \in smoothDeriv-bilinear {RealValuedField} {RealTopLModule} {RealTopLModule} {Y} {Y} {I} {j} IF (scalar-bilinear {RealValuedField} {Y}) Y.*c-cover ts ggs hs t 1
+                      *> pmap2 (+) (pmap (L.*r _) (smoothDeriv-inc {RealValuedField} {RealTopLModule} {I} {j} IF ts t 1) *> L.toRealModule.ide_*c)
+                           (pmap (t.1 L.*r) (gg-deriv t) *> inv (LinearMap.func-*c {smoothDeriv {RealValuedField} {X} {Y} F gs (gamma t)}) *> pmap (smoothDeriv {RealValuedField} {X} {Y} F gs (gamma t)) q *> g-deriv (gamma t))
+                      *> equation.abGroup *> pmap negative (pmap (\lam z => br (w' (gamma t) (z :: nil)) (g (gamma t))) (inv q) *> pmap (br __ (g (gamma t))) (LinearMap.func-*c {form-radialDeriv.form-linear {RealValuedField} {X} {S} {i} {Y} w' (gamma t)})
+                           *> br.linear-left.func-*c *> inv br.linear-right.func-*c)
+               | hd : HasDerivFun {RealValuedField} {Y} j h h' => transport (HasDerivFun {RealValuedField} {Y} j h) (ext h-deriv) $ hasDeriv->hasDerivFun {_} {Y} (fatMap-derivDense IF) (isSmooth->hasDeriv {_} {RealTopLModule} {Y} {I} {j} hs)
+               | h0 : h IntLeft = 0 => L.toRealModule.*c_zro-left
+               | z : h IntRight = 0 => smallDeriv-zero {L} {contDiff-cover {RealValuedField} {RealTopLModule} {Y} {I} {0} {j} (hs 0)} (derivFun-cover hd) hd h0 k>=0 k<1 (\lam t => =_<= norm_negative <=∘ small (gamma t) (h t)) IntRight
+        \in L.fromZero $ inv (L.toRealModule.ide_*c *> pmap g gamma-right) *> z
+  \where {
+    \lemma combine {A : AbGroup} {a b a' b' p p' g : A} (e1 : a - b + p = 0) (e2 : a' - b' + p' = 0) (e3 : (b - b') + g = 0) : a - a' = negative g - (p - p')
+      => equation.abGroup *> pmap (__ - g - (p - p')) (pmap2 (+) (pmap2 (-) e1 e2) e3) *> equation.abGroup
+  }

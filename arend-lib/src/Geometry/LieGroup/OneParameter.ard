@@ -1,0 +1,168 @@
+{- | One-parameter subgroups of Lie groups.
+ -
+ -   Let {G} be a Lie group with a Banach model.
+ -   * {RealLieGroup}: the additive group of real numbers.
+ -   * {speed}: the derivative at `0` of a homomorphism from the real numbers, evaluated at `1`.
+ -   * {oneParameter-unique}, {oneParameter-exists}: for every vector {a} in the Lie algebra of {G}, there is a unique homomorphism with the speed {a}.
+ -     The existence follows from Lie's second theorem ({homDeriv-exists}) since the bracket on the real line is trivial.
+ -   * {oneParam}: this homomorphism. Every homomorphism from the real numbers is of this form ({oneParam-char}).
+ -   * {oneParam-hom}: homomorphisms preserve one-parameter subgroups.
+ -   * {oneParam-scale}: `γ_{c a} t = γ_a (t * c)`.
+ -}
+
+\import Algebra.Lie.LieAlgebra
+\import Algebra.Module
+\import Algebra.Module.LinearMap
+\import Algebra.Pointed
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.CoverDerivative
+\import Arith.Real
+\import Arith.Real.Field
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.Bracket
+\import Geometry.LieGroup.LieSecond
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.LieGroup.Uniqueness
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Logic
+\import Logic.Meta
+\import Paths
+\import Paths.Meta
+\import Order.Lattice
+\import Set.Set
+\import Topology.BanachAlgebra
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.DensePoints
+\import Topology.FatSet
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.SimplyConnected
+\import Topology.TopModule
+\import Topology.TopModule.LieAlgebra
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\import Topology.TopSpace.Product
+\import Topology.CoverSpace.Product
+
+-- | The real line as a topological module.
+\func RealLine : HausdorffTopLModule RealValuedField
+  => BanachTopLModule RealRealBanachAlgebra
+
+-- | The additive group of real numbers.
+\func RealLieGroup : LieGroup {RealValuedField} (spaceModel RealLine)
+  => AdditiveLieGroup {RealValuedField} RealLine
+  \where {
+    \lemma region-fat : IsFatSet {BanachTopLModule RealRealBanachAlgebra} top
+      => ManifoldModel.region-fat {spaceModel {RealValuedField} RealLine}
+
+    \lemma region-convex : IsConvexSet {BanachTopLModule RealRealBanachAlgebra} top
+      => \lam _ _ _ _ => ()
+
+    \lemma simplyConnected : IsSimplyConnected RealLieGroup
+      => module-simplyConnected (BanachTopLModule RealRealBanachAlgebra)
+
+    \lemma densePoints : RealLieGroup.HasDensePoints
+      => metric-densePoints {RealNormed}
+  }
+
+-- | The unit tangent vector of the real line.
+\func unitVector : LieTangent RealLieGroup
+  => tangentVector {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {0} {spaceChart RealLine} idp () (1 : Real)
+
+\lemma unitVector-coord : spaceTangent {RealValuedField} {RealLine} 0 unitVector = (1 : Real)
+  => QEquiv.f_sec {spaceTangent-equiv {RealValuedField} {RealLine} 0} (1 : Real)
+
+\lemma unitVector-scale (v : LieTangent RealLieGroup) : v = (spaceTangent {RealValuedField} {RealLine} 0 v) LModule.*c {LieTangent RealLieGroup} unitVector
+  => QEquiv.isInj {spaceTangent-equiv {RealValuedField} {RealLine} 0} $ inv $ LinearMap.func-*c {spaceTangent {RealValuedField} {RealLine} 0} *> RealBanachAlgebra_*r *> pmap (_ RealField.*) unitVector-coord *> RealField.ide-right
+
+-- | The derivative of a homomorphism from the real line at the unit vector.
+\func speed {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (f : LieGroupHom RealLieGroup G) : LieTangent G
+  => homDeriv f unitVector
+
+\lemma speed-linear {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (f : LieGroupHom RealLieGroup G) (v : LieTangent RealLieGroup)
+  : homDeriv f v = (spaceTangent {RealValuedField} {RealLine} 0 v) LModule.*c {LieTangent G} (speed f)
+  => pmap (homDeriv f) (unitVector-scale v) *> LinearMap.func-*c {homDeriv f}
+
+\lemma oneParameter-unique {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {f g : LieGroupHom RealLieGroup G} (p : speed {F} {Q} {Qf} {G} f = speed {F} {Q} {Qf} {G} g) (t : Real) : f.hom.cover t = g.hom.cover t
+  => homDeriv-unique {RealRealBanachAlgebra} {F} {top} {RealLieGroup.region-fat} RealLieGroup.region-convex {Q} {Qf} {RealLieGroup} (simplyConnected-connected RealLieGroup.simplyConnected) {G} f g
+      (\lam v => speed-linear f v *> pmap (_ LModule.*c {LieTangent G}) p *> inv (speed-linear g v)) t
+
+\lemma oneParameter-exists {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) : ∃ (f : LieGroupHom RealLieGroup G) (speed f = a)
+  => \case homDeriv-exists {RealRealBanachAlgebra} {F} {top} {RealLieGroup.region-fat} RealLieGroup.region-convex {Q} {Qf} {RealLieGroup} RealLieGroup.simplyConnected RealLieGroup.densePoints {G} (line a) \with {
+    | inP (f,p) => inP (f, p unitVector *> pmap (__ LModule.*c {LieTangent G} a) unitVector-coord *> LModule.ide_*c {LieTangent G})
+  }
+  \where
+    -- | The homomorphism of Lie algebras `t ↦ t a`.
+    \func line {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) : TopLieAlgebraHom {RealValuedField} (LieGroupAlgebra RealLieGroup) (LieGroupAlgebra G)
+      => \let | L => LieGroupAlgebra G
+              | T => LieTangent RealLieGroup
+              | co : LinearMap T RealLine => spaceTangent {RealValuedField} {RealLine} 0
+              | l : LinearMap T (LieTangent G) => \new LinearMap {
+                | func v => (co v) LModule.*c {LieTangent G} a
+                | func-+ => pmap (__ LModule.*c {LieTangent G} a) co.func-+ *> LModule.*c-rdistr {LieTangent G}
+                | func-*c => pmap (__ LModule.*c {LieTangent G} a) (co.func-*c *> RealBanachAlgebra_*r) *> LModule.*c-assoc {LieTangent G}
+              }
+         \in \new TopLieAlgebraHom {
+           | linear => l
+           | func-bracket {u} {v} => pmap l (bracket-additive {RealValuedField} {RealLine} {u} {v}) *> l.func-zro *> inv (pmap (L.bracket __ _) idp *> LinearMap.func-*c {L.bracket-bilinear.linear-left}
+               *> pmap (_ LModule.*c {LieTangent G}) (LinearMap.func-*c {L.bracket-bilinear.linear-right} *> pmap (_ LModule.*c {LieTangent G}) L.bracket-self *> LModule.*c_zro-right {LieTangent G}) *> LModule.*c_zro-right {LieTangent G})
+           | linear-cover => linearMap-cover {RealValuedField} {T} {LieTangent G} l $ TopLModule.*c-cont {LieTangent G} ContMap.∘ ProductTopSpace.tuple (tangentCoord-cont {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {0} {spaceChart RealLine} idp ()) (ContMap.const a)
+         }
+
+-- | The one-parameter subgroup with the speed {a}.
+\sfunc oneParam {F : RealBanachSpace} {Q : Set F} {\property Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) : LieGroupHom RealLieGroup G
+  => (subgroup {F} {Q} {Qf} {G} a).1
+  \where
+    \lemma subgroup {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) : \Sigma (f : LieGroupHom RealLieGroup G) (speed {F} {Q} {Qf} {G} f = a)
+      \level \lam (s t : \Sigma (f : LieGroupHom RealLieGroup G) (speed {F} {Q} {Qf} {G} f = a)) => ext $ lieGroupHom-ext $ oneParameter-unique {F} {Q} {Qf} {G} {s.1} {t.1} $ s.2 *> inv t.2
+      => \case oneParameter-exists {F} {Q} {Qf} {G} a \with { | inP t => t }
+
+\lemma oneParam-speed {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (a : LieTangent G) : speed {F} {Q} {Qf} {G} (oneParam {F} {Q} {Qf} {G} a) = a
+  => pmap (speed {F} {Q} {Qf} {G}) (\peval oneParam {F} {Q} {Qf} {G} a) *> (oneParam.subgroup {F} {Q} {Qf} {G} a).2
+
+-- | A homomorphism from the real numbers is determined by its speed.
+\lemma oneParam-char {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (f : LieGroupHom RealLieGroup G) (t : Real) : f.hom.cover t = LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} (speed {F} {Q} {Qf} {G} f)} t
+  => oneParameter-unique {F} {Q} {Qf} {G} (inv $ oneParam-speed {F} {Q} {Qf} {G} _) t
+
+-- | Homomorphisms preserve one-parameter subgroups.
+\lemma oneParam-hom {F F' : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {Q' : Set F'} {Q'f : IsFatSet {BanachTopLModule F'} Q'} {H : LieGroup (banachModel F' Q'f)}
+                    (f : LieGroupHom G H) (a : LieTangent G) (t : Real) : f.hom.cover (LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} a} t) = LieGroupHom.hom {oneParam {F'} {Q'} {Q'f} {H} (homDeriv f a)} t
+  => oneParameter-unique {F'} {Q'} {Q'f} {H} {LieGroupHom.compose f (oneParam {F} {Q} {Qf} {G} a)}
+      (homDeriv-comp f (oneParam {F} {Q} {Qf} {G} a) *> pmap (homDeriv f) (oneParam-speed {F} {Q} {Qf} {G} a) *> inv (oneParam-speed {F'} {Q'} {Q'f} {H} _)) t
+
+-- | The homomorphism `t ↦ t * c` of the real line.
+\func scaleHom (c : Real) : LieGroupHom RealLieGroup RealLieGroup \cowith
+  | hom => scale c
+  | hom-* => RealField.rdistr
+  \where {
+    \func linear (c : Real) : LinearMap RealLine RealLine (RealField.* c) \cowith
+      | func-+ => RealField.rdistr
+      | func-*c => pmap (RealField.* c) RealBanachAlgebra_*r *> RealField.*-assoc *> inv RealBanachAlgebra_*r
+
+    \func scale (c : Real) : SmoothMap (SpaceManifold RealLine) (SpaceManifold RealLine)
+      => smoothMap-linear {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {RealLine} {RealLine} (linear c) (linear-cover c) smoothMap-id
+
+    \lemma linear-cover (c : Real) : CoverMap RealLine RealLine (linear c)
+      => RealField.*-cover CoverMap.∘ ProductCoverSpace.tuple CoverMap.id (CoverMap.const c)
+
+    \lemma scale-unit (c : Real) : homDeriv (scaleHom c) unitVector = c LModule.*c {LieTangent RealLieGroup} unitVector
+      => unitVector-scale _ *> pmap (__ LModule.*c {LieTangent RealLieGroup} unitVector)
+          (spaceTangent-mapTo {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {RealLine} (scale c) (LieGroupHom.hom-ide (scaleHom c))
+            *> spaceDeriv-linear {RealValuedField} {spaceModel RealLine} {SpaceManifold RealLine} {RealLine} {RealLine} (linear c) (linear-cover c) smoothMap-id {0} {unitVector}
+            *> pmap (RealField.* c) (spaceDeriv-id {RealValuedField} {RealLine} {0} {unitVector} *> unitVector-coord) *> RealField.ide-left)
+  }
+
+\lemma oneParam-scale {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} (c : Real) (a : LieTangent G) (t : Real)
+  : LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} (c LModule.*c {LieTangent G} a)} t = LieGroupHom.hom {oneParam {F} {Q} {Qf} {G} a} (t RealField.* c)
+  => \let g => oneParam {F} {Q} {Qf} {G} a
+     \in inv $ oneParameter-unique {F} {Q} {Qf} {G} {LieGroupHom.compose g (scaleHom c)}
+          (homDeriv-comp g (scaleHom c) *> pmap (homDeriv g) (scaleHom.scale-unit c) *> LinearMap.func-*c {homDeriv g} *> pmap (c LModule.*c {LieTangent G}) (oneParam-speed {F} {Q} {Qf} {G} a) *> inv (oneParam-speed {F} {Q} {Qf} {G} _)) t

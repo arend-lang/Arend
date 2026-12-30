@@ -9,7 +9,7 @@
  -   * {fatMap-derivDense}: chains with an invertible increment are dense over fat maps.
  -   * {fatMap-derivInc}: if {i} is a fat map, then so is {derivInc} `i`. Thus, all iterates have {IsDerivDense}.
  -   * {convex-fat}: a convex set with an interior point in a real topological vector space is fat;
- -     this includes the orthants `[0,∞)ⁿ × E` ({orthant-fat}).
+ -     this includes the orthants `[0,∞)ⁿ × E` ({orthant-fat}) and non-degenerate closed intervals ({interval-fatMap}).
  -
  -   Both proofs use the dichotomy {TopField.topField-cover}: every `h` is invertible or lies in a given neighborhood of `0`.
  -   In the second case, all points of the chain (or both points of the argument) are close to each other,
@@ -43,6 +43,7 @@
 \import Topology.FatSet
 \import Topology.MetricSpace
 \import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
 \import Topology.NormedAbGroup.Real.Inverse (positive-open)
 \import Topology.TopAbGroup
 \import Topology.TopModule
@@ -225,3 +226,9 @@
                   | e : (1 - t) * x + t * y = x + t * (y - x) => equation.cRing
             \in linarith) {1} (inP (_, positive-open, RealAbGroup.zro<ide, \lam {x} x>0 => <=-less x>0))
   }
+
+-- | A non-degenerate closed interval is fat.
+\lemma interval-fatMap {a b : Real} (a<b : a < b) : IsFatMap (intervalInc a b)
+  => fatSub-fatMap {RealTopLModule} {ClosedInterval a b} $ convex-fat {RealTopLModule} {ClosedInterval a b}
+      (\lam {x} {y} Sx Sy {t} t>=0 t<=1 => (interval-derivDense.lower Sx.1 Sy.1 t>=0 t<=1, interval-derivDense.upper Sx.2 Sy.2 t>=0 t<=1))
+      {RealField.half (a + b)} (inP (\lam x => \Sigma (a < x) (x < b), interval-derivDense.open-interval, (linarith, linarith), \lam s => (<=-less s.1, <=-less s.2)))

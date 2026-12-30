@@ -1,0 +1,205 @@
+{- | The logarithm of a Lie group: the exponential map is invertible near `0`.
+ -
+ -   * {LocalLog}: a smooth map {logMap} from an open neighbourhood of `1` to the Lie algebra such that `exp (log g) = g` and `log (exp a) = a` for small {a}.
+ -   * {localLog-exists}: every Lie group with a Banach model has a {LocalLog}. By {localLog-exists.coordExp-deriv}, the derivative of the exponential map in coordinates at `0` is the identity map, so the inverse function theorem applies.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Semiring
+\import Analysis.Calculus.InverseFunctionTheorem (BoundedInverse,LocalInverse,inverseFunction)
+\import Analysis.Calculus.LinearFieldODE (ballInc-fatMap,linearField-shrink)
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.ConvexSimplyConnected
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.OpenSubspace
+\import Arith.Rat
+\import Arith.Real.UpperReal
+\import Equiv
+\import Function.Meta
+\import Geometry.LieGroup
+\import Geometry.LieGroup.Additive
+\import Geometry.LieGroup.Exponential
+\import Geometry.LieGroup.LocalCartan
+\import Geometry.LieGroup.LocalExponential
+\import Geometry.LieGroup.MaurerCartan
+\import Geometry.Manifold
+\import Geometry.Manifold.Ball
+\import Geometry.Manifold.Chart
+\import Geometry.Manifold.Open
+\import Geometry.Manifold.Space
+\import Geometry.Manifold.Tangent
+\import Geometry.Manifold.Tangent.Endpoint
+\import Geometry.Manifold.Tangent.Open
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Subspace
+\import Topology.FatSet
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopRing.ValuedField
+\import Topology.TopSpace
+\open Set
+
+-- | A smooth local inverse of the exponential map.
+\record LocalLog {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} (G : LieGroup (banachModel F Qf)) {
+  | logDom : Set G
+  | logDom-open : isOpen logDom
+  | logDom-ide : logDom 1
+  | logMap : SmoothMap (OpenManifold G logDom-open) (SpaceManifold {RealValuedField} (LieTangent G))
+  | exp-log (g : Total logDom) : expLie {F} {Q} {Qf} {G} (logMap.cover g) = g.1
+  | smallSet : Set (LieTangent G)
+  | smallSet-open : isOpen {LieTangent G} smallSet
+  | smallSet-zro : smallSet (zro {LieTangent G})
+  | exp-small {a : LieTangent G} (s : smallSet a) : logDom (expLie {F} {Q} {Qf} {G} a)
+  | log-exp {a : LieTangent G} (s : smallSet a) : logMap.cover (expLie {F} {Q} {Qf} {G} a, exp-small s) = a
+
+  \lemma log-ide : logMap.cover (1,logDom-ide) = {LieTangent G} zro {LieTangent G}
+    => pmap logMap.cover (ext $ inv $ expLie-zero {F} {Q} {Qf} {G}) *> log-exp smallSet-zro
+}
+
+\lemma localLog-exists {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} (G : LieGroup (banachModel F Qf)) : ∃ (LocalLog {F} {Q} {Qf} G)
+  => \case expMap.data-exists {F} {Q} {Qf} {G} \with {
+    | inP (C,S) => \case coordInverse-exists {F} {Q} {Qf} {G} S \with {
+      | inP (r,r<=,I,v>0) => inP (localLog {F} {Q} {Qf} {G} S r<= I v>0)
+    }
+  }
+  \where {
+    -- | The exponential map in the coordinates of a {CartanChart}.
+    \func coordExp {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (x : BallSpace {F} S.expRadius 0) : F
+      => (S.problem.value x IntRight).1
+
+    \lemma coordExp-chart {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (x : BallSpace {F} S.expRadius 0) : coordExp {F} {Q} {Qf} {G} S x = C.chart.coord (C.point (S.problem.value x IntRight))
+      => C.point-coord (S.problem.value x IntRight)
+
+    \func ballZero {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) : BallSpace {F} S.expRadius 0
+      => (0, OBall-center S.expRadius>0)
+
+    \lemma coordExp-deriv {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (a : F) : smoothDeriv {RealValuedField} {BanachTopLModule F} {BanachTopLModule F} (ballInc-fatMap {F} {S.expRadius} {0}) S.value-smooth (ballZero {F} {Q} {Qf} {G} S) a = a
+      => \let | X => BanachTopLModule F
+              | T => LieTangent G
+              | B => spaceModel {RealValuedField} X
+              | BG => banachModel F Qf
+              | M => SpaceManifold {RealValuedField} X
+              | Bo => OBall-open {F} {S.expRadius} {0}
+              | x0 => ballZero {F} {Q} {Qf} {G} S
+              | c => OpenManifold.openChart {RealValuedField} {B} {X} Bo (spaceChart X)
+              | ca => openChart-atlas {RealValuedField} {B} {M} Bo {spaceChart X} idp
+              | inc => openManifold-inc M Bo
+              | h => smoothMap-linear {RealValuedField} {B} {S.Dom} {X} {T} C.algVector C.algVector-cover inc
+              | u : TangentSpace S.Dom x0 => tangentVector {RealValuedField} {B} {S.Dom} {x0} {c} ca ((),x0.2) a
+              | Tx : C.below (S.smallExp.cover x0) => C.point-below (S.problem.value x0 IntRight)
+              | D => smoothInDeriv {RealValuedField} {B} {BG} c C.chart S.smallExp.cover (S.smallExp.smooth {c} {C.chart} ca C.chart-atlas) C.below-open C.below-chart ((),x0.2) Tx
+              | Ao => open-inter {S.Dom} c.dom-open (S.smallExp.cover.func-cont C.below-open)
+              | sg : IsSmooth {RealValuedField} {X} {X} {OpenCoverSpace {S.Dom} Ao} (c.over Ao meet-left) (\lam x => (S.problem.value x.1 IntRight).1) => \lam n => contDiff-pullback {_} {X} {X} {BallSpace {F} S.expRadius 0} {OpenCoverSpace {S.Dom} Ao} {n} {ballInc {F} S.expRadius 0} {c.over Ao meet-left} (OpenCoverSpace.func {S.Dom} Ao) (\lam _ => idp) {\lam x => (S.problem.value x IntRight).1} (S.value-smooth n)
+              | FA => openInc-fatMap {X} {S.Dom} {_} c.dom-open {c.coord} c.coord-fatMap Ao meet-left
+         \in \have | h0 : h.cover x0 = 0 => LinearMap.func-zro {C.algVector}
+                   | hs (x : S.Dom) : S.smallExp.cover x = expLie {F} {Q} {Qf} {G} (h.cover x) => expMap.smallExp-expLie {F} {Q} {Qf} {G} S x
+                   | s0 : S.smallExp.cover x0 = 1 => hs x0 *> pmap (expLie {F} {Q} {Qf} {G}) h0 *> expLie-zero {F} {Q} {Qf} {G}
+                   | e1 : tangentMapTo S.smallExp s0 u = tangentVector {RealValuedField} {BG} {G} {1} {C.chart} C.chart-atlas C.chart-ide (D a)
+                       => tangentMapTo-vector {RealValuedField} {B} {BG} {S.Dom} {G} S.smallExp {x0} {c} ca ((),x0.2) {C.chart} C.chart-atlas {1} C.chart-ide C.below-open C.below-chart Tx s0 a
+                   | e2 : spaceDeriv {RealValuedField} {B} {S.Dom} {X} inc x0 u = a
+                       => inv (spaceTangent-mapTo {RealValuedField} {B} {S.Dom} {X} inc {x0} idp {u}) *> pmap (spaceTangent {RealValuedField} {X} 0) (tangentOpen-vector {RealValuedField} {B} {M} Bo x0 {spaceChart X} idp () a) *> QEquiv.f_sec {spaceTangent-equiv {RealValuedField} {X} 0} a
+                   | e3 : tangentMapTo S.smallExp s0 u = C.algVector a
+                       => tangentMapTo-ext {RealValuedField} {B} {BG} {S.Dom} {G} {S.smallExp} {smoothMap-comp (expMap {F} {Q} {Qf} {G}) h} hs {x0} {1} {s0} {inv (hs x0) *> s0} {u}
+                            *> tangentMapTo-comp {RealValuedField} {B} {spaceModel {RealValuedField} T} {BG} (expMap {F} {Q} {Qf} {G}) h h0 (expLie-zero {F} {Q} {Qf} {G}) (inv (hs x0) *> s0) {u}
+                            *> expMap-deriv {F} {Q} {Qf} {G} (tangentMapTo h h0 u) *> spaceTangent-mapTo {RealValuedField} {B} {S.Dom} {T} h h0 {u}
+                            *> spaceDeriv-linear {RealValuedField} {B} {S.Dom} {X} {T} C.algVector C.algVector-cover inc {x0} {u} *> pmap C.algVector e2
+                   | e4 : D a = a => inv (C.coord-vector (D a)) *> pmap C.algCoord (inv e1 *> e3) *> C.coord-vector a
+             \in inv (smoothDeriv-pullback {RealValuedField} {X} {X} (ballInc-fatMap {F} {S.expRadius} {0}) FA (OpenCoverSpace.func {S.Dom} Ao) (\lam _ => idp) {\lam x => (S.problem.value x IntRight).1} S.value-smooth sg (x0,(((),x0.2),Tx)) a)
+                  *> smoothDeriv-ext {RealValuedField} {X} {X} FA (\lam x => coordExp-chart {F} {Q} {Qf} {G} S x.1) sg (S.smallExp.smooth {c} {C.chart} ca C.chart-atlas C.below-open C.below-chart) (x0,(((),x0.2),Tx)) a *> e4
+
+    \lemma coordExp-injective {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) (x : BallSpace {F} S.expRadius 0) {g : G} (cg : C.chart.dom g) (p : coordExp {F} {Q} {Qf} {G} S x = C.chart.coord (g,cg)) : expLie {F} {Q} {Qf} {G} (C.algVector x.1) = g
+      => inv (expMap.smallExp-expLie {F} {Q} {Qf} {G} S x) *> pmap __.1 (Chart.coord-inj {C.chart} {C.point (S.problem.value x IntRight)} {g,cg} $ inv (coordExp-chart {F} {Q} {Qf} {G} S x) *> p)
+
+    \lemma coordExp-zero {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) : coordExp {F} {Q} {Qf} {G} S (ballZero {F} {Q} {Qf} {G} S) = C.origin
+      => \have s0 : S.smallExp.cover (ballZero {F} {Q} {Qf} {G} S) = 1 => expMap.smallExp-expLie {F} {Q} {Qf} {G} S (ballZero {F} {Q} {Qf} {G} S) *> pmap (expLie {F} {Q} {Qf} {G}) (LinearMap.func-zro {C.algVector}) *> expLie-zero {F} {Q} {Qf} {G}
+         \in coordExp-chart {F} {Q} {Qf} {G} S (ballZero {F} {Q} {Qf} {G} S) *> pmap C.chart.coord (ext s0)
+
+    -- | The inverse of the exponential map in coordinates.
+    \lemma coordInverse-exists {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C)
+      : ∃ (r : Rat) (r <= S.expRadius) (I : LocalInverse F F 0 r { | Domain => OBall {F} S.expRadius 0 | domain-open => OBall-open {F} {S.expRadius} {0} | localMap => coordExp {F} {Q} {Qf} {G} S }) (0 < I.valueBound)
+      => \let | X => BanachTopLModule F
+              | FM => ballInc-fatMap {F} {S.expRadius} {0}
+         \in \case linearField-shrink {F} {F} {0} S.expRadius>0 (\lam y => smoothDeriv {RealValuedField} {X} {X} FM S.value-smooth y) (smooth-deriv {RealValuedField} {X} {X} FM S.value-smooth) \with {
+           | inP (r',r'<=,A,Ae) =>
+             \let | K => A.fieldConst
+                  | K4>0 : 0 < (4 : Rat) * K => RatField.<_*_positive_positive idp A.fieldConst>0
+                  | r => r' ∧ RatField.finv ((4 : Rat) * K)
+                  | r>0 : 0 < r => <_meet-univ A.radius>0 (RatField.finv>0 K4>0)
+                  | r<= : r <= S.expRadius => meet-left <=∘ r'<=
+             \in inP (r, r<=, inverseFunction {F} {F} (OBall-open {F} {S.expRadius} {0}) {coordExp {F} {Q} {Qf} {G} S} (isSmooth->hasDeriv {_} {X} {X} S.value-smooth) {0} r>0 (\lam {x} xr => ExUpperReal.U_<= {dist 0 x} xr r<=) {1} idp
+                  (\new BoundedInverse {
+                    | func a => a
+                    | func-+ => idp
+                    | func-cont Uo => Uo
+                    | inverse-left a => coordExp-deriv {F} {Q} {Qf} {G} S a
+                    | inverse-right a => coordExp-deriv {F} {Q} {Qf} {G} S a
+                    | inverse-bound a => =_<= $ inv $ ExUpperRealSemigroup.ide-left norm>=0
+                  }) {K} (<=-less A.fieldConst>0) (transport (<= 1) (pmap (* r) (inv ide-right *> equation.cRing)) $ RatField.<=_*_positive-right (<=-less K4>0) meet-right <=∘ =_<= (RatField.finv-right $ RatField.>_/= K4>0))
+                  \lam t a => \let | y : BallSpace {F} r' 0 => (t.1, ExUpperReal.U_<= {dist 0 t.1} t.2 meet-left)
+                                   | z : BallSpace {F} r' 0 => (0, OBall-center A.radius>0)
+                              \in =_<= (pmap norm (pmap2 (-) (inv $ Ae y a) (inv $ Ae z a))) <=∘ A.field-lipschitz y z a <=∘ =_<= (inv ExUpperRealSemigroup.*-assoc), RatField.<_*_positive_positive r>0 idp)
+         }
+
+    -- | The logarithm in coordinates.
+    \sfunc localLog {F : RealBanachSpace} {Q : Set F} {Qf : IsFatSet {BanachTopLModule F} Q} {G : LieGroup (banachModel F Qf)} {C : CartanChart {F} {Q} {Qf} G} (S : SmallExp {F} {Q} {Qf} {G} C) {r : Rat} (r<= : r <= S.expRadius) (I : LocalInverse F F 0 r { | Domain => OBall {F} S.expRadius 0 | domain-open => OBall-open {F} {S.expRadius} {0} | localMap => coordExp {F} {Q} {Qf} {G} S }) (v>0 : 0 < I.valueBound)
+      : LocalLog {F} {Q} {Qf} G
+      => \let | X => BanachTopLModule F
+              | T => LieTangent G
+              | v => I.valueBound
+              | c => C.chart
+              | x0 => ballZero {F} {Q} {Qf} {G} S
+              | p : Total Q => (I.localMap (I.inclusion I.centre), G.without-boundary _)
+              | U => coordBall {F} {Q} {Qf} c p v
+              | Uo => coordBall-open {F} {Q} {Qf} c p v
+              | cU {g : G} (Ug : U g) : c.dom g => coordBall-dom {F} {Q} {Qf} c p v Ug
+              | N => OpenManifold G Uo
+              | c' => OpenManifold.openChart {RealValuedField} {banachModel F Qf} {G} Uo c
+              | e : CoverMap N I.Target (\lam g => (c.coord (g.1, cU g.2), coordBall-ball {F} {Q} {Qf} c p v g.2))
+                  => openCover-local {ManifoldModel.Region {banachModel F Qf}} {F} (ManifoldModel.regionInc {banachModel F Qf}) (fullInverse.toRegion {F} {Q} {Qf} G.without-boundary) {RelativeBall {F} p v} (relativeBall-open {F} {Q} {p} {v}) {OBall {F} v p.1} OBall-open
+                        (\lam z => z) (\lam z => z) (\lam _ => ext idp) CoverMap.∘ ballCoord {F} {Q} {Qf} c p v
+              | l0 : CoverMap N F => ballInc {F} r 0 CoverMap.∘ I.inverse-cover CoverMap.∘ e
+              | l1 : SmoothMap N (SpaceManifold {RealValuedField} X) => \new SmoothMap {
+                | cover => l0
+                | smooth {c1} {d1} => smoothMap-spaceChart {RealValuedField} {banachModel F Qf} {N} {X} {l0} {c'} (openChart-atlas {RealValuedField} {banachModel F Qf} {G} Uo {c} C.chart-atlas) (\lam g => (cU g.2, g.2)) (\lam n =>
+                    contDiff-pullback {_} {X} {X} {I.Target} {OpenCoverSpace {N} c'.dom-open} {n} {ballInc {F} v p.1} {c'.coord} (e CoverMap.∘ OpenCoverSpace.func {N} c'.dom-open) (\lam _ => idp) {\lam y => (I.inverseMap y).1}
+                      (I.inverse-contDiff {n} (S.value-smooth n))) {c1} {d1}
+              }
+              | small : Set F => \lam x => \Sigma (xr : OBall {F} r 0 x) (OBall {F} v p.1 (coordExp {F} {Q} {Qf} {G} S (x, I.ball-inside xr)))
+              | smallo : isOpen small => extend-open (OBall-open {F} {r} {0}) {\lam x => OBall {F} v p.1 (coordExp {F} {Q} {Qf} {G} S (I.inclusion x))} $ (I.localMap-cover CoverMap.∘ I.inclusion).func-cont (OBall-open {F} {v} {p.1})
+              | q (g : Total U) : expLie {F} {Q} {Qf} {G} (C.algVector (l0 g)) = g.1 => coordExp-injective {F} {Q} {Qf} {G} S (I.inclusion (I.inverseMap (e g))) (cU g.2) (I.localMap-inverse (e g))
+              | w {a : T} (s : small (C.algCoord a)) => S.problem.value (C.algCoord a, I.ball-inside s.1) IntRight
+              | wp {a : T} (s : small (C.algCoord a)) : (C.point (w s)).1 = expLie {F} {Q} {Qf} {G} a => expMap.smallExp-expLie {F} {Q} {Qf} {G} S (C.algCoord a, I.ball-inside s.1) *> pmap (expLie {F} {Q} {Qf} {G}) (C.vector-coord a)
+              | wU {a : T} (s : small (C.algCoord a)) : U (expLie {F} {Q} {Qf} {G} a) => transport U (wp s) ((C.point (w s)).2, transport (OBall {F} v p.1) (C.point-coord (w s)) s.2)
+         \in \new LocalLog {
+           | logDom => U
+           | logDom-open => Uo
+           | logDom-ide => (C.chart-ide, transport (OBall {F} v p.1) (coordExp-zero {F} {Q} {Qf} {G} S) (OBall-center v>0))
+           | logMap => smoothMap-linear {RealValuedField} {banachModel F Qf} {N} {X} {T} C.algVector C.algVector-cover l1
+           | exp-log => q
+           | smallSet a => small (C.algCoord a)
+           | smallSet-open => C.algCoord-cover.func-cont {small} smallo
+           | smallSet-zro => transportInv small (LinearMap.func-zro {C.algCoord}) (OBall-center I.ball-radius>0, OBall-center v>0)
+           | exp-small s => wU s
+           | log-exp {a} s => pmap (\lam (x : BallSpace {F} r 0) => C.algVector x.1) (inv $ I.inverse-unique {C.algCoord a, s.1} {e (expLie {F} {Q} {Qf} {G} a, wU s)} $ C.point-coord (w s) *> pmap c.coord (ext (wp s) : C.point (w s) = (expLie {F} {Q} {Qf} {G} a, cU (wU s)))) *> C.vector-coord a
+         }
+  }

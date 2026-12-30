@@ -1,0 +1,243 @@
+{- | Equations `y' = A_y (ζ t)`, where `A_y` is a linear map which depends smoothly on `y`.
+ -
+ -   * {LinearField}: a smooth family of linear maps `A_y : L -> F`, where `y` lies in the open ball of radius {r} around {y0} in {F}, with bounds that are uniform in `y`.
+ -     A smooth family without bounds has such bounds on a smaller ball ({linearField-shrink}).
+ -   * {DrivenEquation}: the equation `y t = y0 + ∫_0^t A_{y s} (ζ (q,s)) ds` on `[0,1]` for a small {DrivenEquation.driver} `ζ` that depends on parameters `q`.
+ -     It has a unique solution, which depends smoothly on the parameters if `ζ` does ({DrivenEquation.value-smooth}).
+ -     The solution is characterized by its derivative ({DrivenEquation.solution-fromDeriv}).
+ -   * {smallDeriv-zero}: if `h 0 = 0` and `|h'| <= c * sup |h|` for some `c < 1`, then `h = 0`.
+ -}
+
+\import Algebra.Group
+\import Algebra.Meta
+\import Algebra.Module.LinearMap
+\import Algebra.Monoid
+\import Algebra.Pointed
+\import Algebra.Module.BilinearMap
+\import Analysis.Calculus.BanachFundamentalTheorem
+\import Analysis.Calculus.DerivativeBound
+\import Analysis.Calculus.ODE
+\import Analysis.Calculus.SmoothFixedPoint
+\import Analysis.Derivative.CoverDerivative
+\import Analysis.Derivative.DerivFun
+\import Analysis.Derivative.Smooth.Along
+\import Analysis.Derivative.Smooth.ContDiff
+\import Analysis.Derivative.Smooth.Deriv
+\import Analysis.Derivative.Smooth.Fat
+\import Analysis.Derivative.Smooth.Superposition
+\import Analysis.Integration.Interval.Banach
+\import Arith.Rat
+\import Arith.Real
+\import Arith.Real.Field
+\import Arith.Real.UpperReal
+\import Function.Meta
+\import Logic
+\import Logic.Meta
+\import Order.Biordered
+\import Order.Lattice
+\import Order.PartialOrder
+\import Order.StrictOrder
+\import Paths
+\import Paths.Meta
+\import Set.Set
+\import Topology.BanachSpace
+\import Topology.BanachSpace.BoundedCoverMap
+\import Topology.BanachSpace.PathSpace
+\import Topology.BanachSpace.RealTopLModule
+\import Topology.CoverSpace
+\import Topology.CoverSpace.Complete
+\import Topology.CoverSpace.OpenSubspace
+\import Topology.CoverSpace.Product
+\import Topology.CoverSpace.Subspace
+\import Topology.MetricSpace
+\import Topology.MetricSpace.Contraction
+\import Topology.NormedAbGroup
+\import Topology.NormedAbGroup.Real
+\import Topology.NormedAbGroup.Real.Interval
+\import Topology.TopModule
+\import Topology.TopRing.Real
+\import Topology.TopRing.ValuedField
+
+-- | A smooth family of linear maps on a ball with uniform bounds.
+\record LinearField (L F : RealBanachSpace) (y0 : F) (r : Rat) {
+  | radius>0 : 0 < r
+  | field : Set.Total (OBall {F} r y0) -> LinearMap (BanachTopLModule L) (BanachTopLModule F)
+  | field-smooth : IsSmooth {RealNearField} {ProductTopLModule (BanachTopLModule F) (BanachTopLModule L)} {BanachTopLModule F} {ProductCoverSpace (BallSpace {F} r y0) L}
+                            (ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id) (\lam s => field s.1 s.2)
+  | fieldConst : Rat
+  | fieldConst>0 : 0 < fieldConst
+  | field-bound (y : Set.Total (OBall {F} r y0)) (a : L) : norm {F} (field y a) <= ExUpperReal.fromRat fieldConst ExUpperReal.* norm {L} a
+  | field-lipschitz (y z : Set.Total (OBall {F} r y0)) (a : L) : norm {F} (field y a - {F} field z a) <= ExUpperReal.fromRat fieldConst ExUpperReal.* (norm {F} (y.1 - {F} z.1) ExUpperReal.* norm {L} a)
+
+  \lemma field-cover : CoverMap (ProductCoverSpace (BallSpace {F} r y0) L) F (\lam s => field s.1 s.2)
+    => field-smooth 0
+}
+
+\lemma ballInc-fatMap {E : RealBanachSpace} {r : Rat} {x0 : E} : IsFatMap (ballInc {E} r x0)
+  => open-fatMap {E} {E} {CoverMap.id} id-fatMap (OBall-open {E} {r} {x0})
+
+-- | The inclusion of a ball into a larger one.
+\func ballSub {E : RealBanachSpace} {r r' : Rat} (r<=r' : r <= r') {x0 : E} : CoverMap (BallSpace {E} r x0) (BallSpace {E} r' x0) (\lam x => (x.1, ExUpperReal.U_<= {dist x0 x.1} x.2 r<=r'))
+  => openCover-inclusion {E} OBall-open OBall-open (\lam {x} xr => ExUpperReal.U_<= {dist x0 x} xr r<=r')
+
+-- | A smooth family of linear maps on a ball has uniform bounds on a smaller ball.
+\lemma linearField-shrink {L F : RealBanachSpace} {y0 : F} {r : Rat} (r>0 : 0 < r) (A : Set.Total (OBall {F} r y0) -> LinearMap (BanachTopLModule L) (BanachTopLModule F))
+                          (s : IsSmooth {RealValuedField} {ProductTopLModule (BanachTopLModule F) (BanachTopLModule L)} {BanachTopLModule F} {ProductCoverSpace (BallSpace {F} r y0) L} (ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id) (\lam s => A s.1 s.2))
+  : ∃ (r' : Rat) (le : r' <= r) (B : LinearField L F y0 r') (\Pi (y : BallSpace {F} r' y0) (a : L) -> B.field y a = A (ballSub le y) a)
+  => \let | X => BanachTopLModule F
+          | Z => BanachTopLModule L
+          | S => BallSpace {F} r y0
+          | j => ballInc {F} r y0
+          | G : IsFatMap (CoverMap.id {Z}) => id-fatMap
+          | FM => ballInc-fatMap {F} {r} {y0}
+          | s1 (a : L) : IsSmooth {RealValuedField} {X} {X} j (\lam y => A y a) => smooth-fix1 {_} {X} {Z} {X} {S} {L} {j} {CoverMap.id} s a
+          | D (y : S) (u : F) (a : L) : F => smoothDeriv {_} {X} {X} FM (s1 a) y u
+          | Db (y : S) : BilinearMap X Z X (D y) => \new BilinearMap {
+            | linear-left {a} => smoothDeriv {_} {X} {X} FM (s1 a) y
+            | linear-right {u} => \new LinearMap {
+              | func-+ {a} {b} => smoothDeriv-ext {_} {X} {X} FM (\lam z => LinearMap.func-+ {A z}) (s1 (a + b)) (\lam n => contDiff-+ {_} {X} {X} (s1 a n) (s1 b n)) y u *> smoothDeriv-+ {_} {X} {X} FM (s1 a) (s1 b) _ y u
+              | func-*c {t} {a} => smoothDeriv-ext {_} {X} {X} FM (\lam z => LinearMap.func-*c {A z}) (s1 (t L.*r a)) (\lam n => contDiff-*c {RealValuedField} {X} {X} (contDiff-const {_} {X} {RealTopLModule} {S} {n} {j} t) (s1 a n)) y u *> smoothDeriv-*c {_} {X} {X} FM t (s1 a) _ y u
+            }
+          }
+          | y00 : S => (y0, OBall-center r>0)
+     \in \case CoverSpace.cauchy-regular-cover {S} (linear-locally-bounded {S} {L} {F} A (s 0)) y00, CoverSpace.cauchy-regular-cover {S} (bilinear-locally-bounded {S} {F} {L} {F} Db (smooth-partial FM G s 0)) y00 \with {
+       | inP (V, inP (N,N>0,bN), w), inP (V', inP (N',N'>0,bN'), w') => \case dist_open.1 (extend-open OBall-open $ S.interior {V}) (y00.2, w), dist_open.1 (extend-open OBall-open $ S.interior {V'}) (y00.2, w') \with {
+         | inP (e,e>0,eV), inP (e',e'>0,eV') =>
+           \let | r' => r ∧ (e ∧ e')
+                | r'>0 : 0 < r' => <_meet-univ r>0 (<_meet-univ e>0 e'>0)
+                | S' => BallSpace {F} r' y0
+                | i => ballSub {F} {r'} {r} meet-left {y0}
+                | C => N + N'
+                | iV (y : S') : V (i y) => S.Interior-sub (transport (\lam z => S.Interior V (y.1,z)) prop-pi (eV (ExUpperReal.U_<= {dist y0 y.1} y.2 (meet-right <=∘ meet-left))).2)
+                | iV' (y : S') : V' (i y) => S.Interior-sub (transport (\lam z => S.Interior V' (y.1,z)) prop-pi (eV' (ExUpperReal.U_<= {dist y0 y.1} y.2 (meet-right <=∘ meet-right))).2)
+           \in inP (r', meet-left, \new LinearField {
+             | radius>0 => r'>0
+             | field y => A (i y)
+             | field-smooth n => contDiff-pullback {RealValuedField} {ProductTopLModule X Z} {X} {ProductCoverSpace S L} {ProductCoverSpace S' L} {n} {ProductCoverSpace.prod j CoverMap.id} {ProductCoverSpace.prod (ballInc {F} r' y0) CoverMap.id} (ProductCoverSpace.prod i CoverMap.id) (\lam _ => idp) (s n)
+             | fieldConst => C
+             | fieldConst>0 => linarith
+             | field-bound y a => bN (iV y) a <=∘ ExUpperRealSemigroup.<=_* (ExUpperReal.<=-rat.1 linarith) <=-refl
+             | field-lipschitz y z a => \lam {q} u => \case ExUpperReal.*_U.1 u \with {
+               | inP (K,CK,K>0,M,yaM,M>0,KM<q) => \case ExUpperReal.*_U.1 yaM \with {
+                 | inP (M1,yM,M1>0,M2,aM,M2>0,M12<M) =>
+                   \let | FM' => ballInc-fatMap {F} {r'} {y0}
+                        | g (y : S') : F => A (i y) a
+                        | sg : IsSmooth {RealValuedField} {X} {X} (ballInc {F} r' y0) g => \lam n => contDiff-pullback {_} {X} {X} {S} {S'} {n} {j} {ballInc {F} r' y0} i (\lam _ => idp) (s1 a n)
+                        | lip => deriv-lipschitz {F} {F} {S'} {ballInc {F} r' y0} (fatMap-derivDense {RealValuedField} {X} FM') (ballSegment r'>0 y0) {g} (isSmooth->hasDeriv {_} {X} {X} sg) {N' * M2}
+                            \lam y u => =_<= (pmap norm $ smoothDeriv-pullback {_} {X} {X} FM FM' i (\lam _ => idp) (s1 a) sg y u) <=∘ bN' (iV' y) u a
+                              <=∘ ExUpperRealSemigroup.<=_* <=-refl (ExUpperRealSemigroup.<=_* <=-refl $ ExUpperReal.<_<= aM) <=∘ =_<= (pmap (_ ExUpperReal.*) *-comm *> inv ExUpperRealSemigroup.*-assoc *> pmap (ExUpperReal.* _) (ExUpperReal.*-rat (<=-less N'>0) (<=-less M2>0)))
+                   \in lip y z $ ExUpperReal.*_U_<=.2 $ inP (K * M2, RatField.<_*_positive-left (linarith (CK : N + N' < K)) M2>0, RatField.<_*_positive_positive K>0 M2>0, M1, yM, M1>0,
+                        =_<= (equation.cRing : K * M2 * M1 = K * (M1 * M2)) <=∘ <=-less (RatField.<_*_positive-right K>0 M12<M <∘ KM<q))
+               }
+             }
+           }, \lam y a => idp)
+       }
+     }
+
+-- | The equation `y' = A_y (ζ (q,t))`, `y 0 = y0` for a small driver `ζ`.
+\record DrivenEquation {L F : RealBanachSpace} {y0 : F} {r : Rat} (A : LinearField L F y0 r) {S : CoverSpace} (driver : CoverMap (ProductCoverSpace S (IntervalSpace 0 1)) L) {
+  | driverNorm : Rat
+  | driverNorm>=0 : 0 <= driverNorm
+  | driver-bound (s : \Sigma S (Set.Total (ClosedInterval 0 1))) : norm {L} (driver s) <= driverNorm
+  | driver-inside : A.fieldConst * driverNorm < r
+  | driver-contracts : A.fieldConst * driverNorm < 1
+
+  \func drivenMap : CoverMap (ProductCoverSpace (ProductCoverSpace (BallSpace {F} r y0) S) (IntervalSpace 0 1)) F (\lam s => A.field s.1.1 (driver (s.1.2,s.2)))
+    => \let | B => BallSpace {F} r y0
+            | I => IntervalSpace 0 1
+            | P => ProductCoverSpace (ProductCoverSpace B S) I
+            | pr : CoverMap P (ProductCoverSpace B S) __.1 => ProductCoverSpace.proj1 {ProductCoverSpace B S} {I}
+       \in A.field-cover CoverMap.∘ ProductCoverSpace.tuple {B} {L} {P} (ProductCoverSpace.proj1 {B} {S} CoverMap.∘ pr)
+            (driver CoverMap.∘ ProductCoverSpace.tuple {S} {I} {P} (ProductCoverSpace.proj2 {B} {S} CoverMap.∘ pr) (ProductCoverSpace.proj2 {ProductCoverSpace B S} {I}))
+
+  \lemma equationNorm>=0 : 0 <= A.fieldConst * driverNorm
+    => RatField.<=_*_positive_positive (<=-less A.fieldConst>0) driverNorm>=0
+
+  \func initialProblem : InitialValueProblem {0} {1} (<=-less RealAbGroup.zro<ide) {F} y0 {r} A.radius>0 {S} drivenMap \cowith
+    | timeBound => 1
+    | timeBound>=0 => <=-less RatField.zro<ide
+    | duration => linarith
+    | fieldNorm => A.fieldConst * driverNorm
+    | fieldNorm>=0 => equationNorm>=0
+    | field-bound s => A.field-bound _ _ <=∘ ExUpperRealSemigroup.<=_* <=-refl (driver-bound _) <=∘ =_<= (ExUpperReal.*-rat (<=-less A.fieldConst>0) driverNorm>=0)
+    | stays-inside => transportInv (< r) ide-left driver-inside
+    | lipConst => A.fieldConst * driverNorm
+    | lipConst>=0 => equationNorm>=0
+    | field-lipschitz y z q t => A.field-lipschitz y z _ <=∘ ExUpperRealSemigroup.<=_* <=-refl (ExUpperRealSemigroup.<=_* <=-refl (driver-bound _) <=∘ =_<= *-comm)
+        <=∘ =_<= (inv ExUpperRealSemigroup.*-assoc *> pmap (ExUpperReal.* _) (ExUpperReal.*-rat (<=-less A.fieldConst>0) driverNorm>=0))
+    | contracts => transportInv (< 1) ide-left driver-contracts
+
+  -- | The value of the solution at {t}.
+  \func value (q : S) (t : IntervalSpace 0 1) : Set.Total (OBall {F} r y0)
+    => openPaths-point {0} {1} {F} {OBall {F} r y0} (initialProblem.solution q) t
+
+  \lemma value-cover (t : IntervalSpace 0 1) : CoverMap S (BallSpace {F} r y0) (\lam q => value q t)
+    => pathsIn-eval {0} {1} (<=-less RealAbGroup.zro<ide) {F} (OBall-open {F} {r} {y0}) CoverMap.∘ ProductCoverSpace.tuple {OpenPaths 0 1 {F} (OBall {F} r y0)} {IntervalSpace 0 1} {S} initialProblem.solution-cover (CoverMap.const {S} {IntervalSpace 0 1} t)
+
+  -- | The solution for {q}.
+  \func value-path (q : S) : CoverMap (IntervalSpace 0 1) (BallSpace {F} r y0) (\lam t => value q t)
+    => pathsIn-eval {0} {1} (<=-less RealAbGroup.zro<ide) {F} (OBall-open {F} {r} {y0}) CoverMap.∘ ProductCoverSpace.tuple {OpenPaths 0 1 {F} (OBall {F} r y0)} {IntervalSpace 0 1} {IntervalSpace 0 1} (CoverMap.const {IntervalSpace 0 1} {OpenPaths 0 1 {F} (OBall {F} r y0)} (initialProblem.solution q)) CoverMap.id
+
+  \lemma value-start (q : S) : (value q IntLeft).1 = y0
+    => pmap (initialProblem.solution q).1 (ext idp) *> initialProblem.solution-start q
+
+  \lemma value-deriv (q : S) : HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) (\lam t => (value q t).1) (\lam t => A.field (value q t) (driver (q,t)))
+    => transport (HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) _) (ext \lam t => initialProblem.solution-deriv RealAbGroup.zro<ide q t) $
+        hasDeriv->hasDerivFun {_} {BanachTopLModule F} (interval-derivDense RealAbGroup.zro<ide) (initialProblem.solution-hasDeriv q)
+
+  \lemma value-smooth {X : TopLModule RealNearField} {i : CoverMap S X} (d : \Pi (n : Nat) -> IsContDiffAlong {_} {X} {BanachTopLModule L} {S} {IntervalSpace 0 1} n i driver) (t : IntervalSpace 0 1)
+    : IsSmooth {_} {X} {BanachTopLModule F} i (\lam q => (value q t).1)
+    => \lam n =>
+        \let | B => BallSpace {F} r y0
+             | BF => BanachTopLModule F
+             | BL => BanachTopLModule L
+             | X' => ProductTopLModule BF X
+             | P => ProductCoverSpace B S
+             | I => IntervalSpace 0 1
+             | j : CoverMap P X' => ProductCoverSpace.prod (ballInc {F} r y0) i
+             | prs : CoverMap (ProductCoverSpace P I) (ProductCoverSpace S I) (\lam s => (s.1.2,s.2)) => ProductCoverSpace.prod (ProductCoverSpace.proj2 {B} {S}) CoverMap.id
+             | prb : CoverMap (ProductCoverSpace P I) B (\lam s => s.1.1) => ProductCoverSpace.proj1 {B} {S} CoverMap.∘ ProductCoverSpace.proj1 {P} {I}
+        \in initialProblem.value-contDiff {X} {n} {i} (
+              along-comp {_} {X'} {ProductTopLModule BF BL} {BF} {P} {ProductCoverSpace B L} {I} {n} {j} {ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id} (ProductCoverSpace.tuple prb (driver CoverMap.∘ prs))
+                (along-pair {_} {X'} {BF} {BL} {P} {I} {n} {j}
+                  (contDiff-along {_} {X'} {RealTopLModule} {BF} {P} {I} {n} {j} (intervalInc 0 1) $
+                    contDiff-inc {_} {ProductTopLModule X' RealTopLModule} {BF} {ProductCoverSpace P I} {n} {ProductCoverSpace.prod j (intervalInc 0 1)} (\new LinearMap { | func s => s.1.1 | func-+ => idp | func-*c => idp })
+                      (ProductCoverSpace.proj1 {BF} {X} CoverMap.∘ ProductCoverSpace.proj1 {X'} {RealTopLModule}))
+                  (along-comp {_} {X'} {X} {BL} {P} {S} {I} {n} {j} {i} (ProductCoverSpace.proj2 {B} {S} CoverMap.∘ ProductCoverSpace.proj1 {P} {I})
+                    (contDiff-along {_} {X'} {RealTopLModule} {X} {P} {I} {n} {j} (intervalInc 0 1) $
+                      contDiff-inc {_} {ProductTopLModule X' RealTopLModule} {X} {ProductCoverSpace P I} {n} {ProductCoverSpace.prod j (intervalInc 0 1)} (\new LinearMap { | func s => s.1.2 | func-+ => idp | func-*c => idp })
+                        (ProductCoverSpace.proj2 {BF} {X} CoverMap.∘ ProductCoverSpace.proj1 {X'} {RealTopLModule}))
+                    (d n)))
+                (contDiff-along {_} {ProductTopLModule BF BL} {RealTopLModule} {BF} {ProductCoverSpace B L} {I} {n} {ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id} (intervalInc 0 1) {\lam s => A.field s.1.1 s.1.2} $
+                  contDiff-comp {_} {ProductTopLModule (ProductTopLModule BF BL) RealTopLModule} {ProductTopLModule BF BL} {BF} {ProductCoverSpace (ProductCoverSpace B L) I} {ProductCoverSpace B L} {n}
+                    {ProductCoverSpace.prod (ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id) (intervalInc 0 1)} {ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id}
+                    (ProductCoverSpace.proj1 {ProductCoverSpace B L} {I})
+                    (contDiff-inc {_} {ProductTopLModule (ProductTopLModule BF BL) RealTopLModule} {ProductTopLModule BF BL} {ProductCoverSpace (ProductCoverSpace B L) I} {n}
+                      {ProductCoverSpace.prod (ProductCoverSpace.prod (ballInc {F} r y0) CoverMap.id) (intervalInc 0 1)} (\new LinearMap { | func s => s.1 | func-+ => idp | func-*c => idp }) (ProductCoverSpace.proj1 {ProductTopLModule BF BL} {RealTopLModule}))
+                    (A.field-smooth n))) t
+
+  -- | A path in the ball with the right derivative is the solution.
+  \lemma solution-fromDeriv (q : S) (y : CoverMap (IntervalSpace 0 1) (BallSpace {F} r y0)) (ys : PathsIn 0 1 {F} (OBall {F} r y0) (makePath {0} {1} (<=-less RealAbGroup.zro<ide) {F} (ballInc {F} r y0 CoverMap.∘ y)))
+                             (y-start : (y IntLeft).1 = y0) (yd : HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) (\lam t => (y t).1) (\lam t => A.field (y t) (driver (q,t))))
+                             (t : IntervalSpace 0 1) : (y t).1 = (value q t).1
+    => \let | path => makePath {0} {1} (<=-less RealAbGroup.zro<ide) {F} (ballInc {F} r y0 CoverMap.∘ y)
+            | path' : Set.Total (PathsIn 0 1 {F} (OBall {F} r y0)) => (path, ys)
+       \in pmap (\lam (z : Set.Total (PathsIn 0 1 {F} (OBall {F} r y0))) => z.1 t) $ initialProblem.solution-unique q {path'} \lam t =>
+            \let | g => superpose {S} {0} {1} (<=-less RealAbGroup.zro<ide) {F} {F} (OBall-open {F} {r} {y0}) drivenMap (path',q)
+                 | e : bIntegral g IntLeft t = (y t).1 - (y IntLeft).1 => bIntegral-derivFun {0} {1} RealAbGroup.zro<ide {F} g (transport (HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) _) (ext \lam t => pmap (\lam b => A.field b (driver (q,t))) (ext idp)) yd) IntLeft t
+            \in (equation.abGroup : (y t).1 = (y IntLeft).1 + ((y t).1 - (y IntLeft).1)) *> pmap2 (+) y-start (inv e)
+}
+
+-- | A path with zero initial value is zero if its derivative is small in comparison with it.
+\lemma smallDeriv-zero {F : RealBanachSpace} {h : CoverMap (IntervalSpace 0 1) F} (h' : CoverMap (IntervalSpace 0 1) F) (d : HasDerivFun {RealNearField} {BanachTopLModule F} (intervalInc 0 1) h h') (h0 : h IntLeft = 0)
+                       {c : Rat} (c>=0 : 0 <= c) (c<1 : c < 1) (hb : \Pi (t : IntervalSpace 0 1) -> norm {F} (h' t) <= ExUpperReal.fromRat c ExUpperReal.* norm {F} (h t)) (t : IntervalSpace 0 1) : h t = 0
+  => \let | p => makePath {0} {1} (<=-less RealAbGroup.zro<ide) {F} h
+          | p' => makePath {0} {1} (<=-less RealAbGroup.zro<ide) {F} h'
+          | P => PathSpace 0 1 F
+     \in \have | b1 : norm {P} p' <= ExUpperReal.fromRat c ExUpperReal.* norm {P} p => supNorm-scale {IntervalSpace 0 1} {F} {F} {p'} {p} c>=0 hb
+               | e : p = pathPrimitive {0} {1} (<=-less RealAbGroup.zro<ide) {F} p' => BoundedCoverMap.ext \lam t => inv $ bIntegral-derivFun {0} {1} RealAbGroup.zro<ide {F} h' d IntLeft t *> pmap (h t -) h0 *> pmap (h t +) F.negative_zro *> zro-right
+               | b2 : norm {P} p <= ExUpperReal.fromRat c ExUpperReal.* norm {P} p
+                   => =_<= (pmap (norm {P}) e) <=∘ pathPrimitive-bound {0} {1} {<=-less RealAbGroup.zro<ide} {F} p'
+                        <=∘ ExUpperRealSemigroup.<=_* (Real.<=-upper.1 (linarith : (1 : Real) - 0 <= 1)) b1 <=∘ =_<= (ExUpperRealSemigroup.ide-left ExUpperRealSemigroup.*_>=0)
+               | dp : dist {P} p 0 = norm {P} p => norm-dist {P} {p} {0} *> pmap (norm {P}) (pmap (p +) P.negative_zro *> zro-right)
+        \in pmap (\lam (z : P) => z t) $ smallDist-eq {P} c>=0 c<1 {p} {0} (transportInv (\lam (d : ExUpperReal) => d.IsBounded) dp (norm-bounded {P} p)) $ transportInv (\lam d => d <= ExUpperReal.fromRat c ExUpperReal.* d) dp b2
